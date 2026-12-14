@@ -65,6 +65,9 @@
 #                     target/tools/cdr-benchmark/bin/cdr-benchmark)
 #   CDR_BENCH_QUIET   1: wait for a quiet host before each measured run
 #   CDR_BENCH_PROJECT the compose project (default ferroehr-cdrbench)
+#   CDR_BENCH_SERVER_ENV  extra server settings for an arm, as
+#                     space-separated FERROEHR__KEY=value pairs, recorded in
+#                     the run's server_env
 #
 # Exit codes: 0 done, 1 a run failed, 2 a usage or set-up error.
 set -euo pipefail
@@ -395,6 +398,12 @@ arm() {
       echo "      FERROEHR__API__BASIC_ISSUER: ferroehr"
       server_env=$(jq -c '. + {FERROEHR__API__BASIC_ISSUER: "ferroehr"}' <<<"$server_env")
     fi
+    local pair
+    for pair in ${CDR_BENCH_SERVER_ENV:-}; do
+      [[ "$pair" =~ ^(FERROEHR__[A-Z0-9_]+)=([A-Za-z0-9._-]+)$ ]] || die "CDR_BENCH_SERVER_ENV takes FERROEHR__KEY=value pairs, not $pair"
+      echo "      ${BASH_REMATCH[1]}: \"${BASH_REMATCH[2]}\""
+      server_env=$(jq -c --arg k "${BASH_REMATCH[1]}" --arg v "${BASH_REMATCH[2]}" '. + {($k): $v}' <<<"$server_env")
+    done
   } >"$dir/override.yml"
   for spec in "$image" "$pg_image"; do
     docker image inspect "$spec" >/dev/null 2>&1 || docker pull -q "$spec" >/dev/null || die "cannot pull $spec"

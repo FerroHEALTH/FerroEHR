@@ -86,6 +86,7 @@ impl AuditStore {
             reserved_by,
             &BTreeSet::new(),
             &crate::access_log::intake::tokens::KnownTokens::default(),
+            crate::system_log::config::ReadDurability::BeforeAnswer,
         )
         .await?;
         Ok(uids)

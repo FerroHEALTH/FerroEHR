@@ -32,6 +32,7 @@ use crate::access_log::store::AccessLogError;
 use crate::access_log::stored_form;
 use crate::access_log::stored_form::parts::Derived;
 use crate::digest::{hex, sha256};
+use crate::system_log::config::ReadDurability;
 use crate::telemetry::stage::{self, Stage};
 use gather::{Job, Known, QUEUE, gather};
 use gathering::{GATHER_WINDOW_MAX, GATHER_WRITERS_MAX, Gathering};
@@ -395,8 +396,13 @@ impl<'e> Columns<'e> {
 /// that writes beside them holds them to.
 macro_rules! intake_ctes {
     ($tokens:expr, $gate:expr) => {
+        intake_ctes!($tokens, $gate, "")
+    };
+    ($tokens:expr, $gate:expr, $own:expr) => {
         concat!(
-            "own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
+            "own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken",
+            $own,
+            "), \
      u AS MATERIALIZED ( \
        SELECT CASE t.v[1] WHEN 'E' THEN 'ACCESS_LOG_ENTRY' WHEN 'T' THEN 'ACCESS_LOG_TOMBSTONE' \
                    ELSE t.v[1] END AS c1, \
@@ -522,9 +528,12 @@ macro_rules! intake_ctes {
 /// token unit's ids and the generation they were read in.
 macro_rules! intake_statement {
     ($tokens:expr) => {
+        intake_statement!($tokens, "")
+    };
+    ($tokens:expr, $own:expr) => {
         concat!(
             "WITH ",
-            intake_ctes!($tokens, ""),
+            intake_ctes!($tokens, "", $own),
             " SELECT t.record, t.tokens, (SELECT tg.generation FROM tg) FROM tok t \
              ORDER BY t.record"
         )
@@ -592,6 +601,23 @@ pub const PLAIN: &str = intake_statement!(tokens_19!());
 /// batch carries a token.
 pub const PLAIN_18: &str = intake_statement!(tokens_18!());
 
+/// The setting that commits an intake statement asynchronously, read in the
+/// statement's first common table expression so it holds for its own commit
+/// (`PostgreSQL` docs §28.4 Asynchronous Commit, §19.5.1 `synchronous_commit`).
+macro_rules! asynchronous {
+    () => {
+        ", pg_catalog.set_config('synchronous_commit', 'off', true) AS durability"
+    };
+}
+
+/// [`PLAIN`] committed asynchronously: the statement answers once it is
+/// committed, and the write-ahead log writer flushes it within
+/// `wal_writer_delay` (`[audit.store] read_durability = "wal_writer"`).
+pub const PLAIN_ASYNC: &str = intake_statement!(tokens_19!(), asynchronous!());
+
+/// [`PLAIN_18`] committed asynchronously, as [`PLAIN_ASYNC`].
+pub const PLAIN_18_ASYNC: &str = intake_statement!(tokens_18!(), asynchronous!());
+
 /// Write `entries`, checked and with no index, into the intake on `conn` in
 /// one statement, with no shared part stored before and no token id known:
 /// the audit domain's own records (#5762).
@@ -612,6 +638,7 @@ pub async fn take_in_unindexed(
         None,
         &BTreeSet::new(),
         &tokens::KnownTokens::default(),
+        ReadDurability::BeforeAnswer,
     )
     .await
 }
@@ -627,7 +654,8 @@ pub async fn take_in_unindexed(
 /// `reserved_by` when it names a reservation (#5762). Their search tokens go
 /// as the ids `known` holds, and as text otherwise, which the statement
 /// resolves and `known` then learns (#7552). On a connection outside a
-/// transaction the statement commits on its own.
+/// transaction the statement commits on its own, flushed before it answers
+/// unless `durability` leaves the flush to the write-ahead log writer.
 ///
 /// # Errors
 /// The store errors when the statement fails.
@@ -637,6 +665,7 @@ pub async fn take_in(
     reserved_by: Option<uuid::Uuid>,
     stored: &BTreeSet<&str>,
     known: &tokens::KnownTokens,
+    durability: ReadDurability,
 ) -> Result<(), AccessLogError> {
     if entries.is_empty() {
         return Ok(());
@@ -644,9 +673,17 @@ pub async fn take_in(
     let mut batch = known.batch(entries)?;
     let known_ids = std::mem::take(&mut batch.known);
     let (columns, keys, texts) = columns_of(entries, &known_ids, stored);
-    let statement = match crate::db::server_version::FindOrStore::of(conn) {
-        crate::db::server_version::FindOrStore::DoSelect => PLAIN,
-        crate::db::server_version::FindOrStore::InsertThenRead => PLAIN_18,
+    let statement = match (crate::db::server_version::FindOrStore::of(conn), durability) {
+        (crate::db::server_version::FindOrStore::DoSelect, ReadDurability::BeforeAnswer) => PLAIN,
+        (crate::db::server_version::FindOrStore::DoSelect, ReadDurability::WalWriter) => {
+            PLAIN_ASYNC
+        }
+        (crate::db::server_version::FindOrStore::InsertThenRead, ReadDurability::BeforeAnswer) => {
+            PLAIN_18
+        }
+        (crate::db::server_version::FindOrStore::InsertThenRead, ReadDurability::WalWriter) => {
+            PLAIN_18_ASYNC
+        }
     };
     let (query, units) = batch.bound(
         columns
@@ -720,6 +757,7 @@ impl GroupWriter {
                 Arc::clone(&queue),
                 Arc::clone(&known),
                 window,
+                gathering.durability,
             ));
         }
         Self { jobs, known }
@@ -743,7 +781,14 @@ impl GroupWriter {
         if entries.is_empty() {
             return Ok(());
         }
-        gather::write_known(conn, &self.known, entries, reserved_by).await
+        gather::write_known(
+            conn,
+            &self.known,
+            entries,
+            reserved_by,
+            ReadDurability::BeforeAnswer,
+        )
+        .await
     }
 
     /// Write `entries` durably in the next gathered statement. The current request gives back the

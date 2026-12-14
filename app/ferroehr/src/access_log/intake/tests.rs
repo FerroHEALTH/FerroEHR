@@ -68,6 +68,7 @@ async fn a_refused_entry_refuses_only_its_own_request() {
         &super::gather::Known::default(),
         vec![first, bad, last],
         4,
+        crate::system_log::config::ReadDurability::BeforeAnswer,
     )
     .await;
     assert!(
@@ -113,6 +114,7 @@ async fn a_failure_with_no_answer_refuses_every_request() {
         &super::gather::Known::default(),
         vec![first, second],
         2,
+        crate::system_log::config::ReadDurability::BeforeAnswer,
     )
     .await;
     assert!(first_answer.await.expect("an answer").is_err());
@@ -519,15 +521,22 @@ async fn learned_token_ids_store_the_tokens_their_text_resolved_to() {
     let (policy, known, mut conn) = writer(&pool).await;
     let first = "7d44b88c-4199-4bad-97dc-0000000000d1";
     let second = "7d44b88c-4199-4bad-97dc-0000000000d2";
-    super::gather::write_known(&mut conn, &known, &[indexed(first, &policy, "nurse")], None)
-        .await
-        .expect("the first write");
+    super::gather::write_known(
+        &mut conn,
+        &known,
+        &[indexed(first, &policy, "nurse")],
+        None,
+        crate::system_log::config::ReadDurability::BeforeAnswer,
+    )
+    .await
+    .expect("the first write");
     assert!(known.tokens.held(), "the writer learned the ids");
     super::gather::write_known(
         &mut conn,
         &known,
         &[indexed(second, &policy, "nurse")],
         None,
+        crate::system_log::config::ReadDurability::BeforeAnswer,
     )
     .await
     .expect("the second write, by the learned ids");
@@ -559,6 +568,7 @@ async fn a_token_retention_deleted_is_resolved_again_from_its_text() {
         &known,
         &[indexed(first, &policy, "leaving")],
         None,
+        crate::system_log::config::ReadDurability::BeforeAnswer,
     )
     .await
     .expect("the first write");
@@ -594,6 +604,7 @@ async fn a_token_retention_deleted_is_resolved_again_from_its_text() {
         &known,
         &[indexed(second, &policy, "leaving")],
         None,
+        crate::system_log::config::ReadDurability::BeforeAnswer,
     )
     .await
     .expect("the write, refused once and written again from the text");
@@ -629,6 +640,7 @@ async fn retention_between_the_lookup_and_the_insert_names_no_deleted_token() {
             &known,
             &[indexed(first, &policy, "racing")],
             None,
+            crate::system_log::config::ReadDurability::BeforeAnswer,
         )
         .await
         .expect("the first write");
@@ -678,6 +690,7 @@ async fn retention_between_the_lookup_and_the_insert_names_no_deleted_token() {
                 &known,
                 &[indexed(second, &policy, "racing")],
                 None,
+                crate::system_log::config::ReadDurability::BeforeAnswer,
             )
             .await
         }
@@ -709,4 +722,34 @@ async fn retention_between_the_lookup_and_the_insert_names_no_deleted_token() {
         .last()
         .expect("the caller's token");
     assert_stored(&pool, own, gone).await;
+}
+
+/// A write under `read_durability = "wal_writer"` stores its entry, and the
+/// asynchronous commit it sets holds for its own statement alone: the
+/// connection's setting is unchanged after it.
+#[tokio::test]
+async fn an_asynchronous_write_stores_its_entry_and_leaves_the_session_setting() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (policy, known, mut conn) = writer(&pool).await;
+    sqlx::query("SET synchronous_commit = on")
+        .execute(&mut *conn)
+        .await
+        .expect("the session setting");
+    let ehr = "7d44b88c-4199-4bad-97dc-0000000000e1";
+    super::gather::write_known(
+        &mut conn,
+        &known,
+        &[indexed(ehr, &policy, "nurse")],
+        None,
+        crate::system_log::config::ReadDurability::WalWriter,
+    )
+    .await
+    .expect("the asynchronous write");
+    let setting: String = sqlx::query_scalar("SHOW synchronous_commit")
+        .fetch_one(&mut *conn)
+        .await
+        .expect("the setting reads");
+    assert_eq!(setting, "on", "the statement's own setting ended with it");
+    assert_eq!(tokens_of(&pool, ehr).await.len(), 2, "the entry is stored");
 }

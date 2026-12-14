@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{IntakeEntry, take_in};
 use crate::access_log::store::AccessLogError;
 use crate::db::acquire::acquire;
+use crate::system_log::config::ReadDurability;
 use crate::telemetry::stage::{self, Stage};
 
 /// One request's entries waiting for the gathered intake write.
@@ -188,6 +189,7 @@ pub(super) async fn gather(
     queue: std::sync::Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Job>>>,
     known: std::sync::Arc<Known>,
     window: std::time::Duration,
+    durability: ReadDurability,
 ) {
     loop {
         let mut waiting = queue.lock().await;
@@ -210,7 +212,7 @@ pub(super) async fn gather(
             jobs.push(job);
         }
         drop(waiting);
-        write_jobs(&pool, &known, jobs, count).await;
+        write_jobs(&pool, &known, jobs, count, durability).await;
     }
 }
 
@@ -222,7 +224,13 @@ pub(super) async fn gather(
 /// refuses only its own request. Any other failure leaves the outcome of the
 /// statement unknown, or no statement ran, and every job is refused: none is
 /// written twice and none is answered as written when it may not be.
-pub(super) async fn write_jobs(pool: &sqlx::PgPool, known: &Known, jobs: Vec<Job>, count: usize) {
+pub(super) async fn write_jobs(
+    pool: &sqlx::PgPool,
+    known: &Known,
+    jobs: Vec<Job>,
+    count: usize,
+    durability: ReadDurability,
+) {
     let mut entries = Vec::with_capacity(count);
     let mut spans = Vec::with_capacity(jobs.len());
     let mut answers = Vec::with_capacity(jobs.len());
@@ -232,7 +240,7 @@ pub(super) async fn write_jobs(pool: &sqlx::PgPool, known: &Known, jobs: Vec<Job
         spans.push(start..entries.len());
         answers.push(job.done);
     }
-    let written = write_retrying(pool, known, &entries).await;
+    let written = write_retrying(pool, known, &entries, durability).await;
     match written {
         Err(refused) if answers.len() > 1 && refused_by_database(&refused) => {
             tracing::warn!(
@@ -242,7 +250,7 @@ pub(super) async fn write_jobs(pool: &sqlx::PgPool, known: &Known, jobs: Vec<Job
             );
             for (answer, span) in answers.into_iter().zip(spans) {
                 let own = match entries.get(span) {
-                    Some(own) => write_retrying(pool, known, own).await,
+                    Some(own) => write_retrying(pool, known, own, durability).await,
                     None => Err(AccessLogError::Gathered(None)),
                 };
                 // NOTE: our own design (#5770), a request that stopped waiting needs no answer.
@@ -269,9 +277,10 @@ pub(super) async fn write_retrying(
     pool: &sqlx::PgPool,
     known: &Known,
     entries: &[IntakeEntry],
+    durability: ReadDurability,
 ) -> Result<(), AccessLogError> {
     let mut conn = acquire(pool).await?;
-    write_known(&mut conn, known, entries, None).await
+    write_known(&mut conn, known, entries, None, durability).await
 }
 
 /// Writes `entries` on `conn`, which holds no transaction, in one statement
@@ -290,6 +299,7 @@ pub(super) async fn write_known(
     known: &Known,
     entries: &[IntakeEntry],
     reserved_by: Option<uuid::Uuid>,
+    durability: ReadDurability,
 ) -> Result<(), AccessLogError> {
     let today = jiff::Timestamp::now()
         .to_zoned_datetime(jiff::tz::TimeZone::UTC)
@@ -297,7 +307,14 @@ pub(super) async fn write_known(
     let mut stored = known.parts.stored(entries, today);
     let mut attempt = 1;
     loop {
-        let statement = take_in(&mut *conn, entries, reserved_by, &stored, &known.tokens);
+        let statement = take_in(
+            &mut *conn,
+            entries,
+            reserved_by,
+            &stored,
+            &known.tokens,
+            durability,
+        );
         match stage::instrument(Stage::Gather, statement).await {
             Err(refused)
                 if (!stored.is_empty() || known.tokens.held()) && unknown_part(&refused) =>

@@ -118,6 +118,7 @@ async fn open_write_stays_unsealed() {
         None,
         &std::collections::BTreeSet::from([part.as_str()]),
         &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+        ferroehr::system_log::config::ReadDurability::BeforeAnswer,
     )
     .await
     .expect("the open write");
@@ -291,6 +292,7 @@ async fn an_inserted_record_in_a_sealed_window_is_reported() {
             None,
             &std::collections::BTreeSet::new(),
             &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+            ferroehr::system_log::config::ReadDurability::BeforeAnswer,
         )
         .await
         .expect("a write that rolls back");
@@ -449,6 +451,7 @@ async fn every_inserting_statement_takes_its_xid_before_its_first_id() {
                 None,
                 &stored,
                 &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+                ferroehr::system_log::config::ReadDurability::BeforeAnswer,
             )
             .await
         }
@@ -574,6 +577,7 @@ async fn a_round_never_passes_a_write_holding_the_newest_xid() {
         None,
         &std::collections::BTreeSet::from([part.as_str()]),
         &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+        ferroehr::system_log::config::ReadDurability::BeforeAnswer,
     )
     .await
     .expect("the open write");

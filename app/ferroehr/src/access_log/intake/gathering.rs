@@ -22,6 +22,8 @@ pub struct Gathering {
     pub window: std::time::Duration,
     /// How many gathered writes may be in flight at once.
     pub writers: u16,
+    /// When a gathered write answers (`[audit.store] read_durability`).
+    pub durability: crate::system_log::config::ReadDurability,
 }
 
 impl Default for Gathering {
@@ -35,6 +37,7 @@ impl From<&crate::system_log::config::StoreConfig> for Gathering {
         Self {
             window: store.gather_window.get(),
             writers: store.gather_writers,
+            durability: store.read_durability,
         }
     }
 }

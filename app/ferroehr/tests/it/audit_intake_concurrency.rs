@@ -79,6 +79,7 @@ async fn concurrent_statements_with_a_shared_part_all_commit() {
                     None,
                     &BTreeSet::new(),
                     &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+                    ferroehr::system_log::config::ReadDurability::BeforeAnswer,
                 )
                 .await
             });

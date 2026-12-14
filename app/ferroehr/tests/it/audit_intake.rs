@@ -41,6 +41,7 @@ pub(crate) async fn write(pool: &PgPool, numbers: impl Iterator<Item = u32>) {
             None,
             &BTreeSet::new(),
             &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+            ferroehr::system_log::config::ReadDurability::BeforeAnswer,
         )
         .await
         .expect("the intake write");
@@ -279,6 +280,7 @@ async fn an_entry_reads_back_as_the_text_it_was_written_as() {
         None,
         &BTreeSet::new(),
         &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+        ferroehr::system_log::config::ReadDurability::BeforeAnswer,
     )
     .await
     .expect("the intake write");
