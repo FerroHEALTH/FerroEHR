@@ -213,6 +213,7 @@ mod tests {
     fn odin_reserves_no_foreign_keyword() {
         for word in [
             "matches",
+            "is_in",
             "occurrences",
             "existence",
             "cardinality",

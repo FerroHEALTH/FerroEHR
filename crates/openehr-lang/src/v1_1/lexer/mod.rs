@@ -523,6 +523,8 @@ mod tests {
     fn keywords_are_case_insensitive() {
         assert_eq!(adl("MATCHES"), vec![Token::SymMatches]);
         assert_eq!(adl("Is_In"), vec![Token::SymMatches]);
+        assert_eq!(adl("is_in"), vec![Token::SymMatches]);
+        assert_eq!(adl("IS_IN"), vec![Token::SymMatches]);
         assert_eq!(adl("OCCURRENCES"), vec![Token::SymOccurrences]);
         assert_eq!(adl("Existence"), vec![Token::SymExistence]);
         assert_eq!(adl("CaRdInAlItY"), vec![Token::SymCardinality]);
