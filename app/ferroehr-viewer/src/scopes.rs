@@ -188,6 +188,7 @@ fn resource_grant(scope: &ResourceScope) -> ResourceGrant {
         ResourceSelector::Template(_) => tr(ConsoleMsg::OperationalTemplates),
         ResourceSelector::Composition(_) => tr(ConsoleMsg::CompositionsMatchingTemplate),
         ResourceSelector::Aql(_) => tr(Msg::AqlQueries),
+        ResourceSelector::Extension(extension, _) => extension.name().to_owned(),
     };
     let pattern = scope.resource.pattern().as_str().to_owned();
     let broad = pattern == "*" || pattern == "**";
