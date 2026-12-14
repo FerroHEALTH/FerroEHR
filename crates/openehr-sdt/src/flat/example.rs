@@ -3,8 +3,8 @@
 
 //! Example instances of a [`WebTemplate`] (the `adl1.4/{id}/example` endpoint).
 //!
-//! [`example_composition`] at a [`DetailLevel`], [`example_party`] and
-//! [`example_instance`], built through [`composition_from_flat`]. `Required` and
+//! [`example_composition_tree`] at a [`DetailLevel`], [`example_party`] and
+//! [`example_instance`], each built from a FLAT document. `Required` and
 //! `Medium` are committable; populated leaves grow `required ⊆ medium ⊆ complete`.
 //!
 //! NOTE: ITS-REST says example generation is non-normative ("vendors may
