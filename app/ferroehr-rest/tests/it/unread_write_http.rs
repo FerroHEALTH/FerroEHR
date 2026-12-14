@@ -247,3 +247,30 @@ async fn a_create_reads_back_as_the_version_it_wrote() {
     let version: Value = serde_json::from_str(&body).expect("the VERSION");
     assert_eq!(version["uid"]["value"], uid.as_str(), "{body}");
 }
+
+/// A create judged on the copies that writes its item tags after its
+/// statement stands on the snapshot the statement proved the copies at, so
+/// the tags' own write checks its fences against it and lands.
+#[tokio::test]
+async fn a_create_with_item_tags_writes_them_after_its_statement() {
+    let (_db, pool, _svc, app, _pending) = Box::pin(armed_app()).await;
+    let (ehr, _) = ehr_with_composition(&app).await;
+    common::basic_person(&pool, NURSE).await;
+    let (status, _, body) = common::send(
+        &app,
+        http::Request::post(format!("{BASE}/ehr/{ehr}/composition"))
+            .header(
+                http::header::AUTHORIZATION,
+                crate::access_evaluator_http::credential(NURSE),
+            )
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .header("Prefer", "return=representation")
+            .header("openehr-item-tag", "key=\"category\",value=\"final\"")
+            .body(axum::body::Body::from(
+                common::ips_canonical_composition().to_string(),
+            ))
+            .expect("a request"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}

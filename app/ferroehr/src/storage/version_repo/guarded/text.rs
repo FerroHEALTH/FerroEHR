@@ -629,6 +629,13 @@ pub(in crate::storage::version_repo) fn statement(
     );
     reservation_cte(&mut sql, Token::Param(32));
     intake_ctes(&mut sql, fence, intake);
+    // NOTE: our own design (#7664), a write proven at its own snapshot names it, so the
+    // request's later writes check their fences against the snapshot the proof held at.
+    let notified = if unread {
+        ", pg_current_snapshot()::text AS own_snapshot"
+    } else {
+        notified
+    };
     flags_row(&mut sql, "a", (notified, false, intake.is_some()), plan);
     sql.finish()
 }

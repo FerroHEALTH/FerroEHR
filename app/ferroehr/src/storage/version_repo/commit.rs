@@ -562,6 +562,16 @@ pub async fn commit_folded(
         if let Some(intake) = &guard.intake {
             intake.read(&row)?;
         }
+        if guard
+            .unread
+            .as_ref()
+            .is_some_and(|unread| unread.ride.is_some())
+        {
+            let own: String = row.try_get("own_snapshot")?;
+            crate::party_binding::request::confirmed(&std::sync::Arc::new(
+                crate::db::snapshot::read(own)?,
+            ));
+        }
     }
     let rows = FoldedRows {
         contribution_id: row
