@@ -173,6 +173,14 @@ impl std::fmt::Debug for Job {
     }
 }
 
+/// Whether `entries` span more than one EHR: the entries of a population
+/// request, which a writer of their own takes (#7658).
+pub(super) fn spans_ehrs(entries: &[IntakeEntry]) -> bool {
+    let mut ehrs = entries.iter().map(|entry| entry.derived.ehr_id.as_deref());
+    ehrs.next()
+        .is_some_and(|first| ehrs.any(|ehr| ehr != first))
+}
+
 /// What the gathered writers learned the store holds: the shared parts.
 #[derive(Debug, Default)]
 pub(super) struct Known {

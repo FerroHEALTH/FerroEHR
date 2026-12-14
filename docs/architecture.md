@@ -666,7 +666,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   names ids of an older generation is refused and sent again as text. A batch goes in by one plain insert with no database function
   around it, the shared parts the writer knows stored left out;
   `[audit.store] gather_window`, at most 1 ms, lets more requests share one
-  statement (#6242). A write that fails refuses the request with
+  statement (#6242). A request whose entries span more than one EHR goes to
+  a writer of its own, so a population batch never shares a statement with
+  the entries of a one-EHR request (#7658). A write that fails refuses the request with
   `503`, so back-pressure replaces loss; there is no queue in memory and no
   fail mode. The records carry no foreign keys (#5887): the intake statement
   refuses a render policy or shared part the store does not hold in the

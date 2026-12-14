@@ -49,6 +49,44 @@ fn job(
     (Job { entries, done }, answer)
 }
 
+/// A request's entries go to the population writer only when they span more
+/// than one EHR (#7658).
+#[test]
+fn only_entries_of_more_than_one_ehr_are_a_population_request() {
+    let one = "7d44b88c-4199-4bad-97dc-0000000000e1";
+    let other = "7d44b88c-4199-4bad-97dc-0000000000e2";
+    assert!(!super::gather::spans_ehrs(&[]));
+    assert!(!super::gather::spans_ehrs(&[intake(one)]));
+    assert!(!super::gather::spans_ehrs(&[intake(one), intake(one)]));
+    assert!(super::gather::spans_ehrs(&[intake(one), intake(other)]));
+    assert!(super::gather::spans_ehrs(&[
+        intake(one),
+        intake(one),
+        intake(other)
+    ]));
+}
+
+/// A population request and a request of one EHR written through the
+/// writers at once are both written, each by its own writer (#7658).
+#[tokio::test]
+async fn a_population_request_and_a_read_are_both_written() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let writer = super::GroupWriter::spawn(&pool);
+    let population = (1..=40)
+        .map(|n| intake(&format!("7d44b88c-4199-4bad-97dc-0000000003{n:02}")))
+        .collect();
+    let read = vec![intake("7d44b88c-4199-4bad-97dc-0000000004f1")];
+    let (wide, one) = tokio::join!(writer.write(population), writer.write(read));
+    wide.expect("the population request is written");
+    one.expect("the read is written");
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM audit.access_log_entry")
+        .fetch_one(&pool)
+        .await
+        .expect("the intake");
+    assert_eq!(count, 41, "every entry once");
+}
+
 /// Of three requests gathered into one statement, the one whose entry the
 /// database refuses is refused, and the other two are written.
 #[tokio::test]
