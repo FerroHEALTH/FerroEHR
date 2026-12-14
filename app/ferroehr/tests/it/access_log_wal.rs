@@ -78,9 +78,10 @@ fn read(n: u32) -> AuditEvent {
     event
 }
 
-/// The WAL bytes each relation took between `from` and `to`, data and full
-/// page images, by the relation's name, a TOAST relation named after its
-/// table.
+/// The WAL bytes each relation of this database took between `from` and
+/// `to`, data and full page images, by the relation's name, a TOAST relation
+/// named after its table; the clones of one template share their file
+/// nodes, so the other databases' records are left out by their database.
 async fn wal_by_relation(pool: &sqlx::PgPool, from: &str, to: &str) -> Vec<(String, i64, i64)> {
     sqlx::query_as(
         "SELECT coalesce(t.oid::regclass::text || ' (toast)', \
@@ -91,6 +92,7 @@ async fn wal_by_relation(pool: &sqlx::PgPool, from: &str, to: &str) -> Vec<(Stri
            LEFT JOIN pg_class r ON r.oid = pg_filenode_relation(0, b.relfilenode) \
            LEFT JOIN pg_class t ON t.reltoastrelid = r.oid \
           WHERE b.relforknumber = 0 \
+            AND b.reldatabase = (SELECT d.oid FROM pg_database d WHERE d.datname = current_database()) \
           GROUP BY 1 ORDER BY 2 + 3 DESC",
     )
     .bind(from)

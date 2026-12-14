@@ -26,19 +26,38 @@
 -- No openEHR spec governs audit storage: our own design.
 
 -- The key of a coded action and result: the first 8 bytes of the SHA-256 of
--- the four texts as a JSON array; NULL when all four are.
+-- the four texts, each written as its length, a colon and itself, or `-`
+-- when absent, one to a line, as UTF-8 (decode of the text with each
+-- backslash doubled); NULL when all four are absent. Its body is immutable
+-- and names every object by its schema, so the planner inlines it into the
+-- intake statement and it runs as no statement of its own.
 CREATE FUNCTION audit.access_log_coding_key(p_action_terminology text, p_action_code text,
                                             p_result_terminology text, p_result_code text)
     RETURNS bigint
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
-    SET search_path = pg_catalog
     AS $$
-    SELECT CASE WHEN num_nonnulls(p_action_terminology, p_action_code,
-                                  p_result_terminology, p_result_code) = 0 THEN NULL
-                ELSE ('x' || left(encode(sha256(convert_to(json_build_array(
-                         p_action_terminology, p_action_code,
-                         p_result_terminology, p_result_code)::text, 'UTF8')), 'hex'), 16))
-                     ::bit(64)::bigint END
+    SELECT CASE WHEN pg_catalog.num_nonnulls(p_action_terminology, p_action_code,
+                                             p_result_terminology, p_result_code)
+                     OPERATOR(pg_catalog.=) 0 THEN NULL::bigint
+                ELSE (('x' OPERATOR(pg_catalog.||) pg_catalog.left(pg_catalog.encode(
+                          pg_catalog.sha256(pg_catalog.decode(pg_catalog.replace(
+                              coalesce(pg_catalog.length(p_action_terminology)::pg_catalog.text
+                                       OPERATOR(pg_catalog.||) ':'
+                                       OPERATOR(pg_catalog.||) p_action_terminology, '-')
+                              OPERATOR(pg_catalog.||) E'\n' OPERATOR(pg_catalog.||)
+                              coalesce(pg_catalog.length(p_action_code)::pg_catalog.text
+                                       OPERATOR(pg_catalog.||) ':'
+                                       OPERATOR(pg_catalog.||) p_action_code, '-')
+                              OPERATOR(pg_catalog.||) E'\n' OPERATOR(pg_catalog.||)
+                              coalesce(pg_catalog.length(p_result_terminology)::pg_catalog.text
+                                       OPERATOR(pg_catalog.||) ':'
+                                       OPERATOR(pg_catalog.||) p_result_terminology, '-')
+                              OPERATOR(pg_catalog.||) E'\n' OPERATOR(pg_catalog.||)
+                              coalesce(pg_catalog.length(p_result_code)::pg_catalog.text
+                                       OPERATOR(pg_catalog.||) ':'
+                                       OPERATOR(pg_catalog.||) p_result_code, '-'),
+                              E'\\', E'\\\\'), 'escape')), 'hex'), 16))
+                      ::pg_catalog.bit(64))::bigint END
 $$;
 
 CREATE TABLE audit.access_log_coding (
