@@ -393,11 +393,8 @@ impl<'e> Columns<'e> {
 /// The intake's common table expressions with `$tokens`, those that resolve
 /// the batch's search tokens into `tok (record, tokens)`, and `$gate` closing
 /// the entries' and the tokens' sources: empty, or the condition a statement
-/// that writes beside them holds them to.
+/// that writes beside them holds them to; `$own` adds columns to the first.
 macro_rules! intake_ctes {
-    ($tokens:expr, $gate:expr) => {
-        intake_ctes!($tokens, $gate, "")
-    };
     ($tokens:expr, $gate:expr, $own:expr) => {
         concat!(
             "own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken",
@@ -527,9 +524,6 @@ macro_rules! intake_ctes {
 /// The intake statement with `$tokens` ([`intake_ctes`]), which answers each
 /// token unit's ids and the generation they were read in.
 macro_rules! intake_statement {
-    ($tokens:expr) => {
-        intake_statement!($tokens, "")
-    };
     ($tokens:expr, $own:expr) => {
         concat!(
             "WITH ",
@@ -594,29 +588,12 @@ macro_rules! tokens_18 {
 /// (`PostgreSQL` 19, `INSERT`), so it nests no statement (#7552). Each
 /// entry's columns are gathered by `unnest`, so the cost grows with the
 /// entries alone (#7154).
-pub const PLAIN: &str = intake_statement!(tokens_19!());
+pub const PLAIN: &str = intake_statement!(tokens_19!(), "");
 
 /// [`PLAIN`] on `PostgreSQL` 18, which has no `ON CONFLICT DO SELECT`: the
 /// tokens are resolved by `audit.search_tokens_of`, called only when the
 /// batch carries a token.
-pub const PLAIN_18: &str = intake_statement!(tokens_18!());
-
-/// The setting that commits an intake statement asynchronously, read in the
-/// statement's first common table expression so it holds for its own commit
-/// (`PostgreSQL` docs §28.4 Asynchronous Commit, §19.5.1 `synchronous_commit`).
-macro_rules! asynchronous {
-    () => {
-        ", pg_catalog.set_config('synchronous_commit', 'off', true) AS durability"
-    };
-}
-
-/// [`PLAIN`] committed asynchronously: the statement answers once it is
-/// committed, and the write-ahead log writer flushes it within
-/// `wal_writer_delay` (`[audit.store] read_durability = "wal_writer"`).
-pub const PLAIN_ASYNC: &str = intake_statement!(tokens_19!(), asynchronous!());
-
-/// [`PLAIN_18`] committed asynchronously, as [`PLAIN_ASYNC`].
-pub const PLAIN_18_ASYNC: &str = intake_statement!(tokens_18!(), asynchronous!());
+pub const PLAIN_18: &str = intake_statement!(tokens_18!(), "");
 
 /// Write `entries`, checked and with no index, into the intake on `conn` in
 /// one statement, with no shared part stored before and no token id known:
@@ -673,18 +650,8 @@ pub async fn take_in(
     let mut batch = known.batch(entries)?;
     let known_ids = std::mem::take(&mut batch.known);
     let (columns, keys, texts) = columns_of(entries, &known_ids, stored);
-    let statement = match (crate::db::server_version::FindOrStore::of(conn), durability) {
-        (crate::db::server_version::FindOrStore::DoSelect, ReadDurability::BeforeAnswer) => PLAIN,
-        (crate::db::server_version::FindOrStore::DoSelect, ReadDurability::WalWriter) => {
-            PLAIN_ASYNC
-        }
-        (crate::db::server_version::FindOrStore::InsertThenRead, ReadDurability::BeforeAnswer) => {
-            PLAIN_18
-        }
-        (crate::db::server_version::FindOrStore::InsertThenRead, ReadDurability::WalWriter) => {
-            PLAIN_18_ASYNC
-        }
-    };
+    let statement =
+        durability::statement(crate::db::server_version::FindOrStore::of(conn), durability);
     let (query, units) = batch.bound(
         columns
             .bound(sqlx::query_as(statement))
@@ -820,6 +787,7 @@ impl GroupWriter {
 }
 
 pub mod beside;
+pub mod durability;
 mod gather;
 pub mod gathering;
 pub mod tokens;

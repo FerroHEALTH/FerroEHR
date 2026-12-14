@@ -38,10 +38,10 @@ macro_rules! beside_gate {
 /// the entries and tokens written only when the statement writes its
 /// CONTRIBUTION `c`, so one statement, and one commit, writes the version and
 /// its record or neither.
-pub const BESIDE: &str = intake_ctes!(tokens_19!(), beside_gate!());
+pub const BESIDE: &str = intake_ctes!(tokens_19!(), beside_gate!(), "");
 
 /// [`BESIDE`] on `PostgreSQL` 18 ([`PLAIN_18`]).
-pub const BESIDE_18: &str = intake_ctes!(tokens_18!(), beside_gate!());
+pub const BESIDE_18: &str = intake_ctes!(tokens_18!(), beside_gate!(), "");
 
 /// One token unit an intake statement resolved: its position, its ids and
 /// the generation they were read in.

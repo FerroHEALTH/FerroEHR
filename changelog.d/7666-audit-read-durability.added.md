@@ -1,0 +1,1 @@
+- **`[audit.store] read_durability`** chooses when an access record that commits with no write of its own is durable: `before_answer` (the default, as before) or `wal_writer`, which answers once the record is committed and leaves the flush to PostgreSQL's WAL writer. Records of operations that touch no personal health data no longer wait for the flush.

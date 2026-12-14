@@ -48,6 +48,7 @@ pub mod carried;
 pub mod chain_walk;
 pub mod chains;
 pub mod delivery;
+mod durability;
 #[cfg(feature = "fhir")]
 pub(crate) mod entries;
 pub mod frontier;
@@ -576,12 +577,13 @@ impl AuditStore {
             return Ok((uids, wrote));
         }
         let mut conn = acquire(&self.pool).await?;
-        if Self::one_statement(&writing, &records) {
+        let flushed = reserved_by.is_some() || !durability::touch_no_health_data(&records);
+        if flushed && Self::one_statement(&writing, &records) {
             return self
                 .take_in(&mut conn, &writing, records, ends, reserved_by)
                 .await;
         }
-        let mut tx = conn.begin().await?;
+        let mut tx = durability::begin(&mut conn, flushed).await?;
         let (ids, wrote) = self
             .take_in(&mut tx, &writing, records, ends, reserved_by)
             .await?;
