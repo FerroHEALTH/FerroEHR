@@ -689,11 +689,22 @@ fn columns_of<'e>(
 /// waiting when its previous write returned in one statement that commits on
 /// its own, and answers each request once that commit is durable. Under load one commit, and one flush of the
 /// write-ahead log, serves many requests; alone, a request waits for its own
-/// statement only. No specification governs it: our own design.
+/// statement only. A request whose entries span more than one EHR goes to a
+/// writer of its own, so no request of one EHR waits behind a population
+/// batch (#7658). No specification governs it: our own design.
 #[derive(Debug, Clone)]
 pub struct GroupWriter {
     jobs: tokio::sync::mpsc::Sender<Job>,
+    population: tokio::sync::mpsc::Sender<Job>,
     known: Arc<Known>,
+}
+
+/// Whether `entries` span more than one EHR: the entries of a population
+/// request, which a writer of their own takes (#7658).
+fn spans_ehrs(entries: &[IntakeEntry]) -> bool {
+    let mut ehrs = entries.iter().map(|entry| entry.derived.ehr_id.as_deref());
+    ehrs.next()
+        .is_some_and(|first| ehrs.any(|ehr| ehr != first))
 }
 
 impl GroupWriter {
@@ -706,13 +717,14 @@ impl GroupWriter {
 
     /// The writers over `pool` that `gathering` sets, the window at most
     /// [`GATHER_WINDOW_MAX`] and between one and [`GATHER_WRITERS_MAX`]
-    /// writers.
+    /// writers, and the one writer of population requests beside them.
     #[must_use]
     pub fn spawn_gathering(pool: &sqlx::PgPool, gathering: Gathering) -> Self {
         let window = gathering.window.min(GATHER_WINDOW_MAX);
         let writers = gathering.writers.clamp(1, GATHER_WRITERS_MAX);
         let (jobs, queue) = tokio::sync::mpsc::channel(QUEUE);
         let queue = Arc::new(tokio::sync::Mutex::new(queue));
+        let (population, population_queue) = tokio::sync::mpsc::channel(QUEUE);
         let known = Arc::new(Known::default());
         for _ in 0..writers {
             tokio::spawn(gather(
@@ -722,7 +734,17 @@ impl GroupWriter {
                 window,
             ));
         }
-        Self { jobs, known }
+        tokio::spawn(gather(
+            pool.clone(),
+            Arc::new(tokio::sync::Mutex::new(population_queue)),
+            Arc::clone(&known),
+            window,
+        ));
+        Self {
+            jobs,
+            population,
+            known,
+        }
     }
 
     /// Write `entries`, held under `reserved_by`, on `conn`, which holds no
@@ -746,8 +768,10 @@ impl GroupWriter {
         gather::write_known(conn, &self.known, entries, reserved_by).await
     }
 
-    /// Write `entries` durably in the next gathered statement. The current request gives back the
-    /// connections it keeps before it waits for the writers.
+    /// Write `entries` durably in the next gathered statement, of the
+    /// population writer when they span more than one EHR. The current
+    /// request gives back the connections it keeps before it waits for the
+    /// writers.
     ///
     /// # Errors
     /// [`AccessLogError::Gathered`] when the gathered write fails or the
@@ -756,12 +780,16 @@ impl GroupWriter {
         if entries.is_empty() {
             return Ok(());
         }
+        let jobs = if spans_ehrs(&entries) {
+            &self.population
+        } else {
+            &self.jobs
+        };
         let (done, answer) = tokio::sync::oneshot::channel();
         // NOTE: our own design (#6008), the writers take connections of the pool this request may
         // keep one of, so the request gives back what it keeps before it waits for them.
         crate::db::acquire::handoff(async {
-            self.jobs
-                .send(Job { entries, done })
+            jobs.send(Job { entries, done })
                 .await
                 .map_err(|_stopped| AccessLogError::Gathered(None))?;
             match answer.await {
