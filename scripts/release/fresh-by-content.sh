@@ -16,7 +16,8 @@
 # rebuild; an unchanged file was compiled from exactly this content by the
 # build that wrote the manifest, or found fresh by it, so its artifacts hold.
 # The manifest is written before the build, so a build that fails halfway
-# leaves artifacts of the content the manifest names.
+# leaves artifacts of the content the manifest names. A cache that a build
+# without this script touched since is treated as having no manifest.
 # No specification governs this: our own design.
 #
 # Usage: scripts/release/fresh-by-content.sh <tree> <target>
@@ -35,8 +36,17 @@ now="$(mktemp)"
 trap 'rm -f "$now"' EXIT
 (cd "$tree" && find . -path "./$target_rel" -prune -o -type f -print0 | sort -z | xargs -0 -r sha256sum) >"$now"
 
-changed=0
+# The build touches the manifest once cargo succeeds, so dep-info newer than
+# it was written by a build that failed or ran without this script (a
+# checkout older than it), and the manifest no longer names the content the
+# cache holds.
+foreign=""
 if [[ -f "$manifest" ]]; then
+  foreign="$(find "$2" -name '*.d' -newer "$manifest" -print -quit)"
+fi
+
+changed=0
+if [[ -f "$manifest" && -z "$foreign" ]]; then
   # A line of `now` that the manifest lacks names a new or changed file.
   while IFS= read -r line; do
     (cd "$tree" && touch -- "${line:66}")
