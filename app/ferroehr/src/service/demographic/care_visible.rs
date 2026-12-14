@@ -268,7 +268,9 @@ impl FerroEhrService {
             ReadBody::Value(value) => Some(Cow::Borrowed(value)),
             // NOTE: our own design, the stored text is our own jsonb rendering, which escapes no
             // ASCII, so a body whose text lacks the code carries no care relationship.
-            ReadBody::RawJson(text) if !names_care(text.bytes()) => return Ok(None),
+            ReadBody::RawJson(text) if text.bytes().is_ok_and(|b| !names_care(b)) => {
+                return Ok(None);
+            }
             ReadBody::RawJson(_) => {
                 Some(Cow::Owned(body.clone().into_value().map_err(|error| {
                     ServiceError::exception(format!("the stored relationship {vo_id}: {error}"))

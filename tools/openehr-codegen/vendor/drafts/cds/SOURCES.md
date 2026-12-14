@@ -12,6 +12,18 @@ openEHR publication. Issue #450 tracks it, and the research behind it is
 |---|---|
 | `openehr_cds.adoc`, which includes `master01` to `masterB` | The specification text, in the chapter structure of an openEHR specification |
 | `openehr_cds_3.0.0-draft.bmm.json` | A P_BMM 2.4 schema of every class the text defines |
+| `examples/cha2ds2_vasc.module.json` | A worked module with three test cases, in `release_candidate`, synthetic and not for clinical use |
+| `examples/sepsis_screen.module.json` | The worked module `org.example::sepsis_screen.v1.2.0` that the PROC 2.0.0 draft's worked plan calls, `published`, approved and signed, with five test cases, synthetic and not for clinical use |
+| `examples/sepsis_screen.opt` | The operational template `Sepsis screen` its data requirement and output target resolve in, with the two observation archetypes it holds; the module pins it by SHA-256 |
+| `examples/sepsis_screen.public.jwk.json` | The public key of the example signing key, an ML-DSA-65 JSON Web Key of key type `AKP` (RFC 9964) under the `kid` `example-content-2026-12` for the signer `org.example` |
+
+The sepsis screen module is signed once with an ML-DSA-65 key generated
+for it, a detached, unencoded JWS (RFC 7515, RFC 7797). Only the public
+key and the signature are published; the private key was discarded when
+the signature was made, so a change to the module or its template needs a
+new example key. The examples are FerroHEALTH's own synthetic content:
+no guideline text and no licensed terminology content is copied, and the
+archetype and template identifiers are examples, not CKM artefacts.
 
 ## Licence
 
