@@ -1,0 +1,1 @@
+- After an update that leaves a composition's content unchanged, an AQL row's served-version locator names the version the row was served through, the trunk head or each version under `ALL_VERSIONS`. Before, it named the earlier version whose content the update shares, and the access record read the served facts from that version.
