@@ -441,7 +441,9 @@ mod pool_tests {
             let text = encoded_on_the_pool(value)
                 .await
                 .expect("the answer should encode");
-            assert!(matches!(text, ReadBody::RawJson(text) if text.len() > 32 * 1024 * 1024));
+            assert!(
+                matches!(text, ReadBody::RawJson(text) if text.text_len().unwrap() > 32 * 1024 * 1024)
+            );
         })
         .await
         .expect("the probe should finish");

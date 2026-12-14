@@ -176,10 +176,10 @@ async fn a_recorded_update_commits_its_entry_with_its_version() {
     );
 }
 
-/// A recorded EHR create holds its record under a reservation its statement
-/// commits, as before (#7557): its statement carries no intake.
+/// A recorded EHR create commits its entry in the transaction that creates
+/// the EHR.
 #[tokio::test]
-async fn a_recorded_ehr_create_holds_its_record() {
+async fn a_recorded_ehr_create_commits_its_entry_with_the_ehr() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let svc = audited_with(&pool, |svc| svc).await;
@@ -187,11 +187,18 @@ async fn a_recorded_ehr_create_holds_its_record() {
     let (outcome, recorder) =
         recorded(async move { Box::pin(writer.create_ehr_meta(WriteRequest::new(None))).await })
             .await;
-    outcome.expect("the recorded create commits");
+    let (ehr, _) = outcome.expect("the recorded create commits");
+    nothing_reserved(&pool, &recorder).await;
+    let ehr_xid = xid_of(
+        &pool,
+        "SELECT xmin::text FROM clinical.ehr WHERE id = $1",
+        ehr.0,
+    )
+    .await;
     assert_eq!(
-        recorder.reserved().len(),
-        1,
-        "the create took one reservation"
+        entry_xids(&pool).await,
+        vec![ehr_xid],
+        "its one entry commits in the EHR's transaction"
     );
 }
 

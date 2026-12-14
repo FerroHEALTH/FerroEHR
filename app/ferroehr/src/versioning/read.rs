@@ -347,7 +347,7 @@ pub(crate) fn raw_version_read(
             && stored.stable_compatible != Some(true));
     let mut raw_json = stored.canonical_text.take();
     if needs_value && let Some(text) = raw_json.as_ref() {
-        stored.canonical = serde_json::from_slice(text.bytes()).map_err(|e| {
+        stored.canonical = serde_json::from_slice(text.bytes()?).map_err(|e| {
             ServiceError::exception(format!(
                 "the stored body of versioned object {} is not decodable JSON: {e}",
                 stored.vo_id

@@ -154,17 +154,28 @@ where
     };
     match resolve_accept(headers, CANONICAL, WireFormat::CanonicalJson) {
         Some(WireFormat::CanonicalJson) => match text.gzip() {
-            Some(member) if precompressed.serves(headers, text.len()) => {
+            Some(member)
+                if text
+                    .text_len()
+                    .is_ok_and(|len| precompressed.serves(headers, len)) =>
+            {
                 let mut resp = body(status, APPLICATION_JSON, member.clone());
                 let coded = resp.headers_mut();
                 coded.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
                 coded.append(header::VARY, HeaderValue::from_static("accept-encoding"));
                 resp
             }
-            _ => body(status, APPLICATION_JSON, text.bytes().clone()),
+            _ => match text.bytes() {
+                Ok(bytes) => body(status, APPLICATION_JSON, bytes.clone()),
+                Err(e) => stored_fault(&e),
+            },
         },
         Some(WireFormat::CanonicalXml) => {
-            match openehr_its::json::from_canonical_slice::<T>(text.bytes()) {
+            let bytes = match text.bytes() {
+                Ok(bytes) => bytes,
+                Err(e) => return stored_fault(&e),
+            };
+            match openehr_its::json::from_canonical_slice::<T>(bytes) {
                 Ok(typed) => respond_xml(headers, status, &typed, root_tag),
                 Err(e) => crate::overview::error::internal_fault(
                     "re-type the stored canonical JSON for the XML response",
@@ -263,6 +274,11 @@ impl IntoErrorResponse for ApiError {
     fn into_response_body(self) -> Response {
         crate::overview::error::RestError::from(self).into_response()
     }
+}
+
+/// The `500` of a stored body that does not read back.
+fn stored_fault(e: &ferroehr::storage::error::StorageError) -> Response {
+    crate::overview::error::internal_fault("read the stored body", e).into_response_body()
 }
 
 /// A canonical-JSON response of `value`.

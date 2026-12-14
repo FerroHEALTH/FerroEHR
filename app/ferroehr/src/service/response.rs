@@ -20,6 +20,8 @@ use jiff::Timestamp;
 use openehr_rm::prelude::ItemTag;
 use serde_json::Value;
 
+use crate::storage::error::StorageError;
+
 /// Typed metadata about a versioned resource a write/read produced, from
 /// which the protocol adapter derives the spec-mandated `ETag`/`Location`
 /// headers.
@@ -160,15 +162,16 @@ impl ReadBody {
     /// parsed on demand.
     ///
     /// # Errors
-    /// The `serde_json` rejection of undecodable text (the stored body is our
-    /// own jsonb rendering — a failure is corrupt data, never a client
-    /// condition; callers map it to an internal fault).
-    pub fn into_value(self) -> Result<Value, serde_json::Error> {
+    /// [`StorageError::BodyInflate`] for a stored gzip member that does not
+    /// inflate and [`StorageError::BodyDecode`] for undecodable text: the
+    /// stored body is our own rendering, so either is corrupt data, never a
+    /// client condition, and callers map it to an internal fault.
+    pub fn into_value(self) -> Result<Value, StorageError> {
         match self {
             ReadBody::Value(v) => Ok(v),
             ReadBody::RawJson(text) => {
                 crate::telemetry::conversion::record("stored_text_to_value");
-                serde_json::from_slice(text.bytes())
+                serde_json::from_slice(text.bytes()?).map_err(StorageError::BodyDecode)
             }
         }
     }
@@ -207,7 +210,7 @@ impl RawServiceResponse {
     ///
     /// # Errors
     /// As [`ReadBody::into_value`].
-    pub fn into_value_response(self) -> Result<ServiceResponse, serde_json::Error> {
+    pub fn into_value_response(self) -> Result<ServiceResponse, StorageError> {
         Ok(ServiceResponse {
             body: self.body.into_value()?,
             meta: self.meta,

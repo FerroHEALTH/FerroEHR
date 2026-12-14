@@ -5,7 +5,7 @@ use std::io::{Read as _, Write as _};
 
 use proptest::prelude::*;
 
-use super::{GzipError, deflate, inflate, stored_size};
+use super::{GzipError, deflate, inflate, inflate_head, inflated_len, stored_size};
 
 /// A deterministic byte stream of `n` bytes from `seed` (xorshift), drawn
 /// from `alphabet` so the matches range from none to many.
@@ -188,4 +188,27 @@ fn an_incompressible_text_is_stored_within_its_bound() {
         deflate(&high).len() <= bound(high.len()),
         "nine-bit literals are stored"
     );
+}
+
+#[test]
+fn a_head_is_the_start_of_the_text_and_the_length_is_the_whole_text() {
+    for text in inputs() {
+        let member = deflate(&text);
+        assert_eq!(inflated_len(&member).unwrap(), text.len());
+        for len in [0, 1, 64, 2048, text.len(), text.len() + 1] {
+            let mut head = vec![0u8; len];
+            let written = inflate_head(&member, &mut head).unwrap();
+            assert_eq!(
+                head[..written],
+                text[..len.min(text.len())],
+                "head of {len} bytes"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_head_of_a_member_with_no_gzip_header_is_refused() {
+    assert!(inflate_head(b"not a gzip member", &mut [0u8; 16]).is_err());
+    assert!(matches!(inflated_len(b"abc"), Err(GzipError::Truncated)));
 }

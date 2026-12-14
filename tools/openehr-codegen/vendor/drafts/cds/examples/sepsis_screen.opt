@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
-<!-- SPDX-License-Identifier: BUSL-1.1 -->
+<!-- SPDX-License-Identifier: CC-BY-SA-3.0 -->
 <!-- A FerroHEALTH example operational template for the CDS 3.0.0 draft's worked
      module org.example::sepsis_screen, synthetic and not for clinical use. -->
 <template xmlns="http://schemas.openehr.org/v1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">

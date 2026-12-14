@@ -3600,7 +3600,7 @@
         "subject": {
           "_type": "P_BMM_SINGLE_PROPERTY",
           "name": "subject",
-          "documentation": "The subject; absent under `/ehr/{ehr_id}`, where the EHR's subject is meant.",
+          "documentation": "The subject; for an individual subject, the subject of the EHR `openehr-ehr-id` names, which it may leave out (rule R9).",
           "type": "PARTY_PROXY"
         },
         "time_zone": {

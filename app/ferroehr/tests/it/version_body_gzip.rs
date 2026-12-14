@@ -99,7 +99,7 @@ async fn a_commit_stores_the_body_as_a_gzip_member_a_read_serves_whole() {
         ferroehr::service::response::ReadBody::RawJson(served) => {
             assert_eq!(
                 stored.as_slice(),
-                served.bytes().as_ref(),
+                served.bytes().expect("the member inflates").as_ref(),
                 "the read serves the inflated bytes"
             );
             assert_eq!(

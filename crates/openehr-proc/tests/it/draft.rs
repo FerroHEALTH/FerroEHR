@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The PROC 2.0.0 draft's generated types (`draft::proc_2_0`, the `draft`
-//! feature): a work plan whose decision task calls a CDS 3.0.0 decision
-//! module, the execution that runs it and a callback notification read through
+//! feature): the draft's worked sepsis screening plan, a work plan whose
+//! decision task calls a CDS 3.0.0 decision module, the execution that runs it and a callback notification read through
 //! the strict canonical-JSON codec and write back to the same document, as do the history events that carry a reassignment's
 //! new owner and a change made before activation, and the reader refuses a
 //! member the BMM does not declare.
@@ -15,8 +15,11 @@ use openehr_proc::draft::proc_2_0::execution::work_plan_execution::WorkPlanExecu
 use openehr_proc::draft::proc_2_0::history::execution_event::ExecutionEvent;
 use serde_json::{Value, json};
 
-// TODO(#7603): read the draft's worked plan back through `WorkPlan` again once
-// FerroTASK publishes it in the restructured draft's form.
+/// The worked plan the PROC 2.0.0 draft publishes beside its schema, vendored
+/// with it by `scripts/vendor/ferrotask-drafts.sh`.
+const EXAMPLE: &str = include_str!(
+    "../../../../tools/openehr-codegen/vendor/drafts/proc/examples/sepsis_screening.work_plan.json"
+);
 
 fn text(value: &str) -> Value {
     json!({ "_type": "DV_TEXT", "value": value })
@@ -93,6 +96,16 @@ fn written<T: serde::Serialize + serde::de::DeserializeOwned>(
     value: &Value,
 ) -> Result<Value, serde_json::Error> {
     serde_json::to_value(serde_json::from_value::<T>(value.clone())?)
+}
+
+#[test]
+fn the_worked_plan_reads_and_writes_back_unchanged() {
+    let value: Value = serde_json::from_str(EXAMPLE).expect("the vendored plan is JSON");
+    assert_eq!(
+        written::<WorkPlan>(&value).expect("the worked plan reads and writes"),
+        value,
+        "the worked plan writes back to the example"
+    );
 }
 
 #[test]

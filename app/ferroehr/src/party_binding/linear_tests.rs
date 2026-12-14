@@ -3,8 +3,9 @@
 
 //! What the per-row cost tests of the party-binding statements share
 //! (#7167): the two sizes, a `time_validity` of the generated RM types, the
-//! timing of the two sizes in turn and the bound on the cost per row. No
-//! openEHR spec governs the side tables or their SQL: our own design.
+//! CPU time a statement takes in its backend, the measure of the two sizes in
+//! turn and the bound on the cost per row. No openEHR spec governs the side
+//! tables or their SQL: our own design.
 
 #![expect(
     clippy::disallowed_types,
@@ -47,14 +48,60 @@ pub(crate) fn validity(n: u32) -> Value {
     })
 }
 
-/// A fresh store and its party pool.
-pub(crate) async fn party_store() -> (testkit::TestDb, sqlx::PgPool) {
+/// A fresh store, its party pool and a pool of the test's own role, which
+/// reads a backend's CPU time ([`Cpu`]).
+pub(crate) async fn party_store() -> (testkit::TestDb, sqlx::PgPool, Cpu) {
     let db = testkit::db().await.expect("testkit database");
     let pool = crate::db::domain_pool_from(&db.pool(), crate::db::domain::Domain::Party);
-    (db, pool)
+    let cpu = Cpu(db.pool());
+    (db, pool, cpu)
 }
 
-/// The fastest of [`RUNS`] timings by `time` of a write of [`SMALL`] rows and
+/// The clock ticks a second of CPU time counts in `/proc/<pid>/stat`
+/// (`sysconf(_SC_CLK_TCK)`, 100 on Linux).
+const TICKS: u64 = 100;
+
+/// Reads the CPU time a `PostgreSQL` backend has used, through a pool of the
+/// test's own role, which may read the server's files (`pg_read_file`).
+///
+/// A statement's CPU time in its backend is the work it does: a busy runner
+/// delays the statement and moves its wall time, while its CPU time stays
+/// (#7619).
+#[derive(Debug, Clone)]
+pub(crate) struct Cpu(sqlx::PgPool);
+
+impl Cpu {
+    /// The user and system CPU time the backend `pid` has used so far: the
+    /// `utime` and `stime` fields of `/proc/<pid>/stat` (Linux `proc(5)`), the
+    /// 12th and 13th after the parenthesized command.
+    pub(crate) async fn of(&self, pid: i32) -> Duration {
+        let stat: String = sqlx::query_scalar("SELECT pg_read_file('/proc/' || $1 || '/stat')")
+            .bind(pid.to_string())
+            .fetch_one(&self.0)
+            .await
+            .expect("the backend's stat is read");
+        let after = stat.rsplit_once(')').map_or("", |(_, rest)| rest);
+        let fields: Vec<&str> = after.split_whitespace().collect();
+        let field = |at: usize| -> u64 {
+            fields
+                .get(at)
+                .and_then(|f| f.parse().ok())
+                .expect("a CPU time field of the backend's stat")
+        };
+        let ticks = field(11) + field(12);
+        Duration::from_millis((ticks * 1000).div_euclid(TICKS))
+    }
+}
+
+/// The backend of `conn`, whose CPU time [`Cpu::of`] reads.
+pub(crate) async fn backend(conn: &mut sqlx::PgConnection) -> i32 {
+    sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(conn)
+        .await
+        .expect("the backend pid")
+}
+
+/// The least of [`RUNS`] measures by `time` of a write of [`SMALL`] rows and
 /// of one of [`LARGE`], as `(small, large)`.
 ///
 /// The two sizes run in turn, so a load on the runner that comes and goes
@@ -70,8 +117,8 @@ pub(crate) async fn fastest(mut time: impl AsyncFnMut(u32) -> Duration) -> (Dura
     (small, large)
 }
 
-/// Asserts that `large`, the time of [`LARGE`] rows, costs no more than 1.5
-/// times per row what `small`, the time of [`SMALL`], does.
+/// Asserts that `large`, the CPU time of [`LARGE`] rows, costs no more than
+/// 1.5 times per row what `small`, the CPU time of [`SMALL`], does.
 pub(crate) fn assert_linear(what: &str, small: Duration, large: Duration) {
     let per_small = small.as_secs_f64() / f64::from(SMALL);
     let per_large = large.as_secs_f64() / f64::from(LARGE);

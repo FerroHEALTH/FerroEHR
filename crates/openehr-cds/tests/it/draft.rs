@@ -3,18 +3,23 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The CDS 3.0.0 draft's generated types (`draft::cds_3_0`, the `draft`
-//! feature): a decision module in the draft's form reads through the strict
-//! canonical-JSON codec and writes back to the same document, the reader
-//! refuses a member the BMM does not declare, and the draft's worked example
-//! material (the sepsis screen module's signature, template pin and caller)
-//! holds together.
+//! feature): the draft's worked examples, the CHA2DS2-VASc and sepsis screen
+//! decision modules, and a module in the draft's form read through the strict
+//! canonical-JSON codec and write back to the same document, the reader
+//! refuses a member the BMM does not declare, and the worked example material
+//! (the sepsis screen module's signature, template pin and caller) holds
+//! together.
 
 use openehr_cds::draft::cds_3_0::module::decision_module::DecisionModule;
 use openehr_cds::draft::cds_3_0::module::module_id::ModuleId;
 use serde_json::{Value, json};
 
-// TODO(#7603): read the worked examples through `DecisionModule` again once
-// FerroTASK publishes them in the restructured draft's form.
+/// The worked CHA2DS2-VASc module the CDS 3.0.0 draft publishes beside its
+/// schema, vendored with it by `scripts/vendor/ferrotask-drafts.sh`.
+const CHA2DS2_VASC: &str = include_str!(
+    "../../../../tools/openehr-codegen/vendor/drafts/cds/examples/cha2ds2_vasc.module.json"
+);
+
 /// The signed worked module the PROC 2.0.0 draft's worked plan calls.
 const SEPSIS_SCREEN: &str = include_str!(
     "../../../../tools/openehr-codegen/vendor/drafts/cds/examples/sepsis_screen.module.json"
@@ -112,19 +117,74 @@ fn a_decision_module_reads_and_writes_back_unchanged() {
     );
 }
 
+/// The vendored module `text` read as a [`DecisionModule`], with the
+/// document it was read from.
+fn worked(text: &str) -> Result<(DecisionModule, Value), serde_json::Error> {
+    let value: Value = serde_json::from_str(text)?;
+    Ok((serde_json::from_value(value.clone())?, value))
+}
+
+#[test]
+fn the_cha2ds2_vasc_module_reads_and_writes_back_unchanged() {
+    let (module, value) = worked(CHA2DS2_VASC).expect("the worked module reads");
+    assert_eq!(module.id.value, "org.example::cha2ds2_vasc.v1.0.0-rc.1");
+    assert_eq!(
+        module.test_cases.as_deref().unwrap_or_default().len(),
+        3,
+        "the module carries its three test cases"
+    );
+    assert_eq!(
+        serde_json::to_value(&module).expect("the module writes"),
+        value,
+        "the module writes back to the example"
+    );
+}
+
+#[test]
+fn the_sepsis_screen_module_reads_and_writes_back_unchanged() {
+    let (module, value) = worked(SEPSIS_SCREEN).expect("the worked module reads");
+    assert_eq!(module.id.value, "org.example::sepsis_screen.v1.2.0");
+    assert_eq!(
+        module.test_cases.as_deref().unwrap_or_default().len(),
+        5,
+        "the module carries its five test cases"
+    );
+    assert_eq!(
+        serde_json::to_value(&module).expect("the module writes"),
+        value,
+        "the module writes back to the example"
+    );
+}
+
 #[test]
 fn the_sepsis_screen_module_is_signed_under_the_vendored_public_key() {
-    let module: Value = serde_json::from_str(SEPSIS_SCREEN).expect("the vendored module is JSON");
-    let signatures = module["authentication"]["signatures"]
-        .as_array()
+    let (module, _) = worked(SEPSIS_SCREEN).expect("the worked module reads");
+    let authentication = module
+        .authentication
+        .as_deref()
+        .expect("a published module carries its authentication");
+    let approvals = authentication
+        .approvals
+        .as_deref()
+        .expect("a published module is approved");
+    assert!(
+        approvals
+            .iter()
+            .all(|approval| approval.digest.value == authentication.digest.value),
+        "every approval is of the digest the module is authenticated by"
+    );
+    let signatures = authentication
+        .signatures
+        .as_deref()
         .expect("the module is signed");
     assert_eq!(signatures.len(), 1);
     let signature = &signatures[0];
     let key: Value = serde_json::from_str(SEPSIS_SCREEN_KEY).expect("the key is JSON");
     assert_eq!(key["kty"], "AKP");
     assert_eq!(key["alg"], "ML-DSA-65");
-    assert_eq!(key["kid"], signature["key_id"]);
-    assert_eq!(signature["signer"], "org.example");
+    assert_eq!(key["kid"], "example-content-2026-12");
+    assert_eq!(key["kid"], signature.key_id.as_str());
+    assert_eq!(signature.signer, "org.example");
     assert!(
         key.get("priv").is_none(),
         "the vendored key is the public half only"
@@ -158,11 +218,8 @@ fn the_sepsis_screen_module_pins_the_vendored_template_by_digest() {
 fn the_worked_plan_calls_the_sepsis_screen_module() {
     let plan: Value =
         serde_json::from_str(SEPSIS_SCREENING_PLAN).expect("the vendored plan is JSON");
-    let module: Value = serde_json::from_str(SEPSIS_SCREEN).expect("the vendored module is JSON");
-    let id = module["id"]["value"]
-        .as_str()
-        .expect("the module carries its id");
-    assert_eq!(id, "org.example::sepsis_screen.v1.2.0");
+    let (module, _) = worked(SEPSIS_SCREEN).expect("the worked module reads");
+    let id = module.id.value;
     assert!(
         plan.to_string()
             .contains(&format!(r#"{{"_type":"MODULE_ID","value":"{id}"}}"#)),
