@@ -310,9 +310,9 @@ async fn an_inserted_record_in_a_sealed_window_is_reported() {
     tamper(
         &pool,
         &format!(
-            "INSERT INTO audit.access_log_entry (id, record_type, uid, time_recorded, content, \
+            "INSERT INTO audit.access_log_entry (id, uid, time_recorded, content, \
              content_digest) OVERRIDING SYSTEM VALUE \
-             SELECT {first} + 1, record_type, gen_random_uuid(), time_recorded, content, \
+             SELECT {first} + 1, gen_random_uuid(), time_recorded, content, \
              content_digest FROM audit.access_log_entry WHERE id = {first}"
         ),
     )

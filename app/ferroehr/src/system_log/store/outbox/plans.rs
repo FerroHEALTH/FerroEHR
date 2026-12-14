@@ -211,10 +211,10 @@ async fn seed_access_log(conn: &mut PgConnection) {
         ),
         (
             "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken) \
-             INSERT INTO audit.access_log_entry (id, record_type, uid, time_recorded, content, \
+             INSERT INTO audit.access_log_entry (id, uid, time_recorded, content, \
              content_digest, render_policy_id, event_action, event_outcome, principal, \
              patient_id, search_tokens) OVERRIDING SYSTEM VALUE \
-             SELECT g, 'ACCESS_LOG_ENTRY', gen_random_uuid(), \
+             SELECT g, gen_random_uuid(), \
              now() - ($1 - g) * interval '1 second', '{}', sha256(int8send(g)), \
              (SELECT id FROM audit.audit_render_policy), 'R', 0, 'user-' || g % 50, \
              'patient-' || g % 500, '{}' FROM own_xid CROSS JOIN generate_series(1, $1) AS g",

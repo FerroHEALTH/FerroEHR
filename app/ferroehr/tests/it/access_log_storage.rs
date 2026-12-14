@@ -838,7 +838,7 @@ async fn a_tombstone_holds_no_search_tokens() {
     let seeded = seed(64).await;
     let pool = seeded.db.pool();
     let entries: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT id, uid::text FROM audit.access_log_entry WHERE record_type = 'ACCESS_LOG_ENTRY' \
+        "SELECT id, uid::text FROM audit.access_log_entry WHERE time_removed IS NULL \
          ORDER BY id OFFSET 10 LIMIT 2",
     )
     .fetch_all(&pool)

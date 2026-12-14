@@ -346,7 +346,7 @@ impl AccessLogStore {
         let row = sqlx::query(concat!(
             "WITH locked AS (SELECT e.id FROM audit.access_log_entry e \
               WHERE NOT EXISTS (SELECT 1 FROM audit.access_log_hold h WHERE h.entry_id = e.id) \
-                AND e.uid = $1 AND e.record_type = 'ACCESS_LOG_ENTRY' FOR UPDATE OF e) ",
+                AND e.uid = $1 AND e.time_removed IS NULL FOR UPDATE OF e) ",
             records!(),
             " WHERE r.chain_seq IN (SELECT id FROM locked)"
         ))
@@ -389,7 +389,7 @@ impl AccessLogStore {
         let rows = sqlx::query(concat!(
             "WITH due AS (SELECT e.id, e.retain_until FROM audit.access_log_entry e \
               WHERE NOT EXISTS (SELECT 1 FROM audit.access_log_hold h WHERE h.entry_id = e.id) \
-                AND e.record_type = 'ACCESS_LOG_ENTRY' AND e.retain_until < $1::text::date \
+                AND e.time_removed IS NULL AND e.retain_until < $1::text::date \
                 AND (e.render_policy_id IS NULL OR e.retain_until < $1::text::date - 1 \
                      OR NOT EXISTS (SELECT 1 FROM audit.delivery_cursor c \
                                      WHERE c.chain = 'access_log' AND c.through_id < e.id)) \

@@ -351,8 +351,8 @@ pub async fn system_modified_between(
 /// written, read a page at a time: an entry that no longer digests to its
 /// link's `content_digest`, an entry or tombstone whose derived columns are
 /// not those its content decides (#6005), and one whose search tokens do not
-/// match whether it is indexed (#7552). The rows are read from
-/// `access_log_entry` itself.
+/// match whether it is indexed (#7552). The rows are read through
+/// `access_log_record`, which gives each column the content decides.
 pub(crate) async fn modified_between(
     conn: &mut PgConnection,
     mut after: i64,
@@ -366,8 +366,7 @@ pub(crate) async fn modified_between(
             ", r.content_digest, encode(r.shared, 'hex') AS shared_hex, r.action_terminology, r.action_code, r.result_terminology, \
              r.result_code, r.party_id, r.retain_until, r.time_removed, r.fold_after, \
              (r.search_tokens IS NULL) = (r.render_policy_id IS NULL) AS index_holds \
-             FROM (SELECT e.id AS chain_seq, e.* FROM audit.access_log_entry e \
-                    WHERE NOT EXISTS (SELECT 1 FROM audit.access_log_hold h WHERE h.entry_id = e.id)) r \
+             FROM audit.access_log_record r \
              LEFT JOIN audit.access_log_shared sh ON sh.digest = r.shared \
              WHERE r.chain_seq > $1 AND r.chain_seq <= $2 ORDER BY r.chain_seq LIMIT $3"
         ))

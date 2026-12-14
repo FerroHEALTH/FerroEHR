@@ -283,7 +283,7 @@ async fn the_content_digests_of_the_same_entries_are_unchanged_by_the_stored_for
 async fn facts_digest(pool: &PgPool, id: i64) -> String {
     let row = sqlx::query(
         "SELECT content, encode(shared, 'hex') AS shared, record_type, uid, time_recorded, \
-                ehr_id, request_id, resource_id, form FROM audit.access_log_entry WHERE id = $1",
+                ehr_id, request_id, resource_id, form FROM audit.access_log_record WHERE chain_seq = $1",
     )
     .bind(id)
     .fetch_one(pool)

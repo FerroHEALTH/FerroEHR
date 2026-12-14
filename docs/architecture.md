@@ -722,7 +722,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   columns (the search columns, the render policy and the search tokens) sit
   on the entry's own row, and are emptied with its content
   when a tombstone replaces it, and `access_log_search` is the function of
-  them the ITI-81 search reads (#5784). The search indexes are the entry
+  them the ITI-81 search reads (#5784). The row keeps no column another
+  decides (#7634): the class is whether `time_removed` is set, the
+  classified EHR is the flag `classified` beside `ehr_id`, and the coded
+  action and result are one key into `access_log_coding`, a digest of their
+  four texts, which the views give back as before. The search indexes are the entry
   table's own, written by the intake statement that writes the entry, so
   every committed entry is searchable from its commit, with no copy, cursor
   or catch-up (#7552). The GIN index of the search keys (`audit.record_keys`:
