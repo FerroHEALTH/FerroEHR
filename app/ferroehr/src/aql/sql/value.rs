@@ -130,8 +130,12 @@ impl Builder<'_> {
 
         let (start, rest) = self.walk_start(leaf)?;
         if rest.is_empty() {
-            let base = extract(&start, self.root_version_alias(&start).as_deref());
-            let value = coerce_value(base, mode, leaf.types.names());
+            let value = if let Some(read) = self.event_time_of(leaf, mode) {
+                col(&start, read)
+            } else {
+                let base = extract(&start, self.root_version_alias(&start).as_deref());
+                coerce_value(base, mode, leaf.types.names())
+            };
             // A root predicate guards the inline read: the value only exists
             // where the source node satisfies it (QUERY master03 §Identified
             // Paths — a node predicate qualifies the object the path reads).
@@ -157,6 +161,24 @@ impl Builder<'_> {
         sub.order_by_expr(col(&last, Node::Num), Order::Asc);
         sub.limit(1);
         Ok(Expr::from(sub))
+    }
+
+    /// The `node.event_time` column a temporal value of `leaf` reads, when
+    /// the leaf is the `time/value` of an event row or the `origin/value` of
+    /// a history row and the walk binds its node row: the writer fills the
+    /// column with `ext.openehr_timestamp` of that same text, so the column
+    /// is the coerced value itself and no JSON is read for it (#7553).
+    fn event_time_of(&self, leaf: &LeafPath, mode: ValueMode) -> Option<Node> {
+        let ValueMode::Value(Coercion::Temporal) = mode else {
+            return None;
+        };
+        let read = super::anchor::ranged(leaf, CompOp::Eq, Coercion::Temporal)?;
+        let (types, _) = super::anchor::leaf_step(self.ir, leaf)?;
+        (matches!(
+            read,
+            super::anchor::Ranged::EventTime | super::anchor::Ranged::Origin
+        ) && read.binds(types))
+        .then_some(Node::EventTime)
     }
 
     /// Builds the correlated walk over `steps` from the node `start`, shared by
