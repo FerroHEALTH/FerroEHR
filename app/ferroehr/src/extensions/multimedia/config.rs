@@ -57,7 +57,9 @@ pub struct MultimediaConfig {
     /// The part size of a multipart upload and of a ranged read: a blob larger
     /// than this is uploaded in parts. Default `"8MiB"`.
     pub part_size: ByteSize,
-    /// How many parts of one blob move at once. Default `4`.
+    /// How many parts of one blob move at once, each held in memory while it
+    /// moves: more parts upload a large blob faster and hold more of it at
+    /// once. Default `2`.
     pub part_concurrency: usize,
     /// How old an unreferenced blob must be before `ferroehr db sweep-blobs`
     /// deletes it. A write of bytes already stored rewrites a blob older than
@@ -82,7 +84,7 @@ impl Default for MultimediaConfig {
             max_concurrent_requests: 64,
             request_timeout: Duration::from_secs(30),
             part_size: ByteSize::from_mib(8),
-            part_concurrency: 4,
+            part_concurrency: 2,
             orphan_grace: Duration::from_hours(1),
             s3: S3Config::default(),
             azblob: AzblobConfig::default(),

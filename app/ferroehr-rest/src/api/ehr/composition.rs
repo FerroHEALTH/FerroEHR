@@ -77,12 +77,17 @@ async fn decode_composition_body(
     let (h, body) = (&parts.headers, &parts.body);
     match negotiate::content_type_format(h) {
         Some(WireFormat::CanonicalJson | WireFormat::CanonicalXml) => {
-            match parts.composition.take() {
-                Some(kept) => Ok(kept),
-                None if body.len() >= ferroehr::cpu_pool::LARGE_BODY_BYTES => {
-                    decoded_on_the_pool(h.clone(), body.clone()).await
-                }
-                None => Ok(negotiate::decode::rm_value::<Composition>(h, body)?),
+            if let Some(kept) = parts.composition.take() {
+                return Ok(kept);
+            }
+            match canonical(h, body).await {
+                Ok(decoded) => Ok(decoded),
+                // NOTE: our own design (#5955), a refusal names a position in
+                // the body, so a spooled body is refused as it was sent.
+                Err(refused) => match as_sent(parts) {
+                    Some(sent) => Err(canonical(h, &sent).await.err().unwrap_or(refused)),
+                    None => Err(refused),
+                },
             }
         }
         // The simplified body builds the typed COMPOSITION directly; a refusal
@@ -100,6 +105,35 @@ async fn decode_composition_body(
                 .to_owned(),
         ))),
     }
+}
+
+/// The canonical COMPOSITION `body` decodes to, a large one on the CPU pool.
+///
+/// # Errors
+/// The decode's refusal.
+pub(crate) async fn canonical(
+    headers: &http::HeaderMap,
+    body: &bytes::Bytes,
+) -> Result<Composition, RestError> {
+    if body.len() >= ferroehr::cpu_pool::LARGE_BODY_BYTES {
+        decoded_on_the_pool(headers.clone(), body.clone()).await
+    } else {
+        Ok(negotiate::decode::rm_value::<Composition>(headers, body)?)
+    }
+}
+
+/// The body as the client sent it, when its multimedia data was spooled out
+/// of it as it streamed in.
+#[cfg(feature = "multimedia")]
+fn as_sent(parts: &RequestParts) -> Option<bytes::Bytes> {
+    let guard = parts.spooled.as_ref().filter(|g| !g.is_empty())?;
+    Some(guard.original(&parts.body))
+}
+
+/// The slim twin: no body is spooled.
+#[cfg(not(feature = "multimedia"))]
+const fn as_sent(_parts: &RequestParts) -> Option<bytes::Bytes> {
+    None
 }
 
 /// The canonical COMPOSITION a large `body` decodes to, decoded on the bounded

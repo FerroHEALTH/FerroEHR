@@ -30,6 +30,7 @@ multimedia = [
     "dep:thiserror",
     "dep:tokio",
     "dep:url",
+    "dep:uuid",
 ]
 
 [lints]
@@ -55,6 +56,7 @@ thiserror = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }   # yields between the slices of a large blob, so its hashing and coding never hold a worker (#7225)
 tracing = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true, features = ["v4"] }   # the unguessable name of a blob spooled from a request body (#5955)
 
 [dev-dependencies]
 tokio = { workspace = true }

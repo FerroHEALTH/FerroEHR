@@ -2293,6 +2293,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "uuid",
  "wiremock",
 ]
 
@@ -2308,6 +2309,7 @@ dependencies = [
  "bytes",
  "ehds-logging",
  "ferroehr",
+ "ferroehr-ext",
  "ferrohealth-config",
  "ferrohealth-health",
  "ferrohealth-openpgp-pq",
