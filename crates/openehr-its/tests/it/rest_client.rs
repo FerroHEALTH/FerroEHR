@@ -373,6 +373,94 @@ async fn contribution_create_conflict_is_an_outcome() -> TestResult {
     Ok(())
 }
 
+/// `contribution_create` takes version data already encoded as JSON: a
+/// contribution over `Box<RawValue>` sends the same bytes as the typed one.
+#[tokio::test]
+async fn contribution_create_sends_pre_encoded_versions_byte_for_byte() -> TestResult {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path(format!("/ehr/{EHR_ID}/contribution")))
+        .respond_with(ResponseTemplate::new(409))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let client = client_for(&server)?;
+    let params = ehr::ContributionCreateParams {
+        ehr_id: EHR_ID.to_owned(),
+        prefer: None,
+        accept: None,
+        content_type: None,
+        openehr_template_id: None,
+    };
+    let composition: Composition =
+        from_canonical_json(&corpus_fixture("composition/minimal_event.v1.json")?)?;
+    let mut typed = new_contribution()?;
+    let audit = typed.audit.clone();
+    typed.versions.push(common::UpdateVersion {
+        preceding_version_uid: None,
+        signature: None,
+        lifecycle_state: serde_json::from_value(json!({
+            "_type": "DV_CODED_TEXT",
+            "value": "complete",
+            "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
+                "code_string": "532"
+            }
+        }))?,
+        attestations: None,
+        data: Some(ehr::Versionable::Composition(composition)),
+        commit_audit: audit,
+        additional_properties: BTreeMap::new(),
+    });
+    let mut versions = Vec::with_capacity(typed.versions.len());
+    for version in &typed.versions {
+        let data = match &version.data {
+            Some(data) => Some(serde_json::value::RawValue::from_string(
+                serde_json::to_string(data)?,
+            )?),
+            None => None,
+        };
+        versions.push(common::UpdateVersion {
+            preceding_version_uid: version.preceding_version_uid.clone(),
+            signature: version.signature.clone(),
+            lifecycle_state: version.lifecycle_state.clone(),
+            attestations: version.attestations.clone(),
+            data,
+            commit_audit: version.commit_audit.clone(),
+            additional_properties: version.additional_properties.clone(),
+        });
+    }
+    let raw = ehr::NewContribution::<Box<serde_json::value::RawValue>> {
+        uid: typed.uid.clone(),
+        versions,
+        audit: typed.audit.clone(),
+        additional_properties: typed.additional_properties.clone(),
+    };
+    let ehr_client = ehr::client::EhrClient::new(&client);
+    ehr_client.contribution_create(&params, &typed).await?;
+    ehr_client.contribution_create(&params, &raw).await?;
+    let requests = server
+        .received_requests()
+        .await
+        .ok_or("wiremock recorded no requests")?;
+    let [typed_request, raw_request] = requests.as_slice() else {
+        panic!("expected two requests, got {}", requests.len());
+    };
+    assert!(
+        typed_request
+            .body
+            .windows(13)
+            .any(|w| w == b"\"COMPOSITION\""),
+        "the typed body carries the composition"
+    );
+    assert_eq!(
+        typed_request.body, raw_request.body,
+        "the two bodies differ"
+    );
+    Ok(())
+}
+
 /// `contribution_create` `400` decodes the `Error` body.
 #[tokio::test]
 async fn contribution_create_bad_request_decodes_the_error_body() -> TestResult {

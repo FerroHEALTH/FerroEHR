@@ -2298,8 +2298,15 @@ fn emit_client_method(b: &mut String, op: &Operation, ctx: &Ctx) {
     }
     let json_request = json_request(op);
     let mut body_ty = None;
+    let mut generics = "";
     if let Some((schema, required)) = &op.request_body {
-        let ty = if json_request {
+        let carrier = Oas::ref_name(schema)
+            .is_some_and(|name| GENERIC_CARRIERS.iter().any(|(n, _)| *n == name));
+        let ty = if json_request && carrier {
+            // Any serializable version data encodes to the same JSON body.
+            generics = "<V: Serialize>";
+            format!("&{}<V>", ctx.rust_type(schema))
+        } else if json_request {
             format!("&{}", ctx.rust_type(schema))
         } else {
             "&str".to_string()
@@ -2318,7 +2325,7 @@ fn emit_client_method(b: &mut String, op: &Operation, ctx: &Ctx) {
          /// # Errors\n        \
          /// A [`crate::rest::client::ClientError`] for an undocumented status, a\n        \
          /// refused credential, a service failure, an undecodable body or a send failure.\n        \
-         pub async fn {method}({args}) -> Result<{outcome}, crate::rest::client::ClientError> {{\n            \
+         pub async fn {method}{generics}({args}) -> Result<{outcome}, crate::rest::client::ClientError> {{\n            \
          let mut request = crate::rest::client::Request::new(http::Method::{}, {});\n",
         op.method.to_uppercase(),
         op.path,

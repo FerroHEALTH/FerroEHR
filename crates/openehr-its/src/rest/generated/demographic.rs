@@ -11548,10 +11548,10 @@ pub mod client {
         /// # Errors
         /// A [`crate::rest::client::ClientError`] for an undocumented status, a
         /// refused credential, a service failure, an undecodable body or a send failure.
-        pub async fn contribution_create(
+        pub async fn contribution_create<V: Serialize>(
             &self,
             params: &ContributionCreateParams,
-            body: &NewContribution,
+            body: &NewContribution<V>,
         ) -> Result<ContributionCreateOutcome, crate::rest::client::ClientError> {
             let mut request = crate::rest::client::Request::new(
                 http::Method::POST,
