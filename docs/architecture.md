@@ -2277,6 +2277,13 @@ authentication failure) and the request runs once more from the binding on,
 on the path that reads the revisions first, which answers whatever they are.
 A query's run again reads the body the first run read: the body limit
 buffered it into one chunk, which the ride keeps by reference until it ends.
+For the run again the ride keeps only the request line, the headers and what
+the server stack put in above the router (the request id and the client's
+address), and routes the request through the API routes once more, below the
+body limit and the audit, with `authn::run::rerun` deciding it in place of
+the authentication: routing builds the matched route and the path parameters
+again, so no ride copies the request's extension map, and the access record
+is written once (#7680).
 A query reads the revisions on the one-row read of the versions it served,
 or, when it serves none, as a hidden column of its own statement.
 `access_policy_reruns_total{op}` counts it. The topology is read once per
