@@ -28,6 +28,14 @@ use super::sql::shape::Shapes;
 use super::sql::{CellKind, ColumnSpec, Layout, PreparedQuery, SqlCtx};
 use crate::db::acquire::lease;
 use crate::ids::VoId;
+
+/// The comment every AQL statement opens with.
+///
+/// `pg_stat_activity` shows it: [`execute`] runs the statement alone on a
+/// connection of its own, outside any transaction, and the statement writes
+/// nothing, so the wait of the access fences passes over a session running
+/// one (#7643).
+pub const READ_MARK: &str = "/* ferroehr:aql-read */ ";
 use crate::storage::node_repo::SubtreeAnchor;
 
 /// One `RESULT_SET` column's metadata (`schemas/query/ResultSetColumn`).

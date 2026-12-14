@@ -768,7 +768,8 @@ impl Builder<'_> {
             roots: named.roots,
             visible: visible.as_deref(),
         };
-        let (sql, values) = served::render(ctes, statement, served, &reads)?;
+        let (mut sql, values) = served::render(ctes, statement, served, &reads)?;
+        sql.insert_str(0, super::exec::READ_MARK);
         Ok(PreparedQuery {
             sql: sql.into(),
             values,
