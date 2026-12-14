@@ -2353,10 +2353,14 @@ database has not seen, holding one pool's connection at a time
 (`FerroEhrService::raise_fences`). A request that changed binding rows
 answers only once its fences hold and no session of the clinical role holds
 a snapshot horizon or a transaction id at or below a transaction id taken
-after them (`pg_stat_activity.backend_xmin`, `backend_xid`), at most the
+after them (`pg_stat_activity.backend_xmin`, `backend_xid`), at most
 twice the clinical statement timeout, and answers `503` otherwise (a
 longer transaction, an administrative load among them, makes the change
-answer `503`, never a success it could still overtake) (`FerroEhrService::answer_fences`). A write
+answer `503`, never a success it could still overtake) (`FerroEhrService::answer_fences`).
+An AQL statement opens with a fixed comment (`aql::exec::READ_MARK`) and runs
+alone on its own connection outside any transaction, writing nothing, so the
+wait passes over a session running one with no transaction id; before it did,
+a party write took as long as the slowest query in flight (#7643). A write
 outside a request (a refill, the lease's key space tending, the PMIR applier, the contact erasure
 sweep) copies its own fences before the call returns (`FerroEhrService::copying_fences`, #7002),
 and nothing notifies: a notification at commit made every binding commit wait on the others, since

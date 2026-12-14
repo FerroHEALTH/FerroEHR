@@ -164,6 +164,10 @@ fn prepared(shapes: &Shapes, ir: &QueryIr, params: &Params, ctx: &SqlCtx) -> Pre
         .expect("the request prepares");
     let built = crate::aql::sql::build_executed(ir, params, ctx).expect("the request builds");
     assert_eq!(bound.sql, built.sql, "the text of the request's own build");
+    assert!(
+        built.sql.starts_with(crate::aql::exec::READ_MARK),
+        "an AQL statement opens with the read mark the fence wait passes over"
+    );
     assert_eq!(
         bound.values.0.0, built.values.0.0,
         "the values of the request's own build"
