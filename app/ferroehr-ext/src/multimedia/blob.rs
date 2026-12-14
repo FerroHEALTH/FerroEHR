@@ -184,7 +184,8 @@ pub struct Limits {
     /// The size of one multipart part on write and one ranged chunk on read;
     /// a blob larger than this is written as a multipart upload.
     pub part_size: usize,
-    /// How many parts of one blob move at once.
+    /// How many parts of one blob move at once, each held in memory while it
+    /// moves (#5955).
     pub part_concurrency: usize,
     /// How old an existing blob may be before a write of the same bytes
     /// rewrites it instead of skipping, which renews its age. Half the orphan
@@ -199,7 +200,7 @@ impl Default for Limits {
             max_concurrent_requests: 64,
             request_timeout: Duration::from_secs(30),
             part_size: 8 * 1024 * 1024,
-            part_concurrency: 4,
+            part_concurrency: 2,
             refresh_after: Duration::from_mins(30),
         }
     }

@@ -25,6 +25,7 @@ use serde_json::Value;
 
 pub mod blob;
 mod offload;
+pub mod spool;
 mod text;
 
 use crate::multimedia::blob::{BlobError, BlobKey, BlobStore, BlobStoreParams};
@@ -146,6 +147,7 @@ pub struct MultimediaEngine {
     store: BlobStore,
     threshold: usize,
     offload_enabled: bool,
+    spools: spool::Spools,
 }
 
 impl MultimediaEngine {
@@ -175,12 +177,30 @@ impl MultimediaEngine {
 
     /// The engine over an already-built store, with offload on.
     #[must_use]
-    pub const fn from_parts(store: BlobStore, threshold: usize) -> Self {
+    pub fn from_parts(store: BlobStore, threshold: usize) -> Self {
         Self {
             store,
             threshold,
             offload_enabled: true,
+            spools: spool::Spools::default(),
         }
+    }
+
+    /// A reader for a canonical JSON commit body of `content_length` bytes
+    /// that spools its large `data` as it streams in ([`spool::BodySpool`]),
+    /// for [`Self::plan_typed`] to take; `None` when offload is off or the
+    /// body is too short to carry a value past the threshold.
+    #[must_use]
+    pub fn body_spool(&self, content_length: Option<u64>) -> Option<spool::BodySpool> {
+        let threshold = u64::try_from(self.threshold).unwrap_or(u64::MAX);
+        if !self.offload_enabled || content_length.is_some_and(|n| n <= threshold) {
+            return None;
+        }
+        Some(spool::BodySpool::new(
+            self.spools.clone(),
+            self.threshold,
+            spool::REWRITTEN_CAPACITY,
+        ))
     }
 
     /// The underlying content-addressed blob store.
@@ -239,7 +259,7 @@ impl MultimediaEngine {
         if !self.offload_enabled {
             return Ok(Planned(Vec::new()));
         }
-        offload::plan_offload_typed(value, self.threshold, &self.store).map(Planned)
+        offload::plan_offload_typed(value, self.threshold, &self.store, &self.spools).map(Planned)
     }
 
     /// Whether [`Self::plan`] has a blob to plan in `canonical`: a check of
@@ -256,7 +276,8 @@ impl MultimediaEngine {
     /// # Errors
     /// As [`Self::would_offload`].
     pub fn would_offload_typed(&self, value: &dyn RmObject) -> Result<bool, MultimediaError> {
-        Ok(self.offload_enabled && offload::needs_offload_typed(value, self.threshold)?)
+        Ok(self.offload_enabled
+            && offload::needs_offload_typed(value, self.threshold, &self.spools)?)
     }
 
     /// The second half of [`Self::offload`]: writes each blob `planned` names
@@ -267,7 +288,7 @@ impl MultimediaEngine {
     pub async fn write(&self, planned: Planned) -> Result<(), MultimediaError> {
         for blob in planned.0 {
             self.store
-                .write_if_absent(&blob.key, blob.size, offload::decoded_chunks(&blob.data))
+                .write_if_absent(&blob.key, blob.size, blob.data.chunks())
                 .await?;
         }
         Ok(())
@@ -278,7 +299,9 @@ impl MultimediaEngine {
     /// # Errors
     /// As [`Self::ensure_externalized`].
     pub fn ensure_externalized_typed(&self, value: &dyn RmObject) -> Result<(), MultimediaError> {
-        if self.offload_enabled && offload::needs_offload_typed(value, self.threshold)? {
+        if self.offload_enabled
+            && offload::needs_offload_typed(value, self.threshold, &self.spools)?
+        {
             return Err(MultimediaError::NotExternalized);
         }
         Ok(())

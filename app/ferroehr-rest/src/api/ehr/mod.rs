@@ -383,6 +383,8 @@ mod pool_tests {
             body,
             route: None,
             composition: crate::api::Decoded::default(),
+            #[cfg(feature = "multimedia")]
+            spooled: None,
         };
         let decoded =
             rm_value::<Composition>(&parts.headers, &parts.body).expect("the body should decode");

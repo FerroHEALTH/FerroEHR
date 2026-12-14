@@ -96,6 +96,7 @@ utoipa-swagger-ui = { workspace = true }
 # The ITI-81 query grammar and its searchset Bundle (`extensions::fhir`),
 # behind `fhir`.
 ihe-atna = { workspace = true, features = ["retrieve"], optional = true }
+ferroehr-ext = { path = "../ferroehr-ext", features = ["multimedia"], optional = true }   # a commit body's multimedia data spooled as it streams in (#5955)
 # The token grammar of the access log's coded filters and of an ITI-81 value
 # (`fhir_search::token`).
 fhir-search = { workspace = true }
@@ -157,7 +158,7 @@ ferrohealth-openpgp-pq = { workspace = true }
 default = ["fhir", "multimedia"]
 admin-api = []
 fhir = ["ferroehr/fhir", "dep:ihe-atna"]
-multimedia = ["ferroehr/multimedia"]
+multimedia = ["ferroehr/multimedia", "dep:ferroehr-ext"]
 
 [lints]
 workspace = true
