@@ -9,6 +9,7 @@
 
 use openehr_rm::v1_2::typing::base_name;
 use serde_json::json;
+use std::borrow::Cow;
 
 use super::data_values::{DV_ORDERED, interval_limit};
 use super::parties;
@@ -17,9 +18,9 @@ use crate::flat::sim::SimNode;
 
 /// Insert `out.attrs[suffix]` if `v` is present and non-null. `suffix == ""` is
 /// the bare datum.
-pub(super) fn put<'a, I: Instance<'a>>(out: &mut SimNode, suffix: &str, v: Option<I>) {
+pub(super) fn put<'a, I: Instance<'a>>(out: &mut SimNode, suffix: &'static str, v: Option<I>) {
     if let Some(v) = v.and_then(Instance::to_value) {
-        out.attrs.insert(suffix.to_owned(), v);
+        out.attrs.insert(Cow::Borrowed(suffix), v);
     }
 }
 
@@ -122,7 +123,7 @@ pub(crate) fn emit_leaf<'a, I: Instance<'a>>(
                 rm.attr("denominator").and_then(Instance::as_f64),
             ) && d != 0.0
             {
-                out.attrs.insert(String::new(), json!(n / d));
+                out.attrs.insert(Cow::Borrowed(""), json!(n / d));
             }
             emit_quantified_extras(rm, out, true);
         }
@@ -239,7 +240,7 @@ pub(super) fn emit_value_internal<'a, I: Instance<'a>>(rm: I, ty: &str, out: &mu
         {
             out.occurrence_mut("_accuracy", None)
                 .attrs
-                .insert(String::new(), acc);
+                .insert(Cow::Borrowed(""), acc);
         }
     }
 }
@@ -315,7 +316,7 @@ pub(super) fn emit_interval<'a, I: Instance<'a>>(iv: I, t: &str, out: &mut SimNo
         if let Some(b) = iv.attr(field).and_then(Instance::as_bool)
             && b != default
         {
-            out.attrs.insert(field.to_owned(), json!(b));
+            out.attrs.insert(Cow::Borrowed(field), json!(b));
         }
     }
 }
@@ -352,7 +353,7 @@ fn emit_locatable_attrs<'a, I: Instance<'a>>(rm: I, out: &mut SimNode) {
     if let Some(uid) = at(rm, &["uid", "value"]).and_then(Instance::to_value) {
         out.occurrence_mut("_uid", None)
             .attrs
-            .insert(String::new(), uid);
+            .insert(Cow::Borrowed(""), uid);
     }
     if let Some(links) = rm.members("links") {
         for (i, link) in links.into_iter().enumerate() {
@@ -516,7 +517,7 @@ fn emit_link<'a, I: Instance<'a>>(link: I, out: &mut SimNode) {
         ("target", "target"),
     ] {
         if let Some(v) = at(link, &[attr, "value"]).and_then(Instance::to_value) {
-            out.attrs.insert(suffix.to_owned(), v);
+            out.attrs.insert(Cow::Borrowed(suffix), v);
         }
     }
 }
@@ -559,13 +560,13 @@ fn emit_feeder_audit<'a, I: Instance<'a>>(fa: I, out: &mut SimNode) {
 /// `|version_id`, `|time`, and the `location`/`subject`/`provider` parties.
 fn emit_audit_details<'a, I: Instance<'a>>(d: I, out: &mut SimNode) {
     if let Some(v) = d.attr("system_id").and_then(Instance::to_value) {
-        out.attrs.insert("system_id".to_owned(), v);
+        out.attrs.insert(Cow::Borrowed("system_id"), v);
     }
     if let Some(v) = d.attr("version_id").and_then(Instance::to_value) {
-        out.attrs.insert("version_id".to_owned(), v);
+        out.attrs.insert(Cow::Borrowed("version_id"), v);
     }
     if let Some(v) = at(d, &["time", "value"]).and_then(Instance::to_value) {
-        out.attrs.insert("time".to_owned(), v);
+        out.attrs.insert(Cow::Borrowed("time"), v);
     }
     for party in ["location", "subject", "provider"] {
         if let Some(p) = d.attr(party) {
@@ -579,13 +580,13 @@ fn emit_audit_details<'a, I: Instance<'a>>(d: I, out: &mut SimNode) {
 fn emit_instruction_details<'a, I: Instance<'a>>(det: I, out: &mut SimNode) {
     if let Some(iid) = det.attr("instruction_id") {
         if let Some(v) = iid.attr("path").and_then(Instance::to_value) {
-            out.attrs.insert("path".to_owned(), v);
+            out.attrs.insert(Cow::Borrowed("path"), v);
         }
         if let Some(v) = at(iid, &["id", "value"]).and_then(Instance::to_value) {
-            out.attrs.insert("composition_uid".to_owned(), v);
+            out.attrs.insert(Cow::Borrowed("composition_uid"), v);
         }
     }
     if let Some(aid) = det.attr("activity_id").and_then(Instance::to_value) {
-        out.attrs.insert("activity_id".to_owned(), aid);
+        out.attrs.insert(Cow::Borrowed("activity_id"), aid);
     }
 }

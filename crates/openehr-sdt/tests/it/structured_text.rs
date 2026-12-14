@@ -54,7 +54,7 @@ mod oracle {
 
     fn parse_child_property(node: &mut SimNode, key: &str, value: &Value) -> Result<(), FlatError> {
         if key.is_empty() {
-            node.attrs.insert(String::new(), value.clone());
+            node.attrs.insert("".into(), value.clone());
             return Ok(());
         }
         if let Some(chain) = key.strip_prefix('|') {
@@ -121,7 +121,7 @@ mod oracle {
                 Ok(())
             }
             scalar => {
-                occ.attrs.insert(String::new(), scalar.clone());
+                occ.attrs.insert("".into(), scalar.clone());
                 Ok(())
             }
         }
@@ -188,7 +188,7 @@ mod oracle {
                 Ok(())
             }
             scalar => {
-                occ.attrs.insert(String::new(), scalar.clone());
+                occ.attrs.insert("".into(), scalar.clone());
                 Ok(())
             }
         }
