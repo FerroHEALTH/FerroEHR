@@ -23,6 +23,8 @@ mod template_adl2;
 use ferroehr::service::definition::types::TemplateListFilter;
 use ferroehr::service::list::Page;
 
+use crate::overview::error::RestError;
+
 // The `adl1.4/{id}/example` handler negotiates the Simplified-Formats
 // (FLAT/STRUCTURED) representations through the shared `crate::formats::dispatch`
 // adapter, called by its full path (no module alias).
@@ -58,6 +60,53 @@ fn party_example_response(
         _ => return None,
     };
     Some(response)
+}
+
+/// The response of a generated `example` that needs no canonical value: a
+/// party example in canonical JSON or XML, or a COMPOSITION example in
+/// canonical JSON, written straight from its built tree. Otherwise the
+/// COMPOSITION's canonical value, for the XML, FLAT and STRUCTURED forms.
+///
+/// # Errors
+/// The `500` of an example that does not serialize, which a built example
+/// never is.
+#[expect(
+    clippy::disallowed_types,
+    reason = "owner-approved 2026-08-03 (#1694): the canonical value the XML and Simplified \
+              Formats renderers of an example take"
+)]
+fn example_response(
+    headers: &http::HeaderMap,
+    formats: &[crate::negotiate::WireFormat],
+    example: openehr_sdt::flat::example::Example,
+) -> Result<std::ops::ControlFlow<axum::response::Response, serde_json::Value>, RestError> {
+    use crate::negotiate::WireFormat;
+    use openehr_sdt::flat::example::Example;
+    use std::ops::ControlFlow;
+    match example {
+        Example::Party(party) => Ok(match party_example_response(headers, &party) {
+            Some(response) => ControlFlow::Break(response),
+            None => ControlFlow::Continue(party),
+        }),
+        Example::Composition(composition) => {
+            if crate::negotiate::resolve_accept(headers, formats, WireFormat::CanonicalJson)
+                != Some(WireFormat::CanonicalJson)
+            {
+                return Ok(ControlFlow::Continue(composition.to_value()));
+            }
+            let text = composition.to_json().map_err(|e| {
+                RestError::from(crate::overview::error::internal_fault(
+                    "serialize the template example",
+                    &e,
+                ))
+            })?;
+            Ok(ControlFlow::Break(crate::negotiate::body::body(
+                http::StatusCode::OK,
+                crate::negotiate::APPLICATION_JSON,
+                text,
+            )))
+        }
+    }
 }
 
 /// Fold the wire `template_id`/`concept`/`version`/`offset`/`fetch` query

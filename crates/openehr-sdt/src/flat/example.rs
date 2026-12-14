@@ -3,8 +3,8 @@
 
 //! Example instances of a [`WebTemplate`] (the `adl1.4/{id}/example` endpoint).
 //!
-//! [`example_composition`] at a [`DetailLevel`], [`example_party`] and
-//! [`example_instance`], built through [`composition_from_flat`]. `Required` and
+//! [`example_composition_tree`] at a [`DetailLevel`], [`example_party`] and
+//! [`example_instance`], each built from a FLAT document. `Required` and
 //! `Medium` are committable; populated leaves grow `required ⊆ medium ⊆ complete`.
 //!
 //! NOTE: ITS-REST says example generation is non-normative ("vendors may
@@ -20,14 +20,15 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+use openehr_rm::v1_2::access::RmObject;
 use openehr_rm::v1_2::paths::{PathSegment, RmPath};
 use serde_json::{Map, Value, json};
 
-use crate::flat::build::{BuildOptions, structural_from};
-use crate::flat::convert::composition_from_flat;
+use crate::flat::build::{BuildOptions, composition_tree, structural_from};
 use crate::flat::error::FlatError;
 use crate::flat::identity::{recorded_archetype_id, stamp_archetype_details};
-use crate::flat::typed::{self, Build};
+use crate::flat::instance::matches;
+use crate::flat::typed::{self, Build, Obj};
 use crate::flat::uid::deterministic_uuid;
 use crate::flat::webtemplate::constraint::WebTemplateStructuralStub;
 use crate::flat::webtemplate::model::{
@@ -101,7 +102,7 @@ impl ExampleType {
 }
 
 /// Generates an example input-form COMPOSITION from `wt` at `level`, every
-/// mandatory attribute present; [`apply_output_uid`] gives the output form.
+/// mandatory attribute present; [`Example::apply_output_uid`] gives the output form.
 ///
 /// # Errors
 ///
@@ -109,17 +110,77 @@ impl ExampleType {
 /// COMPOSITION, and the build's own [`FlatError`] should the generated document
 /// not build.
 pub fn example_composition(wt: &WebTemplate, level: DetailLevel) -> Result<Value, FlatError> {
+    Ok(example_composition_tree(wt, level)?.to_value())
+}
+
+/// The example input-form COMPOSITION of `wt` at `level` as built, before any
+/// rendering: [`ExampleComposition::to_json`] writes its canonical JSON with
+/// no JSON value between.
+///
+/// # Errors
+/// As [`example_composition`].
+pub fn example_composition_tree(
+    wt: &WebTemplate,
+    level: DetailLevel,
+) -> Result<ExampleComposition, FlatError> {
     if wt.tree.rm_type != "COMPOSITION" {
         return Err(FlatError::NoExampleForRoot {
             root: wt.tree.rm_type.clone(),
         });
     }
-    let flat = example_composition_flat(wt, level);
-    let mut value = composition_from_flat(&flat, wt, EXAMPLE_DATE_TIME)?;
-    fill_mandatory_structures(&mut value, &wt.tree)?;
-    let rm_version = BuildOptions::for_template(wt).rm_version;
-    fill_content_less_sections(&mut value, &wt.tree, rm_version)?;
-    Ok(value)
+    let options = BuildOptions::for_template(wt);
+    // The FLAT document and its tree are dropped before the fills, so the
+    // example's peak holds only the built tree.
+    let mut tree = {
+        let flat = example_composition_flat(wt, level);
+        let doc = crate::flat::sim::flat::parse_flat(&flat)?;
+        drop(flat);
+        composition_tree(&doc, wt, EXAMPLE_DATE_TIME, &options)?
+    };
+    for fill in mandatory_fills(&wt.tree)? {
+        for_each_in_tree(&mut *tree, &fill.owner, &mut |obj| {
+            if !obj.is_set(&fill.stub.attr) {
+                obj.put(&fill.stub.attr, typed::o(fill.filler.clone_box()))?;
+            }
+            Ok(())
+        })?;
+    }
+    fill_content_less_sections(&mut *tree, &wt.tree, options.rm_version)?;
+    Ok(ExampleComposition(tree))
+}
+
+/// An example COMPOSITION as [`example_composition_tree`] builds it.
+pub struct ExampleComposition(Obj);
+
+impl std::fmt::Debug for ExampleComposition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("ExampleComposition").finish_non_exhaustive()
+    }
+}
+
+impl ExampleComposition {
+    /// Sets the `uid` derived from `template_id`, the `type=output` form.
+    ///
+    /// # Errors
+    /// [`FlatError::Rm`] should the COMPOSITION refuse the identifier.
+    pub fn apply_output_uid(&mut self, template_id: &str) -> Result<(), FlatError> {
+        let uid = typed::object_version_id(&output_uid(template_id), "uid")?;
+        self.0.put("uid", typed::o(uid))
+    }
+
+    /// The canonical JSON text of the example.
+    ///
+    /// # Errors
+    /// [`FlatError::Serialize`], which a built example never raises.
+    pub fn to_json(&self) -> Result<String, FlatError> {
+        Ok(serde_json::to_string(&typed::Rendered(&*self.0))?)
+    }
+
+    /// The canonical JSON value of the example.
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        typed::render(&*self.0)
+    }
 }
 
 /// The FLAT document [`example_composition`] builds its example from.
@@ -217,26 +278,66 @@ pub fn example_party(wt: &WebTemplate, level: DetailLevel) -> Result<Value, Flat
 ///
 /// [`FlatError::NoExampleForRoot`] for a template rooted at any other class
 /// (an ENTRY or a SECTION, for example), and the generators' own errors.
-pub fn example_instance(wt: &WebTemplate, level: DetailLevel) -> Result<Value, FlatError> {
+pub fn example_instance(wt: &WebTemplate, level: DetailLevel) -> Result<Example, FlatError> {
     if party::party_class(&wt.tree.rm_type).is_some() {
-        example_party(wt, level)
+        example_party(wt, level).map(Example::Party)
     } else {
-        example_composition(wt, level)
+        example_composition_tree(wt, level).map(Example::Composition)
     }
 }
 
-/// Sets a `uid` derived from `template_id` on an example composition, the
+/// A generated example: a COMPOSITION as built, or a party as its canonical
+/// value.
+#[derive(Debug)]
+pub enum Example {
+    /// An example COMPOSITION.
+    Composition(ExampleComposition),
+    /// An example party.
+    Party(Value),
+}
+
+impl Example {
+    /// Sets the `uid` derived from `template_id`, the `type=output` form.
+    ///
+    /// # Errors
+    /// As [`ExampleComposition::apply_output_uid`].
+    pub fn apply_output_uid(&mut self, template_id: &str) -> Result<(), FlatError> {
+        match self {
+            Self::Composition(composition) => composition.apply_output_uid(template_id),
+            Self::Party(party) => {
+                apply_output_uid(party, template_id);
+                Ok(())
+            }
+        }
+    }
+
+    /// The canonical JSON value of the example.
+    #[must_use]
+    pub fn into_value(self) -> Value {
+        match self {
+            Self::Composition(composition) => composition.to_value(),
+            Self::Party(party) => party,
+        }
+    }
+}
+
+/// Sets a `uid` derived from `template_id` on an example party, the
 /// `type=output` form.
-pub fn apply_output_uid(composition: &mut Value, template_id: &str) {
+fn apply_output_uid(composition: &mut Value, template_id: &str) {
     if let Value::Object(map) = composition {
         map.insert(
             "uid".to_owned(),
             json!({
                 "_type": "OBJECT_VERSION_ID",
-                "value": format!("{}::example.server::1", deterministic_uuid(template_id)),
+                "value": output_uid(template_id),
             }),
         );
     }
+}
+
+/// The `uid` of the output form of the example of `template_id`.
+fn output_uid(template_id: &str) -> String {
+    format!("{}::example.server::1", deterministic_uuid(template_id))
 }
 
 // ── the tree walk ──────────────────────────────────────────────────────────────
@@ -528,17 +629,26 @@ fn walk_null_flavour(
         })
 }
 
-/// Fills each absent mandatory structural attribute with the empty node its
-/// stub constrains (AOM 1.4 §existence, §`Valid_value`).
-fn fill_mandatory_structures(
-    composition: &mut Value,
-    tree: &WebTemplateNode,
-) -> Result<(), FlatError> {
+/// One mandatory structural attribute to fill: the owners its path reaches,
+/// the stub that names the attribute, and the empty node that fills it.
+struct MandatoryFill<'a> {
+    owner: Vec<PathSegment>,
+    stub: &'a WebTemplateStructuralStub,
+    filler: Obj,
+}
+
+/// Every mandatory structural attribute of `tree` with a stub, and the empty
+/// node its stub constrains (AOM 1.4 §existence, §`Valid_value`).
+///
+/// # Errors
+/// [`FlatError::Rm`] should a stub not build.
+fn mandatory_fills(tree: &WebTemplateNode) -> Result<Vec<MandatoryFill<'_>>, FlatError> {
     let mut mandatory: BTreeSet<&str> = BTreeSet::new();
     let mut stubs: BTreeMap<&str, &WebTemplateStructuralStub> = BTreeMap::new();
     collect_mandatory_structures(tree, &mut mandatory, &mut stubs);
+    let mut fills = Vec::new();
     for path in mandatory {
-        let Some(stub) = stubs.get(path) else {
+        let Some(stub) = stubs.get(path).copied() else {
             continue;
         };
         let Some(owner) = path
@@ -547,7 +657,7 @@ fn fill_mandatory_structures(
         else {
             continue;
         };
-        let segments = if owner.is_empty() {
+        let owner = if owner.is_empty() {
             Vec::new()
         } else {
             match owner.parse::<RmPath>() {
@@ -562,12 +672,26 @@ fn fill_mandatory_structures(
         } else {
             "Tree"
         };
-        let filler = typed::render(&*structural_from(stub, default_name)?);
-        for_each_at_mut(composition, &segments, &mut |obj| {
+        let filler = structural_from(stub, default_name)?;
+        fills.push(MandatoryFill {
+            owner,
+            stub,
+            filler,
+        });
+    }
+    Ok(fills)
+}
+
+/// Fills each absent mandatory structural attribute of the canonical value
+/// `root` with the empty node its stub constrains.
+fn fill_mandatory_structures(root: &mut Value, tree: &WebTemplateNode) -> Result<(), FlatError> {
+    for fill in mandatory_fills(tree)? {
+        let filler = typed::render(&*fill.filler);
+        for_each_at_mut(root, &fill.owner, &mut |obj| {
             if let Value::Object(m) = obj
-                && !m.contains_key(&stub.attr)
+                && !m.contains_key(&fill.stub.attr)
             {
-                m.insert(stub.attr.clone(), filler.clone());
+                m.insert(fill.stub.attr.clone(), filler.clone());
             }
         });
     }
@@ -577,7 +701,7 @@ fn fill_mandatory_structures(
 /// Adds the occurrences a content-less mandatory SECTION is short of, up to
 /// its lower bound (`SECTION.items` is optional).
 fn fill_content_less_sections(
-    composition: &mut Value,
+    composition: &mut dyn RmObject,
     node: &WebTemplateNode,
     rm_version: &str,
 ) -> Result<(), FlatError> {
@@ -593,7 +717,7 @@ fn fill_content_less_sections(
 /// Inserts empty instances of `node` under every owner its `aql_path` reaches
 /// until each holds the node's occurrences lower bound.
 fn insert_missing_occurrences(
-    composition: &mut Value,
+    composition: &mut dyn RmObject,
     node: &WebTemplateNode,
     rm_version: &str,
 ) -> Result<(), FlatError> {
@@ -619,31 +743,48 @@ fn insert_missing_occurrences(
         .or_else(|| node.localized_name.clone())
         .or_else(|| node.name.clone())
         .unwrap_or_else(|| node.id.clone());
-    let mut typed_instance =
-        typed::make(&node.rm_type, [("name", typed::o(typed::dv_text(&name)?))])?;
+    let mut instance = typed::make(&node.rm_type, [("name", typed::o(typed::dv_text(&name)?))])?;
     if let Some(id) = recorded_archetype_id(node) {
-        typed_instance.put("archetype_node_id", typed::s(id))?;
+        instance.put("archetype_node_id", typed::s(id))?;
     }
-    stamp_archetype_details(&mut *typed_instance, node, false, "", rm_version)?;
-    let instance = typed::render(&*typed_instance);
-    for_each_at_mut(composition, owner, &mut |obj| {
-        let Value::Object(m) = obj else {
-            return;
-        };
-        let Value::Array(items) = m
-            .entry(last.attribute.clone())
-            .or_insert_with(|| Value::Array(Vec::new()))
-        else {
-            return;
+    stamp_archetype_details(&mut *instance, node, false, "", rm_version)?;
+    for_each_in_tree(composition, owner, &mut |obj| {
+        let Some(items) = obj.items(&last.attribute) else {
+            return Ok(());
         };
         let present = items
-            .iter()
-            .filter(|item| last.predicate.matches(item))
+            .filter(|item| matches(&last.predicate, typed::view(*item)))
             .count();
         for _ in present..min {
-            items.push(instance.clone());
+            obj.push_obj(&last.attribute, instance.clone_box())?;
         }
-    });
+        Ok(())
+    })
+}
+
+/// Applies `f` to every object `segments` reach from `node` in a built tree,
+/// as [`for_each_at_mut`] does over a canonical value.
+fn for_each_in_tree(
+    node: &mut dyn RmObject,
+    segments: &[PathSegment],
+    f: &mut dyn FnMut(&mut dyn RmObject) -> Result<(), FlatError>,
+) -> Result<(), FlatError> {
+    let Some((segment, rest)) = segments.split_first() else {
+        return f(node);
+    };
+    if let Some(items) = node.items_mut(&segment.attribute) {
+        for item in items {
+            if matches(&segment.predicate, typed::view(&*item)) {
+                for_each_in_tree(item, rest, f)?;
+            }
+        }
+        return Ok(());
+    }
+    if let Some(child) = node.object_mut(&segment.attribute)
+        && matches(&segment.predicate, typed::view(&*child))
+    {
+        for_each_in_tree(child, rest, f)?;
+    }
     Ok(())
 }
 
@@ -1655,13 +1796,19 @@ mod tests {
     #[test]
     fn output_populates_a_deterministic_uid() {
         let wt = demo_vitals();
-        let mut input =
-            example_composition(&wt, DetailLevel::Required).expect("the example builds");
+        let input = example_composition(&wt, DetailLevel::Required).expect("the example builds");
         assert!(input.get("uid").is_none(), "input form has no uid");
 
-        let mut output = input.clone();
-        apply_output_uid(&mut output, &wt.template_id);
-        let uid = output
+        let output = || {
+            let mut example =
+                example_composition_tree(&wt, DetailLevel::Required).expect("the example builds");
+            example
+                .apply_output_uid(&wt.template_id)
+                .expect("the uid applies");
+            example.to_value()
+        };
+        let first = output();
+        let uid = first
             .pointer("/uid/value")
             .and_then(Value::as_str)
             .expect("output uid");
@@ -1670,13 +1817,12 @@ mod tests {
             "OBJECT_VERSION_ID form: {uid}"
         );
         assert_eq!(
-            output.pointer("/uid/_type").and_then(Value::as_str),
+            first.pointer("/uid/_type").and_then(Value::as_str),
             Some("OBJECT_VERSION_ID")
         );
 
         // Deterministic across calls.
-        apply_output_uid(&mut input, &wt.template_id);
-        assert_eq!(input.get("uid"), output.get("uid"));
+        assert_eq!(output().get("uid"), first.get("uid"));
     }
 
     fn range(

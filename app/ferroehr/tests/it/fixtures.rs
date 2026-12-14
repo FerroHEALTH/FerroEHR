@@ -801,6 +801,7 @@ pub(crate) async fn ckm_example(svc: &ferroehr::service::FerroEhrService, templa
     svc.template_adl14_example(template_id, Some("medium".to_owned()), None)
         .await
         .expect("the template generates an example composition")
+        .into_value()
 }
 
 /// The stored-query name `text`, read by the ITS-REST grammar.

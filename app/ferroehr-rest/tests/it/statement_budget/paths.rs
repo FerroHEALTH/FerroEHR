@@ -796,7 +796,7 @@ const BUDGETS: [Budget; 44] = [
     },
     Budget {
         path: Path::TemplateExample,
-        conversions: 1,
+        conversions: 0,
         least: 3_563,
         allocations: 3_623,
         peak_bytes: 154_000,

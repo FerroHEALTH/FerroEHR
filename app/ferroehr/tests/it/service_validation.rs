@@ -482,7 +482,8 @@ async fn deleting_a_template_invalidates_its_web_template_cache() {
     let example = svc
         .template_adl14_example(template_id.clone(), Some("required".to_owned()), None)
         .await
-        .expect("example warms the cache");
+        .expect("example warms the cache")
+        .into_value();
     assert_eq!(
         example.get("_type").and_then(Value::as_str),
         Some("COMPOSITION"),

@@ -227,11 +227,16 @@ fn example_generation_is_deterministic() {
     let b = example_composition(&wt, DetailLevel::Medium).expect("the example builds");
     assert_eq!(a, b, "two calls produce identical JSON");
     // The output form populates a deterministic uid.
-    let mut out = a.clone();
-    openehr_sdt::flat::example::apply_output_uid(&mut out, &wt.template_id);
-    let mut out2 = b;
-    openehr_sdt::flat::example::apply_output_uid(&mut out2, &wt.template_id);
-    assert_eq!(out, out2);
+    let output = || {
+        let mut example =
+            openehr_sdt::flat::example::example_composition_tree(&wt, DetailLevel::Medium)
+                .expect("the example builds");
+        example
+            .apply_output_uid(&wt.template_id)
+            .expect("the uid applies");
+        example.to_value()
+    };
+    assert_eq!(output(), output());
     assert_eq!(
         ExampleType::from_query(Some("output")),
         Ok(ExampleType::Output)
