@@ -196,14 +196,19 @@ fn a_head_is_the_start_of_the_text_and_the_length_is_the_whole_text() {
         let member = deflate(&text);
         assert_eq!(inflated_len(&member).unwrap(), text.len());
         for len in [0, 1, 64, 2048, text.len(), text.len() + 1] {
-            let head = inflate_head(&member, len).unwrap();
-            assert_eq!(head, text[..len.min(text.len())], "head of {len} bytes");
+            let mut head = vec![0u8; len];
+            let written = inflate_head(&member, &mut head).unwrap();
+            assert_eq!(
+                head[..written],
+                text[..len.min(text.len())],
+                "head of {len} bytes"
+            );
         }
     }
 }
 
 #[test]
 fn a_head_of_a_member_with_no_gzip_header_is_refused() {
-    assert!(inflate_head(b"not a gzip member", 16).is_err());
+    assert!(inflate_head(b"not a gzip member", &mut [0u8; 16]).is_err());
     assert!(matches!(inflated_len(b"abc"), Err(GzipError::Truncated)));
 }

@@ -23,7 +23,7 @@
 use crate::ids::{EhrId, VoId};
 use crate::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
 use crate::storage::error::StorageError;
-use crate::storage::stored_text::StoredText;
+use crate::storage::stored_text::{HEAD, StoredText};
 use serde_json::Value;
 
 use crate::error::ServiceError;
@@ -403,22 +403,19 @@ pub(in crate::service) fn container_meta(
 /// It reads only the root members the codec writes before the uid (`_type`,
 /// `name`, `archetype_node_id`; #6198). A root uid elsewhere answers `false`
 /// and takes the parse path, which serves the same document.
-/// [`carries_version_uid`] over a stored text, read from the head the
-/// leading members fit in, and over the whole text only when they do not.
+/// [`carries_version_uid`] over a stored text, read from its [`HEAD`], and
+/// over the whole text only when the leading members do not fit in it.
 ///
 /// # Errors
 /// The [`StorageError`] of a stored gzip member that does not inflate.
 fn carries_version_uid_in(text: &StoredText, uid: &str) -> Result<bool, StorageError> {
-    let head = text.head(UID_HEAD)?;
-    if carries_version_uid(&head, uid) {
-        return Ok(true);
+    let (carries, short) =
+        text.with_head(|head| (carries_version_uid(head, uid), head.len() < HEAD))?;
+    if carries || short {
+        return Ok(carries);
     }
-    Ok(head.len() == UID_HEAD && carries_version_uid(text.bytes()?, uid))
+    Ok(carries_version_uid(text.bytes()?, uid))
 }
-
-/// The bytes of a stored body [`carries_version_uid_in`] reads first: room
-/// for the `_type`, `name` and `archetype_node_id` members before `uid`.
-const UID_HEAD: usize = 2048;
 
 fn carries_version_uid(bytes: &[u8], uid: &str) -> bool {
     const LEADING: [&[u8]; 3] = [b"_type", b"name", b"archetype_node_id"];

@@ -225,6 +225,10 @@ impl FerroEhrService {
         if let Some(judged) = &read
             && let (Some(stored), Some(digest)) = (&judged.stored, &judged.digest)
             && judged.facts.ehr_id.is_some()
+            && stored
+                .canonical_text
+                .as_ref()
+                .is_none_or(|text| text.bytes().is_ok())
         {
             let held = Held {
                 facts: judged.facts.clone(),

@@ -373,30 +373,28 @@ pub fn inflated_len(member: &[u8]) -> Result<usize, GzipError> {
     usize::try_from(size).map_err(GzipError::Size)
 }
 
-/// The first `len` bytes of the text a gzip member holds, or all of a
-/// shorter text, inflating only as much of the member as they take. The CRC
-/// covers the whole text, so it is not checked here.
+/// Inflates the start of the text a gzip member holds into `out`, as much
+/// as fits, and returns how many bytes it wrote: all of a shorter text. The
+/// CRC covers the whole text, so it is not checked here.
 ///
 /// # Errors
 /// [`GzipError`] when the header is no gzip member's or the start of its
 /// DEFLATE data is corrupt.
-pub fn inflate_head(member: &[u8], len: usize) -> Result<Vec<u8>, GzipError> {
+pub fn inflate_head(member: &[u8], out: &mut [u8]) -> Result<usize, GzipError> {
     let start = data_start(member)?;
     let data = member.get(start..).ok_or(GzipError::Truncated)?;
-    let mut out = vec![0u8; len];
     let mut state = DecompressorOxide::new();
     let (status, _, written) = decompress(
         &mut state,
         data,
-        &mut out,
+        out,
         0,
         inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF,
     );
     if !matches!(status, TINFLStatus::Done | TINFLStatus::HasMoreOutput) {
         return Err(GzipError::Deflate(status));
     }
-    out.truncate(written);
-    Ok(out)
+    Ok(written)
 }
 
 #[cfg(test)]

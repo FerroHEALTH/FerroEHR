@@ -16,7 +16,6 @@
 //! No openEHR spec governs how the server stores or moves the bytes: our own
 //! design.
 
-use std::borrow::Cow;
 use std::sync::OnceLock;
 
 use bytes::Bytes;
@@ -29,6 +28,9 @@ use crate::storage::error::StorageError;
 /// was stored as when the column holds one.
 #[derive(Clone, PartialEq, Eq)]
 pub struct StoredText(Held);
+
+/// The bytes [`StoredText::with_head`] reads.
+pub const HEAD: usize = 2048;
 
 /// How a [`StoredText`] holds its text.
 #[derive(Clone)]
@@ -125,25 +127,26 @@ impl StoredText {
         }
     }
 
-    /// The first `len` bytes of the text, or all of a shorter one, inflating
-    /// no more of a gzip member than they take.
+    /// `f` over the first [`HEAD`] bytes of the text, or all of a shorter
+    /// one, inflating no more of a gzip member than they take, onto the stack.
     ///
     /// # Errors
     /// [`StorageError::BodyInflate`] when the start of the gzip member does
     /// not inflate.
-    pub fn head(&self, len: usize) -> Result<Cow<'_, [u8]>, StorageError> {
+    pub fn with_head<R>(&self, f: impl FnOnce(&[u8]) -> R) -> Result<R, StorageError> {
         let whole: &[u8] = match &self.0 {
             Held::Text(text) => text,
-            Held::Gzip { text, member } => match text.get() {
-                Some(text) => text,
-                None => {
-                    return crate::storage::gzip::inflate_head(member, len)
-                        .map(Cow::Owned)
-                        .map_err(StorageError::BodyInflate);
-                }
-            },
+            Held::Gzip { text, member } => {
+                let Some(text) = text.get() else {
+                    let mut head = [0u8; HEAD];
+                    let written = crate::storage::gzip::inflate_head(member, &mut head)
+                        .map_err(StorageError::BodyInflate)?;
+                    return Ok(f(head.get(..written).unwrap_or(&head)));
+                };
+                text
+            }
         };
-        Ok(Cow::Borrowed(whole.get(..len).unwrap_or(whole)))
+        Ok(f(whole.get(..HEAD).unwrap_or(whole)))
     }
 
     /// The gzip member the text was stored as, `None` for a `text` column.
@@ -301,10 +304,9 @@ mod tests {
     fn a_member_serves_its_head_and_length_before_its_text_is_inflated() {
         let stored = StoredText::of_member(Bytes::from(deflate(TEXT.as_bytes())));
         assert_eq!(stored.text_len().unwrap(), TEXT.len());
-        assert_eq!(&*stored.head(8).unwrap(), &TEXT.as_bytes()[..8]);
+        assert_eq!(stored.with_head(<[u8]>::to_vec).unwrap(), TEXT.as_bytes());
         assert_eq!(stored.text().unwrap(), TEXT);
-        assert_eq!(&*stored.head(8).unwrap(), &TEXT.as_bytes()[..8]);
-        assert_eq!(&*stored.head(10_000).unwrap(), TEXT.as_bytes());
+        assert_eq!(stored.with_head(<[u8]>::to_vec).unwrap(), TEXT.as_bytes());
     }
 
     #[test]
@@ -320,7 +322,7 @@ mod tests {
     fn a_text_column_is_its_own_head_and_has_no_member() {
         let stored = StoredText::from(TEXT);
         assert!(stored.gzip().is_none());
-        assert_eq!(&*stored.head(4).unwrap(), b"{\"_t");
+        assert_eq!(stored.with_head(<[u8]>::len).unwrap(), TEXT.len());
         assert_eq!(stored.held_len(), TEXT.len());
     }
 }
