@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `DV_AMOUNT` accuracy rule and arithmetic, shared by its descendants.
 

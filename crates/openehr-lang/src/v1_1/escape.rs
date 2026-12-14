@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-lang/escape.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The `master03` string-escape decoder.
 //!
 //! `LANG/docs/odin/master03-basics.adoc`: `\uHHHH` and `\uHHHHHHHH` (§File

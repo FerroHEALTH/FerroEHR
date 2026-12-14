@@ -133,7 +133,13 @@ pub(super) fn read(
 /// What a create statement's text depends on beyond its being a create:
 /// each member's placement, each audit's shared part ([`SharedPlan::shape`]),
 /// how the server finds or stores a new one ([`SharedPlan::form`]) and whether it checks the access fences.
-type Shape = (Vec<Placement>, Vec<Option<usize>>, FindOrStore, bool);
+type Shape = (
+    Vec<Placement>,
+    Vec<Option<usize>>,
+    FindOrStore,
+    bool,
+    Option<FindOrStore>,
+);
 
 /// The create statements' texts by [`Shape`]. A create commits the same two
 /// members under one audit, so it meets a handful of shapes, each built once.
@@ -144,7 +150,7 @@ static TEXTS: LazyLock<Mutex<BTreeMap<Shape, Arc<str>>>> = LazyLock::new(Mutex::
 /// otherwise `build`'s text.
 pub(super) fn query<'q>(
     (members, plan): (&[SetMember<'_>], &SharedPlan),
-    (fence, create): (bool, bool),
+    (fence, create, intake): (bool, bool, Option<FindOrStore>),
     build: impl FnOnce() -> String,
 ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
     if !create {
@@ -155,6 +161,7 @@ pub(super) fn query<'q>(
         plan.shape(),
         plan.form(),
         fence,
+        intake,
     );
     let mut texts = TEXTS.lock().unwrap_or_else(PoisonError::into_inner);
     let text = texts.entry(shape).or_insert_with(|| build().into());

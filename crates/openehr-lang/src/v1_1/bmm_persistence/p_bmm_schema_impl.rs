@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Hand-written spec functions of `P_BMM_SCHEMA` — the derived schema id it
 //! inherits from `BMM_SCHEMA_CORE`, and the `create_bmm_model` transform it

@@ -1151,10 +1151,15 @@ fn assert_head_join_by_key(scans: &[Scan]) {
     let heads = on(scans, "vo_head");
     assert!(
         !heads.is_empty()
-            && heads
-                .iter()
-                .all(|s| s.index.as_deref() == Some("pk_vo_head")),
-        "#3453: the head row is reached by its primary key:\n{}",
+            && heads.iter().all(|s| {
+                s.index.as_deref() == Some("pk_vo_head")
+                    || (s.index.as_deref() == Some("idx_vo_head_ehr_kind")
+                        && s.index_cond
+                            .as_deref()
+                            .is_some_and(|c| c.contains("ehr_id")))
+            }),
+        "#3453, #7553: the head row is reached by its primary key, or as one of the heads \
+         of the EHRs the statement names:\n{}",
         render(scans)
     );
     for version in on(scans, "version_hot") {
@@ -1830,11 +1835,15 @@ async fn a_projection_over_named_ehrs_holds_its_plan_whatever_the_archetype_stat
         );
         let scans = scans(&plan);
         assert!(
-            on(&scans, "node_hot")
-                .iter()
-                .all(|scan| scan.index.as_deref() != Some("idx_node_hot_arch_subsume")),
-            "#4487, {state}: a projection over a named EHR never enters through the \
-             population's archetype index:\n{}",
+            on(&scans, "node_hot").iter().all(|scan| {
+                scan.index.as_deref() != Some("idx_node_hot_ehr_entry")
+                    || scan
+                        .index_cond
+                        .as_deref()
+                        .is_some_and(|cond| cond.contains("ehr_id"))
+            }),
+            "#4487, {state}: a projection over a named EHR enters the archetype's rows of \
+             that EHR alone, never every EHR's:\n{}",
             render(&scans)
         );
         let mut indexes: Vec<String> = scans
@@ -2531,9 +2540,9 @@ async fn a_population_contains_enters_through_the_archetype_index() {
     assert!(
         on(&scans, "node_hot")
             .iter()
-            .any(|scan| scan.index.as_deref() == Some("idx_node_hot_arch_subsume")),
+            .any(|scan| scan.index.as_deref() == Some("idx_node_hot_ehr_entry")),
         "the population CONTAINS finds the OBSERVATIONs through \
-         idx_node_hot_arch_subsume rather than every COMPOSITION's nodes:\n{}",
+         idx_node_hot_ehr_entry rather than every COMPOSITION's nodes:\n{}",
         render(&scans)
     );
 }
@@ -2647,11 +2656,12 @@ async fn the_serving_roles_may_analyze_the_partitioned_parents() {
     }
 }
 
-/// An ordered query pinned to one EHR by its WHERE clause walks that EHR's
-/// versions through the `ehr_id` index and reads each object's nodes by key
-/// (#5076).
+/// An ordered query pinned to one EHR by its WHERE clause streams (#5076)
+/// and enters through that EHR's rows of the contained archetype's type in
+/// `idx_node_hot_ehr_entry`: each version is read by its key, and each object's
+/// nodes by key (#7543).
 #[tokio::test]
-async fn an_ordered_query_pinned_to_one_ehr_walks_its_versions_by_the_ehr_index() {
+async fn an_ordered_query_pinned_to_one_ehr_enters_through_its_typed_rows() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
@@ -2690,17 +2700,22 @@ async fn an_ordered_query_pinned_to_one_ehr_walks_its_versions_by_the_ehr_index(
         !spine.is_empty()
             && spine
                 .iter()
-                .all(|scan| scan.index.as_deref() == Some("idx_version_hot_ehr")),
-        "#5076: the spine enters through the EHR's versions:\n{}",
+                .all(|scan| scan.index.as_deref() == Some("version_hot_pkey")),
+        "#7543: each version is read by its key:\n{}",
         render(&scans)
     );
     let nodes = on(&scans, "node_hot");
+    let (entry, bindings): (Vec<&&Scan>, Vec<&&Scan>) = nodes
+        .iter()
+        .partition(|scan| scan.index.as_deref() == Some("idx_node_hot_ehr_entry"));
     assert!(
-        !nodes.is_empty()
-            && nodes
+        entry.len() == 1
+            && !bindings.is_empty()
+            && bindings
                 .iter()
                 .all(|scan| scan.index.as_deref() == Some("node_hot_pkey")),
-        "#5076: every node binding reads its object's rows by key:\n{}",
+        "#7543: the EHR's typed rows lead, and every node binding reads its object's rows \
+         by key:\n{}",
         render(&scans)
     );
 }

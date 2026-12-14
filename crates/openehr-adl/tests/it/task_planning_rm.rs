@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! PROC 2.0.0 draft Task Planning archetypes against [`TASK_PLANNING_RM`],
 //! the RM 1.2.0 extended by the generated draft class table as the
@@ -54,7 +54,7 @@ definition
 \t\t\t\t\t\tbranches matches {
 \t\t\t\t\t\t\tCHOICE_BRANCH[id5] matches {
 \t\t\t\t\t\t\t\t{condition} matches {
-\t\t\t\t\t\t\t\t\tBOOLEAN_CONTEXT_EXPRESSION[id6] matches {
+\t\t\t\t\t\t\t\t\tCONTEXT_EXPRESSION[id6] matches {
 \t\t\t\t\t\t\t\t\t\texpression matches {\"score > 3\"}
 \t\t\t\t\t\t\t\t\t}
 \t\t\t\t\t\t\t\t}
@@ -104,13 +104,13 @@ fn task_planning_classes_conform_to_the_extended_model() {
         "TASK_GROUP",
         "CHOICE_GROUP",
         "PERFORMABLE_TASK",
-        "BOOLEAN_CONTEXT_EXPRESSION",
+        "CONTEXT_EXPRESSION",
     ] {
         assert!(TASK_PLANNING_RM.type_exists(rm_type), "{rm_type}");
         assert!(!ProductionRmModel.type_exists(rm_type), "{rm_type}");
     }
     assert_eq!(
-        TASK_PLANNING_RM.conforms("BOOLEAN_CONTEXT_EXPRESSION", "CONTEXT_EXPRESSION"),
+        TASK_PLANNING_RM.conforms("CHOICE_GROUP", "PLAN_ITEM"),
         Some(true)
     );
     assert_eq!(

@@ -15,10 +15,11 @@ use axum::response::{IntoResponse, Response};
 use ferroehr::service::response::ReadBody;
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use openehr_its::rest::runtime::ApiError;
-use openehr_its::xml::runtime::{Namespace, ToXml};
+use openehr_its::xml::runtime::{Namespace, ToXml, XmlError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use super::coding::Precompressed;
 use super::{
     APPLICATION_JSON, APPLICATION_XML, APPLICATION_XML_V1, CANONICAL, WireFormat,
     accept_xml_namespace, resolve_accept,
@@ -133,11 +134,14 @@ where
 }
 
 /// Render a read body of the spec-typed RM object `T`, honouring `Accept` as
-/// [`respond_rm`] does, without a parse the format does not need.
+/// [`respond_rm`] does, without a parse the format does not need; a
+/// canonical JSON body stored as a gzip member goes out as that member when
+/// `precompressed` serves it, under `Content-Encoding: gzip` (RFC 9110
+/// §8.4.1) and `Vary: Accept-Encoding` (§12.5.5).
 pub(crate) fn respond_read<T>(
     headers: &HeaderMap,
     status: StatusCode,
-    read: ReadBody,
+    (read, precompressed): (ReadBody, Precompressed),
     root_tag: &str,
 ) -> Response
 where
@@ -149,9 +153,29 @@ where
         ReadBody::Value(value) => return respond_rm::<T>(headers, status, &value, root_tag),
     };
     match resolve_accept(headers, CANONICAL, WireFormat::CanonicalJson) {
-        Some(WireFormat::CanonicalJson) => body(status, APPLICATION_JSON, text.bytes().clone()),
+        Some(WireFormat::CanonicalJson) => match text.gzip() {
+            Some(member)
+                if text
+                    .text_len()
+                    .is_ok_and(|len| precompressed.serves(headers, len)) =>
+            {
+                let mut resp = body(status, APPLICATION_JSON, member.clone());
+                let coded = resp.headers_mut();
+                coded.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+                coded.append(header::VARY, HeaderValue::from_static("accept-encoding"));
+                resp
+            }
+            _ => match text.bytes() {
+                Ok(bytes) => body(status, APPLICATION_JSON, bytes.clone()),
+                Err(e) => stored_fault(&e),
+            },
+        },
         Some(WireFormat::CanonicalXml) => {
-            match openehr_its::json::from_canonical_slice::<T>(text.bytes()) {
+            let bytes = match text.bytes() {
+                Ok(bytes) => bytes,
+                Err(e) => return stored_fault(&e),
+            };
+            match openehr_its::json::from_canonical_slice::<T>(bytes) {
                 Ok(typed) => respond_xml(headers, status, &typed, root_tag),
                 Err(e) => crate::overview::error::internal_fault(
                     "re-type the stored canonical JSON for the XML response",
@@ -195,6 +219,14 @@ pub(crate) fn respond_xml<T: ToXml>(
     };
     match serialized {
         Ok(xml) => body(status, xml_media(ns), xml),
+        // NOTE: W3C XML 1.0 §2.2 and RFC 9110 §15.5.7, a resource holding a character XML
+        // cannot carry has no XML representation, so XML is not acceptable for it.
+        Err(XmlError::Unrepresentable { character }) => ApiError::NotAcceptable(format!(
+            "the resource holds U+{:04X}, which XML 1.0 cannot represent; \
+                 request it as application/json",
+            u32::from(character)
+        ))
+        .into_response_body(),
         Err(e) => crate::overview::error::internal_fault("serialize the XML response", &e)
             .into_response_body(),
     }
@@ -242,6 +274,11 @@ impl IntoErrorResponse for ApiError {
     fn into_response_body(self) -> Response {
         crate::overview::error::RestError::from(self).into_response()
     }
+}
+
+/// The `500` of a stored body that does not read back.
+fn stored_fault(e: &ferroehr::storage::error::StorageError) -> Response {
+    crate::overview::error::internal_fault("read the stored body", e).into_response_body()
 }
 
 /// A canonical-JSON response of `value`.

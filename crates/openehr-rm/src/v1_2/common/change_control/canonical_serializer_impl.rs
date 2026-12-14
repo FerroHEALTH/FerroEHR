@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/common/change_control/canonical_serializer_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The RFC 8785 canonical form written straight from a value's `Serialize` impl.
 //!
 //! The bytes equal `canonical_json(&serde_json::to_value(x))`. A name given

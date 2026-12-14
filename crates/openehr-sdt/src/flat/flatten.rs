@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! RM → simplified tree, the template-driven flattener.
 //!
@@ -213,9 +213,7 @@ fn walk_child<'a, I: Instance<'a>>(
     if occurrences.is_empty() {
         return;
     }
-    if child.max == -1 || child.max > 1 {
-        out.children.entry(child.id.clone()).or_default().indexed = true;
-    }
+    let indexed = child.max == -1 || child.max > 1;
     for (i, occurrence) in occurrences.iter().enumerate() {
         if occurrence
             .value
@@ -231,6 +229,9 @@ fn walk_child<'a, I: Instance<'a>>(
         if let Some(element) = occurrence.element {
             map::emit::emit_rm_attrs(element, "ELEMENT", slot);
         }
+    }
+    if indexed && let Some(placed) = out.children.get_mut(child.id.as_str()) {
+        placed.indexed = true;
     }
 }
 
@@ -372,12 +373,12 @@ fn emit_interval_flags<'a, I: Instance<'a>>(rm: I, out: &mut SimNode) {
         if let Some(flag) = rm.attr(&unbounded).and_then(Instance::as_bool)
             && (flag || flag == has_bound)
         {
-            out.attrs.insert(unbounded, Value::Bool(flag));
+            out.attrs.insert(unbounded.into(), Value::Bool(flag));
         }
         if let Some(flag) = rm.attr(&included).and_then(Instance::as_bool)
             && (!flag || flag != has_bound)
         {
-            out.attrs.insert(included, Value::Bool(flag));
+            out.attrs.insert(included.into(), Value::Bool(flag));
         }
     }
 }
@@ -416,7 +417,7 @@ fn emit_history_origin<'a, I: Instance<'a>>(rm: I, out: &mut SimNode) {
     {
         out.occurrence_mut("history_origin", None)
             .attrs
-            .insert(String::new(), origin);
+            .insert(Cow::Borrowed(""), origin);
     }
 }
 
@@ -431,7 +432,7 @@ fn emit_activity_paths<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out: 
     {
         out.occurrence_mut("action_archetype_id", None)
             .attrs
-            .insert(String::new(), Value::String(aid.to_owned()));
+            .insert(Cow::Borrowed(""), Value::String(aid.to_owned()));
     }
 }
 
@@ -455,7 +456,7 @@ fn emit_interval_event_paths<'a, I: Instance<'a>>(
     // a sub-path — the section's second example spells it
     // `…/any_event:0|sample_count: 5`.
     if let Some(n) = rm.attr("sample_count").and_then(Instance::to_value) {
-        out.attrs.insert("sample_count".to_owned(), n);
+        out.attrs.insert(Cow::Borrowed("sample_count"), n);
     }
 }
 

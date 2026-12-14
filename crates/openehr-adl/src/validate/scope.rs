@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Archetype scope: the node ids and codes under a `C_ARCHETYPE_ROOT` belong to
 //! the archetype it includes, never to the archetype that includes it.

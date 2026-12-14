@@ -586,6 +586,7 @@ async fn a_rolled_back_intake_leaves_no_entry_and_no_seal() {
         &[intake],
         None,
         &std::collections::BTreeSet::new(),
+        &ferroehr::access_log::intake::tokens::KnownTokens::default(),
     )
     .await
     .expect("the intake write");

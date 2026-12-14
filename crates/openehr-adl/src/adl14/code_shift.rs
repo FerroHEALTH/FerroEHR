@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The ADL 1.4 → ADL 2 code spelling: at-coded ADL2 keeps every 1.4 code as
 //! written, id-coded ADL2 takes the code one number up, and the converter

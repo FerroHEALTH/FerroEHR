@@ -32,7 +32,7 @@ use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::access_facts::{Statements, visible, with_episodes};
 use crate::storage::error::StorageError;
-use crate::storage::stored_text::StoredText;
+use crate::storage::stored_text::{StoredText, body_of};
 use crate::versioning::object_version_id::TreeId;
 
 /// A loaded `version`⋈`audit` row plus its reassembled content and
@@ -238,7 +238,7 @@ point_reads! {
 /// a logical delete), so the whole version read is the ONE statement that
 /// produced `row`, on whichever tier's connection ran it.
 fn stored_version(vo_id: VoId, row: &PgRow) -> Result<StoredVersion, StorageError> {
-    let canonical = match row.try_get::<Option<String>, _>("body")? {
+    let canonical = match body_of(row, "body")? {
         Some(text) => serde_json::from_str(&text).map_err(StorageError::BodyDecode)?,
         None => Value::Null,
     };
@@ -667,13 +667,17 @@ pub async fn stored_body_all(
     vo_id: VoId,
     sys_version: i32,
 ) -> Result<Value, StorageError> {
-    let row: Option<(Option<String>,)> =
-        sqlx::query_as("SELECT body FROM version WHERE vo_id = $1 AND sys_version = $2")
-            .bind(vo_id)
-            .bind(sys_version)
-            .fetch_optional(&mut *acquire(pool).await?)
-            .await?;
-    match row.and_then(|(body,)| body) {
+    let row = sqlx::query("SELECT body FROM version WHERE vo_id = $1 AND sys_version = $2")
+        .bind(vo_id)
+        .bind(sys_version)
+        .fetch_optional(&mut *acquire(pool).await?)
+        .await?;
+    match row
+        .as_ref()
+        .map(|row| body_of(row, "body"))
+        .transpose()?
+        .flatten()
+    {
         Some(text) => serde_json::from_str(&text).map_err(StorageError::BodyDecode),
         None => Ok(Value::Null),
     }

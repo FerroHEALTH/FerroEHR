@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! PROC 2.0.0 draft `WORK_PLAN` instances checked against an OPT2 compiled from
 //! a synthetic template over the RM extended by

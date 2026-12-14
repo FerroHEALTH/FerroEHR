@@ -206,14 +206,16 @@ pub(super) async fn example_get(
         DefinitionTemplateAdl14ExampleGetParams::PARAMS,
     )?;
     // An unknown template is a 404 and an invalid `type`/`detail_level` a 400.
-    let comp = state
+    let example = state
         .backend()
         .template_adl14_example(p.template_id, p.detail_level, p.r#type)
         .await?;
-    // A demographic template's example is a party, served canonically.
-    if let Some(resp) = super::party_example_response(h, &comp) {
-        return Ok(resp);
-    }
+    // A party example is served canonically, and a COMPOSITION example in
+    // canonical JSON straight from its built tree.
+    let comp = match super::example_response(h, EXAMPLE_FORMATS, example)? {
+        std::ops::ControlFlow::Break(response) => return Ok(response),
+        std::ops::ControlFlow::Continue(comp) => comp,
+    };
     // The four representations `Accept_LOCATABLE` enumerates; any other media
     // type is the endpoint's `406`.
     match negotiate::resolve_accept(h, EXAMPLE_FORMATS, WireFormat::CanonicalJson) {

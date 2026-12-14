@@ -9,14 +9,12 @@
 //! `org.openehr.rm.ehr.ehr_status.adoc`). No openEHR spec governs the join
 //! mechanics: our own design.
 
-use sea_query::extension::postgres::PgFunc;
-use sea_query::{Alias, Expr, ExprTrait as _, JoinType, Query};
-use uuid::Uuid;
+use sea_query::{Expr, ExprTrait as _, JoinType, Query};
 
 use crate::db::iden::{Ehr, Node};
 
 use super::Builder;
-use super::expr::col;
+use super::expr::{col, iden};
 use super::from::research_objection_clear;
 
 impl Builder<'_> {
@@ -42,14 +40,15 @@ impl Builder<'_> {
         // The access evaluator's per-EHR decision (RM ehr `ehr_access.adoc`
         // §`EHR_ACCESS` Class) binds every VO root and EHR source the way the
         // explicit scope does, so no query shape reaches an EHR it hides.
-        let (ctx, gates) = (self.ctx, self.gates);
-        let targets = self
+        let gates = self.gates;
+        let targets: Vec<Expr> = self
             .group_roots
             .iter()
             .map(|root| col(root, Node::EhrId))
-            .chain(self.ehr_alias.values().map(|alias| col(alias, Ehr::Id)));
+            .chain(self.ehr_alias.values().map(|alias| col(alias, Ehr::Id)))
+            .collect();
         for target in targets {
-            if let Some(scoped) = scope_cond(ctx, target) {
+            if let Some(scoped) = self.ehr_ids_cond(&target) {
                 self.q.and_where(scoped);
             }
         }
@@ -98,10 +97,16 @@ impl Builder<'_> {
     /// condition. No openEHR spec governs this: our own design (#5782).
     fn accessed_ehr_ids(&self) -> Vec<Expr> {
         let probes = self.ctx.ehr_access.pinned().is_none();
+        // NOTE: our own design (#7607), the root rows of the one pinned EHR are the rows of that
+        // EHR, which its `EHR` row's own condition holds to, so they carry no copy of it.
+        let named = (!probes && !self.ehr_alias.is_empty())
+            .then_some(self.named.root_alias.as_deref())
+            .flatten();
         let roots = self
             .group_roots
             .iter()
             .filter(|root| !probes || !self.roots_linked_to_ehr.contains_key(*root))
+            .filter(|root| named != Some(root.as_str()))
             .map(|root| col(root, Node::EhrId));
         let ehrs = self
             .ehr_alias
@@ -115,18 +120,22 @@ impl Builder<'_> {
     /// scoped (`ehr_ids: List<UUID>`; the single-`ehr_id` REST case is the
     /// one-element set, and an empty set leaves the population gate in charge).
     ///
-    /// The set is ONE array bind, `ehr_id = ANY($ids)`, so a cohort of any size
+    /// The set is ONE array bind, read by every condition from the CTE that
+    /// binds it once ([`Builder::named_owner`]), so a cohort of any size
     /// stays inside the 65535-parameter wire limit (`PostgreSQL` 18
     /// §Frontend/Backend Protocol, Bind, whose parameter count is an `int16`,
     /// <https://www.postgresql.org/docs/18/protocol-message-formats.html>).
-    pub(super) fn ehr_ids_cond(&self, target: Expr) -> Option<Expr> {
-        scope_cond(self.ctx, target)
+    pub(super) fn ehr_ids_cond(&mut self, target: &Expr) -> Option<Expr> {
+        if self.ctx.ehr_ids.is_empty() {
+            return None;
+        }
+        self.named_owner(target)
     }
 
     /// Every [`Self::apply_ehr_scope`] condition a versioned-object root puts
     /// on its EHR id `target`, for a root no bound EHR alias covers.
-    pub(super) fn root_scope_conds(&self, target: Expr) -> Vec<Expr> {
-        let gate = self.gates.on_ehr_id(&target);
+    pub(super) fn root_scope_conds(&mut self, target: &Expr) -> Vec<Expr> {
+        let gate = self.gates.on_ehr_id(target);
         [self.ehr_ids_cond(target), gate]
             .into_iter()
             .flatten()
@@ -143,7 +152,7 @@ impl Builder<'_> {
         let alias = format!("qg{}", self.next_ctr());
         let mut sub = Query::select();
         sub.expr(Expr::val(1))
-            .from_as(Ehr::Table, Alias::new(alias.as_str()))
+            .from_as(Ehr::Table, iden(alias.as_str()))
             .and_where(col(&alias, Ehr::Id).eq(col(root, Node::EhrId)))
             .and_where(col(&alias, Ehr::IsQueryable).eq(true))
             .and_where(col(&alias, Ehr::RestrictedAt).is_null())
@@ -195,22 +204,12 @@ impl Builder<'_> {
         let link = col(&alias, Ehr::Id).eq(col(root, Node::EhrId));
         if self.streaming {
             self.q
-                .join_as(JoinType::Join, Ehr::Table, Alias::new(alias.as_str()), link);
+                .join_as(JoinType::Join, Ehr::Table, iden(alias.as_str()), link);
         } else {
-            self.q.from_as(Ehr::Table, Alias::new(alias.as_str()));
+            self.q.from_as(Ehr::Table, iden(alias.as_str()));
             self.q.and_where(link);
         }
         self.q.and_where(col(&alias, Ehr::IsQueryable).eq(true));
         self.gate_ehr_marks(&alias);
     }
-}
-
-/// The explicit `ehr_ids` scope of `ctx` on the EHR id `target`
-/// ([`Builder::ehr_ids_cond`]).
-fn scope_cond(ctx: &super::SqlCtx, target: Expr) -> Option<Expr> {
-    if ctx.ehr_ids.is_empty() {
-        return None;
-    }
-    let ids: Vec<Uuid> = ctx.ehr_ids.iter().map(|id| id.0).collect();
-    Some(target.eq(Expr::from(PgFunc::any(Expr::val(ids)))))
 }

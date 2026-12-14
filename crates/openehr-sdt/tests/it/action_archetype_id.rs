@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 #![expect(clippy::panic, reason = "test assertions/diagnostics/fixtures")]
 //! A `C_STRING` on `ACTIVITY.action_archetype_id` is checked, and the example

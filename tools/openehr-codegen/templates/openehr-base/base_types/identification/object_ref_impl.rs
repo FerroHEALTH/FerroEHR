@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `OBJECT_REF.namespace` check: "a string matching the standard regex
 //! `[a-zA-Z][a-zA-Z0-9_.:/&?=+-]*`" (BASE

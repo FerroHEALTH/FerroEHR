@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The JSON serialisation of a `P_BMM` schema reads to the same `P_BMM_SCHEMA`
 //! value as its ODIN serialisation.

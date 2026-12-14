@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `TypeEnv` operator and conversion hooks, over an environment shaped
 //! like the FerroHEALTH CDS 3.0.0 draft's (master04, "Type rules").

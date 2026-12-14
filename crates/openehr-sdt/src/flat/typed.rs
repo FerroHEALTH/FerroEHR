@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Typed RM construction and the canonical-JSON seams of the Simplified Formats.
 //!
@@ -485,46 +485,65 @@ pub(crate) fn canonical_of(object: &dyn RmObject) -> Result<Value, FlatError> {
     )))
 }
 
-/// The canonical-JSON rendering of a tree that may still be partial: `_type`
-/// first, then every attribute holding a value in declaration order.
-///
-/// `ITEM_TREE`, `ITEM_LIST` and `CLUSTER` `items` and `ITEM_TABLE` `rows` render
-/// as an empty array when empty.
+/// The canonical-JSON rendering of a tree that may still be partial, as
+/// [`Rendered`] writes it.
+#[expect(
+    clippy::expect_used,
+    reason = "Rendered writes only string keys and JSON scalars, which serde_json's value \
+              serializer always takes"
+)]
 pub(crate) fn render(object: &dyn RmObject) -> Value {
-    let rm_type = object.rm_type();
-    let mut out = serde_json::Map::new();
-    out.insert("_type".to_owned(), Value::from(rm_type));
-    // NOTE: a class built through its validating constructor (an identifier) declares only `value`.
-    let names = schema::attribute_names(rm_type).unwrap_or(&["value"]);
-    for name in names {
-        if let Some(items) = object.items(name) {
-            let members: Vec<Value> = items.map(render).collect();
-            if !members.is_empty() {
-                out.insert((*name).to_owned(), Value::Array(members));
-            }
-            continue;
-        }
-        let value = match object.attribute(name) {
-            Some(RmRef::Object(o)) => render(o),
-            Some(RmRef::String(s)) => Value::from(s),
-            Some(RmRef::Integer(i)) => Value::from(i),
-            Some(RmRef::Real(r)) => Value::from(r),
-            Some(RmRef::Boolean(b)) => Value::from(b),
-            Some(RmRef::Character(c)) => Value::from(c.to_string()),
-            None => continue,
+    serde_json::to_value(Rendered(object)).expect("a rendered tree should always be a JSON value")
+}
+
+/// The canonical JSON of a tree that may still be partial: `_type` first,
+/// then every attribute holding a value in declaration order.
+///
+/// `ITEM_TREE`, `ITEM_LIST` and `CLUSTER` `items` and `ITEM_TABLE` `rows` are
+/// written as an empty array, last, when empty.
+pub(crate) struct Rendered<'a>(pub(crate) &'a dyn RmObject);
+
+impl serde::Serialize for Rendered<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let object = self.0;
+        let rm_type = object.rm_type();
+        let member_list = match rm_type {
+            "ITEM_TREE" | "ITEM_LIST" | "CLUSTER" => Some("items"),
+            "ITEM_TABLE" => Some("rows"),
+            _ => None,
         };
-        out.insert((*name).to_owned(), value);
+        let mut list_written = false;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("_type", rm_type)?;
+        // NOTE: a class built through its validating constructor (an identifier) declares only `value`.
+        let names = schema::attribute_names(rm_type).unwrap_or(&["value"]);
+        for name in names {
+            if let Some(items) = object.items(name) {
+                let members: Vec<Rendered<'_>> = items.map(Rendered).collect();
+                if !members.is_empty() {
+                    map.serialize_entry(name, &members)?;
+                    list_written |= member_list == Some(*name);
+                }
+                continue;
+            }
+            match object.attribute(name) {
+                Some(RmRef::Object(o)) => map.serialize_entry(name, &Rendered(o))?,
+                Some(RmRef::String(s)) => map.serialize_entry(name, s)?,
+                Some(RmRef::Integer(i)) => map.serialize_entry(name, &i)?,
+                Some(RmRef::Real(r)) => map.serialize_entry(name, &r)?,
+                Some(RmRef::Boolean(b)) => map.serialize_entry(name, &b)?,
+                Some(RmRef::Character(c)) => map.serialize_entry(name, &c.to_string())?,
+                None => {}
+            }
+        }
+        if let Some(list) = member_list
+            && !list_written
+        {
+            map.serialize_entry(list, &[(); 0])?;
+        }
+        map.end()
     }
-    let member_list = match rm_type {
-        "ITEM_TREE" | "ITEM_LIST" | "CLUSTER" => Some("items"),
-        "ITEM_TABLE" => Some("rows"),
-        _ => None,
-    };
-    if let Some(list) = member_list {
-        out.entry(list.to_owned())
-            .or_insert_with(|| Value::Array(Vec::new()));
-    }
-    Value::Object(out)
 }
 
 // ── the leaf shapes the build writes most ──────────────────────────────────

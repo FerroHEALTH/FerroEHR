@@ -1,13 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The PROC 2.0.0 draft's generated types (`draft::proc_2_0`, the `draft`
-//! feature): the draft's worked example, a work plan whose decision task calls
-//! a CDS 3.0.0 decision module, the execution that runs it and a callback
-//! notification read through the strict canonical-JSON codec and write back to
-//! the same document, as do the history events that carry a reassignment's
-//! previous owner and a change made before activation, and the reader refuses a
+//! feature): the draft's worked sepsis screening plan, a work plan whose
+//! decision task calls a CDS 3.0.0 decision module, the execution that runs it and a callback notification read through
+//! the strict canonical-JSON codec and write back to the same document, as do the history events that carry a reassignment's
+//! new owner and a change made before activation, and the reader refuses a
 //! member the BMM does not declare.
 
 use openehr_proc::draft::proc_2_0::definition::work_plan::WorkPlan;
@@ -16,8 +15,8 @@ use openehr_proc::draft::proc_2_0::execution::work_plan_execution::WorkPlanExecu
 use openehr_proc::draft::proc_2_0::history::execution_event::ExecutionEvent;
 use serde_json::{Value, json};
 
-/// The worked example the PROC 2.0.0 draft publishes beside its schema,
-/// vendored with it by `scripts/vendor/ferrotask-drafts.sh`.
+/// The worked plan the PROC 2.0.0 draft publishes beside its schema, vendored
+/// with it by `scripts/vendor/ferrotask-drafts.sh`.
 const EXAMPLE: &str = include_str!(
     "../../../../tools/openehr-codegen/vendor/drafts/proc/examples/sepsis_screening.work_plan.json"
 );
@@ -76,9 +75,6 @@ fn work_plan() -> Value {
                         "id": "score",
                         "required": true,
                         "call": { "_type": "DECISION_CALL",
-                                  "service": { "_type": "DV_URI",
-                                               "value": "https://cds.example.org/fhir" },
-                                  "operation": "evaluate",
                                   "module": module_id(),
                                   "result_variable": "risk" }
                     },
@@ -103,12 +99,12 @@ fn written<T: serde::Serialize + serde::de::DeserializeOwned>(
 }
 
 #[test]
-fn the_worked_example_reads_and_writes_back_unchanged() {
-    let value: Value = serde_json::from_str(EXAMPLE).expect("the vendored example is JSON");
+fn the_worked_plan_reads_and_writes_back_unchanged() {
+    let value: Value = serde_json::from_str(EXAMPLE).expect("the vendored plan is JSON");
     assert_eq!(
-        written::<WorkPlan>(&value).expect("the example work plan reads and writes"),
+        written::<WorkPlan>(&value).expect("the worked plan reads and writes"),
         value,
-        "the example writes back unchanged"
+        "the worked plan writes back to the example"
     );
 }
 
@@ -166,7 +162,7 @@ fn party(name: &str) -> Value {
 }
 
 #[test]
-fn a_reassignment_keeps_the_previous_owner() {
+fn a_reassignment_carries_the_new_owner_in_its_change() {
     let value = json!({
         "_type": "ALLOCATION_EVENT",
         "sequence": 4,
@@ -174,38 +170,51 @@ fn a_reassignment_keeps_the_previous_owner() {
         "source": "performer",
         "actor": party("Charge nurse"),
         "target": hier("7a1c2d3e-4f50-4a61-8b72-c3d4e5f6a7b8"),
+        "change": { "_type": "TASK_EXECUTION", "owner": party("Nurse B") },
         "kind": "reassigned",
-        "owner": party("Nurse B"),
-        "previous_owner": party("Nurse A")
+        "owner_roles": [{ "_type": "DV_CODED_TEXT", "value": "Nurse",
+                          "defining_code": { "_type": "CODE_PHRASE",
+                                             "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "local" },
+                                             "code_string": "at1" } }]
     });
+    let event = serde_json::from_value::<ExecutionEvent>(value.clone())
+        .expect("the allocation event reads");
+    assert!(
+        matches!(event, ExecutionEvent::AllocationEvent(_)),
+        "the reassignment reads as an allocation event"
+    );
     assert_eq!(
-        written::<ExecutionEvent>(&value).expect("the allocation event reads and writes"),
+        serde_json::to_value(event).expect("the allocation event writes"),
         value,
-        "the allocation event writes back with its previous owner"
+        "the allocation event writes back with its change and matched roles"
     );
 }
 
 #[test]
-fn a_change_before_activation_round_trips() {
+fn a_change_before_activation_is_a_record_event() {
     let value = json!({
-        "_type": "EXECUTION_UPDATED_EVENT",
+        "_type": "RECORD_EVENT",
         "sequence": 2,
         "time": { "_type": "Iso8601_date_time", "value": "2026-12-10T09:35:00Z" },
         "source": "system",
         "target": hier("0c4b7c3a-5a8e-4a87-9a0e-0b1d5f0f3c11"),
-        "based_on": [entry("/content[openEHR-EHR-INSTRUCTION.request.v1]")],
-        "timeline_origin": { "_type": "Iso8601_date_time", "value": "2026-12-11T08:00:00Z" }
+        "change": {
+            "_type": "WORK_PLAN_EXECUTION",
+            "based_on": [entry("/content[openEHR-EHR-INSTRUCTION.request.v1]")],
+            "timeline_origin": { "_type": "Iso8601_date_time", "value": "2026-12-11T08:00:00Z" }
+        },
+        "cleared": ["encounter"]
     });
     let event =
-        serde_json::from_value::<ExecutionEvent>(value.clone()).expect("the update event reads");
+        serde_json::from_value::<ExecutionEvent>(value.clone()).expect("the record event reads");
     assert!(
-        matches!(event, ExecutionEvent::ExecutionUpdatedEvent(_)),
-        "the update reads as its own event class"
+        matches!(event, ExecutionEvent::RecordEvent(_)),
+        "the change reads as the generic record event"
     );
     assert_eq!(
-        serde_json::to_value(event).expect("the update event writes"),
+        serde_json::to_value(event).expect("the record event writes"),
         value,
-        "the update event writes back unchanged"
+        "the record event writes back unchanged"
     );
 }
 

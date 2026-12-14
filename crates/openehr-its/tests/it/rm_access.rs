@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The reflective RM accessor (`openehr_rm::v1_2::access`) rebuilds every
 //! composition of the corpus attribute by attribute, and `finish` gives back

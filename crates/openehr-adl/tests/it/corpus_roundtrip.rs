@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! For every corpus `.adls` that assembles, `parse_artefact → print →
 //! parse_artefact` yields an equal `Archetype`; exclusions carry a reason.

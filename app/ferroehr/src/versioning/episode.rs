@@ -107,6 +107,24 @@ pub(crate) fn placed<'a, T: Tree<'a>>(body: T) -> Result<Vec<EpisodeKey>, Servic
     Ok(keys)
 }
 
+/// The episodes a stored COMPOSITION body names, each once, in key order,
+/// leaving out a placement whose value is no identifier: the head's episodes
+/// as an import rebuilds them from what the store holds.
+pub(crate) fn stored<'a, T: Tree<'a>>(body: T) -> Vec<EpisodeKey> {
+    let Some(context) = body.get("context").and_then(|c| c.get("other_context")) else {
+        return Vec::new();
+    };
+    let mut keys = Vec::new();
+    walk(context, &mut |element| {
+        if let Some((issuer, id)) = identifier(element) {
+            keys.push(EpisodeKey::of(&issuer, &id));
+        }
+    });
+    keys.sort_unstable();
+    keys.dedup();
+    keys
+}
+
 /// Calls `found` with each `episode` element under `at`.
 fn walk<'a, T: Tree<'a>>(at: T, found: &mut dyn FnMut(T)) {
     match at.shape() {

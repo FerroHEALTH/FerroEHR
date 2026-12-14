@@ -49,22 +49,27 @@ Rust 1.98 (edition 2024).
 
 ## License
 
-Licensed as **Apache-2.0 AND CC-BY-SA-3.0**. The `openehr-*` crates are
-Apache-2.0 so any Rust project can use them; the Business Source License of the
-FerroEHR application does not apply to them.
+Licensed as **(MIT OR Apache-2.0) AND CC-BY-SA-3.0** from 0.14.2. The
+`openehr-*` crates carry the dual licence MIT OR Apache-2.0 so any Rust
+project can use them; the Business Source License of the FerroEHR application
+does not apply to them.
 
-- The Rust code and hand-written parts are the project's own, under the Apache
-  License 2.0 ([`LICENSE-APACHE-2.0`](LICENSE-APACHE-2.0)).
+- The Rust code and hand-written parts are the project's own, under either of
+  the Apache License 2.0 ([`LICENSE-APACHE`](LICENSE-APACHE)) or the MIT
+  license ([`LICENSE-MIT`](LICENSE-MIT)), at your option.
 - The generated data classes and their doc text derive from the official openEHR
   machine-readable specification artifacts, which openEHR publishes under
-  Apache-2.0 ([`LICENSE-APACHE-2.0`](LICENSE-APACHE-2.0)).
-- The official openEHR terminology XML in `assets/` — the five language
-  bundles, the external-terminology index and the property/unit data — is
+  Apache-2.0.
+- The official openEHR terminology XML in `assets/` (the five language
+  bundles, the external-terminology index and the property/unit data) is
   redistributed verbatim with attribution under the CC-BY-SA 3.0 of its
   upstream repository
   ([`LICENSE-CC-BY-SA-3.0`](LICENSE-CC-BY-SA-3.0);
   <https://github.com/openEHR/specifications-TERM/blob/master/LICENSE>). If you
   redistribute this crate, that data travels under CC-BY-SA 3.0.
+
+Versions up to 0.14.1 were published as `Apache-2.0 AND CC-BY-SA-3.0` and
+keep it.
 
 ## Part of FerroEHR
 

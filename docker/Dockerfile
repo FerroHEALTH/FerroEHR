@@ -81,15 +81,30 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 # `sharing=locked` serializes concurrent image builds on the one cache. The
 # binary is copied OUT of the mount in the same RUN — mounts are not part of
 # the image, so nothing under /app/target survives past this step.
+# Every checkout on the host shares the cache, and cargo judges a path crate
+# by mtimes, which `COPY` keeps, so `fresh-by-content.sh` first touches every
+# file whose content differs from the tree the cache last built: an image
+# links only crates compiled from its own context (#7617). Touching the
+# manifest after a build that succeeded marks the cache as written by it.
 RUN --mount=type=cache,target=/app/target,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
-    cargo auditable build --release --locked --jobs "${CARGO_BUILD_JOBS}" -p ferroehr-server \
+    bash scripts/release/fresh-by-content.sh /app /app/target \
+    && cargo auditable build --release --locked --jobs "${CARGO_BUILD_JOBS}" -p ferroehr-server \
+    && touch target/.source-manifest \
     && cp target/release/ferroehr /usr/local/bin/ferroehr \
-    && strip /usr/local/bin/ferroehr
+    && bash scripts/release/split-debug.sh /usr/local/bin/ferroehr
+
+# ── debug-symbols: the from-source binary's debug file, for profiling ─────────
+# The image ships the stripped binary; its symbols and line tables are here
+# (#7547): `docker build --target debug-symbols --output type=local,dest=.`
+# writes ferroehr.debug, which the flamegraph reads once mounted at
+# /usr/lib/debug/usr/local/bin/ferroehr.debug.
+FROM scratch AS debug-symbols
+COPY --from=builder /usr/local/bin/ferroehr.debug /ferroehr.debug
 
 # ── runtime-base: the SHARED final base (digest-pinned distroless, non-root) ───
 # gcr.io/distroless/cc-debian13:nonroot (glibc + libgcc_s + CA certs; non-root
-# 65532, Helm-aligned), digest-pinned, resolved 2026-12-06 (libzstd1 1.5.7+dfsg-1+deb13u1, libssl3t64 3.5.10-1~deb13u1). `cc` (not the
+# 65532, Helm-aligned), digest-pinned, resolved 2026-12-13 (libc6 2.41-12+deb13u6, libzstd1 1.5.7+dfsg-1+deb13u1, libssl3t64 3.5.10-1~deb13u1). `cc` (not the
 # smaller base-nossl) is REQUIRED: the Rust binary dynamically links
 # libgcc_s.so.1 for stack unwinding, which the base-nossl image does not ship
 # (verified 2026-07-24: base-nossl fails at load with "libgcc_s.so.1: cannot
@@ -97,7 +112,7 @@ RUN --mount=type=cache,target=/app/target,sharing=locked \
 # Both final targets inherit this stage's EXPOSE/HEALTHCHECK/ENTRYPOINT/LABELs,
 # so they are byte-for-byte identical except the one binary-provenance layer
 # (D5 — zero drift).
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea AS runtime-base
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd AS runtime-base
 # The `:nonroot` tag already runs as uid 65532, but a scanner reading the
 # Dockerfile cannot see a base image.s user — and neither can a reader. Stating
 # it makes the posture a property of this file rather than of a tag someone

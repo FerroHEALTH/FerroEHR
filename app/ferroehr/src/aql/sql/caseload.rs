@@ -6,10 +6,10 @@
 //! governs this: our own design over the draft access control, Queries and
 //! the Caseload (#6056).
 
-use sea_query::{Alias, Expr, ExprTrait, Query};
+use sea_query::{Expr, ExprTrait, Query};
 
 use super::care::{census_text_of, projected_need};
-use super::expr::col;
+use super::expr::{col, iden};
 use crate::access_eval::caseload::Reach;
 use crate::db::iden::Ehr;
 
@@ -29,7 +29,7 @@ pub(super) fn in_caseload(caseload: &Reach, target: Expr) -> Expr {
             let mut probe = Query::select();
             probe
                 .expr(Expr::val(1))
-                .from_as(Ehr::Table, Alias::new(CASELOAD))
+                .from_as(Ehr::Table, iden(CASELOAD))
                 .and_where(col(CASELOAD, Ehr::Id).eq(target))
                 .and_where(Expr::cust_with_exprs(
                     "CAST($1 AS jsonb) ? ($2 || chr(31) || \

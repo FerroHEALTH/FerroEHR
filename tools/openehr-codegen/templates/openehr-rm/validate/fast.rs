@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The allocation-free fast path of the RM class-invariant check
 //! ([`super::try_fast_validate`]), declining to [`super::typed_dispatch`].

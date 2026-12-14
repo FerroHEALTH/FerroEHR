@@ -905,7 +905,7 @@ which one you hit:
 | Bound | Where it comes from | Effect |
 |---|---|---|
 | `LIMIT`/`OFFSET`, or `fetch`/`offset` | your query or request | Exactly the window you asked for. |
-| [`record.query.max_result_rows`](installation/config-integrations.md#recordquery) | server config, default `10000` | The largest page one execution serves: the page of a query nothing else bounds, and the maximum a `LIMIT` or `fetch` may ask for. `0` means unbounded. |
+| [`record.query.max_result_rows`](installation/config-integrations.md#recordquery) | server config, default `10000` | The largest page one execution serves. A query with no `LIMIT` and no `fetch` that selects more rows is a **400**, never a shortened answer; a `LIMIT` or `fetch` above it is a **400** too. `0` means unbounded. |
 | [`record.query.timeout`](installation/config-integrations.md#recordquery) | server config, default `30000` | Per-query database execution budget. **On by default**; `0` disables it. |
 
 Two bounds on the shape of the query text are fixed in the server. Brackets

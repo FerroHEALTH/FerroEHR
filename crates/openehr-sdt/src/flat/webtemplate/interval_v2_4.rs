@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The AOM2 `C_INTEGER`/`C_REAL` interval readings of the `v2_4` front end, and
 //! the occurrences, existence and cardinality intervals behind a node's `min`

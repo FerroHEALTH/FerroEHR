@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The raw OPT names, beside itself, every attribute it removed for
 //! `existence matches {0}` (`OPT2/master03-opt_raw.adoc` §Flattening; our own

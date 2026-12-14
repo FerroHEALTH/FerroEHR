@@ -2997,12 +2997,11 @@ async fn folder_contains_folder_reaches_items_referenced_versioned_folders() {
     );
 }
 
-/// `query.max_result_rows` is the largest page one execution serves: a query
-/// nothing bounds takes it as its page, an explicit `fetch` or AQL `LIMIT` at
-/// or below it is served as written, and a page above it is refused as a
-/// precondition (`400`) rather than silently shortened (#3092). ITS-REST leaves
-/// the `fetch` default and maximum to the implementation (query `Request.md`
-/// §Common Headers and Query Parameters).
+/// `query.max_result_rows` is the largest page one execution serves: an
+/// explicit `fetch` or AQL `LIMIT` at or below it is served as written, and a
+/// page above it is refused as a precondition (`400`) rather than silently
+/// shortened (#3092). ITS-REST leaves the `fetch` default and maximum to the
+/// implementation (query `Request.md` §Common Headers and Query Parameters).
 #[tokio::test]
 async fn an_explicit_page_above_the_result_ceiling_is_refused() {
     let db = testkit::db().await.expect("testkit database");
@@ -3040,8 +3039,6 @@ async fn an_explicit_page_above_the_result_ceiling_is_refused() {
         }
     };
 
-    // Nothing bounds the query: the ceiling is the page.
-    assert_eq!(rows(&run_aql(&svc, aql, scoped(None)).await).len(), 2);
     // `fetch` at the ceiling is served as written; above it is refused.
     assert_eq!(rows(&run_aql(&svc, aql, scoped(Some(2))).await).len(), 2);
     refused(aql, scoped(Some(3))).await;
@@ -3072,6 +3069,78 @@ async fn an_explicit_page_above_the_result_ceiling_is_refused() {
         rows(&run_aql(&unbounded, aql, scoped(Some(1_000))).await).len(),
         4
     );
+}
+
+/// A query neither its AQL nor its request bounds is served whole up to
+/// `query.max_result_rows` and refused one row past it, never answered with a
+/// silent subset (AQL master03 §LIMIT leaves `LIMIT` to the query author); a
+/// client pages the larger result with `offset` and `fetch` (ITS-REST query
+/// `Request.md` §Common Headers and Query Parameters) and receives every row.
+#[tokio::test]
+async fn an_unbounded_query_past_the_result_ceiling_is_refused() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()))
+        .with_query_config(&QueryConfig {
+            max_result_rows: 3,
+            ..QueryConfig::default()
+        });
+    let at_ceiling = crate::fixtures::create_ehr(&svc).await.to_string();
+    let past_ceiling = crate::fixtures::create_ehr(&svc).await.to_string();
+    let mut committed = Vec::new();
+    for magnitude in [80.0, 90.0, 100.0] {
+        create_comp(&svc, &at_ceiling, "BP", magnitude).await;
+    }
+    for magnitude in [80.0, 90.0, 100.0, 110.0] {
+        committed.push(create_comp(&svc, &past_ceiling, "BP", magnitude).await);
+    }
+    let aql = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
+
+    // At the ceiling: every row.
+    assert_eq!(
+        rows(&run_aql(&svc, aql, ehr_scope(&at_ceiling)).await).len(),
+        3
+    );
+
+    // One row past it: refused, naming the ceiling and how to page.
+    let err = svc
+        .execute_aql(aql, None, &ehr_scope(&past_ceiling))
+        .await
+        .expect_err("an unbounded query past the ceiling is refused");
+    assert!(
+        matches!(
+            &err,
+            ServiceError::BadRequest(r) if r.kind == Malformed::Precondition
+                && r.message.contains("more than 3 rows")
+                && r.message.contains("`query.max_result_rows`")
+                && r.message.contains("`offset`")
+                && r.message.contains("`fetch`")
+        ),
+        "got {err:?}"
+    );
+
+    // Paged with `offset` and `fetch`: every row arrives once.
+    let ordered = format!("{aql} ORDER BY c/uid/value");
+    let mut paged = Vec::new();
+    for offset in [0, 2, 4] {
+        let page = run_aql(
+            &svc,
+            &ordered,
+            AqlQueryRequest {
+                offset: Some(offset),
+                fetch: Some(2),
+                ..ehr_scope(&past_ceiling)
+            },
+        )
+        .await;
+        paged.extend(
+            rows(&page)
+                .iter()
+                .map(|row| row[0].as_str().expect("composition uid").to_owned()),
+        );
+    }
+    paged.sort();
+    committed.sort();
+    assert_eq!(paged, committed, "the pages hold every row exactly once");
 }
 
 // ── row grain, strict containment, deleted versions, OR-branch reads ─────────

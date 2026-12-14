@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Every ADL2 source of the vendored reference library lexes without an error
 //! token, except the named lexer-level FAIL fixtures in `EXCLUSIONS`.

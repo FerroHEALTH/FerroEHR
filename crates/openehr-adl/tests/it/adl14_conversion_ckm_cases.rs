@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The 1.4 → 2 conversion cases of the openEHR Discourse thread "ADL2
 //! generation appears to be incorrect", each on a vendored archetype.

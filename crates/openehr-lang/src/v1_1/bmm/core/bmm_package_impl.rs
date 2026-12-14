@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Hand-written spec functions of `BMM_PACKAGE` and of the
 //! `BMM_PACKAGE_CONTAINER` surface it shares with `BMM_MODEL`.

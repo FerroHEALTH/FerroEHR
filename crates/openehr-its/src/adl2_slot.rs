@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The ADL 2 rule for whether an archetype slot admits a filler.
 //!
 //! ADL 2 `AM/docs/ADL2/master04.3-cadl_complex_types.adoc` §Formal Semantics

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Every ADL 1.4 archetype of the live CKM and the paired export survives
 //! convert → print as ADL 2 → re-parse, or is adjudicated.

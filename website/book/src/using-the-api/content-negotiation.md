@@ -75,6 +75,11 @@ What to expect:
   `Content-Type`. The refusal is deliberate: the parameter exists so you can be
   specific about the representation you can consume, and quietly substituting a
   different one would defeat that.
+- **A resource whose text holds a character XML 1.0 cannot carry has no XML
+  form.** XML forbids most C0 control characters, such as U+0001, even as a
+  character reference, while JSON escapes them. Asking for such a resource as
+  XML is **406 Not Acceptable**, naming the character; ask for it as
+  `application/json`.
 - **Operational templates are always v1.** `GET
   …/definition/template/adl1.4/{template_id}` returns OPT XML in the v1
   namespace and ignores the parameter; it is a template document, not a

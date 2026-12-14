@@ -12,7 +12,7 @@ resolver = "3"
 members = ["crates/*", "app/*", "tools/*"]
 
 [workspace.package]
-version = "6.0.0-rc9"
+version = "6.0.0-rc10"
 edition = "2024"
 rust-version = "1.98"
 license = "BUSL-1.1"
@@ -271,14 +271,14 @@ ferrohealth-health = { version = "=0.1.1", default-features = false }
 # healthcheck its listener's versions; 0.16.4 publishes the key exchange test
 # peer the tests take (`test-peer`); 0.16.5 installs its provider as the
 # rustls process default in `run::Run`. Verified on crates.io 2026-12-10.
-ferrohealth-server = { version = "=0.16.5", default-features = false }
+ferrohealth-server = { version = "=0.16.7", default-features = false }
 # The family's telemetry (FerroSYS): the `[telemetry]` section, the console,
 # the one OpenTelemetry provider read by Prometheus and pushed over OTLP, the
 # request log with its `http.server.request.duration` histogram, and the panic
 # line; 0.5.1 renders no span fields in the JSON console, which no line writes
 # (FerroHEALTH/FerroSYS#416); 0.6.3 joins the queued console lines into one
 # write; 0.6.4 requires rustls 0.23.48. Verified on crates.io 2026-12-10.
-ferrohealth-telemetry = { version = "=0.6.4", features = ["axum", "otlp", "prometheus"] }
+ferrohealth-telemetry = { version = "=0.6.5", features = ["axum", "otlp", "prometheus"] }
 # The family's installation report to FerroPULSE (FerroSYS): envelope v2, the
 # latency window the request log fills (`telemetry`, its `Recorder`), and the
 # start and daily reporter over FerroEHR's PostgreSQL state store; 0.8.0 speaks
@@ -299,8 +299,8 @@ ferrohealth-usage-report = { version = "=0.9.1", features = ["telemetry"] }
 ferrobridge-term = { version = "0.35.0", default-features = false, features = ["r4b", "smart"] }
 
 # ── Audit (FerroAUDIT, the family's shared audit library) ─────────────────────
-# The same Licensor's BUSL-1.1 code (deny.toml), pinned exactly as the family
-# integrates it. `ihe-atna` is the IHE ATNA Record Audit Event sender (ITI-20:
+# The same Licensor's code, MIT OR Apache-2.0 from 0.48.1, pinned exactly as
+# the family integrates it. `ihe-atna` is the IHE ATNA Record Audit Event sender (ITI-20:
 # the DICOM PS3.15 audit message, RFC 5424 syslog over RFC 5425 TLS, the ATX:
 # FHIR Feed) and the BALP `AuditEvent`; `ehds-logging` is the European logging
 # software component of Regulation (EU) 2025/327 (the Annex II 3.2 access
@@ -308,8 +308,8 @@ ferrobridge-term = { version = "0.35.0", default-features = false, features = ["
 # retention floor, and with `witness` the client side of the external
 # checkpoint witness), and `ihe-atna`'s `retrieve` reads the ITI-81 query and
 # writes its searchset Bundle. Features are chosen per member.
-ihe-atna = { version = "=0.48.0", default-features = false }
-ehds-logging = { version = "=0.48.0", default-features = false }
+ihe-atna = { version = "=0.48.3", default-features = false }
+ehds-logging = { version = "=0.48.3", default-features = false }
 # The generated FHIR R4 model `ihe-atna` builds on, at the version it requires:
 # the CDR's ITI-81 page holds each typed BALP `AuditEvent`, and the viewer reads
 # the searchset, each `AuditEvent` and a refusal's `OperationOutcome` through it. `r4-resources` compiles R4's resources alone;
@@ -402,6 +402,13 @@ base64 = "0.23"
 # the already-present pure-Rust flate2 backend (no aes/bzip2/lzma/ppmd/zstd/xz
 # C stacks); the crate is already in the resolved graph.
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
+# The gzip member a clinical `version.body` is stored as (RFC 1952): its
+# DEFLATE data read by miniz_oxide's core inflater, which keeps its tables on
+# the stack, and its CRC-32 by crc32fast; both are already in the graph
+# under flate2. The tests check the writer against flate2's reader.
+miniz_oxide = { version = "0.8.9", default-features = false }
+crc32fast = { version = "1.5.5", default-features = false, features = ["std"] }
+flate2 = { version = "1.1.9", default-features = false, features = ["rust_backend"] }
 # `service::admin::dump_load`: the `7z` compression of the archive — pure Rust, verified live on crates.io 2026-07-29
 # (0.21.3, actively maintained).
 # default features off: the bzip2/aes side-codecs drag deps we neither need

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Assembly unit tests: hand-checked ODIN-section → AOM mappings
 //! and the `regression`-tag reader, driving the public

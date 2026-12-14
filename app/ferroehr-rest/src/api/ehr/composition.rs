@@ -312,6 +312,7 @@ async fn render_read(
     let h = &parts.headers;
     let q = parts.query.as_deref();
     let ok = StatusCode::OK;
+    let served = state.precompressed();
     // A plain JSON accept with no multimedia expansion serves the stored
     // bytes verbatim (the body is uid-stamped at commit); the rest parse.
     let expand = params::query_param(q, "expand_multimedia").as_deref() == Some("true");
@@ -334,7 +335,8 @@ async fn render_read(
                     Some(WireFormat::CanonicalJson | WireFormat::CanonicalXml)
                 ) =>
         {
-            let out = negotiate::body::respond_read::<Composition>(h, ok, raw, "composition");
+            let read = (raw, served);
+            let out = negotiate::body::respond_read::<Composition>(h, ok, read, "composition");
             return Ok(versioned(out, meta.as_ref()));
         }
         other => stored_body(other)?,
@@ -347,7 +349,8 @@ async fn render_read(
     body = super::expand_multimedia_if_requested(state, q, body).await?;
     if expand && accept == Some(WireFormat::CanonicalJson) {
         let text = super::encoded_on_the_pool(body).await?;
-        let out = negotiate::body::respond_read::<Composition>(h, ok, text, "composition");
+        let read = (text, served);
+        let out = negotiate::body::respond_read::<Composition>(h, ok, read, "composition");
         return Ok(versioned(out, meta.as_ref()));
     }
     // "The `ETag` value is independent of its resource serialization format
@@ -700,7 +703,7 @@ async fn composition_write_response(
                 (minimal, repr),
                 Some("composition"),
                 &meta,
-                read,
+                (read, state.precompressed()),
                 "composition",
             ));
         };

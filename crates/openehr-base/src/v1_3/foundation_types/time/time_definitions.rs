@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-base/foundation_types/time/time_definitions.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The `Time_Definitions` validity functions
 //! (`org.openehr.base.foundation_types.time_definitions.adoc` §Functions), the
 //! one public answer to "is this a valid ISO 8601 X".

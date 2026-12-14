@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The Web Template model and builder (`simplified_formats
 //! master04-basic_concepts.adoc` §"Web Template Metadata").

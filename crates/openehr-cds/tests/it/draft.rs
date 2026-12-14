@@ -1,20 +1,22 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The CDS 3.0.0 draft's generated types (`draft::cds_3_0`, the `draft`
 //! feature): the draft's worked examples, the CHA2DS2-VASc and sepsis screen
-//! decision modules, read through the strict canonical-JSON codec and write
-//! back to the same document, and the reader refuses a member the BMM does
-//! not declare.
+//! decision modules, and a module in the draft's form read through the strict
+//! canonical-JSON codec and write back to the same document, the reader
+//! refuses a member the BMM does not declare, and the worked example material
+//! (the sepsis screen module's signature, template pin and caller) holds
+//! together.
 
 use openehr_cds::draft::cds_3_0::module::decision_module::DecisionModule;
 use openehr_cds::draft::cds_3_0::module::module_id::ModuleId;
 use serde_json::{Value, json};
 
-/// The worked example the CDS 3.0.0 draft publishes beside its schema,
-/// vendored with it by `scripts/vendor/ferrotask-drafts.sh`.
-const EXAMPLE: &str = include_str!(
+/// The worked CHA2DS2-VASc module the CDS 3.0.0 draft publishes beside its
+/// schema, vendored with it by `scripts/vendor/ferrotask-drafts.sh`.
+const CHA2DS2_VASC: &str = include_str!(
     "../../../../tools/openehr-codegen/vendor/drafts/cds/examples/cha2ds2_vasc.module.json"
 );
 
@@ -38,11 +40,99 @@ const SEPSIS_SCREENING_PLAN: &str = include_str!(
 const PROVENANCE: &str =
     include_str!("../../../../tools/openehr-codegen/vendor/drafts/PROVENANCE.md");
 
+/// A digest in the draft's form.
+fn digest(value: &str) -> Value {
+    json!({ "_type": "CONTENT_DIGEST", "algorithm": "sha-256", "value": value })
+}
+
+/// A decision module that uses the members the restructured draft folded in:
+/// the intended use on the module, a module pin as an `ARTEFACT_PIN`, the
+/// test cases on the module and the approvals on its authentication.
+fn module() -> Value {
+    json!({
+        "_type": "DECISION_MODULE",
+        "original_language": { "_type": "Terminology_code",
+            "terminology_id": "ISO_639-1", "code_string": "en" },
+        "id": { "_type": "MODULE_ID", "value": "org.example::af_screen.v1.0.0" },
+        "kind": "decision",
+        "language_version": "3.0.0-draft",
+        "rm_release": "1.2.0",
+        "population": "Adults with atrial fibrillation",
+        "intended_users": ["general practitioner"],
+        "automation_ceiling": "proposal",
+        "terminology": {
+            "_type": "MODULE_TERMINOLOGY",
+            "term_definitions": [{
+                "_type": "TERM_SET",
+                "language": "en",
+                "terms": [{ "_type": "TERM", "code": "score", "text": "Score" }]
+            }]
+        },
+        "dependencies": {
+            "_type": "DEPENDENCY_MANIFEST",
+            "rm_release": "1.2.0",
+            "artefacts": [{
+                "_type": "ARTEFACT_PIN",
+                "kind": "module",
+                "id": "org.example::cha2ds2_vasc.v1.0.0",
+                "digest": digest("3f1c")
+            }]
+        },
+        "test_cases": [
+            { "_type": "TEST_CASE", "name": "no risk factor",
+              "instant": { "_type": "Iso8601_date_time", "value": "2026-12-13T09:00:00Z" },
+              "time_zone": "Europe/Amsterdam", "clinical_use": false },
+            { "_type": "TEST_CASE", "name": "two risk factors",
+              "instant": { "_type": "Iso8601_date_time", "value": "2026-12-13T09:00:00Z" },
+              "time_zone": "Europe/Amsterdam", "clinical_use": true }
+        ],
+        "authentication": {
+            "_type": "ARTEFACT_AUTHENTICATION",
+            "digest": digest("9a7e"),
+            "approvals": [{
+                "_type": "ARTEFACT_APPROVAL",
+                "approver": "org.example clinical safety officer",
+                "approved": { "_type": "Iso8601_date_time", "value": "2026-12-12T16:00:00Z" },
+                "digest": digest("9a7e")
+            }]
+        }
+    })
+}
+
 #[test]
-fn the_worked_example_reads_and_writes_back_unchanged() {
-    let value: Value = serde_json::from_str(EXAMPLE).expect("the vendored example is JSON");
+fn a_decision_module_reads_and_writes_back_unchanged() {
+    let value = module();
     let module: DecisionModule =
-        serde_json::from_value(value.clone()).expect("the example module reads");
+        serde_json::from_value(value.clone()).expect("the decision module reads");
+    assert_eq!(module.id.value, "org.example::af_screen.v1.0.0");
+    assert_eq!(
+        module.test_cases.as_deref().unwrap_or_default().len(),
+        2,
+        "the module carries its two test cases"
+    );
+    assert_eq!(
+        serde_json::to_value(&module).expect("the module writes"),
+        value,
+        "the module writes back unchanged"
+    );
+}
+
+/// The vendored module `text` read as a [`DecisionModule`], with the
+/// document it was read from.
+fn worked(text: &str) -> Result<(DecisionModule, Value), serde_json::Error> {
+    let value: Value = serde_json::from_str(text)?;
+    Ok((serde_json::from_value(value.clone())?, value))
+}
+
+#[test]
+fn the_cha2ds2_vasc_module_reads_and_writes_back_unchanged() {
+    let (module, value) = worked(CHA2DS2_VASC).expect("the worked module reads");
+    assert_eq!(module.id.value, "org.example::cha2ds2_vasc.v1.0.0-rc.1");
+    assert_eq!(
+        module.test_cases.as_deref().unwrap_or_default().len(),
+        3,
+        "the module carries its three test cases"
+    );
     assert_eq!(
         serde_json::to_value(&module).expect("the module writes"),
         value,
@@ -52,17 +142,13 @@ fn the_worked_example_reads_and_writes_back_unchanged() {
 
 #[test]
 fn the_sepsis_screen_module_reads_and_writes_back_unchanged() {
-    let value: Value = serde_json::from_str(SEPSIS_SCREEN).expect("the vendored module is JSON");
-    let module: DecisionModule =
-        serde_json::from_value(value.clone()).expect("the sepsis screen module reads");
+    let (module, value) = worked(SEPSIS_SCREEN).expect("the worked module reads");
     assert_eq!(module.id.value, "org.example::sepsis_screen.v1.2.0");
-    let cases: usize = module
-        .test_suites
-        .iter()
-        .flatten()
-        .map(|suite| suite.cases.len())
-        .sum();
-    assert_eq!(cases, 5, "the module carries five test cases");
+    assert_eq!(
+        module.test_cases.as_deref().unwrap_or_default().len(),
+        5,
+        "the module carries its five test cases"
+    );
     assert_eq!(
         serde_json::to_value(&module).expect("the module writes"),
         value,
@@ -72,12 +158,21 @@ fn the_sepsis_screen_module_reads_and_writes_back_unchanged() {
 
 #[test]
 fn the_sepsis_screen_module_is_signed_under_the_vendored_public_key() {
-    let module: DecisionModule =
-        serde_json::from_str(SEPSIS_SCREEN).expect("the sepsis screen module reads");
+    let (module, _) = worked(SEPSIS_SCREEN).expect("the worked module reads");
     let authentication = module
         .authentication
         .as_deref()
         .expect("a published module carries its authentication");
+    let approvals = authentication
+        .approvals
+        .as_deref()
+        .expect("a published module is approved");
+    assert!(
+        approvals
+            .iter()
+            .all(|approval| approval.digest.value == authentication.digest.value),
+        "every approval is of the digest the module is authenticated by"
+    );
     let signatures = authentication
         .signatures
         .as_deref()
@@ -87,6 +182,7 @@ fn the_sepsis_screen_module_is_signed_under_the_vendored_public_key() {
     let key: Value = serde_json::from_str(SEPSIS_SCREEN_KEY).expect("the key is JSON");
     assert_eq!(key["kty"], "AKP");
     assert_eq!(key["alg"], "ML-DSA-65");
+    assert_eq!(key["kid"], "example-content-2026-12");
     assert_eq!(key["kid"], signature.key_id.as_str());
     assert_eq!(signature.signer, "org.example");
     assert!(
@@ -122,14 +218,11 @@ fn the_sepsis_screen_module_pins_the_vendored_template_by_digest() {
 fn the_worked_plan_calls_the_sepsis_screen_module() {
     let plan: Value =
         serde_json::from_str(SEPSIS_SCREENING_PLAN).expect("the vendored plan is JSON");
-    let module: DecisionModule =
-        serde_json::from_str(SEPSIS_SCREEN).expect("the sepsis screen module reads");
-    let text = plan.to_string();
+    let (module, _) = worked(SEPSIS_SCREEN).expect("the worked module reads");
+    let id = module.id.value;
     assert!(
-        text.contains(&format!(
-            r#"{{"_type":"MODULE_ID","value":"{}"}}"#,
-            module.id.value
-        )),
+        plan.to_string()
+            .contains(&format!(r#"{{"_type":"MODULE_ID","value":"{id}"}}"#)),
         "the plan's DECISION_CALL names the module"
     );
 }
@@ -147,18 +240,24 @@ fn a_module_id_reads_and_writes_back() {
 
 #[test]
 fn the_reader_refuses_an_undeclared_member() {
-    let mut value: Value = serde_json::from_str(EXAMPLE).expect("the vendored example is JSON");
+    let mut value = module();
     value["guideline_stepp"] = json!("1");
     assert!(
         serde_json::from_value::<DecisionModule>(value).is_err(),
         "an undeclared member is refused"
     );
-    let mut misspelt: Value = serde_json::from_str(EXAMPLE).expect("the vendored example is JSON");
+    let mut misspelt = module();
     let kind = misspelt["kind"].take();
     misspelt["knd"] = kind;
     assert!(
         serde_json::from_value::<DecisionModule>(misspelt).is_err(),
         "a misspelt member is refused"
+    );
+    let mut removed = module();
+    removed["test_suites"] = json!([]);
+    assert!(
+        serde_json::from_value::<DecisionModule>(removed).is_err(),
+        "a member the restructured draft removed is refused"
     );
 }
 

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The outer ADL artefact parser (`vendor/grammar/adl2.g4` plus the spec-text
 //! section extensions): kind, identification, ODIN sections, and the cADL

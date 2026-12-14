@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Generated examples are RM-valid: an `ELEMENT.value` carries a `DATA_VALUE`,
 //! never a structure (RM `data_structures` `ELEMENT.value`).

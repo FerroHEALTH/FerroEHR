@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The AQL paths keep an index into `node_hot` under the lean node indexes
-//! (#5969): `idx_node_hot_ehr_type` without the ELEMENT rows and
-//! `idx_node_hot_arch_subsume` over only the rows with a parsed archetype id.
+//! (#5969, #7553): `idx_node_hot_ehr_entry`, without the ELEMENT rows, which
+//! holds the archetype's parts as keys.
 //!
 //! Every shape below is explained over the storage bench's seed, single-EHR
 //! and over the population, with sequential scans discouraged, and must read
@@ -154,7 +154,7 @@ async fn every_aql_path_class_reads_the_node_rows_by_an_index() {
 }
 
 /// The generic plan of a typed source proves the partial predicate of
-/// `idx_node_hot_ehr_type`, single-EHR and over the population: the RM type
+/// `idx_node_hot_ehr_entry`, single-EHR and over the population: the RM type
 /// is a literal of the statement, never a bound parameter.
 #[tokio::test]
 async fn a_typed_sources_generic_plan_enters_through_the_partial_ehr_index() {
@@ -204,12 +204,12 @@ async fn a_typed_sources_generic_plan_enters_through_the_partial_ehr_index() {
             (!through_ehr_type
                 || nodes
                     .iter()
-                    .any(|scan| scan.index.as_deref() == Some("idx_node_hot_ehr_type")))
+                    .any(|scan| scan.index.as_deref() == Some("idx_node_hot_ehr_entry")))
                 && !nodes.is_empty()
                 && nodes.iter().all(|scan| scan.index.is_some()),
             "the generic plan of {aql} reads node_hot by an index alone{}:\n{}",
             if through_ehr_type {
-                ", entering through idx_node_hot_ehr_type"
+                ", entering through idx_node_hot_ehr_entry"
             } else {
                 ""
             },

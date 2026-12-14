@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The two AOM 1.4 model changes of schema revision `1.4.0.3` as the ADL 1.4
 //! reader meets them.

@@ -3,8 +3,8 @@
 Three hand-written ITS-REST surfaces over the `openehr-its` wire layer. Nothing
 here is generated: the specifications are prose sub-specifications of ITS-REST
 with no machine-readable model, and the BMM has no simplified-format model.
-Licence `BUSL-1.1` (single holder Cadasto B.V.); `openehr-its` below
-it is Apache-2.0. Dependency arrow: `openehr-sdt → openehr-its`, never the
+Licence `MIT OR Apache-2.0` (single holder Cadasto B.V.), like
+`openehr-its` below it. Dependency arrow: `openehr-sdt → openehr-its`, never the
 reverse, zero re-exports.
 
 | Part | Status | To change it |

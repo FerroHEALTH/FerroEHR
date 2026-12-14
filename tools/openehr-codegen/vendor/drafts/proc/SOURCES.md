@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
-<!-- SPDX-License-Identifier: BUSL-1.1 -->
+<!-- SPDX-License-Identifier: CC-BY-ND-3.0 -->
 
 # Sources: openEHR Task Planning 2.0.0, a FerroHEALTH draft
 
@@ -9,7 +9,7 @@
 |---|---|
 | `openehr_proc.adoc` | The specification text: overview, definition model, execution model, history model, timing and events, decision calls, service model and conformance, with every class table and the task state machine. |
 | `openehr_proc_2.0.0-draft.bmm.json` | The computable form: a P_BMM 2.4 schema, id `openehr_proc_2.0.0-draft`, with the 74 classes and 25 enumerations of the text, their functions and their invariants by name, generated from the text's class tables by `cargo run -p ferrotask-draft-bmm` (`tools/ferrotask-draft-bmm`) and never edited by hand; `scripts/checks/draft-bmm.sh` fails CI when it differs from what the text gives. |
-| `examples/sepsis_screening.work_plan.json` | A worked example of a `WORK_PLAN` definition, for development and tests only, not for clinical use. Its `DECISION_CALL` calls `org.example::sepsis_screen.v1.2.0`, the CDS 3.0.0 draft's worked module under `docs/drafts/cds/examples/`, and the two load together. |
+| `examples/sepsis_screening.work_plan.json` | The worked plan of the authoring guide (appendix "Writing a plan"), complete and in the strict JSON form; synthetic, not for clinical use. |
 | `SOURCES.md` | This file. |
 
 ## Authorship
@@ -27,25 +27,40 @@ which allows implementing them and forbids publishing an adapted copy. The
 schema carries structure and one-line documentation of its own, and no PROC
 text.
 
+## What PROC 1.7.0 had that the draft leaves out
+
+| PROC 1.7.0 concept | Reason |
+|---|---|
+| The materialised `M_*` classes (PROC TP §9) and the copy of the definition into each plan (PROC TP §8.1.1) | Replaced by the execution records of "Execution model", which name definition items by id. PROC TP §9.1 itself calls the materialised model non-normative. |
+| `LINKED_PLAN._target_` holding a whole `TASK_PLAN` | Replaced by references (principle 2). The nesting is what made definitions grow with link depth and forced copies of shared sub-plans. |
+| Two unordered history lists per plan (PROC TP §10) | Replaced by one ordered, segmented history per work plan execution ("History model"). |
+| Generic classes on the wire (`DISPATCHABLE_TASK<T>`, `EVENT_WAIT<P>`, `CONTEXT_VALUE<T>`) | Replaced by concrete classes, so the type name in a serialised instance is always one class name. |
+| Stored reference lists (`WORK_PLAN._event_wait_states_`, `PLAN_TIMELINE._timers_`) | Replaced by functions of `WORK_PLAN`, computed from the items, so nothing is stored twice. |
+| `CALENDAR_ENTRY` and `RESOURCE_PARTICIPATION` (PROC TP §6.2, §8.2.3) | Scheduling and resource allocation belong to the scheduling system. A plan references an external appointment through `APPOINTMENT_EVENT` and states the kind of performer through `PERFORMER_SPEC`. |
+| Cost tracking (PROC TP §6.10) | Cost accounting belongs to the financial systems, which read the history and the entries. |
+| `WORK_PLAN` and `TASK_PLAN` as `CONTENT_ITEM` (PROC TP §4.7) | Definitions are artefacts, never EHR content; the RM has no place for them. |
+| The Decision Language (PROC DL, PAUSED) | Decision logic lives in the companion Decision Modules, called through `DECISION_CALL`; conditions are EL expressions. |
+| The order tracking classes (PROC TP §6.8) | An execution names its orders in `_based_on_`, and a task that records a careflow step names its `ism_transition`; the instruction state machine of the RM tracks the order itself. |
+| Resume to an arbitrary location (PROC TP §7.2.4) | Replaced by `retry` of a terminal task execution as a new execution and by the execution operations of "Service model". PROC TP §7.2.4 lets a resume jump across branches and leaves open what happens to the tasks it passes and to work already underway, which an engine cannot decide safely. |
+
 ## Licence
 
-The text and the schema are under the Business Source License 1.1 of the
-repository (`LICENSE`, `NOTICE`), Licensor Cadasto B.V., Change License
-Apache 2.0 four years after each version.
+The drafts take the licences openEHR publishes its own specifications
+under, as the RM and AM releases do (the owner's decision of 2026-12-13):
 
-The choice follows the repository's licence rule: every first-party file
-carries the BUSL-1.1 header, and `scripts/checks/versions.sh` refuses a
-first-party header that names another licence. The one exception the owner
-has made is owner decision 14, which puts FerroTASK's own example
-archetypes, templates, task plans and guidelines under CC BY-SA 4.0; a
-specification text is no example, so the exception does not reach it.
-Offering the draft to openEHR or a community fork under a Creative Commons
-licence is a relicensing that the Licensor decides.
+- the specification text, every `.adoc` and `.md` file here, is under the
+  Creative Commons Attribution-NoDerivs 3.0 licence, CC BY-ND 3.0
+  (<https://creativecommons.org/licenses/by-nd/3.0/>);
+- the computable artefact, the P_BMM schema, is under the Creative Commons Attribution-ShareAlike 3.0
+  licence, CC BY-SA 3.0 (<https://creativecommons.org/licenses/by-sa/3.0/>).
 
-The worked example under `examples/` is FerroTASK's own example content, so
-by owner decision 14 it is under CC BY-SA 4.0
-(<https://creativecommons.org/licenses/by-sa/4.0/>). It is JSON, which
-carries no licence header; this file records its licence.
+The copyright holder is Cadasto B.V. A text file carries
+`SPDX-License-Identifier: CC-BY-ND-3.0`, a computable file that has a
+comment syntax `CC-BY-SA-3.0`, and the schema, which is JSON and carries no
+header, names its licence in its `schema_description`;
+`scripts/checks/versions.sh` holds every file under `docs/drafts/` to
+exactly these and every other first-party file of the repository to the
+Business Source License 1.1.
 
 ## Sources
 
@@ -67,7 +82,7 @@ made after each pin.
 | ITS-REST, `openEHR/specifications-ITS-REST` | `9d25ea783f790512e05f908ef743626b4f7e8d2c` (2026-10-16); release 1.1.0 | CC BY-ND 3.0 (documents), Apache-2.0 (repository) | stored queries by name and version; the resource style of the informative layout |
 | ITS-BMM, `openEHR/specifications-ITS-BMM` | `1c67840603911a4e8a3e5ec74cd1593b76ce0e3d` (2026-10-12) | CC BY-SA 3.0 (computable artefacts, governance page) | the P_BMM JSON shapes; the included `openehr_base_1.3.0` and `openehr_rm_1.2.0` come from the BASE and RM repositories' `computable/BMM/` at the pins above, as FerroEHR's codegen vendors them |
 | CDS, `openEHR/specifications-CDS` | `0d5c97ccac8483168b83d946b1e27679803e5742`; release 2.0.1 | CC BY-ND 3.0 | GDL2, the predecessor of the companion draft |
-| Companion draft, FerroHEALTH CDS 3.0.0 | `docs/drafts/cds/openehr_cds.adoc`, schema `openehr_cds_3.0.0-draft` | BUSL-1.1 | `MODULE_ID`, `DATA_REQUIREMENT`, `MODULE_SIGNATURE`, `EVALUATION_RESULT`, `EVALUATION_REQUEST`, `NAMED_VALUE`, `DECISION_SERVICE`, `DEFINITION`, `VALUE_STATE`, and the chapters on the EL profile, the decision context, absent and unknown values, and temporal semantics |
+| Companion draft, FerroHEALTH CDS 3.0.0 | `docs/drafts/cds/openehr_cds.adoc`, schema `openehr_cds_3.0.0-draft` | CC BY-ND 3.0 (text), CC BY-SA 3.0 (schema) | `MODULE_ID`, `DATA_REQUIREMENT`, `MODULE_SIGNATURE`, `EVALUATION_RESULT`, `EVALUATION_REQUEST`, `NAMED_VALUE`, `DECISION_SERVICE`, `DEFINITION`, `VALUE_STATE`, and the chapters on the EL profile, the decision context, absent and unknown values, and temporal semantics |
 
 ### openEHR community and implementers
 

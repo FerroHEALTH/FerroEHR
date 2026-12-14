@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The hand-written ADL 1.4 cADL regression corpus (`tests/corpus/adl14-cadl/`),
 //! each expectation cited from `ADL1.4/master05-cadl.adoc` in its fixture.

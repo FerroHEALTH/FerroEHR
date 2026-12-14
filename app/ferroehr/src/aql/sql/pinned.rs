@@ -32,6 +32,17 @@ pub(super) fn on_head(pinned: &PinnedEhr, h: &str) -> Expr {
     of_ehr.and(item_pred(&pinned.admitted, h))
 }
 
+/// [`on_head`] on a head row of the one EHR a pinned statement reads, which
+/// its `EHR` row holds to the pinned EHR ([`on_ehr_id`]): the verdict alone,
+/// `None` when it admits every object.
+pub(super) fn on_named_head(pinned: &PinnedEhr, h: &str) -> Option<Expr> {
+    match &pinned.admitted {
+        Pred::False => Some(Expr::val(false)),
+        Pred::True => None,
+        admitted => Some(item_pred(admitted, h)),
+    }
+}
+
 /// The predicate on the EHR id `target`: the pinned EHR, when the caller may
 /// read some of it.
 pub(super) fn on_ehr_id(pinned: &PinnedEhr, target: &Expr) -> Expr {

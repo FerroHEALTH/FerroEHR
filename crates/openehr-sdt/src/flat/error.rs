@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Errors for the Simplified Formats layer, one variant per MUST-level
 //! rejection of ITS-REST `simplified_formats/`.

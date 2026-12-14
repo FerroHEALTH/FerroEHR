@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Accessors for the `UID_BASED_ID` family (BASE 1.3.0
 //! `org.openehr.base.base_types.uid_based_id.adoc`): `root '::' extension`.

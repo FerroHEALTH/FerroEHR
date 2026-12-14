@@ -28657,7 +28657,7 @@
           {
             "name": "seconds",
             "in": "query",
-            "description": "Sample window in seconds (default 10; capped by management.profiling.max_seconds).",
+            "description": "Sample window in seconds (default 10; capped by management.profiling.max_duration and, on the main listener, by server.request_timeout less 20 s to render).",
             "required": false,
             "schema": {
               "type": "integer",
@@ -28684,7 +28684,7 @@
             }
           },
           "400": {
-            "description": "A parameter is outside the configured management.profiling caps.",
+            "description": "A parameter is outside the configured management.profiling caps or the window does not fit the request timeout.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29563,7 +29563,7 @@
     },
     {
       "name": "Query",
-      "description": "Ad-hoc + stored AQL execution and stored-query definitions (ITS-REST)."
+      "description": "Ad-hoc + stored AQL execution and stored-query definitions (ITS-REST). An execution serves at most `[record.query] max_result_rows` rows: a `LIMIT` or `fetch` above it, and a query no `LIMIT` and no `fetch` bound that selects more, are a `400` naming the ceiling, never a shortened answer; page with `offset` and `fetch`."
     },
     {
       "name": "ADMIN",

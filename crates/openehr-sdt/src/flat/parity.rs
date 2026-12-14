@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The typed FLAT and STRUCTURED build and flatten agree with their
 //! canonical-JSON forms on every repository template and corpus composition.

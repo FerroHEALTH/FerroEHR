@@ -42,8 +42,8 @@ const SOME_EHR: &str = "00000000-0000-4000-8000-000000000000";
 /// from.
 ///
 /// Two keys are equal when every fact is: the type derives `Eq` over every
-/// field, and its hash reads a subset of them, which keeps it consistent with
-/// that equality.
+/// field, and its hash reads every field through parts that equal fields
+/// share, which keeps it consistent with that equality.
 // NOTE: .claude/rules/codegen.md (no shadow model), the key holds the event's own values and the
 // generated draft values it carries only as their JSON text, never a copy of a draft type.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,18 +102,98 @@ struct RefusedKey {
 }
 
 impl Hash for SharedKey {
+    // NOTE: our own design, the hash reads every fact the equality compares, through each
+    // value's own hashable parts, so the keys of one caller rarely collide in the cache.
     fn hash<H: Hasher>(&self, state: &mut H) {
+        use std::mem::discriminant;
         self.system_id.hash(state);
+        discriminant(&self.action).hash(state);
+        discriminant(&self.object).hash(state);
+        self.event_type.hash(state);
+        discriminant(&self.outcome).hash(state);
+        discriminant(&self.decision).hash(state);
+        discriminant(&self.entry).hash(state);
+        discriminant(&self.domain).hash(state);
         self.user_id.hash(state);
+        self.issuer.hash(state);
+        self.client_id.hash(state);
+        self.user_is_requestor.hash(state);
         self.roles.hash(state);
-        self.retention.hash(state);
-        std::mem::discriminant(&self.action).hash(state);
-        std::mem::discriminant(&self.object).hash(state);
-        std::mem::discriminant(&self.outcome).hash(state);
-        if let Some(decided) = &self.decided {
-            decided.grounds.hash(state);
+        self.token_id.hash(state);
+        self.purpose.hash(state);
+        self.permit.hash(state);
+        hash_justification(self.justification.as_ref(), state);
+        self.legal_basis.hash(state);
+        self.category.is_some().hash(state);
+        if let Some(category) = &self.category {
+            let classification = &category.classification;
+            classification
+                .categories()
+                .keys()
+                .for_each(|key| key.hash(state));
+            classification.templates().hash(state);
+            classification.archetypes().hash(state);
+            classification.digest().hash(state);
+            category.content.written.hash(state);
         }
+        self.category_map_digest.hash(state);
+        self.actor.mode.map(|mode| discriminant(&mode)).hash(state);
+        self.actor
+            .assurance_level
+            .map(|level| discriminant(&level))
+            .hash(state);
+        self.actor.assurance_value.hash(state);
+        self.actor.professional_id.hash(state);
+        self.binding.is_some().hash(state);
+        if let Some(binding) = &self.binding {
+            binding.code.map(|code| discriminant(&code)).hash(state);
+            binding.groups.hash(state);
+            binding.external.hash(state);
+            binding.actor_chain.hash(state);
+            binding.detail.hash(state);
+        }
+        self.token
+            .as_ref()
+            .map(|token| (token.purposes.len(), token.roles.len()))
+            .hash(state);
+        self.query
+            .as_ref()
+            .map(|query| {
+                (
+                    query.language,
+                    query.stored.as_deref(),
+                    query.text_digest.as_str(),
+                )
+            })
+            .hash(state);
+        self.names_ehr.hash(state);
+        self.decided.is_some().hash(state);
+        if let Some(decided) = &self.decided {
+            decided
+                .refused
+                .as_ref()
+                .map(|refused| {
+                    (
+                        refused.code,
+                        discriminant(&refused.step),
+                        refused.by.as_str(),
+                    )
+                })
+                .hash(state);
+            decided.grounds.hash(state);
+            decided.policies.hash(state);
+            decided.confidentiality.hash(state);
+            hash_justification(decided.justification.as_ref(), state);
+        }
+        self.retention.hash(state);
     }
+}
+
+/// Hashes a justification by its flag and its reason's text.
+fn hash_justification<H: Hasher>(justification: Option<&Justification>, state: &mut H) {
+    justification
+        .map(|justification| (justification.emergency, justification.reason.as_str()))
+        .hash(state);
 }
 
 impl SharedKey {

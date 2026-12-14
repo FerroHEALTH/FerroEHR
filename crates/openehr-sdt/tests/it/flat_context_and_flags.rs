@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Flat documents of the master05 mapping tables and master06 context defaults
 //! on the CNF Robot `test_all_types` and `minimal_action` templates.

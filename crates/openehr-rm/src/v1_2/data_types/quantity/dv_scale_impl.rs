@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_types/quantity/dv_scale_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `DV_SCALE` invariants (RM 1.2.0 `org.openehr.rm.data_types.dv_scale.adoc`):
 //! the inherited `Normal_range_and_status_consistency`;
 //! `Normal_status_validity` is terminology-bound.

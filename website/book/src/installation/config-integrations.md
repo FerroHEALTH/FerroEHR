@@ -24,7 +24,7 @@ max_result_rows = 10000
 |---|---|---|---|
 | `plan_cache_capacity` | int | `256` | Maximum distinct cached query plans; `0` disables the cache and every lookup runs the full parse-and-lower path. A cached plan also keeps the SQL text of up to 32 statement shapes, so a repeated query binds its values without rendering its SQL again. Cache activity is reported by the `aql_plan_cache_events` counter. |
 | `timeout` | duration | `"30s"` | Per-query database execution budget; `"0s"` disables it. Overrun is refused `408`. |
-| `max_result_rows` | int | `10000` | The largest page one query execution serves: the page of a query nothing else bounds, and the maximum an explicit `LIMIT` or `fetch` may ask for (a larger page is refused `400`); `0` means unbounded. |
+| `max_result_rows` | int | `10000` | The largest page one query execution serves: a query nothing else bounds that selects more rows is refused `400`, and an explicit `LIMIT` or `fetch` above it is refused `400`; `0` means unbounded. |
 
 **`timeout` is on by default, and deliberately tighter than
 [`database.statement_timeout`](config-server.md#database).** Keeping this budget the
@@ -38,14 +38,17 @@ stops the statement within about a second (the session's
 **`max_result_rows` is the largest page one execution serves.** Without it,
 `SELECT c FROM COMPOSITION c` with no `fetch` generates SQL with no `LIMIT` and
 materialises every matching row: one request, unbounded allocation. A query that
-nothing else bounds takes the ceiling as its page. An explicit AQL `LIMIT` or a
-`fetch` parameter is honoured as written up to the ceiling; a page larger than the
-ceiling is refused with `400` naming the ceiling. The refusal is deliberate: a
-silently shortened page would let a client that pages with its own `fetch` as the
-stride skip the rows between the shortened page and its next `offset`, and the
-`RESULT_SET` has nothing to say so. ITS-REST leaves both the `fetch` default and
-its maximum to the implementation. A bulk consumer pages with `offset` and a
-`fetch` at or below the ceiling, or the operator raises the ceiling deliberately.
+nothing else bounds is served whole when it selects at most the ceiling's rows,
+and refused with `400` naming the ceiling when it selects more. FerroEHR reads
+one row past the ceiling to tell the two apart, so the check never counts the
+whole result. An explicit AQL `LIMIT` or a `fetch` parameter is honoured as
+written up to the ceiling; a page larger than the ceiling is refused the same
+way. Both refusals are deliberate: a shortened answer looks like the whole
+result, the `RESULT_SET` has nothing to say it is not, and a client that pages
+with its own `fetch` as the stride would skip the rows between the shortened page
+and its next `offset`. ITS-REST leaves both the `fetch` default and its maximum
+to the implementation. A bulk consumer pages with `offset` and a `fetch` at or
+below the ceiling, or the operator raises the ceiling deliberately.
 
 ## `[pixm]`
 

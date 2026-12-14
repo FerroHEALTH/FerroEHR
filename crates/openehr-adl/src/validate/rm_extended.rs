@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The openEHR RM extended by the class tables of packages that are no RM
 //! release, and the class-table reads it shares with [`ProductionRmModel`].

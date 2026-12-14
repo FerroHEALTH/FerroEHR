@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/common/change_control/version_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The `VERSION` functions: `canonical_form()` over a serialised version, and
 //! the subtype dispatch of `uid`, `owner_id`, `is_branch`,
 //! `preceding_version_uid`, `lifecycle_state` and `data`.

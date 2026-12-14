@@ -64,6 +64,12 @@ pub struct StoreConfig {
     /// window to each request that writes an entry. Default `"0s"`.
     #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
     pub gather_window: Duration,
+    /// How many gathered access-log writes may be in flight at once, each on
+    /// a connection of the audit pool (`FERROEHR__AUDIT__STORE__GATHER_WRITERS`),
+    /// from 1 to 8. A request waits for the write its entries ride in, and
+    /// each write ends in a flush of the write-ahead log. Default 2.
+    #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
+    pub gather_writers: u16,
 }
 
 impl Default for StoreConfig {
@@ -80,6 +86,9 @@ impl Default for StoreConfig {
             // No wait: a window is set from measurement on the deployment's
             // own load (#6242).
             gather_window: Duration::ZERO,
+            // Two, so one slow flush of the write-ahead log never holds every
+            // request, and each write still gathers several requests (#6058).
+            gather_writers: 2,
         }
     }
 }

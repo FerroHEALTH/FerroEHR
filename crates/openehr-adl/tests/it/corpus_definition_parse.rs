@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Every `.adls` file that outer-parses also cADL-parses its definitions, except
 //! files whose intended failure is a cADL syntax code, each with a reason.

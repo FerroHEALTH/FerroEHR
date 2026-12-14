@@ -15,14 +15,14 @@
 //! serves. No openEHR spec governs the storage or the lowering: our own
 //! design.
 
-use sea_query::{Alias, Expr, ExprTrait as _, Order, Query};
+use sea_query::{Expr, ExprTrait as _, Order, Query};
 
 use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::LeafPath;
 use crate::db::iden::{VersionRow, VoAttestation};
 
 use super::coerce::coerce_value;
-use super::expr::{call, cast, col, hot, jsonb_path};
+use super::expr::{call, cast, col, hot, iden, jsonb_path};
 use super::jsonpath::jsonpath_vars;
 use super::value::{ItemWalk, fragment_items};
 use super::{Builder, ValueMode};
@@ -55,7 +55,7 @@ impl Builder<'_> {
             })?;
         let alias = format!("x{}", self.next_ctr());
         let mut sub = Query::select();
-        sub.from_as(VoAttestation::Table, Alias::new(alias.as_str()));
+        sub.from_as(VoAttestation::Table, iden(alias.as_str()));
         sub.and_where(hot(&alias, VoAttestation::Tier));
         sub.and_where(col(&alias, VoAttestation::VoId).eq(col(&voa, VersionRow::VoId)));
         sub.and_where(col(&alias, VoAttestation::SysVersion).eq(col(&voa, VersionRow::SysVersion)));

@@ -26,7 +26,7 @@ use openehr_adl::validate::{validate_source, validate_source_integrity};
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetype;
 use openehr_base::validate::InvariantViolation;
-use openehr_sdt::flat::example::{DetailLevel, ExampleType, apply_output_uid};
+use openehr_sdt::flat::example::{DetailLevel, Example, ExampleType};
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 
 use crate::db::acquire::acquire;
@@ -290,13 +290,15 @@ impl FerroEhrService {
         template_id: &str,
         level: DetailLevel,
         kind: ExampleType,
-    ) -> Result<Value, ServiceError> {
+    ) -> Result<Example, ServiceError> {
         let wt = self.web_template_adl2(template_id).await?;
-        let mut composition = super::opt14::example_or_refusal(&wt, level)?;
+        let mut example = super::opt14::example_or_refusal(&wt, level)?;
         if kind == ExampleType::Output {
-            apply_output_uid(&mut composition, &wt.template_id);
+            example
+                .apply_output_uid(&wt.template_id)
+                .map_err(|e| ServiceError::internal("generate the template example", e))?;
         }
-        Ok(composition)
+        Ok(example)
     }
 
     /// The [`WebTemplate`] of a stored ADL2 template: resolve `template_id` →

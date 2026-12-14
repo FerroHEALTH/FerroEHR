@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The decomposition walk: one scoped source archetype per embedded
 //! `C_ARCHETYPE_ROOT`, with each embedded child replaced by a slot.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The public template-aware surface: instance navigation over the corpus,
 //! the attribute-key table against the `master05-rm_mapping.adoc` tables, and

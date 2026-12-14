@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The intake statement's own budget (#5889, #6322): the one statement that
-//! writes a batch of access-log entries
-//! (`ferroehr::access_log::intake::PLAIN`) runs no nested statement and
-//! checks no foreign key per row (#5887), and its time per entry does not
-//! grow with the batch, so a batch of 512 entries costs about 16 batches of
-//! 32. An entry carries no search token: the frontier round renders them
-//! (#6322). The statement is called directly with synthetic indexed
-//! entries. No openEHR spec governs the intake: our own design.
+//! The intake statement's own budget (#5889, #6322, #7552): the one statement
+//! that writes a batch of access-log entries
+//! (`ferroehr::access_log::intake::PLAIN`) runs no nested statement, its
+//! search tokens resolved in it, checks no foreign key per row (#5887), and
+//! its time per entry does not grow with the batch, so a batch of 512 entries
+//! costs about 16 batches of 32. The statement is called directly with
+//! synthetic indexed entries. No openEHR spec governs the intake: our own
+//! design.
 
 use std::time::{Duration, Instant};
 
@@ -20,44 +20,99 @@ const RUNS: usize = 3;
 /// Writes one batch of `entries` entries into the intake under `policy` and
 /// returns how long the statement took.
 async fn take(pool: &PgPool, policy: &[u8], entries: usize) -> Duration {
-    call(pool, policy, entries, None)
+    call(pool, policy, entries, None, false)
         .await
         .expect("the intake statement")
 }
 
+/// The intake statement of `pool`'s server: [`PLAIN`] from `PostgreSQL` 19
+/// on, [`PLAIN_18`] before.
+///
+/// [`PLAIN`]: ferroehr::access_log::intake::PLAIN
+/// [`PLAIN_18`]: ferroehr::access_log::intake::PLAIN_18
+async fn statement(pool: &PgPool) -> &'static str {
+    if on_19(pool).await {
+        ferroehr::access_log::intake::PLAIN
+    } else {
+        ferroehr::access_log::intake::PLAIN_18
+    }
+}
+
+/// Whether `pool`'s server is `PostgreSQL` 19 or newer.
+async fn on_19(pool: &PgPool) -> bool {
+    sqlx::query_scalar::<_, i32>("SELECT current_setting('server_version_num')::int")
+        .fetch_one(pool)
+        .await
+        .expect("the server version reads")
+        >= 190_000
+}
+
 /// Calls the intake statement with one batch of `entries` entries under
 /// `policy`, each naming the shared part `shared`, which the batch does not
-/// carry; how long the statement took, or its error. The render policy and
-/// the two digests are bound as bytes, three a row (#7079).
+/// carry, and with `tokens` three search tokens: a shared one, one of the
+/// caller and one of the entry alone; how long the statement took, or its
+/// error. The render policy, the two digests and the uid are bound as bytes,
+/// eight a row (#7079, #7552).
 async fn call(
     pool: &PgPool,
     policy: &[u8],
     entries: usize,
     shared: Option<[u8; 32]>,
+    tokens: bool,
 ) -> Result<Duration, sqlx::Error> {
     let now = jiff::Timestamp::now().to_string();
-    let mut texts: Vec<Option<String>> = Vec::with_capacity(entries * 18);
-    let mut bytes: Vec<Option<Vec<u8>>> = Vec::with_capacity(entries * 3);
+    let mut texts: Vec<Option<String>> = Vec::with_capacity(entries * 19);
+    let mut bytes: Vec<Option<Vec<u8>>> = Vec::with_capacity(entries * 8);
+    let mut tokens_of: Vec<Option<String>> = Vec::new();
+    let mut unit = 0_i32;
     for n in 0..entries {
-        let mut row: Vec<Option<String>> = vec![None; 18];
-        row[0] = Some("ACCESS_LOG_ENTRY".to_owned());
-        row[1] = Some(uuid::Uuid::now_v7().to_string());
+        let mut row: Vec<Option<String>> = vec![None; 19];
+        row[0] = Some("E".to_owned());
         row[2] = Some(now.clone());
         row[3] = Some("{}".to_owned());
         row[11] = Some("R".to_owned());
         texts.extend(row);
+        if tokens {
+            for (parameter, code, share) in [
+                ("type", "rest".to_owned(), true),
+                ("agent.identifier", "statement-budget".to_owned(), false),
+                ("entity.identifier", uuid::Uuid::now_v7().to_string(), false),
+            ] {
+                unit += 1;
+                tokens_of.extend([
+                    Some((n + 1).to_string()),
+                    Some(unit.to_string()),
+                    Some(parameter.to_owned()),
+                    None,
+                    Some(code),
+                    Some(share.to_string()),
+                ]);
+            }
+        }
         let mut digest = vec![0_u8; 32];
         digest[24..].copy_from_slice(&u64::try_from(n + 1).expect("a count").to_be_bytes());
-        bytes.extend([Some(policy.to_vec()), shared.map(Vec::from), Some(digest)]);
+        bytes.extend([
+            Some(policy.to_vec()),
+            shared.map(Vec::from),
+            Some(digest),
+            Some(uuid::Uuid::now_v7().as_bytes().to_vec()),
+            None,
+            None,
+            None,
+            None,
+        ]);
     }
+    let statement = statement(pool).await;
     let started = Instant::now();
-    sqlx::query(ferroehr::access_log::intake::PLAIN)
+    sqlx::query(statement)
         .bind(&texts)
         .bind(vec![0_i16; entries])
         .bind(&bytes)
         .bind(None::<uuid::Uuid>)
         .bind(Vec::<Vec<u8>>::new())
         .bind(Vec::<String>::new())
+        .bind(&tokens_of)
+        .bind(None::<i64>)
         .execute(pool)
         .await?;
     Ok(started.elapsed())
@@ -91,10 +146,16 @@ async fn the_intake_statement_grows_with_its_entries_alone() {
     .expect("the render policy");
 
     take(&pool, &policy, 1).await;
+    call(&pool, &policy, 4, None, true)
+        .await
+        .expect("a batch with search tokens");
     let evicted = testkit::statements::statement_window(&pool)
         .await
         .expect("the statement counts reset");
     take(&pool, &policy, 1).await;
+    call(&pool, &policy, 4, None, true)
+        .await
+        .expect("a batch with search tokens, one of each entry new");
     let statements: Vec<(i64, String)> = sqlx::query_as(
         "SELECT calls, left(regexp_replace(query, '\\s+', ' ', 'g'), 120) FROM pg_stat_statements \
          WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
@@ -110,15 +171,31 @@ async fn the_intake_statement_grows_with_its_entries_alone() {
         .iter()
         .partition(|(_, query)| query.contains("FOR KEY SHARE"));
     let sum = |rows: &[&(i64, String)]| rows.iter().map(|(calls, _)| calls).sum::<i64>();
-    assert_eq!(
-        sum(&own),
-        0,
-        "the write is one statement, with no search token to resolve (#6322): {statements:#?}"
-    );
+    // NOTE: PostgreSQL 19 docs ("INSERT"), ON CONFLICT DO SELECT resolves the tokens in the
+    // statement itself; on 18 audit.search_tokens_of runs them nested (#7552).
+    if on_19(&pool).await {
+        assert_eq!(
+            sum(&own),
+            0,
+            "the write is one statement, its search tokens resolved in it (#7552): \
+             {statements:#?}"
+        );
+    }
     assert_eq!(
         sum(&keys),
         0,
         "no foreign-key check per intake row (#5887): {statements:#?}"
+    );
+    let carried: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit.access_log_entry e \
+          WHERE cardinality(e.search_tokens) = 3 AND e.search_tokens[1] < 0",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the intake reads");
+    assert_eq!(
+        carried, 8,
+        "each entry of the token batches carries its set and its own two tokens"
     );
 
     let small = fastest(&pool, &policy, 32).await;
@@ -171,7 +248,7 @@ fn code(error: &sqlx::Error) -> Option<String> {
 #[tokio::test]
 async fn an_unknown_render_policy_or_shared_part_is_refused() {
     let (_db, pool) = crate::common::migrated_pool().await;
-    let error = call(&pool, &[0_u8; 32], 1, None)
+    let error = call(&pool, &[0_u8; 32], 1, None, false)
         .await
         .expect_err("a policy the store does not hold");
     assert_eq!(code(&error).as_deref(), Some("23503"), "{error}");
@@ -183,7 +260,7 @@ async fn an_unknown_render_policy_or_shared_part_is_refused() {
     .expect("the render policy");
     let mut unknown = [0_u8; 32];
     unknown[31] = 7;
-    let error = call(&pool, &policy, 1, Some(unknown))
+    let error = call(&pool, &policy, 1, Some(unknown), false)
         .await
         .expect_err("a shared part neither stored nor in the batch");
     assert_eq!(code(&error).as_deref(), Some("23503"), "{error}");

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Every assembled corpus archetype writes `translations` and
 //! `description.details` as the ITS-JSON array of entries keyed by their own

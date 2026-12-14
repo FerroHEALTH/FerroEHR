@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The ADL 1.4 phase-1 validation subset: a 1.4 source is judged as 1.4, with
 //! the AOM2-only rules suppressed (`ADL1.4/master08-adl.adoc` §Validity Rules).

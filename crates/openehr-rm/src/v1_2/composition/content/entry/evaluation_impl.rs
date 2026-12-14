@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/composition/content/entry/evaluation_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `EVALUATION` invariants: the inherited `Is_archetype_root` and
 //! `Archetype_node_id_valid`.
 

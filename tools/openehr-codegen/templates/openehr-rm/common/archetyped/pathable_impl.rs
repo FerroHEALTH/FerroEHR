@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `PATHABLE` path functions (`org.openehr.rm.common.pathable.adoc`
 //! §Functions; BASE `master11-paths.adoc`), over the canonical-JSON encoding

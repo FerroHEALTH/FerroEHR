@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The reproducibility conversion log: every synthesised code keyed by what it
 //! was minted for, so a re-conversion reuses it.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The AOM 1.4 `C_ATTRIBUTE.existence` constraints of an OPT 1.4 node
 //! (`master04-constraint_model_package.adoc` §existence): the mandatory

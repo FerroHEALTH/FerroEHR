@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The RM-instance validation applies the BASE 1.3.0 `ARCHETYPE_ID`
 //! `Value_valid` grammar to `archetype_details.archetype_id` (BASE

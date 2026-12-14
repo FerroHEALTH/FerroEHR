@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-base/base_types/identification/hier_object_id_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Validating construction for `HIER_OBJECT_ID`.
 //!
 //! BASE 1.3.0 `master05-identification_package.adoc` §Syntaxes:

@@ -24,14 +24,6 @@ pub(super) const GATHER_MAX: usize = 512;
 /// How many jobs may wait for the writers before a request waits to queue.
 pub(super) const QUEUE: usize = 4096;
 
-/// How many gathered writes may be in flight at once, each on its own
-/// connection.
-///
-/// Two, so one slow flush of the write-ahead log never holds every request.
-/// More writers send more statements of fewer entries, which costs the store
-/// more for each entry and puts more commits behind each flush (#6058).
-pub(super) const WRITERS: usize = 2;
-
 /// The shared parts the gathered writes stored, each with the `retain_until`
 /// the store keeps it until at least (`None` for no end), so a later write
 /// sends only the parts it does not know stored (#6005).
@@ -90,11 +82,17 @@ impl StoredParts {
     /// or kept for at least as long as each entry naming it needs; a part
     /// whose need does not read is not learned.
     pub(super) fn learn(&self, entries: &[IntakeEntry]) {
+        self.learn_needed(needed(entries));
+    }
+
+    /// [`Self::learn`] of the parts `needs` names, with how long the entries
+    /// naming each need it kept ([`needed`]).
+    pub(super) fn learn_needed<'d>(&self, needs: impl IntoIterator<Item = (&'d str, Need)>) {
         let mut known = self.known();
         if known.len() > KNOWN_PARTS {
             known.clear();
         }
-        for (digest, need) in needed(entries) {
+        for (digest, need) in needs {
             let until = match need {
                 Need::Until(until) => Some(until),
                 Need::Forever => None,
@@ -106,6 +104,11 @@ impl StoredParts {
                 (Some(kept), Some(until)) => Some(kept.max(until)),
             };
         }
+    }
+
+    /// Forgets every part.
+    pub(super) fn forget_all(&self) {
+        self.known().clear();
     }
 
     /// Forgets the parts `digests` names.
@@ -173,7 +176,8 @@ impl std::fmt::Debug for Job {
 /// What the gathered writers learned the store holds: the shared parts.
 #[derive(Debug, Default)]
 pub(super) struct Known {
-    parts: StoredParts,
+    pub(super) parts: StoredParts,
+    pub(super) tokens: super::tokens::KnownTokens,
 }
 
 /// One writer's loop, until every sender is gone: it takes what waits, and
@@ -293,12 +297,15 @@ pub(super) async fn write_known(
     let mut stored = known.parts.stored(entries, today);
     let mut attempt = 1;
     loop {
-        let statement = take_in(&mut *conn, entries, reserved_by, &stored);
+        let statement = take_in(&mut *conn, entries, reserved_by, &stored, &known.tokens);
         match stage::instrument(Stage::Gather, statement).await {
-            Err(refused) if !stored.is_empty() && unknown_part(&refused) => {
-                tracing::warn!(error = %refused, "a shared part the intake knew stored is gone; it is written again");
+            Err(refused)
+                if (!stored.is_empty() || known.tokens.held()) && unknown_part(&refused) =>
+            {
+                tracing::warn!(error = %refused, "a shared part or search token the intake knew stored is gone; it is written again");
                 known.parts.forget(&stored);
                 stored.clear();
+                known.tokens.forget();
             }
             Err(refused) if attempt < ATTEMPTS && transient(&refused) => {
                 tracing::warn!(attempt, error = %refused, "the access-log intake write runs again");

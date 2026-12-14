@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The FLAT wire codec: `path[:i][|suffix]` key/value map ↔ [`SimNode`]
 //! (`simplified_formats/master04-basic_concepts.adoc` §Flat format, §Conversion
@@ -177,11 +177,11 @@ pub fn emit_flat(doc: &SimDocument) -> Map<String, Value> {
     let Ok(()) = each_datum::<std::convert::Infallible>(doc, &mut |key, datum| {
         match datum {
             Datum::Value(value) => {
-                out.insert(key, value.clone());
+                out.insert(key.to_owned(), value.clone());
             }
             Datum::Raw(raw) => {
                 if let Some(value) = raw.to_value() {
-                    out.insert(key, value);
+                    out.insert(key.to_owned(), value);
                 }
             }
         }
@@ -207,12 +207,12 @@ impl serde::Serialize for FlatText<'_> {
         let mut map = serializer.serialize_map(None)?;
         each_datum(self.0, &mut |key, datum| match datum {
             Datum::Value(value) | Datum::Raw(RawDatum::Json(value)) => {
-                map.serialize_entry(&key, value)
+                map.serialize_entry(key, value)
             }
             Datum::Raw(RawDatum::Rm(object)) => {
-                map.serialize_entry(&key, &crate::flat::typed::RawJson(&**object))
+                map.serialize_entry(key, &crate::flat::typed::RawJson(&**object))
             }
-            Datum::Raw(RawDatum::Text(text)) => map.serialize_entry(&key, text),
+            Datum::Raw(RawDatum::Text(text)) => map.serialize_entry(key, text),
         })?;
         map.end()
     }
@@ -226,61 +226,69 @@ enum Datum<'a> {
 
 /// Calls `f` with the FLAT key and datum of every entry of `doc`: children in
 /// tree order, a node's `|raw` and datum parts first (`master04 §Instance
-/// Indexing`).
+/// Indexing`). Every key is written into one buffer, which each step extends
+/// and then cuts back.
 fn each_datum<E>(
     doc: &SimDocument,
-    f: &mut impl FnMut(String, Datum<'_>) -> Result<(), E>,
+    f: &mut impl FnMut(&str, Datum<'_>) -> Result<(), E>,
 ) -> Result<(), E> {
-    each_child_node(doc, "", &mut |prefix, node| {
-        each_node_datum(node, prefix, f)
-    })
+    let mut key = String::with_capacity(KEY_CAPACITY);
+    each_child_node(doc, &mut key, f)
 }
 
-/// Calls `f` with the key prefix and node of every non-empty child
-/// occurrence of `node` under `prefix`.
-fn each_child_node<'n, E>(
-    node: &'n SimNode,
-    prefix: &str,
-    f: &mut impl FnMut(&str, &'n SimNode) -> Result<(), E>,
+/// The bytes [`each_datum`] reserves for its key buffer, past the longest key
+/// of a typical template.
+const KEY_CAPACITY: usize = 256;
+
+/// [`each_node_datum`] over every non-empty child occurrence of `node`, each
+/// under its segment appended to `key`.
+fn each_child_node<E>(
+    node: &SimNode,
+    key: &mut String,
+    f: &mut impl FnMut(&str, Datum<'_>) -> Result<(), E>,
 ) -> Result<(), E> {
+    let prefix = key.len();
     for (name, child) in &node.children {
         let force_index = child.indexed || child.occurrences.len() > 1;
         for (i, occ) in child.occurrences.iter().enumerate() {
             if occ.is_empty() {
                 continue; // an interior index hole — preserved, not renumbered
             }
-            let child_prefix = match (prefix.is_empty(), force_index) {
-                (true, true) => format!("{name}:{i}"),
-                (true, false) => name.clone(),
-                (false, true) => format!("{prefix}/{name}:{i}"),
-                (false, false) => format!("{prefix}/{name}"),
-            };
-            f(&child_prefix, occ)?;
+            if prefix > 0 {
+                key.push('/');
+            }
+            key.push_str(name);
+            if force_index {
+                let _ = write!(key, ":{i}");
+            }
+            each_node_datum(occ, key, f)?;
+            key.truncate(prefix);
         }
     }
     Ok(())
 }
 
-/// [`each_datum`] over one node at `prefix` and the nodes below it.
+/// [`each_datum`] over one node, whose key `key` holds, and the nodes below it.
 fn each_node_datum<E>(
     node: &SimNode,
-    prefix: &str,
-    f: &mut impl FnMut(String, Datum<'_>) -> Result<(), E>,
+    key: &mut String,
+    f: &mut impl FnMut(&str, Datum<'_>) -> Result<(), E>,
 ) -> Result<(), E> {
+    let prefix = key.len();
     if let Some(raw) = &node.raw {
-        f(format!("{prefix}|raw"), Datum::Raw(raw))?;
+        key.push_str("|raw");
+        f(key, Datum::Raw(raw))?;
+        key.truncate(prefix);
     }
     for (chain, value) in &node.attrs {
-        let key = if chain.is_empty() {
-            prefix.to_owned()
-        } else {
-            format!("{prefix}|{chain}")
-        };
+        if !chain.is_empty() {
+            key.push('|');
+            key.push_str(chain);
+        }
         f(key, Datum::Value(value))?;
+        key.truncate(prefix);
     }
-    each_child_node(node, prefix, &mut |child_prefix, child| {
-        each_node_datum(child, child_prefix, f)
-    })
+    each_child_node(node, key, f)
 }
 
 /// Whether `value` is an explicitly present empty `DV_QUANTITY` `|unit`, which

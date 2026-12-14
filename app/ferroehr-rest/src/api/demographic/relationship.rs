@@ -717,7 +717,10 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
         .party_relationship_get_raw(parse_uid_based_id(&p.uid_based_id)?, p.version_at_time)
         .await?;
     Ok(super::care_relationship::relationship_read(
-        h, read.body, read.care,
+        h,
+        read.body,
+        read.care,
+        state.precompressed(),
     ))
 }
 

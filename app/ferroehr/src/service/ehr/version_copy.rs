@@ -107,7 +107,7 @@ impl Weigh for StoredVersion {
             self.signature.heap(),
             self.canonical_text
                 .as_ref()
-                .map_or(0, |body| ARC_COUNTS.saturating_add(body.len())),
+                .map_or(0, |body| ARC_COUNTS.saturating_add(body.held_len())),
         ];
         let values = [
             self.audit_description.heap(),

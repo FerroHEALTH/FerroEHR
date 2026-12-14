@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! XML round-trip fidelity gate: for every composition in the openEHR
 //! corpus, RM → XML → RM → XML must be stable, proving the generated `ToXml` and

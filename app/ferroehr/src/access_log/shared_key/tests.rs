@@ -377,6 +377,38 @@ fn the_key_holds_every_fact_of_the_shared_part_and_no_other() {
     }
 }
 
+/// The hash of `key`.
+fn hash_of(key: &SharedKey) -> u64 {
+    use std::hash::{BuildHasher as _, BuildHasherDefault};
+    BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default().hash_one(key)
+}
+
+/// A change of any fact the key holds gives another hash, so the keys of one
+/// caller do not collide in the cache of shared parts; a change it leaves out
+/// keeps the hash, as the equality it is consistent with does.
+#[test]
+fn the_hash_reads_every_fact_the_key_holds() {
+    let kept = retention(13);
+    for (name, event, _) in events(&policy()) {
+        let before = hash_of(&key(&event, &kept));
+        for (fact, change) in KEY_CHANGES {
+            let mut changed = event.clone();
+            change(&mut changed);
+            assert_ne!(hash_of(&key(&changed, &kept)), before, "{name}: {fact}");
+        }
+        for (fact, change) in ROW_CHANGES {
+            let mut changed = event.clone();
+            change(&mut changed);
+            assert_eq!(hash_of(&key(&changed, &kept)), before, "{name}: {fact}");
+        }
+        assert_ne!(
+            hash_of(&key(&event, &retention(14))),
+            before,
+            "{name}: retention"
+        );
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(2048))]
 

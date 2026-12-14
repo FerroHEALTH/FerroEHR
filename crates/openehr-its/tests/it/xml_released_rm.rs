@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Canonical-XML round trips of the released RM 1.1.0 generation
 //! (`openehr_rm::v1_1`), which the codec covers beside the development one.

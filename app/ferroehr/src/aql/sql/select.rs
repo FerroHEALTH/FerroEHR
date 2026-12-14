@@ -15,7 +15,7 @@
 //! time.
 
 use sea_query::{
-    Alias, Expr, ExprTrait as _, Func, PostgresQueryBuilder, QueryBuilder as _, SqlWriterValues,
+    Expr, ExprTrait as _, Func, PostgresQueryBuilder, QueryBuilder as _, SqlWriterValues,
     WindowStatement,
 };
 
@@ -23,9 +23,11 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{
     AggFunc, Coercion, LeafPath, PathTarget, QueryIr, SelectColumn, SelectValue, StructureStep,
 };
-use crate::db::iden::{Node, VersionRow};
+use crate::db::iden::VersionRow;
 
-use super::expr::{col, leaf_path_string, literal_value, order_coercion, to_jsonb, type_cond};
+use super::expr::{
+    col, iden, leaf_path_string, literal_value, order_coercion, to_jsonb, type_cond,
+};
 use super::from::BoundEdge;
 use super::{Builder, CellKind, ColumnSpec, ValueMode};
 
@@ -74,7 +76,7 @@ impl Builder<'_> {
                 } else {
                     held
                 };
-                self.q.expr_as(held, Alias::new(flag.as_str()));
+                self.q.expr_as(held, iden(flag.as_str()));
                 settled.push(flag);
             }
             // NOTE: our own design (#5639), every EHR whose data an aggregate read is accessed
@@ -84,7 +86,7 @@ impl Builder<'_> {
             } else {
                 ehr
             };
-            self.q.expr_as(ehr, Alias::new(alias.as_str()));
+            self.q.expr_as(ehr, iden(alias.as_str()));
             aliases.push(alias);
         }
         (aliases, settled)
@@ -104,13 +106,15 @@ impl Builder<'_> {
             return Vec::new();
         }
         let mut aliases = Vec::with_capacity(roots.len());
-        for (i, (root, _)) in roots.iter().enumerate() {
+        // NOTE: our own design (#7630), the locator names the version row the root was served
+        // through: a root's node rows carry the content key, an earlier version's when its content is shared.
+        for (i, (_, version)) in roots.iter().enumerate() {
             let vo = format!("{}{i}", super::ACCESS_VO_PREFIX);
             let sv = format!("{}{i}", super::ACCESS_SV_PREFIX);
             self.q
-                .expr_as(col(root, Node::VoId), Alias::new(vo.as_str()));
+                .expr_as(col(version, VersionRow::VoId), iden(vo.as_str()));
             self.q
-                .expr_as(col(root, Node::SysVersion), Alias::new(sv.as_str()));
+                .expr_as(col(version, VersionRow::SysVersion), iden(sv.as_str()));
             aliases.push((vo, sv));
         }
         aliases
@@ -130,7 +134,7 @@ impl Builder<'_> {
                 Some(first) => Expr::case(first.clone(), read).into(),
                 None => read,
             };
-            self.q.expr_as(cell, Alias::new(alias));
+            self.q.expr_as(cell, iden(alias));
         };
         column(
             Expr::cust("(SELECT rr.policy FROM request_revisions rr)"),
@@ -253,7 +257,18 @@ impl Builder<'_> {
             } => self.aggregate_value(*func, arg.as_ref(), *distinct)?,
             SelectValue::Function { func, args } => self.scalar_fn_expr(*func, args)?,
         };
-        self.q.expr_as(to_jsonb(expr), Alias::new(alias));
+        let after_page = match &col.value {
+            SelectValue::Path(PathTarget::Data(leaf)) => self
+                .walk_start(leaf)
+                .is_ok_and(|(start, _)| self.deferred.as_ref().is_some_and(|d| d.binds(&start))),
+            _ => false,
+        };
+        match self.deferred.as_mut().filter(|_| after_page) {
+            Some(deferred) => deferred.cell(to_jsonb(expr), alias),
+            None => {
+                self.q.expr_as(to_jsonb(expr), iden(alias));
+            }
+        }
         Ok(())
     }
 
@@ -263,6 +278,9 @@ impl Builder<'_> {
         name: String,
         leaf: &LeafPath,
     ) -> Result<ColumnSpec, AqlError> {
+        if let Some(voa) = self.unbound_root_version(leaf) {
+            return Ok(self.emit_version_object(i, name, leaf, &voa));
+        }
         let anchor = self.whole_object_alias(leaf)?;
         // A root predicate guards the projection: a row whose source node does
         // not satisfy it serves a NULL cell, never a dropped row — expressed by
@@ -299,7 +317,7 @@ impl Builder<'_> {
                     .into(),
                 _ => locator,
             };
-            self.q.expr_as(expr, Alias::new(sql_col.as_str()));
+            self.q.expr_as(expr, iden(sql_col.as_str()));
             sql_cols.push(sql_col);
         }
         Ok(ColumnSpec {
@@ -309,6 +327,53 @@ impl Builder<'_> {
             sql_cols,
             reference: None,
         })
+    }
+
+    /// The version alias of `leaf` when it is a whole versioned-object root
+    /// whose node row the statement does not bind: a streaming root no
+    /// condition and no other path reads (`stream::root_node_referenced`).
+    fn unbound_root_version(&self, leaf: &LeafPath) -> Option<String> {
+        if !leaf.anchor.is_empty()
+            || leaf.root_predicate.is_some()
+            || !leaf.is_whole_object()
+            || self.node_alias.contains_key(&leaf.source.0)
+        {
+            return None;
+        }
+        self.vo_alias.get(&leaf.source.0).cloned()
+    }
+
+    /// The four locator columns of the whole root object of the version row
+    /// `voa`: its version, and the root, `num = 0`, whose anchor reads the
+    /// version's body and no node row
+    /// (`crate::storage::node_repo::read_subtrees_canonical`), so `num_cap`
+    /// is never read (#7554).
+    fn emit_version_object(
+        &mut self,
+        i: usize,
+        name: String,
+        leaf: &LeafPath,
+        voa: &str,
+    ) -> ColumnSpec {
+        let locators = [
+            ("vo", col(voa, VersionRow::VoId)),
+            ("sv", col(voa, VersionRow::SysVersion)),
+            ("num", Expr::val(0_i32)),
+            ("cap", Expr::val(0_i32)),
+        ];
+        let mut sql_cols = Vec::with_capacity(locators.len());
+        for (suffix, expr) in locators {
+            let sql_col = format!("col{i}_{suffix}");
+            self.q.expr_as(expr, iden(sql_col.as_str()));
+            sql_cols.push(sql_col);
+        }
+        ColumnSpec {
+            name,
+            path: Some(leaf_path_string(leaf)),
+            kind: CellKind::WholeObject,
+            sql_cols,
+            reference: None,
+        }
     }
 
     /// Resolves a whole-object leaf to the alias of the node it addresses:
@@ -372,18 +437,26 @@ impl Builder<'_> {
                     parent = alias;
                     continue;
                 }
-                let alias = self.left_bind(
-                    &parent,
-                    BoundEdge::Attribute(&step.attribute),
-                    |b, inner| {
-                        let mut conds: Vec<Expr> =
-                            type_cond(inner, &step.node_types)?.into_iter().collect();
-                        if let Some(pred) = &step.predicate {
-                            conds.extend(b.node_constraint_conds(inner, pred)?);
-                        }
-                        Ok(conds)
-                    },
-                )?;
+                let after_page = self
+                    .deferred
+                    .as_ref()
+                    .is_some_and(|deferred| deferred.allows(leaf.source.0, &prefix));
+                let alias = if after_page {
+                    self.defer_step(&parent, step)?
+                } else {
+                    self.left_bind(
+                        &parent,
+                        BoundEdge::Attribute(&step.attribute),
+                        |b, inner| {
+                            let mut conds: Vec<Expr> =
+                                type_cond(inner, &step.node_types)?.into_iter().collect();
+                            if let Some(pred) = &step.predicate {
+                                conds.extend(b.node_constraint_conds(inner, pred)?);
+                            }
+                            Ok(conds)
+                        },
+                    )?
+                };
                 self.step_bindings.push(super::StepBinding {
                     source: leaf.source.0,
                     steps: prefix.clone(),
@@ -435,7 +508,7 @@ impl Builder<'_> {
 /// extreme, `AVG` divides summed sums by summed counts, and `COUNT(DISTINCT
 /// …)` counts the distinct elements of the rows' jsonb arrays. The walk adds
 /// no row. No openEHR spec governs the lowering: our own design.
-fn aggregate_over_items(
+pub(super) fn aggregate_over_items(
     func: AggFunc,
     distinct: bool,
     items: &sea_query::SelectStatement,
@@ -472,6 +545,26 @@ fn aggregate_over_items(
         // NOTE: QUERY master03 §AVG lets the input type "determine the return type";
         // the mean stays numeric, since an integer mean would truncate a clinical value.
         AggFunc::Avg => Expr::cust_with_exprs("sum($1) / NULLIF(sum($2), 0)", [sum(), count()]),
+    }
+}
+
+/// The mode an aggregate `func` reads its argument `target` in.
+pub(super) fn aggregate_mode(func: AggFunc, target: &PathTarget) -> ValueMode {
+    match func {
+        AggFunc::Count => ValueMode::Projection,
+        // MIN/MAX preserve the argument leaf's own
+        // comparison type — "Input values type should be
+        // either String, Date, Time, Integer or Real, and it
+        // will also determine the return type" (QUERY master03
+        // §MIN, §MAX) — never a forced numeric magnitude.
+        AggFunc::Min | AggFunc::Max => ValueMode::Value(order_coercion(target)),
+        // SUM/AVG accept Integer/Real only (§SUM, §AVG); the
+        // analyzer rejects a non-numeric leaf, and a mixed-type leaf adds
+        // only numbers and amounts, refusing any other value it meets.
+        AggFunc::Sum | AggFunc::Avg if order_coercion(target) == Coercion::Raw => {
+            ValueMode::RawAmount
+        }
+        AggFunc::Sum | AggFunc::Avg => ValueMode::Value(Coercion::Magnitude),
     }
 }
 
@@ -559,23 +652,15 @@ impl Builder<'_> {
         target: &PathTarget,
         distinct: bool,
     ) -> Result<Expr, AqlError> {
-        let mode = match func {
-            AggFunc::Count => ValueMode::Projection,
-            // MIN/MAX preserve the argument leaf's own
-            // comparison type — "Input values type should be
-            // either String, Date, Time, Integer or Real, and it
-            // will also determine the return type" (QUERY master03
-            // §MIN, §MAX) — never a forced numeric magnitude.
-            AggFunc::Min | AggFunc::Max => ValueMode::Value(order_coercion(target)),
-            // SUM/AVG accept Integer/Real only (§SUM, §AVG); the
-            // analyzer rejects a non-numeric leaf, and a mixed-type leaf adds
-            // only numbers and amounts, refusing any other value it meets.
-            AggFunc::Sum | AggFunc::Avg if order_coercion(target) == Coercion::Raw => {
-                ValueMode::RawAmount
-            }
-            AggFunc::Sum | AggFunc::Avg => ValueMode::Value(Coercion::Magnitude),
-        };
+        let mode = aggregate_mode(func, target);
         let count = matches!(func, AggFunc::Count);
+        if !count
+            && !distinct
+            && self.walk_shared(target, mode)
+            && let Some(shared) = self.shared_walk(target, mode)?
+        {
+            return Ok(shared.aggregate(func));
+        }
         if count && !distinct && self.root_node_elided(target) {
             // NOTE: QUERY master03 §COUNT counts the objects that are there, and
             // the spine row of a version whose root node is elided is one.

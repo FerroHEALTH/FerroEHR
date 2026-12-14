@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Gate over CKM's generated ADL 2 export (`corpus/archetypes/ckm/adl2-generated/`,
 //! CKM Release 1.22.0), which measures CKM's conversion, not FerroEHR's.

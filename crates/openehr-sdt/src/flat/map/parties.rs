@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Party, reference, participation and identifier codecs (the
 //! `simplified_formats/master05-rm_mapping.adoc` tables for the `PARTY_PROXY`
@@ -11,6 +11,7 @@
               the builders read it into typed RM and the emitters write it (#1694, #6003)"
 )]
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
@@ -34,7 +35,7 @@ pub(super) fn emit_identifier<'a, I: Instance<'a>>(rm: I, out: &mut SimNode) {
         ("assigner", "assigner"),
     ] {
         if let Some(v) = rm.attr(field).and_then(Instance::to_value) {
-            out.attrs.insert(suffix.to_owned(), v);
+            out.attrs.insert(Cow::Borrowed(suffix), v);
         }
     }
 }
@@ -140,7 +141,8 @@ pub(super) fn emit_party_as<'a, I: Instance<'a>>(
 /// [`relationship_child`] reads both.
 pub(crate) fn emit_party<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
     if p.rm_type() == Some("PARTY_SELF") {
-        out.attrs.insert("_type".to_owned(), json!("PARTY_SELF"));
+        out.attrs
+            .insert(Cow::Borrowed("_type"), json!("PARTY_SELF"));
     }
     put(out, "name", p.attr("name"));
     put(out, "id", at(p, &["external_ref", "id", "value"]));
@@ -319,10 +321,10 @@ pub(super) fn emit_participation<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
         return;
     }
     if let Some(f) = at(p, &["function", "value"]).and_then(Instance::to_value) {
-        out.attrs.insert("function".to_owned(), f);
+        out.attrs.insert(Cow::Borrowed("function"), f);
     }
     if let Some(m) = at(p, &["mode", "value"]).and_then(Instance::to_value) {
-        out.attrs.insert("mode".to_owned(), m);
+        out.attrs.insert(Cow::Borrowed("mode"), m);
     }
     if let Some(performer) = p.attr("performer") {
         emit_performer(performer, out);
@@ -333,7 +335,7 @@ pub(super) fn emit_participation<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
 /// `|identifiers_<field>:i` suffixes (master05 §PARTICIPATION).
 fn emit_performer<'a, I: Instance<'a>>(performer: I, out: &mut SimNode) {
     if let Some(name) = performer.attr("name").and_then(Instance::to_value) {
-        out.attrs.insert("name".to_owned(), name);
+        out.attrs.insert(Cow::Borrowed("name"), name);
     }
     for (steps, suffix) in [
         (&["external_ref", "id", "value"][..], "id"),
@@ -341,7 +343,7 @@ fn emit_performer<'a, I: Instance<'a>>(performer: I, out: &mut SimNode) {
         (&["external_ref", "namespace"][..], "id_namespace"),
     ] {
         if let Some(v) = at(performer, steps).and_then(Instance::to_value) {
-            out.attrs.insert(suffix.to_owned(), v);
+            out.attrs.insert(Cow::Borrowed(suffix), v);
         }
     }
     for (i, id) in performer
@@ -357,7 +359,7 @@ fn emit_performer<'a, I: Instance<'a>>(performer: I, out: &mut SimNode) {
             ("type", "identifiers_type"),
         ] {
             if let Some(v) = id.attr(field).and_then(Instance::to_value) {
-                out.attrs.insert(format!("{suffix}:{i}"), v);
+                out.attrs.insert(format!("{suffix}:{i}").into(), v);
             }
         }
     }
@@ -461,7 +463,7 @@ mod tests {
     fn node_of(attrs: &[(&str, Value)]) -> SimNode {
         let mut n = SimNode::default();
         for (k, v) in attrs {
-            n.attrs.insert((*k).to_owned(), v.clone());
+            n.attrs.insert((*k).to_owned().into(), v.clone());
         }
         n
     }
@@ -561,11 +563,9 @@ mod tests {
     fn party_with_relationship(segment: &str) -> SimNode {
         let mut node = node_of(&[("name", json!("Susan Doe"))]);
         let child = node.occurrence_mut(segment, None);
-        child.attrs.insert("code".to_owned(), json!("10"));
-        child.attrs.insert("value".to_owned(), json!("mother"));
-        child
-            .attrs
-            .insert("terminology".to_owned(), json!("openehr"));
+        child.attrs.insert(Cow::Borrowed("code"), json!("10"));
+        child.attrs.insert(Cow::Borrowed("value"), json!("mother"));
+        child.attrs.insert("terminology".into(), json!("openehr"));
         node
     }
 
@@ -658,7 +658,9 @@ mod tests {
     #[test]
     fn an_all_empty_party_identifier_family_yields_no_identifiers_key() {
         let mut party = SimNode::default();
-        party.attrs.insert("name".to_owned(), json!("Silvia Blake"));
+        party
+            .attrs
+            .insert(Cow::Borrowed("name"), json!("Silvia Blake"));
         // The parsers prune an all-empty family away, so the disagreement is
         // only reachable here — which is exactly why it needs a pin.
         let _ = party.occurrence_mut(IDENTIFIER_SEGMENT, Some(0));
@@ -676,7 +678,7 @@ mod tests {
         with_id
             .occurrence_mut(IDENTIFIER_SEGMENT, Some(0))
             .attrs
-            .insert("id".to_owned(), json!("122"));
+            .insert("id".into(), json!("122"));
         let built = canon(&build_party(&with_id, "PERSON").unwrap());
         assert_eq!(built["identifiers"][0]["id"], json!("122"));
     }

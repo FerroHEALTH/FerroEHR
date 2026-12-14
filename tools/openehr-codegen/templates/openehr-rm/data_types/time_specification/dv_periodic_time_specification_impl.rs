@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `DV_PERIODIC_TIME_SPECIFICATION` (RM 1.2.0
 //! `org.openehr.rm.data_types.dv_periodic_time_specification.adoc`):

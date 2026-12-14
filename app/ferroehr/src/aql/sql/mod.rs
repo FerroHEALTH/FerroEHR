@@ -32,12 +32,15 @@ mod compact;
 pub mod composition_reads;
 mod condition;
 mod contained;
+mod defer;
+mod entry;
 pub(crate) mod expr;
 mod fold;
 mod from;
 mod gates;
 mod head;
 pub(crate) mod jsonpath;
+mod or_exists;
 pub mod own_records;
 mod param;
 mod pinned;
@@ -48,6 +51,7 @@ mod scope;
 mod select;
 mod served;
 pub mod shape;
+mod shared_walk;
 mod stream;
 mod value;
 
@@ -56,8 +60,8 @@ use crate::ids::EhrId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use sea_query::{PostgresQueryBuilder, Query, SelectStatement};
-use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
+use sea_query::{Query, SelectStatement};
+use sea_query_sqlx::SqlxValues;
 
 use super::error::{AqlError, SqlError};
 use super::ir::{Bind, Coercion, ParamValue, Params, QueryDomain, QueryIr};
@@ -372,7 +376,7 @@ struct VoGroup {
 }
 
 /// The extraction/coercion mode of a value expression.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum ValueMode {
     /// Raw jsonb value for a `RESULT_SET` cell.
     Projection,
@@ -465,6 +469,14 @@ struct Builder<'a> {
     /// Whether each rendered cell also selects the jsonb cell PostgreSQL
     /// builds for it ([`build_executed`]).
     references: bool,
+    /// The SELECT step bindings bound after the page ([`defer`]).
+    deferred: Option<defer::Deferred>,
+    /// The rows of the EHRs the statement names, read once each
+    /// ([`Builder::named_table`]).
+    named: entry::Named,
+    /// The walks two or more aggregates read alike, each one `LATERAL` the
+    /// aggregates share (`select::SharedWalk`).
+    shared_walks: Vec<shared_walk::SharedWalk>,
 }
 
 /// One bound structure-step prefix: the steps from `source` down, and the
@@ -513,6 +525,9 @@ impl<'a> Builder<'a> {
             step_bindings: Vec::new(),
             node_groups: Vec::new(),
             references: false,
+            deferred: None,
+            named: entry::Named::default(),
+            shared_walks: Vec::new(),
         }
     }
 
@@ -702,6 +717,7 @@ impl Builder<'_> {
             b.apply_ehr_scope();
             b.apply_population_gate();
         }
+        b.plan_deferral();
         b.bind_select_paths()?;
         let columns = b.build_select()?;
         let (access_ehr_cols, access_settled_cols) = if clinical {
@@ -715,7 +731,7 @@ impl Builder<'_> {
         // the revisions beside them, so no row of the query proper carries them.
         let revisions = clinical && ctx.ehr_access.groups().is_some() && locators.is_empty();
         b.build_where()?;
-        let (order, keys) = b.build_order_by(!locators.is_empty())?;
+        let (order, keys) = b.build_order_by(!locators.is_empty() || b.deferred.is_some())?;
         b.build_paging();
         if revisions {
             b.build_revision_columns(crate::party_binding::request::reads_door(), &order);
@@ -724,15 +740,35 @@ impl Builder<'_> {
             b.q.distinct();
         }
         let served_facts = !locators.is_empty();
-        let (sql, values) = match care::census(&ctx.ehr_access) {
-            Some(census) => b.q.with(census).build_sqlx(PostgresQueryBuilder),
-            None => b.q.build_sqlx(PostgresQueryBuilder),
+        // NOTE: our own design (#7553), a page whose steps bind after it holds its served facts
+        // too: the wrap selects them through, and the rows name the cells bound after it.
+        let mut visible = (served_facts && b.named.versions.is_none())
+            .then(|| b.held_facts())
+            .flatten();
+        let statement = match b.deferred.take() {
+            Some(deferred) => {
+                if let Some(columns) = visible.as_mut() {
+                    columns.extend(deferred.cell_aliases().map(|alias| alias.to_owned().into()));
+                }
+                deferred.wrap(b.q, &keys)
+            }
+            None => b.q,
         };
-        let (sql, values) = if served_facts {
-            served::wrap(&sql, values, &locators, &keys)
-        } else {
-            (sql, values)
+        let named = std::mem::take(&mut b.named);
+        let ctes: Vec<_> = care::census_table(&ctx.ehr_access)
+            .into_iter()
+            .chain(named.ctes)
+            .collect();
+        let served = served_facts.then_some(served::Served {
+            locators: &locators,
+            keys: &keys,
+        });
+        let reads = served::Reads {
+            versions: named.versions,
+            roots: named.roots,
+            visible: visible.as_deref(),
         };
+        let (sql, values) = served::render(ctes, statement, served, &reads)?;
         Ok(PreparedQuery {
             sql: sql.into(),
             values,

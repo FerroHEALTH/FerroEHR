@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-lang/position.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Byte offset to line and column, shared by every reader of the generation.
 
 /// The 1-based line and column of byte `offset` in `src`, columns in

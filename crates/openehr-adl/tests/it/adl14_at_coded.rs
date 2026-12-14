@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! ADL 1.4 archetypes as at-coded ADL 2.4: the conversion keeps every 1.4
 //! code, so data recorded against the 1.4 archetype stays valid

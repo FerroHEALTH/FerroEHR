@@ -64,6 +64,16 @@ path = "/ferroehr/rest/openehr/v1/ehr/@READ_EHR@/composition/@READ_COMPOSITION@"
 status = 200
 headers = { authorization = "@CLINICAL_AUTH@", accept = "application/json" }
 
+# The same read from a client that accepts gzip, as browsers and most HTTP
+# clients send it: the response compression codes the body, or the read
+# serves the gzip member the store holds (#7558).
+[[requests]]
+group = "composition_read_gzip"
+method = "GET"
+path = "/ferroehr/rest/openehr/v1/ehr/@READ_EHR@/composition/@READ_COMPOSITION@"
+status = 200
+headers = { authorization = "@CLINICAL_AUTH@", accept = "application/json", accept-encoding = "gzip" }
+
 [[requests]]
 group = "aql_order_by"
 method = "POST"

@@ -81,17 +81,13 @@ Rust 1.98 (edition 2024).
 
 ## License
 
-Business Source License 1.1 ([`LICENSE`](LICENSE), SPDX `BUSL-1.1`), the
-licence of the FerroEHR application: all non-production use is free, production
-use is free for Non-Commercial Purposes, and any other production use, hosting
-for third parties or distribution for a fee needs a commercial licence from the
-Licensor, Cadasto B.V.: write to [info@cadasto.com](mailto:info@cadasto.com)
-or use <https://www.cadasto.com/contact/>. Each version becomes Apache License
-2.0 four years after it is published. The crate is hand-written; the openEHR
-specification text it implements is the authority but is not embedded in the
-package. The crate was first published at 0.0.68, built against the 0.0.67 siblings;
-from 0.0.69 it moves in lockstep with them. Its code was published as
-part of `openehr-its` before that.
+Licensed under either of the Apache License 2.0 ([`LICENSE-APACHE`](LICENSE-APACHE))
+or the MIT license ([`LICENSE-MIT`](LICENSE-MIT)), at your option, from 0.14.2
+(SPDX `MIT OR Apache-2.0`), copyright Cadasto B.V. The crate is hand-written;
+the openEHR specification text it implements is the authority but is not
+embedded in the package. Versions 0.0.60 to 0.14.1 were published under the
+Business Source License 1.1 and keep it; versions up to 0.0.59 were published
+under Apache-2.0.
 
 ## Part of FerroEHR
 

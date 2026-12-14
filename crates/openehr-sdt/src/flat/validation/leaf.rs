@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Leaf domain-constraint validation: the AOM 1.4 `C_DV_*` and `C_PRIMITIVE`
 //! leaf checks (`master04-constraint_model_package.adoc`), approximated from the

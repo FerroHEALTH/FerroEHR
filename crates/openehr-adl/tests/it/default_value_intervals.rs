@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! ODIN interval and term-code `_default` values, source → AOM2 → printed ADL →
 //! source (`ADL2/master06-default_values.adoc` §Syntax; `master07-leaf_data.adoc`).

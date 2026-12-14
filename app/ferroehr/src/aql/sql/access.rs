@@ -19,10 +19,10 @@
 //! this: our own design (#5513, #5588).
 
 use sea_query::extension::postgres::PgFunc;
-use sea_query::{Alias, Expr, ExprTrait, Func, Query, SelectStatement};
+use sea_query::{Expr, ExprTrait, Func, Query, SelectStatement};
 use uuid::Uuid;
 
-use super::expr::col;
+use super::expr::{col, iden};
 use super::fold::simplified;
 use crate::access_eval::class::Keepers;
 use crate::access_eval::condition::{AccessCondition, CallerKeys, ConditionGroups, VerdictPair};
@@ -98,6 +98,16 @@ pub(super) fn on_head(condition: &AccessCondition, h: &str) -> Option<Expr> {
     let held = by_settings(condition, target.clone(), or_all(branches), default);
     let held = bounded(condition, &target, held, |pair| pair.uncared.admitted());
     Some(confine(condition, &target, held))
+}
+
+/// [`on_head`] on a head row of the one EHR a pinned statement reads, which
+/// the statement's `EHR` row holds to the pinned EHR (#7607): the verdict on
+/// the object alone, so the planner estimates the rows from what they hold.
+pub(super) fn on_named_head(condition: &AccessCondition, h: &str) -> Option<Expr> {
+    match condition.pinned() {
+        Some(pinned) => super::pinned::on_named_head(pinned, h),
+        None => on_head(condition, h),
+    }
 }
 
 /// The predicate on the EHR id `target` of an EHR a query reads: an EHR no
@@ -268,7 +278,7 @@ fn confine(condition: &ConditionGroups, target: &Expr, held: Expr) -> Expr {
     let mut probe = Query::select();
     probe
         .expr(Expr::val(1))
-        .from_as(Ehr::Table, Alias::new(CONFLICT))
+        .from_as(Ehr::Table, iden(CONFLICT))
         .and_where(col(CONFLICT, Ehr::Id).eq(target.clone()))
         .and_where(
             Expr::tuple([
@@ -366,7 +376,7 @@ fn by_settings(
 fn settings_row(target: Expr) -> SelectStatement {
     let mut row = Query::select();
     row.expr(Expr::val(1))
-        .from_as(AccessSettings::Table, Alias::new(SETTINGS))
+        .from_as(AccessSettings::Table, iden(SETTINGS))
         .and_where(col(SETTINGS, AccessSettings::EhrId).eq(target));
     row
 }
@@ -464,7 +474,7 @@ fn fact_json(at: usize) -> Expr {
 
 /// The instant the fact at `at` of the settings row holds.
 fn fact_instant(at: usize) -> Expr {
-    fact_text(at).cast_as(Alias::new("timestamptz"))
+    fact_text(at).cast_as(iden("timestamptz"))
 }
 
 /// A fact position as an `integer` operand of `->` and `->>`; a position no
@@ -592,7 +602,7 @@ fn origin_in(h: &str, origins: &Held<Vec<String>>, polarity: Polarity) -> Expr {
     let mut probe = Query::select();
     probe
         .expr(Expr::val(1))
-        .from_as(VersionRow::Table, Alias::new(TRUNK))
+        .from_as(VersionRow::Table, iden(TRUNK))
         .and_where(col(TRUNK, VersionRow::Tier).eq(col(h, VoHead::Tier)))
         .and_where(col(TRUNK, VersionRow::VoId).eq(col(h, VoHead::VoId)))
         .and_where(col(TRUNK, VersionRow::SysVersion).eq(col(h, VoHead::TrunkHeadSysVersion)))
@@ -644,7 +654,7 @@ fn episode_keys(keys: &[EpisodeKey]) -> Expr {
             .map(|key| key.as_bytes().to_vec())
             .collect::<Vec<_>>(),
     )
-    .cast_as(Alias::new("bytea[]"))
+    .cast_as(iden("bytea[]"))
 }
 
 /// The object of `h` is of `category`: its template is the category's, or
@@ -697,7 +707,7 @@ fn edge(edge: Edge) -> Expr {
 
 /// `at` as a `timestamptz` value.
 fn instant(at: jiff::Timestamp) -> Expr {
-    Expr::val(at.to_string()).cast_as(Alias::new("timestamptz"))
+    Expr::val(at.to_string()).cast_as(iden("timestamptz"))
 }
 
 /// `e`, or `unknown` where `e` is SQL's unknown.

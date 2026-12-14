@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-base/foundation_types/time/iso8601_type_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The abstract `Iso8601_type` functions `is_partial` and `is_extended`,
 //! dispatched over its descendants (`iso8601_type.adoc` §Functions).
 

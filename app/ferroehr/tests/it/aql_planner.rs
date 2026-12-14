@@ -1704,12 +1704,12 @@ fn limit_without_order_by_streams() {
     // reads nothing from the COMPOSITION root's node row (`c/uid/value` is
     // synthesized from the spine) and pins no root condition beyond the RM
     // type the spine's `kind` already filters — so NO root lateral is
-    // emitted, and the OBSERVATION lateral binds directly on the spine's
-    // `(vo_id, sys_version)`.
+    // emitted. The OBSERVATION's archetype is the entry over the range on an
+    // at-code node, and the source binds the entry's rows (#7554).
     assert_eq!(
         sql.matches("JOIN LATERAL").count(),
-        2,
-        "one lateral for the observation source plus the correlated predicate probe (no dead root lateral)"
+        1,
+        "the correlated predicate probe only (no dead root lateral, no observation lateral)"
     );
     assert!(
         !sql.contains(r#""num" = "#),
@@ -1719,9 +1719,9 @@ fn limit_without_order_by_streams() {
     // syntactic (an OFFSET clause of any value), so the fence holds.
     assert_eq!(
         sql.matches("OFFSET $").count(),
-        3 + sql.matches("LATERAL((").count(),
+        1 + sql.matches("LATERAL((").count(),
         "every lateral carries the pull-up fence, the predicate probe's step \
-         bindings included, and so does the anchor's earlier-row probe"
+         bindings included, and so does the probe's hosted EXISTS"
     );
     // The multi-valued-path predicate stays a CORRELATED probe: the EXISTS
     // lives inside a lateral (never a bare WHERE sublink the planner could
@@ -1757,8 +1757,9 @@ fn referenced_streaming_root_keeps_its_lateral() {
     let sql = crate::served_q::query_text(&sql).to_owned();
     assert_eq!(
         sql.matches("JOIN LATERAL").count(),
-        3,
-        "an archetype-constrained root keeps its lateral"
+        2,
+        "an archetype-constrained root keeps its lateral, beside the predicate probe; the \
+         OBSERVATION binds the entry's rows (#7554)"
     );
     // A projected data path from the root pins the root node row too.
     let sql = build_sql_limited(
@@ -1795,9 +1796,14 @@ const PINNED_LAB_QUERY: &str = "SELECT o/data[at0001]/events[at0002]/time/value,
      ORDER BY o/data[at0001]/events[at0002]/time/value DESC";
 
 /// Whether `sql` is the streaming shape: the version spine is the one FROM
-/// item and every contained source hangs off it as a lateral.
+/// item, or joins the anchor or the entry that leads it, and every contained
+/// source hangs off it as a lateral, or it reads the rows of the EHRs it
+/// names once each.
 fn streams(sql: &str) -> bool {
-    sql.contains(r#"FROM "version" AS "v"#) && sql.contains("JOIN LATERAL")
+    (sql.contains(r#"FROM "version" AS "v"#)
+        || sql.contains(r#"JOIN "version" AS "v"#)
+        || sql.contains(r#"AS "v1" "#))
+        && (sql.contains("JOIN LATERAL") || sql.contains(r#""ehr_rows_"#))
 }
 
 /// A query pinned to one EHR by an `ehr_id/value` equality streams under
@@ -2364,7 +2370,9 @@ fn streaming_binds_projected_steps_as_left_laterals() {
          FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o",
     );
     assert_eq!(
-        sql.matches("LEFT JOIN LATERAL").count(),
+        crate::served_q::query_text(&sql)
+            .matches("LEFT JOIN LATERAL")
+            .count(),
         4,
         "data, events (shared), then data and items below the event"
     );
@@ -2811,9 +2819,9 @@ fn aggregate_items_are_filtered_by_a_shared_where() {
     );
     assert_eq!(
         sql.matches(" < ").count(),
-        4,
-        "the test applies once per row and once per item walk of each per-row aggregate \
-         (COUNT, and SUM and COUNT inside AVG)"
+        3,
+        "the test applies once per row and once per item walk: COUNT's, and the one walk \
+         the SUM and COUNT inside AVG share (#7554)"
     );
 }
 

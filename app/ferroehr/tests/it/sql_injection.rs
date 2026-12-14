@@ -475,6 +475,8 @@ const CORPUS: &[&str] = &[
     "SELECT c FROM COMPOSITION c",
     "SELECT DISTINCT c/name/value FROM COMPOSITION c ORDER BY c/name/value ASC",
     "SELECT count(*), max(o/data/origin/value) FROM COMPOSITION c CONTAINS OBSERVATION o",
+    "SELECT min(o/data/origin/value), max(o/data/origin/value) FROM COMPOSITION c \
+     CONTAINS OBSERVATION o",
     "SELECT 1, 'x' FROM COMPOSITION c",
     "SELECT length(c/name/value), substring(c/name/value, 1, 2) FROM COMPOSITION c",
     "SELECT now(), current_date_time() FROM COMPOSITION c",
@@ -554,6 +556,7 @@ const IDENTIFIERS: &[&str] = &[
     // vo_head
     "trunk_head_sys_version",
     "trunk_head_content_key",
+    "root_archetype",
     "restricted_at",
     "research_objected_at",
     "research_objection_ground",
@@ -586,7 +589,20 @@ const IDENTIFIERS: &[&str] = &[
     "served_a",
     "served_v",
     "served_n",
+    "served_vo",
+    "served_sv",
+    "served_ehr",
+    "served_kind",
+    "served_template",
+    "served_origins",
+    "served_creating",
+    "served_archetype",
     "origins",
+    // the columns of the walk aggregates share (`aql::sql::select`)
+    "min",
+    "max",
+    "sum",
+    "count",
     // NOTE: `T` is the literal date/time separator inside the `to_char` format
     // string of QUERY master03 §Date and time functions, not an identifier.
     "T",
@@ -607,6 +623,10 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^b[0-9]+_n_pin_head$",
     r"^n[0-9]+_s$",
     r"^va[0-9]+(_(n|e))?$",
+    // The entry of a streaming statement (`aql::sql::entry`) and the walk its
+    // aggregates share (`aql::sql::select`).
+    r"^ea[0-9]+(_n)?$",
+    r"^ag[0-9]+$",
     r"^p[0-9]+$",
     r"^qg[0-9]+$",
     r"^esv[0-9]+$",
@@ -627,6 +647,15 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^access_(ehr|vo|sv)_[0-9]+$",
     // The hidden sort keys of a statement that selects its served facts.
     r"^ord_k_[0-9]+$",
+    // The rows of the EHRs a statement names, read once each, the ids it
+    // binds once, and the page a sorted statement binds its steps after
+    // (`aql::sql::entry`, `defer`).
+    r"^ehr_rows_[0-9]+$",
+    r"^named$",
+    r"^ehr_pin$",
+    r"^ids$",
+    r"^dq$",
+    r"^dp[0-9]+_(vo|sv|num|cap)$",
     r"^hit$",
 ];
 

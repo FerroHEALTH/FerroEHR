@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_types/quantity/dv_absolute_quantity_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The `DV_ABSOLUTE_QUANTITY` accuracy rule, shared by `DV_DATE`, `DV_TIME` and
 //! `DV_DATE_TIME`, whose accuracy is a `DV_DURATION`.
 

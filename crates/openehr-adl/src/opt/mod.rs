@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! OPT2 operational-template generation, raw and profiled
 //! (`AM/docs/OPT2/master02-overview.adoc`, `master03-opt_raw.adoc`,

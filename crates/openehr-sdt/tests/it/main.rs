@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Integration tests for `openehr-sdt`, one binary split into topic modules.
 #![expect(
@@ -24,6 +24,7 @@ mod constraint_binding_capture;
 mod content_constraint_capture;
 mod content_existence_capture;
 mod example_committable;
+mod example_golden;
 mod example_rm_validity;
 mod example_roots;
 mod example_stub;

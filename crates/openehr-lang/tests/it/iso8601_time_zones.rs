@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The ISO 8601 time zones of `base_lexer.g4` `TIMEZONE` since SPECPR-184
 //! (`'Z' | ('+'|'-') TZ_HOUR ( ':'? MINUTE )?`: `Z`, `±hh:mm`, `±hhmm` or

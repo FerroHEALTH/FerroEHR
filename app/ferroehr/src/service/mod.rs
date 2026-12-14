@@ -300,6 +300,9 @@ pub struct FerroEhrService {
     #[cfg(feature = "fhir")]
     pub(crate) audit_carried:
         Arc<tokio::sync::OnceCell<crate::system_log::store::carried::Carried>>,
+    /// Whether a clinical write inserts its access-log entries in its own
+    /// transaction, decided on first use (`system_log::reservation`, #7557).
+    pub(crate) audit_inline: Arc<tokio::sync::OnceCell<bool>>,
 }
 
 impl FerroEhrService {
@@ -390,6 +393,7 @@ impl FerroEhrService {
             seams: seams::Seams::default(),
             #[cfg(feature = "fhir")]
             audit_carried: Arc::default(),
+            audit_inline: Arc::default(),
         }
     }
 
@@ -523,6 +527,16 @@ impl FerroEhrService {
         self.registers.attach_audit(sender.clone());
         self.access_policy.attach_audit(sender.clone());
         self.audit = Some(sender);
+        self
+    }
+
+    /// Hold every write's records under a reservation, as a deployment
+    /// whose audit store lives in another database does, where the audit
+    /// store shares the clinical database too (#7557).
+    #[must_use]
+    pub fn with_held_records(self) -> Self {
+        // NOTE: our own design (#7557), a cell set once is never read again, so this set wins.
+        let _set = self.audit_inline.set(false);
         self
     }
 

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The identity a built `LOCATABLE` carries: its `name`, its
 //! `archetype_node_id` and, at an archetype root, its `archetype_details` (RM

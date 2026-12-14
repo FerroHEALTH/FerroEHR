@@ -230,5 +230,8 @@ You can run FerroEHR alone or beside products from other vendors.
 Business Source License 1.1 ([LICENSE](LICENSE)): free outside production
 and for non-commercial production use, a commercial licence from Cadasto
 B.V. for other production use, and Apache License 2.0 four years after each
-version. The [licensing page](https://ferroehr.eu/docs/latest/licensing.html)
-says which applies to you.
+version. The eleven published `openehr-*` crates under `crates/` are offered
+under `MIT OR Apache-2.0` instead (`openehr-term` adds CC-BY-SA-3.0 for the
+terminology data it embeds). The
+[licensing page](https://ferroehr.eu/docs/latest/licensing.html) says which
+applies to you.

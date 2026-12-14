@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The public slot admission decision, `WebTemplateArchetypeSlot::admits` (AOM
 //! 1.4 `ARCHETYPE_SLOT`), failing closed on a slot that cannot be evaluated.

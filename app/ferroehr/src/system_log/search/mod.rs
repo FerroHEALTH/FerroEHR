@@ -202,9 +202,79 @@ pub(crate) fn document_tokens(
     tokens
 }
 
+/// A token as a parameter with its system and code, each text of type `T`.
+pub(crate) type TokenParts<T> = (&'static str, Option<T>, Option<T>);
+
+/// The token of `element` with `system` and `code` in the record of `event`:
+/// an `entity.identifier` whose value is the event's request id or resource
+/// id is the [`IdentifierColumn`] token of its system instead.
+fn token<T: std::ops::Deref<Target = str>>(
+    element: AuditElement,
+    system: Option<T>,
+    code: Option<T>,
+    event: &AuditEvent,
+) -> TokenParts<T> {
+    let column = IdentifierColumn::ALL.into_iter().find(|column| {
+        element == AuditElement::EntityIdentifier
+            && code.is_some()
+            && column.value(event) == code.as_deref()
+    });
+    (
+        column.map_or(element.parameter(), IdentifierColumn::parameter),
+        system,
+        if column.is_some() { None } else { code },
+    )
+}
+
+/// The token of the search fact `fact` of the rendering of `event`, as
+/// `document_tokens` reads it from the document, with its text as the fact
+/// holds it (#7552); none for an element no parameter matches.
+pub(crate) fn fact_token(
+    fact: ihe_atna::balp::search::SearchFact<'static>,
+    event: &AuditEvent,
+) -> Option<TokenParts<std::borrow::Cow<'static, str>>> {
+    use ihe_atna::balp::search::SearchElement;
+    let (element, system, code) = fact.into_parts();
+    let element = match element {
+        SearchElement::AgentAddress => return Some((ADDRESS, None, code)),
+        SearchElement::AgentIdentifier => AuditElement::AgentIdentifier,
+        SearchElement::PatientIdentifier => AuditElement::PatientIdentifier,
+        SearchElement::EntityIdentifier => AuditElement::EntityIdentifier,
+        SearchElement::SourceIdentifier => AuditElement::SourceIdentifier,
+        SearchElement::EntityType => AuditElement::EntityType,
+        SearchElement::EntityRole => AuditElement::EntityRole,
+        SearchElement::Type => AuditElement::Type,
+        SearchElement::Subtype => AuditElement::Subtype,
+        // NOTE: no specification governs this: our own design; an element the store has no
+        // parameter for is searched by none, so it is no token.
+        _ => return None,
+    };
+    Some(token(element, system, code, event))
+}
+
+/// The search tokens of the search facts `facts` of the rendering of
+/// `event`: the tokens `document_tokens` reads from its document, read
+/// with no resource written (#7552).
+#[must_use]
+pub(crate) fn fact_tokens(
+    facts: Vec<ihe_atna::balp::search::SearchFact<'static>>,
+    event: &AuditEvent,
+) -> BTreeSet<SearchToken> {
+    facts
+        .into_iter()
+        .filter_map(|fact| fact_token(fact, event))
+        .map(|(parameter, system, code)| SearchToken {
+            parameter,
+            system: system.map(std::borrow::Cow::into_owned),
+            code: code.map(std::borrow::Cow::into_owned),
+        })
+        .collect()
+}
+
 /// The search tokens of `resource`, the rendering of `event`: the tokens
 /// `document_tokens` reads from the resource's JSON document, read from the
 /// typed resource with no document written (#6005).
+#[cfg(test)]
 #[must_use]
 pub(crate) fn resource_tokens(
     resource: &fhir_types::r4::audit_event::AuditEvent,
@@ -218,22 +288,22 @@ pub(crate) fn resource_tokens(
     }
     let mut tokens = BTreeSet::new();
     let mut identified = |element: AuditElement, identifier: &Identifier| {
-        let code = identifier
-            .value
-            .as_ref()
-            .and_then(|value| value.value.clone());
-        let column = IdentifierColumn::ALL.into_iter().find(|column| {
-            element == AuditElement::EntityIdentifier
-                && code.is_some()
-                && column.value(event) == code.as_deref()
-        });
-        tokens.insert(SearchToken {
-            parameter: column.map_or(element.parameter(), IdentifierColumn::parameter),
-            system: identifier
+        let (parameter, system, code) = token(
+            element,
+            identifier
                 .system
                 .as_ref()
                 .and_then(|system| system.value.clone()),
-            code: if column.is_some() { None } else { code },
+            identifier
+                .value
+                .as_ref()
+                .and_then(|value| value.value.clone()),
+            event,
+        );
+        tokens.insert(SearchToken {
+            parameter,
+            system,
+            code,
         });
     };
     for agent in &resource.agent {
@@ -309,23 +379,6 @@ pub(crate) fn resource_tokens(
 /// store does not hold yet (#6633).
 const RESOLVE: &str = "SELECT t.tokens FROM audit.search_tokens_of($1::integer[], $2::text[], \
      $3::text[], $4::text[], $5::boolean[], $6::integer) t ORDER BY t.record";
-
-/// The `search_tokens` value of each of `records` on `conn`, as the text of
-/// an `integer[]`, storing every token and set the store does not hold yet.
-///
-/// # Errors
-/// [`AuditError::TokenCount`] when the write holds more records than an
-/// `integer` counts, and [`AuditError::Store`] when the statement fails.
-pub(crate) async fn record_tokens(
-    conn: &mut PgConnection,
-    records: Vec<BTreeSet<SearchToken>>,
-) -> Result<Vec<String>, AuditError> {
-    stored_tokens(
-        conn,
-        crate::system_log::store::batch::TokenArgs::of(records)?,
-    )
-    .await
-}
 
 /// The `search_tokens` value of each record of `args` on `conn`, as the text
 /// of an `integer[]`, storing every token and set the store does not hold

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! VCARM refuses `DV_QUANTITY.property`, naming the ADL 1.4 route: no RM release
 //! defines it (`AOM2/master04.5`; `rm.data_types.dv_quantity.adoc`), only the AOM

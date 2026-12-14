@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `ctx/` keys a COMPOSITION reads out as (ITS-REST
 //! `simplified_formats/master06-context_information.adoc`): the reverse of
@@ -12,6 +12,7 @@
 )]
 
 use serde_json::{Value, json};
+use std::borrow::Cow;
 
 use crate::flat::instance::Instance;
 use crate::flat::sim::SimNode;
@@ -100,5 +101,5 @@ fn emit_external_ref<'a, I: Instance<'a>>(party: I, out: &mut SimNode) {
 fn set_bare(out: &mut SimNode, name: &str, value: Value) {
     out.occurrence_mut(name, None)
         .attrs
-        .insert(String::new(), value);
+        .insert(Cow::Borrowed(""), value);
 }

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 #![expect(clippy::expect_used, reason = "test assertions/diagnostics/fixtures")]
 //! The one-pass scan of canonical-JSON text for an undeclared key gives the

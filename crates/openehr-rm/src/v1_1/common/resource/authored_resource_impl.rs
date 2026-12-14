@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/overrides/v1_1/common/resource/authored_resource_impl.rs (per-generation override) — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `AUTHORED_RESOURCE` invariants.
 //!
 //! RM 1.2.0 `org.openehr.rm.common.authored_resource.adoc` §Invariants:

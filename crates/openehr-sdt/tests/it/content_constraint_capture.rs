@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `WebTemplate` builder captures the leaf content constraints the
 //! validation walk enforces: `C_DV_QUANTITY.property`, an explicit-`local`

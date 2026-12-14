@@ -56,11 +56,10 @@ and published*.
   upstream.
 - **The specification layer as reusable libraries.** The generated openEHR
   model, the canonical codecs, the REST contract, the ADL engine and the AQL
-  parser are published on crates.io as eight
+  parser are published on crates.io as eleven
   [standalone crates](crates.md), so the next Rust project does not have to
-  re-model openEHR to get started. The five generated model crates are under
-  the Apache License 2.0, the licence of the openEHR artifacts they are
-  generated from, and need no licence conversation at all.
+  re-model openEHR to get started. They are offered under MIT OR Apache-2.0,
+  at your option, and need no licence conversation at all.
 - **Maintenance in the open.** Public roadmap, public issue tracker,
   changelog-driven releases, signed artifacts, and a security policy with a
   private reporting channel.

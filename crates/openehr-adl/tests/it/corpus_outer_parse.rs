@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Every well-formed ADL2 source of the vendored reference library outer-parses
 //! into a [`openehr_adl::source::SourceArtefact`]; only the outer-structure FAIL

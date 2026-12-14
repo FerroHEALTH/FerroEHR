@@ -316,8 +316,12 @@ jobs:
           REVISION: ${{ github.sha }}
         run: cargo auditable build --release --locked -p ferroehr-server
 
-      - name: Strip
-        run: strip target/release/ferroehr
+      # The image ships the stripped binary; its symbols and line tables go to
+      # ferroehr.debug, which the binary names in .gnu_debuglink, so a
+      # flamegraph of this image resolves to functions once an operator mounts
+      # the file (#7547, scripts/release/split-debug.sh).
+      - name: Strip, keeping the symbols in a debug file
+        run: bash scripts/release/split-debug.sh target/release/ferroehr
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -325,6 +329,15 @@ jobs:
           path: target/release/ferroehr
           if-no-files-found: error
           retention-days: 1
+
+      # Kept for the life of a main image's profiling window, under a name the
+      # image build's `ferroehr-<platform>` download never matches.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debug-symbols-ferroehr-${{ matrix.platform }}
+          path: target/release/ferroehr.debug
+          if-no-files-found: error
+          retention-days: 90
 
   # ── Package + push the multi-arch app image (COPY-only; seconds) ────────────
   app-image:

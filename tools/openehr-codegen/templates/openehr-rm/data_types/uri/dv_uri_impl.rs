@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `DV_URI` (RM 1.2.0 `org.openehr.rm.data_types.dv_uri.adoc`): `Value_valid`
 //! and the RFC 3986 accessors, each empty when the component is absent.

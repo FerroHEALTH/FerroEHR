@@ -5,7 +5,7 @@
 //! facts a head holds (#7167). No openEHR spec governs the side table or its
 //! SQL: our own design.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use sqlx::Connection as _;
 use uuid::Uuid;
@@ -16,7 +16,7 @@ use crate::party_binding::grants::caller::{CallerFact, FactKind, FactValue};
 use crate::party_binding::grants::derive::Bound;
 use crate::party_binding::grants::store::GrantHead;
 use crate::party_binding::linear_tests::{
-    LARGE, SMALL, assert_linear, fastest, party_store, validity,
+    Cpu, LARGE, SMALL, assert_linear, backend, fastest, party_store, validity,
 };
 
 /// `n` memberships, each of a team of its own from a date of its own.
@@ -55,7 +55,7 @@ impl Insert {
     }
 
     /// The time the insert takes on `pool`, in a transaction rolled back.
-    async fn timed(&self, pool: &sqlx::PgPool) -> Duration {
+    async fn timed(&self, (pool, cpu): (&sqlx::PgPool, &Cpu)) -> Duration {
         let facts: Vec<&CallerFact> = self.facts.iter().collect();
         let head = GrantHead {
             vo_id: self.holder,
@@ -64,12 +64,13 @@ impl Insert {
         };
         let mut conn = acquire(pool).await.expect("a connection");
         let mut tx = conn.begin().await.expect("begin");
-        let started = Instant::now();
+        let pid = backend(&mut tx).await;
+        let started = cpu.of(pid).await;
         let came = insert(head, self.about.clone(), None, &facts)
             .run(&mut tx)
             .await
             .expect("the facts are inserted");
-        let took = started.elapsed();
+        let took = cpu.of(pid).await.saturating_sub(started);
         assert_eq!(came.len(), facts.len(), "every fact is inserted");
         tx.rollback().await.expect("rollback");
         took
@@ -80,11 +81,11 @@ impl Insert {
 /// of [`SMALL`]: the facts are read off their arrays in one pass.
 #[tokio::test]
 async fn a_large_insert_costs_no_more_per_fact_than_a_small_one() {
-    let (_db, pool) = party_store().await;
+    let (_db, pool, cpu) = party_store().await;
     let (small, large) = (Insert::of(SMALL), Insert::of(LARGE));
     let (small, large) = fastest(async |n| {
         let insert = if n == SMALL { &small } else { &large };
-        insert.timed(&pool).await
+        insert.timed((&pool, &cpu)).await
     })
     .await;
     assert_linear("a caller facts insert", small, large);

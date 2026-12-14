@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_types/quantity/date_time/dv_date_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `DV_DATE` invariants: `Value_valid` (`org.openehr.rm.data_types.dv_date.adoc`),
 //! the inherited `Magnitude_status_valid` and
 //! `Normal_range_and_status_consistency`.

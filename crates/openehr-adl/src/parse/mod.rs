@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The cADL definition-section parser: recursive descent over the shared token
 //! stream, transcribed from `vendor/grammar/v2_4/{cadl2.g4, cadl2_primitives.g4}`

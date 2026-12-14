@@ -16,7 +16,7 @@
 #
 # What you must set
 #
-# This file lists 767 keys. A deployment that holds real data sets the 8 below,
+# This file lists 768 keys. A deployment that holds real data sets the 8 below,
 # the only live lines; every other key is optional and runs on the built-in
 # default its `#?` line shows, or stays unset where its note says so.
 #
@@ -177,7 +177,7 @@ profile = "sandbox"
 # The console rendering. Optional (infrastructure).
 #? format = "auto"
 # The `tracing` filter directive of the console. Optional (infrastructure).
-#? filter = "info,hyper=warn,tower=warn,h2=warn"
+#? filter = "info,hyper=warn,tower=warn,h2=warn,ferrohealth_telemetry::request=warn"
 # The query parameters whose values the request log may carry; empty, it
 # carries none. Optional (infrastructure).
 #? logged_query_parameters = []
@@ -1265,6 +1265,11 @@ profile = "sandbox"
 # which costs the store less per entry, and adds up to the window to each
 # request that writes an entry. Default `"0s"`. Optional.
 #? gather_window = "0s"
+# How many gathered access-log writes may be in flight at once, each on a
+# connection of the audit pool (`FERROEHR__AUDIT__STORE__GATHER_WRITERS`), from
+# 1 to 8. A request waits for the write its entries ride in, and each write
+# ends in a flush of the write-ahead log. Default 2. Optional.
+#? gather_writers = 2
 
 # The classic DICOM-over-syslog feed; absent, off.
 #? [audit.syslog]
@@ -1989,8 +1994,9 @@ subject_namespaces = []
 # (ITS-REST `Requests_and_responses` §HTTP status codes). Optional
 # (infrastructure).
 #? timeout = "30s"
-# The largest page of rows one query execution serves; `0` means unbounded.
-# Optional (infrastructure).
+# The largest page of rows one query execution serves; a query no `LIMIT` and
+# no `fetch` bound that selects more is refused `400`, never shortened. `0`
+# means unbounded. Optional (infrastructure).
 #? max_result_rows = 10000
 
 # The commit-event outbox retention; its readers are the change-feed grants.

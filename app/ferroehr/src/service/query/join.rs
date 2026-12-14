@@ -93,7 +93,7 @@ impl FerroEhrService {
         let plan = job.plan;
         let (limit, offset) =
             compose_paging(plan.limit, plan.offset, plan.limit_is_top, job.request)?;
-        let limit = apply_result_ceiling(limit, self.query_result_ceiling)?;
+        let bounds = apply_result_ceiling(limit, self.query_result_ceiling)?;
         let halves = Halves {
             party: lower_half(
                 &plan.party,
@@ -108,7 +108,7 @@ impl FerroEhrService {
                 QueryDomain::Clinical,
             )?,
         };
-        self.within_budget(self.run_joined(job, &halves, (limit, offset)))
+        self.within_budget(self.run_joined(job, &halves, (bounds.limit, offset)))
             .await?
     }
 

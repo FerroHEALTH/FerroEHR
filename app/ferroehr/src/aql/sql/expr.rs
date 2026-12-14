@@ -14,9 +14,12 @@
 //! typed variant). Runtime functions resolve unqualified (the domain's own
 //! `search_path`, which ends in `ext, public`).
 
+use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
+use std::sync::{OnceLock, PoisonError, RwLock};
 
-use sea_query::{Alias, BinOper, Expr, ExprTrait as _, Func, IntoIden, Value};
+use sea_query::{Alias, BinOper, DynIden, Expr, ExprTrait as _, Func, IntoIden, Value};
 
 use openehr_query::lexer::CompOp;
 
@@ -29,7 +32,61 @@ use super::compact::{marked_member, root_columns, version_uid_text};
 /// A typed `"alias"."column"` reference, the column named through the schema
 /// catalog ([`crate::db::iden`]) rather than as a string.
 pub(super) fn col(alias: &str, column: impl IntoIden) -> Expr {
-    Expr::col((Alias::new(alias), column.into_iden()))
+    Expr::col((iden(alias), column.into_iden()))
+}
+
+/// The most aliases [`iden`] keeps; past it an alias is copied per use.
+const INTERNED: usize = 4096;
+
+/// The identifier `alias`, which the builder generates: kept once for the
+/// process, so naming it again allocates nothing (#7553).
+pub(super) fn iden(alias: &str) -> DynIden {
+    match name(alias) {
+        Cow::Borrowed(name) => name.into_iden(),
+        Cow::Owned(name) => Alias::new(name).into_iden(),
+    }
+}
+
+/// The name `alias`, kept once for the process ([`iden`]).
+///
+/// Every alias is generated from the plan's own counters and constants,
+/// never from request text, so the set is bounded by the plan shapes; past
+/// [`INTERNED`] names an alias is copied per use. No openEHR spec governs
+/// the SQL build: our own design.
+pub(super) fn name(alias: &str) -> Cow<'static, str> {
+    static NAMES: OnceLock<RwLock<BTreeSet<&'static str>>> = OnceLock::new();
+    let names = NAMES.get_or_init(RwLock::default);
+    if let Some(name) = names
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(alias)
+    {
+        return Cow::Borrowed(name);
+    }
+    let mut held = names.write().unwrap_or_else(PoisonError::into_inner);
+    if let Some(name) = held.get(alias) {
+        return Cow::Borrowed(name);
+    }
+    if held.len() >= INTERNED {
+        return Cow::Owned(alias.to_owned());
+    }
+    let name: &'static str = Box::leak(alias.to_owned().into_boxed_str());
+    held.insert(name);
+    Cow::Borrowed(name)
+}
+
+/// The name `args` writes, kept once for the process ([`name`]): written
+/// into a buffer the thread reuses, so naming it again allocates nothing.
+pub(super) fn name_of(args: std::fmt::Arguments<'_>) -> Cow<'static, str> {
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    }
+    SCRATCH.with(|scratch| {
+        let mut scratch = scratch.borrow_mut();
+        scratch.clear();
+        let _ = scratch.write_fmt(args);
+        name(&scratch)
+    })
 }
 
 /// A typed `"alias"."name"` reference to a DERIVED column — the output of a
@@ -328,7 +385,7 @@ pub(super) fn as_text(e: Expr) -> Expr {
 
 /// A typed cast `<e>::<ty>`.
 pub(super) fn cast(e: Expr, ty: &str) -> Expr {
-    e.cast_as(Alias::new(ty))
+    e.cast_as(iden(ty))
 }
 
 /// The jsonb extraction base: `jsonb_path_query_first(<data>, jp)` when a
@@ -369,7 +426,7 @@ pub(super) fn literal_value(lit: &TypedLit) -> Value {
 /// The concrete RM types a source/step may bind (QUERY master03 §Class
 /// expressions; the abstract→concrete expansion is done in analysis).
 ///
-/// The names are SQL literals, never bound parameters: `idx_node_hot_ehr_type`
+/// The names are SQL literals, never bound parameters: `idx_node_hot_ehr_entry`
 /// is partial on `rm_type <> 'ELEMENT'`, and only a literal proves that in a
 /// generic plan (PostgreSQL 18, "Partial Indexes"). A name is written only
 /// when it is a class of the RM model and spelled in `[A-Z0-9_]`, so nothing
@@ -382,6 +439,15 @@ pub(super) fn type_cond(node: &str, types: &TypeSet) -> Result<Option<Expr>, Aql
     if types.is_empty() {
         return Ok(None);
     }
+    let members = type_literals(types)?;
+    Ok(Some(col(node, Node::RmType).is_in(members)))
+}
+
+/// The names of `types` as the SQL literals [`type_cond`] writes.
+///
+/// # Errors
+/// As [`type_cond`].
+pub(super) fn type_literals(types: &TypeSet) -> Result<Vec<Expr>, AqlError> {
     let mut members = Vec::with_capacity(types.names().len());
     for name in types.names() {
         let spelled = !name.is_empty()
@@ -393,7 +459,7 @@ pub(super) fn type_cond(node: &str, types: &TypeSet) -> Result<Option<Expr>, Aql
         }
         members.push(Expr::cust(format!("'{name}'")));
     }
-    Ok(Some(col(node, Node::RmType).is_in(members)))
+    Ok(members)
 }
 
 /// The coercion an ORDER BY key uses (QUERY master03 §ORDER BY — Ordered types

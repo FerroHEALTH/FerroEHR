@@ -41,7 +41,6 @@ use sqlx::postgres::PgRow;
 use sqlx::{Connection, PgPool};
 use uuid::Uuid;
 
-pub mod access_index;
 mod access_log;
 pub(crate) mod batch;
 #[cfg(feature = "fhir")]
@@ -251,18 +250,18 @@ pub struct AuditStore {
     releases: Arc<intake::Releases>,
     /// The gathered intake write of the entries, started on first use.
     #[cfg(feature = "fhir")]
-    group: Arc<crate::access_log::intake::Gathered>,
-    #[cfg(feature = "fhir")]
-    cursor: search_page::IndexCursor,
+    group: Arc<crate::access_log::intake::gathering::Gathered>,
     /// The ITI-81 statements of each search shape this store has run.
     #[cfg(feature = "fhir")]
     page_shapes: Arc<page_shapes::PageShapes>,
-    /// The catch-up of the access log's search index the token searches run.
-    catch_up: Arc<access_index::CatchUp>,
     /// The shared parts of the entries written so far, by the key of the
     /// facts they are written from (#7103).
     #[cfg(feature = "fhir")]
     shared_parts: Arc<crate::access_log::shared_key::SharedParts>,
+    /// The search tokens of the entries written so far, by their
+    /// [`crate::access_log::intake::IntakeEntry::token_key`] (#7552).
+    #[cfg(feature = "fhir")]
+    entry_tokens: Arc<entries::EntryTokens>,
 }
 
 impl AuditStore {
@@ -283,12 +282,11 @@ impl AuditStore {
             #[cfg(feature = "fhir")]
             group: Arc::default(),
             #[cfg(feature = "fhir")]
-            cursor: search_page::IndexCursor::default(),
-            #[cfg(feature = "fhir")]
             page_shapes: Arc::default(),
-            catch_up: Arc::default(),
             #[cfg(feature = "fhir")]
             shared_parts: Arc::default(),
+            #[cfg(feature = "fhir")]
+            entry_tokens: Arc::default(),
         }
     }
 
@@ -418,12 +416,12 @@ impl AuditStore {
         let tokens = records
             .iter()
             .map(|record| {
-                let resource = crate::system_log::fhir::to_resource(
+                let facts = crate::system_log::fhir::search_facts(
                     &record.event,
                     &compiled.context,
                     record.subject.as_deref(),
                 );
-                entries::tokens_of(resource, &record.event)
+                entries::tokens_of(facts, &record.event)
             })
             .collect();
         batch::TokenArgs::of(tokens)
@@ -569,7 +567,7 @@ impl AuditStore {
         #[cfg(feature = "fhir")]
         if reserved_by.is_none() && Self::only_entries(&records) {
             let entered = self.with_entries(&writing, records).await?;
-            let (uids, intake) = self.entry_rows(&writing, entered)?;
+            let (uids, intake) = self.entry_rows(&writing, entered).await?;
             self.group().write(intake).await?;
             let wrote = intake::Chains {
                 access_log: !uids.is_empty(),
@@ -596,7 +594,7 @@ impl AuditStore {
     /// The gathered intake writer over this store's pool, started on the
     /// running runtime on first use.
     #[cfg(feature = "fhir")]
-    fn group(&self) -> &crate::access_log::intake::GroupWriter {
+    pub(crate) fn group(&self) -> &crate::access_log::intake::GroupWriter {
         self.group.writer(&self.pool)
     }
 

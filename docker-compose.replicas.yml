@@ -44,7 +44,7 @@ services:
       # connection budget on the page above).
       FERROEHR__RECORD__SIGNING__ENABLED: ${FERROEHR__RECORD__SIGNING__ENABLED:-true}
       FERROEHR__TELEMETRY__FORMAT: ${FERROEHR__TELEMETRY__FORMAT:-pretty}
-      FERROEHR__TELEMETRY__FILTER: ${FERROEHR__TELEMETRY__FILTER:-info}
+      FERROEHR__TELEMETRY__FILTER: ${FERROEHR__TELEMETRY__FILTER:-info,hyper=warn,tower=warn,h2=warn,ferrohealth_telemetry::request=warn}
       FERROEHR__USAGE_REPORT__ENABLED: ${FERROEHR__USAGE_REPORT__ENABLED:-true}
       FERROEHR__USAGE_REPORT__DEPLOYMENT: compose
       # The multimedia keys pass through from your shell, as for `ferroehr`:

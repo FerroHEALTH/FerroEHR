@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_types/quantity/reference_range_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `REFERENCE_RANGE<T>` (RM 1.2.0 `org.openehr.rm.data_types.reference_range.adoc`):
 //! `Range_is_simple` and `is_in_range`. `range: DV_INTERVAL<T>` is restored by
 //! the generator (#5196).

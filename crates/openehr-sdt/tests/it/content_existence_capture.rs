@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! AOM 1.4 `C_ATTRIBUTE.existence` on a mandatory structural attribute whose
 //! child compaction drops (`master04-constraint_model_package.adoc` §existence):

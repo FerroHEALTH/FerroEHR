@@ -17,7 +17,7 @@ signer identity is one you can pin to a single hardened workflow.
 ## What a release publishes
 
 Substitute the release tag you downloaded for `<tag>` (for example
-`v6.0.0-rc9`) and the architecture for `<arch>` (`x86_64` or `aarch64`) throughout
+`v6.0.0-rc10`) and the architecture for `<arch>` (`x86_64` or `aarch64`) throughout
 this page. Linux is the only published target.
 
 | Asset | What it is |
@@ -31,6 +31,7 @@ this page. Linux is the only published target.
 | `ferroehr-<tag>.spdx.json` | the SPDX SBOM of the source tree at the release commit |
 | `ferroehr-<tag>-vulnerability-record.json` | every finding of a full scan of each image and binary, each with the OpenVEX statement that judges it ([the record](#the-exploitability-record)) |
 | `ferroehr-<tag>-trivy-reports.tar.gz` | the raw Trivy reports the record was joined from |
+| `ferroehr-<tag>-image-<platform>.debug` | the symbols and line tables of the stripped binary in the `amd64` or `arm64` image, for [profiling](operations.md#profiling-the-on-demand-cpu-flamegraph) |
 | `<crate>-<crate-version>.cdx.json` | the CycloneDX SBOM of each published `openehr-*` crate; a pre-release publishes no crate and attaches none |
 | `<crate>-<crate-version>.crate.sbom.sigstore.json` | the Sigstore bundle binding that SBOM to the `.crate` archive crates.io serves |
 | `docker-compose.yml` + the Keycloak and observability overlays | the quickstart stack, so a downloader never has to clone the repository |
@@ -190,7 +191,7 @@ carry a Sigstore-signed SLSA provenance attestation, plus the SPDX SBOM and
 provenance the builder writes onto the image index itself.
 
 ```bash
-gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc9 \
+gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc10 \
   -R FerroHEALTH/FerroEHR
 ```
 
@@ -214,7 +215,7 @@ tag once and verify the digest it resolved; otherwise the bytes verified and
 the bytes pulled can differ:
 
 ```bash
-digest=$(docker buildx imagetools inspect ghcr.io/ferrohealth/ferroehr:6.0.0-rc9 \
+digest=$(docker buildx imagetools inspect ghcr.io/ferrohealth/ferroehr:6.0.0-rc10 \
   | awk '/^Digest:/{print $2}')
 gh attestation verify "oci://ghcr.io/ferrohealth/ferroehr@${digest}" \
   -R FerroHEALTH/FerroEHR

@@ -14,8 +14,8 @@ pub(crate) const PROJECT_COPYRIGHT: &str = "Cadasto B.V.";
 /// The copyright holder of the openEHR material a spec crate carries.
 pub(crate) const OPENEHR_COPYRIGHT: &str = "openEHR Foundation";
 
-/// The generated crates whose files are Apache-2.0 and name the openEHR
-/// Foundation as a second holder (owner decisions 2026-09-03 and 2026-09-24).
+/// The generated crates whose files are `MIT OR Apache-2.0` and name the
+/// openEHR Foundation as a second holder (owner decision 2026-12-12).
 pub(crate) const DUAL_LICENSED_CRATES: &[&str] = &[
     "openehr-am",
     "openehr-base",
@@ -45,7 +45,7 @@ pub(crate) fn header(crate_name: &str) -> String {
         format!(
             "{COPYRIGHT_TAG}{PROJECT_COPYRIGHT}\n\
              {COPYRIGHT_TAG}{OPENEHR_COPYRIGHT}\n\
-             {LICENSE_TAG}Apache-2.0\n"
+             {LICENSE_TAG}MIT OR Apache-2.0\n"
         )
     } else {
         format!("{COPYRIGHT_TAG}{PROJECT_COPYRIGHT}\n{LICENSE_TAG}BUSL-1.1\n")
@@ -93,7 +93,7 @@ mod tests {
         let h = header("openehr-rm");
         assert!(h.contains("SPDX-FileCopyrightText: Cadasto B.V."));
         assert!(h.contains("SPDX-FileCopyrightText: openEHR Foundation"));
-        assert!(h.ends_with("SPDX-License-Identifier: Apache-2.0\n"));
+        assert!(h.ends_with("SPDX-License-Identifier: MIT OR Apache-2.0\n"));
     }
 
     #[test]
@@ -122,7 +122,7 @@ mod tests {
         let lines: Vec<&str> = out.lines().collect();
         assert_eq!(lines[0], "// @generated x — DO NOT EDIT.");
         assert_eq!(lines[1], "// SPDX-FileCopyrightText: Cadasto B.V.");
-        assert_eq!(lines[3], "// SPDX-License-Identifier: Apache-2.0");
+        assert_eq!(lines[3], "// SPDX-License-Identifier: MIT OR Apache-2.0");
         assert_eq!(lines[4], "");
         assert_eq!(lines[5], "pub mod a;");
     }

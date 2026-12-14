@@ -1,7 +1,7 @@
 # Memory index
 
 - [Family architecture](family-architecture.md): owner 2026-10-25, five servers (FerroEHR, FerroBRIDGE, FerroFED, FerroPIX, FerroTERM) that reach each other only over published protocols; shared crates for cross-cutting work; FerroEHR implements no FHIR, OMOP, federation or IHE profile; nothing hand-written that a shared crate covers
-- [Licence is BUSL 1.1](license-busl.md) — app+tooling BUSL-1.1, six openehr-* crates Apache-2.0; holder Cadasto B.V.; never call it "open source"
+- [Licence is BUSL 1.1](license-busl.md) — app+tooling BUSL-1.1, the eleven openehr-* crates MIT OR Apache-2.0 since 2026-12-12; holder Cadasto B.V.; never call it "open source"
 - [Sibling products](sibling-products.md): the four sibling products and the shared-crate repos beside this checkout; never edit one from here
 - [Owner work style](owner-work-style.md) — defer nothing, proper rewrites over quick fixes, specs re-read first-hand, never copy a number forward
 - [Autonomous phase flow](autonomous-phase-flow.md) — PR+merge each phase, checkout main, start the next without asking
@@ -104,7 +104,7 @@
 - [Capacity targets](capacity-targets.md): own harness 4,000 to 5,000 rps within the p99 targets, cdr-benchmark v0.19.0 at 8,000 ops/s, low CPU, memory and data, access path and log on
 - [CDR mechanism, application policy](cdr-mechanism-app-policy.md): the CDR ships the generic mechanism; national rules and controller policy are content from the deployment; owner 2026-11-15
 - [Definitions change in place](definitions-change-in-place.md): until a production release, shipped definitions change in place at v1.0.0; owner 2026-11-14
-- [Draft classes in openehr-rm](draft-classes-apache.md): the generated draft classes ship in openehr-rm behind `draft`, Apache-2.0, on crates.io; owner 2026-11-14
+- [Draft classes in openehr-rm](draft-classes-apache.md): the generated draft classes ship in openehr-rm behind `draft`, on crates.io under the crate licence (MIT OR Apache-2.0 since 2026-12-12); owner 2026-11-14
 - [v6.0.0 is the clean major](ferroehr-v6-major.md): everything done the clean, proper, new way with no legacy; owner 2026-11-16
 - [FerroSMART in v6](ferrosmart-in-v6.md): FerroSMART is the family's SMART App Launch 2.x authorization server; v6.0.0 depends on it; owner 2026-11-16
 - [Quiet-host perf runs](quiet-host-perf-runs.md): load and capacity runs only in a quiet window with nothing else running

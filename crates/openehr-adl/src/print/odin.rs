@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Generic ODIN rendering shared by every ODIN-shaped section: optional string
 //! attributes, keyed string maps and lists, the `_default` pseudo-attribute

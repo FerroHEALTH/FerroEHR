@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! RM-path parsing and navigation for the RM ⇄ simplified walkers and the
 //! composition validator, over [`openehr_rm::v1_2::paths`] (BASE
@@ -112,7 +112,11 @@ pub(crate) fn select_children_excluding_names<'a, I: Instance<'a>>(
 /// `Some(name)` for an identity every template path under the parent spells
 /// identically, where dropping the name conjunct is sound; `None` for a
 /// discriminating identity. An absent identity takes no fallback.
-pub(crate) type NameFallback = std::collections::HashMap<(String, String), Option<String>>;
+///
+/// The table is keyed by attribute, then by `archetype_node_id`, so a lookup
+/// borrows the segment's strings.
+pub(crate) type NameFallback =
+    std::collections::HashMap<String, std::collections::HashMap<String, Option<String>>>;
 
 /// Build the [`NameFallback`] table from every predicate-bearing segment of a
 /// parent's template paths (each already parsed relative to that parent).
@@ -125,9 +129,12 @@ pub(crate) fn name_fallback_from_segments<'a>(
             let Some(id) = &seg.predicate.archetype_node_id else {
                 continue;
             };
-            let key = (seg.attribute.clone(), id.clone());
             let name = seg.predicate.name_value.clone();
-            match out.entry(key) {
+            match out
+                .entry(seg.attribute.clone())
+                .or_default()
+                .entry(id.clone())
+            {
                 std::collections::hash_map::Entry::Vacant(v) => {
                     v.insert(name);
                 }
@@ -159,7 +166,8 @@ pub(crate) fn fallback_allowed(table: &NameFallback, seg: &PathSegment) -> bool 
         return false;
     };
     table
-        .get(&(seg.attribute.clone(), id.clone()))
+        .get(seg.attribute.as_str())
+        .and_then(|ids| ids.get(id.as_str()))
         .is_some_and(|uniform| uniform.as_ref() == seg.predicate.name_value.as_ref())
 }
 
@@ -173,10 +181,13 @@ pub(crate) fn navigate_matched<'a, I: Instance<'a>>(
     let mut current: Vec<I> = roots.to_vec();
     for seg in segs {
         let allow = fallback_allowed(table, seg);
-        current = current
-            .iter()
-            .flat_map(|n| select_children_matched(*n, seg, allow))
-            .collect();
+        current = match current.as_slice() {
+            [one] => select_children_matched(*one, seg, allow),
+            many => many
+                .iter()
+                .flat_map(|n| select_children_matched(*n, seg, allow))
+                .collect(),
+        };
     }
     current
 }

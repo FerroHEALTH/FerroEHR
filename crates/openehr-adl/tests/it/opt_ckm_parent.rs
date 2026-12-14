@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! An OPT over a CKM archetype names it as its full `parent_archetype_id` (AOM2
 //! §3.6.6 `is_specialised`; OPT2 `master02`), for the ADL 1.4 and ADL 2 packs.

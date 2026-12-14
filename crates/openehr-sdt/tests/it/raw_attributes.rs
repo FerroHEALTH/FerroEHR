@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `|raw` on the attributes no template node holds (master04 §Raw canonical
 //! JSON), on the CNF Robot `minimal_action.en.v1` template.

@@ -28,7 +28,7 @@
 //! QUERY master03 §Variables lets any FROM variable be read and is silent on the
 //! row shape of a disjunction, so that shape is our own design.
 
-use sea_query::{Alias, Asterisk, Expr, ExprTrait as _, JoinType, Query, SelectStatement};
+use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Query, SelectStatement};
 
 use crate::aql::error::{AqlError, AqlFeatureError, SqlError};
 use crate::aql::ir::{
@@ -38,12 +38,12 @@ use crate::aql::ir::{
 use crate::db::iden::{CommitAudit, Ehr, Node, VersionRow};
 
 use super::contained::contained_rows;
-use super::expr::{cast, col, hot, type_cond};
+use super::expr::{cast, col, hot, iden, type_cond};
 use super::head::{HeadPlacement, bind_head, is_root_only, node_key, trunk_head_version};
 use super::{Builder, VoGroup};
 
 /// The correlation anchor for an `OR` / `NOT CONTAINS` `EXISTS` subquery.
-enum ExistsAnchor {
+pub(super) enum ExistsAnchor {
     /// Interval-anchored inside a node subtree of a shared versioned object:
     /// a strict descendant of the parent ([`strict_descendant`]).
     /// Carries the anchor operand's resolved types so the edge classifier can
@@ -52,12 +52,15 @@ enum ExistsAnchor {
     /// Contained in an EHR as its own versioned object: `ehr_id` join + version
     /// scope.
     Ehr(String),
+    /// Below the root, of the types `.2`, of the version row `.0` whose node
+    /// rows are keyed `.1`, when the statement binds no root node row (#7554).
+    Version(String, Expr, crate::aql::ir::TypeSet),
 }
 
 /// How a `CONTAINS` edge renders in SQL, decided from the RM relationship
 /// between the parent and child operand types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EdgeKind {
+pub(super) enum EdgeKind {
     /// Content inside the parent's own node subtree: same `(vo_id,
     /// sys_version)`, strict interval join. The child shares the parent's
     /// version group.
@@ -78,7 +81,7 @@ enum EdgeKind {
 
 /// Classifies a `CONTAINS` edge, or refuses a pair the RM defines no
 /// containment for.
-fn classify_edge(
+pub(super) fn classify_edge(
     parent: &crate::aql::ir::TypeSet,
     child: &crate::aql::ir::TypeSet,
 ) -> Result<EdgeKind, AqlError> {
@@ -112,7 +115,7 @@ fn folder_items_exists(parent_node: &str, child_node: &str) -> Expr {
     let sf = format!("{parent_node}_items_sf");
     let mut sub = Query::select();
     sub.expr(Expr::val(1));
-    sub.from_as(Node::Table, Alias::new(sf.as_str()));
+    sub.from_as(Node::Table, iden(sf.as_str()));
     sub.and_where(hot(&sf, Node::Tier));
     sub.and_where(col(&sf, Node::VoId).eq(col(parent_node, Node::VoId)));
     sub.and_where(col(&sf, Node::SysVersion).eq(col(parent_node, Node::SysVersion)));
@@ -221,7 +224,7 @@ pub(super) enum BoundEdge<'a> {
 }
 
 /// The sources some identified path of the query reads.
-fn referenced_sources(ir: &QueryIr) -> std::collections::BTreeSet<usize> {
+pub(super) fn referenced_sources(ir: &QueryIr) -> std::collections::BTreeSet<usize> {
     let mut out = std::collections::BTreeSet::new();
     ir.for_each_path(&mut |t| {
         out.insert(match t {
@@ -256,12 +259,15 @@ impl BranchParent {
 
 /// The relation a left binding ([`Builder::left_bind_rows`]) draws its rows
 /// from.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) enum BoundTable {
     /// `node` rows, in document order.
     Node,
     /// `version` rows (a binding of at most one row per outer row).
     Version,
+    /// The node rows of the subtree array of this alias
+    /// ([`Builder::subtree`]), on the streaming shape.
+    Subtree(String),
 }
 
 /// The variable of the first source in `tree` (nested containment included)
@@ -546,7 +552,7 @@ impl Builder<'_> {
             on.extend(siblings);
             on.extend(b.nested_condition(inner, r, contained)?);
             if ehr.is_none() {
-                on.extend(b.root_scope_conds(col(inner, Node::EhrId)));
+                on.extend(b.root_scope_conds(&col(inner, Node::EhrId)));
                 on.extend(b.population_cond(inner));
             }
             Ok(on)
@@ -595,7 +601,15 @@ impl Builder<'_> {
         edge: BoundEdge<'_>,
         conds: impl FnOnce(&mut Self, &str) -> Result<Vec<Expr>, AqlError>,
     ) -> Result<String, AqlError> {
-        self.left_bind_rows(BoundTable::Node, |b, inner| {
+        let table = match self.named.subtrees.get(parent) {
+            Some(rows) if self.streaming => BoundTable::Subtree(rows.clone()),
+            _ => BoundTable::Node,
+        };
+        let subtree = match &table {
+            BoundTable::Subtree(rows) => Some(rows.clone()),
+            _ => None,
+        };
+        let alias = self.left_bind_rows(table, |b, inner| {
             let edge = match edge {
                 BoundEdge::Attribute(attribute) => attribute_child(inner, parent, attribute),
                 BoundEdge::Descendant => strict_descendant(inner, parent),
@@ -603,7 +617,11 @@ impl Builder<'_> {
             let mut on = vec![hot(inner, Node::Tier), edge];
             on.extend(conds(b, inner)?);
             Ok(on)
-        })
+        })?;
+        if let Some(rows) = subtree {
+            self.named.subtrees.insert(alias.clone(), rows);
+        }
+        Ok(alias)
     }
 
     /// Left-binds the rows of `table` that meet every condition `conds` builds
@@ -624,24 +642,27 @@ impl Builder<'_> {
             .reduce(sea_query::ExprTrait::and)
             .unwrap_or_else(|| Expr::val(true));
         if self.streaming {
-            let mut sub = Query::select();
-            sub.column((Alias::new(inner.as_str()), Asterisk))
-                .and_where(on)
-                .offset(0);
-            match table {
-                BoundTable::Node => sub.from_as(Node::Table, Alias::new(inner.as_str())),
-                BoundTable::Version => sub.from_as(VersionRow::Table, Alias::new(inner.as_str())),
+            let sub = match table {
+                BoundTable::Node => super::defer::bound_rows(Node::Table, &inner, on),
+                BoundTable::Version => super::defer::bound_rows(VersionRow::Table, &inner, on),
+                BoundTable::Subtree(rows) => {
+                    let mut sub = Query::select();
+                    sub.column((iden(inner.as_str()), Asterisk))
+                        .from_function(super::stream::subtree_rows(&rows), iden(inner.as_str()))
+                        .and_where(on);
+                    sub
+                }
             };
             self.q.join_lateral(
                 JoinType::LeftJoin,
                 sub,
-                Alias::new(alias.as_str()),
+                iden(alias.as_str()),
                 Expr::val(true),
             );
         } else {
             self.q.from_function(
-                binding_rows(table, &alias, &inner, on),
-                Alias::new(alias.as_str()),
+                binding_rows(&table, &alias, &inner, on),
+                iden(alias.as_str()),
             );
         }
         Ok(alias)
@@ -664,7 +685,7 @@ impl Builder<'_> {
             Some(Source::Version(_)) => self.walk_version_source(sid, contained, ehr, vo),
             Some(Source::Ehr(e)) => {
                 let alias = format!("e{sid}");
-                self.q.from_as(Ehr::Table, Alias::new(alias.as_str()));
+                self.q.from_as(Ehr::Table, iden(alias.as_str()));
                 self.ehr_alias.insert(sid, alias.clone());
                 let preds = e.predicates.clone();
                 for p in &preds {
@@ -781,7 +802,7 @@ impl Builder<'_> {
             Some(parent) if self.ctx.names_ehrs() => {
                 self.q.from_function(
                     contained_rows(&node, &parent.node, Vec::new()),
-                    Alias::new(node.as_str()),
+                    iden(node.as_str()),
                 );
                 fenced = true;
             }
@@ -792,13 +813,13 @@ impl Builder<'_> {
                 let conds = self.rm_conds(&inner, r)?;
                 self.q.from_function(
                     contained_rows(&node, &parent.node, conds),
-                    Alias::new(node.as_str()),
+                    iden(node.as_str()),
                 );
                 fenced = true;
                 kept_inside = true;
             }
             _ => {
-                self.q.from_as(Node::Table, Alias::new(node.as_str()));
+                self.q.from_as(Node::Table, iden(node.as_str()));
             }
         }
         if !fenced {
@@ -822,7 +843,7 @@ impl Builder<'_> {
             })
         } else {
             let voa = format!("v{sid}");
-            self.q.from_as(VersionRow::Table, Alias::new(voa.as_str()));
+            self.q.from_as(VersionRow::Table, iden(voa.as_str()));
             self.q.and_where(hot(&voa, VersionRow::Tier));
             self.q
                 .and_where(col(&node, Node::VoId).eq(col(&voa, VersionRow::VoId)));
@@ -887,7 +908,7 @@ impl Builder<'_> {
     /// subtrees (each a conjunction / disjunction of `EXISTS`) and nested
     /// `[NOT] CONTAINS` within an operand. Used by both OR-containment and
     /// the generalised NOT-CONTAINS anti-join.
-    fn contained_exists(
+    pub(super) fn contained_exists(
         &mut self,
         anchor: &ExistsAnchor,
         tree: &ContainsTree,
@@ -910,7 +931,7 @@ impl Builder<'_> {
                 let alias = format!("x{}", self.next_ctr());
                 let mut sub = Query::select();
                 sub.expr(Expr::val(1));
-                sub.from_as(Node::Table, Alias::new(alias.as_str()));
+                sub.from_as(Node::Table, iden(alias.as_str()));
                 sub.and_where(hot(&alias, Node::Tier));
                 self.anchor_correlation(&mut sub, anchor, &alias, &r.rm_type, &r.scope)?;
                 for cond in self.rm_conds(&alias, &r)? {
@@ -936,7 +957,7 @@ impl Builder<'_> {
     /// strict folder-subtree interval, or the `FOLDER.items` reference
     /// resolution), or an `ehr_id` join plus version scope for a VO contained in
     /// an EHR.
-    fn anchor_correlation(
+    pub(super) fn anchor_correlation(
         &mut self,
         sub: &mut SelectStatement,
         anchor: &ExistsAnchor,
@@ -972,6 +993,18 @@ impl Builder<'_> {
                 }
                 Ok(())
             }
+            ExistsAnchor::Version(v, key, types) => {
+                if classify_edge(types, child_types)? != EdgeKind::Structural {
+                    return Err(SqlError::Unsupported(
+                        "a reference edge below a root without its node row".to_owned(),
+                    )
+                    .into());
+                }
+                sub.and_where(col(alias, Node::VoId).eq(col(v, VersionRow::VoId)))
+                    .and_where(col(alias, Node::SysVersion).eq(key.clone()))
+                    .and_where(col(alias, Node::Num).gt(0));
+                Ok(())
+            }
             ExistsAnchor::Ehr(e) => {
                 let voa = self.branch_spine(sub, alias, scope);
                 sub.and_where(col(alias, Node::EhrId).eq(col(e, Ehr::Id)));
@@ -995,7 +1028,7 @@ impl Builder<'_> {
         scope: &VersionScope,
     ) -> String {
         let voa = format!("xv{}", self.next_ctr());
-        sub.from_as(VersionRow::Table, Alias::new(voa.as_str()));
+        sub.from_as(VersionRow::Table, iden(voa.as_str()));
         sub.and_where(hot(&voa, VersionRow::Tier));
         sub.and_where(col(alias, Node::VoId).eq(col(&voa, VersionRow::VoId)));
         sub.and_where(col(alias, Node::SysVersion).eq(node_key(&voa, scope)));
@@ -1059,20 +1092,16 @@ impl Builder<'_> {
             self.q.join_as(
                 JoinType::Join,
                 VersionRow::Table,
-                Alias::new(vo.as_str()),
+                iden(vo.as_str()),
                 vo_link,
             );
             bind_head(&mut self.q, &vo, true, self.gates, HeadPlacement::Join);
-            self.q.join_as(
-                JoinType::Join,
-                Node::Table,
-                Alias::new(node.as_str()),
-                node_link,
-            );
+            self.q
+                .join_as(JoinType::Join, Node::Table, iden(node.as_str()), node_link);
         } else {
-            self.q.from_as(VersionRow::Table, Alias::new(vo.as_str()));
+            self.q.from_as(VersionRow::Table, iden(vo.as_str()));
             bind_head(&mut self.q, &vo, true, self.gates, HeadPlacement::From);
-            self.q.from_as(Node::Table, Alias::new(node.as_str()));
+            self.q.from_as(Node::Table, iden(node.as_str()));
             self.q.and_where(vo_link);
             self.q.and_where(node_link);
         }
@@ -1100,12 +1129,11 @@ impl Builder<'_> {
             self.q.join_as(
                 JoinType::Join,
                 CommitAudit::Table,
-                Alias::new(alias.as_str()),
+                iden(alias.as_str()),
                 cond,
             );
         } else {
-            self.q
-                .from_as(CommitAudit::Table, Alias::new(alias.as_str()));
+            self.q.from_as(CommitAudit::Table, iden(alias.as_str()));
             self.q.and_where(cond);
         }
         self.audit_alias.insert(voa.to_owned(), alias.clone());
@@ -1162,7 +1190,7 @@ pub(super) fn is_vo_root_type(t: &str) -> bool {
 /// item is written as a call of `LATERAL` on the parenthesized subquery, which
 /// PostgreSQL reads as `LATERAL select_with_parens`.
 pub(super) fn binding_rows(
-    table: BoundTable,
+    table: &BoundTable,
     alias: &str,
     inner: &str,
     on: Expr,
@@ -1170,16 +1198,16 @@ pub(super) fn binding_rows(
     let mut one = Query::select();
     one.expr(Expr::val(1));
     let mut rows = Query::select();
-    rows.column((Alias::new(inner), Asterisk))
-        .from_subquery(one, Alias::new(format!("{alias}_one")));
+    rows.column((iden(inner), Asterisk))
+        .from_subquery(one, iden(&format!("{alias}_one")));
     match table {
-        BoundTable::Node => rows
-            .join_as(JoinType::LeftJoin, Node::Table, Alias::new(inner), on)
+        // NOTE: our own design (#7553), only the streaming shape binds a subtree's array, so the
+        // flat shape's binding reads the node rows themselves.
+        BoundTable::Node | BoundTable::Subtree(_) => rows
+            .join_as(JoinType::LeftJoin, Node::Table, iden(inner), on)
             .order_by_expr(col(inner, Node::Num), sea_query::Order::Asc),
-        BoundTable::Version => {
-            rows.join_as(JoinType::LeftJoin, VersionRow::Table, Alias::new(inner), on)
-        }
+        BoundTable::Version => rows.join_as(JoinType::LeftJoin, VersionRow::Table, iden(inner), on),
     };
     rows.offset(0);
-    sea_query::Func::cust(Alias::new("LATERAL")).arg(Expr::from(rows))
+    sea_query::Func::cust(iden("LATERAL")).arg(Expr::from(rows))
 }

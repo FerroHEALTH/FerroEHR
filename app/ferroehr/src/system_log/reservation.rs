@@ -26,6 +26,13 @@
 //! reservation beside their rows, so the write costs no transaction of its
 //! own; a statement that writes nothing discards them at once (#6256).
 //!
+//! Where the audit store shares the clinical database and the clinical role
+//! may insert access-log entries, a clinical write whose records are entries
+//! alone and that commits a guarded statement writes them in that statement
+//! instead, beside its CONTRIBUTION, so the write and its record commit by
+//! one commit and no reservation is taken (#7557); a deployment with the
+//! audit store in another database keeps the reservation.
+//!
 //! A recorded write takes its connections in one fixed order (#5964): the
 //! audit connection its records are written on first ([`RecordedConn`]), then
 //! the connection of its own domain, so its transaction never waits for the
@@ -40,6 +47,7 @@ use uuid::Uuid;
 
 use super::event::AuditEvent;
 use super::recorder::{Reserved, WriteFacts, WriteRecorder};
+use super::sender::inline::Inline;
 use crate::db::acquire::{AcquireError, Checkout, acquire};
 use crate::error::ServiceError;
 use crate::error::refusal::Refusal;
@@ -130,16 +138,54 @@ impl DerefMut for RecordedTx<'_> {
 }
 
 /// The records a write holds under its reservation before its statement
-/// ([`FerroEhrService::hold_records`]).
+/// ([`FerroEhrService::hold_records`]), or the entries its statement writes
+/// itself.
 #[derive(Debug)]
 pub(crate) struct Held {
     /// The reservation the write's statement inserts beside its rows.
-    pub(crate) reservation: Uuid,
+    reservation: Uuid,
     /// Whether the request's operation record is among the records.
     built: bool,
     /// The act's own records among them, handed back if the write fails.
     deferred: Vec<AuditEvent>,
+    /// The entries the write's statement writes beside its CONTRIBUTION,
+    /// which no reservation holds (#7557).
+    inline: Option<Inline>,
 }
+
+/// How a write's guarded statement takes its records: the reservation it
+/// inserts beside its rows (#5762), or the access-log entries it writes
+/// beside its CONTRIBUTION (#7557), or neither when none are due.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Recording {
+    /// The reservation of the records the write holds.
+    pub(crate) reservation: Option<Uuid>,
+    /// The entries the statement writes itself.
+    pub(crate) intake: Option<std::sync::Arc<crate::access_log::intake::beside::BesideIntake>>,
+}
+
+impl Held {
+    /// How the write's statement takes these records.
+    pub(crate) fn recording(&self) -> Recording {
+        #[cfg(feature = "fhir")]
+        if let Some(inline) = &self.inline {
+            return Recording {
+                reservation: None,
+                intake: Some(inline.beside()),
+            };
+        }
+        Recording {
+            reservation: Some(self.reservation),
+            intake: None,
+        }
+    }
+}
+
+/// The database a connection reaches, and whether its role may insert
+/// access-log entries there.
+const WHERE_SQL: &str = "SELECT s.system_identifier::text, current_database()::text, \
+     COALESCE(has_table_privilege(to_regclass('audit.access_log_entry'), 'INSERT'), false) \
+     FROM pg_control_system() s";
 
 /// The statement that reserves a write's records in its own transaction;
 /// the pool's search path names the domain's schema.
@@ -246,18 +292,11 @@ impl FerroEhrService {
                 recorder.unbuild();
             }
         };
-        if let Err(error) = sender.learn_subjects(&mut tx, (&events, None)).await {
-            unbuild();
-            return Err(error.into());
-        }
         let reservation = Uuid::now_v7();
-        if let Err(unwritten) = Box::pin(sender.record_on(audit, (events, None), reservation)).await
-        {
-            unbuild();
-            return Err(ServiceError::Unrecorded(
-                Refusal::new((), "audit trail unavailable").with_source(unwritten),
-            ));
-        }
+        // NOTE: our own design (#7557), a write committed here has no guarded statement to carry
+        // its entries, so they are held under its reservation.
+        let writing = self.record_for(sender, (audit, &mut tx, false), (events, None), reservation);
+        Box::pin(writing).await.inspect_err(|_| unbuild())?;
         let committed = async {
             let reserved = if let Some(held) = fence.as_ref() {
                 crate::storage::version_repo::fence::reserve(&mut tx, reservation, held).await?
@@ -318,7 +357,7 @@ impl FerroEhrService {
         let RecordedConn {
             audit,
             conn: clinical,
-            ..
+            clinical: is_clinical,
         } = conn;
         let (Some(sender), Some(audit)) = (
             self.audit.as_ref().filter(|sender| sender.enabled()),
@@ -343,30 +382,97 @@ impl FerroEhrService {
         if events.is_empty() {
             return Ok(None);
         }
-        let held = Held {
+        let mut held = Held {
             reservation: Uuid::now_v7(),
             built,
             deferred,
+            inline: None,
         };
-        if let Err(error) = sender
-            .learn_subjects(
-                &mut *clinical,
-                (&events, created.map(|(id, _)| id.as_str())),
-            )
-            .await
-        {
-            Self::unhold(&held);
-            return Err(error.into());
-        }
-        if let Err(unwritten) =
-            Box::pin(sender.record_on(audit, (events, created), held.reservation)).await
-        {
-            Self::unhold(&held);
-            return Err(ServiceError::Unrecorded(
-                Refusal::new((), "audit trail unavailable").with_source(unwritten),
-            ));
+        let writing = self.record_for(
+            sender,
+            (audit, clinical, *is_clinical),
+            (events, created),
+            held.reservation,
+        );
+        match Box::pin(writing).await {
+            Ok(inline) => held.inline = inline,
+            Err(unwritten) => {
+                Self::unhold(&held);
+                return Err(unwritten);
+            }
         }
         Ok(Some(held))
+    }
+
+    /// Write `events` held under `reservation` on `audit`, or, for a write
+    /// on `own`, a connection of the clinical domain when `clinical`, whose
+    /// statement may write them ([`Self::inline_on`]), their values for it to
+    /// write; the subjects they name are learned on `own` first
+    /// ([`super::sender::AuditSender::learn_subjects`]).
+    ///
+    /// # Errors
+    /// [`ServiceError::Unrecorded`] when the records cannot be written, and
+    /// the database error of the subjects' or the topology's read.
+    async fn record_for(
+        &self,
+        sender: &super::sender::AuditSender,
+        (audit, own, clinical): (&mut PgConnection, &mut PgConnection, bool),
+        (events, created): (Vec<AuditEvent>, Option<&Created>),
+        reservation: Uuid,
+    ) -> Result<Option<Inline>, ServiceError> {
+        sender
+            .learn_subjects(&mut *own, (&events, created.map(|(id, _)| id.as_str())))
+            .await?;
+        let inline = clinical && self.inline_on(audit, own).await?;
+        sender
+            .record_or_inline(audit, (events, created), (reservation, inline))
+            .await
+            .map_err(|unwritten| {
+                ServiceError::Unrecorded(
+                    Refusal::new((), "audit trail unavailable").with_source(unwritten),
+                )
+            })
+    }
+
+    /// Whether a clinical write's statement writes its access-log entries
+    /// itself, read once on `audit` and `clinical` (#7557): where the audit
+    /// store shares the clinical database and the clinical role may insert
+    /// entries, one statement carries the write and its record, so one commit
+    /// makes both durable; otherwise the records are held under a
+    /// reservation. No specification governs it: our own design.
+    ///
+    /// # Errors
+    /// The database error of either read.
+    async fn inline_on(
+        &self,
+        audit: &mut PgConnection,
+        clinical: &mut PgConnection,
+    ) -> Result<bool, sqlx::Error> {
+        self.audit_inline
+            .get_or_try_init(|| async {
+                let (cluster, database, _): (String, String, bool) =
+                    sqlx::query_as(WHERE_SQL).fetch_one(&mut *audit).await?;
+                let (own_cluster, own_database, inserts): (String, String, bool) =
+                    sqlx::query_as(WHERE_SQL).fetch_one(&mut *clinical).await?;
+                Ok::<bool, sqlx::Error>(
+                    cfg!(feature = "fhir")
+                        && inserts
+                        && cluster == own_cluster
+                        && database == own_database,
+                )
+            })
+            .await
+            .copied()
+    }
+
+    /// Forget what the intake writers learned the store holds, after a
+    /// statement writing a write's entries was refused for a part or token
+    /// the store no longer holds (#7557).
+    #[cfg(feature = "fhir")]
+    pub(crate) fn forget_intake(&self) {
+        if let Some(sender) = self.audit.as_ref() {
+            sender.forget_intake();
+        }
     }
 
     /// Discard at once the records `held` holds, whose write did not commit:
@@ -375,6 +481,9 @@ impl FerroEhrService {
     /// reconciler, which discards a reservation that never committed.
     pub(crate) async fn discard_held(&self, conn: &mut RecordedConn, held: &Held) {
         Self::unhold(held);
+        if held.inline.is_some() {
+            return;
+        }
         let Some(audit) = conn.audit.as_deref_mut() else {
             return;
         };
@@ -384,8 +493,21 @@ impl FerroEhrService {
     }
 
     /// Hand `held`, whose write committed with its reservation, to the
-    /// request's recorder, or confirm it at once outside a request.
-    pub(crate) fn written_held(&self, held: &Held) {
+    /// request's recorder, or confirm it at once outside a request; entries
+    /// the write's transaction inserted are written, and the intake writers
+    /// learn what they stored.
+    pub(crate) fn written_held(&self, held: &mut Held) {
+        if let Some(inline) = held.inline.take() {
+            #[cfg(feature = "fhir")]
+            {
+                if let Some(sender) = self.audit.as_ref() {
+                    sender.inline_committed(inline);
+                }
+                return;
+            }
+            #[cfg(not(feature = "fhir"))]
+            match inline {}
+        }
         let reserved = Reserved {
             id: held.reservation,
         };

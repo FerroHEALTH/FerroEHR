@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `EXTRACT.Sequence_nr_valid` (RM 1.2.0
 //! `org.openehr.rm.ehr_extract.extract.adoc`), in the generated core.

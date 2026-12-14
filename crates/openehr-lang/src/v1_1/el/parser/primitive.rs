@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The primitive objects (`PrimitiveValuesParser.g4`) and the `matches`
 //! value ranges (`Cadl2PrimitiveConstraintsParser.g4`) of the EL parser.

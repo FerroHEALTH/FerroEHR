@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `DATA_VALUE` leaf codecs and the reference-range families
 //! (`simplified_formats/master05-rm_mapping.adoc` DV tables, DV_INTERVAL and
@@ -609,7 +609,7 @@ mod tests {
     fn leaf(pairs: &[(&str, Value)]) -> SimNode {
         let mut n = SimNode::default();
         for (k, v) in pairs {
-            n.attrs.insert((*k).to_owned(), v.clone());
+            n.attrs.insert((*k).to_owned().into(), v.clone());
         }
         n
     }
@@ -778,10 +778,10 @@ mod tests {
         let nr = node.occurrence_mut("_normal_range", None);
         nr.occurrence_mut("lower", None)
             .attrs
-            .insert("magnitude".to_owned(), json!(20.5));
+            .insert("magnitude".into(), json!(20.5));
         nr.occurrence_mut("lower", None)
             .attrs
-            .insert("unit".to_owned(), json!("unit"));
+            .insert("unit".into(), json!("unit"));
         let rm = canon(&build_leaf(&node, "DV_QUANTITY", None).unwrap().unwrap());
         assert_eq!(rm["normal_range"]["lower"]["magnitude"], json!(20.5));
         assert_eq!(rm["normal_range"]["lower"]["units"], json!("unit"));

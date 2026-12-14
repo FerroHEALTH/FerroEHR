@@ -318,6 +318,23 @@ impl Builder<'_> {
         {
             return Ok(Expr::col((Alias::new(RECORD), Alias::new("ehr_id"))).eq(id));
         }
+        // NOTE: our own design (#7552), the accessing party is keyed in the token index, so an
+        // equality narrows through the index and the column decides.
+        if op == CompOp::Eq
+            && matches!(self.reach(path), Reach::Column("party_id", _))
+            && let ParamValue::Str(text) = value
+        {
+            return Ok(Expr::col((Alias::new(RECORD), Alias::new("party_id")))
+                .eq(text.clone())
+                .and(Expr::cust_with_values(
+                    format!(
+                        "audit.record_keys({RECORD}.search_tokens, {RECORD}.request_id, \
+                         {RECORD}.resource_id, {RECORD}.principal, {RECORD}.party_id) \
+                         @> audit.search_key(4, $1)"
+                    ),
+                    [text.clone()],
+                )));
+        }
         let mismatch = |expected| {
             feature(LogQueryError::TypeMismatch {
                 path: path.text.clone(),

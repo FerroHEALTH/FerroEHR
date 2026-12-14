@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The RM-instance passes over typed RM report the same multiset as the
 //! canonical-JSON passes, on every COMPOSITION and defective variants.

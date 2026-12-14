@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 #![expect(clippy::expect_used, reason = "test assertions/diagnostics/fixtures")]
 //! Canonical JSON and canonical XML get the same conformance answer.

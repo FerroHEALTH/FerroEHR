@@ -14,8 +14,8 @@
 //! The extension members are the additional error details ITS-REST lets a
 //! service return when the request carries `Prefer: return=representation`
 //! (`Requests_and_responses.md` §HTTP status codes); without it the problem
-//! carries the five members of RFC 9457 §3.1 alone. [`finish`] chooses, and
-//! sets the server's request id as the `instance`. A route under the FHIR base
+//! carries the five members of RFC 9457 §3.1 alone. [`finish`] chooses; the
+//! stack sets the request id as the `instance`. A route under the FHIR base
 //! answers an `OperationOutcome` instead, as FHIR R4 `http.html` prescribes.
 
 use std::sync::LazyLock;
@@ -25,7 +25,6 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse as _, Response};
 use ferroehr::versioning::object_version_id::entity_tag_value;
 use ferrohealth_server::problem::{Problem, ProblemError, ProblemType, ProblemTypes};
-use ferrohealth_telemetry::request_log::RequestId;
 use http::{HeaderValue, StatusCode, header};
 use openehr_rm::draft::access_control::terminology::{Refusal, Term as _};
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
@@ -503,8 +502,8 @@ pub fn stack_answer(
 /// The middleware over every FerroEHR route that writes each [`Refused`]
 /// response for its request.
 ///
-/// The server's request id becomes the `instance`, and a request that prefers
-/// the representation receives the additional details.
+/// The stack sets the request id as the `instance`, and a request that
+/// prefers the representation receives the additional details.
 ///
 /// A `412` that carries the latest version in its `ETag` (ITS-REST
 /// `Requests_and_responses.md` §If-Match and accidental overwrites) names it
@@ -512,7 +511,6 @@ pub fn stack_answer(
 /// an `OperationOutcome`.
 pub async fn finish(State(fhir): State<FhirBase>, request: Request, next: Next) -> Response {
     let representation = prefers(request.headers(), Preference::Representation);
-    let request_id = request.extensions().get::<RequestId>().cloned();
     let fhir = fhir.covers(request.uri().path());
     let mut response = next.run(request).await;
     let Some(refused) = response.extensions_mut().remove::<Refused>() else {
@@ -528,9 +526,7 @@ pub async fn finish(State(fhir): State<FhirBase>, request: Request, next: Next) 
     let rendered = if fhir {
         outcome(parts.status, refused.problem.detail().unwrap_or_default())
     } else {
-        refused
-            .render(request_id.as_ref().map(RequestId::id), representation)
-            .into_response()
+        refused.render(None, representation).into_response()
     };
     let (rendered_parts, body) = rendered.into_parts();
     for name in [header::CONTENT_TYPE, header::CONTENT_LENGTH] {

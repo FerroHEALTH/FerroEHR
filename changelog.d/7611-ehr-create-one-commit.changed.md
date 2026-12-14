@@ -1,0 +1,1 @@
+- An EHR create, where the audit store shares the clinical database, writes its access-log entries in its own statement and commits once, as the other guarded clinical writes do.

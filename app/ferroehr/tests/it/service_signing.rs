@@ -851,11 +851,15 @@ async fn a_body_stored_in_an_older_member_order_keeps_its_bytes_and_verifies() {
         .await
         .expect("create_composition")
         .version_uid();
-    let (body, digest): (String, Vec<u8>) =
+    let (body, digest): (Vec<u8>, Vec<u8>) =
         sqlx::query_as("SELECT body, content_digest FROM version WHERE kind = 'COMPOSITION'")
             .fetch_one(&pool)
             .await
             .expect("the stored version");
+    let body = String::from_utf8(
+        ferroehr::storage::gzip::inflate(&body).expect("the stored body inflates"),
+    )
+    .expect("UTF-8");
 
     // The same value with the root's `language` moved to the end: the bytes
     // an earlier member order would have stored.
@@ -866,7 +870,7 @@ async fn a_body_stored_in_an_older_member_order_keeps_its_bytes_and_verifies() {
     let older = serde_json::to_string(&reordered).expect("serializable");
     assert_ne!(older, body, "the reordering changes the bytes");
     sqlx::query("UPDATE version SET body = $1 WHERE kind = 'COMPOSITION'")
-        .bind(&older)
+        .bind(ferroehr::storage::gzip::deflate(older.as_bytes()))
         .execute(&pool)
         .await
         .expect("store the older member order");
@@ -890,11 +894,15 @@ async fn a_body_stored_in_an_older_member_order_keeps_its_bytes_and_verifies() {
         }
         ReadBody::Value(_) => panic!("a JSON read serves the stored text"),
     }
-    let (after_body, after_digest): (String, Vec<u8>) =
+    let (after_body, after_digest): (Vec<u8>, Vec<u8>) =
         sqlx::query_as("SELECT body, content_digest FROM version WHERE kind = 'COMPOSITION'")
             .fetch_one(&pool)
             .await
             .expect("the stored version");
+    let after_body = String::from_utf8(
+        ferroehr::storage::gzip::inflate(&after_body).expect("the stored body inflates"),
+    )
+    .expect("UTF-8");
     assert_eq!((after_body, after_digest), (older, digest));
 }
 

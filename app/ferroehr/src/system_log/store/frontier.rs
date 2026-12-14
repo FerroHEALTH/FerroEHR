@@ -4,9 +4,9 @@
 //! One frontier round of both audit logs (#6242).
 //!
 //! The round moves the frontier ([`crate::access_log::frontier`]), moves the
-//! delivery frontier the sinks deliver up to, copies the access log's search
-//! columns up to it ([`crate::access_log::index`]), and, when due,
-//! seals each log in windows ([`crate::access_log::seal`]). No specification
+//! delivery frontier the sinks deliver up to, merges the access log's search
+//! pending list when due (#7552), and, when due, seals each log in windows
+//! ([`crate::access_log::seal`]). No specification
 //! governs it: our own design.
 
 use crate::access_log::frontier::Frontier;
@@ -16,6 +16,9 @@ use crate::system_log::AuditError;
 use crate::system_log::store::chains::AuditChain;
 
 use super::AuditStore;
+
+/// The merge of the access-log search index's pending list (#7552).
+const CLEAN_PENDING: &str = "SELECT audit.access_log_clean_pending()";
 
 /// The statement that moves each log's delivery frontier to `$1` (the access
 /// log) and `$2` (the system records), below every record a write holds;
@@ -79,14 +82,17 @@ impl AuditStore {
             }
             owed = u64::try_from(moved).unwrap_or(0);
         }
-        // NOTE: our own design (#6319), a round that fails to index leaves the entries past the
-        // cursor to the readers' key range and the token searches' catch-up, which stay exact.
-        if frontier.index_due() {
-            match self.index_access_log(reached.access_log).await {
-                Ok(cursor) => frontier.indexed(cursor),
+        // NOTE: PostgreSQL 18 docs §65.4.4.1 (GIN Fast Update Technique), the round merges the
+        // pending list so no intake statement does; a failed merge leaves it to the next round.
+        if frontier.clean_due() {
+            match sqlx::query_scalar::<_, i64>(CLEAN_PENDING)
+                .fetch_one(&mut *acquire(&self.pool).await?)
+                .await
+            {
+                Ok(_) => frontier.cleaned(reached.access_log),
                 Err(error) => tracing::error!(
                     error = %crate::error::ErrorChain::new(&error),
-                    "the access-log search index did not move; the next round copies its entries"
+                    "the access log's search pending list was not merged; the next round merges it"
                 ),
             }
         }
@@ -185,9 +191,9 @@ fn measured(log: &Log, started: std::time::Instant, sealed: &Result<bool, AuditE
 }
 
 impl AuditStore {
-    /// This store's gathered write waiting up to `window` after the first
-    /// entry for more (`[audit.store] gather_window`); set before the first
-    /// write.
+    /// This store's gathered writes as `gathering` sets them
+    /// (`[audit.store] gather_window` and `gather_writers`); set before the
+    /// first write.
     #[must_use]
     #[cfg_attr(
         not(feature = "fhir"),
@@ -197,10 +203,15 @@ impl AuditStore {
             reason = "a slim build writes no entry through the gathered writer"
         )
     )]
-    pub fn with_gather_window(mut self, window: std::time::Duration) -> Self {
+    pub fn with_gathering(
+        mut self,
+        gathering: crate::access_log::intake::gathering::Gathering,
+    ) -> Self {
         #[cfg(feature = "fhir")]
         {
-            self.group = std::sync::Arc::new(crate::access_log::intake::Gathered::new(window));
+            self.group = std::sync::Arc::new(crate::access_log::intake::gathering::Gathered::new(
+                gathering,
+            ));
         }
         self
     }

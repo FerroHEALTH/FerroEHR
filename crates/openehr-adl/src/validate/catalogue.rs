@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The AOM2 validity-code catalogue (`AOM2/master08-validation.adoc`):
 //! [`Severity`] and one [`ValidationCode`] per rule, each citing its definition.

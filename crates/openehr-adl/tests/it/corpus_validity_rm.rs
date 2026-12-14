@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Reference-model validation over the ADL2 conformance corpus against each
 //! file's `regression` tag, with the production RM 1.2.0 for `openEHR-*`

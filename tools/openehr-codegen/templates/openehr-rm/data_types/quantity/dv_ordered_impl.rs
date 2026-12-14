@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `DV_ORDERED` and `DV_QUANTIFIED` functions and the [`OrderedLimit`]
 //! comparison `DV_INTERVAL` and `REFERENCE_RANGE` use (RM 1.2.0

@@ -12,6 +12,9 @@ use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::response::ReadBody;
 
+/// A stored `version.body`: one gzip member, `None` for a logical delete.
+type StoredBody = Option<Vec<u8>>;
+
 /// The `node` columns a clone keeps, the identifiers left out.
 const NODE_KEPT: &str = "tier, sys_version, num, num_cap, parent_num, rm_type, archetype, \
     arch_entity, arch_concept, arch_major, name, name_code, name_terminology, path, data, \
@@ -85,15 +88,27 @@ async fn rows(pool: &PgPool, vo: Uuid, proto: Uuid) -> anyhow::Result<()> {
             return Err(anyhow!("{differ} {table} rows differ from the prototype's"));
         }
     }
-    let bodies: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM clinical.version c JOIN clinical.version p \
+    let pairs: Vec<(StoredBody, StoredBody)> = sqlx::query_as(
+        "SELECT c.body, p.body FROM clinical.version c JOIN clinical.version p \
            ON p.vo_id = $2 AND p.sys_version = c.sys_version \
-         WHERE c.vo_id = $1 AND c.body IS DISTINCT FROM replace(p.body, $2::text, $1::text)",
+         WHERE c.vo_id = $1",
     )
     .bind(vo)
     .bind(proto)
-    .fetch_one(pool)
+    .fetch_all(pool)
     .await?;
+    let text = |member: Option<Vec<u8>>| -> anyhow::Result<Option<String>> {
+        member
+            .map(|m| Ok(String::from_utf8(ferroehr::storage::gzip::inflate(&m)?)?))
+            .transpose()
+    };
+    let mut bodies = 0usize;
+    for (clone, prototype) in pairs {
+        let expected = text(prototype)?.map(|t| t.replace(&proto.to_string(), &vo.to_string()));
+        if text(clone)? != expected {
+            bodies += 1;
+        }
+    }
     if bodies != 0 {
         return Err(anyhow!(
             "{bodies} version bodies differ from the prototype's"

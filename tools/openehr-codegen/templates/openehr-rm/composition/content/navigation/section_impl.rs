@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `SECTION` invariants: the inherited `Archetype_node_id_valid`;
 //! `Items_valid` holds by the `NonEmptyVec` type.

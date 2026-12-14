@@ -191,7 +191,7 @@ impl FerroEhrService {
             )));
         }
         let (limit, offset) = compose_paging(ir.limit, ir.offset, ir.limit_is_top, request)?;
-        let limit = apply_result_ceiling(limit, self.query_result_ceiling)?;
+        let bounds = apply_result_ceiling(limit, self.query_result_ceiling)?;
         // Multi-EHR scoping (`ehr_ids: List<UUID>`): an absent id raises
         // `ehr_id_does_not_exist`.
         self.check_ehr_ids(&request.ehr_ids).await?;
@@ -222,7 +222,7 @@ impl FerroEhrService {
                 ehr_ids: request.ehr_ids.clone(),
                 ehr_scope_kind: request.ehr_scope_kind,
                 ehr_access: ehr_access.clone(),
-                limit,
+                limit: bounds.limit,
                 offset,
                 archetype_lineage: Arc::clone(&archetype_lineage),
                 policy_parties: PolicyParties::of_request(&self.binding),
@@ -267,6 +267,7 @@ impl FerroEhrService {
             }
         };
         record_phase("execute", exec_start);
+        bounds.refuse_past_ceiling(result.rows.len())?;
         read_pinned(&ehr_access, &result);
         Box::pin(self.judge_served_ehrs(&result))
             .await

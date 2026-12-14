@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Slot assertions: the `include`/`exclude` expressions of a slot and the
 //! archetype-id include that replaces an embedded root.

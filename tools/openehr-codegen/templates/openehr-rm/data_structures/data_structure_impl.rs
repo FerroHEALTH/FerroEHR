@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `DATA_STRUCTURE.as_hierarchy`
 //! (`org.openehr.rm.data_structures.data_structure.adoc`), dispatched to each

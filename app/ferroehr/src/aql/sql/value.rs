@@ -18,11 +18,12 @@
 //! missing path reads `NULL`, so a test of it is unknown under SQL's
 //! three-valued logic, and a read never multiplies rows.
 
-use sea_query::{Alias, Expr, ExprTrait as _, Order, Query, WindowStatement};
+use sea_query::{Expr, ExprTrait as _, Order, Query, WindowStatement};
 
 use crate::aql::error::{AnalysisError, AqlError, SqlError};
 use crate::aql::ir::{
-    Coercion, EhrField, LeafPath, OrderKey, PathTarget, Source, StructureStep, VersionField,
+    Coercion, EhrField, LeafPath, OrderKey, PathTarget, QueryIr, Source, StructureStep,
+    VersionField,
 };
 use crate::db::iden::{Ehr, Node, VersionRow};
 use crate::storage::promoted::{PROMOTED_LEAVES, PromotedKind};
@@ -30,7 +31,7 @@ use crate::storage::promoted::{PROMOTED_LEAVES, PromotedKind};
 use super::coerce::{coerce_value, raw_order_modes, target_types};
 use super::compact::compact_read;
 use super::expr::{
-    call, cast, col, derived_col, extract_base, fragment_source, order_coercion, to_jsonb,
+    call, cast, col, derived_col, extract_base, fragment_source, iden, order_coercion, to_jsonb,
     version_field_expr,
 };
 use super::from::{attribute_child, is_vo_root_type};
@@ -181,7 +182,7 @@ impl Builder<'_> {
             let alias = format!("s{}", self.next_ctr());
             let parent = aliases.last().map_or(start, String::as_str);
             let conds = self.step_conds(&alias, parent, step)?;
-            sub.from_as(Node::Table, Alias::new(alias.as_str()));
+            sub.from_as(Node::Table, iden(alias.as_str()));
             for cond in conds {
                 sub.and_where(cond);
             }
@@ -376,12 +377,12 @@ impl Builder<'_> {
         }
         let probe = format!("p{}", self.next_ctr());
         let mut wrapper = Query::select();
-        wrapper.expr_as(Expr::exists(sub), Alias::new("hit"));
+        wrapper.expr_as(Expr::exists(sub), iden("hit"));
         wrapper.offset(0);
         self.q.join_lateral(
             sea_query::JoinType::Join,
             wrapper,
-            Alias::new(probe.as_str()),
+            iden(probe.as_str()),
             Expr::val(true),
         );
         derived_col(&probe, "hit")
@@ -457,21 +458,8 @@ impl Builder<'_> {
     /// or mode. No openEHR spec governs the lowering: our own design.
     fn version_template_expr(&self, leaf: &LeafPath, mode: ValueMode) -> Option<Expr> {
         if !matches!(mode, ValueMode::Value(Coercion::Text))
-            || !leaf.anchor.is_empty()
-            || leaf.root_predicate.is_some()
-            || leaf.fragment.iter().any(|s| s.predicate.is_some())
-            || !leaf
-                .fragment
-                .iter()
-                .map(|s| s.name.as_str())
-                .eq(crate::aql::constraints::TEMPLATE_PATH)
+            || !version_template_leaf(self.ir, leaf)
         {
-            return None;
-        }
-        let Some(Source::Rm(r)) = self.ir.sources.get(leaf.source.0) else {
-            return None;
-        };
-        if r.rm_type.names() != ["COMPOSITION"] {
             return None;
         }
         let voa = self.vo_alias.get(&leaf.source.0)?;
@@ -518,7 +506,7 @@ impl Builder<'_> {
     /// along the path (a column cannot honor one), or a coercion mismatch. No
     /// openEHR spec governs the lowering — our own design
     /// (`crate::storage::promoted`).
-    fn promoted_leaf_expr(&self, leaf: &LeafPath, mode: ValueMode) -> Option<Expr> {
+    pub(super) fn promoted_leaf_expr(&self, leaf: &LeafPath, mode: ValueMode) -> Option<Expr> {
         let ValueMode::Value(coercion) = mode else {
             return None;
         };
@@ -680,7 +668,7 @@ impl Builder<'_> {
                 match selected {
                     Some(i) => {
                         keys.push((format!("col{i}"), ascending));
-                        let output = Alias::new(format!("col{i}"));
+                        let output = iden(&format!("col{i}"));
                         window.order_by(output.clone(), order.clone());
                         self.q.order_by(output, order);
                         continue;
@@ -717,8 +705,8 @@ impl Builder<'_> {
                 window.order_by_expr(expr.clone(), order.clone());
                 if hidden {
                     let output = format!("{}{}", super::ORDER_KEY_PREFIX, keys.len());
-                    self.q.expr_as(expr, Alias::new(output.as_str()));
-                    self.q.order_by(Alias::new(output.as_str()), order.clone());
+                    self.q.expr_as(expr, iden(output.as_str()));
+                    self.q.order_by(iden(output.as_str()), order.clone());
                     keys.push((output, ascending));
                 } else {
                     self.q.order_by_expr(expr, order.clone());
@@ -908,13 +896,13 @@ pub(super) fn fragment_items(
     n: usize,
 ) -> Expr {
     let alias = format!("f{n}");
-    let mut func = sea_query::Func::cust(Alias::new("jsonb_path_query"))
+    let mut func = sea_query::Func::cust(iden("jsonb_path_query"))
         .arg(data)
         .arg(cast(Expr::val(jp.to_owned()), "jsonpath"));
     if let Some(vars) = vars {
         func = func.arg(vars);
     }
-    sub.from_function(func, Alias::new(alias.as_str()));
+    sub.from_function(func, iden(alias.as_str()));
     derived_col(&alias, &alias)
 }
 
@@ -927,4 +915,19 @@ pub(super) struct ItemWalk {
     pub(super) item: Expr,
     /// The binding of each walked step to the item's own node, in step order.
     pub(super) bindings: Vec<super::StepBinding>,
+}
+
+/// Whether `leaf` is the template id of a `COMPOSITION` root, which a text
+/// comparison reads off `version.template_id` ([`Builder::data_leaf_expr`]).
+pub(super) fn version_template_leaf(ir: &QueryIr, leaf: &LeafPath) -> bool {
+    leaf.anchor.is_empty()
+        && leaf.root_predicate.is_none()
+        && leaf.fragment.iter().all(|s| s.predicate.is_none())
+        && leaf
+            .fragment
+            .iter()
+            .map(|s| s.name.as_str())
+            .eq(crate::aql::constraints::TEMPLATE_PATH)
+        && matches!(ir.sources.get(leaf.source.0),
+            Some(Source::Rm(r)) if r.rm_type.names() == ["COMPOSITION"])
 }

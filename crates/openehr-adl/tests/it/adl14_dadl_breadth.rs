@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The hand-written ADL 1.4 dADL breadth corpus (`tests/corpus/adl14-dadl/`):
 //! the `ADL1.4/master04-dadl` forms no vendored artefact uses, each fixture

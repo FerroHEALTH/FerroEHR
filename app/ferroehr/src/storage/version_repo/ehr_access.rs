@@ -11,6 +11,7 @@ use sqlx::{PgPool, Row};
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
+use crate::storage::stored_text::body_of;
 
 /// Every EHR that holds no `EHR_ACCESS` versioned object.
 ///
@@ -39,11 +40,11 @@ pub async fn current_ehr_access_body(
                        FROM vo_head h \
                        JOIN version ON version.vo_id = h.vo_id AND version.sys_version = h.trunk_head_sys_version \
                        WHERE h.ehr_id = $1 AND h.kind = 'EHR_ACCESS'";
-    let row: Option<Option<String>> = sqlx::query_scalar(SQL)
-        .bind(ehr_id)
-        .fetch_optional(conn)
-        .await?;
-    Ok(row.flatten())
+    let row = sqlx::query(SQL).bind(ehr_id).fetch_optional(conn).await?;
+    Ok(match row {
+        Some(row) => body_of(&row, "body")?,
+        None => None,
+    })
 }
 
 /// The current `EHR_ACCESS` version of an EHR, as the projection reads it.
@@ -79,7 +80,8 @@ pub async fn current_ehr_access(
 }
 
 /// Every EHR's current `EHR_ACCESS` version whose body names `settings`,
-/// read on `conn`, ordered by EHR; the text match only prefilters.
+/// read on `conn`, ordered by EHR; the text match on the inflated body only
+/// prefilters.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
@@ -91,10 +93,21 @@ pub async fn every_current_with_settings(
                        FROM vo_head h \
                        JOIN version ON version.vo_id = h.vo_id \
                             AND version.sys_version = h.trunk_head_sys_version \
-                       WHERE h.kind = 'EHR_ACCESS' AND strpos(version.body, '\"settings\"') > 0 \
+                       WHERE h.kind = 'EHR_ACCESS' \
                        ORDER BY h.ehr_id";
     let rows = sqlx::query(SQL).fetch_all(conn).await?;
-    rows.iter().map(current_of).collect()
+    let mut found = Vec::new();
+    for row in &rows {
+        let current = current_of(row)?;
+        if current
+            .body
+            .as_deref()
+            .is_some_and(|body| body.contains("\"settings\""))
+        {
+            found.push(current);
+        }
+    }
+    Ok(found)
 }
 
 /// One row of a read of the current `EHR_ACCESS` versions.
@@ -103,6 +116,6 @@ fn current_of(row: &sqlx::postgres::PgRow) -> Result<CurrentAccess, StorageError
         ehr_id: row.try_get("ehr_id")?,
         vo_id: row.try_get("vo_id")?,
         sys_version: row.try_get("sys_version")?,
-        body: row.try_get("body")?,
+        body: body_of(row, "body")?,
     })
 }

@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-base/foundation_types/time/iso8601_parse.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! ISO 8601 parsing, arithmetic and completion ranges shared by the four
 //! `Iso8601_*` siblings (`time_definitions.adoc`, `master06-time_types.adoc`).
 //! A malformed value parses to `None`.

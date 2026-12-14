@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The ADL 1.4 → ADL 2 converter core: code planning, node coding, terminology
 //! rebuild and constraint conversion.

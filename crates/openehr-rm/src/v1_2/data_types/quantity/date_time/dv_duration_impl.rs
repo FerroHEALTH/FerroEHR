@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_types/quantity/date_time/dv_duration_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `DV_DURATION` invariants: `Value_valid` and the inherited `DV_AMOUNT` and
 //! `DV_QUANTIFIED` ones.
 

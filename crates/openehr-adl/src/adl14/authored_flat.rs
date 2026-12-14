@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The ADL 1.4 artefact authored as its own flat form: 1.4 archetypes are
 //! "always in flat form" (`AOM2/master03-archetype_package.adoc` §Structural

@@ -67,18 +67,65 @@ macro_rules! version_select {
         concat!(
             "SELECT ",
             $head,
+            version_columns!(access_revision!("v.ehr_id")),
+            "FROM version v JOIN vo_head h ON h.vo_id = v.vo_id ",
+            version_joins!(),
+            $tail
+        )
+    };
+}
+
+/// [`version_select`] read beside the `vo_head` row `h` the statement has
+/// already read, in a `LATERAL` subquery, so the head is read once; it adds
+/// the version's content digest and reads the policy and definition
+/// revisions in one join of their view.
+macro_rules! version_beside_head {
+    ($tail:literal) => {
+        concat!(
+            "SELECT ",
+            version_columns!(concat!(
+                "(SELECT ar.revision FROM access_revision_of ar WHERE ar.ehr_id = v.ehr_id) ",
+                "AS access_revision, rr.policy AS policy_revision, ",
+                "rr.definitions AS definition_revision"
+            )),
+            ", v.content_digest FROM version v CROSS JOIN request_revisions rr ",
+            version_joins!(),
+            $tail
+        )
+    };
+}
+
+/// The select list of [`version_select`] over the version `v`, its head `h`,
+/// its commit audit `a` and its attestations `att`, with `$revisions`
+/// selecting the revisions [`access_revision`] names.
+///
+/// The root node's `archetype_node_id` of the trunk head is the head row's
+/// `root_archetype`, written at commit, so only another version's is read
+/// from its root node (#7556).
+macro_rules! version_columns {
+    ($revisions:expr) => {
+        concat!(
             "v.vo_id, v.kind, v.ehr_id, v.sys_version, v.trunk_version, v.branch_number, ",
             "v.branch_version, v.lifecycle_state, v.creating_system_id, v.preceding_version_uid, ",
             "v.other_input_version_uids, v.contribution_id, v.template_id, v.signature, ",
             "v.signature_client_supplied, v.wrapped_original, v.stable_compatible, v.origins, ",
             "v.body, h.restricted_at, h.committed_at AS head_committed_at, (h.person_withheld_until > now()) IS TRUE AS person_withheld, ",
-            access_revision!("v.ehr_id"), ", ",
+            $revisions, ", ",
+            "CASE WHEN v.sys_version = h.trunk_head_sys_version THEN h.root_archetype ELSE ",
             "(SELECT COALESCE(n.data->>'archetype_node_id', ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM node n WHERE n.tier = v.tier AND n.vo_id = v.vo_id ",
-            "AND n.sys_version = v.content_key AND n.num = 0) AS root_archetype, ",
+            "AND n.sys_version = v.content_key AND n.num = 0) END AS root_archetype, ",
             "a.system_id, a.change_type, a.description, a.committer, a.attestation, ",
             "a.time_committed, ",
-            "att.attestations_at_committal, att.attestations_after_committal ",
-            "FROM version v JOIN vo_head h ON h.vo_id = v.vo_id ",
+            "att.attestations_at_committal, att.attestations_after_committal "
+        )
+    };
+}
+
+/// The joins of [`version_select`] after `version v`: the commit audit and
+/// the attestation aggregates.
+macro_rules! version_joins {
+    () => {
+        concat!(
             audit_of_version!(),
             "LEFT JOIN LATERAL (",
             "SELECT coalesce(jsonb_agg(x.data ORDER BY x.time_committed, x.id) ",
@@ -87,8 +134,7 @@ macro_rules! version_select {
             "FILTER (WHERE NOT x.at_committal), '[]'::jsonb) AS attestations_after_committal ",
             "FROM vo_attestation x ",
             "WHERE x.vo_id = v.vo_id AND x.sys_version = v.sys_version",
-            ") att ON true ",
-            $tail
+            ") att ON true "
         )
     };
 }

@@ -182,7 +182,8 @@ async fn required_example_validates_and_converts() {
         let comp = svc
             .template_adl14_example(template_id.clone(), Some("required".to_owned()), None)
             .await
-            .unwrap_or_else(|e| panic!("example for {rel}: {e:?}"));
+            .unwrap_or_else(|e| panic!("example for {rel}: {e:?}"))
+            .into_value();
         assert_eq!(
             comp.get("_type").and_then(Value::as_str),
             Some("COMPOSITION"),
@@ -231,7 +232,8 @@ async fn required_example_validates_and_converts() {
         let output = svc
             .template_adl14_example(template_id.clone(), None, Some("output".to_owned()))
             .await
-            .unwrap_or_else(|e| panic!("output example for {rel}: {e:?}"));
+            .unwrap_or_else(|e| panic!("output example for {rel}: {e:?}"))
+            .into_value();
         assert!(
             output.pointer("/uid/value").is_some(),
             "{rel}: output example carries a uid"
@@ -481,12 +483,14 @@ async fn a_party_template_with_no_mandatory_node_has_an_example_party() {
         let party = svc
             .template_adl2_example(adl2.clone(), Some(level.to_owned()), None)
             .await
-            .unwrap_or_else(|e| panic!("ADL 2 {level}: {e:?}"));
+            .unwrap_or_else(|e| panic!("ADL 2 {level}: {e:?}"))
+            .into_value();
         assert_example_group(&party, &format!("ADL 2 {level}"));
         let party = svc
             .template_adl14_example(opt.clone(), Some(level.to_owned()), None)
             .await
-            .unwrap_or_else(|e| panic!("OPT 1.4 {level}: {e:?}"));
+            .unwrap_or_else(|e| panic!("OPT 1.4 {level}: {e:?}"))
+            .into_value();
         assert_example_group(&party, &format!("OPT 1.4 {level}"));
     }
 }
@@ -563,7 +567,8 @@ async fn an_untyped_node_is_judged_as_its_inferred_type() {
     let mut composition = svc
         .template_adl14_example(template_id, Some("complete".to_owned()), None)
         .await
-        .expect("the complete example");
+        .expect("the complete example")
+        .into_value();
     without_inferable_types(&mut composition, None);
 
     // The canonical-JSON pass skipped the untyped nodes' constraints.

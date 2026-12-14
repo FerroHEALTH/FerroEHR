@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The STRUCTURED wire codec: nested JSON ↔ [`SimNode`]
 //! (`simplified_formats/master04-basic_concepts.adoc` §Structured format). The
@@ -268,7 +268,7 @@ fn parse_child_property<'a, D: Doc<'a>>(
     value: D,
 ) -> Result<(), FlatError> {
     if key.is_empty() {
-        node.attrs.insert(String::new(), value.value()?);
+        node.attrs.insert(Cow::Borrowed(""), value.value()?);
         return Ok(());
     }
     if let Some(chain) = key.strip_prefix('|') {
@@ -330,7 +330,7 @@ fn parse_occurrence<'a, D: Doc<'a>>(occ: &mut SimNode, value: D) -> Result<(), F
         }
         Ok(())
     } else {
-        occ.attrs.insert(String::new(), value.value()?);
+        occ.attrs.insert(Cow::Borrowed(""), value.value()?);
         Ok(())
     }
 }
@@ -433,7 +433,7 @@ fn parse_ctx_item<'a, D: Doc<'a>>(occ: &mut SimNode, value: D, key: &str) -> Res
         }
         Ok(())
     } else {
-        occ.attrs.insert(String::new(), value.value()?);
+        occ.attrs.insert(Cow::Borrowed(""), value.value()?);
         Ok(())
     }
 }

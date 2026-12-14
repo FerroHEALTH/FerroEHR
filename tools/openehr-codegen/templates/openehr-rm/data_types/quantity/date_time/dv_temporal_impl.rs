@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `DV_TEMPORAL` functions (`org.openehr.rm.data_types.dv_temporal.adoc`),
 //! dispatched to `DV_DATE`, `DV_TIME` and `DV_DATE_TIME`.

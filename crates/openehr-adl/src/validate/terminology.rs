@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Phase-1 terminology: the archetype's own terms, constraint codes and value
 //! sets, and the codes the definition references (`AOM2/master07` and

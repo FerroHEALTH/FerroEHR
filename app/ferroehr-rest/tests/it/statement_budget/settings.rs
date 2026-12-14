@@ -39,20 +39,22 @@ struct Budget {
 /// The ceilings (#6222): the measured figures, with 3% on the WAL bytes.
 // NOTE: owner approval 2026-12-08 (#7263), the WAL ceilings take the facts index's ~185 B a
 // write, as settings writes are rare and the subjects_naming lookup it serves runs on reads.
+// NOTE: owner decision of 2026-12-12 (#7552), the WAL counts the access record's whole write,
+// its row and its search indexes, at the measured figure with the 3%.
 const BUDGETS: [Budget; 2] = [
     Budget {
         name: "a new class",
         round_trips: 15,
         nested: 5,
         class_statements: 1,
-        wal: 10339,
+        wal: 11290,
     },
     Budget {
         name: "a stored class",
         round_trips: 15,
         nested: 1,
         class_statements: 1,
-        wal: 7924,
+        wal: 8868,
     },
 ];
 
@@ -83,26 +85,6 @@ fn head_relation(relation: &str) -> bool {
     super::wal::pass_relation(relation)
 }
 
-/// Waits until the frontier round indexed every access-log entry with its
-/// search tokens, which it stores apart from the writes (#6322).
-async fn indexed(pool: &PgPool) {
-    for _ in 0..800 {
-        let behind: bool = sqlx::query_scalar(
-            "SELECT /* statement_budget_own */ EXISTS (SELECT 1 FROM audit.access_log_entry e \
-              WHERE e.id > (SELECT x.last_id FROM audit.access_log_index_state x \
-                             WHERE x.singleton))",
-        )
-        .fetch_one(pool)
-        .await
-        .expect("the index cursor reads");
-        if !behind {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-    }
-    panic!("the frontier round did not index the entries");
-}
-
 /// Commits the settings of class `k + 1` on the `k`th EHR of `ehrs` and
 /// measures the writes.
 async fn measure(
@@ -112,7 +94,6 @@ async fn measure(
     ehrs: &[ferroehr::ids::EhrId],
 ) -> Measured {
     drained(pool).await;
-    indexed(pool).await;
     let evicted = testkit::statements::statement_window(pool)
         .await
         .expect("the statement counts reset");
@@ -128,7 +109,6 @@ async fn measure(
     let sent = round_trips.0.load(Ordering::Relaxed) - sent_before;
     let requested = round_trips.1.load(Ordering::Relaxed) - resolves_before;
     drained(pool).await;
-    indexed(pool).await;
     let to = super::wal::insert_lsn(pool).await;
     super::wal::flushed(pool, &to).await;
     let statements = counted(pool).await;

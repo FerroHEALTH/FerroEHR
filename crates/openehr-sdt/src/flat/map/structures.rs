@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `LINK`, `FEEDER_AUDIT`, `FEEDER_AUDIT_DETAILS`, `ISM_TRANSITION`,
 //! `INSTRUCTION_DETAILS` and the `_`-prefixed optional RM-attribute families
@@ -399,7 +399,8 @@ mod tests {
     fn link_occurrence(suffixes: &[(&str, &str)]) -> SimNode {
         let mut node = SimNode::default();
         for (suffix, value) in suffixes {
-            node.attrs.insert((*suffix).to_owned(), json!(*value));
+            node.attrs
+                .insert((*suffix).to_owned().into(), json!(*value));
         }
         node
     }
@@ -466,9 +467,9 @@ mod tests {
     #[test]
     fn null_flavour_and_reason() {
         let mut nf = SimNode::default();
-        nf.attrs.insert("code".to_owned(), json!("253"));
-        nf.attrs.insert("value".to_owned(), json!("unknown"));
-        nf.attrs.insert("terminology".to_owned(), json!("openehr"));
+        nf.attrs.insert("code".into(), json!("253"));
+        nf.attrs.insert("value".into(), json!("unknown"));
+        nf.attrs.insert("terminology".into(), json!("openehr"));
         let (attr, v) = build_rm_attr("_null_flavour", std::slice::from_ref(&nf), "", "p")
             .unwrap()
             .unwrap();
@@ -481,7 +482,7 @@ mod tests {
     #[test]
     fn ism_reason_list() {
         let mut r0 = SimNode::default();
-        r0.attrs.insert(String::new(), json!("reason 1"));
+        r0.attrs.insert("".into(), json!("reason 1"));
         let (attr, v) = build_rm_attr("_reason", std::slice::from_ref(&r0), "ISM_TRANSITION", "p")
             .unwrap()
             .unwrap();
@@ -581,7 +582,7 @@ mod tests {
         // A bare (non-versioned) composition uid names the versioned object.
         let mut bare = SimNode::default();
         bare.attrs.insert(
-            "composition_uid".to_owned(),
+            "composition_uid".into(),
             json!("4cdc3017-cf42-4f2f-9c5e-5f39e8e64a7e"),
         );
         let (_, v) = build_rm_attr("_instruction_details", &[bare], "ACTION", "p")

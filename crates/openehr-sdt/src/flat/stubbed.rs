@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The RM-mandatory structural attributes a node's folded descendants get from
 //! the structural stubs the compactor re-homed onto it.

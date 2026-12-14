@@ -371,16 +371,16 @@ chapters, the Clippy book, and the Cargo/rustdoc books.)
   exercised rather than trusted. Honest about its own limits: no check can tell
   an invented name from a real one or read intent out of a `tracing` field, so
   the synthetic-data and telemetry rules stay review-enforced at the boundary.
-- **No Apache-2.0 crate depends on a BUSL-1.1 crate** (owner request
-  2026-09-25, issue #3485). The six Apache-2.0 crates (`openehr-base`,
-  `openehr-lang`, `openehr-term`, `openehr-rm`, `openehr-am`, `openehr-its`)
-  publish so any Rust project can take them; a normal or build dependency on
-  `openehr-query`, `openehr-adl` or `openehr-sdt`, or a feature naming one,
-  would make every consumer of the wire layer compile BUSL code.
-  Dev-dependencies are exempt, because cargo strips them at packaging. Each
-  crate's `license` must also match its side, so relicensing a crate cannot
-  move it across silently, and a new crate under `crates/` must be placed on
-  one side before it passes. Enforcement (tier 4):
+- **No open crate depends on a BUSL-1.1 crate** (owner request
+  2026-09-25, issue #3485; the open set is all eleven `openehr-*` crates since
+  the owner decision of 2026-12-12). The eleven crates publish under
+  `MIT OR Apache-2.0` so any Rust project can take them; a normal or build
+  dependency on a BUSL-1.1 crate (the ones `deny.toml` admits), or a feature
+  naming one, would make every consumer compile BUSL code. Dev-dependencies
+  are exempt, because cargo strips them at packaging. Each crate's `license`
+  must also be exactly the dual licence (`openehr-term` adds CC-BY-SA-3.0), no
+  `app/*` or `tools/*` member may name MIT, and a new crate under `crates/`
+  must be classified before it passes. Enforcement (tier 4):
   `scripts/checks/licence-boundary.sh`, run per-PR by the `licensing` CI job
   over every `crates/*/Cargo.toml`, including `[target.*]` tables and
   dependencies renamed with `package =`. Its detector is mutation-proven by its
@@ -417,15 +417,11 @@ chapters, the Clippy book, and the Cargo/rustdoc books.)
   change a compile error. 1672 sites, and the rejection is on merit, not cost.
 - **C-PERMISSIVE — not followed; the project's own code is under the Business
   Source License 1.1** (owner decision 2026-09-03, superseding the MIT decision
-  of 2026-07-31; coverage corrected 2026-08-04, issue #1883). BUSL-1.1 is
-  The six generated-or-wire `openehr-*` crates (`base`, `rm`, `am`, `lang`,
-  `term`, `its`) are the EXCEPTION: they publish under Apache-2.0 (the licence
-  of their openEHR inputs; `openehr-its` carries the hand-written runtimes,
-  entry points and wire-validation dispatcher its generated code cannot ship
-  without) so any Rust project can consume them; C-PERMISSIVE holds for them.
-  The three hand-written engines (`openehr-query`, `openehr-adl`,
-  `openehr-sdt`) carry BUSL-1.1 like the application (owner decisions
-  2026-09-04 and 2026-09-24, #3482). The application is source-available, not open source: non-production use is free, production
+  of 2026-07-31; coverage corrected 2026-08-04, issue #1883). The eleven
+  published `openehr-*` crates are the EXCEPTION: they publish under
+  `MIT OR Apache-2.0` (owner decision 2026-12-12; `openehr-term` adds the
+  CC-BY-SA-3.0 of its terminology data) so any Rust project can consume them;
+  C-PERMISSIVE holds for them. The application is source-available, not open source: non-production use is free, production
   use is free for Non-Commercial Purposes only (research, teaching, personal
   use, non-profit or public bodies outside the course of a business), and any
   other production use, hosting for third parties, or distribution for a fee

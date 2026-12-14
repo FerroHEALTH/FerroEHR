@@ -36,7 +36,7 @@
 use std::sync::Arc;
 
 use openehr_its::opt14::types::OperationalTemplate;
-use openehr_sdt::flat::example::{DetailLevel, ExampleType};
+use openehr_sdt::flat::example::{DetailLevel, Example, ExampleType};
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use serde_json::{Value, json};
 
@@ -306,7 +306,7 @@ impl FerroEhrService {
         template_id: &str,
         level: DetailLevel,
         kind: ExampleType,
-    ) -> Result<Value, ServiceError> {
+    ) -> Result<Example, ServiceError> {
         let unknown =
             || ServiceError::not_found(Missing::Template, format!("template {template_id}"));
         // Resolve existence first so an unknown id is a 404 (not the 422 the
@@ -326,11 +326,13 @@ impl FerroEhrService {
                 .ok_or_else(unknown)?;
             build_cached_web_template(&generation, &key, template_id, &xml).await?
         };
-        let mut composition = example_or_refusal(&wt, level)?;
+        let mut example = example_or_refusal(&wt, level)?;
         if kind == ExampleType::Output {
-            openehr_sdt::flat::example::apply_output_uid(&mut composition, template_id);
+            example
+                .apply_output_uid(template_id)
+                .map_err(|e| ServiceError::internal("generate the template example", e))?;
         }
-        Ok(composition)
+        Ok(example)
     }
 }
 
@@ -428,7 +430,7 @@ fn note_cache_event(event: &'static str) {
 pub(super) fn example_or_refusal(
     wt: &WebTemplate,
     level: DetailLevel,
-) -> Result<Value, ServiceError> {
+) -> Result<Example, ServiceError> {
     match openehr_sdt::flat::example::example_instance(wt, level) {
         Ok(instance) => Ok(instance),
         Err(

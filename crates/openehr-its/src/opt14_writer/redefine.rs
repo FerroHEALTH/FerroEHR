@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Object redefinition: a template's objects overlaid on an attribute's
 //! children, as a specialised archetype redefines its parent's
 //! (`AM/docs/ADL2/master09.05-spec_object_redef.adoc` §Object Redefinition).

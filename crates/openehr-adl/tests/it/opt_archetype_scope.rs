@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The node ids and codes below a `C_ARCHETYPE_ROOT` belong to the constituent
 //! it includes (`AOM2/master04.5` VCOSU; `OPT2/master03-opt_raw.adoc`), over a

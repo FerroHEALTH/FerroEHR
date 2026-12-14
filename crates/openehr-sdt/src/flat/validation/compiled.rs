@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A node's constraint paths compiled once per template: each step's name
 //! fallback, each sibling group's selector, and the container prefixes the

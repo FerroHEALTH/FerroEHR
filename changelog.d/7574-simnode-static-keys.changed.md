@@ -1,0 +1,1 @@
+- A COMPOSITION read in FLAT or STRUCTURED no longer allocates a key for each datum. The simplified tree keeps every suffix name the renderer writes as a static string, so a FLAT read makes about 6% fewer allocations. The bytes served are unchanged (#7574).

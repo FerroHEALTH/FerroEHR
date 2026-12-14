@@ -29,6 +29,10 @@
 //!   (`uq_party_relationship_target_open`), which hold the party each trunk
 //!   head's relationships name (#6090).
 //!
+//! In a clinical statement that streams over the population, a top-level
+//! `EXISTS` of a path whose last node step binds types `idx_node_hot_ehr_entry`
+//! holds has one too: the versions holding a row of that type (#7554).
+//!
 //! The conjunct itself stays in the statement and each anchor reads the
 //! value the conjunct reads, so an anchor removes work and no row. A conjunct
 //! under `OR` or `NOT` implies nothing on its own and gets none.
@@ -49,7 +53,7 @@
 //! the Planner with Explicit JOIN Clauses"). No openEHR spec governs access
 //! paths: our own design.
 
-use sea_query::{Alias, ArrayType, Expr, ExprTrait, JoinType, Query, SelectStatement, Value};
+use sea_query::{ArrayType, Expr, ExprTrait, JoinType, Query, SelectStatement, Value};
 
 use openehr_query::lexer::CompOp;
 
@@ -61,7 +65,7 @@ use crate::db::iden::{Node, RelationshipTarget, VersionRow, VoHead};
 
 use super::Builder;
 use super::anchorable::Anchorable;
-use super::expr::{binoper, call, col, derived_col, hot};
+use super::expr::{binoper, call, col, derived_col, hot, iden};
 
 /// The RM type of the one structure node that carries a `value`, as a SQL
 /// LITERAL: the value indexes are partial on it, and a partial index serves a
@@ -165,7 +169,8 @@ struct Range<'a> {
 
 impl<'a> Builder<'a> {
     /// The anchors of the WHERE clause, in the order the statement takes
-    /// them: the equalities, then the ranges [`Builder::range_entry`] admits.
+    /// them: the equalities, then the ranges [`Builder::range_entry`] admits,
+    /// then, when neither gives one, the first `EXISTS` that has one.
     ///
     /// # Errors
     /// [`AqlError`] from the leaf steps' predicate lowering and from a bound
@@ -177,11 +182,13 @@ impl<'a> Builder<'a> {
         };
         let mut anchors = Vec::new();
         let mut ranges: Vec<Range<'_>> = Vec::new();
+        let mut present = Vec::new();
         for conjunct in self.anchorable(filter) {
             match conjunct {
                 Anchorable::Equality { leaf, texts } => {
                     anchors.extend(self.equality_anchor(leaf, &texts)?);
                 }
+                Anchorable::Exists { leaf } => present.push(leaf),
                 Anchorable::Range {
                     leaf,
                     ranged,
@@ -213,7 +220,38 @@ impl<'a> Builder<'a> {
                 break;
             }
         }
+        if anchors.is_empty() {
+            for leaf in present {
+                if let Some(anchor) = self.exists_anchor(leaf)? {
+                    anchors.push(anchor);
+                    break;
+                }
+            }
+        }
         Ok(anchors)
+    }
+
+    /// The anchor of a top-level `EXISTS` of `leaf` in a statement that streams
+    /// over the population: the first row of each version that holds a node row
+    /// of the type, under the predicate, of the path's last node step, which
+    /// `idx_node_hot_ehr_entry` gives by a skip scan of its leading `ehr_id`
+    /// (PostgreSQL 18, "Multicolumn Indexes"). The path exists only in such a
+    /// version, so the statement reads the rows of that type in place of every
+    /// version of the store.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the type names and the step's predicate lowering.
+    fn exists_anchor(&mut self, leaf: &LeafPath) -> Result<Option<ValueAnchor>, AqlError> {
+        let Some((types, predicate)) = leaf_step(self.ir, leaf) else {
+            return Ok(None);
+        };
+        let members = super::expr::type_literals(types)?;
+        self.row_anchor(leaf, predicate, true, |node| {
+            (
+                col(node, Node::RmType).is_in(members.clone()),
+                Expr::val(true),
+            )
+        })
     }
 
     /// The string a bound value compares as, a string literal or a string
@@ -290,8 +328,8 @@ impl<'a> Builder<'a> {
         // and never scans the heads (PostgreSQL 18, "Scalar Subqueries").
         let mut content_key = Query::select();
         content_key
-            .column((Alias::new(head.as_str()), VoHead::TrunkHeadContentKey))
-            .from_as(VoHead::Table, Alias::new(head.as_str()))
+            .column((iden(head.as_str()), VoHead::TrunkHeadContentKey))
+            .from_as(VoHead::Table, iden(head.as_str()))
             .and_where(col(&head, VoHead::VoId).eq(col(&rows, RelationshipTarget::SourceVoId)));
         let mut select = Query::select();
         select
@@ -301,7 +339,7 @@ impl<'a> Builder<'a> {
                 Expr::SubQuery(None, Box::new(content_key.into())),
                 Node::SysVersion,
             )
-            .from_as(RelationshipTarget::Table, Alias::new(rows.as_str()))
+            .from_as(RelationshipTarget::Table, iden(rows.as_str()))
             .and_where(match targets.as_slice() {
                 [one] => col(&rows, RelationshipTarget::TargetPartyId).eq(Expr::val(*one)),
                 _ => col(&rows, RelationshipTarget::TargetPartyId)
@@ -444,8 +482,8 @@ impl<'a> Builder<'a> {
         let node = format!("{alias}_n");
         let mut select = self.anchor_rows(&node, predicate, &of, false)?;
         select
-            .column((Alias::new(node.as_str()), Node::VoId))
-            .column((Alias::new(node.as_str()), Node::SysVersion));
+            .column((iden(node.as_str()), Node::VoId))
+            .column((iden(node.as_str()), Node::SysVersion));
         let flat = first && !self.streaming;
         // A leaf the SELECT already binds is read off that one row, so the
         // flat item is tied to it: one item row a statement row, no probe.
@@ -457,7 +495,7 @@ impl<'a> Builder<'a> {
         };
         let mut tie = None;
         if let Some(start) = &bound {
-            select.column((Alias::new(node.as_str()), Node::Num));
+            select.column((iden(node.as_str()), Node::Num));
             tie = Some(
                 [Node::VoId, Node::SysVersion, Node::Num]
                     .into_iter()
@@ -484,7 +522,7 @@ impl<'a> Builder<'a> {
                 if let Some(source) = self.node_alias.get(&leaf.source.0) {
                     before.and_where(col(source, Node::VoId).eq(col(row, Node::VoId)));
                 }
-                select.column((Alias::new(node.as_str()), Node::Num));
+                select.column((iden(node.as_str()), Node::Num));
                 let mut once = Expr::exists(before).not();
                 // The item carries its trunk head's version, read by the head's
                 // key, so the version row is probed by its whole key and never
@@ -495,16 +533,13 @@ impl<'a> Builder<'a> {
                         .join_as(
                             JoinType::InnerJoin,
                             VoHead::Table,
-                            Alias::new(head.as_str()),
+                            iden(head.as_str()),
                             col(&head, VoHead::VoId).eq(col(&node, Node::VoId)).and(
                                 col(&head, VoHead::TrunkHeadContentKey)
                                     .eq(col(&node, Node::SysVersion)),
                             ),
                         )
-                        .expr_as(
-                            col(&head, VoHead::TrunkHeadSysVersion),
-                            Alias::new(HEAD_VERSION),
-                        );
+                        .expr_as(col(&head, VoHead::TrunkHeadSysVersion), iden(HEAD_VERSION));
                     once = once.and(
                         derived_col(&alias, HEAD_VERSION).eq(col(&version, VersionRow::SysVersion)),
                     );
@@ -546,7 +581,7 @@ impl<'a> Builder<'a> {
             }
         };
         let mut select = Query::select();
-        select.from_as(Node::Table, Alias::new(node));
+        select.from_as(Node::Table, iden(node));
         select.and_where(hot(node, Node::Tier));
         let (of_type, test) = of(node);
         select.and_where(fence(of_type));
@@ -617,6 +652,23 @@ pub(super) struct ValueAnchor {
 }
 
 impl ValueAnchor {
+    /// The item `select` as `alias`, linked to the version row `version` by
+    /// the node key `key`.
+    pub(super) const fn new(
+        alias: String,
+        version: String,
+        key: Expr,
+        select: SelectStatement,
+    ) -> Self {
+        Self {
+            alias,
+            version,
+            key,
+            tie: None,
+            select,
+        }
+    }
+
     /// The join condition between the item and its version row.
     pub(super) fn link(&self) -> Expr {
         let link = col(&self.alias, Node::VoId)

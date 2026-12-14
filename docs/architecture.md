@@ -138,7 +138,13 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   planner statistics: our own design.
   None of the columns a commit changes appears in an index, which is the
   condition PostgreSQL 18 §"Heap-Only Tuples (HOT)" states for a heap-only
-  update; `fillfactor = 90` reserves the same-page room. `episodes` holds the
+  update; `fillfactor = 90` reserves the same-page room. `root_archetype` is
+  the trunk head's root archetype, so the judged read of a COMPOSITION
+  reads the head row and the version row by key and no other row of either
+  when the version is the trunk head: the head's facts come off the head,
+  the version row gives the origins, and the read selects the version's
+  `content_digest`, the policy and definition revisions once and the
+  settings revision (#7556). `episodes` holds the
   episodes of care a COMPOSITION trunk head is placed in (#6413): the
   `DV_IDENTIFIER` of each `openehr_access::episode` `ELEMENT` in
   `context.other_context`, kept as SHA-256 of its issuer, `0x00` and id,
@@ -205,8 +211,13 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   measured statement would use one. Projections are read from the row and
   never from the version body, whose per-row parse measured 50 to 300 times
   slower than a fragment read. Point reads do not reassemble the fragments: the
-  whole canonical body is also stored verbatim as `version.body text` and
-  served from there in one statement. Structure rows keep their own `data`
+  whole canonical body is also stored as `version.body` and served from
+  there in one statement: in the clinical schema as one gzip member of the
+  canonical bytes (`bytea`, RFC 1952, #7558), which a read inflates and a
+  client that accepts gzip receives as it is, and in the party schema as
+  `text`, which its statements read as JSON. No clinical statement parses the
+  body: the commit guard reads the root archetype and a composition's
+  category off the root node row. Structure rows keep their own `data`
   (#6210): leaving it out and reading whole structures from the body would
   save 22% of an IPS commit's WAL (225,507 to 175,405 bytes) and 42% of its
   node heap, but 90% of that is one participation list repeated on every
@@ -253,15 +264,21 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   inserts the rows they name, a version written into an existing
   contribution, an imported version and an archive load write nothing unless
   those rows are stored, the EHR erasure deletes no audit a stored row still
-  names, and `change_control_integrity` holds it across every writer. The per-EHR class index
-  `idx_node_hot_ehr_type` leaves out the ELEMENT rows, which are reached
+  names, and `change_control_integrity` holds it across every writer. The per-EHR entry index
+  `idx_node_hot_ehr_entry` (#7553) keys an EHR's rows by class and archetype
+  parts (entity, major, concept) and carries the version, the nested-set
+  interval and the start time, so a statement over named EHRs reads the
+  EHR's entries and roots index-only, and reads each entry's subtree in one
+  range of the primary key, from which the entry and every path step below
+  it bind in memory; a population subsumption takes a
+  skip scan over the EHRs; it leaves out the ELEMENT rows, which are reached
   through the nested-set range of the primary key, and the data-structure
   classes (`ITEM_*`, `HISTORY`, the events, `EVENT_CONTEXT`, `ACTIVITY`), which
   no read enters through; `idx_node_hot_value_search` keeps only the rows with
-  a search text; the subsumption index
-  `idx_node_hot_arch_subsume` keeps only the rows with a parsed archetype id;
-  the AQL emitter writes RM types as literals so a generic plan proves the
-  partial predicates. What partitions buy over the former mirror tables:
+  a search text; the AQL emitter writes RM types as literals so a generic plan
+  proves the partial predicates. A statement over named EHRs reads those EHRs'
+  versions, heads and roots once each as materialized CTEs and joins them by
+  key, and probes by key only for an entry's matches and the rows it serves. What partitions buy over the former mirror tables:
   one relation, so foreign keys hold across the tier and every read path and
   every future column reaches cold without a view rebuild; and AQL excludes
   cold by writing `tier = 'hot'` as a literal, which the planner prunes at plan
@@ -328,7 +345,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   and the reservation commits with the write or not at all (#5747, #5762).
   A statement that writes nothing discards those records at once, and a
   connection lost while it ran leaves them to the reconciler, which releases
-  them when the reservation committed.
+  them when the reservation committed. Where the audit store shares the
+  clinical database and the records are access-log entries alone, the write
+  takes no reservation: the statement writes the entries itself, only when
+  it writes its CONTRIBUTION, so one commit makes the write and its record
+  durable (#7557).
   A CONTRIBUTION of at most eight COMPOSITION members (`SET_LIMIT`, set by
   measured planning and execution time), every modify and delete naming the
   trunk tip this server created, is planned before any read, judged on one
@@ -634,11 +655,15 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   transaction of the audit pool: each entry once, into `access_log_entry`,
   and each other record once, into `audit_event`, with its content digest
   (`audit/0006_baseline_intake.sql`, `audit/0004_baseline_access_log.sql`,
-  #5968, #6203, #6242). The request renders no projection of an entry: the
-  chainer's frontier round renders each entry's BALP `AuditEvent` from the
-  stored entry, by its stored form's renderer, and stores its ITI-81 search
-  tokens on its `access_log_index` row (`system_log::store::access_index`,
-  #6322). A batch goes in by one plain insert with no database function
+  #5968, #6203, #6242). The writer renders each entry's BALP `AuditEvent`
+  and its ITI-81 search tokens (`system_log::store::entries::entry_tokens`),
+  and the intake statement resolves the tokens into ids and stores them on
+  the entry's own row, by `ON CONFLICT DO SELECT` on PostgreSQL 19 and by
+  `audit.search_tokens_of` on 18 (#7552). The writers keep the ids they
+  resolved (`access_log::intake::tokens`) and send a known token as its id;
+  retention moves the token generation under its row's lock before it
+  deletes a token, and the statement reads that row `FOR SHARE`, so one that
+  names ids of an older generation is refused and sent again as text. A batch goes in by one plain insert with no database function
   around it, the shared parts the writer knows stored left out;
   `[audit.store] gather_window`, at most 1 ms, lets more requests share one
   statement (#6242). A write that fails refuses the request with
@@ -668,7 +693,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   row per entry, an `audit_event_hold` row per system record), the id into the
   write's own domain (`clinical/0050`, `party/0052` `audit_reservation`) in
   the write's transaction, and the chainer's next round releases them once
-  the response is built; `system_log::sender::reconciler` releases or
+  the response is built; a clinical write whose records are access-log
+  entries alone, where the audit store shares the clinical database, writes
+  them unheld in its own statement or transaction and takes no reservation
+  (#7557);
+  `system_log::sender::reconciler` releases or
   discards what a stopped replica left and removes spent reservations, and
   `scripts/checks/request-commits.sh` guards the choke point. Neither loop
   polls at rest (#7478): a write wakes its own replica's chainer, which runs
@@ -690,33 +719,26 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `audit.audit_record`, the view of the `audit_event` records and the
   indexed entries no write holds. An entry is one row of `access_log_entry`, and
   `access_log_record` is the view of the entries with their link: its index
-  columns (the search columns and the render policy) sit on the entry's own
-  row, the search tokens on its index row only (#6322), and are emptied with its content
+  columns (the search columns, the render policy and the search tokens) sit
+  on the entry's own row, and are emptied with its content
   when a tombstone replaces it, and `access_log_search` is the function of
-  them the ITI-81 search reads (#5784). The request's commit maintains only the
-  entry's key: the chainer's frontier round copies the columns the readers
-  filter and order on into `access_log_index` in one batch each second, with
-  a cursor that commits with the rows. `access_log_record` reads the indexed
-  entries through it and the entries past the cursor by a key range, in one
-  statement and so one snapshot (#6319). The ITI-81 search passes the
-  newest cursor it saw to `access_log_search`, which reads the open window
-  past the cursor in force and past that one too: a cursor only moves
-  forward, so the bound changes no row, and the planner sees how far the
-  open window reaches, so a page starts no parallel worker (#6373). An entry
-  past the cursor carries no search token, so a search on a token parameter
-  first moves the frontier and the index past every entry committed before
-  it, one search at a time, within 2 s (`AuditStore::catch_up`); an open
-  transaction that holds the frontier back past that refuses the search with
-  `503` and `Retry-After` (#6322). An
+  them the ITI-81 search reads (#5784). The search indexes are the entry
+  table's own, written by the intake statement that writes the entry, so
+  every committed entry is searchable from its commit, with no copy, cursor
+  or catch-up (#7552). The GIN index of the search keys (`audit.record_keys`:
+  the tokens, the request and resource ids, the caller and the accessing
+  party) answers the token, agent and party filters. It takes each entry
+  into its pending list, and the chainer's frontier round merges the list
+  (`audit.access_log_clean_pending`) every 10,000 entries, or once the logs
+  rest and 10 s have passed since the last merge, so no intake statement merges it
+  (PostgreSQL 18 docs, "GIN Fast Update Technique"). An
   ITI-81 page reads each chain's first
   `offset + count` records through its time index, the access log's
   candidates from `access_log_search` with the records tied on the last
   instant, and takes the page from their union by the records' keys alone;
   only the records the page serves are then read whole, so an access-log
-  entry's document is rendered once per served entry (#5965). A candidate's
-  keys are its search index row's, and a served entry is read by its key from
-  its own row through `access_log_by_key`, so neither reads
-  `access_log_record`'s union of the index and the open window once a record
+  entry's document is rendered once per served entry (#5965). A served
+  entry is read by its key from its own row through `access_log_by_key`
   (#6320). The exact
   total counts the
   access log from the time index alone, which carries `render_policy_id`

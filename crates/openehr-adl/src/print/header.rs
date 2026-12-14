@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The artefact header sections: the identification line (`ADL2/master07.04`),
 //! `language` (`master07.07`), `description` (`master07.08`), `annotations`

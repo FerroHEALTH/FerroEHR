@@ -6,6 +6,7 @@
 //! governs the SQL: our own design.
 
 use super::{Beside, DIRECTORY_SLOT_LOCK, SetMember};
+use crate::db::server_version::FindOrStore;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::version_repo::audit_shared::{SharedPlan, SharedRef, shared_value};
 use crate::storage::version_repo::{commit, ehr_create, fence, head_upsert};
@@ -310,14 +311,40 @@ fn reservation_cte(sql: &mut SqlText, reservation: Token) {
         .token(reservation)
         .push("::uuid IS NOT NULL )");
 }
+/// The text of a guarded statement, its leading placeholders those of the
+/// fence check when `fence` ([`fence::PARAMS`]) and then, when `intake` names
+/// the server's form, those of the intake it carries
+/// ([`crate::access_log::intake::beside::BesideIntake::PARAMS`]).
+fn opened(fence: bool, intake: Option<FindOrStore>) -> SqlText {
+    let fenced = if fence { fence::PARAMS } else { 0 };
+    let carried = if intake.is_some() {
+        crate::access_log::intake::beside::BesideIntake::PARAMS
+    } else {
+        0
+    };
+    SqlText::after(fenced + carried)
+}
+
+/// The intake CTEs of the access-log entries a guarded statement writes
+/// beside its CONTRIBUTION `c` when `intake` names the server's form, in place
+/// of a reservation (#7557), their placeholders leading after the fence
+/// check's.
+fn intake_ctes(sql: &mut SqlText, fence: bool, intake: Option<FindOrStore>) {
+    if let Some(form) = intake {
+        sql.push(", ");
+        let first = if fence { fence::PARAMS + 1 } else { 1 };
+        crate::access_log::intake::beside::beside_ctes(sql, first, form);
+    }
+}
+
 /// The last row of a guarded statement: each requirement's flag, the
 /// revisions it read, the audit `audit` and CONTRIBUTION `c` it wrote, the
-/// `notified` column, the parts `plan` learned and, when `create`, what
-/// [`ehr_create::read`] reads.
+/// `notified` column, the parts `plan` learned, when `intake` the token ids
+/// its intake resolved and, when `create`, what [`ehr_create::read`] reads.
 fn flags_row(
     sql: &mut SqlText,
     audit: &'static str,
-    (notified, create): (&'static str, bool),
+    (notified, create, intake): (&'static str, bool, bool),
     plan: &SharedPlan,
 ) {
     sql.push(
@@ -330,6 +357,9 @@ fn flags_row(
     .push(".time_committed, c.id AS contribution_id")
     .push(notified);
     plan.learned_column(sql);
+    if intake {
+        sql.push(crate::access_log::intake::beside::INTAKE_RESOLVED);
+    }
     ehr_create::row(sql, create);
     sql.push(" FROM k LEFT JOIN ")
         .push(audit)
@@ -423,7 +453,7 @@ pub(in crate::storage::version_repo) fn statement(
     beside: Beside,
     placement: head_upsert::Placement,
     plan: &SharedPlan,
-    fence: bool,
+    (fence, intake): (bool, Option<FindOrStore>),
 ) -> String {
     let after_nodes = 33 + crate::storage::node_write::node_array_count();
     let beside_params = match beside {
@@ -442,11 +472,7 @@ pub(in crate::storage::version_repo) fn statement(
         Beside::Folder => Lead::Directory { first: after_nodes },
         Beside::Nothing => Lead::Content,
     };
-    let mut sql = if fence {
-        SqlText::after(fence::PARAMS)
-    } else {
-        SqlText::new()
-    };
+    let mut sql = opened(fence, intake);
     guard_ctes(
         &mut sql,
         Token::Param(7),
@@ -513,7 +539,8 @@ pub(in crate::storage::version_repo) fn statement(
         !matches!(beside, Beside::Party { .. }),
     );
     reservation_cte(&mut sql, Token::Param(32));
-    flags_row(&mut sql, "a", (notified, false), plan);
+    intake_ctes(&mut sql, fence, intake);
+    flags_row(&mut sql, "a", (notified, false, intake.is_some()), plan);
     sql.finish()
 }
 /// The parameters one member binds beside its node arrays: five of its audit,
@@ -535,7 +562,7 @@ const MEMBER_SCALARS: usize = 26;
 pub(super) fn set_statement(
     members: &[SetMember<'_>],
     plan: &SharedPlan,
-    (fence, create): (bool, bool),
+    (fence, create, intake): (bool, bool, Option<FindOrStore>),
 ) -> String {
     let n = members.len();
     let stride = MEMBER_SCALARS + crate::storage::node_write::node_array_count();
@@ -550,11 +577,7 @@ pub(super) fn set_statement(
         .map(|i| (Token::Param(base(i) + 5), Token::Param(base(i) + 25)))
         .collect();
     let firsts: Vec<usize> = std::iter::once(7).chain((0..n).map(base)).collect();
-    let mut sql = if fence {
-        SqlText::after(fence::PARAMS)
-    } else {
-        SqlText::new()
-    };
+    let mut sql = opened(fence, intake);
     guard_ctes(
         &mut sql,
         Token::Param(2),
@@ -616,6 +639,7 @@ pub(super) fn set_statement(
         !create,
     );
     reservation_cte(&mut sql, Token::Param(12));
-    flags_row(&mut sql, "ca", ("", create), plan);
+    intake_ctes(&mut sql, fence, intake);
+    flags_row(&mut sql, "ca", ("", create, intake.is_some()), plan);
     sql.finish()
 }

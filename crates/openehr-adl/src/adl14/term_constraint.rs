@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The ADL 1.4 terminology-constraint rewrite, shared by the 1.4→2 converter
 //! and by [`crate::opt::create_opt`] over an unconverted 1.4 constituent.

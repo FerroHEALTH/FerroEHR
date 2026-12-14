@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/ehr_extract/common/extract_update_spec_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `EXTRACT_UPDATE_SPEC` invariants.
 //!
 //! RM 1.2.0 `org.openehr.rm.ehr_extract.extract_update_spec.adoc`:

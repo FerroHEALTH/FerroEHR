@@ -25,6 +25,7 @@ use ehds_logging::record::{
 };
 use ehds_logging::regulatory::Regulatory;
 use ehds_logging::retention::RetentionPolicy;
+use ihe_atna::balp::search::SearchFact;
 use ihe_atna::balp::{
     APPLICATION, CREATE, CUSTODIAN, Coded, DELETE, DESTINATION_ROLE, DOMAIN_RESOURCE, Described,
     Detail, Direction, EXPORT, Entity, EventKind, Exchange, IMPORT, LOGIN, LOGOUT, NetworkAddress,
@@ -159,40 +160,83 @@ pub fn to_resource(
     subject: Option<&str>,
 ) -> Result<ihe_atna::balp::AuditEventResource, AuditError> {
     let endpoint = endpoint(ctx);
+    let exchange = match access_record(event, ctx, subject)? {
+        Some(record) => ehds_logging::balp::exchange_with(&record, &endpoint, object_ids()?),
+        None => exchange(event, ctx, subject, endpoint),
+    };
+    Ok(exchange.audit_event_resource(&observer(ctx)))
+}
+
+/// The search facts of the `AuditEvent` [`to_resource`] writes for `event`,
+/// read with no `AuditEvent` written.
+///
+/// # Errors
+///
+/// As [`to_resource`].
+pub(crate) fn search_facts(
+    event: &AuditEvent,
+    ctx: &AuditContext,
+    subject: Option<&str>,
+) -> Result<Vec<SearchFact<'static>>, AuditError> {
+    let endpoint = endpoint(ctx);
+    // NOTE: no specification governs this: our own design; FerroEHR receives every exchange it
+    // records, so its facts read the observer's source id alone and never its host.
     let observer = Observer {
+        source_id: nonempty(&ctx.source_id, &ctx.value_if_missing),
+        site: None,
+        host: NetworkAddress::MachineName(String::new()),
+        source_types: Vec::new(),
+    };
+    Ok(match access_record(event, ctx, subject)? {
+        Some(record) => ehds_logging::balp::search::search_facts_with(
+            &record,
+            endpoint,
+            object_ids()?,
+            observer,
+        ),
+        None => identified(event, ctx, subject, endpoint, false).into_search_facts(observer),
+    })
+}
+
+/// FerroEHR as the system that records an exchange.
+fn observer(ctx: &AuditContext) -> Observer {
+    Observer {
         source_id: nonempty(&ctx.source_id, &ctx.value_if_missing),
         site: (!ctx.enterprise_site_id.is_empty()).then(|| ctx.enterprise_site_id.clone()),
         host: NetworkAddress::host(&nonempty(&ctx.server_ip, &ctx.value_if_missing)),
         source_types: vec![SOURCE_APPLICATION_SERVER],
-    };
-    let exchange = match access_record(event, ctx, subject)? {
-        Some(record) => ehds_logging::balp::exchange_with(&record, &endpoint, &object_ids()?),
-        None => exchange(event, ctx, subject, &endpoint),
-    };
-    Ok(exchange.audit_event_resource(&observer))
+    }
 }
 
 /// How an access record names the openEHR object ids FerroEHR passes as its
 /// resource: identifiers in [`OBJECT_ID_SYSTEM`], never literal references.
+static OBJECT_IDS: std::sync::LazyLock<Result<ObjectIds, url::ParseError>> =
+    std::sync::LazyLock::new(|| {
+        url::Url::parse(OBJECT_ID_SYSTEM).map(|system| ObjectIds::Identifiers {
+            system: Some(system),
+        })
+    });
+
+/// [`OBJECT_IDS`].
 ///
 /// # Errors
 ///
 /// [`AuditError::Render`] when [`OBJECT_ID_SYSTEM`] is not a URI.
-fn object_ids() -> Result<ObjectIds, AuditError> {
-    let system = url::Url::parse(OBJECT_ID_SYSTEM).map_err(|e| AuditError::Render(Box::new(e)))?;
-    Ok(ObjectIds::Identifiers {
-        system: Some(system),
-    })
+fn object_ids() -> Result<&'static ObjectIds, AuditError> {
+    OBJECT_IDS
+        .as_ref()
+        .map_err(|e| AuditError::Render(Box::new(*e)))
 }
 
 /// The address the record names FerroEHR's own agent by: its
 /// `[audit] server_host`, a machine name or an IP address, else its source id
 /// as a machine name (FHIR R4 `network-type`).
 fn endpoint(ctx: &AuditContext) -> NetworkAddress {
-    NetworkAddress::host(&nonempty(
-        &ctx.server_ip,
-        &nonempty(&ctx.source_id, &ctx.value_if_missing),
-    ))
+    let named = [ctx.server_ip.as_str(), ctx.source_id.as_str()]
+        .into_iter()
+        .find(|named| !named.is_empty())
+        .unwrap_or(ctx.value_if_missing.as_str());
+    NetworkAddress::host(named)
 }
 
 /// The text the record states an outcome in.
@@ -369,45 +413,69 @@ fn exchange(
     event: &AuditEvent,
     ctx: &AuditContext,
     subject: Option<&str>,
-    endpoint: &NetworkAddress,
+    endpoint: NetworkAddress,
+) -> Exchange {
+    let missing = ctx.value_if_missing.as_str();
+    let mut exchange = identified(event, ctx, subject, endpoint, true);
+    if let OnBehalfOf::User(user) = std::mem::replace(&mut exchange.on_behalf, OnBehalfOf::System) {
+        exchange.on_behalf = OnBehalfOf::User(
+            user.with_token(event.token_id.clone().map(AccessToken::Jwt))
+                .with_policies(event.policies())
+                .with_purposes(
+                    event
+                        .purpose_codings()
+                        .into_iter()
+                        .map(|coding| PurposeOfUse {
+                            text: event.purpose_text(&coding.code),
+                            system: coding.system,
+                            code: coding.code,
+                        })
+                        .collect(),
+                )
+                .with_provider_identifier(event.actor.professional_id.clone())
+                .with_assurance(event.actor.assurance_level.map(assurance_coding))
+                .with_roles(
+                    event
+                        .role_codings()
+                        .into_iter()
+                        .map(|role| Code {
+                            system: role.system,
+                            code: role.code,
+                        })
+                        .collect(),
+                ),
+        );
+    }
+    if let Direction::Received { client, .. } = &mut exchange.direction {
+        client.who = event
+            .client_id
+            .clone()
+            .unwrap_or_else(|| nonempty(&event.user_id, missing));
+    }
+    exchange.outcome_description = Some(outcome_description(event.outcome).to_owned());
+    exchange
+}
+
+/// The BALP exchange of a record that is no classified access, with only
+/// what its search facts read: the user's identity, the client's address,
+/// the pattern and the entities, each with its `name`, `detail` and labels
+/// when `full`; [`exchange`] adds the rest.
+fn identified(
+    event: &AuditEvent,
+    ctx: &AuditContext,
+    subject: Option<&str>,
+    endpoint: NetworkAddress,
+    full: bool,
 ) -> Exchange {
     let missing = ctx.value_if_missing.as_str();
     let user = (!event.user_id.is_empty()).then(|| {
         User::local(event.user_id.clone())
             .with_issuer(event.issuer.clone())
             .with_client_id(event.client_id.clone())
-            .with_token(event.token_id.clone().map(AccessToken::Jwt))
-            .with_policies(event.policies())
-            .with_purposes(
-                event
-                    .purpose_codings()
-                    .into_iter()
-                    .map(|coding| PurposeOfUse {
-                        text: event.purpose_text(&coding.code),
-                        system: coding.system,
-                        code: coding.code,
-                    })
-                    .collect(),
-            )
             .with_organisation(event.provider_id().map(str::to_owned))
-            .with_provider_identifier(event.actor.professional_id.clone())
-            .with_assurance(event.actor.assurance_level.map(assurance_coding))
-            .with_roles(
-                event
-                    .role_codings()
-                    .into_iter()
-                    .map(|role| Code {
-                        system: role.system,
-                        code: role.code,
-                    })
-                    .collect(),
-            )
     });
     let client = Peer {
-        who: event
-            .client_id
-            .clone()
-            .unwrap_or_else(|| nonempty(&event.user_id, missing)),
+        who: String::new(),
         network: client_address(event).map_or_else(
             || NetworkAddress::MachineName(missing.to_owned()),
             NetworkAddress::Ip,
@@ -417,13 +485,10 @@ fn exchange(
         kind: kind(event, subject.is_some()),
         recorded: event.timestamp,
         outcome: balp_outcome(event.outcome),
-        outcome_description: Some(outcome_description(event.outcome).to_owned()),
-        direction: Direction::Received {
-            client,
-            endpoint: endpoint.clone(),
-        },
+        outcome_description: None,
+        direction: Direction::Received { client, endpoint },
         on_behalf: user.map_or(OnBehalfOf::System, OnBehalfOf::User),
-        entities: entities(event, subject, missing),
+        entities: entities(event, subject, missing, full),
         security: Vec::new(),
     }
 }
@@ -516,7 +581,8 @@ fn kind(event: &AuditEvent, patient: bool) -> EventKind {
 
 /// The entities of a record that is no classified access: the query, or the
 /// patient and the object the record names.
-fn entities(event: &AuditEvent, subject: Option<&str>, missing: &str) -> Vec<Entity> {
+/// The object carries its `name`, `detail` and labels when `full`.
+fn entities(event: &AuditEvent, subject: Option<&str>, missing: &str, full: bool) -> Vec<Entity> {
     if event.object.is_query() {
         return vec![Entity::Query(SecretString::from(
             event
@@ -565,14 +631,19 @@ fn entities(event: &AuditEvent, subject: Option<&str>, missing: &str) -> Vec<Ent
             }),
             kind: SYSTEM_OBJECT,
             role: crud.then_some(DOMAIN_RESOURCE),
-            name: Some(operation(event)),
+            name: full.then(|| operation(event)),
             description: None,
             details: event
                 .review
+                .filter(|_| full)
                 .map(|level| Detail::new(REVIEW_DETAIL, level.code()))
                 .into_iter()
                 .collect(),
-            security_labels: security_labels(event),
+            security_labels: if full {
+                security_labels(event)
+            } else {
+                Vec::new()
+            },
         }));
     }
     entities

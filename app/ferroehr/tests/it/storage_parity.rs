@@ -50,6 +50,38 @@ async fn one_version(pool: &PgPool, ehr_id: EhrId, kind: &str) -> (Uuid, i32) {
 
 /// Run a statement that must touch at least one row — a tamper fixture that
 /// matched nothing would let its test pass while proving nothing.
+/// Replaces the stored body of one clinical version with the gzip member of
+/// `text`, the form `version.body` holds in the clinical schema.
+async fn replace_body(pool: &PgPool, text: &str, vo_id: Uuid, sys_version: i32) {
+    let member = ferroehr::storage::gzip::deflate(text.as_bytes());
+    let affected =
+        sqlx::query("UPDATE version SET body = $3 WHERE vo_id = $1 AND sys_version = $2")
+            .bind(vo_id)
+            .bind(sys_version)
+            .bind(member)
+            .execute(pool)
+            .await
+            .expect("the tamper statement runs")
+            .rows_affected();
+    assert!(
+        affected > 0,
+        "the tamper statement matched no rows, so nothing was actually tampered"
+    );
+}
+
+/// The stored body of one clinical version, inflated.
+async fn stored_body(pool: &PgPool, vo_id: Uuid, sys_version: i32) -> String {
+    let member: Vec<u8> =
+        sqlx::query_scalar("SELECT body FROM version WHERE vo_id = $1 AND sys_version = $2")
+            .bind(vo_id)
+            .bind(sys_version)
+            .fetch_one(pool)
+            .await
+            .expect("the stored body reads");
+    String::from_utf8(ferroehr::storage::gzip::inflate(&member).expect("it inflates"))
+        .expect("UTF-8")
+}
+
 async fn tamper(pool: &PgPool, sql: &'static str, vo_id: Uuid, sys_version: i32) {
     let affected = sqlx::query(sql)
         .bind(vo_id)
@@ -120,7 +152,8 @@ pub(crate) async fn seed_typed_value_compositions(svc: &FerroEhrService) {
         let example = svc
             .template_adl14_example(template_id, Some("medium".to_owned()), None)
             .await
-            .expect("the template generates an example");
+            .expect("the template generates an example")
+            .into_value();
         svc.create_composition(ehr_id, uv(&example, "249", None))
             .await
             .expect("the example commits");
@@ -170,14 +203,15 @@ async fn node_fragment_rebuilds_every_row_the_decomposer_cut() {
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
     seed_typed_value_compositions(&svc).await;
 
-    let versions: Vec<(Uuid, i32, String)> = sqlx::query_as(
-        "SELECT vo_id, sys_version, body FROM version WHERE body IS NOT NULL ORDER BY vo_id",
+    let versions: Vec<(Uuid, i32)> = sqlx::query_as(
+        "SELECT vo_id, sys_version FROM version WHERE body IS NOT NULL ORDER BY vo_id",
     )
     .fetch_all(&pool)
     .await
     .expect("read the stored bodies");
     let mut compared = 0usize;
-    for (vo_id, sys_version, body) in versions {
+    for (vo_id, sys_version) in versions {
+        let body = stored_body(&pool, vo_id, sys_version).await;
         let body: Value = serde_json::from_str(&body).expect("a stored body is JSON");
         let expected = crate::fixtures::whole_rows(&body).expect("a stored body decomposes");
         let stored: Vec<(i32, Value)> = sqlx::query_as(
@@ -258,14 +292,10 @@ async fn a_tampered_version_body_is_reported_as_content_differs() {
     let (vo_id, sys_version) = one_version(&pool, ehr_id, "COMPOSITION").await;
 
     // The other copy: the materialized projection every point read serves.
-    tamper(
-        &pool,
-        "UPDATE version SET body = (jsonb_set((body)::jsonb, '{archetype_node_id}', '\"tampered\"'))::text \
-         WHERE vo_id = $1 AND sys_version = $2",
-        vo_id,
-        sys_version,
-    )
-    .await;
+    let mut body: Value =
+        serde_json::from_str(&stored_body(&pool, vo_id, sys_version).await).expect("JSON");
+    body["archetype_node_id"] = Value::from("tampered");
+    replace_body(&pool, &body.to_string(), vo_id, sys_version).await;
 
     let report = svc
         .verify_storage_parity(StorageParityScope::default())
@@ -402,14 +432,7 @@ async fn a_scoped_sweep_covers_only_its_own_ehr() {
     let damaged = seed_ehr_with_composition(&svc).await;
     let intact = seed_ehr_with_composition(&svc).await;
     let (vo_id, sys_version) = one_version(&pool, damaged, "COMPOSITION").await;
-    tamper(
-        &pool,
-        "UPDATE version SET body = '{\"_type\":\"COMPOSITION\"}' \
-         WHERE vo_id = $1 AND sys_version = $2",
-        vo_id,
-        sys_version,
-    )
-    .await;
+    replace_body(&pool, "{\"_type\":\"COMPOSITION\"}", vo_id, sys_version).await;
 
     let clean = svc
         .verify_storage_parity(StorageParityScope {
@@ -838,14 +861,7 @@ async fn a_body_that_does_not_decompose_is_refused_and_its_rows_are_untouched() 
 
     // The body is the damaged copy here: `NOT_A_ROOT` is no versioned-object
     // root type, so `decompose` refuses it (`StorageError::NotAStructureRoot`).
-    tamper(
-        &pool,
-        "UPDATE version SET body = '{\"_type\":\"NOT_A_ROOT\"}' \
-         WHERE vo_id = $1 AND sys_version = $2",
-        vo_id,
-        sys_version,
-    )
-    .await;
+    replace_body(&pool, "{\"_type\":\"NOT_A_ROOT\"}", vo_id, sys_version).await;
     let before: Vec<(i32, String)> = sqlx::query_as(
         "SELECT num, path FROM node WHERE vo_id = $1 AND sys_version = $2 ORDER BY num",
     )

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A `C_STRING` pattern no regex engine compiles is refused when the template
 //! loads, and a value checked against one is refused (AOM 1.4

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The per-node step of the RM-invariant walk: the fields a node's checks
 //! read, the descent into one attribute, and the declared-slot-type rule.

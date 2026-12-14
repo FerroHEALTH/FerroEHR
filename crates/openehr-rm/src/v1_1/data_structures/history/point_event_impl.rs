@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/data_structures/history/point_event_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `POINT_EVENT` invariants: the inherited `Archetype_node_id_valid`;
 //! `Offset_validity1` holds by construction of [`Event::offset_from`](crate::v1_1::data_structures::history::event::Event).
 

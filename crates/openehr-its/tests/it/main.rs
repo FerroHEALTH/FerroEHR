@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Integration tests for `openehr-its`: the openEHR Implementation
 //! Technology Specification surfaces — canonical JSON (fidelity, contract,
@@ -68,5 +68,6 @@ mod xml_released_rm;
 mod xml_roundtrip;
 mod xml_smoke;
 mod xml_string_dictionary_id;
+mod xml_unrepresentable;
 mod xml_xsd_demographic;
 mod xml_xsd_validity;

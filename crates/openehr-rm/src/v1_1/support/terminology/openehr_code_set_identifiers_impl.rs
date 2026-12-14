@@ -1,7 +1,7 @@
 // @generated-from-template templates/openehr-rm/support/terminology/openehr_code_set_identifiers_impl.rs — DO NOT EDIT; edit the source and re-run `openehr-codegen -- emit`.
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-FileCopyrightText: openEHR Foundation
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `OPENEHR_CODE_SET_IDENTIFIERS` (`org.openehr.rm.support.openehr_code_set_identifiers.adoc`).
 
 use crate::v1_1::support::terminology::openehr_code_set_identifiers::OpenehrCodeSetIdentifiersData;
