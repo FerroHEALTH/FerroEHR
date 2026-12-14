@@ -98,7 +98,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS EVALUATION ev[openEHR-EHR-EVALUATION.problem_diagnosis.v1] \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(50),
-        ceiling: 268,
+        ceiling: 236,
     },
     Shape {
         name: "latest pulse",
@@ -462,7 +462,7 @@ async fn an_entry_led_query_reads_each_entrys_subtree_once() {
 
 /// The loops of the plan nodes of `node` and its children that read
 /// `relation` as `alias`.
-fn loops_of(node: &Value, relation: &str, alias: &str) -> f64 {
+pub(crate) fn loops_of(node: &Value, relation: &str, alias: &str) -> f64 {
     let own = if node.get("Relation Name").and_then(Value::as_str) == Some(relation)
         && node.get("Alias").and_then(Value::as_str) == Some(alias)
     {
@@ -482,9 +482,8 @@ fn loops_of(node: &Value, relation: &str, alias: &str) -> f64 {
 }
 
 /// A sorted page whose steps bind after it carries the served facts of its
-/// rows' versions, so the served versions read by key only the versions the
-/// page does not hold (#7553): a row whose served version is its trunk head
-/// reads none.
+/// rows' versions, so the served versions read no version row again (#7553),
+/// a third of them updated with their content unchanged (#7630).
 #[tokio::test]
 async fn a_page_bound_after_its_sort_carries_its_served_facts() {
     let db = testkit::db().await.expect("testkit database");
@@ -506,7 +505,7 @@ async fn a_page_bound_after_its_sort_carries_its_served_facts() {
     let served = loops_of(&plan[0]["Plan"], "version_hot", "v");
     let page = page_rows(&plan[0]["Plan"]);
     assert!(
-        page > 0.0 && served < page,
+        page > 0.0 && served == 0.0,
         "the served versions read {served} version rows by key for a page of {page} rows"
     );
 }

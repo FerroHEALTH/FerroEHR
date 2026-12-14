@@ -79,6 +79,7 @@ mod aql_population_entry;
 mod aql_population_reads;
 mod aql_range_anchor;
 mod aql_root_text;
+mod aql_served_version;
 mod aql_single_ehr_buffers;
 mod aql_template_like;
 mod audit_chain;
