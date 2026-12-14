@@ -413,6 +413,24 @@ mod tests {
     }
 
     #[test]
+    fn a_body_in_one_frame_is_spooled_in_one_pass() {
+        let engine = engine();
+        let sent = ereferral_with_blob(8 * 1024 * 1024);
+        let length = u64::try_from(sent.len()).expect("the length fits");
+        let read = allocation_counter::measure(|| {
+            let mut spool = engine.body_spool(Some(length)).expect("offload is on");
+            spool.feed(sent.as_bytes());
+            drop(spool.finish());
+        });
+        let allocated = usize::try_from(read.bytes_total).expect("the total fits");
+        assert!(
+            allocated < 3 * sent.len(),
+            "spooling a {}-byte body sent as one frame allocated {allocated} bytes",
+            sent.len()
+        );
+    }
+
+    #[test]
     fn expanding_a_32_mib_blob_holds_its_text_once() {
         // One thread runs the whole expansion, so the counter, which counts the
         // allocations of its own thread, sees all of it.

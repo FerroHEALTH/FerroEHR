@@ -430,18 +430,21 @@ impl BodySpool {
     /// Decodes every whole window `data` holds; `false` when the text is not
     /// standard base64 the spool can reproduce.
     fn decode_whole_windows(data: &mut DataString) -> bool {
-        while data.window.len() >= WINDOW {
-            if data.padded {
-                return false;
+        // NOTE: our own design (#5955), the text is decoded in place and moved
+        // once, since a frame can hold many windows.
+        let mut text = std::mem::take(&mut data.window);
+        let mut used = 0;
+        let mut whole = true;
+        for window in text.chunks_exact(WINDOW) {
+            if data.padded || !decode_into(data, window) {
+                whole = false;
+                break;
             }
-            let rest = data.window.split_off(WINDOW);
-            let window = std::mem::replace(&mut data.window, rest);
-            if !decode_into(data, &window) {
-                data.window.splice(0..0, window);
-                return false;
-            }
+            used += WINDOW;
         }
-        true
+        text.drain(..used);
+        data.window = text;
+        whole
     }
 
     /// Decodes what is left at the string's end and spools the blob; `false`
