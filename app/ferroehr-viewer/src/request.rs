@@ -159,13 +159,11 @@ pub fn signed() -> Option<Signed> {
 /// The viewer's own settings a page shows.
 #[must_use]
 pub fn settings() -> Settings {
-    state()
-        .map(|state| Settings {
-            cdr_address: state.config.cdr.base_url.clone(),
-            idle_minutes: state.config.session.idle_timeout.as_secs().div_euclid(60),
-            oidc_issuer: state.config.oidc.issuer.expose().to_owned(),
-        })
-        .unwrap_or_default()
+    state().map_or_default(|state| Settings {
+        cdr_address: state.config.cdr.base_url.clone(),
+        idle_minutes: state.config.session.idle_timeout.as_secs().div_euclid(60),
+        oidc_issuer: state.config.oidc.issuer.expose().to_owned(),
+    })
 }
 
 /// The instant the page is drawn at, read once for the whole page.

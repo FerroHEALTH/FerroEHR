@@ -260,8 +260,7 @@ impl FerroEhrService {
         let listed = body
             .get("roles")
             .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
+            .map_or_default(Vec::as_slice);
         let mut held = Vec::new();
         for reference in listed {
             // NOTE: a reference whose root is no UUID names no container of this store.

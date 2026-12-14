@@ -525,7 +525,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-    container: rust:1.99.1-slim-trixie@sha256:00544ccc9431a2fe93e65185d21381b0a039342f5cefcf84fbddac273c9e573d
+    container: rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
     env:
       SOURCE_DATE_EPOCH: "1700000000"
     steps:
@@ -550,7 +550,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-    container: rust:1.99.1-slim-trixie@sha256:00544ccc9431a2fe93e65185d21381b0a039342f5cefcf84fbddac273c9e573d
+    container: rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
     env:
       SOURCE_DATE_EPOCH: "1700000000"
     outputs:

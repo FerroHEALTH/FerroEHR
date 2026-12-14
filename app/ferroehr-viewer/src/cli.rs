@@ -46,7 +46,6 @@ pub struct Cli {
 /// The viewer's process: `args` (the program name first) parsed by the
 /// family's `ferrohealth_server::run::Run`, [`run`] on its runtime, and the
 /// exit code, with a failure's whole cause on stderr.
-#[must_use]
 pub fn main<I: IntoIterator<Item = T>, T: Into<OsString> + Clone>(args: I) -> ExitCode {
     Run::new("ferroehr-viewer").run(args, run)
 }

@@ -317,8 +317,7 @@ fn node_bracket(node_id: &str) -> String {
 
 /// The ` occurrences matches {…}` suffix of an object head, when constrained.
 fn occ_suffix(occ: Option<&MultiplicityInterval>) -> String {
-    occ.map(|m| format!(" occurrences matches {}", mult_braces(m)))
-        .unwrap_or_default()
+    occ.map_or_default(|m| format!(" occurrences matches {}", mult_braces(m)))
 }
 
 /// A `MULTIPLICITY_INTERVAL` in brace form (`{0..1}`, `{1}`, `{0..*}`).

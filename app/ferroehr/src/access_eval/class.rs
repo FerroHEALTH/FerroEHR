@@ -248,14 +248,13 @@ pub fn resolve(pred: &Pred, facts: &[Value], keys: &CallerKeys) -> Pred {
         facts
             .get(at)
             .and_then(Value::as_array)
-            .map(|items| {
+            .map_or_default(|items| {
                 items
                     .iter()
                     .filter_map(Value::as_str)
                     .map(str::to_owned)
                     .collect()
             })
-            .unwrap_or_default()
     };
     match pred {
         Pred::True | Pred::False | Pred::Care(_) | Pred::InEpisodes(_) | Pred::Covered(_) => {
@@ -349,25 +348,23 @@ pub fn classify(settings: &AccessDirectiveSettings) -> Result<Classified, serde_
     let keepers = class
         .get("gate_keepers")
         .and_then(Value::as_array)
-        .map(|keepers| {
+        .map_or_default(|keepers| {
             walked
                 .keepers
                 .iter()
                 .filter_map(|(at, subject)| keepers.get(*at).map(|k| keeper_class(k, *subject)))
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     let labels = class
         .get("labels")
         .and_then(Value::as_array)
-        .map(|labels| {
+        .map_or_default(|labels| {
             walked
                 .labels
                 .iter()
                 .filter_map(|(at, part)| labels.get(*at).map(|l| label_class(l, *part)))
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     set_or_remove(&mut class, "gate_keepers", keepers);
     set_or_remove(&mut class, "labels", labels);
     let digest = Sha256::digest(serde_json::to_string(&class)?.as_bytes()).to_vec();

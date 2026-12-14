@@ -271,13 +271,11 @@ impl FerroEhrService {
         let recorder = super::recorder::current();
         let mut events = recorder
             .as_ref()
-            .map(|recorder| recorder.records_for(facts))
-            .unwrap_or_default();
+            .map_or_default(|recorder| recorder.records_for(facts));
         let built = !events.is_empty();
         let deferred = recorder
             .as_ref()
-            .map(WriteRecorder::take_deferred)
-            .unwrap_or_default();
+            .map_or_default(WriteRecorder::take_deferred);
         for mut record in records.into_iter().chain(deferred) {
             super::stamp_caller(&mut record);
             events.push(record);
@@ -368,13 +366,11 @@ impl FerroEhrService {
         let recorder = super::recorder::current();
         let mut events = recorder
             .as_ref()
-            .map(|recorder| recorder.records_for(facts))
-            .unwrap_or_default();
+            .map_or_default(|recorder| recorder.records_for(facts));
         let built = !events.is_empty();
         let deferred = recorder
             .as_ref()
-            .map(WriteRecorder::take_deferred)
-            .unwrap_or_default();
+            .map_or_default(WriteRecorder::take_deferred);
         events.extend(deferred.iter().cloned().map(|mut record| {
             super::stamp_caller(&mut record);
             record

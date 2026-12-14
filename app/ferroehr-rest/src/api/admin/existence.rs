@@ -150,8 +150,7 @@ pub(crate) async fn check(state: AppState, parts: RequestParts) -> Result<Respon
 /// The repeated `ehr_id` query parameter: 1 to [`MAX_IDS`] EHR ids.
 fn ehr_ids(query: Option<&str>) -> Result<Vec<EhrId>, RestError> {
     let ids = query
-        .map(query_pairs)
-        .unwrap_or_default()
+        .map_or_default(query_pairs)
         .into_iter()
         .filter(|(key, _)| key == "ehr_id")
         .map(|(_, value)| parse_ehr_id(&value))

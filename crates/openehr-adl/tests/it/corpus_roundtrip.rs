@@ -101,7 +101,7 @@ fn every_assembled_artefact_round_trips() {
             Err(errs) => mismatches.push(format!(
                 "{}: printed form failed to re-parse: {}",
                 path.display(),
-                errs.first().map(ToString::to_string).unwrap_or_default()
+                errs.first().map_or_default(ToString::to_string)
             )),
         }
     }

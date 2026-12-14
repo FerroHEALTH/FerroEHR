@@ -591,15 +591,12 @@ async fn every_shall_parameter_matches_what_it_names() {
             .expect("resp");
         assert_eq!(resp.status(), StatusCode::OK, "{criteria}");
         let bundle = body_json(resp).await;
-        let mut actions: Vec<String> = bundle["entry"]
-            .as_array()
-            .map(|entries| {
-                entries
-                    .iter()
-                    .filter_map(|entry| entry["resource"]["action"].as_str().map(str::to_owned))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut actions: Vec<String> = bundle["entry"].as_array().map_or_default(|entries| {
+            entries
+                .iter()
+                .filter_map(|entry| entry["resource"]["action"].as_str().map(str::to_owned))
+                .collect()
+        });
         actions.sort_unstable();
         let mut expected: Vec<String> = expected.iter().map(|a| (*a).to_owned()).collect();
         expected.sort_unstable();

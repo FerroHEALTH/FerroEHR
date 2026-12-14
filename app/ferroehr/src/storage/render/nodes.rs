@@ -153,7 +153,7 @@ impl Walk<'_, '_> {
         let (body, root) = (self.body, self.root);
         let index = self.rows.len();
         let num = i32::try_from(index).unwrap_or(i32::MAX);
-        let rm_type = body.rm_type(node).map(Cow::into_owned).unwrap_or_default();
+        let rm_type = body.rm_type(node).map_or_default(Cow::into_owned);
         let archetype = body
             .get_str(node, "archetype_node_id")
             .map(|id| id.to_ascii_lowercase());

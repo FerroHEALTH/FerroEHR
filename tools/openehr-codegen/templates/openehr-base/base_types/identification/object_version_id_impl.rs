@@ -64,14 +64,14 @@ impl ObjectVersionId {
     /// §"Composite Identifiers and Case"); empty for a malformed id.
     #[must_use]
     pub fn creating_system_id_str(&self) -> &str {
-        split3(&self.value).map(|p| p[1]).unwrap_or_default()
+        split3(&self.value).map_or_default(|p| p[1])
     }
 
     /// Tree identifier of this version relative to others in the same version
     /// tree — the third `::`-delimited part (BASE `version_tree_id`).
     #[must_use]
     pub fn version_tree_id(&self) -> VersionTreeId {
-        let s = split3(&self.value).map(|p| p[2]).unwrap_or_default();
+        let s = split3(&self.value).map_or_default(|p| p[2]);
         VersionTreeId {
             value: s.to_owned(),
         }

@@ -145,7 +145,7 @@ fn listed(row: &[Value]) -> Option<ListedParty> {
             .and_then(Value::as_str)
             .and_then(PartyKind::from_rm_type),
         name: party.get("identities").and_then(identity_name),
-        committed: row.get(1).map(cell_text).unwrap_or_default(),
+        committed: row.get(1).map_or_default(cell_text),
     })
 }
 

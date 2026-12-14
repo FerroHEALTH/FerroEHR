@@ -518,11 +518,7 @@ pub fn entry_sections(entry: &Entry) -> Html {
             tr(AccessMsg::FactOperation),
             h(format!(
                 "<code>{}</code>",
-                t(entry
-                    .operation
-                    .as_ref()
-                    .map(Coded::words)
-                    .unwrap_or_default())
+                t(entry.operation.as_ref().map_or_default(Coded::words))
             )),
         ),
         (tr(AccessMsg::ColumnOutcome), outcome(entry)),

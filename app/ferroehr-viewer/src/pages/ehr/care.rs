@@ -60,15 +60,14 @@ fn care_panel(ehr_id: &str, care: Care) -> Html {
     let manage = rows
         .first()
         .and_then(|row| party_href(&row.subject))
-        .map(|href| {
+        .map_or_default(|href| {
             plain_section(info_note(h(format!(
                 r#"{} <a href="{}/care">{}</a>"#,
                 t(tr(PolicyMsg::CareManageLine)),
                 t(href),
                 t(tr(PolicyMsg::CareManage))
             ))))
-        })
-        .unwrap_or_default();
+        });
     panel(
         manage.then(section(
             Some(tr(PolicyMsg::CareCaption)),

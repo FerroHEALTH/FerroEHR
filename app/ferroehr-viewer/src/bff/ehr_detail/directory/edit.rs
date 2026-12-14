@@ -337,13 +337,12 @@ mod tests {
     fn item_keys(tree: &Value, path: &[usize]) -> Vec<String> {
         folder(tree, path)["items"]
             .as_array()
-            .map(|items| {
+            .map_or_default(|items| {
                 items
                     .iter()
                     .filter_map(|item| item["_key"].as_str().map(str::to_owned))
                     .collect()
             })
-            .unwrap_or_default()
     }
 
     #[test]

@@ -92,7 +92,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: bin/amd64/ferroehr
-        key: ui-e2e-server-bin-1.99.1-${{ hashFiles(format('{0}Cargo.toml', steps.tree.outputs.prefix), format('{0}Cargo.lock', steps.tree.outputs.prefix), format('{0}rust-toolchain.toml', steps.tree.outputs.prefix), format('{0}.cargo/**', steps.tree.outputs.prefix), format('{0}crates/**', steps.tree.outputs.prefix), format('{0}app/ferroehr/**', steps.tree.outputs.prefix), format('{0}app/ferroehr-rest/**', steps.tree.outputs.prefix), format('{0}app/ferroehr-server/**', steps.tree.outputs.prefix), format('{0}tools/**', steps.tree.outputs.prefix)) }}
+        key: ui-e2e-server-bin-1.100.1-${{ hashFiles(format('{0}Cargo.toml', steps.tree.outputs.prefix), format('{0}Cargo.lock', steps.tree.outputs.prefix), format('{0}rust-toolchain.toml', steps.tree.outputs.prefix), format('{0}.cargo/**', steps.tree.outputs.prefix), format('{0}crates/**', steps.tree.outputs.prefix), format('{0}app/ferroehr/**', steps.tree.outputs.prefix), format('{0}app/ferroehr-rest/**', steps.tree.outputs.prefix), format('{0}app/ferroehr-server/**', steps.tree.outputs.prefix), format('{0}tools/**', steps.tree.outputs.prefix)) }}
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       if: steps.binary-cache.outputs.cache-hit != 'true'
       with:

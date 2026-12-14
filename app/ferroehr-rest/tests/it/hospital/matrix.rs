@@ -216,8 +216,7 @@ async fn query(world: &World, row: &Row, aql: &str, paging: &Value) -> (Vec<Valu
     );
     let column = answer.json()["rows"]
         .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
+        .map_or_default(Vec::as_slice)
         .iter()
         .map(|cells| cells[0].clone())
         .collect();

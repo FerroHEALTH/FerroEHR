@@ -18,7 +18,7 @@ fn problem_errors(value: &serde_json::Value) -> Vec<String> {
     value
         .get("errors")
         .and_then(serde_json::Value::as_array)
-        .map(|entries| {
+        .map_or_default(|entries| {
             entries
                 .iter()
                 .filter_map(|entry| {
@@ -32,7 +32,6 @@ fn problem_errors(value: &serde_json::Value) -> Vec<String> {
                 })
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// `message` without a leading `word` (and the `: ` after it), which the

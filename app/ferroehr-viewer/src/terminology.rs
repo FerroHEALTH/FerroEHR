@@ -98,7 +98,7 @@ pub fn extract_view(body: &serde_json::Value) -> TerminologyExtractView {
     let mut terms: Vec<TermRow> = body
         .get("terms")
         .and_then(serde_json::Value::as_object)
-        .map(|map| {
+        .map_or_default(|map| {
             map.iter()
                 .map(|(key, value)| TermRow {
                     code: {
@@ -113,13 +113,12 @@ pub fn extract_view(body: &serde_json::Value) -> TerminologyExtractView {
                         .unwrap_or(false),
                 })
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     terms.sort_by(|a, b| a.code.cmp(&b.code));
     let relationships = body
         .get("relationships")
         .and_then(serde_json::Value::as_array)
-        .map(|items| {
+        .map_or_default(|items| {
             items
                 .iter()
                 .map(|item| TermRelationshipRow {
@@ -128,8 +127,7 @@ pub fn extract_view(body: &serde_json::Value) -> TerminologyExtractView {
                     target_codes: string_list(item.get("target_codes")),
                 })
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     TerminologyExtractView {
         terminology_id: text_at(body, "terminology_id"),
         version: text_at(body, "terminology_version"),
@@ -160,14 +158,13 @@ fn text_at(value: &serde_json::Value, key: &str) -> String {
 fn string_list(value: Option<&serde_json::Value>) -> Vec<String> {
     value
         .and_then(serde_json::Value::as_array)
-        .map(|items| {
+        .map_or_default(|items| {
             items
                 .iter()
                 .filter_map(serde_json::Value::as_str)
                 .map(str::to_owned)
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// GET one terminology resource as the session's credential, mapping the CDR's

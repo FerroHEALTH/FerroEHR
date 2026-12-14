@@ -168,14 +168,13 @@ pub const OVERLAY_PARENTS_KEY: &str = "template_overlay_parents";
 fn overlay_parents(opt: &OperationalTemplate) -> BTreeMap<String, String> {
     opt.other_meta_data
         .get(OVERLAY_PARENTS_KEY)
-        .map(|pairs| {
+        .map_or_default(|pairs| {
             pairs
                 .split(',')
                 .filter_map(|pair| pair.split_once('='))
                 .map(|(overlay, parent)| (overlay.trim().to_owned(), parent.trim().to_owned()))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// The template languages: the default language, then every language the OPT's
@@ -748,8 +747,7 @@ fn expand_codes(term: &ArchetypeTerminology, constraint: &str) -> Vec<String> {
             .value_sets
             .as_ref()
             .and_then(|vs| vs.get(c))
-            .map(|vs| vs.members.to_vec())
-            .unwrap_or_default();
+            .map_or_default(|vs| vs.members.to_vec());
     }
     vec![c.to_owned()]
 }
@@ -1078,15 +1076,13 @@ fn duration_input(co: &CObject) -> WebTemplateInput {
 }
 
 fn proportion_inputs(co: &CObject, proportion_types: &mut Vec<String>) -> Vec<WebTemplateInput> {
-    let type_codes: Vec<i32> = cinteger_under(co, "type")
-        .map(|ci| {
-            ci.constraint
-                .iter()
-                .flatten()
-                .filter_map(point_i32)
-                .collect()
-        })
-        .unwrap_or_default();
+    let type_codes: Vec<i32> = cinteger_under(co, "type").map_or_default(|ci| {
+        ci.constraint
+            .iter()
+            .flatten()
+            .filter_map(point_i32)
+            .collect()
+    });
     let is_integral = cboolean_under(co, "is_integral").is_some_and(|b| {
         b.constraint.as_ref().is_some_and(|c| c.contains(&true))
             && !b.constraint.as_ref().is_some_and(|c| c.contains(&false))

@@ -191,8 +191,7 @@ pub(crate) fn state(resource: &Resource) -> Result<GroupState, ScimError> {
     let listed = resource
         .get(Container::Core, "members")
         .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+        .map_or_default(Vec::as_slice);
     let mut members = Vec::with_capacity(listed.len());
     for member in listed {
         members.push(member_id(member)?);

@@ -499,8 +499,7 @@ fn wrapper_versions<'a>(
 ) -> impl Iterator<Item = (String, &'a Value)> + 'a {
     xver.get("versions")
         .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default()
+        .map_or_default(Vec::as_slice)
         .iter()
         .enumerate()
         .map(move |(i, ov)| (format!("{position}/versions[{i}]"), ov))

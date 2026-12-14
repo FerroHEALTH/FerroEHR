@@ -592,7 +592,7 @@ pub(super) fn fill_common(
     timestamp: jiff::Timestamp,
 ) {
     let principal = caller.principal;
-    event.user_id = principal.map(|p| p.subject.clone()).unwrap_or_default();
+    event.user_id = principal.map_or_default(|p| p.subject.clone());
     // The token's issuer and client (RFC 7519 §4.1.1, RFC 9068 §2.2): who
     // vouched for the person and which application they used, as the BALP
     // `agent:user` names them.
@@ -600,7 +600,7 @@ pub(super) fn fill_common(
     event.client_id = principal.and_then(recorded_client);
     // The roles the person held (NEN 7513's role element, #3239): the RFC 9068
     // §2.2.3.1 claim carriers for a bearer, the user definition for Basic.
-    event.roles = principal.map(|p| p.roles.clone()).unwrap_or_default();
+    event.roles = principal.map_or_default(|p| p.roles.clone());
     // The purposes and roles the token states (IHE ITI TF-2 §3.71.4.2.2.1.1).
     event.token = principal.and_then(crate::extensions::access::authn::purpose::token_attributes);
     event.user_is_requestor = true;

@@ -862,8 +862,7 @@ fn order_text(term: &OrderByExpr) -> String {
         term.path
             .path
             .as_ref()
-            .map(|object_path| format!("/{object_path}"))
-            .unwrap_or_default()
+            .map_or_default(|object_path| format!("/{object_path}"))
     )
 }
 

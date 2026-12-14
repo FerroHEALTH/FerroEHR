@@ -438,8 +438,7 @@ impl AuditEvent {
         let mut codings: Vec<Coding> = self
             .token
             .as_ref()
-            .map(|token| token.purposes.clone())
-            .unwrap_or_default();
+            .map_or_default(|token| token.purposes.clone());
         if let Some(code) = &self.purpose
             && !codings.iter().any(|coding| &coding.code == code)
         {

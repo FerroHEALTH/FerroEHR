@@ -452,8 +452,7 @@ fn multiple_coded_text_alternatives_compact_to_one_node() {
                 .inputs
                 .iter()
                 .find(|i| i.suffix.as_deref() == Some("code"))
-                .map(|i| i.list.iter().map(|c| c.value.clone()).collect())
-                .unwrap_or_default();
+                .map_or_default(|i| i.list.iter().map(|c| c.value.clone()).collect());
             at_path.push((n.rm_type.clone(), n.id.clone(), codes));
         }
     });

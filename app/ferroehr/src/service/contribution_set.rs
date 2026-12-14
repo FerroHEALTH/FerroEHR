@@ -178,10 +178,7 @@ impl FerroEhrService {
                 .commit_ready_set(
                     &mut conn,
                     ready,
-                    (
-                        &signing_ctx,
-                        held.as_ref().map(Held::recording).unwrap_or_default(),
-                    ),
+                    (&signing_ctx, held.as_ref().map_or_default(Held::recording)),
                     fence.as_deref(),
                 )
                 .await;

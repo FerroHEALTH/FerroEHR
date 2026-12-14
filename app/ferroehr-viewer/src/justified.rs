@@ -220,11 +220,9 @@ pub fn with_banner(body: Html) -> Html {
     let Some(justification) = of_page() else {
         return body;
     };
-    let until = jiff::Timestamp::from_second(justification.ends_at())
-        .map(|instant| {
-            ferrohealth_ui::view::time::reading(&crate::locale::current(), &instant.to_string())
-        })
-        .unwrap_or_default();
+    let until = jiff::Timestamp::from_second(justification.ends_at()).map_or_default(|instant| {
+        ferrohealth_ui::view::time::reading(&crate::locale::current(), &instant.to_string())
+    });
     let words = crate::locale::tr_with(
         AccessMsg::JustifyBanner,
         &[

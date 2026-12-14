@@ -73,10 +73,7 @@ impl Recorder {
     }
 
     fn seen(&self) -> Vec<String> {
-        self.seen
-            .lock()
-            .map(|seen| seen.clone())
-            .unwrap_or_default()
+        self.seen.lock().map_or_default(|seen| seen.clone())
     }
 }
 

@@ -290,8 +290,7 @@ fn filter_templates(list: Vec<Value>, filter: &TemplateListFilter, page: Page) -
             let concept_field = row.get("concept").and_then(Value::as_str);
             let version_axis = template_id
                 .and_then(split_version_axis)
-                .map(|(_, axis)| axis)
-                .unwrap_or_default();
+                .map_or_default(|(_, axis)| axis);
             matches(&tid, template_id)
                 && matches(&concept, concept_field)
                 && matches(&version, Some(&version_axis))

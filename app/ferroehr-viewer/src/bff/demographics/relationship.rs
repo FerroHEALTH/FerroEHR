@@ -476,8 +476,7 @@ fn parse_relationship_state(
         time_validity: doc
             .get("time_validity")
             .filter(|value| !value.is_null())
-            .map(Value::to_string)
-            .unwrap_or_default(),
+            .map_or_default(Value::to_string),
     })
 }
 

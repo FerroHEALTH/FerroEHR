@@ -524,8 +524,7 @@ async fn read_logging() -> Tabbed<Logging> {
             Some("apply-filter") => {
                 let filter = posted
                     .as_ref()
-                    .map(|posted| posted.text("filter"))
-                    .unwrap_or_default();
+                    .map_or_default(|posted| posted.text("filter"));
                 match set_log_filter(filter.clone()).await {
                     Ok(_) => {
                         redirect_with(
@@ -843,14 +842,13 @@ async fn read_smart() -> Tabbed<Result<Option<Smart>, Refused>> {
             document
                 .get(key)
                 .and_then(Value::as_array)
-                .map(|items| {
+                .map_or_default(|items| {
                     items
                         .iter()
                         .filter_map(Value::as_str)
                         .map(str::to_owned)
                         .collect()
                 })
-                .unwrap_or_default()
         };
         let (resources, others) = list("scopes_supported")
             .into_iter()

@@ -178,8 +178,7 @@ impl Harness {
         // final sweep still covers everything after the last navigation).
         let leaving = bounded("current_url()", self.driver.current_url())
             .await
-            .map(|u| u.to_string())
-            .unwrap_or_default();
+            .map_or_default(|u| u.to_string());
         let entries = bounded("get_log(browser)", self.driver.get_log("browser"))
             .await
             .expect("browser log (chromedriver legacy endpoint)");
@@ -241,8 +240,7 @@ impl Harness {
                 // it a timeout reports a missing selector and hides its cause.
                 let url = bounded("current_url()", self.driver.current_url())
                     .await
-                    .map(|u| u.to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|u| u.to_string());
                 let path = format!("{}/{}-fail.png", self.shots_dir, self.journey);
                 drop(
                     bounded(
@@ -373,8 +371,7 @@ impl Harness {
             Err(e) => {
                 let url = bounded("current_url()", self.driver.current_url())
                     .await
-                    .map(|u| u.to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|u| u.to_string());
                 let path = format!("{}/{}-fail.png", self.shots_dir, self.journey);
                 drop(
                     bounded(
@@ -567,8 +564,7 @@ impl Harness {
             .collect();
         let at = bounded("current_url()", self.driver.current_url())
             .await
-            .map(|u| u.to_string())
-            .unwrap_or_default();
+            .map_or_default(|u| u.to_string());
         assert!(
             severe.is_empty(),
             "browser console has SEVERE entries (last page: {at}):\n{}",
@@ -1609,8 +1605,7 @@ async fn page_reads(h: &Harness) -> u64 {
         h.driver.execute(PAGE_READS, Vec::new()),
     )
     .await
-    .map(|answer| answer.json().as_u64().unwrap_or_default())
-    .unwrap_or_default()
+    .map_or_default(|answer| answer.json().as_u64().unwrap_or_default())
 }
 
 /// Mark the page, run `action`, and wait for the page that answers it: a

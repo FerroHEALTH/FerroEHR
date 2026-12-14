@@ -135,7 +135,7 @@ pub(crate) fn string_map_of(
     obj: &indexmap::IndexMap<String, OdinValue>,
     field: &str,
 ) -> BTreeMap<String, String> {
-    obj.get(field).map(string_map).unwrap_or_default()
+    obj.get(field).map_or_default(string_map)
 }
 
 /// Every string leaf of an object as `key → String` (used to gather an

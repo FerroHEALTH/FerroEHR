@@ -66,7 +66,7 @@ fn template_params(path: &str) -> Vec<String> {
 fn documented_params(op: &Value, location: &str) -> Vec<String> {
     op.get("parameters")
         .and_then(Value::as_array)
-        .map(|params| {
+        .map_or_default(|params| {
             params
                 .iter()
                 .filter(|p| p.get("in").and_then(Value::as_str) == Some(location))
@@ -74,7 +74,6 @@ fn documented_params(op: &Value, location: &str) -> Vec<String> {
                 .map(str::to_owned)
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// Iterate `(path, method, operation)` over the whole document.
@@ -280,14 +279,12 @@ async fn ehr_resource_operations_are_fully_documented() {
     let codes = |op: &Value| -> Vec<String> {
         op["responses"]
             .as_object()
-            .map(|r| r.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|r| r.keys().cloned().collect())
     };
     let header_names = |op: &Value, status: &str| -> Vec<String> {
         op["responses"][status]["headers"]
             .as_object()
-            .map(|h| h.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|h| h.keys().cloned().collect())
     };
     let param_description = |op: &Value, name: &str| -> String {
         op["parameters"]
@@ -463,14 +460,12 @@ async fn demographic_operations_are_fully_documented() {
     let codes = |op: &Value| -> Vec<String> {
         op["responses"]
             .as_object()
-            .map(|r| r.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|r| r.keys().cloned().collect())
     };
     let header_names = |op: &Value, status: &str| -> Vec<String> {
         op["responses"][status]["headers"]
             .as_object()
-            .map(|h| h.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|h| h.keys().cloned().collect())
     };
     let first_content = |holder: &Value| -> Value {
         holder["content"]
@@ -766,14 +761,12 @@ async fn demographic_item_tag_operations_are_fully_documented() {
     let codes = |op: &Value| -> Vec<String> {
         op["responses"]
             .as_object()
-            .map(|r| r.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|r| r.keys().cloned().collect())
     };
     let header_names = |op: &Value, status: &str| -> Vec<String> {
         op["responses"][status]["headers"]
             .as_object()
-            .map(|h| h.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|h| h.keys().cloned().collect())
     };
     let first_content = |holder: &Value| -> Value {
         holder["content"]
@@ -1032,14 +1025,12 @@ async fn admin_operations_are_fully_documented() {
     let codes = |op: &Value| -> Vec<String> {
         op["responses"]
             .as_object()
-            .map(|r| r.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|r| r.keys().cloned().collect())
     };
     let header_names = |op: &Value, status: &str| -> Vec<String> {
         op["responses"][status]["headers"]
             .as_object()
-            .map(|h| h.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|h| h.keys().cloned().collect())
     };
     let require = |op: &Value, path: &str, method: &str, expected: &[&str]| {
         let present = codes(op);
@@ -1620,15 +1611,13 @@ async fn the_document_declares_its_own_identity() {
         "externalDocs must point at the implemented released ITS-REST spec; has: {external}"
     );
 
-    let declared: std::collections::BTreeSet<String> = doc["tags"]
-        .as_array()
-        .map(|tags| {
+    let declared: std::collections::BTreeSet<String> =
+        doc["tags"].as_array().map_or_default(|tags| {
             tags.iter()
                 .filter_map(|t| t["name"].as_str())
                 .map(str::to_owned)
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     let mut undeclared = Vec::new();
     for (path, method, op) in operations(&doc) {
         for tag in op["tags"].as_array().into_iter().flatten() {

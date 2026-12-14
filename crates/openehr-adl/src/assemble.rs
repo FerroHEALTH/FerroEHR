@@ -97,7 +97,7 @@ pub(crate) fn assemble(
     let annotations = art.annotations.as_ref().map(assemble_annotations);
     let rm_overlay = art.rm_overlay.as_ref().map(assemble_rm_overlay);
 
-    let concept_code = definition.as_ref().map(root_node_id).unwrap_or_default();
+    let concept_code = definition.as_ref().map_or_default(root_node_id);
     let terminology = assemble_terminology(
         art,
         &concept_code,
@@ -323,15 +323,14 @@ fn assemble_translations(language: &OdinValue) -> Option<BTreeMap<String, Transl
             lang,
             TranslationDetails {
                 language: language_code,
-                author: obj.map(|o| string_map_of(o, "author")).unwrap_or_default(),
+                author: obj.map_or_default(|o| string_map_of(o, "author")),
                 accreditation: obj.and_then(|o| string_of(o.get("accreditation"))),
                 other_details: obj.and_then(|o| o.get("other_details")).map(string_map),
                 version_last_translated: obj
                     .and_then(|o| string_of(o.get("version_last_translated"))),
                 other_contributors: openehr_base::containers::present(
                     obj.and_then(|o| o.get("other_contributors"))
-                        .map(string_list)
-                        .unwrap_or_default(),
+                        .map_or_default(string_list),
                 ),
             },
         );
@@ -419,7 +418,7 @@ fn merge_term_definitions(
         for (code_key, code_val) in code_entries {
             let code = key_str(code_key);
             let obj = as_object(code_val);
-            let mut other_items = obj.map(term_other_items).unwrap_or_default();
+            let mut other_items = obj.map_or_default(term_other_items);
             let text = obj
                 .and_then(|o| string_of(o.get("text")))
                 .unwrap_or_default();

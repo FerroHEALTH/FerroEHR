@@ -186,7 +186,7 @@ async fn stored_item_ids(cdr: &str, user: &str, pass: &str, ehr_id: &str) -> Vec
     folder
         .get("items")
         .and_then(serde_json::Value::as_array)
-        .map(|items| {
+        .map_or_default(|items| {
             items
                 .iter()
                 .map(|item| {
@@ -197,7 +197,6 @@ async fn stored_item_ids(cdr: &str, user: &str, pass: &str, ehr_id: &str) -> Vec
                 })
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// Add a reference to the composition `object_id` at the root.

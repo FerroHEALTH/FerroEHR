@@ -46,14 +46,13 @@ fn reference(node: &Value) -> Option<SubjectRef> {
 pub(super) fn record_subjects(body: &Value) -> Vec<SubjectRef> {
     body.pointer("/details/items")
         .and_then(Value::as_array)
-        .map(|items| {
+        .map_or_default(|items| {
             items
                 .iter()
                 .filter(|item| is_record_subject(item))
                 .filter_map(reference)
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// Removes from `body` the record subject elements naming one of `subjects`

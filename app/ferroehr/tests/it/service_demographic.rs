@@ -276,8 +276,7 @@ async fn party_typed_calls_round_trip() {
         .await
         .expect("delete_party")
         .meta
-        .map(|meta| meta.uid)
-        .unwrap_or_default();
+        .map_or_default(|meta| meta.uid);
     assert!(!del.is_empty(), "delete returns the deleted version uid");
     assert!(
         !person_is_live(&svc, vo_id).await,

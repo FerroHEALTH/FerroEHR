@@ -45,7 +45,6 @@ pub mod testsupport;
 /// # Panics
 /// Panics if a vendored input breaks an emitter invariant, such as a
 /// non-constructible type (`analyze::Model::assert_constructible`).
-#[must_use]
 pub fn run() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = args.first().map_or("check", String::as_str);

@@ -71,8 +71,7 @@ pub(crate) async fn queried(
     );
     let mut ids: Vec<String> = answer.json()["rows"]
         .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
+        .map_or_default(Vec::as_slice)
         .iter()
         .filter_map(|row| row[0].as_str())
         .map(|uid| uid.split("::").next().unwrap_or_default().to_owned())

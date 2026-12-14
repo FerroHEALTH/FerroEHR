@@ -113,7 +113,7 @@ fn every_adl2_source_outer_parses() {
         match openehr_adl::source::parse_source(&src, Dialect::Adl2) {
             Ok(_) => parsed += 1,
             Err(errs) => {
-                let first = errs.first().map(ToString::to_string).unwrap_or_default();
+                let first = errs.first().map_or_default(ToString::to_string);
                 failures.push(format!("{}: {first}", path.display()));
             }
         }

@@ -171,8 +171,7 @@ pub fn parse_history(body: &str) -> Result<Vec<RegisterVersion>, ViewerError> {
     Ok(value
         .get("versions")
         .and_then(serde_json::Value::as_array)
-        .map(|versions| versions.iter().map(version_of).collect())
-        .unwrap_or_default())
+        .map_or_default(|versions| versions.iter().map(version_of).collect()))
 }
 
 #[cfg(test)]

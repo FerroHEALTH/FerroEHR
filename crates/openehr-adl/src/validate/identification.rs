@@ -247,8 +247,7 @@ pub(super) fn terminology_structure(v: &ArchetypeView<'_>) -> TermStructure {
 pub(super) fn original_language(v: &ArchetypeView<'_>) -> String {
     if v.terminology.original_language.is_empty() {
         v.original_language
-            .map(|c| c.code_string.clone())
-            .unwrap_or_default()
+            .map_or_default(|c| c.code_string.clone())
     } else {
         v.terminology.original_language.clone()
     }

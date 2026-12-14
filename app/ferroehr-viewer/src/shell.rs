@@ -436,7 +436,7 @@ const SESSION_ENDED_SIGN_IN: &str = "/sign-in?expired=1";
 /// signed in.
 fn watch(locale: &ferrohealth_ui::i18n::Locale) -> Html {
     let left = crate::request::session().map(|session| session.left());
-    left.map(|left| {
+    left.map_or_default(|left| {
         session_watch(&Watch::new(
             locale,
             SESSION_ROUTE,
@@ -445,7 +445,6 @@ fn watch(locale: &ferrohealth_ui::i18n::Locale) -> Html {
             left,
         ))
     })
-    .unwrap_or_default()
 }
 
 /// The page `content` inside the shell of a signed-in page, with the page

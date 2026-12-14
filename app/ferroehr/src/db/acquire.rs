@@ -174,7 +174,7 @@ pub fn tracked<F: Future>(body: F) -> impl Future<Output = F::Output> {
 /// [`request_scope`] it carries nothing.
 pub fn inheriting<F: Future>(body: F) -> impl Future<Output = F::Output> {
     let mut held: Vec<(usize, Option<PoolName>)> = OUT
-        .try_with(|out| out.try_borrow().map(|out| out.clone()).unwrap_or_default())
+        .try_with(|out| out.try_borrow().map_or_default(|out| out.clone()))
         .unwrap_or_default();
     // NOTE: our own design (#5947), outside a request scope no connection is kept.
     let _outside_a_scope = HELD.try_with(|kept| {
@@ -343,8 +343,7 @@ fn kept_while_waiting() {
     let kept: Vec<&'static str> = HELD
         .try_with(|held| {
             held.try_borrow()
-                .map(|held| held.iter().map(|kept| label(kept.name)).collect())
-                .unwrap_or_default()
+                .map_or_default(|held| held.iter().map(|kept| label(kept.name)).collect())
         })
         .unwrap_or_default();
     debug_assert!(

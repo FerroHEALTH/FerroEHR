@@ -203,8 +203,7 @@ pub fn errors(authz: &crate::config::authz::AuthzConfig, resolved: &Resolved) ->
     let users: BTreeSet<&str> = resolved
         .basic
         .as_ref()
-        .map(|store| store.users().collect())
-        .unwrap_or_default();
+        .map_or_default(|store| store.users().collect());
     for mapping in binding
         .basic_user
         .iter()

@@ -335,8 +335,7 @@ fn contained_regex(raw: &str) -> Result<String, String> {
     let inner = raw
         .strip_prefix('{')
         .and_then(|rest| rest.strip_suffix('}'))
-        .map(str::trim)
-        .unwrap_or_default();
+        .map_or_default(str::trim);
     let delimiter = inner.chars().next().unwrap_or_default();
     let closes = inner.len() >= 2 && inner.ends_with(delimiter);
     if !closes || !matches!(delimiter, '/' | '^') {

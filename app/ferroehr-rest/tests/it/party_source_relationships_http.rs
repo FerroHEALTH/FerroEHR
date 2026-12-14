@@ -131,13 +131,12 @@ fn shown(party: &Value) -> Vec<String> {
     party
         .get("relationships")
         .and_then(Value::as_array)
-        .map(|list| {
+        .map_or_default(|list| {
             list.iter()
                 .filter_map(|one| one.pointer("/uid/value").and_then(Value::as_str))
                 .map(str::to_owned)
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// A source PERSON at version 1, then a relationship of its own from it to a

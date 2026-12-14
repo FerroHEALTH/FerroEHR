@@ -645,8 +645,7 @@ impl LiveGrants {
                     accessor,
                     name: agreement
                         .as_ref()
-                        .map(|agreement| agreement.name.clone())
-                        .unwrap_or_default(),
+                        .map_or_default(|agreement| agreement.name.clone()),
                     legal_ground: agreement
                         .and_then(|agreement| agreement.legal_ground)
                         .map(|ground| ground.to_string()),

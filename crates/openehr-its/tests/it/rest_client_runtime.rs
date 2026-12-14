@@ -456,8 +456,7 @@ async fn option_headers_reach_the_service_and_replace_generated_ones() -> TestRe
         .ok_or("request recording is off")?;
     let accepts: Vec<_> = received
         .first()
-        .map(|r| r.headers.get_all("accept").iter().cloned().collect())
-        .unwrap_or_default();
+        .map_or_default(|r| r.headers.get_all("accept").iter().cloned().collect());
     assert_eq!(accepts, [HeaderValue::from_static("application/json")]);
     Ok(())
 }

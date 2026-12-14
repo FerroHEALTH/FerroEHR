@@ -102,8 +102,7 @@ async fn audit_search(state: &AppState, parts: &RequestParts) -> Response {
         && let Some(rbac) = authz.rbac()
     {
         let roles = crate::extensions::access::authn::current_principal()
-            .map(|p| p.roles.clone())
-            .unwrap_or_default();
+            .map_or_default(|p| p.roles.clone());
         if let RbacDecision::Deny(reason) = rbac.decide(
             crate::extensions::access::authz::classify::OperationClass::Admin,
             &roles,

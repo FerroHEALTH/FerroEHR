@@ -31,7 +31,7 @@ fn patient(ehr: &str) -> String {
 
 /// The ad-hoc query URI of `aql`, scoped to `ehr` when given.
 fn query(aql: &str, ehr: Option<&str>) -> String {
-    let scope = ehr.map(|ehr| format!("ehr_id={ehr}&")).unwrap_or_default();
+    let scope = ehr.map_or_default(|ehr| format!("ehr_id={ehr}&"));
     format!("{BASE}/query/aql?{scope}q={}", urlencoding::encode(aql))
 }
 

@@ -64,16 +64,13 @@ pub(crate) fn facts_of(row: &PgRow) -> Result<ServedFacts, StorageError> {
         ));
     };
     let set: Value = row.try_get(SERVED_ORIGINS_COL)?;
-    let origins = set
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default();
+    let origins = set.as_array().map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect()
+    });
     let content: Vec<ContentTuple> = serde_json::from_value(row.try_get(SERVED_CONTENT_COL)?)
         .map_err(|e| {
             StorageError::InvalidRows(format!("the served-content aggregate did not decode: {e}"))

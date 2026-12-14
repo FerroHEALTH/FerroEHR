@@ -41,13 +41,12 @@ fn full_user() -> Resource {
 fn member_values(resource: &Resource) -> Vec<String> {
     resource.to_value()["members"]
         .as_array()
-        .map(|members| {
+        .map_or_default(|members| {
             members
                 .iter()
                 .map(|m| m["value"].as_str().expect("a member value").to_owned())
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 fn patch(body: &Value) -> PatchRequest {

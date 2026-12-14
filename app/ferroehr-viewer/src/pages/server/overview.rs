@@ -77,20 +77,16 @@ struct Overview {
 /// The full document's facts of `document`, when it is the full one.
 fn full_of(document: &StatusDocument) -> Option<Full> {
     let licence = document.licence.clone()?;
-    let gaps = document
-        .deployment
-        .as_ref()
-        .map(|deployment| {
-            deployment
-                .gaps
-                .iter()
-                .map(|code| Gap {
-                    words: gap_text(code),
-                    accepted: deployment.accepted.contains(code),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let gaps = document.deployment.as_ref().map_or_default(|deployment| {
+        deployment
+            .gaps
+            .iter()
+            .map(|code| Gap {
+                words: gap_text(code),
+                accepted: deployment.accepted.contains(code),
+            })
+            .collect()
+    });
     Some(Full {
         licence,
         support: document.support.clone(),
@@ -146,8 +142,7 @@ fn warnings(full: &Full, today: jiff::civil::Date) -> Vec<String> {
                 "day",
                 full.licence
                     .not_after
-                    .map(|day| day.to_string())
-                    .unwrap_or_default()
+                    .map_or_default(|day| day.to_string())
                     .into(),
             )],
         )),

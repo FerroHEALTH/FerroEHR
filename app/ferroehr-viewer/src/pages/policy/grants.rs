@@ -380,9 +380,7 @@ mod tests {
     #[test]
     fn an_ordinary_party_carries_no_mark() {
         assert!(policy_party_mark(None, &[]).is_none());
-        let html = policy_party_mark(None, &[grant()])
-            .map(String::from)
-            .unwrap_or_default();
+        let html = policy_party_mark(None, &[grant()]).map_or_default(String::from);
         assert!(html.contains("write_access_policy"), "{html}");
         assert!(html.contains("/parties/role/r1"), "{html}");
     }

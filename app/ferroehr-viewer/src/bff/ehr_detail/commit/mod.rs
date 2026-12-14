@@ -101,7 +101,7 @@ fn parse_commit_outcome(body: &str) -> CommitOutcome {
     let version_uids = doc
         .get("versions")
         .and_then(Value::as_array)
-        .map(|refs| {
+        .map_or_default(|refs| {
             refs.iter()
                 .map(|reference| {
                     reference
@@ -113,8 +113,7 @@ fn parse_commit_outcome(body: &str) -> CommitOutcome {
                 })
                 .filter(|uid| !uid.is_empty())
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     CommitOutcome {
         contribution_uid: crate::uid::uid_value_of_document(&doc),
         version_uids,

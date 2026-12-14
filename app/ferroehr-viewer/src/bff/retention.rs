@@ -177,10 +177,7 @@ mod tests {
         .expect("periods");
         assert_eq!(
             "20 years",
-            periods
-                .first()
-                .map(|p| p.period.as_str())
-                .unwrap_or_default()
+            periods.first().map_or_default(|p| p.period.as_str())
         );
         let due = parse_due(
             r#"{"due":[{"ehr_id":"e1","jurisdiction":"CH","kind":"EHR","source":"EPDV",

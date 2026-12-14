@@ -26,8 +26,7 @@ fn first_version(main: &str) -> String {
     let rest = main.get(start..).unwrap_or_default();
     let end = rest.find('"').unwrap_or(0);
     urlencoding::decode(rest.get(..end).unwrap_or_default())
-        .map(std::borrow::Cow::into_owned)
-        .unwrap_or_default()
+        .map_or_default(std::borrow::Cow::into_owned)
 }
 
 #[tokio::test]

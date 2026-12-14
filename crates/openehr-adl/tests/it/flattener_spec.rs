@@ -113,14 +113,13 @@ fn ids(a: &Archetype, obj_path: &str, attr: &str) -> Vec<String> {
     complex_attributes(obj)
         .iter()
         .find(|x| x.rm_attribute_name == attr)
-        .map(|x| {
+        .map_or_default(|x| {
             x.children
                 .iter()
                 .flatten()
                 .map(|c| object_node_id(c).to_owned())
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// The child `CObject` with node id `nid` under `obj_path`'s `attr`.

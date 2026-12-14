@@ -91,12 +91,7 @@ fn key_words(key: &str) -> String {
 /// What the page reads.
 async fn read_cohort() -> Cohort {
     let posted = crate::posted::posted();
-    let text = |key: &str| {
-        posted
-            .as_ref()
-            .map(|posted| posted.text(key))
-            .unwrap_or_default()
-    };
+    let text = |key: &str| posted.as_ref().map_or_default(|posted| posted.text(key));
     let aql = posted
         .as_ref()
         .and_then(|posted| posted.get("aql"))

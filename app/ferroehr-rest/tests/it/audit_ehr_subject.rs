@@ -89,16 +89,13 @@ async fn retrieved(app: &Router, expected: usize, matches: impl Fn(&Value) -> bo
         .await;
         assert_eq!(status, StatusCode::OK, "subject-scoped retrieval: {body}");
         let bundle: Value = serde_json::from_str(&body).expect("bundle json");
-        let found: Vec<Value> = bundle["entry"]
-            .as_array()
-            .map(|entries| {
-                entries
-                    .iter()
-                    .map(|entry| entry["resource"].clone())
-                    .filter(|resource| matches(resource))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let found: Vec<Value> = bundle["entry"].as_array().map_or_default(|entries| {
+            entries
+                .iter()
+                .map(|entry| entry["resource"].clone())
+                .filter(|resource| matches(resource))
+                .collect()
+        });
         if found.len() >= expected {
             return found;
         }

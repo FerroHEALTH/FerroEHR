@@ -79,15 +79,11 @@ fn version_entry(item: &Value) -> VersionEntry {
         .and_then(|audits| audits.first());
     VersionEntry {
         version_id,
-        committed: audit
-            .map(|a| text_at(a, "/time_committed/value"))
-            .unwrap_or_default(),
-        change_type: audit
-            .map(|a| text_at(a, "/change_type/value"))
-            .unwrap_or_default(),
-        committer: audit
-            .map(|a| committer_label(|key| Some(text_at(a, &format!("/committer/{key}")))))
-            .unwrap_or_default(),
+        committed: audit.map_or_default(|a| text_at(a, "/time_committed/value")),
+        change_type: audit.map_or_default(|a| text_at(a, "/change_type/value")),
+        committer: audit.map_or_default(|a| {
+            committer_label(|key| Some(text_at(a, &format!("/committer/{key}"))))
+        }),
     }
 }
 

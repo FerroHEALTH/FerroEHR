@@ -107,17 +107,16 @@ impl Ledger {
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        let must_set: Vec<String> = node
-            .get(MUST_SET)
-            .and_then(Value::as_array)
-            .map(|entries| {
-                entries
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let must_set: Vec<String> =
+            node.get(MUST_SET)
+                .and_then(Value::as_array)
+                .map_or_default(|entries| {
+                    entries
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                });
         if classes.is_empty() && must_set.is_empty() {
             return None;
         }

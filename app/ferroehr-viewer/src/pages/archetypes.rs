@@ -96,14 +96,12 @@ fn heading(title: String, line: String, crumb: Option<Family>, actions: ActionGr
         Header {
             title: title.into(),
             subtitle: Some(line.into()),
-            crumbs: crumb
-                .map(|family| {
-                    vec![Crumb::new(
-                        tr(DefinitionsMsg::ArchetypesTitle),
-                        format!("{ARCHETYPES_ROUTE}?family={}", family.key()),
-                    )]
-                })
-                .unwrap_or_default(),
+            crumbs: crumb.map_or_default(|family| {
+                vec![Crumb::new(
+                    tr(DefinitionsMsg::ArchetypesTitle),
+                    format!("{ARCHETYPES_ROUTE}?family={}", family.key()),
+                )]
+            }),
             mono: crumb.is_some(),
             badge: None,
             subtitle_view: None,

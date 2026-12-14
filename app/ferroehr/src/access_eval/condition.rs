@@ -312,7 +312,7 @@ impl RequestAccess {
             .entry(ehr_id)
             .or_insert_with(|| Noted {
                 refusal,
-                by: rule.map(|rule| rule.by.clone()).unwrap_or_default(),
+                by: rule.map_or_default(|rule| rule.by.clone()),
             });
         outcome
     }

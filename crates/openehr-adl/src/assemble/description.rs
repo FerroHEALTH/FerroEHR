@@ -27,9 +27,7 @@ pub(super) fn assemble_description(desc: &OdinValue, dialect: Dialect) -> Resour
         original_namespace: string_of(map.get("original_namespace")),
         original_publisher: string_of(map.get("original_publisher")),
         other_contributors: openehr_base::containers::present(
-            map.get("other_contributors")
-                .map(string_list)
-                .unwrap_or_default(),
+            map.get("other_contributors").map_or_default(string_list),
         ),
         lifecycle_state: string_of(map.get("lifecycle_state")).unwrap_or_default(),
         custodian_namespace: string_of(map.get("custodian_namespace")),
@@ -75,8 +73,7 @@ fn assemble_details(
                     .unwrap_or_default(),
                 keywords: openehr_base::containers::present(
                     obj.and_then(|o| o.get("keywords"))
-                        .map(string_list)
-                        .unwrap_or_default(),
+                        .map_or_default(string_list),
                 ),
                 use_: obj.and_then(|o| string_of(o.get("use"))),
                 misuse: obj.and_then(|o| string_of(o.get("misuse"))),

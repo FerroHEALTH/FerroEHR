@@ -255,9 +255,8 @@ fn subject_facts(ehr_id: &str, status: &EhrStatusState) -> SubjectFacts {
     let who = if status.subject.is_empty() {
         Who::Nobody
     } else if crate::request::query("reveal").is_some() {
-        let reader = crate::request::session()
-            .map(|session| crate::session::identity(&session))
-            .unwrap_or_default();
+        let reader =
+            crate::request::session().map_or_default(|session| crate::session::identity(&session));
         tracing::info!(reader = %reader, ehr = %ehr_id, "revealed an EHR's subject id");
         Who::Revealed {
             masked,

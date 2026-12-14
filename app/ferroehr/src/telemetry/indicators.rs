@@ -565,8 +565,9 @@ impl HealthIndicator for AccessLogCheckpointsHealth {
                 .publication
                 .witness()
                 .and_then(crate::access_log::witness::Witness::not_before)
-                .map(|until| format!("; the witness asked for no deposit before {until}"))
-                .unwrap_or_default();
+                .map_or_default(|until| {
+                    format!("; the witness asked for no deposit before {until}")
+                });
             match self.publication.state() {
                 PublicationState::Pending | PublicationState::Published { .. } => Outcome::up(),
                 PublicationState::Failed { at, reason } => Outcome::degraded(format!(

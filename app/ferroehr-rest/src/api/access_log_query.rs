@@ -124,7 +124,7 @@ pub(crate) fn log_query(query: Option<&str>, offered: &[&str]) -> Result<LogQuer
         ..LogQuery::default()
     };
     let mut seen: Vec<String> = Vec::new();
-    for (name, value) in query.map(query_pairs).unwrap_or_default() {
+    for (name, value) in query.map_or_default(query_pairs) {
         if !offered.contains(&name.as_str()) {
             return Err(malformed(format!(
                 "the access log takes no `{name}` parameter here"

@@ -291,10 +291,7 @@ async fn composition_hits(uid: &str) -> Result<Vec<Found1>, crate::error::Viewer
         .filter_map(|row| {
             let ehr = row.first().map(crate::bff::ehrs::cell_text)?;
             let version = row.get(1).map(crate::bff::ehrs::cell_text)?;
-            let name = row
-                .get(2)
-                .map(crate::bff::ehrs::cell_text)
-                .unwrap_or_default();
+            let name = row.get(2).map_or_default(crate::bff::ehrs::cell_text);
             Some(Found1 {
                 kind: Kind::Composition,
                 name,

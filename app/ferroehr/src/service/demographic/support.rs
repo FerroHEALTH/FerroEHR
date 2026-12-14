@@ -473,9 +473,7 @@ impl FerroEhrService {
         event.client_id = committer
             .as_ref()
             .and_then(|committer| committer.client.clone());
-        event.user_id = committer
-            .map(|committer| committer.subject)
-            .unwrap_or_default();
+        event.user_id = committer.map_or_default(|committer| committer.subject);
         event.legal_basis = self.audit_legal_basis();
         event
     }

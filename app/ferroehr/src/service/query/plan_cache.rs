@@ -160,10 +160,7 @@ impl PlanCache {
     /// How many plans the cache holds, and their bytes (#5926).
     #[must_use]
     pub fn held(&self) -> crate::memory::Held {
-        self.inner
-            .as_ref()
-            .map(crate::memory::held)
-            .unwrap_or_default()
+        self.inner.as_ref().map_or_default(crate::memory::held)
     }
 
     /// A snapshot of the cache's activity (observability + tests).

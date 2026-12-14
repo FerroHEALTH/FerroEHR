@@ -223,8 +223,11 @@ jobs:
           #    version inside these files is deliberate: it also catches
           #    cache keys added since this lane was written, which a list of
           #    known line numbers would silently miss. release.yml joined the
-          #    list when the release pipeline took over the image lanes (#2776).
-          for f in .github/workflows/ci.yml .github/workflows/containers.yml .github/workflows/release.yml; do
+          #    list when the release pipeline took over the image lanes (#2776),
+          #    and the nightly, deploy-probe and server-binary sites with 1.100.1.
+          for f in .github/workflows/ci.yml .github/workflows/containers.yml .github/workflows/release.yml \
+                   .github/workflows/nightly.yml .github/workflows/deploy-probe-k8s.yml \
+                   .github/workflows/deploy-probe-scheduled.yml .github/actions/server-binary/action.yml; do
             sed -i -E "s|(rust:[^@[:space:]]*@)sha256:[0-9a-f]{64}|\1${NEW_DIGEST}|g" "$f"
             sed -i -E "s|${old_re}|${NEW_VERSION}|g" "$f"
           done
@@ -290,7 +293,9 @@ jobs:
           residual=$(grep -Fn "$OLD_VERSION" \
             rust-toolchain.toml docker/Dockerfile docker/viewer/Dockerfile \
             .github/workflows/ci.yml .github/workflows/containers.yml \
-            .github/workflows/release.yml || true)
+            .github/workflows/release.yml .github/workflows/nightly.yml \
+            .github/workflows/deploy-probe-k8s.yml .github/workflows/deploy-probe-scheduled.yml \
+            .github/actions/server-binary/action.yml || true)
           if [ -n "$residual" ]; then
             echo "$residual"
             echo "::error::A pin still names $OLD_VERSION after the rewrite. A new pin site appeared that this lane does not know about — add it above."
@@ -303,7 +308,9 @@ jobs:
           pinned=$(grep -nE 'rust:[^@[:space:]]*@sha256:[0-9a-f]{64}' \
             docker/Dockerfile docker/viewer/Dockerfile \
             .github/workflows/ci.yml .github/workflows/containers.yml \
-            .github/workflows/release.yml || true)
+            .github/workflows/release.yml .github/workflows/nightly.yml \
+            .github/workflows/deploy-probe-k8s.yml .github/workflows/deploy-probe-scheduled.yml \
+            .github/actions/server-binary/action.yml || true)
           stale=$(printf '%s\n' "$pinned" | grep -v '^$' | grep -Fv "$NEW_DIGEST" || true)
           if [ -n "$stale" ]; then
             echo "$stale"

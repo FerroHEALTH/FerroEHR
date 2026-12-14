@@ -143,8 +143,7 @@ impl FerroEhrService {
                     (
                         &signing_ctx,
                         held.as_ref()
-                            .map(crate::system_log::reservation::Held::recording)
-                            .unwrap_or_default(),
+                            .map_or_default(crate::system_log::reservation::Held::recording),
                     ),
                     fence.as_deref(),
                 )

@@ -23,7 +23,6 @@ const RUNTIME_THREAD_STACK_BYTES: usize = 16 * 1024 * 1024;
 
 /// Runs the `ferroehr` binary with the command line `args`, the program name
 /// included, and returns the process exit code.
-#[must_use]
 pub fn main<I, T>(args: I) -> ExitCode
 where
     I: IntoIterator<Item = T>,

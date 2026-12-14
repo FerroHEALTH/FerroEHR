@@ -93,8 +93,7 @@ fn parse_contributions(body: &str) -> Result<ContributionPage, ViewerError> {
     let rows = doc
         .get("rows")
         .and_then(Value::as_array)
-        .map(|rows| rows.iter().map(contribution_row).collect())
-        .unwrap_or_default();
+        .map_or_default(|rows| rows.iter().map(contribution_row).collect());
     let total = doc
         .get("total")
         .and_then(Value::as_u64)

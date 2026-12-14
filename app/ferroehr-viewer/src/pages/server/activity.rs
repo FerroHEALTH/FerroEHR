@@ -108,7 +108,7 @@ fn ask_form(ask: &Ask, refusal: Option<&Refused>) -> Html {
         Some(tr(ConsoleMsg::ActivityAsk)),
         None,
         None,
-        form.then(refusal.map(Refused::view).unwrap_or_default()),
+        form.then(refusal.map_or_default(Refused::view)),
     )
 }
 
@@ -182,8 +182,7 @@ fn report(ask: &Ask, report: &Report) -> Html {
         let mut query = Query::parse(
             &crate::request::path_and_query()
                 .split_once('?')
-                .map(|(_, q)| q.to_owned())
-                .unwrap_or_default(),
+                .map_or_default(|(_, q)| q.to_owned()),
         );
         paging.write(&mut query, Sizes::STANDARD);
         let text = query.to_query_string();

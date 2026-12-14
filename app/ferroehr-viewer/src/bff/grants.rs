@@ -181,12 +181,11 @@ async fn rows(
     Ok(value
         .get("rows")
         .and_then(serde_json::Value::as_array)
-        .map(|rows| {
+        .map_or_default(|rows| {
             rows.iter()
                 .map(|row| row.as_array().cloned().unwrap_or_default())
                 .collect()
-        })
-        .unwrap_or_default())
+        }))
 }
 
 /// The roles holding a grant and the system agents, with the providers each
@@ -588,8 +587,7 @@ mod tests {
             agent
                 .acts_for
                 .first()
-                .map(|party| party.id.as_str())
-                .unwrap_or_default()
+                .map_or_default(|party| party.id.as_str())
         );
         assert_eq!(1, grants.roles.len());
         assert!(!grants.truncated);

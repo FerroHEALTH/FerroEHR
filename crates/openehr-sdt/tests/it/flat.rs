@@ -1697,8 +1697,7 @@ fn a_flat_write_that_decomposes_a_dv_state_is_refused() {
     assert_no_simplified_form(composition_from_flat(&bare, &wt, NOW));
     let message = composition_from_flat(&coded, &wt, NOW)
         .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default();
+        .map_or_default(|e| e.to_string());
     assert!(
         message.contains("master05") && message.contains("|raw"),
         "the diagnostic cites the missing table and the raw bypass: {message}"

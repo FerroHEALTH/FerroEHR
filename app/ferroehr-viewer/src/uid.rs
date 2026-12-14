@@ -82,8 +82,7 @@ pub fn uid_value_of(body: &str) -> String {
         reason = "the viewer reads the CDR JSON wire over ITS-REST — not the CDR internal seams (#1694)"
     )]
     serde_json::from_str::<serde_json::Value>(body)
-        .map(|doc| uid_value_of_document(&doc))
-        .unwrap_or_default()
+        .map_or_default(|doc| uid_value_of_document(&doc))
 }
 
 /// [`uid_value_of`] over an already-parsed document: the `uid.value` leaf, or an

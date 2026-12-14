@@ -69,7 +69,7 @@ pub(crate) fn parse_result_set(body: &str, offset: u32) -> Result<ResultPage, Vi
     let columns = doc
         .get("columns")
         .and_then(Value::as_array)
-        .map(|cols| {
+        .map_or_default(|cols| {
             cols.iter()
                 .enumerate()
                 .map(|(i, col)| {
@@ -79,17 +79,15 @@ pub(crate) fn parse_result_set(body: &str, offset: u32) -> Result<ResultPage, Vi
                         .map_or_else(|| format!("#{i}"), str::to_owned)
                 })
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     let rows = doc
         .get("rows")
         .and_then(Value::as_array)
-        .map(|rows| {
+        .map_or_default(|rows| {
             rows.iter()
                 .map(|row| row.as_array().cloned().unwrap_or_default())
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     Ok(ResultPage {
         columns,
         rows,

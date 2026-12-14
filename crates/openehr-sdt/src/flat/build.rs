@@ -557,11 +557,10 @@ pub(crate) fn wrapper_types(
             child_abs
                 .get(..=base + i)
                 .and_then(|abs| slots.iter().find(|slot| segments_match(&slot.path, abs)))
-                .map(|slot| WrapperFacts {
+                .map_or_default(|slot| WrapperFacts {
                     rm_type: Some(slot.rm_type.clone()),
                     name: slot.name.clone(),
                 })
-                .unwrap_or_default()
         })
         .collect()
 }

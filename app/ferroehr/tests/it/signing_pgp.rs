@@ -259,7 +259,7 @@ fn every_classical_signing_key_is_refused_at_boot() {
         };
         assert_eq!(*algorithm, expected, "{key_type:?}");
         assert_eq!(*fingerprint, format!("{:X}", key.primary_key.fingerprint()));
-        let message = err.source().map(ToString::to_string).unwrap_or_default();
+        let message = err.source().map_or_default(ToString::to_string);
         for needle in [fingerprint.as_str(), "ferrohealth-sop generate-key"] {
             assert!(message.contains(needle), "{key_type:?}: {message}");
         }
