@@ -536,6 +536,22 @@ mod tests {
     }
 
     #[test]
+    fn query_definition_store() {
+        let mut e = event(
+            EventActionCode::Create,
+            ObjectClass::QueryDefinition,
+            EventOutcome::Success,
+        );
+        e.object_id = Some("org.example::vitals".to_owned());
+        let xml = xml(&e, None);
+        assert!(xml.contains(r#"csd-code="110100""#));
+        assert!(xml.contains(r#"originalText="query definition""#));
+        assert!(xml.contains(r#"ParticipantObjectID="org.example::vitals""#));
+        assert!(!xml.contains(r#"originalText="Search Criteria""#));
+        assert!(!xml.contains(r#"originalText="Patient Number""#));
+    }
+
+    #[test]
     fn template_list_without_id_uses_fill() {
         // A template list has no single object id → URI object with the fill.
         let e = event(

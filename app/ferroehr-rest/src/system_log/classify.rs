@@ -30,7 +30,9 @@ pub fn audit_for(op: &str) -> Option<(EventActionCode, ObjectClass)> {
 mod tests {
     use super::*;
     use EventActionCode::{Create, Delete, Execute, Read, Update};
-    use ObjectClass::{Composition, Contribution, Demographic, Directory, Ehr, Query, Template};
+    use ObjectClass::{
+        Composition, Contribution, Demographic, Directory, Ehr, Query, QueryDefinition, Template,
+    };
     use ferroehr::system_log::event::AccessDomain;
 
     /// Every operation id in every generated ITS-REST `ROUTES` table.
@@ -192,6 +194,31 @@ mod tests {
         );
     }
 
+    /// A definition holds no personal health data, so every generated read
+    /// of one is recorded in the System domain, a stored query's definition
+    /// included; running the stored query stays an EHR read (#7677).
+    #[test]
+    fn a_definition_read_is_no_ehr_read() {
+        let mut misclassified = Vec::new();
+        for (method, path, op) in openehr_its::rest::generated::definition::ROUTES {
+            if !method.eq_ignore_ascii_case("get") {
+                continue;
+            }
+            match audit_for(op) {
+                Some((_, object)) if AccessDomain::of(object) == AccessDomain::System => {}
+                other => misclassified.push(format!("{method} {path} ({op}) → {other:?}")),
+            }
+        }
+        assert!(
+            misclassified.is_empty(),
+            "definition reads classified outside the System domain: {misclassified:#?}"
+        );
+        assert_eq!(
+            audit_for("definition_query_version_get"),
+            Some((Read, QueryDefinition))
+        );
+    }
+
     /// An operation without a row has no audit class: there is no fallback
     /// class it could be recorded under.
     #[test]
@@ -214,7 +241,11 @@ mod tests {
         );
         assert_eq!(
             audit_for("definition_query_store.yaml"),
-            Some((Create, Query))
+            Some((Create, QueryDefinition))
+        );
+        assert_eq!(
+            audit_for("query_execute_stored_query"),
+            Some((Execute, Query))
         );
         assert_eq!(audit_for("admin_ehr_delete_all"), Some((Delete, Ehr)));
         assert_eq!(

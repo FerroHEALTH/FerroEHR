@@ -696,6 +696,57 @@ async fn a_response_leaves_after_its_record_is_stored() {
     );
 }
 
+/// A stored query's definition holds no personal health data: storing and
+/// reading one writes one system record each and no access-log entry, while
+/// running it is an access the log covers (#7677).
+#[tokio::test]
+async fn a_stored_query_definition_writes_no_access_log_entry() {
+    let (audit, _socket, sender) = audit_capture(true).await;
+    let (_pg, app) = audit_app(sender).await;
+    let mut store = req("PUT", "/definition/query/org.test::defined", true);
+    store
+        .headers_mut()
+        .insert("content-type", http::HeaderValue::from_static("text/plain"));
+    *store.body_mut() = Body::from("SELECT e/ehr_id/value FROM EHR e");
+    let stored = app.clone().oneshot(store).await.expect("the store answers");
+    assert_eq!(stored.status(), StatusCode::OK, "the query is stored");
+    let read = app
+        .clone()
+        .oneshot(req("GET", "/definition/query/org.test::defined", true))
+        .await
+        .expect("the read answers");
+    assert_eq!(read.status(), StatusCode::OK, "the definition is read");
+    let (entries, records): (i64, Vec<(String, String, String)>) = (
+        sqlx::query_scalar("SELECT count(*) FROM audit.access_log_entry")
+            .fetch_one(&audit.pool())
+            .await
+            .expect("the entries count"),
+        sqlx::query_as(
+            "SELECT operation, resource_class, domain FROM audit.audit_event \
+              WHERE operation LIKE 'definition_query%' ORDER BY recorded_at",
+        )
+        .fetch_all(&audit.pool())
+        .await
+        .expect("the records read"),
+    );
+    assert_eq!(entries, 0, "a definition writes no access-log entry");
+    let system = |op: &str| {
+        (
+            op.to_owned(),
+            "query_definition".to_owned(),
+            "system".to_owned(),
+        )
+    };
+    assert_eq!(
+        records,
+        vec![
+            system("definition_query_store.yaml"),
+            system("definition_query_list")
+        ],
+        "one system record for each request"
+    );
+}
+
 /// A request whose records cannot be written is refused with `503`, never
 /// served unrecorded.
 #[tokio::test]
