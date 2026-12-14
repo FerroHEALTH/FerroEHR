@@ -81,9 +81,16 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 # `sharing=locked` serializes concurrent image builds on the one cache. The
 # binary is copied OUT of the mount in the same RUN — mounts are not part of
 # the image, so nothing under /app/target survives past this step.
+# Every checkout on the host shares the cache, and cargo judges a path crate
+# by mtimes, which `COPY` keeps, so `fresh-by-content.sh` first touches every
+# file whose content differs from the tree the cache last built: an image
+# links only crates compiled from its own context (#7617). Touching the
+# manifest after a build that succeeded marks the cache as written by it.
 RUN --mount=type=cache,target=/app/target,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
-    cargo auditable build --release --locked --jobs "${CARGO_BUILD_JOBS}" -p ferroehr-server \
+    bash scripts/release/fresh-by-content.sh /app /app/target \
+    && cargo auditable build --release --locked --jobs "${CARGO_BUILD_JOBS}" -p ferroehr-server \
+    && touch target/.source-manifest \
     && cp target/release/ferroehr /usr/local/bin/ferroehr \
     && bash scripts/release/split-debug.sh /usr/local/bin/ferroehr
 
