@@ -36,7 +36,9 @@ pub(in crate::service) struct Judged {
     /// The EHR as the request's verdict judged it: unrestricted, at the
     /// settings revision the verdict was judged on.
     pub(in crate::service) restriction: Restriction,
-    /// The commit instant, read off this replica's clock.
+    /// The commit instant, read off this replica's clock at the microsecond
+    /// precision `timestamptz` stores, so the instant the version is built
+    /// and signed at is the one the store keeps.
     pub(in crate::service) now: jiff::Timestamp,
 }
 
@@ -120,7 +122,8 @@ impl FerroEhrService {
                 ..Guard::default()
             },
             restriction: Some((false, revision)),
-            now: jiff::Timestamp::now(),
+            now: jiff::Timestamp::from_microsecond(jiff::Timestamp::now().as_microsecond())
+                .map_err(|e| ServiceError::internal("read this replica's clock", e))?,
         }))
     }
 }

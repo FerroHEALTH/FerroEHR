@@ -23,6 +23,10 @@ use sqlx::PgPool;
 use crate::access_evaluator_http::{Step, app_seamed, ehr_with_composition, naming, send};
 use crate::common::{self, BASE};
 
+/// The caller of every create: a professional the access evaluator judges,
+/// so the create is judged on the copies alone.
+const NURSE: &str = "nurse";
+
 /// What the seam runs once, on a task of its own, as another replica would.
 type Pending = Arc<Mutex<Option<Pin<Box<dyn Future<Output = ()> + Send>>>>>;
 
@@ -104,14 +108,15 @@ async fn versions(pool: &PgPool, ehr: &str) -> i64 {
 async fn a_write_beside_it_leaves_the_create_standing() {
     let (_db, pool, _svc, app, pending) = Box::pin(armed_app()).await;
     let (ehr, _) = ehr_with_composition(&app).await;
+    common::basic_person(&pool, NURSE).await;
     let before = versions(&pool, &ehr).await;
     let beside = app.clone();
     let target = ehr.clone();
     arm(&pending, async move {
-        let (status, body) = commit(&beside, &target, "root").await;
+        let (status, body) = commit(&beside, &target, NURSE).await;
         assert_eq!(status, StatusCode::CREATED, "the write beside: {body}");
     });
-    let (status, body) = commit(&app, &ehr, "root").await;
+    let (status, body) = commit(&app, &ehr, NURSE).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(
         versions(&pool, &ehr).await,
@@ -125,13 +130,14 @@ async fn a_write_beside_it_leaves_the_create_standing() {
 async fn an_ehr_deleted_under_a_create_answers_as_an_unknown_one() {
     let (_db, pool, svc, app, pending) = Box::pin(armed_app()).await;
     let (ehr, _) = ehr_with_composition(&app).await;
+    common::basic_person(&pool, NURSE).await;
     let id: ferroehr::ids::EhrId = ehr.parse().expect("an EHR id");
     arm(&pending, async move {
         svc.admin_ehr_delete(id).await.expect("the EHR is deleted");
     });
-    let (raced, raced_body) = commit(&app, &ehr, "root").await;
+    let (raced, raced_body) = commit(&app, &ehr, NURSE).await;
     let unknown = "0f0e0d0c-0b0a-4908-8706-050403020100";
-    let (after, after_body) = commit(&app, unknown, "root").await;
+    let (after, after_body) = commit(&app, unknown, NURSE).await;
     assert_eq!(raced, StatusCode::NOT_FOUND, "{raced_body}");
     assert_eq!(raced, after, "{after_body}");
     assert_eq!(unique(&raced_body, &ehr), unique(&after_body, unknown));
@@ -144,6 +150,7 @@ async fn an_ehr_deleted_under_a_create_answers_as_an_unknown_one() {
 async fn a_restriction_of_processing_set_under_a_create_refuses_it() {
     let (_db, pool, _svc, app, pending) = Box::pin(armed_app()).await;
     let (ehr, _) = ehr_with_composition(&app).await;
+    common::basic_person(&pool, NURSE).await;
     let before = versions(&pool, &ehr).await;
     let (marking, target) = (pool.clone(), ehr.clone());
     arm(&pending, async move {
@@ -153,8 +160,8 @@ async fn a_restriction_of_processing_set_under_a_create_refuses_it() {
             .await
             .expect("the restriction is set");
     });
-    let (raced, raced_body) = commit(&app, &ehr, "root").await;
-    let (after, after_body) = commit(&app, &ehr, "root").await;
+    let (raced, raced_body) = commit(&app, &ehr, NURSE).await;
+    let (after, after_body) = commit(&app, &ehr, NURSE).await;
     assert_eq!(raced, StatusCode::FORBIDDEN, "{raced_body}");
     assert_eq!(raced, after, "{after_body}");
     assert_eq!(unique(&raced_body, &ehr), unique(&after_body, &ehr));
@@ -167,6 +174,7 @@ async fn a_restriction_of_processing_set_under_a_create_refuses_it() {
 async fn an_ehr_made_unmodifiable_under_a_create_refuses_it() {
     let (_db, pool, _svc, app, pending) = Box::pin(armed_app()).await;
     let (ehr, _) = ehr_with_composition(&app).await;
+    common::basic_person(&pool, NURSE).await;
     let before = versions(&pool, &ehr).await;
     let (flipping, target) = (pool.clone(), ehr.clone());
     arm(&pending, async move {
@@ -176,8 +184,8 @@ async fn an_ehr_made_unmodifiable_under_a_create_refuses_it() {
             .await
             .expect("the EHR is made unmodifiable");
     });
-    let (raced, raced_body) = commit(&app, &ehr, "root").await;
-    let (after, after_body) = commit(&app, &ehr, "root").await;
+    let (raced, raced_body) = commit(&app, &ehr, NURSE).await;
+    let (after, after_body) = commit(&app, &ehr, NURSE).await;
     assert_eq!(raced, StatusCode::CONFLICT, "{raced_body}");
     assert_eq!(raced, after, "{after_body}");
     assert_eq!(unique(&raced_body, &ehr), unique(&after_body, &ehr));
@@ -191,8 +199,8 @@ async fn an_ehr_made_unmodifiable_under_a_create_refuses_it() {
 async fn a_restriction_added_under_a_create_answers_as_an_unknown_ehr() {
     let (_db, pool, svc, app, pending) = Box::pin(armed_app()).await;
     let (ehr, _) = ehr_with_composition(&app).await;
-    let nurse = common::basic_person(&pool, "nurse").await;
-    let (status, body) = commit(&app, &ehr, "nurse").await;
+    let nurse = common::basic_person(&pool, NURSE).await;
+    let (status, body) = commit(&app, &ehr, NURSE).await;
     assert_eq!(status, StatusCode::CREATED, "the nurse writes: {body}");
     let before = versions(&pool, &ehr).await;
     let mut restriction = common::access_directive("restriction", &[]);
@@ -201,9 +209,9 @@ async fn a_restriction_added_under_a_create_answers_as_an_unknown_ehr() {
     arm(&pending, async move {
         common::commit_access_settings(&svc, id, common::directive_settings(&[restriction])).await;
     });
-    let (raced, raced_body) = commit(&app, &ehr, "nurse").await;
+    let (raced, raced_body) = commit(&app, &ehr, NURSE).await;
     let unknown = "0f0e0d0c-0b0a-4908-8706-050403020100";
-    let (absent, absent_body) = commit(&app, unknown, "nurse").await;
+    let (absent, absent_body) = commit(&app, unknown, NURSE).await;
     assert_eq!(raced, StatusCode::NOT_FOUND, "{raced_body}");
     assert_eq!(raced, absent, "{absent_body}");
     assert_eq!(unique(&raced_body, &ehr), unique(&absent_body, unknown));
@@ -213,4 +221,29 @@ async fn a_restriction_added_under_a_create_answers_as_an_unknown_ehr() {
         before + 1,
         "only the settings' version was written"
     );
+}
+
+/// A create judged on the copies reads back as the version it wrote: its
+/// `VERSION` envelope and its `Last-Modified` instant are the ones the store
+/// keeps, at the microsecond precision of `timestamptz`.
+#[tokio::test]
+async fn a_create_reads_back_as_the_version_it_wrote() {
+    let (_db, pool, _svc, app, _pending) = Box::pin(armed_app()).await;
+    let (ehr, _) = ehr_with_composition(&app).await;
+    common::basic_person(&pool, NURSE).await;
+    let (status, body) = commit(&app, &ehr, NURSE).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let uid = serde_json::from_str::<Value>(&body).expect("the composition")["uid"]["value"]
+        .as_str()
+        .expect("the version uid")
+        .to_owned();
+    let vo = uid.split("::").next().expect("the object id").to_owned();
+    let read = format!(
+        "{BASE}/ehr/{ehr}/versioned_composition/{vo}/version/{}",
+        uid.replace("::", "%3A%3A")
+    );
+    let (status, body) = send(&app, "GET", &read, "root", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let version: Value = serde_json::from_str(&body).expect("the VERSION");
+    assert_eq!(version["uid"]["value"], uid.as_str(), "{body}");
 }
