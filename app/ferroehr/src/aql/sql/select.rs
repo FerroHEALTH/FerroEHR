@@ -23,7 +23,7 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{
     AggFunc, Coercion, LeafPath, PathTarget, QueryIr, SelectColumn, SelectValue, StructureStep,
 };
-use crate::db::iden::{Node, VersionRow};
+use crate::db::iden::VersionRow;
 
 use super::expr::{
     col, iden, leaf_path_string, literal_value, order_coercion, to_jsonb, type_cond,
@@ -106,12 +106,15 @@ impl Builder<'_> {
             return Vec::new();
         }
         let mut aliases = Vec::with_capacity(roots.len());
-        for (i, (root, _)) in roots.iter().enumerate() {
+        // NOTE: our own design (#7630), the locator names the version row the root was served
+        // through: a root's node rows carry the content key, an earlier version's when its content is shared.
+        for (i, (_, version)) in roots.iter().enumerate() {
             let vo = format!("{}{i}", super::ACCESS_VO_PREFIX);
             let sv = format!("{}{i}", super::ACCESS_SV_PREFIX);
-            self.q.expr_as(col(root, Node::VoId), iden(vo.as_str()));
             self.q
-                .expr_as(col(root, Node::SysVersion), iden(sv.as_str()));
+                .expr_as(col(version, VersionRow::VoId), iden(vo.as_str()));
+            self.q
+                .expr_as(col(version, VersionRow::SysVersion), iden(sv.as_str()));
             aliases.push((vo, sv));
         }
         aliases
