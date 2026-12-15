@@ -140,6 +140,7 @@ mod ehr_index_ihe;
 mod episode_placement;
 mod ext_functions;
 mod external_callers;
+mod facts_prototype;
 mod federation_agreements;
 mod federation_node;
 mod fixtures;

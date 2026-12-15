@@ -170,6 +170,8 @@ openehr-query = { path = "../../crates/openehr-query" }
 [dev-dependencies]
 flate2 = { workspace = true }
 allocation-counter.workspace = true
+# The design C facts prototype (#7706) reads the process CPU.
+nix = { workspace = true, features = ["resource", "time"] }
 # Every feature the integration modules USE, named here rather than left to
 # unification (#3207). The `multimedia` modules reach `ferroehr_ext`
 # directly. The modules that import the library's `fhir`-gated

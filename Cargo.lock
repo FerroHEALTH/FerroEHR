@@ -2222,6 +2222,7 @@ dependencies = [
  "jsonschema",
  "miniz_oxide 0.9.1",
  "moka",
+ "nix 0.32.0",
  "opendal",
  "openehr-adl",
  "openehr-am",
