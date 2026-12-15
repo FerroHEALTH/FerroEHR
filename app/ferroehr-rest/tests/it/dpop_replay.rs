@@ -81,7 +81,7 @@ impl Replica {
 
 /// Signs a `DPoP` proof for [`PATH`] with a fresh ES256 key and `jti`.
 fn proof(jti: &str) -> String {
-    let key = rcgen::KeyPair::generate().expect("an ES256 key");
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("an ES256 key");
     let point = key.public_key_raw();
     let (x, y) = point
         .get(1..33)
