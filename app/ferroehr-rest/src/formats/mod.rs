@@ -14,3 +14,4 @@
 //! with the negotiation core in [`crate::overview::negotiate`].
 
 pub mod dispatch;
+pub mod rendered;

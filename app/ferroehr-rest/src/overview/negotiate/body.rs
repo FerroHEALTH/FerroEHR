@@ -258,7 +258,7 @@ pub(crate) fn empty_with_location(status: StatusCode, location: &str) -> Respons
 /// makes a MUST ("Proper header `Content-Type: application/xml` MUST be
 /// present in the response of the service unless the response has no content
 /// body").
-fn xml_media(ns: Namespace) -> &'static str {
+pub(crate) fn xml_media(ns: Namespace) -> &'static str {
     match ns {
         Namespace::V1 => APPLICATION_XML_V1,
         Namespace::V2 => APPLICATION_XML,

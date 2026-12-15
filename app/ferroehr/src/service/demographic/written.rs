@@ -111,6 +111,7 @@ impl FerroEhrService {
             return Ok(RawServiceResponse {
                 body: ReadBody::Value(serde_json::Value::Null),
                 meta: None,
+                rendered: None,
             });
         }
         Ok(support::raw_version_response(vo_id, raw)?)

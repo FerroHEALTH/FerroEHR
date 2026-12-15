@@ -149,6 +149,13 @@ impl StoredText {
         Ok(f(whole.get(..HEAD).unwrap_or(whole)))
     }
 
+    /// The bytes the column held: the gzip member, or the text of a `text`
+    /// column.
+    #[must_use]
+    pub fn stored(&self) -> &Bytes {
+        self.0.stored().1
+    }
+
     /// The gzip member the text was stored as, `None` for a `text` column.
     #[must_use]
     pub fn gzip(&self) -> Option<&Bytes> {

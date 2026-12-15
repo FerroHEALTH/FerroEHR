@@ -32,6 +32,7 @@ use openehr_rm::prelude::Composition;
 use ferroehr::access_eval::alongside::Use;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::ehr::composition_read::{JudgedRead, VersionAhead};
+use ferroehr::service::ehr::rendered::RenderSlot;
 use ferroehr::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
 use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::change::Committed;
@@ -314,7 +315,11 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
             .composition_at_time(ehr_id, uid.vo_id, p.version_at_time)
             .await?
     };
-    let RawServiceResponse { body, meta } = read;
+    let RawServiceResponse {
+        body,
+        meta,
+        rendered,
+    } = read;
     // A read by version id whose `If-None-Match` names the version answers
     // `304` once judged (RFC 9110 §15.4.5); the version never changes (RM
     // common master06 §Version Identification).
@@ -327,7 +332,7 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
     // NOTE: our own design (#6255), the last statement has answered, so the render holds no
     // connection; a render that needs the store again checks out through the request scope.
     ferroehr::db::acquire::release_held();
-    let rendered = render_read(&state, &parts, body, meta);
+    let rendered = render_read(&state, &parts, (body, rendered), meta);
     stage::instrument(Stage::Encode, rendered).await
 }
 
@@ -340,7 +345,7 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
 async fn render_read(
     state: &AppState,
     parts: &RequestParts,
-    body: ReadBody,
+    (body, rendered): (ReadBody, Option<Box<RenderSlot>>),
     meta: Option<ResourceMeta>,
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
@@ -351,6 +356,12 @@ async fn render_read(
     // bytes verbatim (the body is uid-stamped at commit); the rest parse.
     let expand = params::query_param(q, "expand_multimedia").as_deref() == Some("true");
     let accept = negotiate::resolve_accept(h, COMPOSITION_FORMATS, WireFormat::CanonicalJson);
+    if !expand
+        && let (Some(slot), ReadBody::RawJson(text)) = (&rendered, &body)
+        && let Some(out) = crate::formats::rendered::composition(state, h, accept, slot, text).await
+    {
+        return Ok(versioned(out, meta.as_ref()));
+    }
     // A simplified accept with no multimedia expansion reads the stored text
     // straight into typed RM and flattens it (#6003).
     if let Some(fmt @ (WireFormat::Flat | WireFormat::Structured)) = accept

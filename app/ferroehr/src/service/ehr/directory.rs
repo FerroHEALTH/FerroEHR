@@ -161,6 +161,7 @@ impl FerroEhrService {
             return Ok(RawServiceResponse {
                 body,
                 meta: Some(meta),
+                rendered: None,
             });
         };
         let folder = body
@@ -172,6 +173,7 @@ impl FerroEhrService {
         Ok(RawServiceResponse {
             body: ReadBody::Value(sub),
             meta: Some(meta),
+            rendered: None,
         })
     }
 
@@ -365,5 +367,6 @@ fn deleted_folder() -> RawServiceResponse {
     RawServiceResponse {
         body: ReadBody::Value(Value::Null),
         meta: None,
+        rendered: None,
     }
 }
