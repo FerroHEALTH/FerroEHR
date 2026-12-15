@@ -664,7 +664,22 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   uid, bundle and content digest in `access_log_imported_folded`, so each
   bundle still verifies. Every access to EHR data writes one entry per EHR
   it reached, refusals and reads of the log included, and every record is
-  durable before the response that reports its access (#5747, #5745):
+  durable before the response that reports its access (#5747, #5745). That
+  timing is FerroEHR's own rule, not the law's (#7674): Regulation (EU)
+  2025/327 asks for a record of every access event or group of events
+  (Annex II 3.2), review tools (3.3), retention by origin and category
+  (3.4) and the person's access to the information for at least three
+  years (Art. 9(2)), and GDPR Art. 32(1)(b), (c) asks for security
+  appropriate to the risk; neither text, nor an adopted EHDS implementing
+  act, states when a record must reach disk. The Art. 36 common
+  specifications, due by 26 March 2027, are where a timing could appear,
+  and their adoption triggers a re-read. On 2026-12-15 an asynchronous
+  commit of the records of reads, searches and refusals was measured
+  against this rule in interleaved holds: with a flush right after each
+  answer it was level on writes and about 5 % faster on reads at the median
+  pair, which did not pay for the redo, the watermark and the gap entries
+  it needs, so every record stays flushed before the answer (#7675, branch
+  `perf/read-access-record-async-commit`).
   `AuditSender::record` builds the entries from the request's `AuditEvent`s
   (`access_log::entry`) and `AuditStore::write` puts every record of the
   request, with each entry's index row (the record's search columns and its
