@@ -154,6 +154,7 @@ pub(super) fn raw_version_response(
         return Ok(RawServiceResponse {
             body: ReadBody::Value(resp.body),
             meta: resp.meta,
+            rendered: None,
         });
     };
     let read = raw.read;
@@ -165,6 +166,7 @@ pub(super) fn raw_version_response(
     Ok(RawServiceResponse {
         body: ReadBody::RawJson(text),
         meta: Some(meta),
+        rendered: None,
     })
 }
 

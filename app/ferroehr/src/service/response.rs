@@ -185,6 +185,9 @@ pub struct RawServiceResponse {
     pub body: ReadBody,
     /// Resource metadata for header derivation, if any.
     pub meta: Option<ResourceMeta>,
+    /// Where a COMPOSITION version's other forms are kept once rendered,
+    /// beside a body served as its stored text.
+    pub rendered: Option<Box<crate::service::ehr::rendered::RenderSlot>>,
 }
 
 impl<B> ServiceResponse<B> {

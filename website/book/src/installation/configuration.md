@@ -335,6 +335,7 @@ describes them.
 | Binding lookups | `copy="binding"` | 65 536 logins | about 820 B for a professional in one group | 51 MiB |
 | `PERSON` names | `copy="party_name"` | 65 536 parties | about 310 B | 20 MiB |
 | COMPOSITION versions | `copy="object_version"` | 64 MiB | the version's body text and its metadata | 64 MiB |
+| COMPOSITION versions rendered in XML, FLAT or STRUCTURED, or decompressed to JSON | `copy="object_version_rendered"` | 32 MiB | the rendered text and the stored body it came from: about 130 KB for the IPS composition in XML or JSON | 32 MiB |
 | Created EHR representations | `cache="created_ehr"` | 4096 EHRs, 30 s each | about 3.3 KB | 13 MiB |
 | WebTemplates | `cache="web_template"` | 256 templates | the template's JSON text: 12 KB median, 127 KB at the 90th percentile, 610 KB at most of the CKM library | 3 MiB at the median; 32 MiB at the 90th percentile |
 | AQL plans | `cache="aql_plan"` | `[record.query] plan_cache_capacity`, 256 by default | about 3.4 KB for a one-observation query | 0.9 MiB at 256 |
@@ -342,8 +343,8 @@ describes them.
 | Audit subjects | `cache="audit_subjects"` | 100 000 EHRs, 1 h each | about 410 B | 39 MiB |
 | Token verdicts | `cache="token_verdicts"` | 10 000 tokens and 16 MiB per `[auth]` issuer, each until the token's `exp` | about 400 B for a token with 400 B of claims | 4 MiB per issuer; 16 MiB at most |
 
-Their sum is about 264 MiB per replica with typical WebTemplates and EHRs
-and one issuer's tokens without settings, and about 321 MiB at the 90th
+Their sum is about 296 MiB per replica with typical WebTemplates and EHRs
+and one issuer's tokens without settings, and about 353 MiB at the 90th
 percentile of WebTemplates with every held EHR carrying 4 KB of settings and
 the token verdicts at their byte bound.
 

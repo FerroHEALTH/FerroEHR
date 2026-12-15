@@ -159,6 +159,7 @@ where
                     .text_len()
                     .is_ok_and(|len| precompressed.serves(headers, len)) =>
             {
+                // NOTE: RFC 9110 §8.8.1, the weak `ETag` both codings carry names semantically equal forms.
                 let mut resp = body(status, APPLICATION_JSON, member.clone());
                 let coded = resp.headers_mut();
                 coded.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
@@ -258,7 +259,7 @@ pub(crate) fn empty_with_location(status: StatusCode, location: &str) -> Respons
 /// makes a MUST ("Proper header `Content-Type: application/xml` MUST be
 /// present in the response of the service unless the response has no content
 /// body").
-fn xml_media(ns: Namespace) -> &'static str {
+pub(crate) fn xml_media(ns: Namespace) -> &'static str {
     match ns {
         Namespace::V1 => APPLICATION_XML_V1,
         Namespace::V2 => APPLICATION_XML,

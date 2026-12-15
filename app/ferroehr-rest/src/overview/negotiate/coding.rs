@@ -26,6 +26,13 @@ impl Precompressed {
         }
     }
 
+    /// Whether a read's representation varies with `Accept-Encoding`: while
+    /// the response compression is on, so a `304` names the field as the
+    /// `200` would (RFC 9110 §15.4.5).
+    pub(crate) fn varies(self) -> bool {
+        self.min_size.is_some()
+    }
+
     /// Whether a body of `len` bytes goes out as its stored gzip member to
     /// the client whose `Accept-Encoding` is in `headers`.
     pub(crate) fn serves(self, headers: &HeaderMap, len: usize) -> bool {

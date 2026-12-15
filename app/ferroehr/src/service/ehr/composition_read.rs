@@ -17,6 +17,8 @@
               stored canonical body"
 )]
 
+use std::sync::Arc;
+
 use openehr_base::prelude::ObjectVersionId;
 use openehr_rm::draft::access_control::terminology::Refusal;
 use serde_json::Value;
@@ -27,6 +29,7 @@ use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::ehr::rendered::RenderSlot;
 use crate::service::ehr::version_copy::Held;
 use crate::service::response::{RawServiceResponse, ReadBody};
 use crate::storage::access_facts::{HeadFacts, visible};
@@ -262,9 +265,15 @@ impl FerroEhrService {
             return Ok(RawServiceResponse {
                 body: ReadBody::Value(Value::Null),
                 meta: None,
+                rendered: None,
             });
         }
         let read = raw.read;
+        let slot = RenderSlot::new(
+            Arc::clone(&self.version_copy),
+            (vo_id, read.tree),
+            read.content.template_id.clone(),
+        );
         let meta = self
             .version_meta(
                 ehr_id,
@@ -280,9 +289,11 @@ impl FerroEhrService {
             ))
             .with_content(vec![read.content.clone()]);
         let body = self.served_body(vo_id, read, raw.raw_json)?;
+        let rendered = matches!(body, ReadBody::RawJson(_)).then(|| Box::new(slot));
         Ok(RawServiceResponse {
             body,
             meta: Some(meta),
+            rendered,
         })
     }
 }
