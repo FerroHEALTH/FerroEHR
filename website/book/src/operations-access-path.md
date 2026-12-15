@@ -54,8 +54,10 @@ the copy is `object_version`, and a version the bound evicted is dropped with
 the scope `object_version_evicted`.
 
 A read of a COMPOSITION in canonical XML, FLAT or STRUCTURED renders the
-stored canonical JSON once and keeps the result beside the copy, up to 32 MiB,
-under the version and the form, with the stored bytes it was rendered from
+stored canonical JSON once, and a canonical JSON read by a client that takes
+no gzip decompresses the stored body once; each keeps the result beside the
+copy, up to 32 MiB, under the version and the form, with the stored bytes it
+was rendered from
 and, for FLAT and STRUCTURED, the web template it was flattened with. A later
 read of the same version in the same form, by its version id or as the latest
 version, is judged and recorded as any read is and then served those bytes
@@ -132,7 +134,7 @@ answers `503`, so no decision is made without it.
 
 | Metric | Type | Labels | What it tells you |
 |---|---|---|---|
-| `access_copy_entries` | gauge | `copy` | Entries each copy holds: `ehr` (EHRs of the per-EHR copy), `classes` (the class copy), `care_subjects` (subjects whose care relationships are held), `care_persons` (record subjects whose `PERSON` is held), `care_teams` (care teams held), `care_patients` and `care_declared` (the patients of those teams and the record subjects they declare), `caller_facts` (the parties the caller facts copy holds), `grants` (the capabilities and client `ACTOR`s the grants copy holds), `binding` and `party_name` (the logins and the `PERSON` names the binding copy holds), `object_version` (COMPOSITION versions the version copy holds), `object_version_rendered` (the XML, FLAT and STRUCTURED renderings it keeps). |
+| `access_copy_entries` | gauge | `copy` | Entries each copy holds: `ehr` (EHRs of the per-EHR copy), `classes` (the class copy), `care_subjects` (subjects whose care relationships are held), `care_persons` (record subjects whose `PERSON` is held), `care_teams` (care teams held), `care_patients` and `care_declared` (the patients of those teams and the record subjects they declare), `caller_facts` (the parties the caller facts copy holds), `grants` (the capabilities and client `ACTOR`s the grants copy holds), `binding` and `party_name` (the logins and the `PERSON` names the binding copy holds), `object_version` (COMPOSITION versions the version copy holds), `object_version_rendered` (the decompressed JSON, XML, FLAT and STRUCTURED renderings it keeps). |
 | `access_copy_size_bytes` | gauge | `copy` | Bytes each copy takes, by the same `copy` labels, as its weights estimate them. `care_teams`, `care_patients` and `care_declared` together are the care censuses that the 64 MiB bound holds, `object_version` is held against its own 64 MiB and `object_version_rendered` against its own 32 MiB. The [memory budget](installation/configuration.md#memory-budget) lists every cap. |
 | `cache_entries` | gauge | `cache` | Entries each cache holds: `created_ehr`, `web_template`, `aql_plan`, `archetype_lineage`, while auditing is on `audit_subjects`, and while `[auth]` trusts a token issuer `token_verdicts` (the verified tokens whose verdicts are held until their `exp`, summed over the issuers). |
 | `cache_size_bytes` | gauge | `cache` | Bytes each cache takes, by the same `cache` labels, as its weights estimate them. |

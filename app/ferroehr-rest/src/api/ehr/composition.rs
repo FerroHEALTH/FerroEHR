@@ -15,7 +15,7 @@
 )]
 
 use axum::response::Response;
-use http::StatusCode;
+use http::{HeaderValue, StatusCode, header};
 use serde_json::Value;
 
 use openehr_base::prelude::UidBasedId;
@@ -325,8 +325,12 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
     // common master06 §Version Identification).
     if addressed
         && let Some(meta) = &meta
-        && let Some(resp) = negotiate::resource::not_modified(h, meta, Tree::Ehr)
+        && let Some(mut resp) = negotiate::resource::not_modified(h, meta, Tree::Ehr)
     {
+        if state.precompressed().varies() {
+            resp.headers_mut()
+                .append(header::VARY, HeaderValue::from_static("accept-encoding"));
+        }
         return Ok(resp);
     }
     // NOTE: our own design (#6255), the last statement has answered, so the render holds no

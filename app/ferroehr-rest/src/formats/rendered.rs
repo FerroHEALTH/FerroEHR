@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A COMPOSITION read in XML, FLAT or STRUCTURED served from its kept form.
+//! A COMPOSITION read in canonical JSON to a client the stored gzip member
+//! does not serve, or in XML, FLAT or STRUCTURED, served from its kept form.
 //!
 //! The version copy keeps the forms ([`ferroehr::service::ehr::rendered`]),
-//! each written once per version and form from the stored bytes (#7696). A
+//! each written once per version and form from the stored bytes (#7696,
+//! #7701). A
 //! form this module does not serve, or a body that does not render, goes to
 //! the renderers of `negotiate::body` and [`crate::formats::dispatch`], which
 //! answer it as they answer any read. No openEHR spec governs the copy: our
@@ -35,6 +37,30 @@ pub(crate) async fn composition(
 ) -> Option<Response> {
     // NOTE: our own design (#7696), every failure here falls to the uncached renderers, which answer it.
     match accept? {
+        WireFormat::CanonicalJson => {
+            // NOTE: RFC 9110 §8.4.1, a client the stored member serves takes it as stored.
+            let len = text.text_len().ok()?;
+            if text.gzip().is_none() || state.precompressed().serves(headers, len) {
+                return None;
+            }
+            if let Some(kept) = slot.get(Form::Json, text).await {
+                return Some(negotiate::body::body(
+                    StatusCode::OK,
+                    negotiate::APPLICATION_JSON,
+                    kept,
+                ));
+            }
+            let inflated = text.bytes().ok()?.clone();
+            Some(
+                kept(
+                    (slot, text),
+                    Form::Json,
+                    negotiate::APPLICATION_JSON,
+                    inflated,
+                )
+                .await,
+            )
+        }
         WireFormat::CanonicalXml => {
             let ns = negotiate::accept_xml_namespace(headers)?;
             let media = negotiate::body::xml_media(ns);
