@@ -35,6 +35,9 @@ pub const AUTH_FAILURES: &str = "auth_failures";
 pub const BINDING_REFUSALS: &str = "binding_refusals";
 /// Database pool connections (`state`), sampled as a gauge.
 pub const DB_POOL_CONNECTIONS: &str = "db_pool_connections";
+/// The database's buffer hits and reads (`pool`, `kind`), sampled as a gauge
+/// from `pg_stat_database`.
+pub const DB_BUFFER_BLOCKS: &str = "db_buffer_blocks";
 /// Database connection-acquire latency.
 pub const DB_POOL_ACQUIRE_DURATION: &str = "db_pool_acquire_duration";
 /// How long a request held each pooled connection it checked out (#5774).
@@ -396,6 +399,7 @@ mod tests {
             AUTH_FAILURES,
             BINDING_REFUSALS,
             DB_POOL_CONNECTIONS,
+            DB_BUFFER_BLOCKS,
             DB_POOL_ACQUIRE_DURATION,
             DB_POOL_HOLD_DURATION,
             DB_POOL_NESTED_ACQUIRES,
@@ -510,6 +514,36 @@ mod tests {
             rendered.contains("db_pool_acquire_duration_seconds_bucket{le=\"0.0001\"}"),
             "the acquire histogram carries its own ladder, not the default one: {rendered}"
         );
+    }
+
+    /// The buffer counters render as one gauge family under the name the
+    /// shipped Grafana dashboard queries, with each `kind` a sample.
+    #[test]
+    fn the_buffer_gauge_renders_its_hits_and_reads() {
+        let telemetry = provider();
+        let meter = telemetry.meter(SCOPE);
+        let _instruments = Metrics::new(&meter);
+        let buffers = crate::telemetry::samplers::buffer_gauge(&meter);
+        buffers.record(990, &[KeyValue::new("kind", "hit")]);
+        buffers.record(10, &[KeyValue::new("kind", "read")]);
+
+        let rendered = telemetry
+            .render_prometheus()
+            .expect("the exposition should encode");
+        assert!(
+            rendered.contains("# TYPE db_buffer_blocks gauge"),
+            "db_buffer_blocks renders as a gauge: {rendered}"
+        );
+        for (kind, value) in [("hit", "990"), ("read", "10")] {
+            assert!(
+                rendered
+                    .lines()
+                    .any(|line| line.starts_with("db_buffer_blocks{")
+                        && line.contains(&format!("kind=\"{kind}\""))
+                        && line.ends_with(&format!(" {value}"))),
+                "db_buffer_blocks carries kind={kind} at {value}: {rendered}"
+            );
+        }
     }
 
     /// One instrument, one kind.

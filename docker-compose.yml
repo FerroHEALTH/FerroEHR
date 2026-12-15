@@ -175,13 +175,17 @@ services:
       PG_INIT_DB: ${PG_INIT_DB:-ferroehr}
     # pg_stat_statements is loaded so a measured run (`veredictum perf`) can
     # attribute time per statement; negligible overhead, ships in the stock
-    # image.
+    # image. pg_prewarm's autoprewarm worker records the shared buffers every
+    # five minutes and loads them back after a restart, so the hot set is warm
+    # before the first requests read it (PostgreSQL 18 docs, F.30 pg_prewarm).
     # The same PG tuning floor the measurement instruments assume, so a local
     # probe measures the tuned configuration.
     command:
       - postgres
       - -c
-      - shared_preload_libraries=pg_stat_statements
+      - shared_preload_libraries=pg_stat_statements,pg_prewarm
+      - -c
+      - pg_prewarm.autoprewarm=on
       - -c
       - shared_buffers=${BENCH_PG_SHARED_BUFFERS:-1GB}
       - -c

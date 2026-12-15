@@ -1901,7 +1901,7 @@ jobs:
               -e POSTGRES_USER=openehr -e POSTGRES_PASSWORD=openehr -e POSTGRES_DB=openehr_test \
               "$POSTGRES_18" postgres \
               -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
-              -c max_connections=400 -c shared_preload_libraries=pg_stat_statements \
+              -c max_connections=400 -c shared_preload_libraries=pg_stat_statements,pg_prewarm \
               -c pg_stat_statements.track=all -c pg_stat_statements.max=100000 \
               -c wal_keep_size=1GB
           done

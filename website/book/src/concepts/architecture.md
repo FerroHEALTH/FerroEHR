@@ -195,8 +195,8 @@ index-friendly, and every write emits a contribution and an audit row in the
 data.
 
 There is also a **cold tier**: an administrator can archive EHRs and demographic
-parties into a separate schema in the same database, shrinking the tables that
-serve everyday traffic. Archived records stay readable by id and come back
+parties into the cold partitions of the tables that hold them, shrinking the
+hot partitions that serve everyday traffic. Archived records stay readable by id and come back
 automatically on write, but they leave the AQL-visible store until then. The
 trade is spelled out in
 [Admin & messaging APIs](../operations-admin-apis.md).
