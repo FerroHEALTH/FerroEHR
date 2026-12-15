@@ -29,6 +29,7 @@ use openehr_sdt::flat::webtemplate::model::WebTemplate;
 
 use crate::ids::VoId;
 use crate::memory::{ARC_COUNTS, CACHE_ENTRY, Weigh, bytes, gauge};
+use crate::party_binding::request::defer;
 use crate::service::ehr::access_cache::{Lookup, dropped, looked_up};
 use crate::storage::access_facts::HeadFacts;
 use crate::storage::version_repo::read::StoredVersion;
@@ -223,12 +224,7 @@ impl VersionCopy {
     /// The held version `key`, counted as a hit or a miss.
     pub(crate) async fn get(&self, key: Key) -> Option<Arc<Held>> {
         let held = self.inner.get(&key).await;
-        let result = if held.is_some() {
-            Lookup::Hit
-        } else {
-            Lookup::Miss
-        };
-        looked_up(COPY, result, 1);
+        counted(false, held.is_some());
         held
     }
 
@@ -246,12 +242,7 @@ impl VersionCopy {
     /// The rendering `key`, counted as a hit or a miss.
     pub(crate) async fn rendering(&self, key: &RenderKey) -> Option<Rendering> {
         let rendering = self.rendered.get(key).await;
-        let result = if rendering.is_some() {
-            Lookup::Hit
-        } else {
-            Lookup::Miss
-        };
-        looked_up(RENDERED, result, 1);
+        counted(true, rendering.is_some());
         rendering
     }
 
@@ -274,6 +265,18 @@ impl VersionCopy {
     /// How many renderings the copy holds, and their bytes.
     pub(crate) fn rendered_held(&self) -> (u64, u64) {
         (self.rendered.entry_count(), self.rendered.weighted_size())
+    }
+}
+
+/// Counts one lookup of the versions, or of the renderings when `rendered`,
+/// once the ride's run is answered, so a dropped run counts none (#6320).
+fn counted(rendered: bool, found: bool) {
+    // NOTE: our own design (#7701), each count captures nothing, so deferring it allocates nothing.
+    match (rendered, found) {
+        (false, true) => defer(|| looked_up(COPY, Lookup::Hit, 1)),
+        (false, false) => defer(|| looked_up(COPY, Lookup::Miss, 1)),
+        (true, true) => defer(|| looked_up(RENDERED, Lookup::Hit, 1)),
+        (true, false) => defer(|| looked_up(RENDERED, Lookup::Miss, 1)),
     }
 }
 

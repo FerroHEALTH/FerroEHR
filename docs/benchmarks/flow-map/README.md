@@ -131,7 +131,7 @@ Every request passes these steps.
 | 3 | One connection per pool per request, given back after the last statement (#5879, #5986, #6255) | one checkout per pool | required by the pool rules; keep |
 | 4 | The access decision, from copies confirmed on the request's own first statement per store (#6251, #6320, #6837) | no round trip of its own where the path has a statement on that store; one nested `party_door.party_revisions` call on a read | required: EHDS Art 9 and the exact-reads rule (#5891); keep |
 | 5 | The operation's own statements | per group below | per group below |
-| 6 | Render: canonical JSON served from the stored text; XML, FLAT and STRUCTURED parsed and rendered on a version's first read in that form, then served from the version copy's rendering (#7696) | the conversions column | required: ITS-REST `Resources.md` §Simplified Formats and the canonical XML schema |
+| 6 | Render: canonical JSON served as the stored gzip member to a client that takes gzip, and to any other as the text inflated on a version's first such read, then kept (#7701); XML, FLAT and STRUCTURED parsed and rendered on a version's first read in that form, then served from the version copy's rendering (#7696) | the conversions column | required: ITS-REST `Resources.md` §Simplified Formats and the canonical XML schema |
 | 7 | The access-log entry, one statement on the audit pool, durable before the response | one round trip; 431 to 639 B of WAL a read | required: EHDS Annex II 3.2 (every access) and the audit-completeness rule; how it is written is our own design (§The audit step) |
 
 ## Reads
@@ -155,7 +155,7 @@ sequenceDiagram
 | Step | Round trips | Rows | WAL B | Wire B | Verdict |
 |---|---:|---:|---:|---|---|
 | version read with the party revisions (`party_door.party_revisions`, one nested call) | 1 | 0 | 0 | 67 / 129,340 | required: ITS-REST `ehr.md` GET COMPOSITION; the revisions ride on it by the exact-reads rule (#6320); keep |
-| render XML or FLAT: parse the stored text, render the format, on a version's first read in that form; a repeated read is served the kept rendering (#7696) | 0 | 0 | 0 | 0 | required: ITS-REST §Simplified Formats; JSON is served verbatim with no conversion; keep |
+| render XML or FLAT: parse the stored text, render the format, on a version's first read in that form; a repeated read is served the kept rendering (#7696) | 0 | 0 | 0 | 0 | required: ITS-REST §Simplified Formats; JSON is served verbatim with no conversion, as its stored gzip member or its kept inflated text (#7701); keep |
 | access-log entry | 1 (audit) | 1 | 775 | 939 / 32 | required: EHDS Annex II 3.2; written once (§The audit step); the 939 bytes it sends are 93% of a read's |
 
 A read writes no clinical row. The EHR read (575 B), the `EHR_STATUS` read
@@ -334,7 +334,7 @@ to about 1.8 times, so compare paths within one run.
 |---|---|
 | caller and ride | required: ITS-REST `overview.md` §Security, SMART App Launch 2.x and the exact-reads rule (#5891); the split and the merges are on #7104 and #7138. On the template read and example and the stored query read and list, the ride's own party read is 58 to 60 µs against 7 to 8 µs on a read that rides its statement: merge, #7212 |
 | access | required: EHDS Art 9 and the access model; keep |
-| decode, encode | required: ITS-REST §Simplified Formats and the canonical XML schema; canonical JSON is served from the stored text with no conversion. A repeated XML, FLAT or STRUCTURED read is served the version's kept rendering: in nightly run 49544321427 (EPYC 7763) read XML encode was 15 µs of a 695 µs total and read FLAT 18 µs of 698 µs (#7696) |
+| decode, encode | required: ITS-REST §Simplified Formats and the canonical XML schema; canonical JSON is served from the stored text with no conversion, its gzip member as stored to a client that takes gzip and its inflated text, kept after a version's first such read, to any other (#7701). A repeated XML, FLAT or STRUCTURED read is served the version's kept rendering: in nightly run 49544321427 (EPYC 7763) read XML encode was 15 µs of a 695 µs total and read FLAT 18 µs of 698 µs (#7696) |
 | handler | the operation's statements and its validation, per group above; a commit's handler is the IPS composition (128 KB, 402 nodes) |
 | entry | required: EHDS Annex II 3.2 and audit completeness; how it is built is our own design, cut by #7103, #7111 and #7113 |
 | rest | routing, the edge stack and the middleware outside every stage: the family's server contract (request id, panic catch, timeout, body ceiling, request log); keep |

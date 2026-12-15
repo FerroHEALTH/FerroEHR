@@ -389,10 +389,10 @@ const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::ReadJson,
         conversions: 0,
-        least: 793,
-        allocations: 847,
+        least: 790,
+        allocations: 846,
         // NOTE: our own design (#6736), the aligned read buffer holds 64 KiB regions.
-        peak_bytes: 325_275,
+        peak_bytes: 196_779,
         round_trips: 1,
         pings: 1,
         nested: 1,
@@ -512,9 +512,9 @@ const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::ReadAtTime,
         conversions: 0,
-        least: 806,
-        allocations: 867,
-        peak_bytes: 325_231,
+        least: 803,
+        allocations: 865,
+        peak_bytes: 196_735,
         round_trips: 1,
         pings: 1,
         nested: 1,

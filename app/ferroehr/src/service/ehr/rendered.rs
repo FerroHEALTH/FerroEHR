@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The forms a COMPOSITION read rendered a version in, kept so a repeated
-//! read of the version writes none of them again (#7696).
+//! read of the version writes none of them again (#7696, #7701).
 //!
 //! A version never changes once committed (RM common master06 §Version
-//! Identification), so the version and the form name the bytes: canonical XML
-//! in one lineage (ITS-REST `Resources.md` §XML Format), or FLAT or STRUCTURED
-//! (ITS-REST §Simplified Formats) flattened with one web template. An erasure
+//! Identification), so the version and the form name the bytes: canonical JSON
+//! inflated from the gzip member it is stored as, canonical XML in one lineage
+//! (ITS-REST `Resources.md` §XML Format), or FLAT or STRUCTURED (ITS-REST
+//! §Simplified Formats) flattened with one web template. An erasure
 //! rewrites a version's stored body, so a rendering is served only when the
 //! bytes the read found in the store are the bytes it was rendered from, and
 //! only after the read was judged and logged as any read is. The renderings
@@ -25,10 +26,12 @@ use crate::service::ehr::version_copy::{RenderKey, Rendering, VersionCopy};
 use crate::storage::stored_text::StoredText;
 use crate::versioning::object_version_id::TreeId;
 
-/// A form a COMPOSITION version is served in other than its stored canonical
-/// JSON.
+/// A form a COMPOSITION version is served in other than the bytes it is
+/// stored as.
 #[derive(Debug, Clone, Copy)]
 pub enum Form<'a> {
+    /// Canonical JSON, the stored gzip member inflated.
+    Json,
     /// Canonical XML in the lineage `Accept` named.
     Xml(Namespace),
     /// FLAT, flattened with the web template.
@@ -41,6 +44,7 @@ impl Form<'_> {
     /// The form's name in a rendering's key.
     fn name(self) -> &'static str {
         match self {
+            Self::Json => "json",
             Self::Xml(ns) => ns.uri(),
             Self::Flat(_) => "flat",
             Self::Structured(_) => "structured",
@@ -122,7 +126,7 @@ impl RenderSlot {
 /// The web template a simplified form is flattened with.
 fn template_of(form: Form<'_>) -> Option<&Arc<WebTemplate>> {
     match form {
-        Form::Xml(_) => None,
+        Form::Json | Form::Xml(_) => None,
         Form::Flat(template) | Form::Structured(template) => Some(template),
     }
 }

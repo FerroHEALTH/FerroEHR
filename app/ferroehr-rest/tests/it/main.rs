@@ -131,6 +131,7 @@ mod headers;
 mod hospital;
 mod http;
 mod item_tag_http;
+mod json_coding_http;
 mod legal_marks_http;
 mod local_ehr_index_posture;
 mod management;

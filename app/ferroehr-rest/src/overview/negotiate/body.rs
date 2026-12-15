@@ -159,6 +159,7 @@ where
                     .text_len()
                     .is_ok_and(|len| precompressed.serves(headers, len)) =>
             {
+                // NOTE: RFC 9110 §8.8.1, the weak `ETag` both codings carry names semantically equal forms.
                 let mut resp = body(status, APPLICATION_JSON, member.clone());
                 let coded = resp.headers_mut();
                 coded.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));

@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A COMPOSITION read in canonical XML, FLAT or STRUCTURED is rendered once
-//! per version and form, kept in the version copy with the stored bytes it
-//! was rendered from, and served from it on a repeated read (#7696). Every
+//! A COMPOSITION read in canonical XML, FLAT or STRUCTURED, or in canonical
+//! JSON by a client that takes no gzip, is rendered once per version and
+//! form, kept in the version copy with the stored bytes it was rendered from,
+//! and served from it on a repeated read (#7696, #7701). Every
 //! answer is byte for byte the rendering of the stored canonical JSON: the
 //! typed COMPOSITION written as canonical XML (ITS-REST `Resources.md` §XML
 //! Format) or flattened with the template's web template (ITS-REST
@@ -81,7 +82,7 @@ fn rendered(json: &[u8], accept: &str) -> Vec<u8> {
 }
 
 /// The renderings the version copy holds.
-fn renderings(service: &ferroehr::service::FerroEhrService) -> u64 {
+pub(crate) fn renderings(service: &ferroehr::service::FerroEhrService) -> u64 {
     service
         .copies_held()
         .into_iter()
@@ -97,6 +98,12 @@ async fn a_repeated_read_serves_the_kept_rendering_byte_for_byte() {
     let latest = format!("{BASE}/ehr/{ehr}/composition/{vo}");
     let (status, _, json) = read(&app, &latest, "application/json").await;
     assert_eq!(status, StatusCode::OK, "the JSON read");
+    service.upkeep().await;
+    assert_eq!(
+        renderings(&service),
+        1,
+        "the inflated JSON of an identity read"
+    );
     let forms = [XML, XML_V1, FLAT, STRUCTURED];
     for (kept, accept) in forms.into_iter().enumerate() {
         let expected = rendered(&json, accept);
@@ -114,7 +121,7 @@ async fn a_repeated_read_serves_the_kept_rendering_byte_for_byte() {
         service.upkeep().await;
         assert_eq!(
             renderings(&service),
-            u64::try_from(kept + 1).expect("a count")
+            u64::try_from(kept + 2).expect("a count")
         );
         let (status, again, second) = read(&app, &latest, accept).await;
         assert_eq!(status, StatusCode::OK, "{accept} again");
@@ -133,5 +140,5 @@ async fn a_repeated_read_serves_the_kept_rendering_byte_for_byte() {
     assert_eq!(status, StatusCode::OK, "the version read");
     assert!(by_id == rendered(&json, FLAT), "the version read's FLAT");
     service.upkeep().await;
-    assert_eq!(renderings(&service), 4, "no rendering is kept twice");
+    assert_eq!(renderings(&service), 5, "no rendering is kept twice");
 }
