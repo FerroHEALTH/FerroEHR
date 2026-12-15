@@ -269,6 +269,28 @@ in the background, so no request waits on that merge.
 A system record is written the same way, once, into `audit.audit_event`,
 by one statement per batch, and is in every read from its commit on.
 
+### When a record is durable
+
+Every access record, a read's included, is flushed to the write-ahead log
+before the request that it reports is answered. That timing is FerroEHR's
+own choice. The EHDS Regulation asks for a record of "every access event
+or group of events" (Regulation (EU) 2025/327, Annex II 3.2), for tools to
+review it (3.3), for retention by origin and category (3.4) and for the
+person's information about access, available for at least three years
+(Art. 9(2)). The GDPR asks for security appropriate to the risk, including
+the availability of personal data after an incident (Art. 32(1)(b) and
+(c)). Neither text says when a record must reach the disk, and neither
+adopted EHDS implementing act adds a timing. The Commission's common
+specifications for Annex II (Art. 36, due by 26 March 2027) are where one
+could appear; their adoption triggers a review of this choice.
+
+On 2026-12-15 FerroEHR measured the alternative: a read's record committed
+asynchronously, answered at once and flushed right after, with a redo of
+what a database crash took and a gap entry when FerroEHR stopped in the
+same crash. Under load it was level on writes and about 5 % faster on reads
+in a typical run, too little for what it adds, so records stay durable
+before the answer.
+
 A round on every replica's audit runtime, the **chainer**, moves the
 frontier of both logs, owes the records below it to the configured feeds,
 and about once a minute seals them in windows
