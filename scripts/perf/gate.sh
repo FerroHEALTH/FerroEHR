@@ -332,7 +332,7 @@ postgres_start() {
     -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
     -e PG_INIT_DB=ferroehr "$pg_image" -c ssl=on -c ssl_min_protocol_version=TLSv1.3 \
     -c ssl_cert_file=/etc/postgresql/tls/server.crt -c ssl_key_file=/etc/postgresql/tls/server.key \
-    -c shared_preload_libraries=pg_stat_statements \
+    -c shared_preload_libraries=pg_stat_statements,pg_prewarm \
     -c pg_stat_statements.track=all -c pg_stat_statements.track_planning=on \
     "$@" >/dev/null
   STARTED=1

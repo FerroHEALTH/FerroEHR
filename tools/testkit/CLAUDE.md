@@ -12,7 +12,8 @@ own container or running its own migrations.
   with `docker rm -f ferroehr-testkit-pg19`). The container runs the
   non-durable settings the PostgreSQL docs describe for throwaway data
   (`fsync=off` etc.) — never copy those flags anywhere near production
-  config — with `pg_stat_statements` loaded at `track = all` for the
+  config — with `pg_prewarm` loaded as every FerroEHR server loads it, and
+  `pg_stat_statements` loaded at `track = all` for the
   statement budget test of `ferroehr-rest` (#5885; CI's server gets the same
   from `docker/ci-postgres/Dockerfile`), and an **explicit `/dev/shm` size** (`with_shm_size`, 1 GiB;
   the image default is 64 MB, see the failure mode below). The shm size is
