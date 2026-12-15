@@ -292,7 +292,7 @@ pub(crate) fn read_raw_rm<T>(
 where
     T: DeserializeOwned + ToXml,
 {
-    let RawServiceResponse { body, meta } = resp;
+    let RawServiceResponse { body, meta, .. } = resp;
     let mut out = respond_read::<T>(headers, StatusCode::OK, (body, served), root_tag);
     if let Some(meta) = &meta {
         set_versioning_headers(&mut out, meta, tree);

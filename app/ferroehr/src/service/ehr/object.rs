@@ -372,6 +372,7 @@ fn redacted_object(
     Ok(RawServiceResponse {
         body: ReadBody::Value(body),
         meta: meta.map(ResourceMeta::redacted),
+        rendered: None,
     })
 }
 

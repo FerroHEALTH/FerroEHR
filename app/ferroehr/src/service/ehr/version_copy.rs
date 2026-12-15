@@ -15,13 +15,17 @@
 //! its EHR's settings revision and the version's content digest
 //! (`version_repo::judged::read_marks`), so no access decision rests on a
 //! notification's timing (owner decision on #5891). Every read is judged by
-//! the evaluator and logged. The bound is in bytes ([`BYTES`]). No openEHR
-//! spec governs the copy: our own design.
+//! the evaluator and logged. The bound is in bytes ([`BYTES`]). Beside the
+//! versions it keeps the forms a read rendered them in
+//! ([`crate::service::ehr::rendered`]), under a bound of their own
+//! ([`RENDERED_BYTES`]). No openEHR spec governs the copy: our own design.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
+use bytes::Bytes;
 use moka::future::Cache;
 use moka::notification::RemovalCause;
+use openehr_sdt::flat::webtemplate::model::WebTemplate;
 
 use crate::ids::VoId;
 use crate::memory::{ARC_COUNTS, CACHE_ENTRY, Weigh, bytes, gauge};
@@ -42,6 +46,54 @@ const EVICTED: &str = "object_version_evicted";
 
 /// One version of an object, addressed by its `VERSION_TREE_ID`.
 pub(crate) type Key = (VoId, TreeId);
+
+/// The most bytes the rendered forms take, by [`Rendering::bytes`]: about
+/// 250 renderings of the 128 kB IPS composition.
+pub(crate) const RENDERED_BYTES: u64 = 32 * 1024 * 1024;
+
+/// The `copy` label of the rendered forms' lookups.
+const RENDERED: &str = "object_version_rendered";
+
+/// The `scope` label of a rendering the bound evicted.
+const RENDERED_EVICTED: &str = "object_version_rendered_evicted";
+
+/// One rendering of a version: its object, its `VERSION_TREE_ID` and the
+/// form's name.
+pub(crate) type RenderKey = (VoId, TreeId, &'static str);
+
+/// A version's body in one form, the stored bytes it was rendered from, and
+/// the web template a simplified form was flattened with; the weak reference
+/// keeps that template's allocation, so its address names it for as long as
+/// the rendering is held.
+#[derive(Clone)]
+pub(crate) struct Rendering {
+    pub(crate) text: Bytes,
+    pub(crate) source: Bytes,
+    pub(crate) template: Option<Weak<WebTemplate>>,
+}
+
+impl std::fmt::Debug for Rendering {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // NOTE: our own design (#7696), the rendered body is clinical content and never formatted.
+        f.debug_struct("Rendering")
+            .field("len", &self.text.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Rendering {
+    /// The bytes the entry takes: its key, its text and the cache's own
+    /// bookkeeping.
+    fn bytes(&self, key: &RenderKey) -> u64 {
+        gauge(
+            size_of_val(key)
+                .saturating_add(size_of::<Self>())
+                .saturating_add(self.text.len())
+                .saturating_add(self.source.len())
+                .saturating_add(CACHE_ENTRY),
+        )
+    }
+}
 
 /// A version as a judged read returned it, with its object's head facts and
 /// what a later read confirms it against.
@@ -131,16 +183,19 @@ impl Weigh for StoredVersion {
 #[derive(Debug)]
 pub(crate) struct VersionCopy {
     inner: Cache<Key, Arc<Held>>,
+    rendered: Cache<RenderKey, Rendering>,
 }
 
 impl VersionCopy {
-    /// An empty copy of at most [`BYTES`].
+    /// An empty copy of at most [`BYTES`], and [`RENDERED_BYTES`] of
+    /// rendered forms.
     pub(crate) fn new() -> Self {
-        Self::bounded(BYTES)
+        Self::bounded(BYTES, RENDERED_BYTES)
     }
 
-    /// An empty copy of at most `bytes`.
-    fn bounded(bytes: u64) -> Self {
+    /// An empty copy of at most `bytes`, and `rendered` bytes of rendered
+    /// forms.
+    fn bounded(bytes: u64, rendered: u64) -> Self {
         Self {
             inner: Cache::builder()
                 .weigher(|_, held: &Arc<Held>| u32::try_from(held.bytes()).unwrap_or(u32::MAX))
@@ -148,6 +203,17 @@ impl VersionCopy {
                 .eviction_listener(|_, _, cause| {
                     if cause == RemovalCause::Size {
                         dropped(EVICTED);
+                    }
+                })
+                .build(),
+            rendered: Cache::builder()
+                .weigher(|key: &RenderKey, rendering: &Rendering| {
+                    u32::try_from(rendering.bytes(key)).unwrap_or(u32::MAX)
+                })
+                .max_capacity(rendered)
+                .eviction_listener(|_, _, cause| {
+                    if cause == RemovalCause::Size {
+                        dropped(RENDERED_EVICTED);
                     }
                 })
                 .build(),
@@ -177,14 +243,37 @@ impl VersionCopy {
         self.inner.invalidate(&key).await;
     }
 
+    /// The rendering `key`, counted as a hit or a miss.
+    pub(crate) async fn rendering(&self, key: &RenderKey) -> Option<Rendering> {
+        let rendering = self.rendered.get(key).await;
+        let result = if rendering.is_some() {
+            Lookup::Hit
+        } else {
+            Lookup::Miss
+        };
+        looked_up(RENDERED, result, 1);
+        rendering
+    }
+
+    /// Keep `rendering` as `key`.
+    pub(crate) async fn keep_rendering(&self, key: RenderKey, rendering: Rendering) {
+        self.rendered.insert(key, rendering).await;
+    }
+
     /// Runs the copy's pending cache upkeep ([`crate::service::upkeep`]).
     pub(crate) async fn upkeep(&self) {
         self.inner.run_pending_tasks().await;
+        self.rendered.run_pending_tasks().await;
     }
 
     /// How many versions the copy holds, and their bytes.
     pub(crate) fn held(&self) -> (u64, u64) {
         (self.inner.entry_count(), self.inner.weighted_size())
+    }
+
+    /// How many renderings the copy holds, and their bytes.
+    pub(crate) fn rendered_held(&self) -> (u64, u64) {
+        (self.rendered.entry_count(), self.rendered.weighted_size())
     }
 }
 
