@@ -66,16 +66,15 @@ pub struct StoreConfig {
     pub gather_window: Duration,
     /// How many gathered access-log writes may be in flight at once, each on
     /// a connection of the audit pool (`FERROEHR__AUDIT__STORE__GATHER_WRITERS`),
-    /// from 1 to 8, under `read_durability = "before_answer"`, where a request
-    /// waits for the flush of the write its entries ride in. Under
-    /// `"after_answer"` one writer writes, since no request waits for a
-    /// flush. Default 2.
+    /// from 1 to 8. Each write ends in a flush of the write-ahead log, which
+    /// its requests wait for under `read_durability = "before_answer"` and
+    /// which follows their answer under `"after_answer"`. Default 2.
     #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
     pub gather_writers: u16,
     /// When an access record that commits with no write of its own (a read,
     /// a search, a refusal) is durable (`FERROEHR__AUDIT__STORE__READ_DURABILITY`):
     /// `after_answer` answers once it is committed and flushes it right after,
-    /// one flush for every record answered meanwhile, keeping the record to
+    /// a flush a clinical write's commit shares, keeping the record to
     /// write again after a database crash and writing a gap entry when a
     /// crash stopped `FerroEHR` too; `before_answer` answers once its commit
     /// is flushed. A record that commits with a write is always durable
@@ -96,8 +95,8 @@ pub enum ReadDurability {
     /// (`synchronous_commit = on`).
     BeforeAnswer,
     /// The answer waits for the record's commit (`synchronous_commit = off`,
-    /// `PostgreSQL` docs §28.4 Asynchronous Commit); the read lane flushes
-    /// it right after, with every record answered meanwhile.
+    /// `PostgreSQL` docs §28.4 Asynchronous Commit); its writer flushes it
+    /// right after the answer.
     #[default]
     AfterAnswer,
 }

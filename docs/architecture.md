@@ -682,17 +682,18 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `[audit.store] read_durability = "after_answer"`, the default, the
   gathered intake statement of every other request's entries
   (`access_log::intake::durability`) commits with `synchronous_commit` off
-  for its own transaction, and one writer writes them, since no statement
-  waits for a flush: the request answers once the entry is committed
-  (PostgreSQL docs §28.4), and the entry is visible from then on. Each
-  answer wakes the writer's watch (`access_log::intake::redo`), which
-  flushes the WAL through every commit answered before it with a
-  non-transactional `pg_logical_emit_message(..., flush => true)` on a
-  connection it keeps while busy, one flush for all the entries answered
-  meanwhile. The read lane thus flushes as often as under `before_answer`,
-  and a clinical write's synchronous commit joins those flushes in
-  PostgreSQL's group commit; left to the WAL writer, each write flushed on
-  its own and measured slower. The writer
+  for its own transaction: the request answers once the entry is committed
+  (PostgreSQL docs §28.4), and the entry is visible from then on. Right
+  after the answers the writer flushes the WAL through every commit
+  answered before (`access_log::intake::redo::flush`) with a
+  non-transactional `pg_logical_emit_message(..., flush => true)`, which
+  PostgreSQL's "Replication Management Functions" documentation describes
+  as flushed to WAL before the call returns. The `gather_writers` writers
+  thus flush as often as under `before_answer`, and a clinical write's
+  synchronous commit joins those flushes in PostgreSQL's group commit; left
+  to the WAL writer, each write flushed on its own and measured slower. A
+  flush that fails, or that answers from a server under another boot
+  token, leaves its entries to the writer's watch. The writer
   keeps each entry so answered (at most 65,536; a batch past that is
   written flushed) until the flush that covers it returns. The
   unlogged `audit.access_log_boot` token, which crash recovery and a

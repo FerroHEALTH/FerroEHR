@@ -289,11 +289,10 @@ write's own commit.
 
 - **`after_answer`** (the default): the request answers once its entry is
   committed asynchronously (PostgreSQL documentation, "Asynchronous
-  Commit"), and is in every read from then on. Right after the answer
-  FerroEHR flushes the write-ahead log on a connection of its own, one
-  flush for every entry answered meanwhile, usually within a few
-  milliseconds; a clinical write that commits at the same moment shares
-  that flush, as it does under `before_answer`. A database crash between
+  Commit"), and is in every read from then on. Right after the answer the
+  writer flushes the write-ahead log, usually within a few milliseconds, as
+  often as it would under `before_answer`, and a clinical write that
+  commits at the same moment shares that flush. A database crash between
   the answer and the flush loses the commit but corrupts nothing. FerroEHR
   keeps each entry it answered so until its flush returned, and when it sees that the
   database crashed (an unlogged token that crash recovery and a failover

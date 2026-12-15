@@ -227,8 +227,9 @@ pub(super) async fn gather(
 /// written twice and none is answered as written when it may not be.
 ///
 /// With an `exposure` the statement answers before its flush while the
-/// exposure has room, and every entry written so is kept in it before its
-/// request is answered.
+/// exposure has room: every entry written so is kept in it before its
+/// request is answered, and the writer flushes them after the answer, so
+/// the read lane flushes once per write as under `before_answer`.
 pub(super) async fn write_jobs(
     pool: &sqlx::PgPool,
     known: &Known,
@@ -295,6 +296,11 @@ pub(super) async fn write_jobs(
                 let _gone = answer.send(written.clone());
             }
         }
+    }
+    if durability == ReadDurability::AfterAnswer
+        && let Some(exposure) = exposure
+    {
+        super::redo::flush(pool, exposure).await;
     }
 }
 

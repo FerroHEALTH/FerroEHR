@@ -6,13 +6,14 @@
 //!
 //! Under `[audit.store] read_durability = "after_answer"` an entry answers once
 //! its statement committed asynchronously (`PostgreSQL` docs §28.4
-//! Asynchronous Commit). The writer then wakes the watch, which flushes the
-//! write-ahead log through every commit answered before it on a connection
-//! of its own, so the read lane's flushes go on as under `before_answer` and
-//! a clinical write's commit shares them, and forgets the entries that flush
-//! covers. A crash of the server before the flush empties the unlogged boot
-//! token (`audit.access_log_boot`), and the watch that sees a new token
-//! writes every entry it keeps that the log no longer holds again, flushed.
+//! Asynchronous Commit). The writer then flushes the write-ahead log through
+//! every commit answered before ([`flush`]), so the read lane flushes once
+//! per write as under `before_answer` and a clinical write's commit shares
+//! those flushes, and forgets the entries the flush covers. A failed flush
+//! leaves them to the watch. A crash of the server before the flush empties
+//! the unlogged boot token (`audit.access_log_boot`), and the watch that sees
+//! a new token writes every entry it keeps that the log no longer holds
+//! again, flushed.
 //! The watch records how far its answers are durable in
 //! `audit.access_log_durability`, so a crash that stops the writer too is
 //! found at the next start and written into the log as a gap
@@ -70,6 +71,8 @@ struct Held {
     next: u64,
     batches: VecDeque<(u64, Vec<IntakeEntry>)>,
     entries: usize,
+    /// The server's boot token as the watch last saw it.
+    boot: Option<uuid::Uuid>,
 }
 
 impl Exposure {
@@ -84,8 +87,7 @@ impl Exposure {
         self.held().entries.saturating_add(count) <= REDO_MAX
     }
 
-    /// Keeps `entries`, which answered before their flush, and wakes the
-    /// watch to flush them.
+    /// Keeps `entries`, which answered before their flush.
     pub(super) fn expose(&self, entries: Vec<IntakeEntry>) {
         if entries.is_empty() {
             return;
@@ -95,8 +97,16 @@ impl Exposure {
         let number = held.next;
         held.entries = held.entries.saturating_add(entries.len());
         held.batches.push_back((number, entries));
-        drop(held);
-        self.wake.notify_one();
+    }
+
+    /// Records `token` as the server's boot token the watch saw.
+    fn seen(&self, token: uuid::Uuid) {
+        self.held().boot = Some(token);
+    }
+
+    /// Whether `token` is the boot token the watch last saw.
+    fn same_server(&self, token: uuid::Uuid) -> bool {
+        self.held().boot == Some(token)
     }
 
     /// The number of the newest kept batch, `None` when none is kept.
@@ -136,6 +146,29 @@ impl Exposure {
         let mut held = self.held();
         held.entries = held.entries.saturating_add(entries.len());
         held.batches.push_front((0, entries));
+    }
+}
+
+/// Flushes the write-ahead log through every entry kept so far on a
+/// connection of `pool`, and forgets them when the server is the one the
+/// watch last saw; otherwise, or when the flush fails, wakes the watch to
+/// settle them.
+pub(super) async fn flush(pool: &sqlx::PgPool, exposure: &Exposure) {
+    let Some(through) = exposure.newest() else {
+        return;
+    };
+    let flushed: Result<(Option<String>, Option<uuid::Uuid>), AccessLogError> = async {
+        let mut conn = acquire(pool).await?;
+        Ok(sqlx::query_as(FLUSH).fetch_one(&mut *conn).await?)
+    }
+    .await;
+    match flushed {
+        Ok((_, Some(token))) if exposure.same_server(token) => exposure.confirm(through),
+        Ok(_) => exposure.wake.notify_one(),
+        Err(error) => {
+            tracing::warn!(%error, "the flush of answered access-log entries failed; the watch settles them");
+            exposure.wake.notify_one();
+        }
     }
 }
 
@@ -215,6 +248,9 @@ async fn watch(
     // so a crash before the first round is told from a first sight of the server.
     if let Ok(mut conn) = acquire(&pool).await {
         round.boot = boot_token(&mut conn).await.ok();
+        if let Some(token) = round.boot {
+            exposure.seen(token);
+        }
     }
     loop {
         let wait = if exposure.newest().is_some() {
@@ -293,6 +329,7 @@ async fn settle(
     }
     round.durable_through = at;
     round.boot = Some(token);
+    exposure.seen(token);
     let due = if exposure.newest().is_some() {
         MARK
     } else {

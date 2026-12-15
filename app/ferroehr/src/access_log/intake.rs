@@ -718,12 +718,7 @@ impl GroupWriter {
     #[must_use]
     pub fn spawn_gathering(pool: &sqlx::PgPool, gathering: Gathering) -> Self {
         let window = gathering.window.min(GATHER_WINDOW_MAX);
-        // NOTE: our own design (#7674), a statement that waits for no flush holds no request
-        // behind a slow one (#6058), and one writer gathers the most entries into each commit.
-        let writers = match gathering.durability {
-            ReadDurability::AfterAnswer => 1,
-            ReadDurability::BeforeAnswer => gathering.writers.clamp(1, GATHER_WRITERS_MAX),
-        };
+        let writers = gathering.writers.clamp(1, GATHER_WRITERS_MAX);
         let (jobs, queue) = tokio::sync::mpsc::channel(QUEUE);
         let queue = Arc::new(tokio::sync::Mutex::new(queue));
         let known = Arc::new(Known::default());
