@@ -2060,10 +2060,14 @@ is visible to the next read's snapshot only once its transaction committed,
 and a transaction still running when the copy was read holds an xid at or
 above that snapshot's `xmin`, so no stamp is skipped whatever order the
 writers commit in; the audit frontier rests on the same xid order
-(`access_log::frontier`). The same predicate, as `party.facts_behind(held
+(`access_log::frontier`). The same question, as `party.facts_behind(held
 pg_snapshot)`, rides in the one read of the store's revisions a request
 makes, so a request finds the copy behind in that read, with no extra
-round trip. A refill and an
+round trip. A stamp the snapshot missed is one at or above its `xmax` or
+one of its in-progress transactions, so the check reads the newest stamp at
+or above its `xmin` and, only when that one lies below its `xmax`, the
+stamps of its in-progress list: the stamps an old `xmin` leaves below
+`xmax` are never read (#7704). A refill and an
 erasure stamp the grants, which reads every fact again. A store that holds
 no grant stamp is refilled by the next boot before it serves, with no
 command run (#5675).
@@ -2211,8 +2215,8 @@ caller facts change through no notification (#6074). A verdict that care
 decides (the same EHR judged with and without care differs), and a query
 whose resolved care binds any EHR, first compare the replica's grant
 revision with `binding_grant_revision` and ask `party.facts_behind` of the
-snapshot its facts copy holds: one read of one row and one index range on
-the party pool, once per request
+snapshot its facts copy holds: one read of one row and one or two index searches
+on the party pool, once per request
 (`RequestAccess::care_in_force`). A read of a COMPOSITION runs it alongside
 the version read, and a query alongside its care read
 (`RequestAccess::care_ahead`), so it adds a transaction and no latency; the

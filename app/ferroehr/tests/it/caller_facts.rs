@@ -1343,3 +1343,93 @@ async fn the_facts_check_reads_the_stamp_index_from_xmin_on_its_generic_plan() {
         "the facts check reads {buffers} buffers with 20,000 stamped parties"
     );
 }
+
+/// The facts check reads only the stamps a snapshot can miss, those at or
+/// above its `xmax` and those of its in-progress transactions, so a snapshot
+/// whose `xmin` an open transaction held behind twenty thousand stamps it saw
+/// costs a few index pages a call, and answers as it did (#7704).
+#[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test reads the database on a raw pool connection, outside any request"
+)]
+async fn the_facts_check_reads_no_stamp_a_lagging_snapshot_saw() {
+    // NOTE: our own design (#7704), the measured buffers of a planned call, plus a margin.
+    const BUFFERS: i64 = 8;
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let mut conn = pool.acquire().await.expect("a connection");
+    // The snapshots are written out, so the stamps' ids lie past the cluster's own.
+    let first: i64 = sqlx::query_scalar("SELECT pg_current_xact_id()::text::bigint + 100000")
+        .fetch_one(&mut *conn)
+        .await
+        .expect("the transaction id reads");
+    let xmax = first + 30000;
+    sqlx::query(
+        "INSERT INTO party.binding_caller_fact_party (party_id, stamped_xid) \
+         SELECT uuidv7(), ($1 + g)::text::xid8 FROM generate_series(1, 20000) g",
+    )
+    .bind(first)
+    .execute(&mut *conn)
+    .await
+    .expect("the stamps are written");
+    sqlx::query("ANALYZE party.binding_caller_fact_party")
+        .execute(&mut *conn)
+        .await
+        .expect("the stamps are analyzed");
+    sqlx::query("SET plan_cache_mode = force_generic_plan")
+        .execute(&mut *conn)
+        .await
+        .expect("the generic plan is forced");
+    // The transaction `first` stayed open while every stamp was written.
+    let lagging = format!("{first}:{xmax}:{first}");
+    let behind = |held: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, bool>("SELECT party.facts_behind($1::pg_snapshot)")
+                .bind(held)
+                .fetch_one(&pool)
+                .await
+                .expect("the facts check runs")
+        }
+    };
+    assert!(
+        !behind(lagging.clone()).await,
+        "the snapshot saw every stamp"
+    );
+    let unseen = first + 5000;
+    assert!(
+        behind(format!("{first}:{xmax}:{first},{unseen}")).await,
+        "a stamp of a transaction in progress at the snapshot is unseen"
+    );
+    let newest = first + 20000;
+    assert!(
+        behind(format!("{first}:{newest}:{first}")).await,
+        "a stamp at the snapshot's xmax is unseen"
+    );
+    sqlx::query("SELECT party.facts_behind($1::pg_snapshot)")
+        .bind(&lagging)
+        .execute(&mut *conn)
+        .await
+        .expect("the facts check plans once");
+    let plan: Value = sqlx::query_scalar(
+        "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT party.facts_behind($1::pg_snapshot)",
+    )
+    .bind(&lagging)
+    .fetch_one(&mut *conn)
+    .await
+    .expect("the facts check runs");
+    let top = &plan[0]["Plan"];
+    let buffers = top["Shared Hit Blocks"].as_i64().expect("the hit buffers")
+        + top["Shared Read Blocks"]
+            .as_i64()
+            .expect("the read buffers");
+    eprintln!(
+        "the facts check: {buffers} buffers, {} ms past 20,000 stamps the snapshot saw",
+        top["Actual Total Time"]
+    );
+    assert!(
+        buffers <= BUFFERS,
+        "the facts check reads {buffers} buffers past 20,000 stamps the snapshot saw"
+    );
+}
