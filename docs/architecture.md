@@ -654,7 +654,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   its EHRs too. A statement that served one EHR writes its own entry and the
   entry of that EHR; one that served several writes its own entry, which
   names none, with one member per EHR in `access_log_member`
-  (`access_log::member`, `audit/0015_access_log_members.sql`, #7667, EHDS
+  (`access_log::member`, `audit/0016_access_log_members.sql`, #7667, EHDS
   Annex II 3.2 "every access event or group of events"). A member reads as
   the read of its EHR and carries none of the categories, origins or counts
   the statement read across all its EHRs. A member

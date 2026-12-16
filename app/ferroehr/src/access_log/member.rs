@@ -20,7 +20,6 @@ use openehr_rm::draft::access_control::terminology::Term as _;
 use openehr_rm::draft::access_control::terminology::log::Outcome;
 use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
-use openehr_rm::v1_2::data_types::basic::dv_identifier::DvIdentifier;
 
 /// The tag a member's content digest starts with.
 const DIGEST_TAG: &str = "ferroehr.access_log.member.v1";
@@ -200,6 +199,7 @@ fn with_subject(
     member: Member,
 ) -> Result<Option<ItemStructure>, MemberError> {
     use crate::access_log::details::{Detail, DetailsWriter};
+    use openehr_rm::v1_2::data_types::basic::dv_identifier::DvIdentifier;
     let mut tree = DetailsWriter::of(details).map_err(MemberError::Details)?;
     tree.remove(GROUP_FACTS);
     tree.retext(
@@ -224,6 +224,10 @@ fn with_subject(
 /// `details` unchanged: without the `fhir` feature no entry carries access
 /// details.
 #[cfg(not(feature = "fhir"))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the fhir build's rewrite of the details can fail, and both builds share the call"
+)]
 fn with_subject(
     details: Option<ItemStructure>,
     _member: Member,
