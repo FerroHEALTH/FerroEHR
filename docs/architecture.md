@@ -283,7 +283,12 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   A count of `LATEST_VERSION` root objects with no other condition reads the
   heads alone, since a head holds its trunk head's kind, owner, tier and
   lifecycle state, and a step bound after a sorted page stops at its one row
-  (#7707). What partitions buy over the former mirror tables:
+  (#7707). A page of `LATEST_VERSION` roots sorted by their start time, with
+  no other condition and only single-valued steps of the root selected, sorts
+  the heads joined to the root keys `idx_node_hot_ehr_entry` holds, then reads
+  each returned row's version row, and its root with the one step under it in
+  one range of `node_hot_pkey` (#7713). What partitions buy over the former
+  mirror tables:
   one relation, so foreign keys hold across the tier and every read path and
   every future column reaches cold without a view rebuild; and AQL excludes
   cold by writing `tier = 'hot'` as a literal, which the planner prunes at plan
