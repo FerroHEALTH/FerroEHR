@@ -175,6 +175,7 @@ impl AuditStore {
             let token_key = keyed.token_key();
             let tokens = self
                 .entry_tokens
+                .entries
                 .get_with(token_key, || entry_tokens(&entry, &policy));
             // NOTE: our own design (#7667), a member's tokens follow from its group's stored parts
             // and its own facts, so members alike take them from a cache of their own.
@@ -182,7 +183,8 @@ impl AuditStore {
                 .into_iter()
                 .map(|member| {
                     let tokens = self
-                        .member_tokens
+                        .entry_tokens
+                        .members
                         .try_get_with(member.token_key(&token_key), || {
                             member_tokens(&entry, &member, &policy)
                         })?;
@@ -492,13 +494,23 @@ const KEPT_TOKENS: usize = 4096;
 
 /// The search tokens of the entries a store has written, by their
 /// [`IntakeEntry::token_key`], so an entry whose stored parts another entry
-/// had under the same policy takes that entry's tokens (#7552).
+/// had under the same policy takes that entry's tokens (#7552), and of its
+/// members, by [`crate::access_log::member::Member::token_key`] (#7667).
 #[derive(Debug, Default)]
 pub(crate) struct EntryTokens {
+    /// The entries' tokens.
+    entries: KeptTokens,
+    /// The members' tokens, kept apart so no member evicts an entry's.
+    members: KeptTokens,
+}
+
+/// Search tokens by a key, at most [`KEPT_TOKENS`] of them.
+#[derive(Debug, Default)]
+struct KeptTokens {
     kept: std::sync::Mutex<std::collections::BTreeMap<[u8; 32], Arc<[EntryToken]>>>,
 }
 
-impl EntryTokens {
+impl KeptTokens {
     /// The tokens kept for `key`, or those `derive` gives, which are then
     /// kept.
     fn get_with(

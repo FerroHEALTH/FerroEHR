@@ -221,14 +221,11 @@ pub struct AuditStore {
     #[cfg(feature = "fhir")]
     shared_parts: Arc<crate::access_log::shared_key::SharedParts>,
     /// The search tokens of the entries written so far, by their
-    /// [`crate::access_log::intake::IntakeEntry::token_key`] (#7552).
+    /// [`crate::access_log::intake::IntakeEntry::token_key`] (#7552), and of
+    /// the members, by [`crate::access_log::member::Member::token_key`]
+    /// (#7667).
     #[cfg(feature = "fhir")]
     entry_tokens: Arc<entries::EntryTokens>,
-    /// The search tokens of the members written so far, by
-    /// [`crate::access_log::member::Member::token_key`] (#7667), apart from
-    /// the entries' so no member evicts an entry's.
-    #[cfg(feature = "fhir")]
-    member_tokens: Arc<entries::EntryTokens>,
     /// The `search_tokens` the system writes resolved, by their tokens
     /// (#7710).
     known_tokens: Arc<known_tokens::KnownTokens>,
@@ -257,8 +254,6 @@ impl AuditStore {
             shared_parts: Arc::default(),
             #[cfg(feature = "fhir")]
             entry_tokens: Arc::default(),
-            #[cfg(feature = "fhir")]
-            member_tokens: Arc::default(),
             known_tokens: Arc::default(),
         }
     }
