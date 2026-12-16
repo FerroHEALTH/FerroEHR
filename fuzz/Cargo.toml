@@ -33,7 +33,7 @@ openehr-query = { path = "../crates/openehr-query" }
 openehr-rm = { path = "../crates/openehr-rm" }
 # The `gzip_member` target compiles the server's storage gzip module from its
 # source path, with the three crates that module uses.
-miniz_oxide = "0.8.9"
+miniz_oxide = "0.9.1"
 crc32fast = "1.5.5"
 thiserror = "2"
 
