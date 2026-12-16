@@ -109,6 +109,10 @@ pub enum AccessLogError {
     /// A member of a grouped entry cannot be rendered.
     #[error("a member of a grouped access-log entry cannot be rendered")]
     Member(#[source] crate::access_log::member::MemberError),
+    /// A guarded write's entries name members, which only the intake
+    /// statement writes.
+    #[error("a guarded write's access-log entries carry no grouped entry")]
+    GroupedBeside,
     /// A window holds more entries than a seal can count.
     #[error("the access-log window holds more entries than a seal counts")]
     Exhausted,
@@ -128,13 +132,13 @@ pub fn canonical_form(record: &impl serde::Serialize) -> Result<String, AccessLo
 }
 
 /// The columns a stored access-log record is read back from, over the record
-/// `r` and its shared part `sh`: the row and shared parts and the columns
+/// `r` with its shared part: the row and shared parts and the columns
 /// that hold the members the row part leaves out, which
 /// [`document_of`] joins into the record's canonical form
 /// (`migrations/audit/0004_baseline_access_log.sql`).
 macro_rules! entry_parts {
     () => {
-        "r.content AS row_part, sh.content AS shared_part, r.record_type AS entry_type, \
+        "r.content AS row_part, r.shared_content AS shared_part, r.record_type AS entry_type, \
          r.uid AS entry_uid, r.time_recorded AS recorded_at, r.ehr_id AS entry_ehr, \
          r.request_id, r.resource_id, r.form AS stored_form, r.member_group, \
          r.member_subject, r.member_namespace, r.member_failed"
@@ -150,8 +154,7 @@ macro_rules! records {
             "SELECT r.uid, r.chain_seq, ",
             crate::access_log::store::entry_parts!(),
             ", encode(r.content_digest, 'hex') AS content_digest \
-             FROM audit.access_log_record r \
-             LEFT JOIN audit.access_log_shared sh ON sh.digest = r.shared"
+             FROM audit.access_log_record r"
         )
     };
 }
@@ -576,13 +579,32 @@ async fn replace(
     Ok(true)
 }
 
+/// A record as a read of the log gives it, which a member's rendering is
+/// put into as its entry.
+pub(crate) trait Stored: serde::de::DeserializeOwned {
+    /// The record that is `entry`.
+    fn of_entry(entry: AccessLogEntry) -> Self;
+}
+
+impl Stored for AccessLogEntry {
+    fn of_entry(entry: AccessLogEntry) -> Self {
+        entry
+    }
+}
+
+impl Stored for AccessLogRecord {
+    fn of_entry(entry: AccessLogEntry) -> Self {
+        Self::AccessLogEntry(entry)
+    }
+}
+
 /// The record `row` of this system's log holds, read as a `T`: its canonical
 /// form, joined from its stored parts ([`document_of`]). The row holds
 /// `chain_seq` (the entry id) and the columns of [`entry_parts`].
 ///
 /// # Errors
 /// [`AccessLogError::Unreadable`] when the record does not read.
-pub(crate) fn stored<T: serde::de::DeserializeOwned>(row: &PgRow) -> Result<T, AccessLogError> {
+pub(crate) fn stored<T: Stored>(row: &PgRow) -> Result<T, AccessLogError> {
     let shared = row.try_get("shared_part")?;
     stored_with(row, shared)
 }
@@ -592,12 +614,15 @@ pub(crate) fn stored<T: serde::de::DeserializeOwned>(row: &PgRow) -> Result<T, A
 ///
 /// # Errors
 /// [`AccessLogError::Unreadable`] when the record does not read.
-pub(crate) fn stored_with<T: serde::de::DeserializeOwned>(
+pub(crate) fn stored_with<T: Stored>(
     row: &PgRow,
     shared: Option<&str>,
 ) -> Result<T, AccessLogError> {
-    let document = document_of(row, shared)?;
-    read_document(row, &document)
+    let (document, member) = assembled(row, shared)?;
+    match member {
+        Some(member) => dress(row, member, read_document(row, &document)?).map(T::of_entry),
+        None => read_document(row, &document),
+    }
 }
 
 /// The canonical form of the record `row` holds, joined from the columns of
@@ -609,6 +634,27 @@ pub(crate) fn stored_with<T: serde::de::DeserializeOwned>(
 /// [`AccessLogError::Unreadable`] when the parts do not join, and the store
 /// errors when a column does not read.
 pub(crate) fn document_of(row: &PgRow, shared: Option<&str>) -> Result<String, AccessLogError> {
+    let (document, member) = assembled(row, shared)?;
+    match member {
+        Some(member) => {
+            let entry: AccessLogEntry = read_document(row, &document)?;
+            canonical_form(&dress(row, member, entry)?)
+        }
+        None => Ok(document),
+    }
+}
+
+/// The text the stored parts of the record `row` holds join to, with the
+/// member it renders when it is a live member; a member's text is its
+/// group's entry until [`dress`] renders it.
+///
+/// # Errors
+/// [`AccessLogError::Unreadable`] when the parts do not join, and the store
+/// errors when a column does not read.
+fn assembled(
+    row: &PgRow,
+    shared: Option<&str>,
+) -> Result<(String, Option<crate::access_log::member::Member>), AccessLogError> {
     let chain_seq: i64 = row.try_get("chain_seq")?;
     let columns = row_columns(row)?;
     let form: i16 = row.try_get("stored_form")?;
@@ -618,20 +664,30 @@ pub(crate) fn document_of(row: &PgRow, shared: Option<&str>) -> Result<String, A
             source: serde::de::Error::custom(format!("no renderer reads stored form {form}")),
         });
     }
+    let live = columns.record_type == "ACCESS_LOG_ENTRY";
     let document = stored_form::parts::assemble::whole(row.try_get("row_part")?, shared, &columns)
         .map_err(|source| AccessLogError::Unreadable { chain_seq, source })?;
-    match member_of(row)? {
-        Some((_, member)) if columns.record_type == "ACCESS_LOG_ENTRY" => {
-            let entry: AccessLogEntry = serde_json::from_str(&document)
-                .map_err(|source| AccessLogError::Unreadable { chain_seq, source })?;
-            let dressed = member.dressed(entry).map_err(|source| AccessLogError::Unreadable {
-                chain_seq,
-                source: serde::de::Error::custom(source),
-            })?;
-            canonical_form(&dressed)
-        }
-        _ => Ok(document),
-    }
+    let member = member_of(row)?.filter(|_| live).map(|(_, member)| member);
+    Ok((document, member))
+}
+
+/// `entry`, the group's entry a member's row joins to, rendered as the
+/// member's record ([`crate::access_log::member::Member::dressed`]).
+///
+/// # Errors
+/// [`AccessLogError::Unreadable`] when the group's access details do not read.
+fn dress(
+    row: &PgRow,
+    member: crate::access_log::member::Member,
+    entry: AccessLogEntry,
+) -> Result<AccessLogEntry, AccessLogError> {
+    let chain_seq: i64 = row.try_get("chain_seq")?;
+    member
+        .dressed(entry)
+        .map_err(|source| AccessLogError::Unreadable {
+            chain_seq,
+            source: serde::de::Error::custom(source),
+        })
 }
 
 /// The member the record `row` holds, with the uid of its group's entry;

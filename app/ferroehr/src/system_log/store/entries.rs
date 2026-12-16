@@ -117,7 +117,8 @@ impl AuditStore {
     /// The intake rows of `records`, which the write they record writes in
     /// its own statement (#7557), with their render policies registered
     /// on `conn`, a connection of the store's pool; `records` back when one
-    /// is no access-log entry, which only a held write takes.
+    /// is no access-log entry or groups members (#7667), which only a held
+    /// write takes.
     ///
     /// # Errors
     /// As [`Self::write`].
@@ -127,7 +128,8 @@ impl AuditStore {
         conn: &mut PgConnection,
         records: Vec<AuditRecord>,
     ) -> Result<Result<Vec<IntakeEntry>, Vec<AuditRecord>>, AuditError> {
-        if !Self::only_entries(&records) {
+        if !Self::only_entries(&records) || records.iter().any(|record| !record.members.is_empty())
+        {
             return Ok(Err(records));
         }
         let writing = self.writing.pin();
@@ -156,6 +158,7 @@ impl AuditStore {
             let Some(mut entry) = record.entry else {
                 continue;
             };
+            let grouped = record.members;
             let written = writing.of(&record.event);
             let digest = Self::registered_digest(&written)?;
             let policy = written.compiled().await?;
@@ -174,8 +177,7 @@ impl AuditStore {
                 .get_with(keyed.token_key(), || entry_tokens(&entry, &policy));
             // NOTE: our own design (#7667), each member names its own patient, so its tokens are
             // rendered for it and kept by no cache an entry's tokens would be evicted from.
-            let members = record
-                .members
+            let members = grouped
                 .into_iter()
                 .map(|member| {
                     let tokens = member_tokens(&entry, &member, &policy)?;
@@ -459,6 +461,7 @@ fn member_tokens(
         ),
     );
     let entry = member
+        .clone()
         .dressed(entry)
         .map_err(crate::access_log::store::AccessLogError::Member)?;
     Ok(entry_tokens(&entry, policy))

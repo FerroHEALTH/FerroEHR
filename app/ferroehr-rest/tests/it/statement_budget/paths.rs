@@ -467,8 +467,8 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 7578,
-        wire: 5194,
+        wal: 4856,
+        wire: 1959,
     },
     Budget {
         path: Path::Iti81,
@@ -481,7 +481,7 @@ const BUDGETS: [Budget; 44] = [
         nested: 1,
         notifies: 0,
         wal: 1008,
-        wire: 26_187,
+        wire: 20_407,
     },
     Budget {
         path: Path::PartyRead,
@@ -574,8 +574,8 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 8110,
-        wire: 14_377,
+        wal: 5192,
+        wire: 10_959,
     },
     Budget {
         path: Path::AqlParty,

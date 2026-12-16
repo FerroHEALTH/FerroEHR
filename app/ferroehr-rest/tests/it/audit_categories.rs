@@ -290,17 +290,10 @@ async fn a_multi_category_query_records_every_category_it_served() {
         "{category_entity}"
     );
 
-    let served: Option<String> = sqlx::query_scalar(
-        "SELECT r.ehr_id::text FROM audit.access_log_record r \
-          WHERE r.ehr_id IS NOT NULL AND r.action_code = 'query'",
-    )
-    .fetch_optional(&pool)
-    .await
-    .expect("read the query's record");
+    let per_ehr = classified(&pool, "query_execute_adhoc_query_body", "ehr").await;
     assert_eq!(
-        served.as_deref(),
-        Some(ehr.as_str()),
-        "a query that served one EHR is the record of that EHR, its categories with it"
+        per_ehr.categories,
+        json!([token("Laboratory-Reports"), token("Medical-Imaging")])
     );
 }
 
@@ -327,20 +320,36 @@ async fn a_member_never_shows_another_patients_categories() {
 
     query(&app, "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c").await;
 
-    let statement = classified(&pool, "query_execute_adhoc_query_body", "query").await;
-    assert_eq!(
-        statement.categories,
-        json!([token("Laboratory-Reports"), token("Medical-Imaging")]),
-        "the request's record keeps every category it served"
-    );
-    let groups: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit.access_log_entry e \
+    classified(&pool, "query_execute_adhoc_query_body", "query").await;
+    let groups: Vec<i64> = sqlx::query_scalar(
+        "SELECT e.id FROM audit.access_log_entry e \
           WHERE EXISTS (SELECT 1 FROM audit.access_log_member m WHERE m.entry_id = e.id)",
     )
-    .fetch_one(&pool)
+    .fetch_all(&pool)
     .await
-    .expect("count the grouped entries");
-    assert_eq!(groups, 1, "one entry for the request");
+    .expect("read the grouped entries");
+    let [group] = groups.as_slice() else {
+        panic!("one entry for the request: {groups:?}");
+    };
+    let (statement, _) = ferroehr::system_log::store::AuditStore::new(pool.clone())
+        .record(
+            ferroehr::system_log::store::chains::AuditChain::AccessLog,
+            *group,
+        )
+        .await
+        .expect("read the request's record")
+        .expect("the request's record is stored");
+    assert_eq!(
+        statement
+            .category
+            .as_ref()
+            .map(|category| json!(category.stored_categories())),
+        Some(json!([
+            token("Laboratory-Reports"),
+            token("Medical-Imaging")
+        ])),
+        "the request's record keeps every category it served"
+    );
     for patient in [&patient_a, &patient_b] {
         let (chain_seq, subject_document): (i64, String) = sqlx::query_as(
             "SELECT r.chain_seq, audit.access_log_member_document( \

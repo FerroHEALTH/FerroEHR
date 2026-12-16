@@ -130,10 +130,10 @@ Each record additionally carries:
 | `request_id` | The `x-request-id` correlation id the response carried. |
 
 A query is the case a single record cannot describe. One AQL statement is one
-operation but potentially many disclosures, so its one access record names
-**each EHR it served**: the EHR itself when it served one, and a member per
-EHR when it served several, which every reader reads as the access record of
-that EHR. The served set is read off the rows the caller actually
+operation but potentially many disclosures, so its access records name
+**each EHR it served**: the access record of that EHR beside its own when it
+served one, and one record with a member per EHR when it served several,
+which every reader reads as the access record of that EHR. The served set is read off the rows the caller actually
 received rather than the rows the statement matched: a legal record of access
 must not name an EHR whose content was never disclosed. Each row names the EHR
 of every `EHR` source and every versioned object it was drawn from, so a

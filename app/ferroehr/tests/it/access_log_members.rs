@@ -139,7 +139,10 @@ async fn seed() -> Seeded {
         signer,
         Arc::new(TrustedCertificates::default()),
     );
-    assert!(sender.store().use_access_log(checkpoints.store().clone()));
+    assert!(
+        sender.store().use_access_log(checkpoints.store().clone()),
+        "the store takes the access log"
+    );
     for r in 0..REQUESTS {
         sender
             .record(request(r), None)
@@ -242,11 +245,18 @@ async fn a_grouped_log_reads_searches_erases_and_verifies_per_ehr() {
         .fetch_one(&pool)
         .await
         .expect("the members are counted");
-    assert_eq!(members, i64::from(REQUESTS * PER_REQUEST), "one member per EHR");
+    assert_eq!(
+        members,
+        i64::from(REQUESTS * PER_REQUEST),
+        "one member per EHR"
+    );
     let findings = crate::fixtures::verify_chain(&pool)
         .await
         .expect("the chains are verified");
-    assert!(findings.is_empty(), "the grouped log verifies: {findings:?}");
+    assert!(
+        findings.is_empty(),
+        "the grouped log verifies: {findings:?}"
+    );
 
     for n in [0, 3, 7] {
         assert_eq!(
@@ -286,9 +296,13 @@ async fn a_grouped_log_reads_searches_erases_and_verifies_per_ehr() {
             );
         }
     }
-    let per_user = i64::from(REQUESTS / USERS * (1 + PER_REQUEST));
+    let per_user = i64::from(REQUESTS.div_euclid(USERS) * (1 + PER_REQUEST));
     assert_eq!(
-        found(store, vec![AuditCriterion::Agent(vec!["user-1".to_owned()])]).await,
+        found(
+            store,
+            vec![AuditCriterion::Agent(vec!["user-1".to_owned()])]
+        )
+        .await,
         per_user,
         "the agent's records: each request's entry and its members"
     );
@@ -299,9 +313,7 @@ async fn a_grouped_log_reads_searches_erases_and_verifies_per_ehr() {
 
     // One person's record is erased: that member alone becomes a tombstone.
     let log = seeded.checkpoints.store();
-    let before: Vec<i64> = (0..EHRS)
-        .map(|n| reaching(n))
-        .collect();
+    let before: Vec<i64> = (0..EHRS).map(reaching).collect();
     let own = log_of(&seeded, 3).await;
     let Some(AccessLogRecord::AccessLogEntry(erased)) = own.first() else {
         panic!("EHR 3's log holds entries: {own:?}");
@@ -335,12 +347,11 @@ async fn a_grouped_log_reads_searches_erases_and_verifies_per_ehr() {
     assert_eq!(groups_live, i64::from(REQUESTS), "the group stays whole");
 
     // A group is erased: its members go with it.
-    let group_uid: uuid::Uuid = sqlx::query_scalar(
-        "SELECT e.uid FROM audit.access_log_entry e ORDER BY e.id DESC LIMIT 1",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("the newest entry");
+    let group_uid: uuid::Uuid =
+        sqlx::query_scalar("SELECT e.uid FROM audit.access_log_entry e ORDER BY e.id DESC LIMIT 1")
+            .fetch_one(&pool)
+            .await
+            .expect("the newest entry");
     log.tombstone(&group_uid.to_string(), removed(), ground())
         .await
         .expect("the tombstone is written")

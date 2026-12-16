@@ -651,10 +651,13 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   statement attributes each served row to the EHR of every bound `EHR`
   source and versioned-object root (`aql::sql` `served_ehr_ids`, the list
   the patient-scope collection reads too), so an EHR-only statement names
-  its EHRs too. A statement writes one entry: of its one EHR, or, when it
-  served several, an entry that names none with one member per EHR in
-  `access_log_member` (`access_log::member`, `audit/0015_access_log_members.sql`,
-  #7667, EHDS Annex II 3.2 "every access event or group of events"). A member
+  its EHRs too. A statement that served one EHR writes its own entry and the
+  entry of that EHR; one that served several writes its own entry, which
+  names none, with one member per EHR in `access_log_member`
+  (`access_log::member`, `audit/0015_access_log_members.sql`, #7667, EHDS
+  Annex II 3.2 "every access event or group of events"). A member reads as
+  the read of its EHR and carries none of the categories, origins or counts
+  the statement read across all its EHRs. A member
   keeps its EHR, its subject of care and its content digest, takes its
   position from the entries' sequence after its group's, and every view of
   the log (`access_log_record`, `access_log_by_key`, `access_log_search`,

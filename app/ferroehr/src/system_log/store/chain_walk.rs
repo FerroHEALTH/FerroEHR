@@ -367,7 +367,6 @@ pub(crate) async fn modified_between(
              r.result_code, r.party_id, r.retain_until, r.time_removed, r.fold_after, \
              (r.search_tokens IS NULL) = (r.render_policy_id IS NULL) AS index_holds \
              FROM audit.access_log_record r \
-             LEFT JOIN audit.access_log_shared sh ON sh.digest = r.shared \
              WHERE r.chain_seq > $1 AND r.chain_seq <= $2 ORDER BY r.chain_seq LIMIT $3"
         ))
         .bind(after)
@@ -414,7 +413,8 @@ fn record_intact(row: &PgRow) -> Result<bool, AuditError> {
     let record_type: &str = row.try_get("entry_type")?;
     if let Some((group, member)) = crate::access_log::store::member_of(row)? {
         let recorded: Vec<u8> = row.try_get("content_digest")?;
-        if member.digest(group).as_slice() != recorded.as_slice() {
+        let time = row.try_get::<Timestamp, _>("recorded_at")?.to_jiff();
+        if member.digest(group, time).as_slice() != recorded.as_slice() {
             return Ok(false);
         }
     } else if record_type == "ACCESS_LOG_ENTRY" {

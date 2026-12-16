@@ -15,6 +15,9 @@
 //! stored is our own design; the draft is FerroEHR's change proposal and no
 //! openEHR release.
 
+use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
+use openehr_rm::draft::access_control::terminology::Term as _;
+use openehr_rm::draft::access_control::terminology::log::Outcome;
 use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
 use openehr_rm::v1_2::data_types::basic::dv_identifier::DvIdentifier;
@@ -44,14 +47,15 @@ pub struct Member {
 
 impl Member {
     /// The content digest of this member of the group whose entry's uid is
-    /// `group`: the SHA-256 of the tag, the group's uid, the EHR, the subject
-    /// and its namespace and the lookup flag, each written as its length, a
-    /// colon and its text on a line of its own, an absent one as `-`.
+    /// `group`, recorded at `time`: the SHA-256 of the tag, the group's uid,
+    /// the time, the EHR, the subject and its namespace and the lookup flag,
+    /// each written as its length, a colon and its text on a line of its own,
+    /// an absent one as `-`.
     ///
     /// The seal covers it with the member's position, so the member is bound
-    /// to its group and its EHR.
+    /// to its group, the time every reader orders it by and its EHR.
     #[must_use]
-    pub fn digest(&self, group: uuid::Uuid) -> [u8; 32] {
+    pub fn digest(&self, group: uuid::Uuid, time: jiff::Timestamp) -> [u8; 32] {
         use sha2::Digest as _;
         let mut hasher = sha2::Sha256::new();
         let mut field = |value: Option<&str>| match value {
@@ -67,6 +71,7 @@ impl Member {
         let mut ehr_text = uuid::Uuid::encode_buffer();
         field(Some(DIGEST_TAG));
         field(Some(group.hyphenated().encode_lower(&mut group_text)));
+        field(Some(&time.to_string()));
         field(Some(self.ehr_id.hyphenated().encode_lower(&mut ehr_text)));
         field(self.subject.as_deref());
         field(self.namespace.as_deref());
@@ -74,11 +79,12 @@ impl Member {
         hasher.finalize().into()
     }
 
-    /// `entry`, the member's record as its row renders it (the group's entry
-    /// under the member's uid and EHR), with the member's subject of care
-    /// and lookup flag in its access details, as the drain writes them for
-    /// the entry of one EHR, and none of the facts the group read from every
-    /// EHR it reached.
+    /// `entry`, the member's record as its row renders it: the group's entry
+    /// as the access to the member's EHR that the query served, as
+    /// [`crate::access_log::entry::entry_of`] writes the read of one EHR (the
+    /// EHR as its item and its resource, read and not executed), with the
+    /// member's subject of care and lookup flag in its access details, and
+    /// none of the facts the group read from every EHR it reached.
     ///
     /// The group's categories, origins, row counts, confidentiality and
     /// review level are read from the data of all its EHRs, so a member
@@ -88,50 +94,26 @@ impl Member {
     ///
     /// # Errors
     /// [`MemberError::Details`] when the entry's access details do not read.
-    pub fn dressed(&self, mut entry: AccessLogEntry) -> Result<AccessLogEntry, MemberError> {
-        entry.items = None;
+    pub fn dressed(self, mut entry: AccessLogEntry) -> Result<AccessLogEntry, MemberError> {
+        let ehr = match entry.ehr_id.take() {
+            Some(id) if matches!(id.value().parse::<uuid::Uuid>(), Ok(ehr) if ehr == self.ehr_id) => {
+                id
+            }
+            _ => HierObjectId::from(self.ehr_id),
+        };
+        let delivered = Outcome::Granted.is(&entry.outcome.result);
+        let mut items = entry.items.take().unwrap_or_default();
+        items.clear();
+        items.push(crate::access_log::entry::ehr_item(ehr.value(), delivered));
+        entry.items = Some(items);
+        entry.ehr_id = Some(ehr);
         entry.outcome.delivered = None;
+        if let Some(query) = entry.query.as_mut() {
+            query.rows = None;
+        }
         entry.security_labels = None;
         entry.other_details = with_subject(entry.other_details.take(), self)?;
         Ok(entry)
-    }
-}
-
-/// The members of a batch as the intake statement binds them, one array a
-/// column, each member after its group's entry in the order served.
-#[derive(Debug, Default)]
-pub struct MemberColumns {
-    /// The uid of each member's group entry, which joins it to its entry.
-    pub groups: Vec<uuid::Uuid>,
-    /// Each member's EHR.
-    pub ehrs: Vec<uuid::Uuid>,
-    /// Each member's subject of care.
-    pub subjects: Vec<Option<String>>,
-    /// The namespace of each subject.
-    pub namespaces: Vec<Option<String>>,
-    /// Whether each subject's lookup failed.
-    pub failed: Vec<bool>,
-    /// Each member's content digest.
-    pub digests: Vec<Vec<u8>>,
-}
-
-impl MemberColumns {
-    /// Adds `members`, the members of the group whose entry's uid is `group`.
-    pub fn push(&mut self, group: uuid::Uuid, members: &[Member]) {
-        for member in members {
-            self.groups.push(group);
-            self.ehrs.push(member.ehr_id);
-            self.subjects.push(member.subject.clone());
-            self.namespaces.push(member.namespace.clone());
-            self.failed.push(member.lookup_failed);
-            self.digests.push(member.digest(group).to_vec());
-        }
-    }
-
-    /// Whether the batch carries no member.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.groups.is_empty()
     }
 }
 
@@ -148,7 +130,9 @@ pub enum MemberError {
 }
 
 /// The uid of the member at `position` of the group whose entry's uid is
-/// `group`: a version 8 UUID (RFC 9562 §5.8) holding the position in its first
+/// `group`.
+///
+/// It is a version 8 UUID (RFC 9562 §5.8) holding the position in its first
 /// 48 bits, FerroEHR's tag beside the variant, and the last seven bytes of the
 /// group's uid, so the uid names its record and its group.
 ///
@@ -188,10 +172,15 @@ pub fn belongs(uid: uuid::Uuid, group: uuid::Uuid) -> bool {
     position(uid).is_some_and(|(_, tail)| tail == group.as_bytes()[9..])
 }
 
-/// The access details the group read from the data of all its EHRs, which
-/// no member carries ([`Member::dressed`]).
+/// The access details a member does not keep from its group
+/// ([`Member::dressed`]): the facts the group read from the data of all its
+/// EHRs, its subject, and the action, object and EHR of the statement, which
+/// the member states as the read of its own EHR.
 #[cfg(feature = "fhir")]
 const GROUP_FACTS: &[crate::access_log::details::Detail] = &[
+    crate::access_log::details::Detail::EventAction,
+    crate::access_log::details::Detail::EhrId,
+    crate::access_log::details::Detail::ObjectId,
     crate::access_log::details::Detail::ResultCount,
     crate::access_log::details::Detail::Origin,
     crate::access_log::details::Detail::OriginCount,
@@ -202,25 +191,28 @@ const GROUP_FACTS: &[crate::access_log::details::Detail] = &[
     crate::access_log::details::Detail::SubjectLookupFailed,
 ];
 
-/// `details` without the group's facts ([`GROUP_FACTS`]), with the member's
-/// subject of care and lookup flag added, as the drain writes them for the
-/// entry of one EHR.
+/// `details` without the group's facts ([`GROUP_FACTS`]), with the class of
+/// the member's object and its subject of care and lookup flag added, as the
+/// drain writes them for the entry of one EHR.
 #[cfg(feature = "fhir")]
 fn with_subject(
     details: Option<ItemStructure>,
-    member: &Member,
-) -> Result<Option<ItemStructure>, MemberError>
-{
+    member: Member,
+) -> Result<Option<ItemStructure>, MemberError> {
     use crate::access_log::details::{Detail, DetailsWriter};
     let mut tree = DetailsWriter::of(details).map_err(MemberError::Details)?;
     tree.remove(GROUP_FACTS);
-    if let Some(subject) = &member.subject {
+    tree.retext(
+        Detail::ResourceClass,
+        crate::system_log::store::resource_class(crate::system_log::event::ObjectClass::Ehr),
+    );
+    if let Some(subject) = member.subject {
         tree.identifier(
             Detail::Subject,
             DvIdentifier {
-                issuer: member.namespace.clone(),
+                issuer: member.namespace,
                 assigner: None,
-                id: subject.clone(),
+                id: subject,
                 r#type: None,
             },
         );
@@ -234,9 +226,8 @@ fn with_subject(
 #[cfg(not(feature = "fhir"))]
 fn with_subject(
     details: Option<ItemStructure>,
-    _member: &Member,
-) -> Result<Option<ItemStructure>, MemberError>
-{
+    _member: Member,
+) -> Result<Option<ItemStructure>, MemberError> {
     Ok(details)
 }
 
@@ -264,25 +255,30 @@ mod tests {
     }
 
     #[test]
-    fn the_digest_binds_the_group_the_ehr_and_the_subject() {
+    fn the_digest_binds_the_group_the_time_the_ehr_and_the_subject() {
         let group = uuid::Uuid::now_v7();
+        let at = jiff::Timestamp::now();
         let member = Member {
             ehr_id: uuid::Uuid::now_v7(),
             subject: Some("patient-1".to_owned()),
             namespace: None,
             lookup_failed: false,
         };
-        let digest = member.digest(group);
-        assert_ne!(digest, member.digest(uuid::Uuid::now_v7()));
+        let digest = member.digest(group, at);
+        assert_ne!(digest, member.digest(uuid::Uuid::now_v7(), at));
+        assert_ne!(
+            digest,
+            member.digest(group, at + jiff::SignedDuration::from_micros(1))
+        );
         let other = Member {
             subject: Some("patient-2".to_owned()),
             ..member.clone()
         };
-        assert_ne!(digest, other.digest(group));
+        assert_ne!(digest, other.digest(group, at));
         let failed = Member {
             lookup_failed: true,
             ..member.clone()
         };
-        assert_ne!(digest, failed.digest(group));
+        assert_ne!(digest, failed.digest(group, at));
     }
 }

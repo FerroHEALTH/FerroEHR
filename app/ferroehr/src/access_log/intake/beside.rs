@@ -63,20 +63,24 @@ pub struct BesideIntake {
 }
 
 impl BesideIntake {
-    /// The placeholders [`BESIDE`] reads, `$1` to `$13`.
-    pub const PARAMS: usize = 13;
+    /// The placeholders [`BESIDE`] reads, `$1` to `$8`.
+    pub const PARAMS: usize = 8;
 
     /// The intake of `entries`, leaving out the parts `stored` names and
     /// naming the token ids `known` holds, as [`super::take_in`] sends them.
     ///
     /// # Errors
     /// [`AccessLogError::TooMany`] when the batch holds more entries or units
-    /// than an `integer` counts.
+    /// than an `integer` counts, and [`AccessLogError::GroupedBeside`] when an
+    /// entry has members, which [`BESIDE`] does not write.
     pub fn of(
         entries: Vec<IntakeEntry>,
         stored: BTreeSet<String>,
         known: &tokens::KnownTokens,
     ) -> Result<Self, AccessLogError> {
+        if entries.iter().any(|entry| !entry.members().is_empty()) {
+            return Err(AccessLogError::GroupedBeside);
+        }
         let mut batch = known.batch(&entries)?;
         let known_ids = std::mem::take(&mut batch.known);
         let (tokens, generation, units) = batch.values();
@@ -150,8 +154,7 @@ impl BesideIntake {
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
         let stored: BTreeSet<&str> = self.stored.iter().map(String::as_str).collect();
-        let (mut columns, keys, parts) = columns_of(&entries, &self.known_ids, &stored);
-        let members = std::mem::take(&mut columns.members).owned();
+        let (columns, keys, parts) = columns_of(&entries, &self.known_ids, &stored);
         let owned = |texts: Vec<Option<&str>>| -> Vec<Option<String>> {
             texts
                 .into_iter()
@@ -172,11 +175,6 @@ impl BesideIntake {
             .bind(parts)
             .bind(&self.tokens)
             .bind(self.generation)
-            .bind(members.groups)
-            .bind(members.ehrs)
-            .bind(members.texts)
-            .bind(members.failed)
-            .bind(members.digests)
     }
 }
 

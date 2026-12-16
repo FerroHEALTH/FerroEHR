@@ -25,6 +25,9 @@ CREATE TABLE audit.access_log_member (
     id                bigint      NOT NULL DEFAULT nextval('audit.access_log_entry_id_seq'::regclass),
     -- The position of the group's entry.
     entry_id          bigint      NOT NULL,
+    -- The group's time_recorded, which every reader orders and filters the
+    -- member by; the member's content digest covers it.
+    time_recorded     timestamptz NOT NULL,
     ehr_id            uuid,
     subject           text        STORAGE MAIN,
     subject_namespace text        STORAGE MAIN,
@@ -49,13 +52,15 @@ CREATE TABLE audit.access_log_member (
                     OR num_nonnulls(subject, subject_namespace, search_keys) = 0))
 ) WITH (toast_tuple_target = 128);
 -- The person's trail, the export of one EHR and the AQL over the log read
--- the members of an EHR; the ITI-81 patient search reads them by subject and
--- its token parameters by their keys; every reader in time order and the
--- retention read the members of a group.
-CREATE INDEX ix_access_log_member_ehr ON audit.access_log_member (ehr_id, id)
+-- the members of an EHR in time order; the ITI-81 patient search reads them
+-- by subject and its token parameters by their keys; every page of the log
+-- reads them in time order beside the entries; the erasure, the expiry and
+-- the fold read the members of a group.
+CREATE INDEX ix_access_log_member_ehr ON audit.access_log_member (ehr_id, time_recorded, id)
     WHERE ehr_id IS NOT NULL;
-CREATE INDEX ix_access_log_member_subject ON audit.access_log_member (subject)
+CREATE INDEX ix_access_log_member_subject ON audit.access_log_member (subject, time_recorded)
     WHERE subject IS NOT NULL;
+CREATE INDEX ix_access_log_member_time ON audit.access_log_member (time_recorded, id);
 CREATE INDEX ix_access_log_member_entry ON audit.access_log_member (entry_id);
 CREATE INDEX ix_access_log_member_search_keys ON audit.access_log_member
     USING gin (search_keys) WITH (fastupdate = on, gin_pending_list_limit = 16384);
@@ -67,6 +72,8 @@ COMMENT ON COLUMN audit.access_log_member.id IS
     'The member''s position in the log, drawn from audit.access_log_entry_id_seq after its group''s entry took its own, which the seals, the delivery cursors and the ITI-81 keys name it by.';
 COMMENT ON COLUMN audit.access_log_member.entry_id IS
     'The position of the group''s entry in audit.access_log_entry.';
+COMMENT ON COLUMN audit.access_log_member.time_recorded IS
+    'The time_recorded of the group''s entry, which the intake copies from it; the member''s content digest covers it.';
 COMMENT ON COLUMN audit.access_log_member.ehr_id IS
     'The EHR the member records the access to; NULL on a tombstone.';
 COMMENT ON COLUMN audit.access_log_member.subject IS
@@ -76,9 +83,9 @@ COMMENT ON COLUMN audit.access_log_member.subject_namespace IS
 COMMENT ON COLUMN audit.access_log_member.lookup_failed IS
     'Whether the drain could not look the subject up.';
 COMMENT ON COLUMN audit.access_log_member.content_digest IS
-    'The SHA-256 of the member''s facts (access_log::member::Member::digest): its group''s uid, its EHR, its subject and namespace and the lookup flag, computed by the writer; a tombstone keeps it, and its window''s seal covers it.';
+    'The SHA-256 of the member''s facts (access_log::member::Member::digest): its group''s uid and time, its EHR, its subject and namespace and the lookup flag, computed by the writer; a tombstone keeps it, and its window''s seal covers it.';
 COMMENT ON COLUMN audit.access_log_member.search_keys IS
-    'The ITI-81 keys of the member''s rendering: audit.record_keys of the ids of its search tokens and its group''s request id, resource id, principal and party, written by the intake; NULL when its group is not indexed and on a tombstone.';
+    'The ITI-81 keys of the member''s rendering: audit.record_keys of the ids of its search tokens, its group''s request id, its EHR as the resource it read, and its group''s principal and party, written by the intake; NULL when its group is not indexed and on a tombstone.';
 COMMENT ON COLUMN audit.access_log_member.tombstone IS
     'The canonical form of the ACCESS_LOG_TOMBSTONE that replaced the member; NULL on a member.';
 COMMENT ON COLUMN audit.access_log_member.time_removed IS
@@ -173,12 +180,15 @@ COMMENT ON FUNCTION audit.access_log_member_uid(uuid, bigint) IS
     'The uid of the member at p_id of the group whose entry''s uid is p_group (access_log::member::uid).';
 
 -- The document of a member as access_log::member::Member::dressed renders
--- it, from p_doc, its group's document under the member's uid and EHR:
--- without the facts the group read from every EHR it reached (its items, the
--- delivered count, the security labels and the access details result count,
+-- it, from p_doc, its group's document under the member's uid and EHR: the
+-- read of the member's EHR, which it names as its item (an OBJECT_REF of
+-- type EHR, delivered when the group was granted) and as the class of its
+-- resource, without the statement's action, object and EHR and without the
+-- facts the group read from every EHR it reached (the delivered count, the
+-- query's rows, the security labels and the access details result count,
 -- origin, origin count, category content, review and summary), with the
 -- member's subject of care and lookup flag in its access details. The AQL
--- over the log reads a member's access details through it.
+-- over the log reads a member through it.
 CREATE FUNCTION audit.access_log_member_document(p_doc jsonb, p_subject text,
                                                  p_namespace text, p_failed boolean)
     RETURNS jsonb
@@ -187,21 +197,44 @@ CREATE FUNCTION audit.access_log_member_document(p_doc jsonb, p_subject text,
     SELECT CASE WHEN p_doc OPERATOR(pg_catalog.->>) '_type' OPERATOR(pg_catalog.<>) 'ACCESS_LOG_ENTRY'
                 THEN p_doc
            ELSE pg_catalog.jsonb_set(
-                    (p_doc OPERATOR(pg_catalog.-) ARRAY['items', 'security_labels'])
-                        #- '{outcome,delivered}',
+                    pg_catalog.jsonb_set(
+                        (p_doc OPERATOR(pg_catalog.-) ARRAY['security_labels'])
+                            #- '{outcome,delivered}' #- '{query,rows}',
+                        '{items}',
+                        pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+                            '_type', 'ACCESSED_ITEM',
+                            'object', pg_catalog.jsonb_build_object(
+                                '_type', 'OBJECT_REF',
+                                'namespace', 'local',
+                                'type', 'EHR',
+                                'id', p_doc OPERATOR(pg_catalog.->) 'ehr_id'),
+                            'rm_type', 'EHR',
+                            'was_delivered',
+                            p_doc OPERATOR(pg_catalog.#>>) '{outcome,result,defining_code,code_string}'
+                                OPERATOR(pg_catalog.=) 'granted')),
+                        true),
                     '{other_details}',
                     coalesce(p_doc OPERATOR(pg_catalog.->) 'other_details', '{}'::jsonb)
                     OPERATOR(pg_catalog.||) pg_catalog.jsonb_build_object('items',
-                        coalesce((SELECT pg_catalog.jsonb_agg(i.v ORDER BY i.code, i.n)
+                        coalesce((SELECT pg_catalog.jsonb_agg(i.v ORDER BY i.code COLLATE "C", i.n)
                                     FROM (SELECT x.v, x.v OPERATOR(pg_catalog.->>) 'archetype_node_id' AS code,
                                                  x.n
                                             FROM pg_catalog.jsonb_array_elements(
                                                      p_doc OPERATOR(pg_catalog.#>) '{other_details,items}')
                                                  WITH ORDINALITY AS x (v, n)
                                            WHERE NOT (x.v OPERATOR(pg_catalog.->>) 'archetype_node_id'
-                                                      OPERATOR(pg_catalog.=) ANY (ARRAY['id22', 'id23',
-                                                          'id27', 'id28', 'id29', 'id31', 'id38',
-                                                          'id40']))
+                                                      OPERATOR(pg_catalog.=) ANY (ARRAY['id11', 'id12',
+                                                          'id21', 'id22', 'id23', 'id24', 'id27',
+                                                          'id28', 'id29', 'id31', 'id38', 'id40']))
+                                          UNION ALL
+                                          SELECT pg_catalog.jsonb_build_object(
+                                                     '_type', 'ELEMENT',
+                                                     'name', pg_catalog.jsonb_build_object(
+                                                         '_type', 'DV_TEXT', 'value', 'resource class'),
+                                                     'archetype_node_id', 'id12',
+                                                     'value', pg_catalog.jsonb_build_object(
+                                                         '_type', 'DV_TEXT', 'value', 'ehr')),
+                                                 'id12', 0::bigint
                                           UNION ALL
                                           SELECT pg_catalog.jsonb_build_object(
                                                      '_type', 'ELEMENT',
@@ -466,86 +499,78 @@ $$;
 -- log reads them, each named by its position. A member reads as its group's
 -- entry under its own uid (audit.access_log_member_uid), EHR and subject,
 -- and carries no classified EHR, since its group's categories are not its
--- own; the four member columns are empty on an entry.
+-- own; the four member columns are empty on an entry, and shared_content is
+-- the record's shared part. The entries and the
+-- members are one plain union beneath the join to a member's group, so a
+-- reader in time or EHR order reads both through their indexes in that
+-- order, and an entry, which has no group, reads no group. The holds' ids
+-- are read once into an array (#7166).
 CREATE OR REPLACE VIEW audit.access_log_record AS
- SELECT e.id AS chain_seq,
-    CASE WHEN e.time_removed IS NULL THEN 'ACCESS_LOG_ENTRY' ELSE 'ACCESS_LOG_TOMBSTONE' END
-        AS record_type,
-    e.uid,
-    e.time_recorded,
-    e.content,
-    e.form,
-    e.content_digest,
-    e.ehr_id,
-    e.party_id,
-    e.retain_until,
-    e.time_removed,
-    e.fold_after,
-    (SELECT c.action_terminology FROM audit.access_log_coding c WHERE c.key = e.coding)
+ SELECT u.id AS chain_seq,
+    CASE WHEN (u.grp IS NULL AND u.time_removed IS NULL)
+              OR (u.grp IS NOT NULL AND u.tombstone IS NULL)
+         THEN 'ACCESS_LOG_ENTRY' ELSE 'ACCESS_LOG_TOMBSTONE' END AS record_type,
+    CASE WHEN u.grp IS NULL THEN u.uid ELSE audit.access_log_member_uid(g.uid, u.id) END AS uid,
+    u.time_recorded,
+    CASE WHEN u.grp IS NULL THEN u.content ELSE coalesce(u.tombstone, g.content) END AS content,
+    CASE WHEN u.grp IS NULL THEN u.form ELSE g.form END AS form,
+    u.content_digest,
+    u.ehr_id,
+    CASE WHEN u.grp IS NULL THEN u.party_id WHEN u.tombstone IS NULL THEN g.party_id END AS party_id,
+    CASE WHEN u.grp IS NULL THEN u.retain_until WHEN u.tombstone IS NULL THEN g.retain_until END AS retain_until,
+    u.time_removed,
+    u.fold_after,
+    (SELECT c.action_terminology FROM audit.access_log_coding c WHERE c.key = CASE WHEN u.grp IS NULL THEN u.coding WHEN u.tombstone IS NULL THEN g.coding END)
         AS action_terminology,
-    (SELECT c.action_code FROM audit.access_log_coding c WHERE c.key = e.coding) AS action_code,
-    (SELECT c.result_terminology FROM audit.access_log_coding c WHERE c.key = e.coding)
+    (SELECT c.action_code FROM audit.access_log_coding c WHERE c.key = CASE WHEN u.grp IS NULL THEN u.coding WHEN u.tombstone IS NULL THEN g.coding END)
+        AS action_code,
+    (SELECT c.result_terminology FROM audit.access_log_coding c WHERE c.key = CASE WHEN u.grp IS NULL THEN u.coding WHEN u.tombstone IS NULL THEN g.coding END)
         AS result_terminology,
-    (SELECT c.result_code FROM audit.access_log_coding c WHERE c.key = e.coding) AS result_code,
-    e.shared,
-    e.event_action,
-    e.event_outcome,
-    e.principal,
-    e.patient_id,
-    e.resource_id,
-    e.request_id,
-    e.client_ip,
-    CASE WHEN e.classified THEN e.ehr_id::text END AS classified_ehr_id,
-    e.search_tokens,
-    e.render_policy_id,
-    e.id AS entry_id,
-    NULL::uuid AS member_group,
-    NULL::text AS member_subject,
-    NULL::text AS member_namespace,
-    false AS member_failed
-   FROM audit.access_log_entry e
-  WHERE NOT EXISTS (SELECT 1 FROM audit.access_log_hold h WHERE h.entry_id = e.id)
- UNION ALL
- SELECT m.id,
-    CASE WHEN m.tombstone IS NULL THEN 'ACCESS_LOG_ENTRY' ELSE 'ACCESS_LOG_TOMBSTONE' END,
-    audit.access_log_member_uid(e.uid, m.id),
-    e.time_recorded,
-    coalesce(m.tombstone, e.content),
-    e.form,
-    m.content_digest,
-    m.ehr_id,
-    CASE WHEN m.tombstone IS NULL THEN e.party_id END,
-    CASE WHEN m.tombstone IS NULL THEN e.retain_until END,
-    m.time_removed,
-    m.fold_after,
-    CASE WHEN m.tombstone IS NULL THEN
-        (SELECT c.action_terminology FROM audit.access_log_coding c WHERE c.key = e.coding) END,
-    CASE WHEN m.tombstone IS NULL THEN
-        (SELECT c.action_code FROM audit.access_log_coding c WHERE c.key = e.coding) END,
-    CASE WHEN m.tombstone IS NULL THEN
-        (SELECT c.result_terminology FROM audit.access_log_coding c WHERE c.key = e.coding) END,
-    CASE WHEN m.tombstone IS NULL THEN
-        (SELECT c.result_code FROM audit.access_log_coding c WHERE c.key = e.coding) END,
-    CASE WHEN m.tombstone IS NULL THEN e.shared END,
-    CASE WHEN m.tombstone IS NULL THEN e.event_action END,
-    CASE WHEN m.tombstone IS NULL THEN e.event_outcome END,
-    CASE WHEN m.tombstone IS NULL THEN e.principal END,
-    m.subject,
-    CASE WHEN m.tombstone IS NULL THEN e.resource_id END,
-    CASE WHEN m.tombstone IS NULL THEN e.request_id END,
-    CASE WHEN m.tombstone IS NULL THEN e.client_ip END,
-    NULL::text,
-    audit.search_key_tokens(m.search_keys),
-    CASE WHEN m.tombstone IS NULL THEN e.render_policy_id END,
-    m.id,
-    e.uid,
-    m.subject,
-    m.subject_namespace,
-    m.lookup_failed
-   FROM audit.access_log_member m
-   JOIN audit.access_log_entry e ON e.id = m.entry_id
-  WHERE NOT EXISTS (SELECT 1 FROM audit.access_log_hold h WHERE h.entry_id = m.entry_id);
+    (SELECT c.result_code FROM audit.access_log_coding c WHERE c.key = CASE WHEN u.grp IS NULL THEN u.coding WHEN u.tombstone IS NULL THEN g.coding END)
+        AS result_code,
+    CASE WHEN u.grp IS NULL THEN u.shared WHEN u.tombstone IS NULL THEN g.shared END AS shared,
+    CASE WHEN u.grp IS NULL THEN u.event_action WHEN u.tombstone IS NULL THEN g.event_action END AS event_action,
+    CASE WHEN u.grp IS NULL THEN u.event_outcome WHEN u.tombstone IS NULL THEN g.event_outcome END AS event_outcome,
+    CASE WHEN u.grp IS NULL THEN u.principal WHEN u.tombstone IS NULL THEN g.principal END AS principal,
+    CASE WHEN u.grp IS NULL THEN u.patient_id ELSE u.subject END AS patient_id,
+    CASE WHEN u.grp IS NULL THEN u.resource_id WHEN u.tombstone IS NULL THEN g.resource_id END AS resource_id,
+    CASE WHEN u.grp IS NULL THEN u.request_id WHEN u.tombstone IS NULL THEN g.request_id END AS request_id,
+    CASE WHEN u.grp IS NULL THEN u.client_ip WHEN u.tombstone IS NULL THEN g.client_ip END AS client_ip,
+    CASE WHEN u.grp IS NULL AND u.classified THEN u.ehr_id::text END AS classified_ehr_id,
+    CASE WHEN u.grp IS NULL THEN u.search_tokens
+         ELSE audit.search_key_tokens(u.search_keys) END AS search_tokens,
+    CASE WHEN u.grp IS NULL THEN u.render_policy_id WHEN u.tombstone IS NULL THEN g.render_policy_id END AS render_policy_id,
+    u.id AS entry_id,
+    g.uid AS member_group,
+    u.subject AS member_subject,
+    u.subject_namespace AS member_namespace,
+    u.lookup_failed AS member_failed,
+    coalesce(sh.content, gsh.content) AS shared_content
+   FROM
+    (SELECT e.id, e.id AS held_by, NULL::bigint AS grp, e.time_recorded, e.ehr_id,
+            e.time_removed, e.fold_after, e.content_digest, e.uid, e.content, e.form,
+            e.party_id, e.retain_until, e.coding, e.shared, e.event_action, e.event_outcome,
+            e.principal, e.patient_id, e.resource_id, e.request_id, e.client_ip, e.classified,
+            e.search_tokens, e.render_policy_id, NULL::text AS subject,
+            NULL::text AS subject_namespace, false AS lookup_failed, NULL::text AS tombstone,
+            NULL::bigint[] AS search_keys
+       FROM audit.access_log_entry e
+     UNION ALL
+     SELECT m.id, m.entry_id, m.entry_id, m.time_recorded, m.ehr_id,
+            m.time_removed, m.fold_after, m.content_digest, NULL, NULL, NULL,
+            NULL, NULL, NULL, NULL, NULL, NULL,
+            NULL, NULL, NULL, NULL, NULL, NULL,
+            NULL, NULL, m.subject,
+            m.subject_namespace, m.lookup_failed, m.tombstone,
+            m.search_keys
+       FROM audit.access_log_member m) u
+   LEFT JOIN audit.access_log_entry g ON g.id = u.grp
+   LEFT JOIN audit.access_log_shared sh ON sh.digest = u.shared
+   LEFT JOIN audit.access_log_shared gsh ON gsh.digest = g.shared AND u.tombstone IS NULL
+  WHERE NOT u.held_by = ANY (ARRAY(SELECT h.entry_id FROM audit.access_log_hold h));
 
+-- One indexed entry of the log as audit_record holds it, read by its key
+-- (#6320).
 CREATE OR REPLACE VIEW audit.access_log_by_key AS
  SELECT e.id AS chain_seq,
     e.time_recorded AS recorded_at,
@@ -554,7 +579,7 @@ CREATE OR REPLACE VIEW audit.access_log_by_key AS
     e.event_outcome AS outcome,
     NULL::text AS operation,
     e.principal,
-    e.patient_id,
+    e.patient_id AS patient_id,
     NULL::text AS resource_class,
     e.resource_id,
     e.client_ip,
@@ -583,13 +608,11 @@ CREATE OR REPLACE VIEW audit.access_log_by_key AS
     NULL::jsonb AS category_content,
     p.digest AS render_policy,
     NULL::jsonb AS token_attributes,
-    e.search_tokens,
-    audit.record_keys(e.search_tokens, e.request_id, e.resource_id, e.principal, e.party_id)
-        AS search_keys,
+    e.search_tokens AS search_tokens,
+    audit.record_keys(e.search_tokens, e.request_id, e.resource_id, e.principal, e.party_id) AS search_keys,
     e.content AS row_part,
     sh.content AS shared_part,
-    CASE WHEN e.time_removed IS NULL THEN 'ACCESS_LOG_ENTRY' ELSE 'ACCESS_LOG_TOMBSTONE' END
-        AS entry_type,
+    CASE WHEN e.time_removed IS NULL THEN 'ACCESS_LOG_ENTRY' ELSE 'ACCESS_LOG_TOMBSTONE' END AS entry_type,
     e.uid AS entry_uid,
     e.ehr_id AS entry_ehr,
     e.form AS stored_form,
@@ -601,27 +624,73 @@ CREATE OR REPLACE VIEW audit.access_log_by_key AS
     false AS member_failed
    FROM audit.access_log_entry e
    JOIN audit.audit_render_policy p ON p.id = e.render_policy_id
-   LEFT JOIN audit.access_log_shared sh ON sh.digest = e.shared
- UNION ALL
- SELECT m.id, e.time_recorded, e.time_recorded, e.event_action, e.event_outcome, NULL::text,
-    e.principal, m.subject, NULL::text, e.resource_id, e.client_ip, NULL::text, NULL::text,
-    NULL::text, NULL::text, NULL::bigint, e.request_id, NULL::jsonb, NULL::jsonb, NULL::bigint,
-    NULL::text, NULL::text, NULL::text, NULL::text, NULL::text, NULL::jsonb, NULL::text,
-    NULL::text, NULL::text, NULL::text, NULL::text, false, NULL::text, NULL::jsonb,
-    p.digest, NULL::jsonb, audit.search_key_tokens(m.search_keys), m.search_keys,
-    e.content, sh.content, 'ACCESS_LOG_ENTRY', audit.access_log_member_uid(e.uid, m.id),
-    m.ehr_id, e.form, e.shared, 'access_log'::text,
-    e.uid, m.subject, m.subject_namespace, m.lookup_failed
+   LEFT JOIN audit.access_log_shared sh ON sh.digest = e.shared;
+
+-- One live member of the log as audit_record holds it, read by its key: its
+-- group's entry under its own uid, EHR and subject. A page reads a member's
+-- key here and an entry's in audit.access_log_by_key, so neither reads the
+-- other's table.
+CREATE VIEW audit.access_log_member_by_key AS
+ SELECT m.id AS chain_seq,
+    m.time_recorded AS recorded_at,
+    m.time_recorded AS stored_at,
+    e.event_action AS action,
+    e.event_outcome AS outcome,
+    NULL::text AS operation,
+    e.principal,
+    m.subject AS patient_id,
+    NULL::text AS resource_class,
+    e.resource_id,
+    e.client_ip,
+    NULL::text AS token_id,
+    NULL::text AS domain,
+    NULL::text AS purpose,
+    NULL::text AS legal_basis,
+    NULL::bigint AS result_count,
+    e.request_id,
+    NULL::jsonb AS roles,
+    NULL::jsonb AS origins,
+    NULL::bigint AS origin_count,
+    NULL::text AS category_map_digest,
+    NULL::text AS acting_mode,
+    NULL::text AS assurance_level,
+    NULL::text AS assurance_value,
+    NULL::text AS professional_id,
+    NULL::jsonb AS justification,
+    NULL::text AS permit,
+    NULL::text AS issuer,
+    NULL::text AS client_id,
+    NULL::text AS ehr_id,
+    NULL::text AS subject_namespace,
+    false AS subject_lookup_failed,
+    NULL::text AS review,
+    NULL::jsonb AS category_content,
+    p.digest AS render_policy,
+    NULL::jsonb AS token_attributes,
+    audit.search_key_tokens(m.search_keys) AS search_tokens,
+    m.search_keys AS search_keys,
+    e.content AS row_part,
+    sh.content AS shared_part,
+    'ACCESS_LOG_ENTRY' AS entry_type,
+    audit.access_log_member_uid(e.uid, m.id) AS entry_uid,
+    m.ehr_id AS entry_ehr,
+    e.form AS stored_form,
+    e.shared AS shared_digest,
+    'access_log'::text AS chain,
+    e.uid AS member_group,
+    m.subject AS member_subject,
+    m.subject_namespace AS member_namespace,
+    m.lookup_failed AS member_failed
    FROM audit.access_log_member m
    JOIN audit.access_log_entry e ON e.id = m.entry_id
    JOIN audit.audit_render_policy p ON p.id = e.render_policy_id
    LEFT JOIN audit.access_log_shared sh ON sh.digest = e.shared
   WHERE m.tombstone IS NULL;
 
--- The ITI-81 index of the records no write holds, entries and members, each
--- with what the search filters on and its position; a tombstone is not in
--- it. The holds' ids are read once into an array (#7166).
-CREATE OR REPLACE FUNCTION audit.access_log_search()
+-- The ITI-81 index of the entries no write holds, each with what the search
+-- filters on and its position; a tombstone is not in it. The holds' ids are
+-- read once into an array (#7166).
+CREATE FUNCTION audit.access_log_entry_search()
     RETURNS TABLE (chain_seq bigint, recorded_at timestamptz, action text, outcome smallint,
                    principal text, patient_id text, resource_id text, request_id text,
                    client_ip text, ehr_id text, search_tokens integer[], search_keys bigint[],
@@ -637,16 +706,45 @@ CREATE OR REPLACE FUNCTION audit.access_log_search()
       FROM audit.access_log_entry e
      WHERE e.render_policy_id IS NOT NULL
        AND NOT e.id = ANY (ARRAY(SELECT h.entry_id FROM audit.access_log_hold h))
-    UNION ALL
-    SELECT m.id, e.time_recorded, e.event_action, e.event_outcome, e.principal,
-           m.subject, e.resource_id, e.request_id, e.client_ip, NULL::text,
+$$;
+
+-- The ITI-81 index of the members no write holds, as
+-- audit.access_log_entry_search gives the entries: each the read of its EHR
+-- by its group's agent, for its own subject, keyed by its own keys.
+CREATE FUNCTION audit.access_log_member_search()
+    RETURNS TABLE (chain_seq bigint, recorded_at timestamptz, action text, outcome smallint,
+                   principal text, patient_id text, resource_id text, request_id text,
+                   client_ip text, ehr_id text, search_tokens integer[], search_keys bigint[],
+                   entry_id bigint)
+    LANGUAGE sql STABLE PARALLEL SAFE
+    AS $$
+    SELECT m.id, m.time_recorded, e.event_action, e.event_outcome, e.principal,
+           m.subject, m.ehr_id::text, e.request_id, e.client_ip, NULL::text,
            audit.search_key_tokens(m.search_keys), m.search_keys, m.id
       FROM audit.access_log_member m
-      JOIN audit.access_log_entry e ON e.id = m.entry_id
+      LEFT JOIN audit.access_log_entry e ON e.id = m.entry_id
      WHERE m.search_keys IS NOT NULL
        AND NOT m.entry_id = ANY (ARRAY(SELECT h.entry_id FROM audit.access_log_hold h))
 $$;
 
+-- The ITI-81 index of the records no write holds, entries and members. A
+-- page reads each half in its own time order (audit.access_log_entry_search,
+-- audit.access_log_member_search), so each reads only its first rows.
+CREATE OR REPLACE FUNCTION audit.access_log_search()
+    RETURNS TABLE (chain_seq bigint, recorded_at timestamptz, action text, outcome smallint,
+                   principal text, patient_id text, resource_id text, request_id text,
+                   client_ip text, ehr_id text, search_tokens integer[], search_keys bigint[],
+                   entry_id bigint)
+    LANGUAGE sql STABLE PARALLEL SAFE
+    AS $$
+    SELECT * FROM audit.access_log_entry_search()
+    UNION ALL
+    SELECT * FROM audit.access_log_member_search()
+$$;
+
+-- Every record of both chains: the entries as their own table holds them, so
+-- the person's trail reads them by its patient index, and each live member
+-- as its group's entry under its uid, EHR and subject.
 CREATE OR REPLACE VIEW audit.audit_record AS
     SELECT e.seq AS chain_seq, e.recorded_at, e.stored_at, e.action, e.outcome, e.operation,
            e.principal, e.patient_id, e.resource_class, e.resource_id,
@@ -666,31 +764,195 @@ CREATE OR REPLACE VIEW audit.audit_record AS
       FROM audit.audit_event e
      WHERE NOT EXISTS (SELECT 1 FROM audit.audit_event_hold h WHERE h.seq = e.seq)
     UNION ALL
-    SELECT r.chain_seq, r.time_recorded, r.time_recorded, r.event_action, r.event_outcome, NULL::text,
-           r.principal, r.patient_id, NULL::text, r.resource_id,
-           r.client_ip, NULL::text, NULL::text, NULL::text, NULL::text, NULL::bigint,
-           r.request_id, NULL::jsonb, NULL::jsonb, NULL::bigint, NULL::text,
+    SELECT e.id, e.time_recorded, e.time_recorded, e.event_action, e.event_outcome, NULL::text,
+           e.principal, e.patient_id, NULL::text, e.resource_id,
+           e.client_ip, NULL::text, NULL::text, NULL::text, NULL::text, NULL::bigint,
+           e.request_id, NULL::jsonb, NULL::jsonb, NULL::bigint, NULL::text,
            NULL::text, NULL::text, NULL::text, NULL::text,
-           NULL::jsonb, NULL::text, NULL::text, NULL::text, r.classified_ehr_id,
+           NULL::jsonb, NULL::text, NULL::text, NULL::text,
+           CASE WHEN e.classified THEN e.ehr_id::text END,
            NULL::text, false, NULL::text, NULL::jsonb,
-           p.digest, NULL::jsonb, r.search_tokens,
-           audit.record_keys(r.search_tokens, r.request_id, r.resource_id, r.principal, r.party_id),
-           r.content, sh.content, r.record_type, r.uid, r.ehr_id, r.form,
-           r.shared,
+           p.digest, NULL::jsonb, e.search_tokens,
+           audit.record_keys(e.search_tokens, e.request_id, e.resource_id, e.principal, e.party_id),
+           e.content, sh.content,
+           CASE WHEN e.time_removed IS NULL THEN 'ACCESS_LOG_ENTRY' ELSE 'ACCESS_LOG_TOMBSTONE' END,
+           e.uid, e.ehr_id, e.form,
+           e.shared,
            'access_log'::text,
-           r.member_group, r.member_subject, r.member_namespace, r.member_failed
-      FROM audit.access_log_record r
-      JOIN audit.audit_render_policy p ON p.id = r.render_policy_id
-      LEFT JOIN audit.access_log_shared sh ON sh.digest = r.shared;
+           NULL::uuid, NULL::text, NULL::text, false
+      FROM audit.access_log_entry e
+      JOIN audit.audit_render_policy p ON p.id = e.render_policy_id
+      LEFT JOIN audit.access_log_shared sh ON sh.digest = e.shared
+     WHERE NOT EXISTS (SELECT 1 FROM audit.access_log_hold h WHERE h.entry_id = e.id)
+    UNION ALL
+    SELECT m.id, m.time_recorded, m.time_recorded, g.event_action, g.event_outcome, NULL::text,
+           g.principal, m.subject, NULL::text, g.resource_id,
+           g.client_ip, NULL::text, NULL::text, NULL::text, NULL::text, NULL::bigint,
+           g.request_id, NULL::jsonb, NULL::jsonb, NULL::bigint, NULL::text,
+           NULL::text, NULL::text, NULL::text, NULL::text,
+           NULL::jsonb, NULL::text, NULL::text, NULL::text, NULL::text,
+           NULL::text, false, NULL::text, NULL::jsonb,
+           p.digest, NULL::jsonb, audit.search_key_tokens(m.search_keys),
+           audit.record_keys(audit.search_key_tokens(m.search_keys), g.request_id, g.resource_id,
+                             g.principal, g.party_id),
+           g.content, sh.content, 'ACCESS_LOG_ENTRY'::text,
+           audit.access_log_member_uid(g.uid, m.id), m.ehr_id, g.form,
+           g.shared,
+           'access_log'::text,
+           g.uid, m.subject, m.subject_namespace, m.lookup_failed
+      FROM audit.access_log_member m
+      JOIN audit.access_log_entry g ON g.id = m.entry_id
+      JOIN audit.audit_render_policy p ON p.id = g.render_policy_id
+      LEFT JOIN audit.access_log_shared sh ON sh.digest = g.shared
+     WHERE m.tombstone IS NULL
+       AND NOT EXISTS (SELECT 1 FROM audit.access_log_hold h WHERE h.entry_id = m.entry_id);
 
+-- Every access the audit trail holds, as audit/0007_baseline_views.sql reads
+-- it, with each member rendered as audit.access_log_member_document renders
+-- it.
+CREATE OR REPLACE VIEW audit.access_trail AS
+    SELECT e.seq AS chain_seq, e.id, e.recorded_at, e.stored_at, e.action, e.outcome,
+           e.event_code, e.operation, e.principal, e.patient_id,
+           e.resource_class, e.resource_id, e.client_ip, e.token_id, e.domain, e.purpose,
+           e.legal_basis, e.result_count, e.request_id, e.roles, e.origins, e.origin_count,
+           e.categories, e.category_basis, e.category_evidence, e.category_map_digest,
+           e.acting_mode, e.assurance_level, e.assurance_value, e.professional_id,
+           e.justification, e.permit, e.issuer, e.client_id, e.ehr_id,
+           e.subject_namespace, e.subject_lookup_failed, e.review, e.category_content,
+           e.binding, e.party, e.party_groups, e.provider, e.representation,
+           e.external_fields, e.agreement, e.actor_chain, e.facilities, e.binding_detail,
+           e.summary, e.token_attributes,
+           NULL::text AS entry_uid, 'system'::text AS chain
+      FROM audit.audit_event e
+     WHERE NOT EXISTS (SELECT 1 FROM audit.audit_event_hold h WHERE h.seq = e.seq)
+    UNION ALL
+    SELECT t.chain_seq, NULL::uuid, t.time_recorded, t.time_recorded,
+           t.event_action,
+           coalesce((audit.access_detail(t.doc, 'id13') ->> 'magnitude')::smallint,
+                    CASE WHEN t.doc #>> '{outcome,result,defining_code,code_string}' = 'granted'
+                         THEN 0::smallint END),
+           audit.access_event_code(audit.access_detail(t.doc, 'id12') ->> 'value',
+                                   t.event_action),
+           coalesce(audit.access_detail(t.doc, 'id39') ->> 'value',
+                    t.doc #>> '{operation,defining_code,code_string}'),
+           t.principal,
+           audit.access_detail(t.doc, 'id22') ->> 'id',
+           audit.access_detail(t.doc, 'id12') ->> 'value',
+           coalesce(audit.access_detail(t.doc, 'id24') ->> 'value',
+                    CASE WHEN t.doc #>> '{items,0,rm_type}' IS DISTINCT FROM 'ACCESS_LOG_RECORD'
+                         THEN coalesce(t.doc #>> '{items,0,version_id,value}',
+                                       CASE WHEN t.doc #>> '{items,0,object,type}'
+                                                 IS DISTINCT FROM 'ACCESS_LOG'
+                                            THEN t.doc #>> '{items,0,object,id,value}' END)
+                    END),
+           t.doc #>> '{channel,client_address}',
+           coalesce(audit.access_detail(t.doc, 'id17') ->> 'value',
+                    t.doc #>> '{accessor,credential,token_id}'),
+           coalesce(audit.access_detail(t.doc, 'id20') ->> 'value', 'clinical'),
+           coalesce(audit.access_detail(t.doc, 'id25') ->> 'value',
+                    t.doc -> 'purposes' -> jsonb_array_length(coalesce(t.token -> 'purposes', '[]'::jsonb))
+                        #>> '{defining_code,code_string}'),
+           audit.access_detail(t.doc, 'id26') ->> 'value',
+           coalesce((audit.access_detail(t.doc, 'id27') ->> 'magnitude')::bigint,
+                    (t.doc #>> '{outcome,delivered}')::bigint,
+                    (t.doc #>> '{query,rows}')::bigint),
+           t.doc #>> '{channel,request_id}',
+           CASE WHEN t.principal IS NULL AND t.roles = '[]'::jsonb THEN NULL ELSE t.roles END,
+           coalesce(audit.access_details(t.doc, 'id28'),
+                    nullif(jsonb_path_query_array(t.doc, '$.items[0].origins[*].system_id'),
+                           '[]'::jsonb)),
+           coalesce((audit.access_detail(t.doc, 'id29') ->> 'magnitude')::bigint,
+                    CASE WHEN audit.access_details(t.doc, 'id28') IS NULL
+                         THEN nullif(jsonb_array_length(coalesce(t.doc #> '{items,0,origins}',
+                                                                 '[]'::jsonb)), 0)::bigint END),
+           NULL::jsonb, NULL::text, NULL::jsonb,
+           audit.access_detail(t.doc, 'id30') ->> 'value',
+           audit.access_detail(t.doc, 'id32') ->> 'value',
+           coalesce(audit.access_detail(t.doc, 'id33') ->> 'value',
+                    t.doc #>> '{accessor,credential,assurance,defining_code,code_string}'),
+           audit.access_detail(t.doc, 'id34') ->> 'value',
+           audit.access_detail(t.doc, 'id35') ->> 'value',
+           (SELECT jsonb_build_object('kind', a #>> '{kind,defining_code,code_string}',
+                                      'reason', a ->> 'reason')
+              FROM jsonb_array_elements(coalesce(t.doc -> 'authorisations', '[]'::jsonb)) a
+             WHERE a ->> 'reason' IS NOT NULL LIMIT 1),
+           (SELECT a #>> '{reference,id}'
+              FROM jsonb_array_elements(coalesce(t.doc -> 'authorisations', '[]'::jsonb)) a
+             WHERE a #>> '{kind,defining_code,code_string}' = 'permit' LIMIT 1),
+           coalesce(audit.access_detail(t.doc, 'id15') ->> 'value',
+                    t.doc #>> '{accessor,credential,issuer}'),
+           coalesce(audit.access_detail(t.doc, 'id16') ->> 'value',
+                    t.doc #>> '{accessor,credential,client_id}'),
+           coalesce(audit.access_detail(t.doc, 'id21') ->> 'value',
+                    t.doc #>> '{ehr_id,value}'),
+           audit.access_detail(t.doc, 'id22') ->> 'issuer',
+           coalesce((audit.access_detail(t.doc, 'id23') ->> 'value')::boolean, false),
+           audit.access_detail(t.doc, 'id40') #>> '{defining_code,code_string}',
+           (audit.access_detail(t.doc, 'id31') ->> 'value')::jsonb,
+           t.binding ->> 'code',
+           nullif(t.binding -> 'party', 'null'::jsonb),
+           nullif(t.binding -> 'groups', '[]'::jsonb),
+           nullif(t.binding -> 'provider', 'null'::jsonb),
+           nullif(t.binding -> 'representation', 'null'::jsonb),
+           nullif(t.binding -> 'external', '{}'::jsonb),
+           nullif(t.binding -> 'agreement', 'null'::jsonb),
+           nullif(t.binding -> 'actor_chain', '[]'::jsonb),
+           nullif(t.binding -> 'facilities', '[]'::jsonb),
+           nullif(t.binding -> 'detail', '{}'::jsonb),
+           (audit.access_detail(t.doc, 'id38') ->> 'value')::jsonb,
+           t.token,
+           t.uid::text, 'access_log'::text
+      FROM (SELECT d.*,
+                   coalesce(audit.access_detail(d.doc, 'id11') ->> 'value',
+                            CASE d.doc #>> '{action,defining_code,code_string}'
+                                 WHEN 'C' THEN 'C' WHEN 'import' THEN 'C'
+                                 WHEN 'U' THEN 'U' WHEN 'D' THEN 'D'
+                                 WHEN 'R' THEN 'R' WHEN 'query' THEN 'R' WHEN 'export' THEN 'R'
+                            END) AS event_action,
+                   coalesce(audit.access_detail(d.doc, 'id14') ->> 'value',
+                            d.doc #>> '{accessor,credential,subject}',
+                            (SELECT nullif(i ->> 'id', 'UNKNOWN')
+                               FROM jsonb_array_elements(
+                                        coalesce(d.doc #> '{accessor,party,identifiers}', '[]'::jsonb)) i
+                              WHERE i ->> 'type' = 'login' LIMIT 1)) AS principal,
+                   coalesce(audit.access_details(d.doc, 'id19'),
+                            (SELECT coalesce(jsonb_agg(role #> '{defining_code,code_string}'
+                                                       ORDER BY n), '[]'::jsonb)
+                               FROM jsonb_array_elements(
+                                        coalesce(d.doc #> '{accessor,roles}', '[]'::jsonb))
+                                    WITH ORDINALITY AS r(role, n)
+                              WHERE n <= jsonb_array_length(coalesce(d.doc #> '{accessor,roles}', '[]'::jsonb))
+                                         - jsonb_array_length(coalesce(d.token -> 'roles', '[]'::jsonb))))
+                       AS roles
+              FROM (SELECT r.chain_seq, r.uid, r.time_recorded, x.doc,
+                           (audit.access_detail(x.doc, 'id37') ->> 'value')::jsonb AS binding,
+                           (audit.access_detail(x.doc, 'id36') ->> 'value')::jsonb AS token
+                      FROM audit.access_log_record r
+                     CROSS JOIN LATERAL
+                           (SELECT audit.access_log_document(r.content, r.shared_content,
+                                                     r.record_type, r.uid, r.time_recorded,
+                                                     r.ehr_id, r.request_id, r.resource_id)
+                                       AS doc) AS y
+                     CROSS JOIN LATERAL
+                           (SELECT CASE WHEN r.member_group IS NULL THEN y.doc
+                                        ELSE audit.access_log_member_document(
+                                                 y.doc, r.member_subject, r.member_namespace,
+                                                 r.member_failed) END AS doc) AS x
+                     WHERE r.record_type = 'ACCESS_LOG_ENTRY') AS d) AS t;
 REVOKE ALL ON FUNCTION audit.access_log_member_tombstone_only(),
-                       audit.access_log_member_reject_removal() FROM PUBLIC;
+                       audit.access_log_member_reject_removal(),
+                       audit.access_log_entry_search(),
+                       audit.access_log_member_search() FROM PUBLIC;
 DO $$
 BEGIN
     IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_clinical') THEN
+        GRANT EXECUTE ON FUNCTION audit.access_log_entry_search(), audit.access_log_member_search()
+            TO ferroehr_clinical, ferroehr_clinical_reader;
         GRANT SELECT, INSERT ON TABLE audit.access_log_member TO ferroehr_clinical;
         GRANT UPDATE(tombstone) ON TABLE audit.access_log_member TO ferroehr_clinical;
         GRANT SELECT ON TABLE audit.access_log_member TO ferroehr_clinical_reader;
+        GRANT SELECT ON audit.access_log_member_by_key
+            TO ferroehr_clinical, ferroehr_clinical_reader;
         GRANT SELECT ON TABLE audit.access_log_position TO ferroehr_clinical;
         GRANT USAGE ON SEQUENCE audit.access_log_entry_id_seq TO ferroehr_clinical;
     END IF;

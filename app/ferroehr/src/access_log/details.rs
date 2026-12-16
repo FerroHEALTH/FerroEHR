@@ -217,6 +217,9 @@ impl Detail {
 #[derive(Debug, Default)]
 pub struct DetailsWriter {
     items: Vec<Item>,
+    /// The tree [`DetailsWriter::of`] goes on from, which [`DetailsWriter::finish`]
+    /// gives back holding the items written.
+    tree: Option<Box<ItemTree>>,
 }
 
 impl DetailsWriter {
@@ -228,9 +231,10 @@ impl DetailsWriter {
     pub fn of(details: Option<ItemStructure>) -> Result<Self, DetailsError> {
         match details {
             None => Ok(Self::default()),
-            Some(ItemStructure::ItemTree(tree)) if tree.archetype_node_id == ARCHETYPE => {
+            Some(ItemStructure::ItemTree(mut tree)) if tree.archetype_node_id == ARCHETYPE => {
                 Ok(Self {
-                    items: tree.items.unwrap_or_default(),
+                    items: tree.items.take().unwrap_or_default(),
+                    tree: Some(tree),
                 })
             }
             Some(_) => Err(DetailsError::Foreign),
@@ -239,11 +243,8 @@ impl DetailsWriter {
 
     /// Removes every element of each of `details`.
     pub fn remove(&mut self, details: &[Detail]) {
-        self.items.retain(|item| {
-            !details
-                .iter()
-                .any(|detail| node(item) == detail.code())
-        });
+        self.items
+            .retain(|item| !details.iter().any(|detail| node(item) == detail.code()));
     }
 
     /// Adds `value` as the element of `detail`.
@@ -266,6 +267,33 @@ impl DetailsWriter {
     pub fn text(&mut self, detail: Detail, value: Option<&str>) {
         if let Some(value) = value.filter(|value| !value.is_empty()) {
             self.value(detail, DataValue::DvText(text(value)));
+        }
+    }
+
+    /// Makes `value` the one `DV_TEXT` element of `detail`, writing it into
+    /// the element the tree holds when it has one.
+    pub fn retext(&mut self, detail: Detail, value: &str) {
+        let mut kept = false;
+        self.items.retain_mut(|item| {
+            if node(item) != detail.code() {
+                return true;
+            }
+            if kept {
+                return false;
+            }
+            let Item::Element(element) = item else {
+                return false;
+            };
+            let Some(DataValue::DvText(DvText::DvText(data))) = element.value.as_deref_mut() else {
+                return false;
+            };
+            data.value.clear();
+            data.value.push_str(value);
+            kept = true;
+            true
+        });
+        if !kept {
+            self.text(detail, Some(value));
         }
     }
 
@@ -341,6 +369,10 @@ impl DetailsWriter {
         }
         self.items
             .sort_by(|left, right| node(left).cmp(node(right)));
+        if let Some(mut tree) = self.tree {
+            tree.items = Some(self.items);
+            return Some(ItemStructure::ItemTree(tree));
+        }
         Some(ItemStructure::ItemTree(Box::new(ItemTree {
             name: text("access details"),
             archetype_node_id: ARCHETYPE.to_owned(),

@@ -29,8 +29,6 @@ use crate::ids::EhrId;
 
 /// The alias of the record table in the statement.
 const RECORD: &str = "r";
-/// The alias of the shared part each record names (#5703).
-const SHARED: &str = "sh";
 
 /// Whom a statement reads the log for, and which page of it.
 #[derive(Debug, Clone, Copy)]
@@ -135,13 +133,6 @@ pub fn statement(
         .from_as(
             (Alias::new("audit"), Alias::new("access_log_record")),
             Alias::new(RECORD),
-        )
-        .join_as(
-            sea_query::JoinType::LeftJoin,
-            (Alias::new("audit"), Alias::new("access_log_shared")),
-            Alias::new(SHARED),
-            Expr::col((Alias::new(SHARED), Alias::new("digest")))
-                .equals((Alias::new(RECORD), Alias::new("shared"))),
         )
         .and_where(column("record_type").eq("ACCESS_LOG_ENTRY"));
     match scope.ehrs {
@@ -442,10 +433,10 @@ enum Part {
 macro_rules! document {
     () => {
         "CASE WHEN r.member_group IS NULL \
-              THEN audit.access_log_document(r.content, sh.content, r.record_type, \
+              THEN audit.access_log_document(r.content, r.shared_content, r.record_type, \
                    r.uid, r.time_recorded, r.ehr_id, r.request_id, r.resource_id) \
               ELSE audit.access_log_member_document( \
-                   audit.access_log_document(r.content, sh.content, r.record_type, \
+                   audit.access_log_document(r.content, r.shared_content, r.record_type, \
                    r.uid, r.time_recorded, r.ehr_id, r.request_id, r.resource_id), \
                    r.member_subject, r.member_namespace, r.member_failed) END"
     };
@@ -459,7 +450,7 @@ macro_rules! row_part {
 
 macro_rules! shared {
     () => {
-        "sh.content::jsonb"
+        "r.shared_content::jsonb"
     };
 }
 
