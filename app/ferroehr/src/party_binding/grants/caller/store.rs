@@ -49,7 +49,7 @@ use insert::insert;
 
 /// The stamps `$1`, a `pg_snapshot`, did not see, over
 /// `binding_caller_fact_party p`: the xmin bound keeps it a range scan of
-/// `ix_binding_caller_fact_party_stamped`, as `party.facts_behind` reads it.
+/// `ix_binding_caller_fact_party_stamped`.
 macro_rules! unseen {
     () => {
         "p.stamped_xid >= pg_snapshot_xmin($1::pg_snapshot) \
