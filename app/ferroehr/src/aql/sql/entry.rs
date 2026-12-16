@@ -54,9 +54,26 @@ const ROWS: [&str; 8] = [
     "ehr_rows_7",
 ];
 
+/// The columns of `idx_node_hot_ehr_entry` a root row the page reads after
+/// its sort carries ([`super::late`]).
+const ROOT_KEYS: [Node; 12] = [
+    Node::EhrId,
+    Node::RmType,
+    Node::ArchEntity,
+    Node::ArchMajor,
+    Node::ArchConcept,
+    Node::Archetype,
+    Node::Tier,
+    Node::VoId,
+    Node::SysVersion,
+    Node::Num,
+    Node::NumCap,
+    Node::ContextStart,
+];
+
 /// A subtree's rows, each whole row `$1`, as one array in document order,
 /// `$2` ([`Builder::subtree`]).
-const SUBTREE_AGG: &str = "array_agg($1 ORDER BY $2)";
+pub(super) const SUBTREE_AGG: &str = "array_agg($1 ORDER BY $2)";
 
 /// The one column of a subtree's array ([`Builder::subtree`]).
 pub(super) const SUBTREE_ROWS: &str = "t";
@@ -98,6 +115,9 @@ pub(super) struct Named {
     /// with the alias of the array that holds that subtree's rows
     /// ([`Builder::subtree`]).
     pub(super) subtrees: std::collections::BTreeMap<String, String>,
+    /// The version and root rows the page reads after its sort, when the
+    /// spine sorts the heads ([`super::late`]).
+    pub(super) late: Option<super::late::Late>,
 }
 
 /// The entry of a streaming statement: the contained source whose node rows
@@ -344,7 +364,9 @@ impl Builder<'_> {
     /// names, materialized so it is read once whatever the join reads it: the
     /// head rows, or the root node rows of `root`'s types, of the EHRs a
     /// streaming statement names, which it joins by key in place of one probe
-    /// per version (#7553). `None` when it names no EHR.
+    /// per version (#7553). Root rows the page reads after its sort carry
+    /// only the columns of `idx_node_hot_ehr_entry`, so they are read
+    /// index-only ([`super::late`], #7713). `None` when it names no EHR.
     pub(super) fn named_table(
         &mut self,
         table: impl sea_query::IntoIden + Copy,
@@ -355,9 +377,11 @@ impl Builder<'_> {
         let alias = "named";
         let cond = self.named_owner(&col(alias, owner))?;
         let mut rows = Query::select();
-        rows.column((iden(alias), Asterisk))
-            .from_as(table, iden(alias))
-            .and_where(cond);
+        match (root, &self.named.late) {
+            (Some(_), Some(_)) => rows.columns(ROOT_KEYS.map(|key| (iden(alias), key))),
+            _ => rows.column((iden(alias), Asterisk)),
+        };
+        rows.from_as(table, iden(alias)).and_where(cond);
         if partitioned {
             rows.and_where(hot(alias, Node::Tier));
         }

@@ -529,44 +529,9 @@ impl Builder<'_> {
     /// openEHR spec governs the lowering — our own design
     /// (`crate::storage::promoted`).
     pub(super) fn promoted_leaf_expr(&self, leaf: &LeafPath, mode: ValueMode) -> Option<Expr> {
-        let ValueMode::Value(coercion) = mode else {
-            return None;
-        };
-        // The source must be an RM versioned-object root bound to a single
-        // rm_type, so its node rows are exactly the `num = 0` root the column
-        // is populated on.
-        let Some(Source::Rm(r)) = self.ir.sources.get(leaf.source.0) else {
-            return None;
-        };
-        if !r.rm_type.is_singleton() {
-            return None;
-        }
-        let rm_type = r.rm_type.names().first()?.as_str();
-        // A promoted column carries no predicate context, so any predicate on the
-        // path rules the substitution out.
-        if leaf.root_predicate.is_some()
-            || leaf.anchor.iter().any(|s| s.predicate.is_some())
-            || leaf.fragment.iter().any(|s| s.predicate.is_some())
-        {
-            return None;
-        }
-        let path: Vec<&str> = leaf
-            .anchor
-            .iter()
-            .map(|s| s.attribute.as_str())
-            .chain(leaf.fragment.iter().map(|s| s.name.as_str()))
-            .collect();
-        let entry = PROMOTED_LEAVES
-            .iter()
-            .find(|p| p.rm_type == rm_type && p.path == path.as_slice())?;
-        let compatible = match entry.kind {
-            PromotedKind::Timestamp => coercion == Coercion::Temporal,
-        };
-        if !compatible {
-            return None;
-        }
+        let column = promoted_column(self.ir, leaf, mode)?;
         let alias = self.node_alias.get(&leaf.source.0)?;
-        Some(col(alias, entry.column))
+        Some(col(alias, column))
     }
 
     /// The leaf's fragment jsonpath plus the bound filter variables of any
@@ -952,4 +917,45 @@ pub(super) fn version_template_leaf(ir: &QueryIr, leaf: &LeafPath) -> bool {
             .eq(crate::aql::constraints::TEMPLATE_PATH)
         && matches!(ir.sources.get(leaf.source.0),
             Some(Source::Rm(r)) if r.rm_type.names() == ["COMPOSITION"])
+}
+
+/// The promoted column `leaf` reads in `mode` ([`Builder::promoted_leaf_expr`]), or `None`.
+pub(super) fn promoted_column(ir: &QueryIr, leaf: &LeafPath, mode: ValueMode) -> Option<Node> {
+    let ValueMode::Value(coercion) = mode else {
+        return None;
+    };
+    // The source must be an RM versioned-object root bound to a single
+    // rm_type, so its node rows are exactly the `num = 0` root the column
+    // is populated on.
+    let Some(Source::Rm(r)) = ir.sources.get(leaf.source.0) else {
+        return None;
+    };
+    if !r.rm_type.is_singleton() {
+        return None;
+    }
+    let rm_type = r.rm_type.names().first()?.as_str();
+    // A promoted column carries no predicate context, so any predicate on the
+    // path rules the substitution out.
+    if leaf.root_predicate.is_some()
+        || leaf.anchor.iter().any(|s| s.predicate.is_some())
+        || leaf.fragment.iter().any(|s| s.predicate.is_some())
+    {
+        return None;
+    }
+    let path: Vec<&str> = leaf
+        .anchor
+        .iter()
+        .map(|s| s.attribute.as_str())
+        .chain(leaf.fragment.iter().map(|s| s.name.as_str()))
+        .collect();
+    let entry = PROMOTED_LEAVES
+        .iter()
+        .find(|p| p.rm_type == rm_type && p.path == path.as_slice())?;
+    let compatible = match entry.kind {
+        PromotedKind::Timestamp => coercion == Coercion::Temporal,
+    };
+    if !compatible {
+        return None;
+    }
+    Some(entry.column)
 }
