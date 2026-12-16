@@ -225,14 +225,14 @@ async-trait = "0.1"                 # still handy for dyn traits; native async-f
 # verifies every JWS in its own `jws` module over aws-lc-rs, ML-DSA among the
 # algorithms (#6689); 0.44 builds on `ferrohealth-server` 0.17, so the
 # lockfile holds one copy. Verified on crates.io 2026-12-14.
-ferrohealth-smart = { version = "=0.44.0", default-features = false, features = ["fetch"] }
+ferrohealth-smart = { version = "=0.45.0", default-features = false, features = ["fetch"] }
 # The operator consoles' OpenID Connect sign-in and session (FerroSMART, the
 # same Licensor's BUSL-1.1 code): the `[oidc]` and `[session]` sections, the
 # memory store, and the sign-in routes (`axum`), over ferrohealth-smart's
 # relying party; 0.32 deletes the sealed store's removal aid, so `store =
 # "sealed"` and `key`/`key_file` are refused as unknown keys (#6721); 0.42
 # builds on `ferrohealth-smart` 0.44. Verified on crates.io 2026-12-14.
-ferrohealth-session = { version = "=0.42.0", default-features = false }
+ferrohealth-session = { version = "=0.43.0", default-features = false }
 # The family's one secret mask (FerroSYS, the same Licensor's BUSL-1.1 code):
 # `Secret`, `SecretUrl` and `RedactedUrl`, so every FerroHEALTH product renders
 # a secret as `***` and a URL's userinfo and query masked. Pinned exactly.
@@ -361,7 +361,7 @@ pgp = { version = "0.21.1", default-features = false }   # rPGP, OpenPGP (RFC 95
 # BUSL-1.1 code): RFC 9980 ML-DSA-65+Ed25519 (algorithm ID 30) keys and
 # signatures over rPGP with its `pqc` feature off and aws-lc-rs 1.19. Pinned
 # exactly. Verified on crates.io 2026-11-25.
-ferrohealth-openpgp-pq = { version = "=0.1.0", default-features = false }
+ferrohealth-openpgp-pq = { version = "=0.2.0", default-features = false }
 
 # ── OpenAPI / Swagger (code-first) ───────────────────────────────────────────
 utoipa = { version = "6.0.0", features = ["axum_extras", "chrono", "uuid", "decimal"] }
@@ -463,7 +463,7 @@ csv = "1.4"                        # RESULT_SET → CSV export (viewer BFF; veri
 # crates.io 2026-10-30). 0.6.11 takes the locale first in
 # `action_menu::items` and adds the FerroSMART brand, which the viewer does
 # not draw; its screens are unchanged. Verified on crates.io 2026-11-17.
-ferrohealth-ui = "=0.6.11"
+ferrohealth-ui = "=0.6.12"
 # The viewer's string catalogs (#300): Project Fluent messages embedded at
 # build time from app/ferroehr-viewer/locales/, the crate and version
 # ferrohealth-ui catalogs its own words with, so one locale drives both.

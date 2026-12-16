@@ -643,7 +643,16 @@ version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef6e59298da389bc0649c7463856b34c6e17fe542f88939426ede4436c6b1195"
 dependencies = [
- "bitfields-impl",
+ "bitfields-impl 1.0.3",
+]
+
+[[package]]
+name = "bitfields"
+version = "3.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc060e0c6ccf1573af560ead0cf52a802771658ee29a1f28336103070e450eb1"
+dependencies = [
+ "bitfields-impl 3.2.4",
 ]
 
 [[package]]
@@ -655,6 +664,23 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+ "thiserror",
+]
+
+[[package]]
+name = "bitfields-impl"
+version = "3.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "647e44daa78d36c85ef0e949be07bec8d3371b2ad992ba333ccdfc967f951c42"
+dependencies = [
+ "derive_more",
+ "getset",
+ "proc-macro2",
+ "quote",
+ "rustversion",
+ "strum",
+ "strum_macros",
+ "syn 3.0.10",
  "thiserror",
 ]
 
@@ -890,6 +916,15 @@ name = "buffer-redux"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "431a9cc8d7efa49bc326729264537f5e60affce816c66edf434350778c9f4f54"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "buffer-redux"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "065008c35b5530c4006ef0558859da3c04aa0078a463bbc09654b35d08e82177"
 dependencies = [
  "memchr",
 ]
@@ -2168,7 +2203,7 @@ checksum = "2fc70448ea3d762cd66be4f05bb069dd95b2447d4c60713427c28bc149e61be7"
 dependencies = [
  "async-trait",
  "backon",
- "ferrohealth-smart",
+ "ferrohealth-smart 0.44.0",
  "fhir-types",
  "http",
  "jiff 1.1.1",
@@ -2203,7 +2238,7 @@ dependencies = [
  "ferrohealth-openpgp-pq",
  "ferrohealth-secret",
  "ferrohealth-server",
- "ferrohealth-smart",
+ "ferrohealth-smart 0.45.0",
  "ferrohealth-telemetry",
  "ferrohealth-usage-report",
  "fhir-types",
@@ -2234,7 +2269,7 @@ dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
  "pem",
- "pgp",
+ "pgp 0.21.1",
  "pprof",
  "proptest",
  "quick-xml 0.42.0",
@@ -2315,7 +2350,7 @@ dependencies = [
  "ferrohealth-openpgp-pq",
  "ferrohealth-secret",
  "ferrohealth-server",
- "ferrohealth-smart",
+ "ferrohealth-smart 0.45.0",
  "ferrohealth-telemetry",
  "fhir-search",
  "fhir-types",
@@ -2409,7 +2444,7 @@ dependencies = [
  "ferrohealth-secret",
  "ferrohealth-server",
  "ferrohealth-session",
- "ferrohealth-smart",
+ "ferrohealth-smart 0.45.0",
  "ferrohealth-telemetry",
  "ferrohealth-ui",
  "fhir-types",
@@ -2467,12 +2502,12 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-openpgp-pq"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9aedd86554b82fc50bcf537587ae205199c7cd37ab770a2ea0eadb4367ee3498"
+checksum = "690ecb6aab9565bca931d84a6bdd312dc65c7ddf28668a2e7ad4755fd867442c"
 dependencies = [
  "aws-lc-rs",
- "pgp",
+ "pgp 0.22.1",
  "rand 0.8.7",
  "thiserror",
  "zeroize",
@@ -2535,9 +2570,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-session"
-version = "0.42.0"
+version = "0.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2239e3f544dbfba4f934d4df03ecd1a6f38fabde552732368a8fda424cd37522"
+checksum = "effa7745ac176743c56c46c9b827641c5211542a6719ce23e23ec321ff8829fa"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -2545,7 +2580,7 @@ dependencies = [
  "cookie",
  "ferrohealth-config",
  "ferrohealth-secret",
- "ferrohealth-smart",
+ "ferrohealth-smart 0.45.0",
  "ferrohealth-ui",
  "http",
  "jiff 1.1.1",
@@ -2563,6 +2598,32 @@ name = "ferrohealth-smart"
 version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c02bb9f34077e0adbeb41000d2cf056d12403eddb8b9891ecbcf9a5f98172639"
+dependencies = [
+ "argon2 0.6.0",
+ "aws-lc-rs",
+ "base64 0.23.1",
+ "ferrohealth-config",
+ "ferrohealth-secret",
+ "http",
+ "httpdate",
+ "jiff 1.1.1",
+ "reqwest",
+ "rustls",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "ferrohealth-smart"
+version = "0.45.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b6aeafec804611e7394fe7d12c1ae59bda5f1f7dd3ed768375ab0f86467df8d"
 dependencies = [
  "argon2 0.6.0",
  "aws-lc-rs",
@@ -2624,9 +2685,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-ui"
-version = "0.6.11"
+version = "0.6.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f940baa5278f9e2eabeee9bd773aba6b69c3b30dc03d79f9d9c5afa1a1cfb22b"
+checksum = "babea4573fe4f10d05b5bc766a4eb537bf976faaea85a0c397eeaa732a544e12"
 dependencies = [
  "askama",
  "axum",
@@ -3035,6 +3096,17 @@ dependencies = [
  "r-efi 6.0.0",
  "rand_core 0.10.1",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "getset"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f44bc5025378c345a2ac9b9522255226fa256ddf005b2670cac0e4304ea4dda7"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -3595,7 +3667,7 @@ version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6595724b1d15f3a018f19e04ff69cabab2eda6ffc597c7ca21b173530624e1a1"
 dependencies = [
- "ferrohealth-smart",
+ "ferrohealth-smart 0.44.0",
  "fhir-search",
  "fhir-types",
  "http",
@@ -5296,10 +5368,10 @@ dependencies = [
  "aes-kw",
  "argon2 0.5.3",
  "base64 0.22.1",
- "bitfields",
+ "bitfields 1.0.3",
  "block-padding",
  "blowfish",
- "buffer-redux",
+ "buffer-redux 1.1.0",
  "byteorder",
  "bytes",
  "camellia",
@@ -5308,6 +5380,75 @@ dependencies = [
  "cipher",
  "const-oid 0.9.6",
  "crc24",
+ "curve25519-dalek",
+ "cx448",
+ "derive_builder",
+ "derive_more",
+ "des",
+ "digest 0.10.7",
+ "dsa",
+ "eax",
+ "ecdsa",
+ "ed25519-dalek",
+ "elliptic-curve",
+ "flate2",
+ "generic-array",
+ "hex",
+ "hkdf 0.12.4",
+ "idea",
+ "k256",
+ "log",
+ "md-5 0.10.6",
+ "memchr",
+ "nom 8.0.0",
+ "num-bigint-dig",
+ "num-traits",
+ "num_enum",
+ "ocb3",
+ "p256",
+ "p384",
+ "p521",
+ "rand 0.8.7",
+ "replace_with",
+ "ripemd",
+ "rsa 0.9.10",
+ "sha1 0.10.7",
+ "sha1-checked",
+ "sha2 0.10.9",
+ "sha3",
+ "signature 2.2.0",
+ "smallvec",
+ "snafu",
+ "subtle",
+ "twofish",
+ "x25519-dalek",
+ "zeroize",
+]
+
+[[package]]
+name = "pgp"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95380663707de1f3dadd9217979d0df1283ad006c78c08beddd926908c0916d6"
+dependencies = [
+ "aead",
+ "aes",
+ "aes-gcm",
+ "aes-kw",
+ "argon2 0.5.3",
+ "base64 0.22.1",
+ "bitfields 3.2.4",
+ "block-padding",
+ "blowfish",
+ "buffer-redux 2.0.0",
+ "byteorder",
+ "bytes",
+ "camellia",
+ "cast5",
+ "cfb-mode",
+ "cipher",
+ "const-oid 0.9.6",
+ "crc",
  "curve25519-dalek",
  "cx448",
  "derive_builder",
@@ -6463,7 +6604,7 @@ dependencies = [
  "clap",
  "ferroehr",
  "ferrohealth-config",
- "ferrohealth-smart",
+ "ferrohealth-smart 0.45.0",
  "futures",
  "jiff 1.1.1",
  "openehr-its",
