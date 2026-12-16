@@ -372,6 +372,7 @@ async fn the_application_role_cannot_run_ddl_or_rewrite_the_audit_trail() {
                 event: recorded,
                 subject: None,
                 entry: None,
+                members: Vec::new(),
             }],
             &[],
             reservation,
@@ -540,6 +541,7 @@ async fn the_batched_write_path_is_sealed_too() {
             event,
             subject: None,
             entry: None,
+            members: Vec::new(),
         });
     }
     store.insert_batch(&batch, &[]).await.expect("batch insert");

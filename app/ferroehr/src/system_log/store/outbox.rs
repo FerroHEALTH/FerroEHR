@@ -71,18 +71,35 @@ pub(super) fn next_statement() -> &'static str {
          (SELECT false AS retry, ",
         record_columns!(read_columns),
         " FROM audit.audit_record e \
-          WHERE e.chain = 'access_log' AND e.chain_seq = \
-                (SELECT r.chain_seq FROM audit.access_log_record r \
-                  WHERE r.chain_seq > (SELECT c.through_id FROM audit.delivery_cursor c \
-                                        WHERE c.sink = $1 AND c.chain = 'access_log') \
-                    AND r.chain_seq <= (SELECT f.through_id FROM audit.delivery_frontier f \
-                                         WHERE f.chain = 'access_log') \
+          WHERE e.chain = 'access_log' AND e.chain_seq = least( \
+                (SELECT r.id FROM audit.access_log_entry r \
+                  WHERE r.id > (SELECT c.through_id FROM audit.delivery_cursor c \
+                                 WHERE c.sink = $1 AND c.chain = 'access_log') \
+                    AND r.id <= (SELECT f.through_id FROM audit.delivery_frontier f \
+                                  WHERE f.chain = 'access_log') \
                     AND EXISTS (SELECT 1 FROM audit.audit_render_policy rp \
                                  WHERE rp.id = r.render_policy_id) \
+                    AND NOT EXISTS (SELECT 1 FROM audit.access_log_hold h \
+                                     WHERE h.entry_id = r.id) \
                     AND NOT EXISTS (SELECT 1 FROM audit.delivery_parked p \
                                      WHERE p.sink = $1 AND p.chain = 'access_log' \
-                                       AND p.record_id = r.chain_seq) \
-                  ORDER BY r.chain_seq LIMIT 1))"
+                                       AND p.record_id = r.id) \
+                  ORDER BY r.id LIMIT 1), \
+                (SELECT m.id FROM audit.access_log_member m \
+                   JOIN audit.access_log_entry g ON g.id = m.entry_id \
+                  WHERE m.id > (SELECT c.through_id FROM audit.delivery_cursor c \
+                                 WHERE c.sink = $1 AND c.chain = 'access_log') \
+                    AND m.id <= (SELECT f.through_id FROM audit.delivery_frontier f \
+                                  WHERE f.chain = 'access_log') \
+                    AND m.tombstone IS NULL \
+                    AND EXISTS (SELECT 1 FROM audit.audit_render_policy rp \
+                                 WHERE rp.id = g.render_policy_id) \
+                    AND NOT EXISTS (SELECT 1 FROM audit.access_log_hold h \
+                                     WHERE h.entry_id = m.entry_id) \
+                    AND NOT EXISTS (SELECT 1 FROM audit.delivery_parked p \
+                                     WHERE p.sink = $1 AND p.chain = 'access_log' \
+                                       AND p.record_id = m.id) \
+                  ORDER BY m.id LIMIT 1)))"
     );
     NEXT
 }
@@ -98,7 +115,12 @@ const WAITING: &str = "SELECT \
    + (SELECT count(*) FROM audit.access_log_entry e \
         JOIN audit.delivery_cursor c ON c.sink = $1 AND c.chain = 'access_log' \
         JOIN audit.delivery_frontier f ON f.chain = 'access_log' \
-       WHERE e.id > c.through_id AND e.id <= f.through_id AND e.render_policy_id IS NOT NULL), \
+       WHERE e.id > c.through_id AND e.id <= f.through_id AND e.render_policy_id IS NOT NULL) \
+   + (SELECT count(*) FROM audit.access_log_member m \
+        JOIN audit.access_log_entry e ON e.id = m.entry_id \
+        JOIN audit.delivery_cursor c ON c.sink = $1 AND c.chain = 'access_log' \
+        JOIN audit.delivery_frontier f ON f.chain = 'access_log' \
+       WHERE m.id > c.through_id AND m.id <= f.through_id AND e.render_policy_id IS NOT NULL), \
      (SELECT count(*) FROM audit.delivery_parked p WHERE p.sink = $1)";
 
 /// What a sink delivers of one record: the FHIR document or the syslog

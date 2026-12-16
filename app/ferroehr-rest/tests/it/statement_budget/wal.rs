@@ -29,7 +29,7 @@ pub(super) const REQUESTS: u64 = 20;
 const CEILINGS: [(Kind, u64); 4] = [
     (Kind::Read, 1306),
     (Kind::Single, 1324),
-    (Kind::Population, 1264),
+    (Kind::Population, 811),
     (Kind::Write, 1487),
 ];
 

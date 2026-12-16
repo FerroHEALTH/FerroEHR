@@ -128,24 +128,24 @@ impl AccessLogStore {
              AND ($4::text IS NULL OR (r.action_terminology = $4 AND r.action_code = $5)) \
              AND ($6::text IS NULL OR (r.result_terminology = $6 AND r.result_code = $7)) \
              AND ($8::text IS NULL \
-                  OR (sh.content::jsonb #>> '{accessor,kind,defining_code,terminology_id,value}' = $8 \
-                      AND sh.content::jsonb #>> '{accessor,kind,defining_code,code_string}' = $9)) \
+                  OR (r.shared_content::jsonb #>> '{accessor,kind,defining_code,terminology_id,value}' = $8 \
+                      AND r.shared_content::jsonb #>> '{accessor,kind,defining_code,code_string}' = $9)) \
              AND ($10::text IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements( \
-                  coalesce(sh.content::jsonb -> 'authorisations', '[]'::jsonb)) a \
+                  coalesce(r.shared_content::jsonb -> 'authorisations', '[]'::jsonb)) a \
                   WHERE a #>> '{kind,defining_code,code_string}' = $10 AND a ? 'reason')) \
-             AND ($11::text IS NULL OR sh.content::jsonb #>> '{accessor,party,external_ref,namespace}' = $11) \
-             AND ($12::text IS NULL OR sh.content::jsonb #>> '{accessor,party,external_ref,type}' = $12) \
+             AND ($11::text IS NULL OR r.shared_content::jsonb #>> '{accessor,party,external_ref,namespace}' = $11) \
+             AND ($12::text IS NULL OR r.shared_content::jsonb #>> '{accessor,party,external_ref,type}' = $12) \
              AND ($13::text IS NULL OR (r.party_id = $13 \
                   AND audit.record_keys(r.search_tokens, r.request_id, r.resource_id, r.principal, \
                                         r.party_id) @> audit.search_key(4, $13))) \
-             AND ($14::text IS NULL OR sh.content::jsonb #>> '{accessor,credential,issuer}' = $14) \
-             AND ($15::text IS NULL OR sh.content::jsonb #>> '{accessor,credential,subject}' = $15) \
+             AND ($14::text IS NULL OR r.shared_content::jsonb #>> '{accessor,credential,issuer}' = $14) \
+             AND ($15::text IS NULL OR r.shared_content::jsonb #>> '{accessor,credential,subject}' = $15) \
              AND ($16::text IS NULL OR audit.access_log_row_part(r.content::jsonb, r.request_id, \
                   r.resource_id) #>> '{channel,request_id}' = $16) \
              AND NOT ($17::boolean \
-                  AND sh.content::jsonb #>> '{accessor,kind,defining_code,terminology_id,value}' \
+                  AND r.shared_content::jsonb #>> '{accessor,kind,defining_code,terminology_id,value}' \
                       IS NOT DISTINCT FROM $18 \
-                  AND sh.content::jsonb #>> '{accessor,kind,defining_code,code_string}' IS NOT DISTINCT FROM $19 \
+                  AND r.shared_content::jsonb #>> '{accessor,kind,defining_code,code_string}' IS NOT DISTINCT FROM $19 \
                   AND r.content::jsonb @> jsonb_build_object('items', jsonb_build_array( \
                       jsonb_build_object('rm_type', $20::text)))) \
              ORDER BY r.time_recorded DESC, r.chain_seq DESC OFFSET $21 LIMIT $22"

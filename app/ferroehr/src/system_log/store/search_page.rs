@@ -35,8 +35,21 @@ const ACCESS_LOG_CANDIDATES: &str = "access_log_search";
 fn access_log_search() -> sea_query::FunctionCall {
     sea_query::Func::cust(Alias::new("audit.access_log_search"))
 }
+
+/// The halves of [`access_log_search`], the entries and the members (#7667),
+/// which a page reads each in its own time order.
+const ACCESS_LOG_HALVES: [&str; 2] = [
+    "audit.access_log_entry_search",
+    "audit.access_log_member_search",
+];
 /// One access-log entry as `audit_record` holds it, read by its key (#6320).
 const ACCESS_LOG_BY_KEY: &str = "access_log_by_key";
+/// One member of a grouped access-log entry as `audit_record` holds it, read
+/// by its key (#7667).
+const ACCESS_LOG_MEMBER_BY_KEY: &str = "access_log_member_by_key";
+/// The key column that says a key names a member, so a page reads each key
+/// in its own half's view alone (#7667).
+const MEMBER: &str = "member";
 /// The ITI-81 index of the system chain, the view of the linked records'
 /// search columns: a plain join the planner reads in the search's order
 /// through the time index, where a member of `audit_record`'s union is
@@ -113,7 +126,7 @@ pub(super) fn build(
 ) -> (String, SqlxValues, String, SqlxValues) {
     let condition = crate::system_log::search::condition::search_condition(filter, resolved);
     let (count_sql, count_values) = total(&condition).build_sqlx(PostgresQueryBuilder);
-    let mut page = page(&condition, numbers.count, numbers.offset, numbers.served);
+    let mut page = page(condition, numbers.count, numbers.offset, numbers.served);
     // NOTE: our own design (#6320), the revisions ride on the page's first record alone, which
     // the confirmation reads, so the other records carry a NULL over the wire.
     let first = |carried: Expr| -> Expr {
@@ -270,11 +283,12 @@ const FIRST_NAMING: &str = "CASE WHEN row_number() OVER (PARTITION BY \"page_rec
 /// only then is each record it serves read through `audit_record`, where an
 /// access-log entry's document is rendered (#5965). A record past `served`,
 /// the one that says another page follows, keeps its keys and no record.
-fn page(condition: &Cond, count: u64, offset: u64, served: u64) -> SelectStatement {
+fn page(condition: Cond, count: u64, offset: u64, served: u64) -> SelectStatement {
     let first = offset.saturating_add(count);
     let mut system = Query::select();
     system
         .columns(KEYS.map(Alias::new))
+        .expr_as(Expr::val(false), Alias::new(MEMBER))
         .from((Alias::new(AUDIT), Alias::new(SYSTEM_SEARCH)))
         .cond_where(condition.clone());
     within_chain(&mut system, None).limit(first);
@@ -286,6 +300,7 @@ fn page(condition: &Cond, count: u64, offset: u64, served: u64) -> SelectStateme
     let page_keys = newest_first_of(
         Query::select()
             .columns(KEYS.map(Alias::new))
+            .column(Alias::new(MEMBER))
             .from_subquery(chains, Alias::new("chains")),
     )
     .limit(count)
@@ -297,6 +312,7 @@ fn page(condition: &Cond, count: u64, offset: u64, served: u64) -> SelectStateme
     }
     let keys = Query::select()
         .columns(KEYS.map(Alias::new))
+        .column(Alias::new(MEMBER))
         .expr_window_as(Expr::cust("row_number()"), in_order, Alias::new("position"))
         .from_subquery(page_keys, Alias::new("page_keys"))
         .to_owned();
@@ -304,7 +320,7 @@ fn page(condition: &Cond, count: u64, offset: u64, served: u64) -> SelectStateme
     let record = Alias::new("page_record");
     // NOTE: our own design (#5965, #6320), `OFFSET 0` keeps the read lateral, one key read per
     // served record in its own chain's relation.
-    let in_chain = |relation: &str, chain: &str| {
+    let in_chain = |relation: &str, chain: &str, member: bool| {
         Query::select()
             .columns(record_columns().map(Alias::new))
             .column(Alias::new(SHARED_DIGEST))
@@ -315,13 +331,21 @@ fn page(condition: &Cond, count: u64, offset: u64, served: u64) -> SelectStateme
                     .eq(Expr::col((key.clone(), Alias::new("chain_seq")))),
             )
             .and_where(Expr::col((key.clone(), Alias::new("position"))).lte(served))
+            .and_where(Expr::col((key.clone(), Alias::new(MEMBER))).eq(member))
             .to_owned()
     };
-    let mut by_key = in_chain(RECORD, "system")
+    let mut by_key = in_chain(RECORD, "system", false)
         .and_where(Expr::col(Alias::new("chain")).eq("system"))
         .to_owned();
     by_key
-        .union(UnionType::All, in_chain(ACCESS_LOG_BY_KEY, "access_log"))
+        .union(
+            UnionType::All,
+            in_chain(ACCESS_LOG_BY_KEY, "access_log", false),
+        )
+        .union(
+            UnionType::All,
+            in_chain(ACCESS_LOG_MEMBER_BY_KEY, "access_log", true),
+        )
         .offset(0);
     let mut page = Query::select();
     page.columns(KEYS.map(|column| (key.clone(), Alias::new(column))))
@@ -353,23 +377,50 @@ fn record_columns() -> impl Iterator<Item = &'static str> {
 }
 
 /// The keys of the first `first` access-log records `condition` selects,
-/// newest first, read from `access_log_search` through the entries' time
-/// index: an entry is stored at the instant it records, so the search's
+/// newest first, read from each half of `access_log_search` through its time
+/// index: a record is stored at the instant it records, so the search's
 /// order is its instant and then its position.
-fn access_log_page(condition: &Cond, first: u64) -> SelectStatement {
-    // NOTE: our own design (#5968), a page reads only the entries the chainer linked.
-    let linked = Expr::col(Alias::new("chain_seq")).is_not_null();
+fn access_log_page(condition: Cond, first: u64) -> SelectStatement {
+    let half = |function: &str, member: bool, condition: Cond| {
+        // NOTE: our own design (#5968), a page reads only the entries the chainer linked.
+        let linked = Expr::col(Alias::new("chain_seq")).is_not_null();
+        Query::select()
+            .column(Alias::new("chain_seq"))
+            .column(Alias::new("recorded_at"))
+            .expr_as(Expr::val(member), Alias::new(MEMBER))
+            .from_function(
+                sea_query::Func::cust(Alias::new(function)),
+                Alias::new(ACCESS_LOG_CANDIDATES),
+            )
+            .cond_where(condition)
+            .and_where(linked)
+            .order_by(Alias::new("recorded_at"), Order::Desc)
+            .order_by(Alias::new("chain_seq"), Order::Desc)
+            .limit(first)
+            .to_owned()
+    };
+    let candidate = Alias::new("access_log_candidate");
+    let [entries, members] = ACCESS_LOG_HALVES;
+    let mut halves = Query::select();
+    halves
+        .column(Asterisk)
+        .from_subquery(half(entries, false, condition.clone()), candidate.clone())
+        .union(
+            UnionType::All,
+            Query::select()
+                .column(Asterisk)
+                .from_subquery(half(members, true, condition), candidate.clone())
+                .to_owned(),
+        );
     let candidates = Query::select()
         .column(Alias::new("chain_seq"))
         .column(Alias::new("recorded_at"))
-        .from_function(access_log_search(), Alias::new(ACCESS_LOG_CANDIDATES))
-        .cond_where(condition.clone())
-        .and_where(linked)
+        .column(Alias::new(MEMBER))
+        .from_subquery(halves, candidate.clone())
         .order_by(Alias::new("recorded_at"), Order::Desc)
         .order_by(Alias::new("chain_seq"), Order::Desc)
         .limit(first)
         .to_owned();
-    let candidate = Alias::new("access_log_candidate");
     // NOTE: our own design (#6320), an entry is stored at the instant it records.
     let mut page = Query::select();
     page.expr_as(Expr::cust("'access_log'::text"), Alias::new("chain"))
@@ -379,6 +430,7 @@ fn access_log_page(condition: &Cond, first: u64) -> SelectStatement {
             Expr::col((candidate.clone(), Alias::new("recorded_at"))),
             Alias::new("stored_at"),
         )
+        .column((candidate.clone(), Alias::new(MEMBER)))
         .from_subquery(candidates, candidate.clone());
     within_chain(&mut page, None).limit(first);
     page

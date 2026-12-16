@@ -2,7 +2,7 @@
 --------
 {
   "name": "ACCESS_LOG_ENTRY",
-  "documentation": "The record of one access event to the data of at most one EHR: who accessed, on whose behalf, what, when, why, under which authorisation, with which outcome, and through which channel. An access that reaches the data of several EHRs is recorded as one entry per EHR, and the entries of one request share `_channel.request_id_`.",
+  "documentation": "The record of one access event to the data of at most one EHR: who accessed, on whose behalf, what, when, why, under which authorisation, with which outcome, and through which channel. An access that reaches the data of several EHRs is recorded as one entry per EHR, or as one entry of the request that names no EHR with one member per EHR, each member read as the entry of its EHR; the entries of one request share `_channel.request_id_`.",
   "ancestors": [
     "ACCESS_LOG_RECORD"
   ],

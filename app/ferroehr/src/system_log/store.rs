@@ -135,7 +135,13 @@ macro_rules! record_columns {
             entry_type,
             entry_uid,
             entry_ehr,
-            stored_form
+            stored_form,
+            member_group,
+            member_subject,
+            member_namespace,
+            member_failed,
+            member_count,
+            member_categories
         )
     };
 }
@@ -152,7 +158,7 @@ macro_rules! column_names {
 
 /// The columns a stored record is read back from ([`record_columns!`]).
 #[cfg(feature = "fhir")]
-const RECORD_COLUMNS: [&str; 43] = record_columns!(column_names);
+const RECORD_COLUMNS: [&str; 49] = record_columns!(column_names);
 
 /// The first date a stored record may be deleted on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +183,9 @@ pub struct AuditRecord {
     /// record of no access to EHR data.
     pub entry:
         Option<Box<openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry>>,
+    /// The EHRs the access reached beside the entry, each a member of it
+    /// ([`crate::access_log::member`]); empty for an entry that groups none.
+    pub members: Vec<crate::access_log::member::Member>,
 }
 
 /// The policies records name, compiled once each, by digest.
@@ -212,7 +221,9 @@ pub struct AuditStore {
     #[cfg(feature = "fhir")]
     shared_parts: Arc<crate::access_log::shared_key::SharedParts>,
     /// The search tokens of the entries written so far, by their
-    /// [`crate::access_log::intake::IntakeEntry::token_key`] (#7552).
+    /// [`crate::access_log::intake::IntakeEntry::token_key`] (#7552), and of
+    /// the members, by [`crate::access_log::member::Member::token_key`]
+    /// (#7667).
     #[cfg(feature = "fhir")]
     entry_tokens: Arc<entries::EntryTokens>,
     /// The `search_tokens` the system writes resolved, by their tokens
@@ -424,6 +435,7 @@ impl AuditStore {
             event: event.clone(),
             subject: subject.map(str::to_owned),
             entry: None,
+            members: Vec::new(),
         };
         let (taken, wrote) = self.take_in_own(vec![record], &[], None).await?;
         self.settle(wrote).await?;

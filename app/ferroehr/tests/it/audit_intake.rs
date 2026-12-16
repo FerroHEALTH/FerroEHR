@@ -184,6 +184,7 @@ async fn the_log_refuses_every_change_but_the_tombstone() {
         ),
         subject: None,
         entry: None,
+        members: Vec::new(),
     };
     ferroehr::system_log::store::AuditStore::new(pool.clone())
         .write(vec![outside], &[])

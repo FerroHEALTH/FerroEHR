@@ -638,6 +638,11 @@ pub enum EntryScope {
     /// transaction of the act it records, so the request writes no second
     /// record of the act.
     Written,
+    /// No entry of its own: the record is one EHR the request's operation
+    /// record reached, which the drain writes as a member of that record's
+    /// one entry ([`crate::access_log::member`]); one with no such record
+    /// writes its own entry.
+    Member,
 }
 
 /// The query an access ran, named by its stored name or by the SHA-256 of its

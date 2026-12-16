@@ -62,6 +62,7 @@ fn read(n: u64) -> AuditRecord {
         event,
         subject: Some(format!("patient-{n}")),
         entry: None,
+        members: Vec::new(),
     }
 }
 

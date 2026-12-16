@@ -242,7 +242,11 @@ impl AuditStore {
              (SELECT e.time_recorded FROM audit.access_log_entry e \
                WHERE e.id > (SELECT s.last_id FROM audit.access_log_seal_state s WHERE s.singleton) \
                  AND NOT EXISTS (SELECT 1 FROM audit.access_log_hold h WHERE h.entry_id = e.id) \
-               ORDER BY e.id LIMIT 1)))::float8",
+               ORDER BY e.id LIMIT 1), \
+             (SELECT m.time_recorded FROM audit.access_log_member m \
+               WHERE m.id > (SELECT s.last_id FROM audit.access_log_seal_state s WHERE s.singleton) \
+                 AND NOT EXISTS (SELECT 1 FROM audit.access_log_hold h WHERE h.entry_id = m.entry_id) \
+               ORDER BY m.id LIMIT 1)))::float8",
         )
         .fetch_one(&mut *acquire(&self.pool).await?)
         .await?;

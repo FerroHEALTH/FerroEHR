@@ -340,7 +340,7 @@ impl Checkpoints {
     pub async fn seal(&self) -> Result<Option<AccessLogCheckpoint>, AccessLogError> {
         if !self.signer.holds_key() {
             let unsealed: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM audit.access_log_entry e \
+                "SELECT EXISTS (SELECT 1 FROM audit.access_log_position e \
                  WHERE e.id > (SELECT s.last_id FROM audit.access_log_seal_state s \
                                 WHERE s.singleton))",
             )

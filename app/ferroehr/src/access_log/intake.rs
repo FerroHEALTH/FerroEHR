@@ -89,6 +89,22 @@ pub struct IntakeEntry {
     /// The search tokens of an indexed entry's projection, which the intake
     /// statement stores the ids of on the entry's row.
     tokens: Arc<[EntryToken]>,
+    /// The members of a grouped entry, one per EHR it reached
+    /// ([`crate::access_log::member`]), in the order served.
+    members: Vec<IntakeMember>,
+    /// The entry's uid and `time_recorded`, which its members name their
+    /// group by and are ordered by.
+    group: (uuid::Uuid, jiff::Timestamp),
+}
+
+/// A member of a grouped entry as the intake writes it: the member and the
+/// search tokens of its rendering, whose ids the statement keys its row by.
+#[derive(Debug)]
+pub struct IntakeMember {
+    /// The member.
+    pub member: crate::access_log::member::Member,
+    /// The search tokens of the member's rendering, the shared ones first.
+    pub tokens: Arc<[EntryToken]>,
 }
 
 /// `tokens` with the shared ones first, each part in its order, as an entry
@@ -104,6 +120,36 @@ static NO_TOKENS: std::sync::LazyLock<Arc<[EntryToken]>> =
     std::sync::LazyLock::new(|| Arc::from(Vec::new()));
 
 impl IntakeEntry {
+    /// The entry with `members`, the members of its group, each with its
+    /// search tokens, kept with the shared ones first.
+    #[must_use]
+    pub fn with_members(mut self, members: Vec<IntakeMember>) -> Self {
+        self.members = members
+            .into_iter()
+            .map(|member| IntakeMember {
+                tokens: if member.tokens.is_sorted_by_key(|token| !token.shared) {
+                    member.tokens
+                } else {
+                    shared_first(member.tokens.to_vec())
+                },
+                member: member.member,
+            })
+            .collect();
+        self
+    }
+
+    /// The members of the entry's group, in the order served.
+    #[must_use]
+    pub fn members(&self) -> &[IntakeMember] {
+        &self.members
+    }
+
+    /// The uid of the entry, which its members name their group by.
+    #[must_use]
+    pub fn uid(&self) -> uuid::Uuid {
+        self.group.0
+    }
+
     /// The entry with the search tokens `tokens` of its projection, kept
     /// with the shared ones first, each part in its order.
     #[must_use]
@@ -210,6 +256,7 @@ impl IntakeEntry {
     ) -> Result<Self, AccessLogError> {
         let _digest = stage::enter(Stage::Digest);
         let columns = row_columns(&derived, index.as_ref())?;
+        let group = (columns.uid, columns.time_recorded);
         let digest = stored_form::parts::facts::facts_digest(
             stored_form::parts::facts::FORM,
             &row,
@@ -224,6 +271,8 @@ impl IntakeEntry {
             derived,
             index,
             tokens: Arc::clone(&NO_TOKENS),
+            members: Vec::new(),
+            group,
         })
     }
 }
@@ -308,6 +357,61 @@ struct Columns<'e> {
     texts: Vec<Option<&'e str>>,
     outcomes: Vec<Option<i16>>,
     bytes: Vec<Option<Vec<u8>>>,
+    members: Members<'e>,
+}
+
+/// The members of a batch as the statement reads them, `$9` to `$14`: the
+/// group's uid, the EHR, the lookup flag, the content digest and the result
+/// count of each in an array each, and its subject, namespace, known token
+/// ids and category content, four texts a member, in one array (#7667).
+#[derive(Debug, Default)]
+struct Members<'e> {
+    groups: Vec<uuid::Uuid>,
+    ehrs: Vec<uuid::Uuid>,
+    texts: Vec<Option<&'e str>>,
+    failed: Vec<bool>,
+    digests: Vec<Vec<u8>>,
+    counts: Vec<Option<i64>>,
+}
+
+impl<'e> Members<'e> {
+    /// Adds the members of `entry`, each with `known`, the ids of its search
+    /// tokens the writers learned.
+    fn push(&mut self, entry: &'e IntakeEntry, known: &'e [Option<String>]) {
+        let (group, time) = entry.group;
+        for (member, known) in entry.members.iter().zip(known) {
+            let member = &member.member;
+            self.groups.push(group);
+            self.ehrs.push(member.ehr_id);
+            self.texts.extend([
+                member.subject.as_deref(),
+                member.namespace.as_deref(),
+                known.as_deref(),
+                member.categories.as_deref(),
+            ]);
+            self.failed.push(member.lookup_failed);
+            self.digests.push(member.digest(group, time).to_vec());
+            self.counts.push(
+                member
+                    .result_count
+                    .map(|count| i64::try_from(count).unwrap_or(i64::MAX)),
+            );
+        }
+    }
+
+    /// `query` with the members bound as `$9` to `$14`.
+    fn bound<O>(
+        self,
+        query: sqlx::query::QueryAs<'e, sqlx::Postgres, O, sqlx::postgres::PgArguments>,
+    ) -> sqlx::query::QueryAs<'e, sqlx::Postgres, O, sqlx::postgres::PgArguments> {
+        query
+            .bind(self.groups)
+            .bind(self.ehrs)
+            .bind(self.texts)
+            .bind(self.failed)
+            .bind(self.digests)
+            .bind(self.counts)
+    }
 }
 
 /// The text columns of one entry in [`Columns::texts`].
@@ -389,188 +493,8 @@ impl<'e> Columns<'e> {
     }
 }
 
-/// The intake's common table expressions with `$tokens`, those that resolve
-/// the batch's search tokens into `tok (record, tokens)`, and `$gate` closing
-/// the entries' and the tokens' sources: empty, or the condition a statement
-/// that writes beside them holds them to.
-macro_rules! intake_ctes {
-    ($tokens:expr, $gate:expr) => {
-        concat!(
-            "own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
-     u AS MATERIALIZED ( \
-       SELECT CASE t.v[1] WHEN 'E' THEN 'ACCESS_LOG_ENTRY' WHEN 'T' THEN 'ACCESS_LOG_TOMBSTONE' \
-                   ELSE t.v[1] END AS c1, \
-              coalesce(t.v[2], encode(b.v[4], 'hex')::uuid::text) AS c2, t.v[3] AS c3, \
-              t.v[4] AS c4, b.v[2] AS c5, b.v[3] AS c6, \
-              coalesce(t.v[5], encode(b.v[5], 'hex')::uuid::text) AS c7, \
-              coalesce(t.v[6], encode(b.v[6], 'hex')::uuid::text) AS c8, \
-              t.v[7] AS c9, t.v[8] AS c10, t.v[9] AS c11, \
-              t.v[10] AS c12, t.v[11] AS c13, t.v[12] AS c14, o.v AS c15, t.v[13] AS c16, \
-              t.v[14] AS c17, t.v[15] AS c18, \
-              coalesce(t.v[16], encode(b.v[7], 'hex')::uuid::text) AS c19, t.v[17] AS c20, \
-              coalesce(t.v[18], encode(b.v[8], 'hex')::uuid::text) AS c21, \
-              t.v[19]::integer[] AS c22, b.v[1] AS c23, o.n \
-         FROM unnest($2::smallint[]) WITH ORDINALITY AS o (v, n) \
-         LEFT JOIN (SELECT (x.i - 1) / 19 + 1 AS n, array_agg(x.v ORDER BY x.i) AS v \
-                      FROM unnest($1::text[]) WITH ORDINALITY AS x (v, i) GROUP BY 1) t \
-                ON t.n = o.n \
-         LEFT JOIN (SELECT (y.i - 1) / 8 + 1 AS n, array_agg(y.v ORDER BY y.i) AS v \
-                      FROM unnest($3::bytea[]) WITH ORDINALITY AS y (v, i) GROUP BY 1) b \
-                ON b.n = o.n",
-            $gate,
-            "), \
-     lk AS MATERIALIZED ( \
-       SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtext('audit.audit_search_token'), 0) \
-        WHERE cardinality($7::text[]) > 0 OR EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL)), \
-     tin AS ( \
-       SELECT z.v[2]::integer AS rec, z.v[3] AS parameter, z.v[4] AS system, z.v[5] AS code, \
-              z.v[6]::boolean AS shared, z.v[1]::bigint AS entry, z.k, \
-              audit.search_token_digest(z.v[3], z.v[4], z.v[5]) AS digest \
-         FROM (SELECT (x.i - 1) / 6 AS k, array_agg(x.v ORDER BY x.i) AS v \
-                 FROM unnest($7::text[]) WITH ORDINALITY AS x (v, i) GROUP BY 1) z",
-            $gate,
-            "), ",
-            $tokens,
-            "     tg AS MATERIALIZED ( \
-       SELECT x.generation FROM audit.audit_search_token_generation x CROSS JOIN lk \
-        WHERE x.singleton FOR SHARE OF x), \
-     gcheck AS MATERIALIZED ( \
-       SELECT CASE WHEN EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL) \
-                        AND (SELECT tg.generation FROM tg) IS DISTINCT FROM $8::bigint \
-                   THEN audit.access_log_intake_unknown('search token generation', \
-                            $8::bigint::text, false) END AS refused), \
-     etok AS ( \
-       SELECT a.record, array_agg(a.id ORDER BY a.id) AS tokens \
-         FROM (SELECT ue.record, x.id \
-                 FROM (SELECT DISTINCT i.entry AS record, i.rec AS unit FROM tin i) ue \
-                 JOIN tok ON tok.record = ue.unit CROSS JOIN unnest(tok.tokens) AS x(id) \
-               UNION ALL \
-               SELECT u.n, k.id FROM u CROSS JOIN unnest(u.c22) AS k(id)) a \
-        GROUP BY a.record), \
-     held_parts AS ( \
-       SELECT s.digest, s.retain_until FROM audit.access_log_shared s \
-        WHERE s.digest IN (SELECT DISTINCT u.c5 FROM u WHERE u.c5 IS NOT NULL)), \
-     needed AS ( \
-       SELECT u.c5 AS digest, \
-              greatest(max(coalesce(u.c9::date, 'infinity'::date)), current_date) AS until \
-         FROM u WHERE u.c5 IS NOT NULL GROUP BY u.c5), \
-     batch AS (SELECT b.digest, b.content \
-                 FROM unnest($5::bytea[], $6::text[]) AS b(digest, content)), \
-     carried AS ( \
-       INSERT INTO audit.access_log_shared (digest, content, retain_until) \
-       SELECT b.digest, b.content, n.until FROM batch b JOIN needed n ON n.digest = b.digest \
-        ORDER BY b.digest \
-       ON CONFLICT (digest) DO UPDATE SET retain_until = excluded.retain_until \
-        WHERE audit.access_log_shared.retain_until < excluded.retain_until \
-       RETURNING digest), \
-     kept AS ( \
-       UPDATE audit.access_log_shared s SET retain_until = n.until \
-         FROM needed n JOIN held_parts h ON h.digest = n.digest \
-        WHERE s.digest = n.digest AND s.retain_until < n.until \
-          AND n.digest NOT IN (SELECT b.digest FROM batch b) \
-       RETURNING s.digest), \
-     coding AS ( \
-       INSERT INTO audit.access_log_coding (key, action_terminology, action_code, \
-         result_terminology, result_code) \
-       SELECT DISTINCT audit.access_log_coding_key(u.c10, u.c11, u.c12, u.c13), \
-              u.c10, u.c11, u.c12, u.c13 \
-         FROM u WHERE num_nonnulls(u.c10, u.c11, u.c12, u.c13) > 0 ORDER BY 1 \
-       ON CONFLICT (key) DO NOTHING), \
-     written AS ( \
-       INSERT INTO audit.access_log_entry (uid, time_recorded, content, shared, \
-         content_digest, ehr_id, party_id, retain_until, coding, event_action, event_outcome, \
-         principal, patient_id, resource_id, request_id, client_ip, classified, \
-         render_policy_id, search_tokens) \
-       SELECT u.c2::uuid, u.c3::timestamptz, u.c4, \
-              CASE WHEN u.c5 IS NOT NULL \
-                        AND inbatch.digest IS NULL \
-                        AND (held.digest IS NULL \
-                             OR (held.retain_until < need.until AND raised.digest IS NULL \
-                                 AND audit.access_log_intake_part_gone(encode(u.c5, 'hex')))) \
-                   THEN audit.access_log_intake_unknown('shared part', encode(u.c5, 'hex'), \
-                            held.digest IS NOT NULL) \
-                   ELSE u.c5 END, \
-              u.c6, audit.access_log_canonical_uuid(u.c7), u.c8, u.c9::date, \
-              audit.access_log_coding_key(u.c10, u.c11, u.c12, u.c13), \
-              u.c14, u.c15, u.c16, u.c17, u.c18, u.c19, u.c20, \
-              CASE WHEN u.c21 IS NULL THEN false \
-                   WHEN audit.access_log_canonical_uuid(u.c21) \
-                        IS NOT DISTINCT FROM audit.access_log_canonical_uuid(u.c7) THEN true \
-                   ELSE audit.access_log_intake_classified_elsewhere() END, \
-              CASE WHEN u.c23 IS NOT NULL AND policy.digest IS NULL \
-                   THEN octet_length(audit.access_log_intake_unknown( \
-                            'render policy', encode(u.c23, 'hex'), false)) \
-                   ELSE policy.id END, \
-              CASE WHEN u.c23 IS NOT NULL THEN coalesce(etok.tokens, '{}') END \
-         FROM own_xid CROSS JOIN gcheck CROSS JOIN u \
-         LEFT JOIN etok ON etok.record = u.n \
-         LEFT JOIN held_parts held ON held.digest = u.c5 \
-         LEFT JOIN batch inbatch ON inbatch.digest = u.c5 \
-         LEFT JOIN needed need ON need.digest = u.c5 \
-         LEFT JOIN kept raised ON raised.digest = u.c5 \
-         LEFT JOIN audit.audit_render_policy policy ON policy.digest = u.c23 \
-        ORDER BY u.n \
-       RETURNING id), \
-     hold AS ( \
-       INSERT INTO audit.access_log_hold (entry_id, reserved_by) \
-       SELECT w.id, $4::uuid FROM written w WHERE $4::uuid IS NOT NULL ORDER BY w.id)"
-        )
-    };
-}
-
-/// The intake statement with `$tokens` ([`intake_ctes`]), which answers each
-/// token unit's ids and the generation they were read in.
-macro_rules! intake_statement {
-    ($tokens:expr) => {
-        concat!(
-            "WITH ",
-            intake_ctes!($tokens, ""),
-            " SELECT t.record, t.tokens, (SELECT tg.generation FROM tg) FROM tok t \
-             ORDER BY t.record"
-        )
-    };
-}
-
-/// The token CTEs of the intake on `PostgreSQL` 19 ([`PLAIN`]).
-macro_rules! tokens_19 {
-    () => {
-        "tstored AS ( \
-       INSERT INTO audit.audit_search_token (parameter, system, code, digest) \
-       SELECT DISTINCT ON (t.digest) t.parameter, t.system, t.code, t.digest \
-         FROM tin t CROSS JOIN lk ORDER BY t.digest \
-       ON CONFLICT (digest) DO SELECT RETURNING id, digest), \
-     tper AS ( \
-       SELECT i.rec, array_agg(s.id ORDER BY s.id) FILTER (WHERE i.shared) AS shared_ids, \
-              array_agg(s.id ORDER BY s.id) FILTER (WHERE NOT i.shared) AS own_ids \
-         FROM tin i JOIN tstored s ON s.digest = i.digest GROUP BY i.rec), \
-     tsets AS ( \
-       INSERT INTO audit.audit_search_set (tokens, digest) \
-       SELECT DISTINCT p.shared_ids, audit.search_set_digest(p.shared_ids) \
-         FROM tper p WHERE p.shared_ids IS NOT NULL ORDER BY 1 \
-       ON CONFLICT (tokens) DO SELECT RETURNING id, audit_search_set.tokens AS set_tokens), \
-     tok AS ( \
-       SELECT p.rec AS record, \
-              CASE WHEN p.shared_ids IS NULL THEN coalesce(p.own_ids, '{}'::integer[]) \
-                   ELSE ARRAY[-s.id] || coalesce(p.own_ids, '{}'::integer[]) END AS tokens \
-         FROM tper p LEFT JOIN tsets s ON s.set_tokens = p.shared_ids), "
-    };
-}
-
-/// The token CTEs of the intake on `PostgreSQL` 18 ([`PLAIN_18`]).
-macro_rules! tokens_18 {
-    () => {
-        "tok AS MATERIALIZED ( \
-       SELECT t.record, t.tokens::integer[] AS tokens \
-         FROM (SELECT array_agg(i.rec ORDER BY i.entry, i.k) AS rec, \
-                      array_agg(i.parameter ORDER BY i.entry, i.k) AS parameter, \
-                      array_agg(i.system ORDER BY i.entry, i.k) AS system, \
-                      array_agg(i.code ORDER BY i.entry, i.k) AS code, \
-                      array_agg(i.shared ORDER BY i.entry, i.k) AS shared, max(i.rec) AS units \
-                 FROM tin i HAVING count(*) > 0) a \
-        CROSS JOIN LATERAL audit.search_tokens_of(a.rec, a.parameter, a.system, a.code, a.shared, \
-                                                  a.units) t), "
-    };
-}
+#[macro_use]
+mod statement;
 
 /// The write of a batch, its entries' rows and shared parts in one statement.
 ///
@@ -591,6 +515,13 @@ pub const PLAIN: &str = intake_statement!(tokens_19!());
 /// tokens are resolved by `audit.search_tokens_of`, called only when the
 /// batch carries a token.
 pub const PLAIN_18: &str = intake_statement!(tokens_18!());
+
+/// [`PLAIN`] for a batch that holds a grouped entry: it writes each member of
+/// the batch's groups after its group's entry, from `$9` to `$13` (#7667).
+pub const GROUPED: &str = intake_statement!(tokens_19!(), grouped);
+
+/// [`GROUPED`] on `PostgreSQL` 18 ([`PLAIN_18`]).
+pub const GROUPED_18: &str = intake_statement!(tokens_18!(), grouped);
 
 /// Write `entries`, checked and with no index, into the intake on `conn` in
 /// one statement, with no shared part stored before and no token id known:
@@ -643,10 +574,14 @@ pub async fn take_in(
     }
     let mut batch = known.batch(entries)?;
     let known_ids = std::mem::take(&mut batch.known);
-    let (columns, keys, texts) = columns_of(entries, &known_ids, stored);
-    let statement = match crate::db::server_version::FindOrStore::of(conn) {
-        crate::db::server_version::FindOrStore::DoSelect => PLAIN,
-        crate::db::server_version::FindOrStore::InsertThenRead => PLAIN_18,
+    let (mut columns, keys, texts) = columns_of(entries, &known_ids, stored);
+    let members = std::mem::take(&mut columns.members);
+    let grouped = !members.groups.is_empty();
+    let statement = match (crate::db::server_version::FindOrStore::of(conn), grouped) {
+        (crate::db::server_version::FindOrStore::DoSelect, false) => PLAIN,
+        (crate::db::server_version::FindOrStore::InsertThenRead, false) => PLAIN_18,
+        (crate::db::server_version::FindOrStore::DoSelect, true) => GROUPED,
+        (crate::db::server_version::FindOrStore::InsertThenRead, true) => GROUPED_18,
     };
     let (query, units) = batch.bound(
         columns
@@ -655,6 +590,7 @@ pub async fn take_in(
             .bind(keys)
             .bind(texts),
     );
+    let query = if grouped { members.bound(query) } else { query };
     let resolved: Vec<(i32, Vec<i32>, Option<i64>)> = query.fetch_all(&mut *conn).await?;
     known.learn(&units, &resolved);
     Ok(())
@@ -671,13 +607,17 @@ fn columns_of<'e>(
     // concurrent statements that share some take their row locks in one order.
     let mut shared = BTreeMap::new();
     let mut columns = Columns::default();
-    for (entry, ids) in entries.iter().zip(known_ids) {
+    let (entry_ids, mut member_ids) = known_ids.split_at(entries.len().min(known_ids.len()));
+    for (entry, ids) in entries.iter().zip(entry_ids) {
         if let Some(part) = &entry.shared
             && !stored.contains(part.hex.as_str())
         {
             shared.insert(part.digest.as_slice(), part.text.as_str());
         }
         columns.push(entry, ids.as_deref());
+        let (own, rest) = member_ids.split_at(entry.members.len().min(member_ids.len()));
+        columns.members.push(entry, own);
+        member_ids = rest;
     }
     let (keys, texts) = shared.into_iter().unzip();
     (columns, keys, texts)

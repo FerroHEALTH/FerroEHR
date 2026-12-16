@@ -151,6 +151,8 @@ fn every_identifier_comes_from_the_closed_set() {
         "system_page",
         "access_log_candidate",
         "access_log_by_key",
+        "access_log_member_by_key",
+        "member",
         "chains",
         "page_keys",
         "position",
