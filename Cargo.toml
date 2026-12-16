@@ -224,15 +224,18 @@ async-trait = "0.1"                 # still handy for dyn traits; native async-f
 # them; the viewer reads its scope grammar (`openehr-scopes`). 0.35 signs and
 # verifies every JWS in its own `jws` module over aws-lc-rs, ML-DSA among the
 # algorithms (#6689); 0.44 builds on `ferrohealth-server` 0.17, so the
-# lockfile holds one copy. Verified on crates.io 2026-12-14.
-ferrohealth-smart = { version = "=0.44.0", default-features = false, features = ["fetch"] }
+# lockfile holds one copy; 0.45 puts the resource server behind a feature
+# that `fetch` turns on. Verified on crates.io 2026-12-16.
+ferrohealth-smart = { version = "=0.45.0", default-features = false, features = ["fetch"] }
 # The operator consoles' OpenID Connect sign-in and session (FerroSMART, the
 # same Licensor's BUSL-1.1 code): the `[oidc]` and `[session]` sections, the
 # memory store, and the sign-in routes (`axum`), over ferrohealth-smart's
 # relying party; 0.32 deletes the sealed store's removal aid, so `store =
 # "sealed"` and `key`/`key_file` are refused as unknown keys (#6721); 0.42
-# builds on `ferrohealth-smart` 0.44. Verified on crates.io 2026-12-14.
-ferrohealth-session = { version = "=0.42.0", default-features = false }
+# builds on `ferrohealth-smart` 0.44; 0.43 on 0.45, with its configuration
+# types split into `config::oidc`, `config::client` and `config::session`.
+# Verified on crates.io 2026-12-16.
+ferrohealth-session = { version = "=0.43.0", default-features = false }
 # The family's one secret mask (FerroSYS, the same Licensor's BUSL-1.1 code):
 # `Secret`, `SecretUrl` and `RedactedUrl`, so every FerroHEALTH product renders
 # a secret as `***` and a URL's userinfo and query masked. Pinned exactly.
@@ -300,7 +303,7 @@ ferrohealth-usage-report = { version = "=0.10.0", features = ["telemetry"] }
 # by a caret range (The Cargo Book, "Specifying Dependencies"). `smart` builds
 # its client from ferrohealth-smart's outbound client, and `r4b` the one wire
 # release the terminology client speaks.
-ferrobridge-term = { version = "0.37.0", default-features = false, features = ["r4b", "smart"] }
+ferrobridge-term = { version = "0.38.0", default-features = false, features = ["r4b", "smart"] }
 
 # ── Audit (FerroAUDIT, the family's shared audit library) ─────────────────────
 # The same Licensor's code, MIT OR Apache-2.0 from 0.48.1, pinned exactly as
@@ -334,7 +337,7 @@ fhir-search = { version = "0.2.1", default-features = false }
 # Subscriber and Consumer (ITI-94, ITI-93) of `[pix]`, which reads every
 # Patient's `active` and links and rebuilds a subscription from its stored
 # Location.
-ihe-iti = { version = "=0.44.0", default-features = false }
+ihe-iti = { version = "=0.45.0", default-features = false }
 jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }   # JWT encode for the test fixtures that mint tokens; aws-lc-rs crypto provider (matches the rustls stack)
 argon2 = "0.6"                      # password hashing (Argon2id); its `password-hash` feature re-exports the PHC string traits
 secrecy = "0.10"                   # wrap secrets, avoid logging
@@ -356,12 +359,12 @@ opendal = { version = "0.60.0", default-features = false, features = [
 ] }   # the DV_MULTIMEDIA blob store (#5934): S3, Azure Blob Storage and Google Cloud Storage (#5940)
 opendal-core = { version = "0.60.0", default-features = false, features = ["reqsign-default-crypto"] }   # binds reqsign's RustCrypto provider (hmac, sha1, sha2, md-5; no rsa) to the S3 signer, as opendal's default features would
 opendal-http-transport-reqwest = { version = "0.60.0", default-features = false, features = ["rustls-no-provider"] }   # sends the blob store's requests through our reqwest client
-pgp = { version = "0.21.1", default-features = false }   # rPGP, OpenPGP (RFC 9580) packets and the stored classical signatures; default-features off drops bzip2, which detached signatures never need and the licence gate refuses.
+pgp = { version = "0.22.1", default-features = false }   # rPGP, OpenPGP (RFC 9580) packets and the stored classical signatures; default-features off drops bzip2, which detached signatures never need and the licence gate refuses.
 # The family's post-quantum OpenPGP signer (FerroSYS, the same Licensor's
 # BUSL-1.1 code): RFC 9980 ML-DSA-65+Ed25519 (algorithm ID 30) keys and
 # signatures over rPGP with its `pqc` feature off and aws-lc-rs 1.19. Pinned
 # exactly. Verified on crates.io 2026-11-25.
-ferrohealth-openpgp-pq = { version = "=0.1.0", default-features = false }
+ferrohealth-openpgp-pq = { version = "=0.2.0", default-features = false }
 
 # ── OpenAPI / Swagger (code-first) ───────────────────────────────────────────
 utoipa = { version = "6.0.0", features = ["axum_extras", "chrono", "uuid", "decimal"] }
@@ -463,7 +466,7 @@ csv = "1.4"                        # RESULT_SET → CSV export (viewer BFF; veri
 # crates.io 2026-10-30). 0.6.11 takes the locale first in
 # `action_menu::items` and adds the FerroSMART brand, which the viewer does
 # not draw; its screens are unchanged. Verified on crates.io 2026-11-17.
-ferrohealth-ui = "=0.6.11"
+ferrohealth-ui = "=0.6.12"
 # The viewer's string catalogs (#300): Project Fluent messages embedded at
 # build time from app/ferroehr-viewer/locales/, the crate and version
 # ferrohealth-ui catalogs its own words with, so one locale drives both.

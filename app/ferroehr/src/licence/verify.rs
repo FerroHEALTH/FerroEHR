@@ -257,16 +257,16 @@ fn newest_self_signature(certificate: &SignedPublicKey) -> Option<&Signature> {
 /// zero lifetime also means none).
 fn expiry(
     created: pgp::types::Timestamp,
-    lifetime: Option<pgp::types::Duration>,
+    lifetime: Option<pgp::types::ExpirationDuration>,
 ) -> Result<Option<jiff::Timestamp>, VerifyError> {
-    match lifetime {
-        Some(d) if d.as_secs() > 0 => {
-            let secs = i64::from(created.as_secs()) + i64::from(d.as_secs());
+    match lifetime.and_then(pgp::types::ExpirationDuration::as_secs) {
+        Some(lifetime) => {
+            let secs = i64::from(created.as_secs()) + i64::from(lifetime);
             jiff::Timestamp::from_second(secs)
                 .map(Some)
                 .map_err(VerifyError::Time)
         }
-        _ => Ok(None),
+        None => Ok(None),
     }
 }
 
@@ -510,14 +510,15 @@ mod tests {
         // The token bundles a certificate whose self-signature allows
         // signing; the anchor for the same primary key packet carries no
         // self-signature at all. The verifier must judge by the anchor, so
-        // the token is refused.
+        // the token is refused: rPGP 0.22 refuses a certificate with no
+        // binding as broken, before the signing flag is read.
         let issuer = Issuer::generate();
         let token = issuer.token_for(&licence());
         let mut anchor = issuer.certificate();
         anchor.details.direct_signatures.clear();
         anchor.details.users.clear();
         let err = verify(&token, &[anchor], date(2026, 12, 1)).unwrap_err();
-        assert!(matches!(err, VerifyError::NotSigningCapable(_)), "{err}");
+        assert!(matches!(err, VerifyError::BrokenBindings(_)), "{err}");
     }
 
     #[test]
@@ -587,11 +588,17 @@ mod tests {
         let created = pgp::types::Timestamp::from_secs(1_000);
         assert_eq!(expiry(created, None).unwrap(), None);
         assert_eq!(
-            expiry(created, Some(pgp::types::Duration::from_secs(0))).unwrap(),
+            expiry(created, Some(pgp::types::ExpirationDuration::NoExpiration)).unwrap(),
             None
         );
         assert_eq!(
-            expiry(created, Some(pgp::types::Duration::from_secs(500))).unwrap(),
+            expiry(
+                created,
+                Some(pgp::types::ExpirationDuration::from_secs(
+                    std::num::NonZero::new(500).unwrap()
+                ))
+            )
+            .unwrap(),
             Some(jiff::Timestamp::from_second(1_500).unwrap())
         );
     }

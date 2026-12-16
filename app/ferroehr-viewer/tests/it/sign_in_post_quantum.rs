@@ -136,14 +136,14 @@ async fn provider(key: SigningKey) -> Provider {
 }
 
 /// `[oidc]` at `provider`, every endpoint given.
-fn oidc(provider: &Provider) -> ferrohealth_session::config::OidcSection {
+fn oidc(provider: &Provider) -> ferrohealth_session::config::oidc::OidcSection {
     let url = |path: &str| {
         Some(ferrohealth_secret::secret_url::SecretUrl::new(format!(
             "{}{path}",
             provider.issuer
         )))
     };
-    ferrohealth_session::config::OidcSection {
+    ferrohealth_session::config::oidc::OidcSection {
         issuer: ferrohealth_secret::secret_url::SecretUrl::new(provider.issuer.clone()),
         authorization_endpoint: url("/authorize"),
         token_endpoint: url("/token"),

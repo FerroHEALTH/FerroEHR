@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ferroehr_viewer::config::load_sources;
-use ferrohealth_session::config::StoreKind;
+use ferrohealth_session::config::session::StoreKind;
 
 /// The posture file as the ferroehr image carries it to the box.
 fn posture() -> String {
