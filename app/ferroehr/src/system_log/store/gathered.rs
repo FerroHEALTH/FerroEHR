@@ -7,23 +7,17 @@
 //! own. No specification governs it: our own design.
 
 #[cfg(feature = "fhir")]
-use std::sync::{Arc, OnceLock};
+use {
+    super::{AuditStore, RecordEnd, intake::Chains},
+    crate::db::acquire::{acquire, handoff},
+    crate::system_log::AuditError,
+    std::sync::{Arc, OnceLock},
+    tokio::sync::{mpsc, oneshot},
+    uuid::Uuid,
+};
 
-#[cfg(feature = "fhir")]
-use tokio::sync::{mpsc, oneshot};
-#[cfg(feature = "fhir")]
-use uuid::Uuid;
-
-#[cfg(feature = "fhir")]
-use super::AuditStore;
-#[cfg(feature = "fhir")]
-use super::intake::Chains;
+use super::AuditRecord;
 use super::writers::Pinned;
-use super::{AuditRecord, RecordEnd};
-#[cfg(feature = "fhir")]
-use crate::db::acquire::{acquire, handoff};
-#[cfg(feature = "fhir")]
-use crate::system_log::AuditError;
 
 #[cfg(feature = "fhir")]
 /// The most system records one gathered statement takes.
