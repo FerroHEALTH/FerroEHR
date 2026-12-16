@@ -926,14 +926,8 @@ async fn a_changed_or_missing_render_policy_is_reported() {
         "a changed render policy must be reported: {changed:?}"
     );
 
-    let missing = policy_findings_after(
-        &pool,
-        &[
-            "ALTER TABLE audit.audit_event DROP CONSTRAINT fk_audit_event_render_policy".to_owned(),
-            "DELETE FROM audit.audit_render_policy".to_owned(),
-        ],
-    )
-    .await;
+    let missing =
+        policy_findings_after(&pool, &["DELETE FROM audit.audit_render_policy".to_owned()]).await;
     assert!(
         missing
             .iter()

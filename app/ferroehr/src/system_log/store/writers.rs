@@ -20,8 +20,8 @@ use crate::system_log::render::RenderPolicy;
 #[derive(Debug)]
 pub(super) struct WritePolicy {
     pub(super) policy: RenderPolicy,
-    /// The policy's digest, once the store holds the policy.
-    pub(super) digest: OnceCell<Vec<u8>>,
+    /// The policy's digest and id, once the store holds the policy.
+    pub(super) registered: OnceCell<Registered>,
     /// The policy compiled, which renders each record's document for its
     /// search tokens.
     #[cfg(feature = "fhir")]
@@ -46,11 +46,20 @@ impl WritePolicy {
     fn new(policy: RenderPolicy) -> Self {
         Self {
             policy,
-            digest: OnceCell::new(),
+            registered: OnceCell::new(),
             #[cfg(feature = "fhir")]
             compiled: OnceCell::new(),
         }
     }
+}
+
+/// How the store names a render policy it holds: by its digest, which a
+/// record's content digest covers, and by the number the intake sends in its
+/// place (`audit.audit_render_policy.id`).
+#[derive(Debug)]
+pub(super) struct Registered {
+    pub(super) digest: Vec<u8>,
+    pub(super) id: i32,
 }
 
 /// The policies a store writes under: the one of the category map in force,

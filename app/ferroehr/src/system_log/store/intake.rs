@@ -23,6 +23,14 @@ use crate::access_log::store::AccessLogStore;
 use crate::db::acquire::acquire;
 use crate::system_log::AuditError;
 
+/// Whether the database refused `error` because a record names search
+/// token ids of a past epoch or a render policy the store does not hold
+/// (SQLSTATE `23503`).
+fn unknown_token(error: &AuditError) -> bool {
+    matches!(error, AuditError::Store(sqlx::Error::Database(refused))
+        if refused.code().as_deref() == Some("23503"))
+}
+
 /// Which logs a write wrote records into, or a settle must seal.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Chains {
@@ -72,7 +80,10 @@ impl AuditStore {
     /// Write `records` into the intake on `conn`, each with its retention end
     /// (`ends`, one per record, or empty); returns each record's id, the
     /// entry's uid for an access the log covers. The caller's transaction,
-    /// or a lone system statement's own, commits them.
+    /// or a lone system statement's own, commits them. A write `alone`, one
+    /// statement on a connection that holds no transaction, names the
+    /// `search_tokens` the system writes learned in place of their tokens,
+    /// and runs again with the tokens when the store no longer holds one.
     ///
     /// # Errors
     /// [`AuditError::RetentionEnds`] when `ends` is neither empty nor one end
@@ -85,6 +96,7 @@ impl AuditStore {
         records: Vec<AuditRecord>,
         ends: &[RecordEnd],
         reserved_by: Option<Uuid>,
+        alone: bool,
     ) -> Result<(Vec<Uuid>, Chains), AuditError> {
         if !ends.is_empty() && ends.len() != records.len() {
             return Err(AuditError::RetentionEnds {
@@ -110,14 +122,15 @@ impl AuditStore {
             system: !records.is_empty(),
         };
         let runs = writing.runs(records);
-        let digests = runs
+        let policies = runs
             .iter()
-            .map(|(policy, _, _)| Self::registered_digest(policy))
+            .map(|(policy, _, _)| Self::registered(policy))
             .collect::<Result<Vec<_>, _>>()?;
+        let known = (alone && runs.len() == 1).then_some(&*self.known_tokens);
         let mut tokens = Vec::with_capacity(runs.len());
         for (under, start, end) in &runs {
             let run = records.get(*start..*end).unwrap_or_default();
-            tokens.push(Self::batch_tokens(under, run).await?);
+            tokens.push(Self::batch_tokens(under, run, known).await?);
         }
         // NOTE: our own design (#7272), the runs' tokens are stored by one statement, in its one
         // order, before any run's insert, so no run of the transaction stores one after another.
@@ -127,10 +140,23 @@ impl AuditStore {
             crate::system_log::search::stored_tokens(conn, joined).await?;
         }
         let mut ids = Vec::with_capacity(records.len());
-        for (((_, start, end), policy), tokens) in runs.iter().zip(digests).zip(tokens) {
+        for (((under, start, end), policy), tokens) in runs.iter().zip(policies).zip(tokens) {
             let run = records.get(*start..*end).unwrap_or_default();
             let run_ends = ends.get(*start..*end).unwrap_or_default();
-            ids.extend(Self::insert_rows(conn, run, run_ends, policy, tokens, reserved_by).await?);
+            let named = tokens.known.iter().any(Option::is_some);
+            let written =
+                super::batch::insert(conn, run, run_ends, policy, tokens, reserved_by, known).await;
+            let written = match written {
+                Err(refused) if named && unknown_token(&refused) => {
+                    tracing::warn!(error = %refused, "retention moved the search token epoch; the write runs again with its tokens");
+                    self.known_tokens.forget();
+                    let tokens = Self::batch_tokens(under, run, None).await?;
+                    super::batch::insert(conn, run, run_ends, policy, tokens, reserved_by, None)
+                        .await
+                }
+                written => written,
+            };
+            ids.extend(written?);
         }
         #[cfg(feature = "fhir")]
         {

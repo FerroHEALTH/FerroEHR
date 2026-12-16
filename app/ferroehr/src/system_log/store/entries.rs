@@ -160,7 +160,7 @@ impl AuditStore {
             };
             let grouped = record.members;
             let written = writing.of(&record.event);
-            let digest = Self::registered_digest(&written)?;
+            let digest = Self::registered(&written)?.digest.clone();
             let policy = written.compiled().await?;
             let index = index_row(&record.event, record.subject, digest);
             let key = crate::access_log::shared_key::SharedKey::of(

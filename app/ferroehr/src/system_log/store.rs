@@ -53,6 +53,7 @@ pub(crate) mod entries;
 pub mod frontier;
 mod gathered;
 pub mod intake;
+mod known_tokens;
 pub(crate) mod lax;
 #[cfg(feature = "fhir")]
 pub mod outbox;
@@ -66,11 +67,11 @@ mod writers;
 
 use crate::access_log::store::AccessLogStore;
 use crate::db::acquire::acquire;
+use crate::system_log::AuditError;
 use crate::system_log::binding::{BindingCode, BindingRecord};
 use crate::system_log::event::{AuditEvent, EventOutcome, EventType, ObjectClass};
 use crate::system_log::render::RenderPolicy;
 use crate::system_log::store::frontier::Owed;
-use crate::system_log::{AuditError, content_digest};
 #[cfg(feature = "fhir")]
 use crate::system_log::{
     categories::{ClassifiedContent, MapDigest},
@@ -78,7 +79,6 @@ use crate::system_log::{
     fhir::value_of,
     render::{CompiledPolicy, StoredRecord},
 };
-use batch::BatchColumns;
 #[cfg(feature = "fhir")]
 use chains::AuditChain;
 use lax::{any_equals, any_is, lax_path};
@@ -86,54 +86,6 @@ use writers::{Pinned, WritePolicy, Writers};
 
 #[cfg(feature = "fhir")]
 use ferrohealth_smart::assurance::AssuranceLevel;
-
-/// The batched write of the system records: each record written once into
-/// `audit.audit_event`, one row per element of the parallel column arrays,
-/// every row under the one render policy in `$38`, with the content digest
-/// its writer computed in `$56` and its write time in `$55`, and held under
-/// the reservation in `$53`, when there is one, by a row of
-/// `audit.audit_event_hold` (#6203, #6242). The transaction takes its xid in
-/// the materialized `own_xid` every row joins, before any row draws its
-/// position, which the frontier proof rests on ([`crate::access_log::frontier`]).
-/// Each record's search tokens arrive as its tokens in `$39` (the record's
-/// 1-based position), `$57` to `$60`, and `audit.search_tokens_of` resolves
-/// them into its `search_tokens` in the same statement (#6633); its id is in
-/// `$52`, and `$54` is the level each record is recorded for review at.
-const INSERT_BATCH: &str = "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
-     tok AS MATERIALIZED (SELECT t.record, t.tokens FROM audit.search_tokens_of($39::integer[], \
-     $57::text[], $58::text[], $59::text[], $60::boolean[], $61::integer) t), \
-     written AS (INSERT INTO audit.audit_event (id, recorded_at, action, outcome, \
-     event_code, operation, principal, patient_id, resource_class, resource_id, \
-     client_ip, token_id, domain, purpose, legal_basis, result_count, request_id, roles, \
-     origins, origin_count, categories, category_basis, category_evidence, category_map_digest, \
-     acting_mode, assurance_level, assurance_value, professional_id, justification, \
-     retention_ends, retention_stated, permit, issuer, client_id, ehr_id, subject_namespace, \
-     subject_lookup_failed, category_content, render_policy, search_tokens, binding, \
-     party, party_groups, provider, representation, external_fields, agreement, actor_chain, \
-     facilities, binding_detail, summary, token_attributes, review, stored_at, content_digest) \
-     SELECT u.id, u.c1, u.c2, u.c3, u.c4, u.c5, u.c6, u.c7, u.c8, u.c9, u.c10, u.c11, u.c12, \
-     u.c13, u.c14, u.c15, u.c16, u.c17, u.c18, u.c19, u.c20, u.c21, u.c22, u.c23, u.c24, u.c25, \
-     u.c26, u.c27, u.c28, u.c29, u.c30, u.c31, u.c32, u.c33, u.c34, u.c35, u.c36, u.c37, \
-     $38::bytea, tok.tokens::integer[], u.c40, u.c42, u.c43, u.c44, u.c45, u.c46, u.c47, \
-     u.c48, u.c49, u.c50, u.c51, u.c52, u.review, u.stored_at, u.content_digest \
-     FROM own_xid CROSS JOIN UNNEST($1::timestamptz[], $2::text[], $3::smallint[], $4::text[], \
-     $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], \
-     $11::text[], $12::text[], $13::text[], $14::text[], $15::bigint[], $16::text[], \
-     $17::jsonb[], $18::jsonb[], $19::bigint[], $20::jsonb[], $21::text[], \
-     $22::jsonb[], $23::text[], $24::text[], $25::text[], $26::text[], $27::text[], \
-     $28::jsonb[], $29::text[]::date[], $30::boolean[], $31::text[], $32::text[], \
-     $33::text[], $34::text[], $35::text[], $36::boolean[], $37::jsonb[], \
-     $40::text[], $41::jsonb[], $42::jsonb[], $43::jsonb[], $44::jsonb[], \
-     $45::jsonb[], $46::jsonb[], $47::jsonb[], $48::jsonb[], $49::jsonb[], $50::jsonb[], \
-     $51::jsonb[], $52::uuid[], $54::text[], $55::timestamptz[], $56::bytea[]) \
-     WITH ORDINALITY AS u(c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18, \
-     c19, c20, c21, c22, c23, c24, c25, c26, c27, c28, c29, c30, c31, c32, c33, c34, c35, c36, \
-     c37, c40, c42, c43, c44, c45, c46, c47, c48, c49, c50, c51, c52, id, review, \
-     stored_at, content_digest, ord) \
-     JOIN tok ON tok.record = u.ord \
-     RETURNING seq) \
-     INSERT INTO audit.audit_event_hold (seq, reserved_by) \
-     SELECT w.seq, $53::uuid FROM written w WHERE $53::uuid IS NOT NULL";
 
 /// Hands the columns a stored record is read back from, in the order the
 /// ITI-81 search and the FHIR Feed select them, to `$then` as identifiers.
@@ -270,6 +222,9 @@ pub struct AuditStore {
     /// [`crate::access_log::intake::IntakeEntry::token_key`] (#7552).
     #[cfg(feature = "fhir")]
     entry_tokens: Arc<entries::EntryTokens>,
+    /// The `search_tokens` the system writes resolved, by their tokens
+    /// (#7710).
+    known_tokens: Arc<known_tokens::KnownTokens>,
 }
 
 impl AuditStore {
@@ -295,6 +250,7 @@ impl AuditStore {
             shared_parts: Arc::default(),
             #[cfg(feature = "fhir")]
             entry_tokens: Arc::default(),
+            known_tokens: Arc::default(),
         }
     }
 
@@ -364,7 +320,7 @@ impl AuditStore {
         if writing
             .runs(records)
             .iter()
-            .all(|(policy, _, _)| policy.digest.get().is_some())
+            .all(|(policy, _, _)| policy.registered.get().is_some())
         {
             return Ok(());
         }
@@ -380,7 +336,7 @@ impl AuditStore {
     ) -> Result<(), AuditError> {
         for (policy, _, _) in writing.runs(records) {
             policy
-                .digest
+                .registered
                 .get_or_try_init(|| async {
                     let json = serde_json::to_value(&policy.policy)
                         .map_err(|e| AuditError::Policy(Box::new(e)))?;
@@ -389,22 +345,30 @@ impl AuditStore {
                             .bind(json)
                             .fetch_one(&mut *conn)
                             .await?;
-                    Ok::<_, AuditError>(digest)
+                    // NOTE: our own design (#7710), a second statement, since the registering
+                    // statement's snapshot cannot see the row its function inserts.
+                    let id: i32 = sqlx::query_scalar(
+                        "SELECT id FROM audit.audit_render_policy WHERE digest = $1",
+                    )
+                    .bind(&digest)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                    Ok::<_, AuditError>(writers::Registered { digest, id })
                 })
                 .await?;
         }
         Ok(())
     }
 
-    /// The digest of `writing`, which [`Self::register_policies`] stored.
+    /// How the store names `writing`, which [`Self::register_policies`]
+    /// stored.
     ///
     /// # Errors
     /// [`AuditError::PolicyUnregistered`] when it did not.
-    fn registered_digest(writing: &WritePolicy) -> Result<Vec<u8>, AuditError> {
+    fn registered(writing: &WritePolicy) -> Result<&writers::Registered, AuditError> {
         writing
-            .digest
+            .registered
             .get()
-            .cloned()
             .ok_or(AuditError::PolicyUnregistered)
     }
 
@@ -419,6 +383,7 @@ impl AuditStore {
     async fn batch_tokens(
         writing: &WritePolicy,
         records: &[AuditRecord],
+        known: Option<&known_tokens::KnownTokens>,
     ) -> Result<batch::TokenArgs, AuditError> {
         let compiled = writing.compiled().await?;
         let tokens = records
@@ -432,7 +397,10 @@ impl AuditStore {
                 entries::tokens_of(facts, &record.event)
             })
             .collect();
-        batch::TokenArgs::of(tokens)
+        match known {
+            Some(known) => batch::TokenArgs::of_known(tokens, known),
+            None => batch::TokenArgs::of(tokens),
+        }
     }
 
     /// A slim build refuses the store at start
@@ -441,9 +409,10 @@ impl AuditStore {
     #[cfg(not(feature = "fhir"))]
     fn batch_tokens(
         _writing: &WritePolicy,
-        records: &[AuditRecord],
+        _records: &[AuditRecord],
+        _known: Option<&known_tokens::KnownTokens>,
     ) -> std::future::Ready<Result<batch::TokenArgs, AuditError>> {
-        std::future::ready(batch::TokenArgs::none(records.len()))
+        std::future::ready(Ok(batch::TokenArgs::default()))
     }
 
     /// Store one audit record and seal it before this returns: an access
@@ -547,12 +516,12 @@ impl AuditStore {
                 .await;
         }
         if gathered::one_statement(&writing, &records) {
-            self.take_in(conn, &writing, records, ends, Some(reservation))
+            self.take_in(conn, &writing, records, ends, Some(reservation), false)
                 .await?;
             return Ok(());
         }
         let mut tx = conn.begin().await?;
-        self.take_in(&mut tx, &writing, records, ends, Some(reservation))
+        self.take_in(&mut tx, &writing, records, ends, Some(reservation), false)
             .await?;
         // NOTE: our own design (#5762), the audit domain's own store, whose records are this
         // transaction's rows; a held row waits for its release, which marks it.
@@ -591,12 +560,12 @@ impl AuditStore {
         let mut conn = acquire(&self.pool).await?;
         if gathered::one_statement(&writing, &records) {
             return self
-                .take_in(&mut conn, &writing, records, ends, reserved_by)
+                .take_in(&mut conn, &writing, records, ends, reserved_by, true)
                 .await;
         }
         let mut tx = conn.begin().await?;
         let (ids, wrote) = self
-            .take_in(&mut tx, &writing, records, ends, reserved_by)
+            .take_in(&mut tx, &writing, records, ends, reserved_by, false)
             .await?;
         // NOTE: our own design (#5762), the audit domain's own store, whose records are this
         // transaction's rows.
@@ -618,94 +587,6 @@ impl AuditStore {
         records.iter().all(|record| {
             record.entry.is_some() || crate::access_log::entry::writes_entry(&record.event)
         })
-    }
-
-    /// The `INSERT` of the system intake on `conn`, each record's
-    /// `search_tokens` resolved from `tokens` in the same statement; returns
-    /// each record's id.
-    ///
-    /// # Errors
-    /// [`AuditError::Store`] when the INSERT fails.
-    async fn insert_rows(
-        conn: &mut PgConnection,
-        records: &[AuditRecord],
-        ends: &[RecordEnd],
-        policy: Vec<u8>,
-        tokens: batch::TokenArgs,
-        reserved_by: Option<Uuid>,
-    ) -> Result<Vec<Uuid>, AuditError> {
-        let mut c = BatchColumns::with_capacity(records.len());
-        let stored_at = content_digest::to_microsecond(jiff::Timestamp::now());
-        for (index, record) in records.iter().enumerate() {
-            c.push(record, ends.get(index), stored_at)?;
-        }
-        let ids = c.ids.clone();
-        let digests = c.content_digests(&policy)?;
-        sqlx::query(INSERT_BATCH)
-            .bind(c.recorded_at)
-            .bind(c.actions)
-            .bind(c.outcomes)
-            .bind(c.event_codes)
-            .bind(c.operations)
-            .bind(c.principals)
-            .bind(c.patient_ids)
-            .bind(c.resource_classes)
-            .bind(c.resource_ids)
-            .bind(c.client_ips)
-            .bind(c.token_ids)
-            .bind(c.domains)
-            .bind(c.purposes)
-            .bind(c.legal_bases)
-            .bind(c.result_counts)
-            .bind(c.request_ids)
-            .bind(c.roles)
-            .bind(c.origins)
-            .bind(c.origin_counts)
-            .bind(c.categories)
-            .bind(c.bases)
-            .bind(c.evidence)
-            .bind(c.digests)
-            .bind(c.modes)
-            .bind(c.levels)
-            .bind(c.values)
-            .bind(c.professionals)
-            .bind(c.justifications)
-            .bind(c.ends)
-            .bind(c.stated)
-            .bind(c.permits)
-            .bind(c.issuers)
-            .bind(c.clients)
-            .bind(c.ehr_ids)
-            .bind(c.namespaces)
-            .bind(c.lookups_failed)
-            .bind(c.contents)
-            .bind(policy)
-            .bind(tokens.records)
-            .bind(c.bindings)
-            .bind(c.parties)
-            .bind(c.groups)
-            .bind(c.providers)
-            .bind(c.representations)
-            .bind(c.externals)
-            .bind(c.agreements)
-            .bind(c.actor_chains)
-            .bind(c.facilities)
-            .bind(c.details)
-            .bind(c.summaries)
-            .bind(c.token_attributes)
-            .bind(c.ids)
-            .bind(reserved_by)
-            .bind(c.reviews)
-            .bind(c.stored_at)
-            .bind(digests)
-            .bind(tokens.parameters)
-            .bind(tokens.systems)
-            .bind(tokens.codes)
-            .bind(tokens.shared)
-            .bind(tokens.count)
-            .execute(&mut *conn)
-            .await?;
-        Ok(ids)
     }
 
     /// The compiled render policy `digest` names, read from the store the

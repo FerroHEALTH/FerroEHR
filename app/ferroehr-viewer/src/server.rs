@@ -484,8 +484,8 @@ mod tests {
             "/favicon.svg",
             "/ferroehr-icon.svg",
             "/auth/callback",
-            "/ferrohealth-ui/0.6.11/ferrohealth-ui.css",
-            "/ferrohealth-ui/0.6.11/scripts/fui.js",
+            "/ferrohealth-ui/0.6.12/ferrohealth-ui.css",
+            "/ferrohealth-ui/0.6.12/scripts/fui.js",
             "/api/find_answer",
         ] {
             assert!(is_public_path(public), "{public} must be public");

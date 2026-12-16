@@ -92,6 +92,7 @@ mod audit_idle;
 mod audit_intake;
 mod audit_intake_concurrency;
 mod audit_intake_token_order;
+mod audit_known_tokens;
 mod audit_reservation;
 mod audit_search_pages;
 mod audit_store;

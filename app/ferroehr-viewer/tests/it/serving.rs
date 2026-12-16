@@ -21,7 +21,7 @@ use ferrohealth_health::registry::Registry;
 use ferrohealth_server::health::Health;
 use ferrohealth_server::healthcheck::Outcome;
 use ferrohealth_server::section::{ServerSection, TlsSection};
-use ferrohealth_session::config::OidcSection;
+use ferrohealth_session::config::oidc::OidcSection;
 use rcgen::{
     BasicConstraints, CertificateParams, CertificateRevocationListParams, CrlDistributionPoint,
     ExtendedKeyUsagePurpose, IsCa, Issuer, KeyIdMethod, KeyPair, KeyUsagePurpose, SerialNumber,
