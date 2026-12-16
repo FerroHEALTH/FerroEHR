@@ -53,6 +53,7 @@ fn record(n: u32) -> AuditRecord {
         event: event(n, Timestamp::now()),
         subject: None,
         entry: None,
+        members: Vec::new(),
     }
 }
 
@@ -564,6 +565,7 @@ async fn a_window_folds_only_once_every_record_of_it_is_reaped() {
                 event: event(u32::try_from(n).expect("few"), *at),
                 subject: None,
                 entry: None,
+                members: Vec::new(),
             })
             .collect::<Vec<_>>()
     };

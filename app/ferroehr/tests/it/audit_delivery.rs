@@ -39,6 +39,7 @@ fn record(n: u32) -> AuditRecord {
         event,
         subject: None,
         entry: None,
+        members: Vec::new(),
     }
 }
 

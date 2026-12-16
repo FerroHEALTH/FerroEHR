@@ -391,6 +391,7 @@ async fn a_held_write_under_a_cold_policy_needs_one_audit_connection() {
         event,
         subject: None,
         entry: None,
+        members: Vec::new(),
     });
 
     // NOTE: (#5906) a second acquire is refused in a debug build, or times the write out.
@@ -435,6 +436,7 @@ async fn a_cold_entry_gives_back_its_audit_connection_before_the_gathered_write(
         event,
         subject: None,
         entry: None,
+        members: Vec::new(),
     }];
 
     Box::pin(ferroehr::db::acquire::request_scope(

@@ -880,8 +880,8 @@ mod tests {
     }
 
     /// The subjects of `ehrs`, each named `patient-<n>` in their order.
-    fn subjects_of(ehrs: &[uuid::Uuid]) -> records::Subjects {
-        let mut subjects = records::Subjects::default();
+    fn subjects_of(ehrs: &[uuid::Uuid]) -> Subjects {
+        let mut subjects = Subjects::default();
         for (n, ehr) in ehrs.iter().enumerate() {
             subjects.resolved.insert(
                 ehr.to_string(),

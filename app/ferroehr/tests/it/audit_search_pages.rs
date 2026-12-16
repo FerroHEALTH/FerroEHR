@@ -62,6 +62,7 @@ fn batch(batch: usize) -> Vec<AuditRecord> {
             event: event(n),
             subject: Some(format!("patient-{}", n % 4)),
             entry: None,
+            members: Vec::new(),
         })
         .collect()
 }

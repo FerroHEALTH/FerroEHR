@@ -57,6 +57,7 @@ fn login(address: &str, map: Option<ferroehr::system_log::categories::MapDigest>
         event,
         subject: None,
         entry: None,
+        members: Vec::new(),
     }
 }
 
