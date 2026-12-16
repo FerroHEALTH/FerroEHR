@@ -200,5 +200,7 @@ async fn write(
     ends: &[RecordEnd],
 ) -> Result<(Vec<Uuid>, Chains), AuditError> {
     let mut conn = acquire(&store.pool).await?;
-    store.take_in(&mut conn, writing, records, ends, None).await
+    store
+        .take_in(&mut conn, writing, records, ends, None, true)
+        .await
 }
