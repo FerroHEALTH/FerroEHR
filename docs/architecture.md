@@ -279,7 +279,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   a search text; the AQL emitter writes RM types as literals so a generic plan
   proves the partial predicates. A statement over named EHRs reads those EHRs'
   versions, heads and roots once each as materialized CTEs and joins them by
-  key, and probes by key only for an entry's matches and the rows it serves. What partitions buy over the former mirror tables:
+  key, and probes by key only for an entry's matches and the rows it serves.
+  A count of `LATEST_VERSION` root objects with no other condition reads the
+  heads alone, since a head holds its trunk head's kind, owner, tier and
+  lifecycle state, and a step bound after a sorted page stops at its one row
+  (#7707). What partitions buy over the former mirror tables:
   one relation, so foreign keys hold across the tier and every read path and
   every future column reaches cold without a view rebuild; and AQL excludes
   cold by writing `tier = 'hot'` as a literal, which the planner prunes at plan

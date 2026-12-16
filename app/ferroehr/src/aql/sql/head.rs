@@ -180,7 +180,11 @@ impl Builder<'_> {
             (false, false) => HeadPlacement::From,
         };
         let named = (placement == HeadPlacement::Join && self.named.spine)
-            .then(|| self.named_table(VoHead::Table, VoHead::EhrId, false, None))
+            .then(|| {
+                self.named
+                    .heads
+                    .or_else(|| self.named_table(VoHead::Table, VoHead::EhrId, false, None))
+            })
             .flatten();
         if let Some(rows) = named {
             let latest = matches!(scope, VersionScope::Latest);

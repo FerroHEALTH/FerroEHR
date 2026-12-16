@@ -34,7 +34,7 @@ use sea_query::{Asterisk, Expr, ExprTrait as _, Query};
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{QueryDomain, RmSource, Source, TypeSet, VersionScope};
-use crate::db::iden::{NODE_EHR_TYPE_UNINDEXED, Node};
+use crate::db::iden::{NODE_EHR_TYPE_UNINDEXED, Node, VersionRow, VoHead};
 
 use super::anchor::{RangeEntry, ValueAnchor};
 use super::expr::{cast, col, hot, iden, type_cond};
@@ -87,6 +87,9 @@ pub(super) struct Named {
     pub(super) pinned: bool,
     /// The CTE of the version rows the spine reads, when it reads one.
     pub(super) versions: Option<&'static str>,
+    /// The CTE of the trunk heads the spine reads in place of the version
+    /// rows, when it reads one ([`Builder::named_trunk_heads`]).
+    pub(super) heads: Option<&'static str>,
     /// The CTE of the root node rows the spine joins, when it joins one.
     pub(super) roots: Option<&'static str>,
     /// The alias of the root that reads [`Self::roots`].
@@ -368,6 +371,35 @@ impl Builder<'_> {
                 .and_where(of_type);
         }
         self.materialized(rows)
+    }
+
+    /// The name of a CTE of the head rows of the hot objects of the EHRs the
+    /// statement names, each also under the names of its trunk head's version
+    /// row's `sys_version` and `content_key`, so the spine reads it as the
+    /// trunk head version and joins it as its own head (#7707).
+    ///
+    /// A head holds its trunk head's kind, owner, tier and lifecycle state
+    /// (`vo_head`, `head_upsert`), which is all a count of `LATEST_VERSION`
+    /// root objects reads of the version row. `None` when it names no EHR.
+    pub(super) fn named_trunk_heads(&mut self) -> Option<&'static str> {
+        let alias = "named";
+        let cond = self.named_owner(&col(alias, VoHead::EhrId))?;
+        let mut rows = Query::select();
+        rows.column((iden(alias), Asterisk))
+            .expr_as(
+                col(alias, VoHead::TrunkHeadSysVersion),
+                VersionRow::SysVersion,
+            )
+            .expr_as(
+                col(alias, VoHead::TrunkHeadContentKey),
+                VersionRow::ContentKey,
+            )
+            .from_as(VoHead::Table, iden(alias))
+            .and_where(cond)
+            .and_where(hot(alias, VoHead::Tier));
+        let rows = self.materialized(rows)?;
+        self.named.heads = Some(rows);
+        Some(rows)
     }
 
     /// Joins the node rows of the subtree of each row of the entry's item

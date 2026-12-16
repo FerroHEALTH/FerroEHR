@@ -420,7 +420,8 @@ impl Builder<'_> {
         } else {
             None
         };
-        let entry = self.stream_spine(&v, &root.scope, anchors, entry);
+        let heads = anchors.is_empty() && entry.is_none() && self.reads_heads_alone(plan, &root);
+        let entry = self.stream_spine(&v, &root.scope, anchors, entry, heads);
         if !self.named.spine {
             self.q.and_where(hot(&v, VersionRow::Tier));
         }
@@ -590,6 +591,7 @@ impl Builder<'_> {
         scope: &VersionScope,
         mut anchors: Vec<ValueAnchor>,
         entry: Option<(Entry, ValueAnchor)>,
+        heads_alone: bool,
     ) -> Option<Entry> {
         let entry = entry.map(|(entry, anchor)| {
             anchors.push(anchor);
@@ -638,6 +640,12 @@ impl Builder<'_> {
                 self.q
                     .join_as(JoinType::Join, VersionRow::Table, iden(v), link);
             }
+            None if heads_alone && self.named_trunk_heads().is_some() => {
+                if let Some(rows) = self.named.heads {
+                    self.q.from_as(rows, iden(v));
+                    self.named.spine = true;
+                }
+            }
             None => match self.named_table(VersionRow::Table, VersionRow::EhrId, true, None) {
                 Some(rows) => {
                     self.q.from_as(rows, iden(v));
@@ -659,6 +667,20 @@ impl Builder<'_> {
             );
         }
         entry
+    }
+
+    /// Whether the statement reads nothing of its root's version row but what
+    /// the trunk head's row holds: it only counts its `LATEST_VERSION` root
+    /// objects ([`StreamPlan::counts_roots`]), with no condition on the root
+    /// and no WHERE clause, so the spine reads the named EHRs' heads alone
+    /// ([`Builder::named_trunk_heads`], #7707).
+    fn reads_heads_alone(&self, plan: &StreamPlan, root: &RmSource) -> bool {
+        matches!(root.scope, VersionScope::Latest)
+            && plan.counts_roots(self.ir)
+            && self.ir.filter.is_none()
+            && root.archetype.is_none()
+            && root.name.is_none()
+            && root.standard.is_empty()
     }
 
     /// Emits the streaming root's node lateral, or elides it, and returns the
