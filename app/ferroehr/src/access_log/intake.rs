@@ -432,8 +432,8 @@ macro_rules! intake_ctes {
             "), ",
             $tokens,
             "     tg AS MATERIALIZED ( \
-       SELECT x.generation FROM audit.audit_search_token_generation x CROSS JOIN lk \
-        WHERE x.singleton FOR SHARE OF x), \
+       SELECT coalesce(pg_catalog.pg_sequence_last_value( \
+                'audit.audit_search_token_epoch'::regclass), 0) AS generation FROM lk), \
      gcheck AS MATERIALIZED ( \
        SELECT CASE WHEN EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL) \
                         AND (SELECT tg.generation FROM tg) IS DISTINCT FROM $8::bigint \
@@ -474,7 +474,10 @@ macro_rules! intake_ctes {
          result_terminology, result_code) \
        SELECT DISTINCT audit.access_log_coding_key(u.c10, u.c11, u.c12, u.c13), \
               u.c10, u.c11, u.c12, u.c13 \
-         FROM u WHERE num_nonnulls(u.c10, u.c11, u.c12, u.c13) > 0 ORDER BY 1 \
+         FROM u WHERE num_nonnulls(u.c10, u.c11, u.c12, u.c13) > 0 \
+          AND NOT EXISTS (SELECT FROM audit.access_log_coding k \
+                           WHERE k.key = audit.access_log_coding_key(u.c10, u.c11, u.c12, u.c13)) \
+        ORDER BY 1 \
        ON CONFLICT (key) DO NOTHING), \
      written AS ( \
        INSERT INTO audit.access_log_entry (uid, time_recorded, content, shared, \

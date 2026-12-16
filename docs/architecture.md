@@ -702,9 +702,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   the entry's own row, by `ON CONFLICT DO SELECT` on PostgreSQL 19 and by
   `audit.search_tokens_of` on 18 (#7552). The writers keep the ids they
   resolved (`access_log::intake::tokens`) and send a known token as its id;
-  retention moves the token generation under its row's lock before it
-  deletes a token, and the statement reads that row `FOR SHARE`, so one that
-  names ids of an older generation is refused and sent again as text. A batch goes in by one plain insert with no database function
+  every deletion of a token takes the exclusive hold on the tokens and
+  moves the token epoch, a sequence, and the statement reads the epoch once
+  its shared hold is granted, so one that names ids of an older epoch is
+  refused and sent again as text, with no row lock (#7721). A batch goes in by one plain insert with no database function
   around it, the shared parts the writer knows stored left out;
   `[audit.store] gather_window`, at most 1 ms, lets more requests share one
   statement (#6242). A request whose entries span more than one EHR goes to

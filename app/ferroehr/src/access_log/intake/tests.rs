@@ -645,14 +645,30 @@ async fn a_token_retention_deleted_is_resolved_again_from_its_text() {
 /// Retention that deletes a token a writer knows the id of, and commits
 /// while that writer's statement waits for the writers' hold on the tokens,
 /// after the statement took its snapshot: the statement reads the moved
-/// generation under its row lock, is refused, and the writer writes the
-/// entry again under a stored token (#7552).
+/// epoch once its hold is granted, is refused, and the writer writes the
+/// entry again under a stored token (#7552, #7721).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn retention_between_the_lookup_and_the_insert_names_no_deleted_token() {
+    race_a_deletion(&["SELECT audit.lock_search_tokens()"]).await;
+}
+
+/// A deletion of a token that takes no hold of its own first still holds
+/// the writers back until it commits: its statement trigger takes the
+/// exclusive hold before it moves the epoch, so the writer's statement waits
+/// and reads the moved epoch (#7721).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_deletion_without_a_hold_of_its_own_names_no_deleted_token() {
+    race_a_deletion(&[]).await;
+}
+
+/// A writer's statement racing a deletion that runs `before` first, then
+/// releases a token the writer knows the id of: the entry the writer stores
+/// names no deleted token.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test runs retention on a raw pool connection beside a waiting writer"
 )]
-async fn retention_between_the_lookup_and_the_insert_names_no_deleted_token() {
+async fn race_a_deletion(before: &[&'static str]) {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let policy = policy(&pool).await;
@@ -689,10 +705,11 @@ async fn retention_between_the_lookup_and_the_insert_names_no_deleted_token() {
     // NOTE: our own design (#5762), a test commit that unnames tokens, which no request makes.
     unnamed.commit().await.expect("commit");
     let mut retention = pool.begin().await.expect("begin");
-    for statement in [
-        "SELECT audit.lock_search_tokens()",
-        "SELECT set_config('ferroehr.audit_reaping', 'on', true)",
-    ] {
+    for statement in before
+        .iter()
+        .chain(&["SELECT set_config('ferroehr.audit_reaping', 'on', true)"])
+        .copied()
+    {
         sqlx::query(statement)
             .execute(&mut *retention)
             .await
