@@ -41,21 +41,6 @@ pub struct PinnedEhr {
     pub revision: Revision,
 }
 
-impl PinnedEhr {
-    /// The revision as the store's `access_revision_of` view writes it: the JSON
-    /// array `[<ordinal>, <namespace>, <id>]`, each null when absent.
-    #[must_use]
-    pub fn revision_json(&self) -> String {
-        let subject = self.revision.subject.as_ref();
-        serde_json::json!([
-            self.revision.settings,
-            subject.map(|s| s.namespace.as_str()),
-            subject.map(|s| s.id.as_str()),
-        ])
-        .to_string()
-    }
-}
-
 impl RequestAccess {
     /// `condition` for a query whose rows all belong to `ehr_id`, decided
     /// from `entry`, its copy, as a read of that EHR is decided.

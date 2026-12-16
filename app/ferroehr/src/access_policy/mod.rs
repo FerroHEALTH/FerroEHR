@@ -283,6 +283,13 @@ impl LivePolicy {
         Ok(())
     }
 
+    /// The policy revision it was last confirmed at, the newest it is known
+    /// to hold (#7658).
+    #[must_use]
+    pub(crate) fn confirmed(&self) -> i64 {
+        self.confirmed.load(Ordering::Acquire)
+    }
+
     /// Whether the policy in force holds every version committed up to the
     /// policy revision `revision` the request read (#6251).
     #[must_use]

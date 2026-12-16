@@ -171,6 +171,7 @@ impl FerroEhrService {
         Ok(RawServiceResponse {
             body: self.served_body(vo_id, read, raw.raw_json)?,
             meta: Some(meta),
+            rendered: None,
         })
     }
 

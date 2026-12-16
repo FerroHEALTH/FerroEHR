@@ -94,6 +94,12 @@ serviceAccount:
 # There is NO in-chart PostgreSQL. A clinical data repository stores PHI; its
 # database MUST be an externally-managed, backed-up, PITR-capable PostgreSQL 18 or 19
 # (managed service or an operator-run cluster) — never a chart-side sidecar.
+# Load `pg_prewarm` on that server with its `autoprewarm` worker on
+# (`shared_preload_libraries = 'pg_prewarm'`, `pg_prewarm.autoprewarm = on`),
+# so a restart or failover loads the shared buffers back before traffic reads
+# them (PostgreSQL 18 docs, F.30 pg_prewarm:
+# https://www.postgresql.org/docs/18/pgprewarm.html); `db_buffer_blocks` on
+# the metrics endpoint shows the buffer hits and reads.
 #
 # The application connects as the UNPRIVILEGED `ferroehr_clinical` writer role: a
 # LOGIN role granted the DML privileges the runtime needs and none of the DDL

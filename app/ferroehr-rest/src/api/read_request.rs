@@ -38,6 +38,11 @@ pub(crate) async fn into_parts(
         Lookup::Matched(route) => Some(route),
         Lookup::MethodNotAllowed { .. } | Lookup::NotFound => None,
     };
+    #[cfg(feature = "multimedia")]
+    let spooled = parts
+        .extensions
+        .get::<std::sync::Arc<ferroehr_ext::multimedia::spool::SpoolGuard>>()
+        .cloned();
     let headers = parts.headers;
     let body = axum::body::to_bytes(body, usize::MAX)
         .await
@@ -49,6 +54,8 @@ pub(crate) async fn into_parts(
         body,
         route,
         composition: super::Decoded::default(),
+        #[cfg(feature = "multimedia")]
+        spooled,
     })
 }
 

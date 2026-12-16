@@ -22,6 +22,7 @@ use super::entry::Entry;
 use super::expr::{col, hot, hot_unaliased, iden, type_cond};
 use super::from::{ExistsAnchor, is_vo_root_type, referenced_sources, strict_descendant};
 use super::head::{head_alias, node_key};
+use super::late::Late;
 use super::value::version_template_leaf;
 use super::{Builder, SqlCtx};
 
@@ -51,6 +52,12 @@ impl StreamPlan {
     /// The versioned-object root source.
     pub(super) const fn root(&self) -> usize {
         self.root
+    }
+
+    /// Whether the chain holds the root alone: no contained source and no
+    /// `OR` containment.
+    pub(super) fn bare(&self) -> bool {
+        self.contained.is_empty() && self.filters.is_empty()
     }
 
     /// Whether a path of the population statement `ir` reads the root's node
@@ -420,7 +427,8 @@ impl Builder<'_> {
         } else {
             None
         };
-        let entry = self.stream_spine(&v, &root.scope, anchors, entry);
+        let (heads, late) = self.spine_reads(plan, &root, &v, &anchors, entry.as_ref());
+        let entry = self.stream_spine(&v, &root.scope, anchors, entry, heads, late);
         if !self.named.spine {
             self.q.and_where(hot(&v, VersionRow::Tier));
         }
@@ -583,13 +591,17 @@ impl Builder<'_> {
     ///
     /// Under `LATEST_VERSION` the leading anchor joins the head row on its
     /// content key and the head names the one version row, so an anchor row a
-    /// chain of identical versions shares reaches one version (#4944).
+    /// chain of identical versions shares reaches one version (#4944). With
+    /// neither, the spine reads the named EHRs' heads when `heads_alone` or
+    /// `late` says so ([`Builder::spine_reads`]).
     fn stream_spine(
         &mut self,
         v: &str,
         scope: &VersionScope,
         mut anchors: Vec<ValueAnchor>,
         entry: Option<(Entry, ValueAnchor)>,
+        heads_alone: bool,
+        late: Option<Late>,
     ) -> Option<Entry> {
         let entry = entry.map(|(entry, anchor)| {
             anchors.push(anchor);
@@ -638,6 +650,13 @@ impl Builder<'_> {
                 self.q
                     .join_as(JoinType::Join, VersionRow::Table, iden(v), link);
             }
+            None if (heads_alone || late.is_some()) && self.named_trunk_heads().is_some() => {
+                if let Some(rows) = self.named.heads {
+                    self.q.from_as(rows, iden(v));
+                    self.named.spine = true;
+                    self.named.late = late;
+                }
+            }
             None => match self.named_table(VersionRow::Table, VersionRow::EhrId, true, None) {
                 Some(rows) => {
                     self.q.from_as(rows, iden(v));
@@ -659,6 +678,20 @@ impl Builder<'_> {
             );
         }
         entry
+    }
+
+    /// Whether the statement reads nothing of its root's version row but what
+    /// the trunk head's row holds: it only counts its `LATEST_VERSION` root
+    /// objects ([`StreamPlan::counts_roots`]), with no condition on the root
+    /// and no WHERE clause, so the spine reads the named EHRs' heads alone
+    /// ([`Builder::named_trunk_heads`], #7707).
+    pub(super) fn reads_heads_alone(&self, plan: &StreamPlan, root: &RmSource) -> bool {
+        matches!(root.scope, VersionScope::Latest)
+            && plan.counts_roots(self.ir)
+            && self.ir.filter.is_none()
+            && root.archetype.is_none()
+            && root.name.is_none()
+            && root.standard.is_empty()
     }
 
     /// Emits the streaming root's node lateral, or elides it, and returns the

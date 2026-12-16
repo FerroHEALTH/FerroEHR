@@ -92,6 +92,11 @@ fixes. A major upgrade is a dump and restore.
   replacing it. A read either shape refuses is NULL, so a stored value can never
   make a query error.
 - **Auth:** app-level OAuth2/OIDC (crates) is primary; DB `oauth` is unused.
+- **Server settings:** every PostgreSQL FerroEHR configures preloads
+  `pg_prewarm` with its `autoprewarm` worker, which loads the shared buffers
+  back after a restart (`pgprewarm.html`, #7705); the code needs no
+  `CREATE EXTENSION` for it. The telemetry sampler reads `blks_hit` and
+  `blks_read` from `pg_stat_database` every 30 s (`monitoring-stats.html`).
 - **Optimization:** a feature that is *only* a performance win is adopted on a
   committed measurement, never on this list; the candidates and their
   instruments are in the storage redesign plan (#3337).

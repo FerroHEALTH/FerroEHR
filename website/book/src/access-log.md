@@ -107,7 +107,8 @@ FHIR feed serve, the DICOM message the syslog sink sends and the EHDS access
 record are projections of the stored entry: each is written from what the
 log keeps and from nothing else, and none is stored as a second record.
 `audit.audit_event` keeps the records of accesses outside the access log: an
-authentication, a template or party operation, an application activity.
+authentication, a template, stored query definition or party operation,
+an application activity.
 
 The entry is written with every other record of its request in one database
 transaction before the response leaves, and an access whose entry cannot be

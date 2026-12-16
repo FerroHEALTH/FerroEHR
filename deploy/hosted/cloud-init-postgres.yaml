@@ -95,6 +95,12 @@ write_files:
           # Sized for the box (a CX33: 4 vCPU, 8 GB) — the one resident.
           command:
             - postgres
+            # autoprewarm loads the shared buffers back after a restart
+            # (PostgreSQL 18 docs, F.30 pg_prewarm).
+            - -c
+            - shared_preload_libraries=pg_prewarm
+            - -c
+            - pg_prewarm.autoprewarm=on
             - -c
             - shared_buffers=2GB
             - -c

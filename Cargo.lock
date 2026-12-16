@@ -558,7 +558,7 @@ dependencies = [
  "addr2line",
  "cfg-if",
  "libc",
- "miniz_oxide",
+ "miniz_oxide 0.8.9",
  "object 0.37.3",
  "rustc-demangle",
  "windows-link",
@@ -1347,9 +1347,9 @@ checksum = "fd121741cf3eb82c08dd3023eb55bf2665e5f60ec20f89760cf836ae4562e6a0"
 
 [[package]]
 name = "crc32fast"
-version = "1.5.5"
+version = "1.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b929dd2a135771f40afabd1073f85eed59c800b7c61901e5c254270497dad64"
+checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
 dependencies = [
  "cfg-if",
 ]
@@ -1980,9 +1980,9 @@ dependencies = [
 
 [[package]]
 name = "ehds-logging"
-version = "0.48.3"
+version = "0.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c09dd96b6372c1da878a2dd5d51fb30b43e53df3bcf9876caebf6a7c588bc7ce"
+checksum = "a0140636f8cd8339c4ed693e8820e16df269f71ddb5b5108a58efc84e4e7802a"
 dependencies = [
  "async-trait",
  "http",
@@ -2162,9 +2162,9 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "ferrobridge-term"
-version = "0.35.0"
+version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf34e848d41d36136efc9e10d49d1af31f8b5c71518c817a3fa5f1aaccc352cc"
+checksum = "2fc70448ea3d762cd66be4f05bb069dd95b2447d4c60713427c28bc149e61be7"
 dependencies = [
  "async-trait",
  "backon",
@@ -2202,7 +2202,7 @@ dependencies = [
  "ferrohealth-health",
  "ferrohealth-openpgp-pq",
  "ferrohealth-secret",
- "ferrohealth-server 0.17.0",
+ "ferrohealth-server",
  "ferrohealth-smart",
  "ferrohealth-telemetry",
  "ferrohealth-usage-report",
@@ -2220,15 +2220,15 @@ dependencies = [
  "jiff 1.1.1",
  "jiff-sqlx",
  "jsonschema",
- "miniz_oxide",
+ "miniz_oxide 0.9.1",
  "moka",
  "opendal",
  "openehr-adl",
  "openehr-am",
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "openehr-its",
  "openehr-query",
- "openehr-rm 0.18.0",
+ "openehr-rm 0.19.0",
  "openehr-sdt",
  "openehr-term",
  "opentelemetry",
@@ -2282,9 +2282,9 @@ dependencies = [
  "opendal",
  "opendal-core",
  "opendal-http-transport-reqwest",
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "openehr-its",
- "openehr-rm 0.18.0",
+ "openehr-rm 0.19.0",
  "reqwest",
  "secrecy",
  "serde_json",
@@ -2293,6 +2293,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "uuid",
  "wiremock",
 ]
 
@@ -2308,11 +2309,12 @@ dependencies = [
  "bytes",
  "ehds-logging",
  "ferroehr",
+ "ferroehr-ext",
  "ferrohealth-config",
  "ferrohealth-health",
  "ferrohealth-openpgp-pq",
  "ferrohealth-secret",
- "ferrohealth-server 0.17.0",
+ "ferrohealth-server",
  "ferrohealth-smart",
  "ferrohealth-telemetry",
  "fhir-search",
@@ -2329,11 +2331,11 @@ dependencies = [
  "jsonwebtoken",
  "nix 0.32.0",
  "openehr-adl",
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "openehr-its",
  "openehr-lang",
  "openehr-query",
- "openehr-rm 0.18.0",
+ "openehr-rm 0.19.0",
  "openehr-sdt",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -2378,7 +2380,7 @@ dependencies = [
  "ferroehr-rest",
  "ferrohealth-config",
  "ferrohealth-health",
- "ferrohealth-server 0.17.0",
+ "ferrohealth-server",
  "ferrohealth-telemetry",
  "ferrohealth-usage-report",
  "jiff 1.1.1",
@@ -2405,7 +2407,7 @@ dependencies = [
  "ferrohealth-config",
  "ferrohealth-health",
  "ferrohealth-secret",
- "ferrohealth-server 0.17.0",
+ "ferrohealth-server",
  "ferrohealth-session",
  "ferrohealth-smart",
  "ferrohealth-telemetry",
@@ -2418,10 +2420,10 @@ dependencies = [
  "jiff 1.1.1",
  "jsonwebtoken",
  "openehr-am",
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "openehr-its",
  "openehr-query",
- "openehr-rm 0.18.0",
+ "openehr-rm 0.19.0",
  "openehr-sdt",
  "rcgen",
  "reqwest",
@@ -2478,55 +2480,15 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-secret"
-version = "0.2.2"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19300614da2ee96deb154c40ff231a1d8296147e8194f7ab5472e21245095d87"
+checksum = "4d48edde6f326fdfd77b06e8938fe7ca28ae11a9924fb25f54c6e36206f27217"
 dependencies = [
  "schemars 1.2.3",
  "secrecy",
  "serde",
  "thiserror",
  "url",
-]
-
-[[package]]
-name = "ferrohealth-server"
-version = "0.16.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e0eb6513e963bcce81d2d2cf532188f4aec03fc6e53499506f271e13f391515"
-dependencies = [
- "aws-lc-rs",
- "axum",
- "clap",
- "der 0.8.3",
- "ferrohealth-config",
- "ferrohealth-health",
- "ferrohealth-secret",
- "ferrohealth-telemetry",
- "http",
- "http-body-util",
- "hyper",
- "hyper-util",
- "ipnet",
- "jiff 1.1.1",
- "opentelemetry",
- "pin-project-lite",
- "reqwest",
- "rustls",
- "rustls-platform-verifier",
- "secrecy",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "tokio-rustls",
- "tower",
- "tower-http 0.7.1",
- "tracing",
- "url",
- "uuid",
- "x509-cert",
- "x509-ocsp",
 ]
 
 [[package]]
@@ -2573,9 +2535,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-session"
-version = "0.40.0"
+version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e60c6a6e7ecf2a9c23bb655492c6449e5f9b3e85bef3d99c0cc9ed43d1cad5f2"
+checksum = "2239e3f544dbfba4f934d4df03ecd1a6f38fabde552732368a8fda424cd37522"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -2598,9 +2560,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-smart"
-version = "0.42.0"
+version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff4d36c5b99b2c9d4e45a5a07ae46778a72945fcef7ffaf1e2be1c02f576e641"
+checksum = "c02bb9f34077e0adbeb41000d2cf056d12403eddb8b9891ecbcf9a5f98172639"
 dependencies = [
  "argon2 0.6.0",
  "aws-lc-rs",
@@ -2608,7 +2570,7 @@ dependencies = [
  "base64 0.23.1",
  "ferrohealth-config",
  "ferrohealth-secret",
- "ferrohealth-server 0.16.7",
+ "ferrohealth-server",
  "http",
  "httpdate",
  "jiff 1.1.1",
@@ -2683,7 +2645,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "59f6a95d952c771e536dab9d3fe2b731a108a7b5867532462924806dda513e7d"
 dependencies = [
  "ferrohealth-config",
- "ferrohealth-server 0.17.0",
+ "ferrohealth-server",
  "ferrohealth-telemetry",
  "http",
  "jiff 1.1.1",
@@ -2733,9 +2695,9 @@ dependencies = [
 
 [[package]]
 name = "fhir-types"
-version = "0.9.0"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dbb25021207bf76c0b0ecd597236700a100dfed1eaf59173f6d22d21ea4249f3"
+checksum = "f8995d47ed047a7f8b68fa0632a17a54bf3ce292d0c811e50d255d1428a465b6"
 dependencies = [
  "quick-xml 0.42.0",
  "regex",
@@ -2775,12 +2737,12 @@ checksum = "b7ac824320a75a52197e8f2d787f6a38b6718bb6897a35142d749af3c0e8f4fe"
 
 [[package]]
 name = "flate2"
-version = "1.1.9"
+version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "843fba2746e448b37e26a819579957415c8cef339bf08564fe8b7ddbd959573c"
+checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
 dependencies = [
  "crc32fast",
- "miniz_oxide",
+ "miniz_oxide 0.9.1",
  "zlib-rs",
 ]
 
@@ -3603,9 +3565,9 @@ dependencies = [
 
 [[package]]
 name = "ihe-atna"
-version = "0.48.3"
+version = "0.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18fd17054bcd2fe2c9d7c2802c39f0c02b32e6a0ce6ff924ba927d2bd90fc47c"
+checksum = "b207f3be4a099c866600db358cf95cde8f5e99d2aa895cef00cdd1447fc7d82f"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3629,9 +3591,9 @@ dependencies = [
 
 [[package]]
 name = "ihe-iti"
-version = "0.42.0"
+version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf901228c37b1e6df0a3a02d75a72d066c11701e8f061e4f3d2c3703f5a3c043"
+checksum = "6595724b1d15f3a018f19e04ff69cabab2eda6ffc597c7ca21b173530624e1a1"
 dependencies = [
  "ferrohealth-smart",
  "fhir-search",
@@ -3960,9 +3922,9 @@ dependencies = [
 
 [[package]]
 name = "jsonschema"
-version = "0.64.1"
+version = "0.65.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6721332ada72b7f5856796590e1b2f99983663135c59dd8e151989f4d7ecdb3"
+checksum = "d9bcaf4377b58ea1100d926fb8eb86426bd6ec2e2dba8fe6fd2ffcbebdbf4049"
 dependencies = [
  "ahash",
  "bytecount",
@@ -3972,10 +3934,10 @@ dependencies = [
  "getrandom 0.3.4",
  "idna",
  "itoa",
+ "jsonschema-graph",
  "jsonschema-regex",
  "jsonschema-value",
  "num-bigint",
- "num-cmp",
  "num-integer",
  "num-traits",
  "percent-encoding",
@@ -3991,25 +3953,36 @@ dependencies = [
 ]
 
 [[package]]
-name = "jsonschema-regex"
-version = "0.64.1"
+name = "jsonschema-graph"
+version = "0.65.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d513bd86526493cd60c1ff718e3d648289fb4f95e47f897bbecb1cae42d4ff2"
+checksum = "1b933a381d46fa64864c0f9ed8655bb9d57def0cd41345002e03364fca17f731"
+dependencies = [
+ "ahash",
+ "jsonschema-value",
+ "referencing",
+ "serde_json",
+]
+
+[[package]]
+name = "jsonschema-regex"
+version = "0.65.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "723d58cb08051f479662f756ae2ed535afd0314bcc0381631f5a863c7d4268ed"
 dependencies = [
  "regex-syntax",
 ]
 
 [[package]]
 name = "jsonschema-value"
-version = "0.64.1"
+version = "0.65.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74afb691bf8e8dbd9b4aba7734be50012862ac330497c0d77df58509d48963db"
+checksum = "3bf0874ee12e88106e6ff7e09563af209e45a16deca387eac7cd54e30345cbe5"
 dependencies = [
  "ahash",
  "bytecount",
  "getrandom 0.3.4",
  "memchr",
- "num-cmp",
  "num-traits",
  "serde_json",
  "zmij",
@@ -4298,6 +4271,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
 dependencies = [
  "adler2",
+]
+
+[[package]]
+name = "miniz_oxide"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
+dependencies = [
+ "adler2",
  "simd-adler32",
 ]
 
@@ -4423,12 +4405,6 @@ dependencies = [
  "smallvec",
  "zeroize",
 ]
-
-[[package]]
-name = "num-cmp"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63335b2e2c34fae2fb0aa2cecfd9f0832a1e24b3b32ecec612c3426d46dc8aaa"
 
 [[package]]
 name = "num-complex"
@@ -4789,17 +4765,17 @@ dependencies = [
 
 [[package]]
 name = "openehr-adl"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
  "indexmap 2.14.2",
  "jiff 1.1.1",
  "openehr-am",
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "openehr-cds",
  "openehr-its",
  "openehr-lang",
  "openehr-proc",
- "openehr-rm 0.18.0",
+ "openehr-rm 0.19.0",
  "openehr-term",
  "regex",
  "serde_json",
@@ -4809,10 +4785,10 @@ dependencies = [
 
 [[package]]
 name = "openehr-am"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
  "indexmap 2.14.2",
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "openehr-lang",
  "serde",
  "serde_json",
@@ -4832,7 +4808,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-base"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4842,10 +4818,10 @@ dependencies = [
 
 [[package]]
 name = "openehr-cds"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
- "openehr-base 0.18.0",
- "openehr-rm 0.18.0",
+ "openehr-base 0.19.0",
+ "openehr-rm 0.19.0",
  "serde",
  "serde_json",
 ]
@@ -4862,7 +4838,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-its"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
  "allocation-counter",
  "async-trait",
@@ -4875,9 +4851,9 @@ dependencies = [
  "insta",
  "jsonschema",
  "openehr-am",
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "openehr-lang",
- "openehr-rm 0.18.0",
+ "openehr-rm 0.19.0",
  "openehr-term",
  "proptest",
  "quick-xml 0.42.0",
@@ -4901,14 +4877,14 @@ dependencies = [
 
 [[package]]
 name = "openehr-lang"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
  "assert_fs",
  "chumsky",
  "indexmap 2.14.2",
  "libm",
  "logos",
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "regex",
  "serde",
  "serde_json",
@@ -4917,18 +4893,18 @@ dependencies = [
 
 [[package]]
 name = "openehr-proc"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "openehr-cds",
- "openehr-rm 0.18.0",
+ "openehr-rm 0.19.0",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "openehr-query"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
  "chumsky",
  "logos",
@@ -4953,11 +4929,11 @@ dependencies = [
 
 [[package]]
 name = "openehr-rm"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
  "insta",
  "jsonschema",
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "openehr-its",
  "openehr-term",
  "proptest",
@@ -4973,7 +4949,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-sdt"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
  "fancy-regex 0.21.0",
  "http",
@@ -4982,10 +4958,10 @@ dependencies = [
  "moka",
  "openehr-adl",
  "openehr-am",
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "openehr-its",
  "openehr-lang",
- "openehr-rm 0.18.0",
+ "openehr-rm 0.19.0",
  "openehr-term",
  "regex",
  "serde",
@@ -4998,9 +4974,9 @@ dependencies = [
 
 [[package]]
 name = "openehr-term"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "roxmltree",
  "serde",
  "thiserror",
@@ -5922,9 +5898,9 @@ dependencies = [
 
 [[package]]
 name = "rcgen"
-version = "0.14.10"
+version = "0.14.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8774e05a7d0de114588e6a28fe7e71694b82614ed569d86d8b389dfbc98b8ad8"
+checksum = "583c44c2a24fa99b42f798a62fb22a13ec819d1d381d58a424453ebfda8e724e"
 dependencies = [
  "aws-lc-rs",
  "pem",
@@ -5965,9 +5941,9 @@ dependencies = [
 
 [[package]]
 name = "referencing"
-version = "0.64.1"
+version = "0.65.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eaa17476671ba3b2a03813bd53e8bc71bfa749a617abf5ab6f7fbdbbd6bbae63"
+checksum = "78ac21c72f1472ef75c8e9dda4102edc47b74103543e22244bacd186f1e117a2"
 dependencies = [
  "ahash",
  "fluent-uri",
@@ -6492,7 +6468,7 @@ dependencies = [
  "jiff 1.1.1",
  "openehr-its",
  "openehr-query",
- "openehr-rm 0.18.0",
+ "openehr-rm 0.19.0",
  "serde",
  "serde_json",
  "sqlx",
@@ -6644,7 +6620,7 @@ version = "6.0.0-rc10"
 dependencies = [
  "anyhow",
  "indexmap 2.14.2",
- "openehr-base 0.18.0",
+ "openehr-base 0.19.0",
  "openehr-its",
 ]
 
@@ -7529,7 +7505,7 @@ name = "testkit"
 version = "6.0.0-rc10"
 dependencies = [
  "ferroehr",
- "ferrohealth-server 0.17.0",
+ "ferrohealth-server",
  "jiff 1.1.1",
  "rcgen",
  "rustls",

@@ -104,7 +104,10 @@ and the server below, and the patient identity source described in
 [The patient identity source (FerroPIX)](#the-patient-identity-source-ferropix).
 
 - **`ferroehr-postgres`:** the database image, with a named data volume, a
-  `pg_isready` healthcheck, `pg_stat_statements` preloaded, and a modest tuning
+  `pg_isready` healthcheck, `pg_stat_statements` preloaded, `pg_prewarm`
+  preloaded with its `autoprewarm` worker, which loads the shared buffers back
+  after a restart ([Warming the buffers after a
+  restart](config-server.md#warming-the-buffers-after-a-restart)), and a modest tuning
   floor (shared buffers, WAL size, work memory, lz4-compressed WAL full-page
   images (which cut per-commit WAL volume roughly in half) and a larger
   `/dev/shm` than Docker's default, which otherwise starves parallel workers).

@@ -54,6 +54,7 @@ pub(in crate::service) mod kind_rules;
 pub(in crate::service) mod meta;
 pub mod object;
 pub mod read_ahead;
+pub mod rendered;
 pub mod scope;
 pub(crate) mod service;
 pub(in crate::service) mod status;

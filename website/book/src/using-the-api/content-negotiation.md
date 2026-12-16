@@ -210,6 +210,14 @@ types.
 The server compresses a response with gzip or Brotli when your client sends
 `Accept-Encoding` naming one, for bodies of 1 KiB and more.
 
+A COMPOSITION is stored as gzip. A canonical JSON read whose `Accept-Encoding`
+admits gzip at a weight no other coding exceeds is sent those stored bytes
+with `Content-Encoding: gzip`, so the server neither decompresses nor
+compresses it. A client that takes no gzip is sent the decompressed JSON,
+which the server keeps after the first such read of a version. Both codings
+decode to the same bytes and carry the same weak `ETag`, so an
+`If-None-Match` naming it answers `304 Not Modified` in either.
+
 You can compress a request body too. Send it with `Content-Encoding: gzip`
 (or `x-gzip`) or `Content-Encoding: br`, and the server decodes it before
 any route reads it, so a compressed commit stores the same version as the

@@ -40,6 +40,7 @@ mod from;
 mod gates;
 mod head;
 pub(crate) mod jsonpath;
+mod late;
 mod or_exists;
 pub mod own_records;
 mod param;
@@ -750,7 +751,7 @@ impl Builder<'_> {
                 if let Some(columns) = visible.as_mut() {
                     columns.extend(deferred.cell_aliases().map(|alias| alias.to_owned().into()));
                 }
-                deferred.wrap(b.q, &keys)
+                deferred.wrap(b.q, &keys)?
             }
             None => b.q,
         };

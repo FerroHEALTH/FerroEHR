@@ -35,6 +35,10 @@ pub struct Seen {
     pub observed: Option<Observed>,
     /// Whether the run committed a write, which must never run again.
     pub wrote: bool,
+    /// Whether a write the run judged on its copies alone found its store
+    /// moved and wrote nothing, so the run is dropped and runs again on the
+    /// path that reads the store first (#7658).
+    pub again: bool,
 }
 
 tokio::task_local! {
@@ -88,6 +92,27 @@ pub(crate) fn confirming_after() -> bool {
 /// `None` outside a [`scope`] or before any statement read them.
 pub(crate) fn current() -> Option<Observed> {
     SEEN.try_with(Cell::get).ok().and_then(|seen| seen.observed)
+}
+
+/// Whether a write of the running request may judge on its copies alone
+/// (#7658): it runs inside a [`scope`], whose run is dropped and run again
+/// when the store moved under it, and it is not that run's second.
+pub(crate) fn may_judge_unread() -> bool {
+    SEEN.try_with(|seen| !seen.get().again).unwrap_or(false)
+}
+
+/// Notes that the running request's write, judged on its copies alone, found
+/// its store moved and wrote nothing, so its run is dropped and run again
+/// (#7658); outside a [`scope`] nothing is noted.
+pub(crate) fn run_again() {
+    // NOTE: tokio LocalKey::try_with, outside a scope no request runs again.
+    let _outside = SEEN.try_with(|seen| {
+        seen.set(Seen {
+            wrote: false,
+            again: true,
+            ..seen.get()
+        });
+    });
 }
 
 /// Notes that the running request's write landed nothing after all: its
@@ -180,5 +205,22 @@ mod tests {
         observe(1, 1);
         let ((), seen) = scope(async {}).await;
         assert_eq!(seen, Seen::default());
+    }
+
+    #[tokio::test]
+    async fn a_write_that_found_its_store_moved_runs_again_once() {
+        assert!(!may_judge_unread(), "outside a scope no run is dropped");
+        let ((), seen) = scope(async {
+            assert!(may_judge_unread());
+            wrote();
+            run_again();
+            assert!(
+                !may_judge_unread(),
+                "the run is judged on the store from here"
+            );
+        })
+        .await;
+        assert!(seen.again, "the run is dropped");
+        assert!(!seen.wrote, "nothing was written");
     }
 }

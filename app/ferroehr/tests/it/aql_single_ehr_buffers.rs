@@ -67,7 +67,7 @@ const SHAPES: [Shape; 6] = [
               FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(20),
-        ceiling: 336,
+        ceiling: 158,
     },
     Shape {
         name: "latest blood pressure",
@@ -98,7 +98,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS EVALUATION ev[openEHR-EHR-EVALUATION.problem_diagnosis.v1] \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(50),
-        ceiling: 236,
+        ceiling: 223,
     },
     Shape {
         name: "latest pulse",
@@ -114,7 +114,7 @@ const SHAPES: [Shape; 6] = [
         name: "count",
         aql: "SELECT count(c) FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c",
         fetch: None,
-        ceiling: 114,
+        ceiling: 28,
     },
 ];
 
@@ -152,7 +152,9 @@ pub(crate) async fn seeded(svc: &FerroEhrService, pool: &PgPool) -> EhrId {
 /// in-place updates could be pruned while it ran, then every page vacuumed,
 /// so the visibility map is set and no hint bit is left for a measured read
 /// to write, and the statistics analyzed, so each run plans on the same
-/// figures (#7579).
+/// figures (#7579): each table's as autovacuum collects them, and the
+/// partitioned parents' as the server's refresh does, which autovacuum never
+/// collects and a join over `node` or `version` is estimated from (#7665).
 async fn settle(pool: &PgPool) {
     sqlx::raw_sql("VACUUM (FULL) clinical.version_hot")
         .execute(pool)
@@ -166,6 +168,11 @@ async fn settle(pool: &PgPool) {
     .await
     .expect("the store settles");
     crate::storage_plans::analyze_as_autovacuum(pool).await;
+    ferroehr::db::parent_statistics::refresh_pools(
+        &ferroehr::db::domain::DomainPools::from_shared(pool),
+    )
+    .await
+    .expect("the partitioned parents are analyzed");
 }
 
 /// `body` started at its own minute, the `index`th of the day, when it has a

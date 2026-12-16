@@ -20,12 +20,13 @@ use std::collections::BTreeSet;
 
 use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Order, Query, SelectStatement};
 
-use crate::aql::error::AqlError;
+use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{Coercion, LeafPath, PathTarget, SelectValue, StructureStep};
 use crate::db::iden::Node;
 
 use super::expr::{col, derived_col, iden, order_coercion, type_cond};
 use super::from::attribute_child;
+use super::late::{self, Joint, Late};
 use super::{Builder, ValueMode};
 
 /// The alias of the statement under the page's bindings.
@@ -33,7 +34,7 @@ const PAGE: &str = "dq";
 
 /// The parent key columns a step binding reads, by the suffix of the hidden
 /// column that carries each through the page.
-const PARENT_KEY: [(Node, &str); 4] = [
+pub(super) const PARENT_KEY: [(Node, &str); 4] = [
     (Node::VoId, "vo"),
     (Node::SysVersion, "sv"),
     (Node::Num, "num"),
@@ -53,6 +54,11 @@ pub(super) struct Deferred {
     parents: Vec<String>,
     /// The cells read off the bindings: each expression and its alias.
     cells: Vec<(Expr, String)>,
+    /// The version and root rows bound after the page, with every cell
+    /// ([`super::late`]).
+    late: Option<Late>,
+    /// The step under the late root whose row the root's own read holds.
+    joint: Option<Joint>,
 }
 
 impl Deferred {
@@ -79,14 +85,34 @@ impl Deferred {
         self.cells.push((expr, alias.to_owned()));
     }
 
+    /// Records that `alias` binds after the page under `parent`.
+    fn bind(&mut self, parent: &str, alias: &str) {
+        if !self.binds(parent) && !self.parents.iter().any(|p| p == parent) {
+            self.parents.push(parent.to_owned());
+        }
+        self.aliases.insert(alias.to_owned());
+    }
+
     /// `page`, the statement whose sort keys are the hidden columns `keys`,
     /// under the bindings bound after it, sorted again by those keys; the
-    /// parents' keys are selected into `page` first.
+    /// parents' keys are selected into `page` first. Under [`Late`] the
+    /// page's cells move after it, beside the version and root rows.
+    ///
+    /// # Errors
+    /// [`SqlError`] from [`late::split`].
     pub(super) fn wrap(
-        self,
+        mut self,
         mut page: SelectStatement,
         keys: &[(String, bool)],
-    ) -> SelectStatement {
+    ) -> Result<SelectStatement, SqlError> {
+        if let Some(late) = &self.late {
+            let moved = late::split(&mut page)?;
+            self.cells.splice(0..0, moved);
+            if !self.parents.iter().any(|parent| parent == late.root()) {
+                self.parents.insert(0, late.root().to_owned());
+            }
+            late.carry(&mut page);
+        }
         for (k, parent) in self.parents.iter().enumerate() {
             for (column, suffix) in PARENT_KEY {
                 page.expr_as(col(parent, column), iden(&format!("dp{k}_{suffix}")));
@@ -98,7 +124,14 @@ impl Deferred {
             outer.expr_as(expr, iden(&alias));
         }
         outer.from_subquery(page, iden(PAGE));
+        if let Some(late) = &self.late {
+            late.bind_version(&mut outer, PAGE);
+        }
         for (k, parent) in self.parents.iter().enumerate() {
+            if let Some(late) = self.late.as_ref().filter(|late| late.root() == parent) {
+                late.bind_root(&mut outer, PAGE, &format!("dp{k}"), self.joint.take());
+                continue;
+            }
             let mut key = Query::select();
             for (column, suffix) in PARENT_KEY {
                 key.expr_as(derived_col(PAGE, &format!("dp{k}_{suffix}")), column);
@@ -117,7 +150,7 @@ impl Deferred {
             let order = if *ascending { Order::Asc } else { Order::Desc };
             outer.order_by_expr(derived_col(PAGE, key), order);
         }
-        outer
+        Ok(outer)
     }
 }
 
@@ -204,9 +237,10 @@ impl Builder<'_> {
             }
         }
         wanted.retain(|prefix| !kept.contains(prefix));
-        if !wanted.is_empty() {
+        if !wanted.is_empty() || self.named.late.is_some() {
             self.deferred = Some(Deferred {
                 allowed: wanted,
+                late: self.named.late.clone(),
                 ..Deferred::default()
             });
         }
@@ -224,27 +258,57 @@ impl Builder<'_> {
     ) -> Result<String, AqlError> {
         let alias = format!("b{}", self.next_ctr());
         let inner = format!("{alias}_n");
-        let mut on = super::expr::hot(&inner, Node::Tier).and(attribute_child(
-            &inner,
+        let joint = self.deferred.as_ref().and_then(|deferred| {
+            let late = deferred.late.as_ref()?;
+            (late.root() == parent && deferred.joint.is_none()).then(|| late.clone())
+        });
+        let Some(late) = joint else {
+            let mut rows = bound_rows(Node::Table, &inner, self.step_on(&inner, parent, step)?);
+            // NOTE: our own design (#7707), a deferred step is single-valued, so its scan of the
+            // parent's subtree stops at the one row it binds.
+            rows.limit(1);
+            if let Some(deferred) = self.deferred.as_mut() {
+                deferred.bind(parent, &alias);
+                deferred.bindings.push((alias.clone(), rows));
+            }
+            return Ok(alias);
+        };
+        let joint = Joint {
+            alias: alias.clone(),
+            scan: self.step_on(&late.scanned(), &late.keys(), step)?,
+            elem: self.step_on(&inner, &late.keys(), step)?,
+        };
+        if let Some(deferred) = self.deferred.as_mut() {
+            deferred.bind(parent, &alias);
+            deferred.joint = Some(joint);
+        }
+        Ok(alias)
+    }
+
+    /// The condition that the node row `inner` is the row `step` binds under
+    /// `parent`, as [`Builder::left_bind`] binds it in the page.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the step's type and predicate conditions.
+    fn step_on(
+        &mut self,
+        inner: &str,
+        parent: &str,
+        step: &StructureStep,
+    ) -> Result<Expr, AqlError> {
+        let mut on = super::expr::hot(inner, Node::Tier).and(attribute_child(
+            inner,
             parent,
             &step.attribute,
         ));
-        if let Some(cond) = type_cond(&inner, &step.node_types)? {
+        if let Some(cond) = type_cond(inner, &step.node_types)? {
             on = on.and(cond);
         }
         if let Some(predicate) = &step.predicate {
-            for cond in self.node_constraint_conds(&inner, predicate)? {
+            for cond in self.node_constraint_conds(inner, predicate)? {
                 on = on.and(cond);
             }
         }
-        let rows = bound_rows(Node::Table, &inner, on);
-        if let Some(deferred) = self.deferred.as_mut() {
-            if !deferred.binds(parent) && !deferred.parents.iter().any(|p| p == parent) {
-                deferred.parents.push(parent.to_owned());
-            }
-            deferred.aliases.insert(alias.clone());
-            deferred.bindings.push((alias.clone(), rows));
-        }
-        Ok(alias)
+        Ok(on)
     }
 }

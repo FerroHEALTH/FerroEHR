@@ -1,0 +1,1 @@
+- The quickstart compose file loads `pg_prewarm` beside `pg_stat_statements` with its `autoprewarm` worker on, so a restarted PostgreSQL loads the shared buffers it held back before the first requests read them. The book's PostgreSQL settings and the chart's database notes ask the same of an operator's own server.

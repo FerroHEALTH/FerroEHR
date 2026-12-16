@@ -23,8 +23,8 @@ use opentelemetry_sdk::metrics::{InMemoryMetricExporter, PeriodicReader, SdkMete
 use ferroehr::db::acquire::acquire;
 use ferroehr::db::domain::DomainPools;
 use ferroehr::telemetry::metrics::{
-    DB_POOL_ACQUIRE_DURATION, DB_POOL_CONNECTIONS, DB_POOL_HOLD_DURATION, TOKIO_ALIVE_TASKS,
-    TOKIO_GLOBAL_QUEUE_DEPTH, TOKIO_WORKERS,
+    DB_BUFFER_BLOCKS, DB_POOL_ACQUIRE_DURATION, DB_POOL_CONNECTIONS, DB_POOL_HOLD_DURATION,
+    TOKIO_ALIVE_TASKS, TOKIO_GLOBAL_QUEUE_DEPTH, TOKIO_WORKERS,
 };
 use ferroehr::telemetry::samplers;
 
@@ -246,4 +246,81 @@ async fn the_pool_metrics_name_each_pool() {
             "{name} names each pool"
         );
     }
+}
+
+/// The `(kind, value)` points the exporter has collected for the buffer
+/// counters, latest export last.
+fn buffer_points(exporter: &InMemoryMetricExporter) -> Vec<(String, i64)> {
+    let finished = exporter.get_finished_metrics().expect("finished metrics");
+    let mut points = Vec::new();
+    for metric in finished
+        .iter()
+        .flat_map(ResourceMetrics::scope_metrics)
+        .flat_map(ScopeMetrics::metrics)
+        .filter(|m| m.name() == DB_BUFFER_BLOCKS)
+    {
+        if let AggregatedMetrics::I64(MetricData::Gauge(gauge)) = metric.data() {
+            for point in gauge.data_points() {
+                let kind = point
+                    .attributes()
+                    .find(|kv| kv.key.as_str() == "kind")
+                    .map(|kv| kv.value.as_str().into_owned())
+                    .expect("every buffer point carries its kind");
+                points.push((kind, point.value()));
+            }
+        }
+    }
+    points
+}
+
+/// The sampler reads the database's `blks_hit` and `blks_read` from
+/// `pg_stat_database` through an idle connection and records both under
+/// `kind`; a read the test makes first shows up as hits.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_sampler_records_the_buffer_hits_and_reads() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    {
+        // An idle connection for the sampler, and buffer traffic to count.
+        let mut conn = acquire(&pool).await.expect("acquire");
+        sqlx::query("SELECT count(*) FROM pg_class")
+            .execute(&mut *conn)
+            .await
+            .expect("a read on the connection");
+    }
+
+    let exporter = InMemoryMetricExporter::default();
+    let provider = SdkMeterProvider::builder()
+        .with_reader(PeriodicReader::builder(exporter.clone()).build())
+        .build();
+    let handle = samplers::spawn(vec![pool], provider.meter("ferroehr"));
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut points = Vec::new();
+    while std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        provider.force_flush().expect("flush");
+        points = buffer_points(&exporter);
+        if points.iter().any(|(kind, _)| kind == "hit") {
+            break;
+        }
+    }
+    handle.abort();
+
+    let kinds: BTreeSet<&str> = points.iter().map(|(kind, _)| kind.as_str()).collect();
+    assert_eq!(
+        kinds,
+        BTreeSet::from(["hit", "read"]),
+        "the sampler records both buffer counters: {points:?}"
+    );
+    assert!(
+        points
+            .iter()
+            .any(|(kind, value)| kind == "hit" && *value > 0),
+        "the database's reads found blocks in shared buffers: {points:?}"
+    );
+    assert!(
+        points.iter().all(|(_, value)| *value >= 0),
+        "a counter is never negative: {points:?}"
+    );
 }

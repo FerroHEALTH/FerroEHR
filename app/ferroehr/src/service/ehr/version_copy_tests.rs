@@ -98,7 +98,7 @@ async fn the_bound_holds_the_bytes_of_the_versions() {
     let ehr = EhrId(Uuid::now_v7());
     let body = "x".repeat(4000);
     let one = held(ehr, VoId(Uuid::now_v7()), &body).bytes();
-    let copy = VersionCopy::bounded(one * 3);
+    let copy = VersionCopy::bounded(one * 3, super::RENDERED_BYTES);
     for _ in 0..10 {
         let vo = VoId(Uuid::now_v7());
         copy.keep(first(vo), held(ehr, vo, &body)).await;
@@ -107,4 +107,34 @@ async fn the_bound_holds_the_bytes_of_the_versions() {
     let (versions, bytes) = copy.held();
     assert!(versions <= 3, "{versions} versions");
     assert!(bytes <= one * 3, "{bytes} within {}", one * 3);
+}
+
+#[tokio::test]
+async fn a_rendering_is_served_only_from_the_bytes_it_was_rendered_from() {
+    use bytes::Bytes;
+    use openehr_its::xml::runtime::Namespace;
+
+    use crate::service::ehr::rendered::{Form, RenderSlot};
+    use crate::storage::stored_text::StoredText;
+
+    let copy = std::sync::Arc::new(VersionCopy::new());
+    let vo = VoId(Uuid::now_v7());
+    let slot = RenderSlot::new(copy, (vo, TreeId::trunk(1)), None);
+    let stored = StoredText::from(r#"{"_type":"COMPOSITION"}"#);
+    let erased = StoredText::from(r#"{"_type":"COMPOSITION","erased":true}"#);
+    let xml = Bytes::from_static(b"<composition/>");
+    assert_eq!(slot.get(Form::Xml(Namespace::V2), &stored).await, None);
+    slot.keep(Form::Xml(Namespace::V2), &stored, xml.clone())
+        .await;
+    assert_eq!(slot.get(Form::Xml(Namespace::V2), &stored).await, Some(xml));
+    assert_eq!(
+        slot.get(Form::Xml(Namespace::V1), &stored).await,
+        None,
+        "another lineage"
+    );
+    assert_eq!(
+        slot.get(Form::Xml(Namespace::V2), &erased).await,
+        None,
+        "a rewritten body"
+    );
 }

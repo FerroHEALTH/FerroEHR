@@ -209,9 +209,7 @@ impl AuditStore {
     ) -> Self {
         #[cfg(feature = "fhir")]
         {
-            self.group = std::sync::Arc::new(crate::access_log::intake::gathering::Gathered::new(
-                gathering,
-            ));
+            self.group = std::sync::Arc::new(super::gathered::Gathered::new(gathering));
         }
         self
     }

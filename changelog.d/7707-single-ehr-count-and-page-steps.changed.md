@@ -1,0 +1,1 @@
+- **A single-EHR AQL count and a sorted page read fewer pages.** `SELECT count(c) FROM EHR e[ehr_id/value=$id] CONTAINS COMPOSITION c` reads the EHR's head rows alone, with no version row, and a sorted page's projection step bound after the page (`c/context/start_time/value`) stops at the one node row it binds. Results are unchanged.

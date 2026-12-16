@@ -183,7 +183,7 @@ pub(super) async fn expand_read_if_requested(
     if query_param(query, "expand_multimedia").as_deref() != Some("true") {
         return Ok(resp);
     }
-    let RawServiceResponse { body, meta } = resp;
+    let RawServiceResponse { body, meta, .. } = resp;
     let value = body.into_value().map_err(|e| {
         RestError::from(crate::overview::error::internal_fault(
             "re-parse the stored body",
@@ -193,6 +193,7 @@ pub(super) async fn expand_read_if_requested(
     Ok(RawServiceResponse {
         body: encoded_on_the_pool(state.backend().expand_multimedia(value).await?).await?,
         meta,
+        rendered: None,
     })
 }
 
@@ -383,6 +384,8 @@ mod pool_tests {
             body,
             route: None,
             composition: crate::api::Decoded::default(),
+            #[cfg(feature = "multimedia")]
+            spooled: None,
         };
         let decoded =
             rm_value::<Composition>(&parts.headers, &parts.body).expect("the body should decode");

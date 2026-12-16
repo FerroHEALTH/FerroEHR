@@ -479,7 +479,7 @@ pub fn observe(meter: &Meter, service: &Arc<FerroEhrService>) {
         .with_description(
             "Entries the access copies hold (copy = ehr | classes | care_subjects | care_persons \
              | care_teams | care_patients | care_declared | caller_facts | grants | binding \
-             | party_name | object_version)",
+             | party_name | object_version | object_version_rendered)",
         )
         .with_callback(move |observer| {
             for (copy, held) in held.copies_held() {

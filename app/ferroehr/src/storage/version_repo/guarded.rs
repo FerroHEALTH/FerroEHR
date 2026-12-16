@@ -65,6 +65,57 @@ pub struct Guard {
     /// record durable (#7557); `None` when the records are held or none are
     /// due.
     pub intake: Option<std::sync::Arc<crate::access_log::intake::beside::BesideIntake>>,
+    /// What a write judged on this replica's copies alone, with no gate read,
+    /// requires of the store beside the rest (#7658); `None` for a write a
+    /// gate read judged.
+    pub unread: Option<Box<Unread>>,
+}
+
+/// What a COMPOSITION write judged on this replica's copies alone requires
+/// of the store, read by its guarded statement in place of a gate read
+/// (#7658).
+#[derive(Debug, Clone, Default)]
+pub struct Unread {
+    /// The settings revision of the EHR its access verdict was judged on, as
+    /// `access_revision_of` renders it; `None` where no verdict judged it.
+    pub settings: Option<String>,
+    /// What the party store's revisions must prove of the copies its
+    /// decision rested on; `None` where a statement read them already or it
+    /// rested on none.
+    pub ride: Option<crate::party_binding::request::unread::RideProof>,
+    /// The fences read at the statement's own snapshot, which proves the
+    /// copies held at it ([`Self::ride`]); `None` without that proof, where
+    /// [`Guard::fence`] holds them.
+    pub fence: Option<OwnFence>,
+}
+
+/// The fences a write that proves its copies held at its statement's own
+/// snapshot reads at that snapshot (#7658).
+#[derive(Debug, Clone)]
+pub struct OwnFence {
+    /// The digests of the parties its decision read the copies by.
+    pub keys: Vec<[u8; crate::party_binding::fence::DIGEST]>,
+    /// The party store's fence epoch the digests were taken in.
+    pub epoch: i64,
+}
+
+impl Unread {
+    /// `query` with the placeholders of `text::unread_held` bound.
+    fn bind<'q>(
+        &'q self,
+        query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
+    ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+        let ride = self.ride.as_ref();
+        query
+            .bind(self.settings.as_deref())
+            .bind(ride.and_then(|ride| ride.held.as_deref()))
+            .bind(ride.and_then(|ride| ride.grants_below))
+            .bind(ride.is_some_and(|ride| ride.facts))
+            .bind(ride.and_then(|ride| ride.bindings_below))
+            .bind(ride.is_some())
+            .bind(self.fence.as_ref().map(|fence| &fence.keys))
+            .bind(self.fence.as_ref().map(|fence| fence.epoch))
+    }
 }
 
 impl Guard {
@@ -74,15 +125,19 @@ impl Guard {
         self.intake.as_ref().map(|_| FindOrStore::of(conn))
     }
 
-    /// `query` with the leading placeholders bound: the fence check's, then
-    /// the intake's.
+    /// `query` with the leading placeholders bound: the fence check's, the
+    /// intake's, then an unread write's.
     pub(super) fn bind_leading<'q>(
         &'q self,
         query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
         let query = super::fence::bind(query, self.fence.as_deref());
-        match &self.intake {
+        let query = match &self.intake {
             Some(intake) => intake.bind(query),
+            None => query,
+        };
+        match &self.unread {
+            Some(unread) => unread.bind(query),
             None => query,
         }
     }
@@ -191,6 +246,9 @@ pub struct GuardFlags {
     pub order: bool,
     /// No access fence of a party the decision read is above its revision.
     pub fence: bool,
+    /// What a write judged on this replica's copies alone requires of the
+    /// store held ([`Unread`]); `true` for a write a gate read judged.
+    pub unread: bool,
     /// The policy revision the statement read.
     pub policy_now: Option<i64>,
     /// The definition revision the statement read.
@@ -207,7 +265,7 @@ impl GuardFlags {
     /// Whether every requirement held.
     #[must_use]
     pub fn held(&self) -> bool {
-        self.ehr && self.tip && self.mark && self.policy && self.order && self.fence
+        self.ehr && self.tip && self.mark && self.policy && self.order && self.fence && self.unread
     }
 
     /// The flags off the last row of a guarded statement.
@@ -223,6 +281,7 @@ impl GuardFlags {
             policy: row.try_get("policy_held")?,
             order: row.try_get("order_held")?,
             fence: row.try_get("fence_held")?,
+            unread: row.try_get("unread_held")?,
             policy_now: row.try_get("policy_now")?,
             definitions_now: row.try_get("definitions_now")?,
             id_free: true,

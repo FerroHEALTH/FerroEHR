@@ -514,6 +514,7 @@ const fn rm_type(class: ObjectClass) -> Option<&'static str> {
         ObjectClass::Extract => Some("EXTRACT"),
         ObjectClass::Query
         | ObjectClass::Template
+        | ObjectClass::QueryDefinition
         | ObjectClass::Demographic
         | ObjectClass::ApplicationActivity
         | ObjectClass::Authentication => None,

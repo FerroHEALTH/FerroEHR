@@ -130,7 +130,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   hashed every composition root (489 against 1 719 buffers on the storage
   bench, #4944). `db::parent_statistics` analyzes what autovacuum has not:
   the partitioned parents, and every table whose changed rows passed
-  autovacuum's analyze point, after the migrations and every hour, and every
+  autovacuum's analyze point, after the migrations, at boot, 1, 5 and 15
+  minutes later and then every hour (#7687), and every
   table after an archive load or a `scaleseed` seed, since autovacuum reaches a bulk-loaded
   table only on its next visit (PostgreSQL 18, §14.4.9 Run ANALYZE
   Afterwards, §24.1.6 The Autovacuum Daemon; #7488); the serving roles hold
@@ -278,7 +279,16 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   a search text; the AQL emitter writes RM types as literals so a generic plan
   proves the partial predicates. A statement over named EHRs reads those EHRs'
   versions, heads and roots once each as materialized CTEs and joins them by
-  key, and probes by key only for an entry's matches and the rows it serves. What partitions buy over the former mirror tables:
+  key, and probes by key only for an entry's matches and the rows it serves.
+  A count of `LATEST_VERSION` root objects with no other condition reads the
+  heads alone, since a head holds its trunk head's kind, owner, tier and
+  lifecycle state, and a step bound after a sorted page stops at its one row
+  (#7707). A page of `LATEST_VERSION` roots sorted by their start time, with
+  no other condition and only single-valued steps of the root selected, sorts
+  the heads joined to the root keys `idx_node_hot_ehr_entry` holds, then reads
+  each returned row's version row, and its root with the one step under it in
+  one range of `node_hot_pkey` (#7713). What partitions buy over the former
+  mirror tables:
   one relation, so foreign keys hold across the tier and every read path and
   every future column reaches cold without a view rebuild; and AQL excludes
   cold by writing `tier = 'hot'` as a literal, which the planner prunes at plan
@@ -338,6 +348,22 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `uq_version_hot_tree`) refuse a second version at a taken place, and that
   write is judged again too. `commit_retries_total{reason}` counts both
   (#6256).
+  A COMPOSITION create of an event composition reads no gate read (#7664).
+  To qualify, the run must confirm its policy copies after it ran, the create
+  must carry no attestation and hold no transaction, and where the access
+  evaluator runs it must have judged the EHR. The write is judged on the request body
+  and this replica's copies: the EHR's verdict at its settings revision, the
+  revisions the policy and definition copies were confirmed at, and the
+  party copies the decision read. Its commit instant comes from this
+  replica's clock. Its guarded statement then also requires the EHR's
+  settings revision (`access_revision_of`) to be the one the verdict was
+  judged on. In a ride whose revisions no statement read yet, it reads them
+  through `party_door` and requires them to prove the copies current, as
+  `write_held` judges a gate read's, with the access fences read at the
+  statement's own snapshot. A statement that finds anything moved writes
+  nothing, and the run is dropped and runs once more on the gate read path
+  (`policy_register::observed::run_again`), so every refusal is that path's,
+  the hidden `404` of an EHDS Art. 8 restriction included.
   Before that statement runs, the write's audit records are written into the
   audit intake under a fresh reservation, durable when the intake returns,
   and the statement inserts the reservation into `audit_reservation` beside
@@ -658,8 +684,24 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   states and its tombstone is kept as long again, then folds, leaving its
   uid, bundle and content digest in `access_log_imported_folded`, so each
   bundle still verifies. Every access to EHR data writes an entry that names
-  each EHR it reached, by itself or as a member, refusals and reads of the log included, and every record is
-  durable before the response that reports its access (#5747, #5745):
+  each EHR it reached, by itself or as a member, refusals and reads of the
+  log included, and every record is
+  durable before the response that reports its access (#5747, #5745). That
+  timing is FerroEHR's own rule, not the law's (#7674): Regulation (EU)
+  2025/327 asks for a record of every access event or group of events
+  (Annex II 3.2), review tools (3.3), retention by origin and category
+  (3.4) and the person's access to the information for at least three
+  years (Art. 9(2)), and GDPR Art. 32(1)(b), (c) asks for security
+  appropriate to the risk; neither text, nor an adopted EHDS implementing
+  act, states when a record must reach disk. The Art. 36 common
+  specifications, due by 26 March 2027, are where a timing could appear,
+  and their adoption triggers a re-read. On 2026-12-15 an asynchronous
+  commit of the records of reads, searches and refusals was measured
+  against this rule in interleaved holds: with a flush right after each
+  answer it was level on writes and about 5 % faster on reads at the median
+  pair, which did not pay for the redo, the watermark and the gap entries
+  it needs, so every record stays flushed before the answer (#7675, branch
+  `perf/read-access-record-async-commit`).
   `AuditSender::record` builds the entries from the request's `AuditEvent`s
   (`access_log::entry`) and `AuditStore::write` puts every record of the
   request, with each entry's index row (the record's search columns and its
@@ -678,7 +720,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   names ids of an older generation is refused and sent again as text. A batch goes in by one plain insert with no database function
   around it, the shared parts the writer knows stored left out;
   `[audit.store] gather_window`, at most 1 ms, lets more requests share one
-  statement (#6242). A write that fails refuses the request with
+  statement (#6242). A request whose entries span more than one EHR goes to
+  a writer of its own, so a population batch never shares a statement with
+  the entries of a one-EHR request (#7658). A write that fails refuses the request with
   `503`, so back-pressure replaces loss; there is no queue in memory and no
   fail mode. The records carry no foreign keys (#5887): the intake statement
   refuses a render policy or shared part the store does not hold in the
@@ -2038,10 +2082,14 @@ is visible to the next read's snapshot only once its transaction committed,
 and a transaction still running when the copy was read holds an xid at or
 above that snapshot's `xmin`, so no stamp is skipped whatever order the
 writers commit in; the audit frontier rests on the same xid order
-(`access_log::frontier`). The same predicate, as `party.facts_behind(held
+(`access_log::frontier`). The same question, as `party.facts_behind(held
 pg_snapshot)`, rides in the one read of the store's revisions a request
 makes, so a request finds the copy behind in that read, with no extra
-round trip. A refill and an
+round trip. A stamp the snapshot missed is one at or above its `xmax` or
+one of its in-progress transactions, so the check reads at most the 32
+newest stamps from its `xmin` up and, when all 32 were seen, the stamps of
+its in-progress list: an old `xmin` with many stamps after it costs one
+more index search, never a walk over them (#7704). A refill and an
 erasure stamp the grants, which reads every fact again. A store that holds
 no grant stamp is refilled by the next boot before it serves, with no
 command run (#5675).
@@ -2189,8 +2237,8 @@ caller facts change through no notification (#6074). A verdict that care
 decides (the same EHR judged with and without care differs), and a query
 whose resolved care binds any EHR, first compare the replica's grant
 revision with `binding_grant_revision` and ask `party.facts_behind` of the
-snapshot its facts copy holds: one read of one row and one index range on
-the party pool, once per request
+snapshot its facts copy holds: one read of one row and one or two index searches
+on the party pool, once per request
 (`RequestAccess::care_in_force`). A read of a COMPOSITION runs it alongside
 the version read, and a query alongside its care read
 (`RequestAccess::care_ahead`), so it adds a transaction and no latency; the
@@ -2289,6 +2337,13 @@ authentication failure) and the request runs once more from the binding on,
 on the path that reads the revisions first, which answers whatever they are.
 A query's run again reads the body the first run read: the body limit
 buffered it into one chunk, which the ride keeps by reference until it ends.
+For the run again the ride keeps only the request line, the headers and what
+the server stack put in above the router (the request id and the client's
+address), and routes the request through the API routes once more, below the
+body limit and the audit, with `authn::run::rerun` deciding it in place of
+the authentication: routing builds the matched route and the path parameters
+again, so no ride copies the request's extension map, and the access record
+is written once (#7680).
 A query reads the revisions on the one-row read of the versions it served,
 or, when it serves none, as a hidden column of its own statement.
 `access_policy_reruns_total{op}` counts it. The topology is read once per

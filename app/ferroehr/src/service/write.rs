@@ -171,7 +171,11 @@ impl FerroEhrService {
                 let mut guard = write.guard.clone().ok_or_else(|| {
                     ServiceError::exception("a COMPOSITION write reached its commit unguarded")
                 })?;
-                if guard.party.is_none() {
+                let unread = guard.unread.is_some();
+                // NOTE: our own design (#7658), a write whose statement proves its copies held
+                // reads its fences at that statement's own snapshot, in its unread guard.
+                let at_own = guard.unread.as_ref().is_some_and(|u| u.fence.is_some());
+                if guard.party.is_none() && !at_own {
                     guard.fence = match self.fenced() {
                         super::access_fence::Fenced::Unchecked => None,
                         super::access_fence::Fenced::Refused => {
@@ -183,6 +187,9 @@ impl FerroEhrService {
                 self.seams.after_gate().await;
                 let fence = guard.fence.clone();
                 let ready = prepare_write(&mut conn, write, guard, &signing_ctx).await?;
+                if unread && ready.needs_transaction(&signing_ctx) {
+                    return Err(run_again("transaction"));
+                }
                 let facts = Self::written_facts(ehr_id, ready.committed());
                 // NOTE: our own design (#5747, #5986, #6256), the records are durable before the
                 // statement that makes the write visible inserts their reservation beside it.
@@ -214,9 +221,24 @@ impl FerroEhrService {
                 } else {
                     ready.commit(&mut conn, &signing_ctx, recording).await
                 };
-                if let Some(committed) = self.settle_held(&mut conn, held, outcome).await? {
-                    drop(conn);
-                    return self.counted(ehr_id, committed).await;
+                let settled = if unread && missed(&outcome) {
+                    if let Some(held) = &held {
+                        self.discard_held(&mut conn, held).await;
+                    }
+                    None
+                } else {
+                    self.settle_held(&mut conn, held, outcome).await?
+                };
+                match settled {
+                    Some(committed) => {
+                        if unread {
+                            crate::party_binding::request::unread::write_proven();
+                        }
+                        drop(conn);
+                        return self.counted(ehr_id, committed).await;
+                    }
+                    None if unread => return Err(run_again("unread")),
+                    None => {}
                 }
             }
             Err(ServiceError::overloaded(MOVED, Contended))
@@ -390,6 +412,39 @@ fn moved(error: ServiceError) -> Result<(), ServiceError> {
     }
 }
 
+/// Whether a write judged on its copies alone found its store moved and
+/// wrote nothing (#7658): a requirement moved, a concurrent commit took its
+/// place, or its intake named a part the store no longer holds.
+fn missed(outcome: &Result<Committed, ServiceError>) -> bool {
+    match outcome {
+        Ok(_) => false,
+        // NOTE: our own design (#6851), a fence raised since the decision refuses the write as a
+        // gate read's statement refuses it, for a decision made again.
+        Err(ServiceError::Storage(StorageError::GuardMoved(flags))) => flags.fence,
+        Err(error) => place_taken(error) || intake_refused(error),
+    }
+}
+
+/// Whether `error` refused an intake beside a CONTRIBUTION for a part or
+/// token the store no longer holds (#7557).
+fn intake_refused(error: &ServiceError) -> bool {
+    match error {
+        ServiceError::Storage(StorageError::Database(error)) | ServiceError::Database(error) => {
+            crate::access_log::intake::beside::refused_stale(error)
+        }
+        _ => false,
+    }
+}
+
+/// Drops the running run, whose write judged on its copies alone wrote
+/// nothing because `reason` stood in its way, so it runs again on the path
+/// that reads the store first (#7658); the answer it carries goes unused.
+fn run_again(reason: &'static str) -> ServiceError {
+    crate::policy_register::observed::run_again();
+    crate::telemetry::access_path::count_commit_retry(reason);
+    ServiceError::access_refreshing()
+}
+
 /// What `slot` holds, taken: the first attempt of a guarded write takes it,
 /// and a later one finds it gone.
 pub(in crate::service) fn first_attempt<T>(slot: &std::sync::Mutex<Option<T>>) -> Option<T> {
@@ -459,7 +514,9 @@ fn place_taken(error: &ServiceError) -> bool {
 /// The `reason` label of a guarded commit that wrote nothing: the first of its
 /// requirements that did not hold.
 fn moved_reason(flags: &GuardFlags) -> &'static str {
-    if !flags.policy {
+    if !flags.unread {
+        "unread"
+    } else if !flags.policy {
         "policy"
     } else if !flags.fence {
         "fence"

@@ -30,6 +30,19 @@ use crate::versioning::body::Body;
 use crate::versioning::change::Change;
 
 impl FerroEhrService {
+    /// A reader that spools the large multimedia data of a canonical JSON
+    /// COMPOSITION body of `content_length` bytes as it streams in, for the
+    /// commit's externalization to take (#5955); `None` without a multimedia
+    /// engine that offloads.
+    #[cfg(feature = "multimedia")]
+    #[must_use]
+    pub fn body_spool(
+        &self,
+        content_length: Option<u64>,
+    ) -> Option<ferroehr_ext::multimedia::spool::BodySpool> {
+        self.multimedia.as_ref()?.body_spool(content_length)
+    }
+
     /// Externalizes every large inline `DV_MULTIMEDIA` in `body`, uploading the
     /// blobs, before the write that stores it takes a connection.
     ///
@@ -337,6 +350,83 @@ mod tests {
         assert!(
             delay * 4 < took,
             "a small request waited {delay:?} while the expansion ran for {took:?}"
+        );
+    }
+
+    /// The bytes one commit of a 32 MiB `DV_MULTIMEDIA` allocates at most, from
+    /// its body's first frame to its blob in the store: the body read through
+    /// `spooled` frame by frame, or else whole.
+    fn commit_peak(spooled: bool) -> (usize, usize) {
+        // One thread runs the whole commit, so the counter, which counts the
+        // allocations of its own thread, sees all of it.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let engine = engine();
+        let sent = ereferral_with_blob(32 * 1024 * 1024);
+        let length = u64::try_from(sent.len()).expect("the length fits");
+        let commit = allocation_counter::measure(|| {
+            let (body, guard) = if spooled {
+                let mut spool = engine.body_spool(Some(length)).expect("offload is on");
+                for frame in sent.as_bytes().chunks(16 * 1024) {
+                    spool.feed(frame);
+                }
+                let (body, guard) = spool.finish();
+                (body, Some(guard))
+            } else {
+                (bytes::Bytes::copy_from_slice(sent.as_bytes()), None)
+            };
+            let text = std::str::from_utf8(&body).expect("the body is UTF-8");
+            let mut composition = Body::Composition(Box::new(
+                openehr_its::json::from_canonical_json(text).expect("the body should decode"),
+            ));
+            drop(body);
+            let planned = composition
+                .as_rm_mut()
+                .map(|rm| engine.plan_typed(rm))
+                .expect("a COMPOSITION is typed")
+                .expect("the plan should hold");
+            runtime
+                .block_on(engine.write(planned))
+                .expect("the blob should go to the store");
+            drop((guard, composition));
+        });
+        let peak = usize::try_from(commit.bytes_max).expect("the peak fits");
+        let stored = usize::try_from(commit.bytes_current).expect("the store holds the blob");
+        (peak, stored)
+    }
+
+    #[test]
+    fn a_streamed_commit_of_a_32_mib_blob_holds_it_once() {
+        let blob = 32 * 1024 * 1024_usize;
+        let (peak, stored) = commit_peak(true);
+        let (whole, _) = commit_peak(false);
+        // The in-memory store keeps what it was given; a real store holds none
+        // of it once the upload returns.
+        let held = peak.saturating_sub(stored);
+        assert!(
+            held * 2 < blob && peak * 4 < blob * 5,
+            "the streamed commit peaked at {peak} bytes ({held} beside the {stored} stored) \
+             for a {blob}-byte blob; read whole, {whole}"
+        );
+    }
+
+    #[test]
+    fn a_body_in_one_frame_is_spooled_in_one_pass() {
+        let engine = engine();
+        let sent = ereferral_with_blob(8 * 1024 * 1024);
+        let length = u64::try_from(sent.len()).expect("the length fits");
+        let read = allocation_counter::measure(|| {
+            let mut spool = engine.body_spool(Some(length)).expect("offload is on");
+            spool.feed(sent.as_bytes());
+            drop(spool.finish());
+        });
+        let allocated = usize::try_from(read.bytes_total).expect("the total fits");
+        assert!(
+            allocated < 3 * sent.len(),
+            "spooling a {}-byte body sent as one frame allocated {allocated} bytes",
+            sent.len()
         );
     }
 

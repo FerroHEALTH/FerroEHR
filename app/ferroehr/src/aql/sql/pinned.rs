@@ -65,6 +65,6 @@ pub(super) fn in_force(pinned: &PinnedEhr) -> Expr {
         "(SELECT CASE WHEN coalesce(CAST((SELECT ar.revision FROM access_revision_of ar \
          WHERE ar.ehr_id = $1) AS jsonb), '[null, null, null]'::jsonb) \
          IS NOT DISTINCT FROM CAST($2 AS jsonb) THEN true ELSE access_stale_copy() END)",
-        [Expr::val(pinned.ehr), Expr::val(pinned.revision_json())],
+        [Expr::val(pinned.ehr), Expr::val(pinned.revision.json())],
     )
 }

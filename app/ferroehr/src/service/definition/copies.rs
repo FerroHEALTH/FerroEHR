@@ -136,6 +136,12 @@ impl DefinitionCopies {
         (current.revision == revision).then_some(current)
     }
 
+    /// The `definition_revision` the current copies were built at or after
+    /// (#7658).
+    pub(crate) fn revision(&self) -> i64 {
+        self.current().revision
+    }
+
     /// Whether the copies were built at or after `revision`, a
     /// `definition_revision` the request read (#6251).
     pub(crate) fn holds(&self, revision: i64) -> bool {

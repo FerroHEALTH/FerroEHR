@@ -100,6 +100,11 @@ fn the_policy_follows_the_servers_compression_and_its_threshold() {
     assert!(on().serves(&gzip, min));
     assert!(!on().serves(&gzip, min - 1), "below the threshold");
     assert!(!off().serves(&gzip, min), "compression is off");
+    assert!(
+        on().varies(),
+        "a read varies by coding while compression is on"
+    );
+    assert!(!off().varies(), "and by nothing while it is off");
 }
 
 #[tokio::test]

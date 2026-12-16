@@ -416,6 +416,11 @@ the ad-hoc `/query/aql` route) and is rejected with a
   `{major}.{minor}` prefix (`v1.x`, `01`) is a **400**; a well-formed version
   that is not stored is a **404**.
 
+A stored query's definition holds no personal health data, so storing,
+listing and reading one writes a system record and no access-log entry;
+running it is an access to EHR data and is logged as one
+([Access log](access-log.md)).
+
 Deleting a stored query is an admin operation; see
 [Admin & messaging APIs](operations-admin-apis.md).
 

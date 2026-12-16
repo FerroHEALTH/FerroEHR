@@ -190,10 +190,12 @@ missing.
 A party's `PARTY_RELATIONSHIP`s are **not** carried along: each is an
 independently addressable versioned object, archived in its own right.
 
-What "cold storage tier" means here: the archived rows are physically moved out
-of the primary tables into a separate schema in the same database, so the
-tables and indexes that serve everyday traffic shrink by exactly what was
-archived: no extra tablespace, volume, or external service to operate. Reads
+What "cold storage tier" means here: the version, node and attestation tables
+are each partitioned by tier, with a `hot` and a `cold` partition, and
+archiving moves a record's rows from the hot partitions to the cold ones of
+the same tables in the same database. The partitions and indexes that serve
+everyday traffic shrink by exactly what was archived: no extra tablespace,
+volume, or external service to operate. Reads
 of unarchived records never touch the cold tier; a read that addresses an
 archived record is served from it. Writing to an archived record brings it
 back to the primary tier first, so a versioned object is never split across

@@ -563,6 +563,7 @@ mod tests {
                     | ObjectClass::Extract => true,
                     ObjectClass::Query => action == EventActionCode::Execute,
                     ObjectClass::Template
+                    | ObjectClass::QueryDefinition
                     | ObjectClass::ApplicationActivity
                     | ObjectClass::Authentication => false,
                 };

@@ -121,7 +121,7 @@ fn flat_output_err(e: &openehr_sdt::flat::error::FlatError) -> RestError {
 }
 
 /// The Web Template of the template `template_id`, resolved by the service.
-async fn web_template(
+pub(crate) async fn web_template(
     state: &AppState,
     template_id: &str,
 ) -> Result<std::sync::Arc<openehr_sdt::flat::webtemplate::model::WebTemplate>, RestError> {
@@ -244,25 +244,39 @@ pub(crate) async fn composition_simplified_typed(
     comp: &Composition,
     format: WireFormat,
 ) -> Result<Response, RestError> {
-    let template_id = comp
-        .archetype_details
+    let template_id = composition_typed_template_id(comp)?;
+    let wt = web_template(state, template_id).await?;
+    let (text, media) = simplified_text(comp, &wt, format)?;
+    Ok(negotiate::body::body(status, media, text))
+}
+
+/// The `archetype_details/template_id` of a typed COMPOSITION.
+pub(crate) fn composition_typed_template_id(comp: &Composition) -> Result<&str, RestError> {
+    comp.archetype_details
         .as_ref()
         .and_then(|ad| ad.template_id.as_ref())
-        .map(|t| t.value.clone())
-        .ok_or_else(|| internal("composition has no archetype_details/template_id"))?;
-    let wt = web_template(state, &template_id).await?;
-    let (json, media) = if format == WireFormat::Structured {
+        .map(|t| t.value.as_str())
+        .ok_or_else(|| internal("composition has no archetype_details/template_id"))
+}
+
+/// A typed COMPOSITION as FLAT or STRUCTURED text flattened with `wt`, and
+/// the text's media type.
+pub(crate) fn simplified_text(
+    comp: &Composition,
+    wt: &openehr_sdt::flat::webtemplate::model::WebTemplate,
+    format: WireFormat,
+) -> Result<(String, &'static str), RestError> {
+    if format == WireFormat::Structured {
         ferroehr::telemetry::conversion::record("rm_to_structured_text");
-        let json = openehr_sdt::flat::convert::rm_to_structured_text(comp, &wt)
+        let json = openehr_sdt::flat::convert::rm_to_structured_text(comp, wt)
             .map_err(|e| internal(format!("STRUCTURED serialization: {e}")))?;
-        (json, negotiate::APPLICATION_WT_STRUCTURED_JSON)
+        Ok((json, negotiate::APPLICATION_WT_STRUCTURED_JSON))
     } else {
         ferroehr::telemetry::conversion::record("rm_to_flat_text");
-        let json = openehr_sdt::flat::convert::rm_to_flat_text(comp, &wt)
+        let json = openehr_sdt::flat::convert::rm_to_flat_text(comp, wt)
             .map_err(|e| internal(format!("FLAT serialization: {e}")))?;
-        (json, negotiate::APPLICATION_WT_FLAT_JSON)
-    };
-    Ok(negotiate::body::body(status, media, json))
+        Ok((json, negotiate::APPLICATION_WT_FLAT_JSON))
+    }
 }
 
 /// Render a canonical-JSON COMPOSITION as a STRUCTURED

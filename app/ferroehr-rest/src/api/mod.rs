@@ -86,6 +86,10 @@ pub(crate) struct RequestParts {
     /// The canonical COMPOSITION the body decodes to, kept by the first
     /// reader that decoded it (the SMART gate), so the commit decodes it once.
     pub(crate) composition: Decoded<openehr_rm::prelude::Composition>,
+    /// The multimedia data the body was spooled of as it streamed in, held
+    /// until the last clone of the request is dropped (#5955).
+    #[cfg(feature = "multimedia")]
+    pub(crate) spooled: Option<Arc<ferroehr_ext::multimedia::spool::SpoolGuard>>,
 }
 
 /// A request body decoded once: the first reader that decodes it keeps the

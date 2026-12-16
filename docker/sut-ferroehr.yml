@@ -60,11 +60,13 @@ services:
       PG_INIT_DB: ${PG_INIT_DB:-ferroehr}
     # The same PG tuning floor the measurement instruments assume
     # (pg_stat_statements so `veredictum perf` records time per statement in
-    # its server-side readings; negligible overhead, ships in the stock image).
+    # its server-side readings; negligible overhead, ships in the stock image),
+    # and pg_prewarm, whose autoprewarm worker loads the shared buffers back
+    # after a restart, as the quickstart compose does.
     command:
       - postgres
       - -c
-      - shared_preload_libraries=pg_stat_statements
+      - shared_preload_libraries=pg_stat_statements,pg_prewarm
       - -c
       - shared_buffers=${BENCH_PG_SHARED_BUFFERS:-1GB}
       - -c

@@ -23,14 +23,12 @@ use openehr_its::rest::runtime::ApiError;
 use ferroehr::error::ServiceError;
 use ferroehr::service::ehr::scope::ScopeJudge;
 use ferroehr::system_log::categories::{AccessedContent, ContentIds};
-use openehr_rm::prelude::Composition;
 
 use crate::api::RequestParts;
 use crate::extensions::access::authn::{Principal, current_principal};
 use crate::overview::error::RestError;
 
 use crate::extensions::access::authn::gates::ScopeRefused;
-use crate::negotiate;
 use crate::smart::routes;
 use crate::state::AppState;
 use ferroehr::aql::sql::composition_reads::CompositionReads;
@@ -67,13 +65,9 @@ async fn composition_template(parts: &RequestParts) -> Option<String> {
     // The same typed decode the commit seam performs, kept for it so the body
     // is decoded once: the template id comes off `ARCHETYPED.template_id`,
     // never a JSON pointer a shape change could silently stop matching.
-    let composition = if parts.body.len() >= ferroehr::cpu_pool::LARGE_BODY_BYTES {
-        crate::api::ehr::composition::decoded_on_the_pool(h.clone(), parts.body.clone())
-            .await
-            .ok()?
-    } else {
-        negotiate::decode::rm_value::<Composition>(h, &parts.body).ok()?
-    };
+    let composition = crate::api::ehr::composition::canonical(h, &parts.body)
+        .await
+        .ok()?;
     let template = composition
         .archetype_details
         .as_ref()

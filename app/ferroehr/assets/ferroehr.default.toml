@@ -2035,9 +2035,10 @@ subject_namespaces = []
 # The part size of a multipart upload and of a ranged read: a blob larger than
 # this is uploaded in parts. Default `"8MiB"`. Optional (infrastructure).
 #? part_size = "8MiB"
-# How many parts of one blob move at once. Default `4`. Optional
-# (infrastructure).
-#? part_concurrency = 4
+# How many parts of one blob move at once, each held in memory while it moves:
+# more parts upload a large blob faster and hold more of it at once. Default
+# `2`. Optional (infrastructure).
+#? part_concurrency = 2
 # How old an unreferenced blob must be before `ferroehr db sweep-blobs` deletes
 # it. A write of bytes already stored rewrites a blob older than half of this,
 # so a blob a commit is about to reference is never that old. Keep it well

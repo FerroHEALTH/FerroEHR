@@ -115,7 +115,7 @@ configs:
             "title": "Version",
             "datasource": { "type": "prometheus" },
             "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
-            "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "/^version$/" }, "textMode": "name" },
+            "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "/^version$$/" }, "textMode": "name" },
             "targets": [
               { "expr": "ferroehr_build_info", "format": "table", "instant": true }
             ]
@@ -291,7 +291,7 @@ configs:
             "type": "timeseries",
             "title": "DB pool connections by state",
             "datasource": { "type": "prometheus" },
-            "gridPos": { "h": 8, "w": 12, "x": 0, "y": 31 },
+            "gridPos": { "h": 8, "w": 8, "x": 0, "y": 31 },
             "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
             "targets": [
               {
@@ -302,9 +302,22 @@ configs:
           },
           {
             "type": "timeseries",
+            "title": "PostgreSQL buffer hit ratio",
+            "datasource": { "type": "prometheus" },
+            "gridPos": { "h": 8, "w": 8, "x": 8, "y": 31 },
+            "fieldConfig": { "defaults": { "unit": "percentunit", "max": 1, "min": 0 }, "overrides": [] },
+            "targets": [
+              {
+                "expr": "sum by (pool) (rate(db_buffer_blocks{kind=\"hit\"}[$$__rate_interval])) / sum by (pool) (rate(db_buffer_blocks[$$__rate_interval]))",
+                "legendFormat": "{{pool}}"
+              }
+            ]
+          },
+          {
+            "type": "timeseries",
             "title": "Tokio runtime (tasks, queue depth, workers)",
             "datasource": { "type": "prometheus" },
-            "gridPos": { "h": 8, "w": 12, "x": 12, "y": 31 },
+            "gridPos": { "h": 8, "w": 8, "x": 16, "y": 31 },
             "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
             "targets": [
               { "expr": "tokio_alive_tasks", "legendFormat": "alive tasks" },

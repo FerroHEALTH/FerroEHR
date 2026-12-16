@@ -183,7 +183,7 @@ pub(crate) async fn get(
             state.precompressed(),
         ));
     }
-    let RawServiceResponse { body, meta } = resp;
+    let RawServiceResponse { body, meta, .. } = resp;
     let mut resp = ServiceResponse {
         body: body.into_value().map_err(|e| {
             RestError::from(crate::overview::error::internal_fault(
@@ -554,7 +554,7 @@ fn read_party_raw(
     use openehr_rm::v1_1::demographic::{agent, group, organisation, person, role};
     let root = openehr_its::xml::LOCATABLE_ROOT;
     let ok = StatusCode::OK;
-    let RawServiceResponse { body, meta } = resp;
+    let RawServiceResponse { body, meta, .. } = resp;
     let mut out = match (
         profile == ferroehr::config::profile::SpecProfile::Stable,
         kind,

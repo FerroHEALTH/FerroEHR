@@ -1,0 +1,1 @@
+- **A population request's access-log entries are written apart from single-EHR reads.** A request whose entries span more than one EHR, such as a population AQL query, goes to one further gathered writer of its own, so a composition or EHR read never waits behind a population batch in the same intake statement. Each entry is still written once and durably before its response.

@@ -1734,6 +1734,17 @@ jobs:
           tool: cargo-nextest
       - name: The vendor cache uses a held file at its pin with no download and refuses one off it
         run: bash scripts/vendor/lib/pinned.sh --self-test
+      # The test build's link phase took the runner to 305 MiB of 16 GiB free, and
+      # a runner past it is shut down mid-step (#7678); disk stays above 75 GiB.
+      # 8 GiB more swap carries the minute-long peak; the sampler shows the margin.
+      - name: Add swap for the link peak
+        run: |
+          set -euo pipefail
+          sudo fallocate -l 8G /ci-swap
+          sudo chmod 600 /ci-swap
+          sudo mkswap /ci-swap > /dev/null
+          sudo swapon /ci-swap
+          free -m
       - name: Build the tests (a verified push writes the cache alone)
         if: needs.changes.outputs.queue_verified == 'true'
         env:
@@ -1749,7 +1760,17 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a packages <<<"$PACKAGES"
-          cargo nextest archive --locked "${packages[@]}" --all-features --archive-file "$RUNNER_TEMP/tests.tar.zst"
+          ( while sleep 15; do
+              free -m | awk '/^Mem:/ { printf "usage: %s MiB used, %s MiB available", $3, $7 } /^Swap:/ { printf ", swap %s MiB used", $3 }'
+              df -BM --output=avail / | tail -1 | awk '{ printf ", disk %s available\n", $1 }'
+            done ) &
+          sampler=$!
+          df -h / && free -m
+          status=0
+          cargo nextest archive --locked "${packages[@]}" --all-features --archive-file "$RUNNER_TEMP/tests.tar.zst" || status=$?
+          kill "$sampler" 2>/dev/null || true
+          df -h / && du -sh target "$RUNNER_TEMP/tests.tar.zst" 2>/dev/null || true
+          exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: needs.changes.outputs.queue_verified != 'true'
         with:
@@ -1880,7 +1901,7 @@ jobs:
               -e POSTGRES_USER=openehr -e POSTGRES_PASSWORD=openehr -e POSTGRES_DB=openehr_test \
               "$POSTGRES_18" postgres \
               -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
-              -c max_connections=400 -c shared_preload_libraries=pg_stat_statements \
+              -c max_connections=400 -c shared_preload_libraries=pg_stat_statements,pg_prewarm \
               -c pg_stat_statements.track=all -c pg_stat_statements.max=100000 \
               -c wal_keep_size=1GB
           done

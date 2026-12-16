@@ -55,7 +55,8 @@ struct Key {
 impl Key {
     /// A fresh ES256 key.
     fn new() -> Self {
-        let pair = rcgen::KeyPair::generate().expect("an ES256 key");
+        let pair =
+            rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("an ES256 key");
         let point = pair.public_key_raw();
         let (x, y) = point
             .get(1..33)

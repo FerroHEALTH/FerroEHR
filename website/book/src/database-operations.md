@@ -358,7 +358,9 @@ whose changed rows passed the point at which autovacuum would analyze it,
 and on `ehr` while autovacuum has never analyzed it:
 
 - after it applies the migrations, as the migration credential;
-- at boot and then every hour, as each store's serving role.
+- at boot, again 1, 5 and 15 minutes later, and then every hour, as each
+  store's serving role, so a server that starts on an empty or young store
+  has its parents' statistics within minutes of its first writes.
 
 After `load_ehrs` loads an archive and after `scaleseed seed` seeds a store,
 it analyzes every table of the stores written.

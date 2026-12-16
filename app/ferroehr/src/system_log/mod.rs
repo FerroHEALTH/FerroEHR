@@ -179,6 +179,10 @@ pub enum AuditError {
         /// What could not be read.
         reason: &'static str,
     },
+    /// The gathered write of a request's system records failed, or its
+    /// writer stopped (#7677).
+    #[error("the gathered system-record write failed")]
+    SystemGathered(#[source] Option<std::sync::Arc<AuditError>>),
     /// A write of one record returned no record id.
     #[error("an audit write returned no record id")]
     NoRecordId,

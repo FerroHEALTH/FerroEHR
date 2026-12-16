@@ -57,6 +57,7 @@ impl FerroEhrService {
         let care = grants.care_held();
         let (lookups, names) = self.bindings().held();
         let (versions, version_bytes) = self.version_copy.held();
+        let (renderings, rendering_bytes) = self.version_copy.rendered_held();
         vec![
             ("ehr", ehrs),
             ("classes", classes),
@@ -74,6 +75,13 @@ impl FerroEhrService {
                 Held {
                     entries: versions,
                     bytes: version_bytes,
+                },
+            ),
+            (
+                "object_version_rendered",
+                Held {
+                    entries: renderings,
+                    bytes: rendering_bytes,
                 },
             ),
         ]
