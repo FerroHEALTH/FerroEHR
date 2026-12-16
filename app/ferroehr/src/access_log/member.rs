@@ -25,6 +25,9 @@ use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStruc
 /// The tag a member's content digest starts with.
 const DIGEST_TAG: &str = "ferroehr.access_log.member.v1";
 
+/// The tag a member's token key starts with.
+const TOKEN_TAG: &str = "ferroehr.access_log.member.tokens.v1";
+
 /// The byte of a member uid that holds the RFC 9562 variant and FerroEHR's
 /// own six-bit tag `101010`, so no other version 8 uid reads as a member's.
 const TAG_BYTE: u8 = 0xAA;
@@ -64,28 +67,60 @@ impl Member {
     /// of the data it served.
     #[must_use]
     pub fn digest(&self, group: uuid::Uuid, time: jiff::Timestamp) -> [u8; 32] {
+        let mut group_text = uuid::Uuid::encode_buffer();
+        self.hashed(&[
+            DIGEST_TAG.as_bytes(),
+            group.hyphenated().encode_lower(&mut group_text).as_bytes(),
+            time.to_string().as_bytes(),
+        ])
+    }
+
+    /// The key a writer keeps this member's search tokens by, the member of
+    /// a group whose entry's token key is `group`
+    /// ([`crate::access_log::intake::IntakeEntry::token_key`]): the SHA-256
+    /// of the tag, the group's key and the member's facts, written as
+    /// [`Self::digest`] writes them. The tokens of the member's rendering
+    /// depend on nothing else.
+    #[must_use]
+    pub fn token_key(&self, group: &[u8; 32]) -> [u8; 32] {
+        self.hashed(&[TOKEN_TAG.as_bytes(), group])
+    }
+
+    /// The SHA-256 of `head` and this member's facts, each written as its
+    /// length in decimal, a colon and its bytes on a line of its own, an
+    /// absent one as `-`.
+    fn hashed(&self, head: &[&[u8]]) -> [u8; 32] {
         use sha2::Digest as _;
         let mut hasher = sha2::Sha256::new();
-        let mut field = |value: Option<&str>| match value {
-            Some(text) => {
-                hasher.update(text.len().to_string().as_bytes());
+        let mut field = |value: Option<&[u8]>| match value {
+            Some(bytes) => {
+                let mut length = [0_u8; 20];
+                hasher.update(decimal(
+                    u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+                    &mut length,
+                ));
                 hasher.update(b":");
-                hasher.update(text.as_bytes());
+                hasher.update(bytes);
                 hasher.update(b"\n");
             }
             None => hasher.update(b"-\n"),
         };
-        let mut group_text = uuid::Uuid::encode_buffer();
         let mut ehr_text = uuid::Uuid::encode_buffer();
-        field(Some(DIGEST_TAG));
-        field(Some(group.hyphenated().encode_lower(&mut group_text)));
-        field(Some(&time.to_string()));
-        field(Some(self.ehr_id.hyphenated().encode_lower(&mut ehr_text)));
-        field(self.subject.as_deref());
-        field(self.namespace.as_deref());
-        field(Some(if self.lookup_failed { "1" } else { "0" }));
-        field(self.result_count.map(|count| count.to_string()).as_deref());
-        field(self.categories.as_deref());
+        let mut count = [0_u8; 20];
+        for bytes in head {
+            field(Some(bytes));
+        }
+        field(Some(
+            self.ehr_id
+                .hyphenated()
+                .encode_lower(&mut ehr_text)
+                .as_bytes(),
+        ));
+        field(self.subject.as_deref().map(str::as_bytes));
+        field(self.namespace.as_deref().map(str::as_bytes));
+        field(Some(if self.lookup_failed { b"1" } else { b"0" }));
+        field(self.result_count.map(|served| decimal(served, &mut count)));
+        field(self.categories.as_deref().map(str::as_bytes));
         hasher.finalize().into()
     }
 
@@ -125,6 +160,17 @@ impl Member {
         entry.other_details = with_subject(entry.other_details.take(), self)?;
         Ok(entry)
     }
+}
+
+/// `value` in decimal digits, written into the start of `buffer`.
+fn decimal(value: u64, buffer: &mut [u8; 20]) -> &[u8] {
+    let mut rest: &mut [u8] = buffer;
+    // NOTE: a u64 has at most 20 decimal digits, so the write into 20 bytes cannot fail
+    // (<https://doc.rust-lang.org/std/io/trait.Write.html#impl-Write-for-%26mut+%5Bu8%5D>).
+    let _written = std::io::Write::write_fmt(&mut rest, format_args!("{value}"));
+    let left = rest.len();
+    let (digits, _) = buffer.split_at(buffer.len().saturating_sub(left));
+    digits
 }
 
 /// Why a member could not be named or rendered.
@@ -309,5 +355,33 @@ mod tests {
             ..member.clone()
         };
         assert_ne!(digest, classified.digest(group, at));
+    }
+
+    #[test]
+    fn the_token_key_binds_the_group_key_and_the_facts_and_nothing_else() {
+        let member = Member {
+            ehr_id: uuid::Uuid::now_v7(),
+            subject: Some("patient-1".to_owned()),
+            namespace: None,
+            lookup_failed: false,
+            result_count: Some(12),
+            categories: None,
+        };
+        let group = [7_u8; 32];
+        assert_eq!(member.token_key(&group), member.clone().token_key(&group));
+        assert_ne!(member.token_key(&group), member.token_key(&[8_u8; 32]));
+        let counted = Member {
+            result_count: Some(21),
+            ..member.clone()
+        };
+        assert_ne!(member.token_key(&group), counted.token_key(&group));
+    }
+
+    #[test]
+    fn a_count_is_written_in_decimal() {
+        let mut buffer = [0_u8; 20];
+        assert_eq!(decimal(0, &mut buffer), b"0");
+        assert_eq!(decimal(120, &mut buffer), b"120");
+        assert_eq!(decimal(u64::MAX, &mut buffer), b"18446744073709551615");
     }
 }

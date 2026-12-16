@@ -172,19 +172,21 @@ impl AuditStore {
             let keyed = IntakeEntry::keyed(&mut entry, Some(index), &key, &self.shared_parts)?;
             // NOTE: our own design (#7213), entries whose stored parts are equal under one policy
             // have the same search tokens, so the writer derives them once.
+            let token_key = keyed.token_key();
             let tokens = self
                 .entry_tokens
-                .get_with(keyed.token_key(), || entry_tokens(&entry, &policy));
-            // NOTE: our own design (#7667), each member names its own patient, so its tokens are
-            // rendered for it and kept by no cache an entry's tokens would be evicted from.
+                .get_with(token_key, || entry_tokens(&entry, &policy));
+            // NOTE: our own design (#7667), a member's tokens follow from its group's stored parts
+            // and its own facts, so members alike take them from a cache of their own.
             let members = grouped
                 .into_iter()
                 .map(|member| {
-                    let tokens = member_tokens(&entry, &member, &policy)?;
-                    Ok(IntakeMember {
-                        member,
-                        tokens: Arc::from(tokens),
-                    })
+                    let tokens = self
+                        .member_tokens
+                        .try_get_with(member.token_key(&token_key), || {
+                            member_tokens(&entry, &member, &policy)
+                        })?;
+                    Ok(IntakeMember { member, tokens })
                 })
                 .collect::<Result<Vec<_>, AuditError>>()?;
             intake.push(keyed.with_tokens(tokens).with_members(members));
@@ -504,6 +506,22 @@ impl EntryTokens {
         key: [u8; 32],
         derive: impl FnOnce() -> Vec<EntryToken>,
     ) -> Arc<[EntryToken]> {
+        match self.try_get_with(key, || Ok::<_, std::convert::Infallible>(derive())) {
+            Ok(tokens) => tokens,
+            Err(never) => match never {},
+        }
+    }
+
+    /// The tokens kept for `key`, or those `derive` gives, which are then
+    /// kept.
+    ///
+    /// # Errors
+    /// The error of `derive`, when it fails; nothing is kept then.
+    fn try_get_with<E>(
+        &self,
+        key: [u8; 32],
+        derive: impl FnOnce() -> Result<Vec<EntryToken>, E>,
+    ) -> Result<Arc<[EntryToken]>, E> {
         let kept = |map: &std::collections::BTreeMap<_, Arc<[EntryToken]>>| map.get(&key).cloned();
         let lock = || {
             self.kept
@@ -511,15 +529,15 @@ impl EntryTokens {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
         };
         if let Some(tokens) = kept(&lock()) {
-            return tokens;
+            return Ok(tokens);
         }
-        let tokens = crate::access_log::intake::shared_first(derive());
+        let tokens = crate::access_log::intake::shared_first(derive()?);
         let mut map = lock();
         if map.len() >= KEPT_TOKENS {
             map.clear();
         }
         map.insert(key, Arc::clone(&tokens));
-        tokens
+        Ok(tokens)
     }
 }
 
