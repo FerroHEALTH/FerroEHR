@@ -17,16 +17,18 @@ entry of that EHR. One that served several writes one entry for the request,
 which names no EHR and carries one member per EHR that contributed a row, a
 statement that projects only the EHR (`SELECT e/ehr_id/value FROM EHR e`)
 included. A member
-keeps the EHR and its subject of care and nothing else, and every reader
+keeps the EHR, its subject of care, and the categories and row count of what
+the request served from that EHR, and every reader
 reads it as the entry of that EHR, under its own uid: the person's trail, the
 ITI-81 search, the export of one EHR, the deliveries and the AQL over the log
 (EHDS Annex II 3.2, "every access event or group of events"). A member is
 sealed, kept and erased as an entry is, and an erasure of one member leaves
 the request's entry and its other members as they were. A member carries
-none of the facts the request read from every EHR it reached (the
+none of the facts the request read across every EHR it reached (the
 categories, the origins, the row count, the confidentiality and the review
 level), so one person's record never shows what another's held; the
-request's entry keeps them.
+request's entry keeps them, and each member keeps its own categories and
+row count (EHDS Annex II 3.2(c)).
 
 The administrative routes that touch an EHR write entries the same way, one
 per EHR they touched: the physical EHR delete, one EHR or in bulk; the

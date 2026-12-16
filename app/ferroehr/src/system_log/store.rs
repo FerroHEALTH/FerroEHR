@@ -139,7 +139,9 @@ macro_rules! record_columns {
             member_group,
             member_subject,
             member_namespace,
-            member_failed
+            member_failed,
+            member_count,
+            member_categories
         )
     };
 }
@@ -156,7 +158,7 @@ macro_rules! column_names {
 
 /// The columns a stored record is read back from ([`record_columns!`]).
 #[cfg(feature = "fhir")]
-const RECORD_COLUMNS: [&str; 47] = record_columns!(column_names);
+const RECORD_COLUMNS: [&str; 49] = record_columns!(column_names);
 
 /// The first date a stored record may be deleted on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

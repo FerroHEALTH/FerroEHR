@@ -6,9 +6,11 @@
 -- A request that reaches several EHRs writes one entry, which names no EHR,
 -- and one member per EHR (EHDS Annex II 3.2, "every access event or group of
 -- events"). A member keeps the EHR, the subject of care the drain found for
--- it and the member's content digest (access_log::member::Member::digest),
--- and nothing else: every reader renders it as its group's entry under the
--- member's uid, EHR and subject, so each person's trail, the ITI-81 search,
+-- it, the count and categories of the data the request served from it (EHDS
+-- Annex II 3.2(c)) and the member's content digest
+-- (access_log::member::Member::digest), and nothing else: every reader
+-- renders it as its group's entry under the member's uid, EHR, subject,
+-- count and categories, so each person's trail, the ITI-81 search,
 -- the export of one EHR and the deliveries read it as the access record of
 -- that EHR (EHDS Art. 9(2)). A member is a record of the log: it takes its
 -- position from the entries' own sequence after its group's, so the frontier,
@@ -28,9 +30,16 @@ CREATE TABLE audit.access_log_member (
     -- The group's time_recorded, which every reader orders and filters the
     -- member by; the member's content digest covers it.
     time_recorded     timestamptz NOT NULL,
+    -- How many records the request served from the EHR; NULL when it counted
+    -- none and on a tombstone.
+    result_count      bigint,
     ehr_id            uuid,
     subject           text        STORAGE MAIN,
     subject_namespace text        STORAGE MAIN,
+    -- What the classifier was given of the data the request served from the
+    -- EHR, the JSON of the member's category content detail; NULL when it
+    -- served no clinical content and on a tombstone.
+    category_content  text        STORAGE MAIN,
     lookup_failed     boolean     NOT NULL DEFAULT false,
     content_digest    bytea       STORAGE MAIN NOT NULL,
     -- The ITI-81 keys of the member's rendering, as audit.record_keys of its
@@ -44,12 +53,14 @@ CREATE TABLE audit.access_log_member (
     CONSTRAINT pk_access_log_member PRIMARY KEY (id),
     CONSTRAINT ck_access_log_member_after_group CHECK (id > entry_id),
     CONSTRAINT ck_access_log_member_digest CHECK (octet_length(content_digest) = 32),
+    CONSTRAINT ck_access_log_member_result_count CHECK (result_count >= 0),
     CONSTRAINT ck_access_log_member_removed
         CHECK ((tombstone IS NULL) = (time_removed IS NULL)
                AND (tombstone IS NULL) = (fold_after IS NULL)
                AND (tombstone IS NULL) = (ehr_id IS NOT NULL)
                AND (tombstone IS NULL
-                    OR num_nonnulls(subject, subject_namespace, search_keys) = 0))
+                    OR num_nonnulls(subject, subject_namespace, search_keys, result_count,
+                                    category_content) = 0))
 ) WITH (toast_tuple_target = 128);
 -- The person's trail, the export of one EHR and the AQL over the log read
 -- the members of an EHR in time order; the ITI-81 patient search reads them
@@ -80,10 +91,14 @@ COMMENT ON COLUMN audit.access_log_member.subject IS
     'The subject of care of the EHR as the drain found it, for the ITI-81 search and the member''s access details; NULL on a tombstone and when none was found.';
 COMMENT ON COLUMN audit.access_log_member.subject_namespace IS
     'The namespace of the subject''s id, when stored; NULL on a tombstone.';
+COMMENT ON COLUMN audit.access_log_member.result_count IS
+    'How many records the request served from the member''s EHR (EHDS Annex II 3.2(c)), the result count of its access details; NULL when it counted none and on a tombstone.';
+COMMENT ON COLUMN audit.access_log_member.category_content IS
+    'What the classifier was given of the data the request served from the member''s EHR, the JSON of its category content detail (EHDS Annex II 3.2(c)); NULL when it served no clinical content and on a tombstone.';
 COMMENT ON COLUMN audit.access_log_member.lookup_failed IS
     'Whether the drain could not look the subject up.';
 COMMENT ON COLUMN audit.access_log_member.content_digest IS
-    'The SHA-256 of the member''s facts (access_log::member::Member::digest): its group''s uid and time, its EHR, its subject and namespace and the lookup flag, computed by the writer; a tombstone keeps it, and its window''s seal covers it.';
+    'The SHA-256 of the member''s facts (access_log::member::Member::digest): its group''s uid and time, its EHR, its subject and namespace, the lookup flag, the result count and the category content, computed by the writer; a tombstone keeps it, and its window''s seal covers it.';
 COMMENT ON COLUMN audit.access_log_member.search_keys IS
     'The ITI-81 keys of the member''s rendering: audit.record_keys of the ids of its search tokens, its group''s request id, its EHR as the resource it read, and its group''s principal and party, written by the intake; NULL when its group is not indexed and on a tombstone.';
 COMMENT ON COLUMN audit.access_log_member.tombstone IS
@@ -116,6 +131,8 @@ BEGIN
     NEW.subject := NULL;
     NEW.subject_namespace := NULL;
     NEW.search_keys := NULL;
+    NEW.result_count := NULL;
+    NEW.category_content := NULL;
     NEW.time_removed := (NEW.tombstone::jsonb #>> '{time_removed,value}')::timestamptz;
     NEW.fold_after := audit.access_log_tombstone_end(NEW.tombstone);
     RETURN NEW;
@@ -187,10 +204,11 @@ COMMENT ON FUNCTION audit.access_log_member_uid(uuid, bigint) IS
 -- facts the group read from every EHR it reached (the delivered count, the
 -- query's rows, the security labels and the access details result count,
 -- origin, origin count, category content, review and summary), with the
--- member's subject of care and lookup flag in its access details. The AQL
--- over the log reads a member through it.
+-- member's subject of care, lookup flag, result count and category content
+-- in its access details. The AQL over the log reads a member through it.
 CREATE FUNCTION audit.access_log_member_document(p_doc jsonb, p_subject text,
-                                                 p_namespace text, p_failed boolean)
+                                                 p_namespace text, p_failed boolean,
+                                                 p_count bigint, p_categories text)
     RETURNS jsonb
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
     AS $$
@@ -258,11 +276,34 @@ CREATE FUNCTION audit.access_log_member_document(p_doc jsonb, p_subject text,
                                                      'value', pg_catalog.jsonb_build_object(
                                                          '_type', 'DV_BOOLEAN', 'value', true)),
                                                  'id23', 0::bigint
-                                           WHERE p_failed) AS i), '[]'::jsonb)),
+                                           WHERE p_failed
+                                          UNION ALL
+                                          SELECT pg_catalog.jsonb_build_object(
+                                                     '_type', 'ELEMENT',
+                                                     'name', pg_catalog.jsonb_build_object(
+                                                         '_type', 'DV_TEXT', 'value', 'result count'),
+                                                     'archetype_node_id', 'id27',
+                                                     'value', pg_catalog.jsonb_build_object(
+                                                         '_type', 'DV_COUNT', 'magnitude', p_count)),
+                                                 'id27', 0::bigint
+                                           WHERE p_count IS NOT NULL
+                                          UNION ALL
+                                          SELECT pg_catalog.jsonb_build_object(
+                                                     '_type', 'ELEMENT',
+                                                     'name', pg_catalog.jsonb_build_object(
+                                                         '_type', 'DV_TEXT',
+                                                         'value', 'category content'),
+                                                     'archetype_node_id', 'id31',
+                                                     'value', pg_catalog.jsonb_build_object(
+                                                         '_type', 'DV_PARSABLE',
+                                                         'value', p_categories,
+                                                         'formalism', 'application/json')),
+                                                 'id31', 0::bigint
+                                           WHERE p_categories IS NOT NULL) AS i), '[]'::jsonb)),
                     true) END
 $$;
-COMMENT ON FUNCTION audit.access_log_member_document(jsonb, text, text, boolean) IS
-    'The document of a member from its group''s document under the member''s uid and EHR, as access_log::member::Member::dressed renders it.';
+COMMENT ON FUNCTION audit.access_log_member_document(jsonb, text, text, boolean, bigint, text) IS
+    'The document of a member from its group''s document under the member''s uid and EHR, with its own result count and category content, as access_log::member::Member::dressed renders it.';
 
 -- Discards the records held under reservations that never committed, the
 -- members of a held entry with it.
@@ -499,7 +540,7 @@ $$;
 -- log reads them, each named by its position. A member reads as its group's
 -- entry under its own uid (audit.access_log_member_uid), EHR and subject,
 -- and carries no classified EHR, since its group's categories are not its
--- own; the four member columns are empty on an entry, and shared_content is
+-- own; the six member columns are empty on an entry, and shared_content is
 -- the record's shared part. The entries and the
 -- members are one plain union beneath the join to a member's group, so a
 -- reader in time or EHR order reads both through their indexes in that
@@ -545,7 +586,9 @@ CREATE OR REPLACE VIEW audit.access_log_record AS
     u.subject AS member_subject,
     u.subject_namespace AS member_namespace,
     u.lookup_failed AS member_failed,
-    coalesce(sh.content, gsh.content) AS shared_content
+    coalesce(sh.content, gsh.content) AS shared_content,
+    u.result_count AS member_count,
+    u.category_content AS member_categories
    FROM
     (SELECT e.id, e.id AS held_by, NULL::bigint AS grp, e.time_recorded, e.ehr_id,
             e.time_removed, e.fold_after, e.content_digest, e.uid, e.content, e.form,
@@ -553,7 +596,8 @@ CREATE OR REPLACE VIEW audit.access_log_record AS
             e.principal, e.patient_id, e.resource_id, e.request_id, e.client_ip, e.classified,
             e.search_tokens, e.render_policy_id, NULL::text AS subject,
             NULL::text AS subject_namespace, false AS lookup_failed, NULL::text AS tombstone,
-            NULL::bigint[] AS search_keys
+            NULL::bigint[] AS search_keys, NULL::bigint AS result_count,
+            NULL::text AS category_content
        FROM audit.access_log_entry e
      UNION ALL
      SELECT m.id, m.entry_id, m.entry_id, m.time_recorded, m.ehr_id,
@@ -562,7 +606,8 @@ CREATE OR REPLACE VIEW audit.access_log_record AS
             NULL, NULL, NULL, NULL, NULL, NULL,
             NULL, NULL, m.subject,
             m.subject_namespace, m.lookup_failed, m.tombstone,
-            m.search_keys
+            m.search_keys, m.result_count,
+            m.category_content
        FROM audit.access_log_member m) u
    LEFT JOIN audit.access_log_entry g ON g.id = u.grp
    LEFT JOIN audit.access_log_shared sh ON sh.digest = u.shared
@@ -621,7 +666,9 @@ CREATE OR REPLACE VIEW audit.access_log_by_key AS
     NULL::uuid AS member_group,
     NULL::text AS member_subject,
     NULL::text AS member_namespace,
-    false AS member_failed
+    false AS member_failed,
+    NULL::bigint AS member_count,
+    NULL::text AS member_categories
    FROM audit.access_log_entry e
    JOIN audit.audit_render_policy p ON p.id = e.render_policy_id
    LEFT JOIN audit.access_log_shared sh ON sh.digest = e.shared;
@@ -680,7 +727,9 @@ CREATE VIEW audit.access_log_member_by_key AS
     e.uid AS member_group,
     m.subject AS member_subject,
     m.subject_namespace AS member_namespace,
-    m.lookup_failed AS member_failed
+    m.lookup_failed AS member_failed,
+    m.result_count AS member_count,
+    m.category_content AS member_categories
    FROM audit.access_log_member m
    JOIN audit.access_log_entry e ON e.id = m.entry_id
    JOIN audit.audit_render_policy p ON p.id = e.render_policy_id
@@ -760,7 +809,8 @@ CREATE OR REPLACE VIEW audit.audit_record AS
            NULL::bytea AS shared_digest,
            'system'::text AS chain,
            NULL::uuid AS member_group, NULL::text AS member_subject,
-           NULL::text AS member_namespace, false AS member_failed
+           NULL::text AS member_namespace, false AS member_failed,
+           NULL::bigint AS member_count, NULL::text AS member_categories
       FROM audit.audit_event e
      WHERE NOT EXISTS (SELECT 1 FROM audit.audit_event_hold h WHERE h.seq = e.seq)
     UNION ALL
@@ -779,7 +829,8 @@ CREATE OR REPLACE VIEW audit.audit_record AS
            e.uid, e.ehr_id, e.form,
            e.shared,
            'access_log'::text,
-           NULL::uuid, NULL::text, NULL::text, false
+           NULL::uuid, NULL::text, NULL::text, false,
+           NULL::bigint, NULL::text
       FROM audit.access_log_entry e
       JOIN audit.audit_render_policy p ON p.id = e.render_policy_id
       LEFT JOIN audit.access_log_shared sh ON sh.digest = e.shared
@@ -799,7 +850,8 @@ CREATE OR REPLACE VIEW audit.audit_record AS
            audit.access_log_member_uid(g.uid, m.id), m.ehr_id, g.form,
            g.shared,
            'access_log'::text,
-           g.uid, m.subject, m.subject_namespace, m.lookup_failed
+           g.uid, m.subject, m.subject_namespace, m.lookup_failed,
+           m.result_count, m.category_content
       FROM audit.access_log_member m
       JOIN audit.access_log_entry g ON g.id = m.entry_id
       JOIN audit.audit_render_policy p ON p.id = g.render_policy_id
@@ -937,7 +989,8 @@ CREATE OR REPLACE VIEW audit.access_trail AS
                            (SELECT CASE WHEN r.member_group IS NULL THEN y.doc
                                         ELSE audit.access_log_member_document(
                                                  y.doc, r.member_subject, r.member_namespace,
-                                                 r.member_failed) END AS doc) AS x
+                                                 r.member_failed, r.member_count,
+                                                 r.member_categories) END AS doc) AS x
                      WHERE r.record_type = 'ACCESS_LOG_ENTRY') AS d) AS t;
 REVOKE ALL ON FUNCTION audit.access_log_member_tombstone_only(),
                        audit.access_log_member_reject_removal(),

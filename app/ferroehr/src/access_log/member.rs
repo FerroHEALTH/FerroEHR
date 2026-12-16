@@ -6,9 +6,10 @@
 //! entry.
 //!
 //! A request that reaches several EHRs writes one `ACCESS_LOG_ENTRY`, which
-//! names no EHR, and one member per EHR, which names the EHR and its subject
-//! of care and nothing else (EHDS Annex II 3.2, "every access event or group
-//! of events", `docs/law/eu/ehds/text.html`). A member is a record of the log
+//! names no EHR, and one member per EHR, which names the EHR, its subject of
+//! care, and the categories and count of the data the request served from it
+//! (EHDS Annex II 3.2, "every access event or group of events", and 3.2(c),
+//! `docs/law/eu/ehds/text.html`). A member is a record of the log
 //! with a position of its own, so its window's seal covers it, and it is
 //! rendered as the entry with its own uid, EHR and subject, so each person's
 //! trail and search find it as before (EHDS Art. 9(2)). How the group is
@@ -42,17 +43,25 @@ pub struct Member {
     pub namespace: Option<String>,
     /// Whether the drain could not look the subject up.
     pub lookup_failed: bool,
+    /// How many records the request served from the EHR, when it counted
+    /// them.
+    pub result_count: Option<u64>,
+    /// What the classifier was given of the data the request served from the
+    /// EHR, as the JSON the `category content` detail holds; `None` when it
+    /// served no clinical content.
+    pub categories: Option<String>,
 }
 
 impl Member {
     /// The content digest of this member of the group whose entry's uid is
     /// `group`, recorded at `time`: the SHA-256 of the tag, the group's uid,
-    /// the time, the EHR, the subject and its namespace and the lookup flag,
-    /// each written as its length, a colon and its text on a line of its own,
-    /// an absent one as `-`.
+    /// the time, the EHR, the subject and its namespace, the lookup flag, the
+    /// result count and the category content, each written as its length, a
+    /// colon and its text on a line of its own, an absent one as `-`.
     ///
     /// The seal covers it with the member's position, so the member is bound
-    /// to its group, the time every reader orders it by and its EHR.
+    /// to its group, the time every reader orders it by, its EHR and the facts
+    /// of the data it served.
     #[must_use]
     pub fn digest(&self, group: uuid::Uuid, time: jiff::Timestamp) -> [u8; 32] {
         use sha2::Digest as _;
@@ -75,6 +84,8 @@ impl Member {
         field(self.subject.as_deref());
         field(self.namespace.as_deref());
         field(Some(if self.lookup_failed { "1" } else { "0" }));
+        field(self.result_count.map(|count| count.to_string()).as_deref());
+        field(self.categories.as_deref());
         hasher.finalize().into()
     }
 
@@ -82,14 +93,14 @@ impl Member {
     /// as the access to the member's EHR that the query served, as
     /// [`crate::access_log::entry::entry_of`] writes the read of one EHR (the
     /// EHR as its item and its resource, read and not executed), with the
-    /// member's subject of care and lookup flag in its access details, and
-    /// none of the facts the group read from every EHR it reached.
+    /// member's subject of care, lookup flag, result count and category
+    /// content in its access details, and none of the facts the group read
+    /// from every EHR it reached.
     ///
-    /// The group's categories, origins, row counts, confidentiality and
-    /// review level are read from the data of all its EHRs, so a member
-    /// carries none of them: one person's record never shows what another's
-    /// held (GDPR Art. 9(1), EHDS Art. 9(2)). The group keeps them (EHDS
-    /// Annex II 3.2(c) and (e)).
+    /// The group's categories, origins, row counts and review level are read
+    /// from all its EHRs, so a member carries its own count and categories:
+    /// one person's record never shows what another's held (GDPR Art. 9(1),
+    /// EHDS Art. 9(2)) and says what was read of theirs (Annex II 3.2(c)).
     ///
     /// # Errors
     /// [`MemberError::Details`] when the entry's access details do not read.
@@ -191,8 +202,8 @@ const GROUP_FACTS: &[crate::access_log::details::Detail] = &[
 ];
 
 /// `details` without the group's facts ([`GROUP_FACTS`]), with the class of
-/// the member's object and its subject of care and lookup flag added, as the
-/// drain writes them for the entry of one EHR.
+/// the member's object, its subject of care, lookup flag, result count and
+/// category content added, as the drain writes them for the entry of one EHR.
 #[cfg(feature = "fhir")]
 fn with_subject(
     details: Option<ItemStructure>,
@@ -218,6 +229,8 @@ fn with_subject(
         );
     }
     tree.flag(Detail::SubjectLookupFailed, member.lookup_failed);
+    tree.count(Detail::ResultCount, member.result_count);
+    tree.json(Detail::CategoryContent, member.categories);
     Ok(tree.finish())
 }
 
@@ -259,7 +272,7 @@ mod tests {
     }
 
     #[test]
-    fn the_digest_binds_the_group_the_time_the_ehr_and_the_subject() {
+    fn the_digest_binds_the_group_the_time_the_ehr_the_subject_and_the_facts() {
         let group = uuid::Uuid::now_v7();
         let at = jiff::Timestamp::now();
         let member = Member {
@@ -267,6 +280,8 @@ mod tests {
             subject: Some("patient-1".to_owned()),
             namespace: None,
             lookup_failed: false,
+            result_count: Some(1),
+            categories: Some("{\"written\":false}".to_owned()),
         };
         let digest = member.digest(group, at);
         assert_ne!(digest, member.digest(uuid::Uuid::now_v7(), at));
@@ -284,5 +299,15 @@ mod tests {
             ..member.clone()
         };
         assert_ne!(digest, failed.digest(group, at));
+        let counted = Member {
+            result_count: Some(2),
+            ..member.clone()
+        };
+        assert_ne!(digest, counted.digest(group, at));
+        let classified = Member {
+            categories: None,
+            ..member.clone()
+        };
+        assert_ne!(digest, classified.digest(group, at));
     }
 }

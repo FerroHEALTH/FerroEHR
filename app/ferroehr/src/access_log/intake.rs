@@ -360,10 +360,10 @@ struct Columns<'e> {
     members: Members<'e>,
 }
 
-/// The members of a batch as the statement reads them, `$9` to `$13`: the
-/// group's uid, the EHR, the lookup flag and the content digest of each in an
-/// array each, and its subject, namespace and known token ids, three texts a
-/// member, in one array (#7667).
+/// The members of a batch as the statement reads them, `$9` to `$14`: the
+/// group's uid, the EHR, the lookup flag, the content digest and the result
+/// count of each in an array each, and its subject, namespace, known token
+/// ids and category content, four texts a member, in one array (#7667).
 #[derive(Debug, Default)]
 struct Members<'e> {
     groups: Vec<uuid::Uuid>,
@@ -371,6 +371,7 @@ struct Members<'e> {
     texts: Vec<Option<&'e str>>,
     failed: Vec<bool>,
     digests: Vec<Vec<u8>>,
+    counts: Vec<Option<i64>>,
 }
 
 impl<'e> Members<'e> {
@@ -386,13 +387,19 @@ impl<'e> Members<'e> {
                 member.subject.as_deref(),
                 member.namespace.as_deref(),
                 known.as_deref(),
+                member.categories.as_deref(),
             ]);
             self.failed.push(member.lookup_failed);
             self.digests.push(member.digest(group, time).to_vec());
+            self.counts.push(
+                member
+                    .result_count
+                    .map(|count| i64::try_from(count).unwrap_or(i64::MAX)),
+            );
         }
     }
 
-    /// `query` with the members bound as `$9` to `$13`.
+    /// `query` with the members bound as `$9` to `$14`.
     fn bound<O>(
         self,
         query: sqlx::query::QueryAs<'e, sqlx::Postgres, O, sqlx::postgres::PgArguments>,
@@ -403,6 +410,7 @@ impl<'e> Members<'e> {
             .bind(self.texts)
             .bind(self.failed)
             .bind(self.digests)
+            .bind(self.counts)
     }
 }
 

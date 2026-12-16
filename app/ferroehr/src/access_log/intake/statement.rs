@@ -10,7 +10,7 @@
 /// the batch's search tokens into `tok (record, tokens)`, and `$gate` closing
 /// the entries' and the tokens' sources: empty, or the condition a statement
 /// that writes beside them holds them to. With `grouped` they also write the
-/// members of the batch's grouped entries, `$9` to `$13` (`Members`).
+/// members of the batch's grouped entries, `$9` to `$14` (`Members`).
 macro_rules! intake_ctes {
     ($tokens:expr, $gate:expr) => {
         intake_ctes!(@ $tokens, $gate, "", "", "EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL)", "",
@@ -163,32 +163,36 @@ macro_rules! intake_ctes {
 }
 
 /// The members of a grouped batch as the intake reads them (`Members`):
-/// the group's uid, the EHR, the lookup flag and the content digest of each
-/// in `$9`, `$10`, `$12` and `$13`, and its subject, namespace and known
-/// token ids, three texts a member, in `$11`.
+/// the group's uid, the EHR, the lookup flag, the content digest and the
+/// result count of each in `$9`, `$10`, `$12`, `$13` and `$14`, and its
+/// subject, namespace, known token ids and category content, four texts a
+/// member, in `$11`.
 macro_rules! members_cte {
     () => {
         "mm AS MATERIALIZED ( \
        SELECT m.k, m.grp, m.ehr, t.v[1] AS subject, t.v[2] AS ns, t.v[3]::integer[] AS known, \
-              m.failed, m.digest \
-         FROM unnest($9::uuid[], $10::uuid[], $12::boolean[], $13::bytea[]) \
-              WITH ORDINALITY AS m (grp, ehr, failed, digest, k) \
-         LEFT JOIN (SELECT (y.i - 1) / 3 + 1 AS k, array_agg(y.v ORDER BY y.i) AS v \
+              t.v[4] AS categories, m.failed, m.digest, m.served \
+         FROM unnest($9::uuid[], $10::uuid[], $12::boolean[], $13::bytea[], $14::bigint[]) \
+              WITH ORDINALITY AS m (grp, ehr, failed, digest, served, k) \
+         LEFT JOIN (SELECT (y.i - 1) / 4 + 1 AS k, array_agg(y.v ORDER BY y.i) AS v \
                       FROM unnest($11::text[]) WITH ORDINALITY AS y (v, i) GROUP BY 1) t \
                 ON t.k = m.k), "
     };
 }
 
 /// The write of each member after its group's entry, at its group's time,
-/// keyed for the ITI-81 search by its own tokens, its group's request id,
-/// principal and party, and its EHR as the resource it read.
+/// with the count and categories of what it served, keyed for the ITI-81
+/// search by its own tokens, its group's request id, principal and party,
+/// and its EHR as the resource it read.
 macro_rules! members_insert {
     () => {
         ", \
      member AS ( \
        INSERT INTO audit.access_log_member (entry_id, time_recorded, ehr_id, subject, \
-         subject_namespace, lookup_failed, content_digest, search_keys) \
-       SELECT w.id, w.time_recorded, mm.ehr, mm.subject, mm.ns, mm.failed, mm.digest, \
+         subject_namespace, lookup_failed, content_digest, result_count, category_content, \
+         search_keys) \
+       SELECT w.id, w.time_recorded, mm.ehr, mm.subject, mm.ns, mm.failed, mm.digest, mm.served, \
+              mm.categories, \
               CASE WHEN w.render_policy_id IS NOT NULL \
                    THEN audit.record_keys(coalesce(et.tokens, '{}'), w.request_id, mm.ehr::text, \
                                           w.principal, w.party_id) END \

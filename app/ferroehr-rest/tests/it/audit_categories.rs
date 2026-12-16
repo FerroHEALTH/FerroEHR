@@ -298,13 +298,14 @@ async fn a_multi_category_query_records_every_category_it_served() {
 }
 
 /// The record of a query that served two patients names each patient by a
-/// member, and a member carries none of the categories the query read from
-/// the other patient's data: only patient B holds a medical-imaging report,
-/// and patient A's record of the query never shows it (EHDS Art. 9(2), GDPR
-/// Art. 9(1)). The request's own record keeps every category it served
-/// (EHDS Annex II 3.2(c)).
+/// member, and each member carries the categories of its own patient's data
+/// and none the query read from the other's: only patient B holds a
+/// medical-imaging report, and patient A's record of the query never shows
+/// it (EHDS Art. 9(2), GDPR Art. 9(1)), while it shows A's laboratory report
+/// (EHDS Annex II 3.2(c)). The request's own record keeps every category it
+/// served.
 #[tokio::test]
-async fn a_member_never_shows_another_patients_categories() {
+async fn a_member_shows_its_own_patients_categories_and_never_another_patients() {
     let (_db, pool, app, patient_a) = app(map(&json!({})), Observability::default()).await;
     let (status, headers, _) = send(
         &app,
@@ -350,12 +351,24 @@ async fn a_member_never_shows_another_patients_categories() {
         ])),
         "the request's record keeps every category it served"
     );
-    for patient in [&patient_a, &patient_b] {
+    for (patient, own, other) in [
+        (
+            &patient_a,
+            ("Laboratory-Reports", ENCOUNTER),
+            ("Medical-Imaging", REPORT),
+        ),
+        (
+            &patient_b,
+            ("Medical-Imaging", REPORT),
+            ("Laboratory-Reports", ENCOUNTER),
+        ),
+    ] {
         let (chain_seq, subject_document): (i64, String) = sqlx::query_as(
             "SELECT r.chain_seq, audit.access_log_member_document( \
                     audit.access_log_document(r.content, sh.content, r.record_type, r.uid, \
                         r.time_recorded, r.ehr_id, r.request_id, r.resource_id), \
-                    r.member_subject, r.member_namespace, r.member_failed)::text \
+                    r.member_subject, r.member_namespace, r.member_failed, r.member_count, \
+                    r.member_categories)::text \
                FROM audit.access_log_record r \
                LEFT JOIN audit.access_log_shared sh ON sh.digest = r.shared \
               WHERE r.ehr_id = $1::uuid AND r.member_group IS NOT NULL",
@@ -367,13 +380,12 @@ async fn a_member_never_shows_another_patients_categories() {
         let fhir = common::rendered_audit_event(&pool, "access_log", chain_seq).await;
         let rendered = fhir.to_string();
         assert!(
-            !rendered.contains("Medical-Imaging") && !rendered.contains("Laboratory-Reports"),
-            "a member carries no category of the group: {rendered}"
+            !rendered.contains(other.0),
+            "a member carries no category of the other patient: {rendered}"
         );
         assert!(
-            !subject_document.contains("Medical-Imaging")
-                && !subject_document.contains("category content"),
-            "the AQL view of a member carries no category: {subject_document}"
+            subject_document.contains(own.1) && !subject_document.contains(other.1),
+            "the AQL view of a member carries its own patient's content only: {subject_document}"
         );
         let (record, _) = ferroehr::system_log::store::AuditStore::new(pool.clone())
             .record(
@@ -383,7 +395,14 @@ async fn a_member_never_shows_another_patients_categories() {
             .await
             .expect("read the member")
             .expect("the member is stored");
-        assert!(record.category.is_none(), "{:?}", record.category);
+        assert_eq!(
+            record
+                .category
+                .as_ref()
+                .map(|category| json!(category.stored_categories())),
+            Some(json!([token(own.0)])),
+            "a member keeps its own patient's categories"
+        );
         assert_eq!(record.ehr_id.as_deref(), Some(patient.as_str()));
     }
 }

@@ -37,9 +37,10 @@ pub(super) struct Subjects {
 ///
 /// Member events ([`EntryScope::Member`]) that reached several EHRs join the
 /// record of their request's operation before them, which names no EHR, as
-/// its members, each with its subject ([`grouped`]). Every event time is cut
-/// to the microsecond the store keeps, so a document rendered from the record
-/// and one rendered from the store name the same instant.
+/// its members, each with its subject and the count and categories of what
+/// it served ([`grouped`]). Every event time is cut to the microsecond the
+/// store keeps, so a document rendered from the record and one rendered from
+/// the store name the same instant.
 pub(super) fn render_records(
     events: Vec<AuditEvent>,
     ctx: &AuditContext,
@@ -48,24 +49,11 @@ pub(super) fn render_records(
     #[cfg(not(feature = "fhir"))]
     let _: &AuditContext = ctx;
     let mut records: Vec<AuditRecord> = Vec::with_capacity(events.len());
-    for (mut event, members) in grouped(events) {
+    let mut render = |mut event: AuditEvent, members: Vec<Member>| {
         event.timestamp = crate::system_log::event::stored_instant(event.timestamp);
         let (subject, namespace, failed) = subject_of(subjects, event.ehr_id.as_deref());
         event.subject_lookup_failed |= failed;
         event.subject_namespace = namespace;
-        let members = members
-            .into_iter()
-            .map(|ehr_id| {
-                let (subject, namespace, lookup_failed) =
-                    subject_of(subjects, Some(&ehr_id.to_string()));
-                Member {
-                    ehr_id,
-                    subject,
-                    namespace,
-                    lookup_failed,
-                }
-            })
-            .collect();
         #[cfg(feature = "fhir")]
         let entry = {
             let _draft = stage::enter(Stage::Draft);
@@ -79,8 +67,46 @@ pub(super) fn render_records(
             entry,
             members,
         });
+    };
+    if events.iter().all(|event| event.entry != EntryScope::Member) {
+        for event in events {
+            render(event, Vec::new());
+        }
+    } else {
+        for (event, members) in grouped(events) {
+            if members.len() < 2 {
+                render(event, Vec::new());
+                for (alone, _) in members {
+                    render(alone, Vec::new());
+                }
+            } else {
+                let members = members
+                    .into_iter()
+                    .map(|(member, ehr_id)| member_of(subjects, &member, ehr_id))
+                    .collect();
+                render(event, members);
+            }
+        }
     }
     records
+}
+
+/// The member `event` makes of `ehr_id`, the EHR it reached: its subject in
+/// `subjects`, and the count and categories of what the request served from
+/// it (EHDS Annex II 3.2(c)).
+fn member_of(subjects: Option<&Subjects>, event: &AuditEvent, ehr_id: uuid::Uuid) -> Member {
+    let (subject, namespace, failed) = subject_of(subjects, event.ehr_id.as_deref());
+    Member {
+        ehr_id,
+        subject,
+        namespace,
+        lookup_failed: failed || event.subject_lookup_failed,
+        result_count: event.result_count,
+        categories: event
+            .category
+            .as_ref()
+            .and_then(|category| serde_json::to_string(&category.content).ok()),
+    }
 }
 
 /// The subject of `ehr_id` in `subjects`, its namespace, and whether its
@@ -101,18 +127,16 @@ fn subject_of(
     }
 }
 
-/// `events` with the member events of each host joined to it when they are
-/// several: the host is the last event before them of the same request that
-/// writes an access-log entry and names no EHR, and each member is the EHR
-/// one of them reached, once, in the order served
+/// The events of each host, `events`, with the member events joined to it:
+/// the host is the last event before them of the same request that writes
+/// an access-log entry and names no EHR, and each member is one event and
+/// the EHR it reached, once, in the order served
 /// (`ferroehr-rest::system_log::served::AuditServedEhrs`). A member event
-/// alone with its host, with no host, or whose EHR id is no UUID writes its
-/// own entry, as every access to one EHR does. No specification governs the
-/// grouping: our own design (EHDS Annex II 3.2, "every access event or group
-/// of events").
-fn grouped(events: Vec<AuditEvent>) -> Vec<(AuditEvent, Vec<uuid::Uuid>)> {
-    // NOTE: our own design (#7667), each event with the member events joined to it and
-    // the EHR each names.
+/// with no host, or whose EHR id is no UUID, stands alone; one alone with
+/// its host writes its own entry too ([`render_records`]), as every access
+/// to one EHR does. No specification governs the grouping: our own design
+/// (EHDS Annex II 3.2, "every access event or group of events").
+fn grouped(events: Vec<AuditEvent>) -> Vec<(AuditEvent, Vec<(AuditEvent, uuid::Uuid)>)> {
     let mut out: Vec<(AuditEvent, Vec<(AuditEvent, uuid::Uuid)>)> =
         Vec::with_capacity(events.len());
     let mut host: Option<usize> = None;
@@ -138,16 +162,7 @@ fn grouped(events: Vec<AuditEvent>) -> Vec<(AuditEvent, Vec<uuid::Uuid>)> {
         out.push((event, Vec::new()));
         host = hosts.then(|| out.len() - 1);
     }
-    let mut records = Vec::with_capacity(out.len());
-    for (event, members) in out {
-        if members.len() < 2 {
-            records.push((event, Vec::new()));
-            records.extend(members.into_iter().map(|(alone, _)| (alone, Vec::new())));
-        } else {
-            records.push((event, members.into_iter().map(|(_, ehr)| ehr).collect()));
-        }
-    }
-    records
+    out
 }
 
 #[cfg(test)]
@@ -219,6 +234,25 @@ mod tests {
             .map(|(n, ehr)| (*ehr, Some(format!("patient-{n}"))))
             .collect();
         assert_eq!(named, expected);
+    }
+
+    /// Each member carries the count of what the request served from its own
+    /// EHR, never the statement's count of every EHR (EHDS Annex II 3.2(c)).
+    #[test]
+    fn each_member_carries_the_count_of_its_own_ehr() {
+        let ehrs = [uuid::Uuid::now_v7(), uuid::Uuid::now_v7()];
+        let mut events = served(&ehrs);
+        for (event, count) in events.iter_mut().zip([3, 1, 2]) {
+            event.result_count = Some(count);
+        }
+        let records = render_records(events, &AuditContext::default(), Some(&subjects_of(&ehrs)));
+        assert_eq!(records.len(), 1, "one record for the request");
+        let counts: Vec<Option<u64>> = records[0]
+            .members
+            .iter()
+            .map(|member| member.result_count)
+            .collect();
+        assert_eq!(counts, vec![Some(1), Some(2)]);
     }
 
     /// A request that served one EHR writes its statement's record and the

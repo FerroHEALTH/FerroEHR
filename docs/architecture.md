@@ -656,9 +656,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   names none, with one member per EHR in `access_log_member`
   (`access_log::member`, `audit/0016_access_log_members.sql`, #7667, EHDS
   Annex II 3.2 "every access event or group of events"). A member reads as
-  the read of its EHR and carries none of the categories, origins or counts
-  the statement read across all its EHRs. A member
-  keeps its EHR, its subject of care and its content digest, takes its
+  the read of its EHR with the categories and row count of what the
+  statement served from that EHR (Annex II 3.2(c)), and carries none of the
+  categories, origins or counts the statement read across all its EHRs. A
+  member keeps its EHR, its subject of care, those categories and that
+  count, and its content digest, takes its
   position from the entries' sequence after its group's, and every view of
   the log (`access_log_record`, `access_log_by_key`, `access_log_search`,
   `audit_record`) reads it as its group's entry under its own uid

@@ -141,7 +141,8 @@ macro_rules! entry_parts {
         "r.content AS row_part, r.shared_content AS shared_part, r.record_type AS entry_type, \
          r.uid AS entry_uid, r.time_recorded AS recorded_at, r.ehr_id AS entry_ehr, \
          r.request_id, r.resource_id, r.form AS stored_form, r.member_group, \
-         r.member_subject, r.member_namespace, r.member_failed"
+         r.member_subject, r.member_namespace, r.member_failed, r.member_count, \
+         r.member_categories"
     };
 }
 pub(crate) use entry_parts;
@@ -695,7 +696,8 @@ fn dress(
 /// a member with no EHR.
 ///
 /// # Errors
-/// The store errors when a column does not read.
+/// The store errors when a column does not read, and
+/// [`AccessLogError::Unreadable`] when the member's result count is negative.
 pub(crate) fn member_of(
     row: &PgRow,
 ) -> Result<Option<(uuid::Uuid, crate::access_log::member::Member)>, AccessLogError> {
@@ -712,6 +714,17 @@ pub(crate) fn member_of(
             subject: row.try_get("member_subject")?,
             namespace: row.try_get("member_namespace")?,
             lookup_failed: row.try_get("member_failed")?,
+            result_count: row
+                .try_get::<Option<i64>, _>("member_count")?
+                .map(|count| match u64::try_from(count) {
+                    Ok(count) => Ok(count),
+                    Err(_negative) => Err(AccessLogError::Unreadable {
+                        chain_seq: row.try_get("chain_seq")?,
+                        source: serde::de::Error::custom("a member's result count is negative"),
+                    }),
+                })
+                .transpose()?,
+            categories: row.try_get("member_categories")?,
         },
     )))
 }
