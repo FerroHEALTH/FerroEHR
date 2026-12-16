@@ -398,14 +398,14 @@ fn assertion_key() -> crate::launch::tempfile_path::Path {
 }
 
 /// `[oidc]` at the stub, every endpoint given, asking for a refresh token.
-fn oidc(stub: &Stub) -> ferrohealth_session::config::OidcSection {
+fn oidc(stub: &Stub) -> ferrohealth_session::config::oidc::OidcSection {
     let url = |path: &str| {
         Some(ferrohealth_secret::secret_url::SecretUrl::new(format!(
             "{}{path}",
             stub.issuer
         )))
     };
-    ferrohealth_session::config::OidcSection {
+    ferrohealth_session::config::oidc::OidcSection {
         issuer: ferrohealth_secret::secret_url::SecretUrl::new(stub.issuer.clone()),
         authorization_endpoint: url("/authorize"),
         token_endpoint: url("/token"),

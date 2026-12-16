@@ -124,23 +124,25 @@ async fn serve(config: ViewerConfig, telemetry: &Telemetry) -> Result<(), Failur
     name_unchecked_roots(&config).map_err(refused)?;
     let policy = crate::telemetry::stack_policy(&config, telemetry);
     let cdr = crate::cdr::CdrClient::new(&config.cdr).map_err(refused)?;
-    // NOTE: ferrohealth-session 0.2.1 `config::OidcSettings::relying_party`: the provider's
-    // metadata is discovered at the start, so a broken provider refuses it.
-    let party = if config.auth.oidc_enabled {
+    // NOTE: ferrohealth-session 0.43 `config::client::OidcSettings::relying_party`: the
+    // provider's metadata is discovered at the start, so a broken provider refuses it.
+    let (party, launch) = if config.auth.oidc_enabled {
         let settings = config
             .oidc
             .check_with_tls(&ferrohealth_smart::config::ServerTls)
             .map_err(refused)?;
-        Some(
-            settings
-                .relying_party()
-                .await?
-                .with_algorithms(config.auth.id_token_algorithms()),
-        )
+        let party = settings
+            .relying_party()
+            .await?
+            .with_algorithms(config.auth.id_token_algorithms());
+        (Some(party), settings.launch().cloned())
     } else {
-        None
+        (None, None)
     };
-    let app_state = crate::state::AppState::new(config, cdr, party).map_err(refused)?;
+    let mut app_state = crate::state::AppState::new(config, cdr, party).map_err(refused)?;
+    if let Some(launch) = launch {
+        app_state.sign_in = app_state.sign_in.with_launch(launch);
+    }
     let config = Arc::clone(&app_state.config);
 
     let lifecycle = Lifecycle::default();

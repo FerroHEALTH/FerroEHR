@@ -204,8 +204,8 @@ fn app_state_launching(
             management_base_url: format!("{cdr}/management"),
             ..Default::default()
         },
-        session: ferrohealth_session::config::SessionSection {
-            store: ferrohealth_session::config::StoreKind::Memory,
+        session: ferrohealth_session::config::session::SessionSection {
+            store: ferrohealth_session::config::session::StoreKind::Memory,
             ..defaults.session.clone()
         },
         launch,
@@ -298,7 +298,7 @@ impl Viewer {
     /// Provider `oidc` names over a memory session store, and launching the
     /// apps `launch` names.
     pub(crate) async fn start_signing_in(
-        oidc: ferrohealth_session::config::OidcSection,
+        oidc: ferrohealth_session::config::oidc::OidcSection,
         launch: ferroehr_viewer::launch::LaunchSection,
     ) -> Self {
         let defaults = ferroehr_viewer::config::ViewerConfig::default();
@@ -309,7 +309,7 @@ impl Viewer {
     /// ID Token algorithms set on the relying party as the viewer's start
     /// sets them.
     pub(crate) async fn start_signing_in_with(
-        oidc: ferrohealth_session::config::OidcSection,
+        oidc: ferrohealth_session::config::oidc::OidcSection,
         launch: ferroehr_viewer::launch::LaunchSection,
         auth: ferroehr_viewer::config::AuthConfig,
     ) -> Self {
@@ -335,8 +335,8 @@ impl Viewer {
             },
             oidc,
             // The memory store keeps the refresh token a facade token comes from.
-            session: ferrohealth_session::config::SessionSection {
-                store: ferrohealth_session::config::StoreKind::Memory,
+            session: ferrohealth_session::config::session::SessionSection {
+                store: ferrohealth_session::config::session::StoreKind::Memory,
                 ..defaults.session.clone()
             },
             launch,
@@ -808,7 +808,7 @@ async fn every_screen_draws_its_heading_and_its_reading() {
         ),
         (
             "/about".to_owned(),
-            vec!["ferrohealth-ui 0.6.11", "The conformance manifest"],
+            vec!["ferrohealth-ui 0.6.12", "The conformance manifest"],
         ),
         ("/access".to_owned(), vec!["Signed in as", RECORDED_USER]),
         (
