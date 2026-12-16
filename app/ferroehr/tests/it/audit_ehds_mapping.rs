@@ -427,6 +427,7 @@ fn every_resource_class_answers_which_domain_it_touched() {
         (ObjectClass::Extract, AccessDomain::Ehr),
         (ObjectClass::Demographic, AccessDomain::Demographic),
         (ObjectClass::Template, AccessDomain::System),
+        (ObjectClass::QueryDefinition, AccessDomain::System),
         (ObjectClass::ApplicationActivity, AccessDomain::System),
         (ObjectClass::Authentication, AccessDomain::System),
     ] {

@@ -345,6 +345,8 @@ struct Budget {
 // `sqlx::query` events off, as a server pays them, and its round trips in a pass of their own.
 // NOTE: our own design (#7664), a plain COMPOSITION create reads no gate read, one round trip
 // fewer.
+// NOTE: owner decision of 2026-12-15 (#7559), stored query store, read and list rise to the
+// system record's figures.
 const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::CommitJson,
@@ -822,7 +824,7 @@ const BUDGETS: [Budget; 44] = [
         nested: 1,
         notifies: 0,
         wal: 1763,
-        wire: 1640,
+        wire: 3494,
     },
     Budget {
         path: Path::QueryGet,
@@ -835,7 +837,7 @@ const BUDGETS: [Budget; 44] = [
         nested: 1,
         notifies: 0,
         wal: 1208,
-        wire: 1241,
+        wire: 3081,
     },
     Budget {
         path: Path::QueryList,
@@ -847,8 +849,8 @@ const BUDGETS: [Budget; 44] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 960,
-        wire: 983,
+        wal: 1043,
+        wire: 3038,
     },
     Budget {
         path: Path::QueryRun,

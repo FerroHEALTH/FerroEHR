@@ -210,6 +210,9 @@ impl ObjectClass {
             // provisioning, so definitional metadata uses Application-Activity
             // (110100) with `originalText="template"`.
             ObjectClass::Template => (EVENT_APPLICATION_ACTIVITY_CODE, "template"),
+            // NOTE: DICOM PS3.15 §A.5.1 lists no EventID for a stored query's definition either,
+            // so it takes Application Activity (110100) as a template does.
+            ObjectClass::QueryDefinition => (EVENT_APPLICATION_ACTIVITY_CODE, "query definition"),
             // NOTE: demographic parties are person-identifiable, so they
             // use the Patient-Record code (110110, DICOM PS3.15 §A.5.1) with
             // `originalText="demographic"` (same varied-display pattern).
@@ -261,6 +264,7 @@ impl ObjectClass {
                 | ObjectClass::Contribution
                 | ObjectClass::Directory
                 | ObjectClass::Template
+                | ObjectClass::QueryDefinition
                 | ObjectClass::Demographic
                 | ObjectClass::Extract
         )

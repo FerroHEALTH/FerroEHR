@@ -62,6 +62,11 @@ pub enum ObjectClass {
     /// Operational template provisioning (DEFINITION `adl1.4`/`adl2` templates)
     /// → "template"; an object-URI participant (the template id).
     Template,
+    /// A stored query's definition, its AQL text and metadata (DEFINITION
+    /// `query`) → "query definition"; an object-URI participant (the query's
+    /// qualified name). It holds no personal health data; running a stored
+    /// query is a [`Self::Query`].
+    QueryDefinition,
     /// Demographic party (PERSON / AGENT / ORGANISATION / GROUP / ROLE /
     /// versioned party) → "demographic"; an object-URI participant (the party
     /// uid). Demographic data is person-identifiable, so it is audited under
@@ -404,6 +409,7 @@ impl AccessDomain {
             | ObjectClass::Extract => AccessDomain::Ehr,
             ObjectClass::Demographic => AccessDomain::Demographic,
             ObjectClass::Template
+            | ObjectClass::QueryDefinition
             | ObjectClass::ApplicationActivity
             | ObjectClass::Authentication => AccessDomain::System,
         }

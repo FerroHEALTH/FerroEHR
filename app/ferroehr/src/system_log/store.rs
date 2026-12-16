@@ -51,6 +51,7 @@ pub mod delivery;
 #[cfg(feature = "fhir")]
 pub(crate) mod entries;
 pub mod frontier;
+mod gathered;
 pub mod intake;
 pub(crate) mod lax;
 #[cfg(feature = "fhir")]
@@ -248,9 +249,9 @@ pub struct AuditStore {
     access_log: Arc<std::sync::OnceLock<AccessLogStore>>,
     /// The committed reservations the chainer's next round releases.
     releases: Arc<intake::Releases>,
-    /// The gathered intake write of the entries, started on first use.
+    /// The gathered writes of the entries and the system records.
     #[cfg(feature = "fhir")]
-    group: Arc<crate::access_log::intake::gathering::Gathered>,
+    group: Arc<gathered::Gathered>,
     /// The ITI-81 statements of each search shape this store has run.
     #[cfg(feature = "fhir")]
     page_shapes: Arc<page_shapes::PageShapes>,
@@ -537,7 +538,7 @@ impl AuditStore {
                 .held_entries_on(conn, &writing, records, reservation)
                 .await;
         }
-        if Self::one_statement(&writing, &records) {
+        if gathered::one_statement(&writing, &records) {
             self.take_in(conn, &writing, records, ends, Some(reservation))
                 .await?;
             return Ok(());
@@ -575,8 +576,12 @@ impl AuditStore {
             };
             return Ok((uids, wrote));
         }
+        #[cfg(feature = "fhir")]
+        if reserved_by.is_none() && gathered::one_statement(&writing, &records) {
+            return self.group.system(self, records, ends).await;
+        }
         let mut conn = acquire(&self.pool).await?;
-        if Self::one_statement(&writing, &records) {
+        if gathered::one_statement(&writing, &records) {
             return self
                 .take_in(&mut conn, &writing, records, ends, reserved_by)
                 .await;
@@ -595,20 +600,7 @@ impl AuditStore {
     /// running runtime on first use.
     #[cfg(feature = "fhir")]
     pub(crate) fn group(&self) -> &crate::access_log::intake::GroupWriter {
-        self.group.writer(&self.pool)
-    }
-
-    /// Whether `records` are system records under one policy, written by the
-    /// one batched insert, which is atomic and durable on its own with
-    /// `synchronous_commit` on, so they need no transaction (#6633).
-    fn one_statement(writing: &Pinned, records: &[AuditRecord]) -> bool {
-        #[cfg(feature = "fhir")]
-        let entries = records.iter().any(|record| {
-            record.entry.is_some() || crate::access_log::entry::writes_entry(&record.event)
-        });
-        #[cfg(not(feature = "fhir"))]
-        let entries = false;
-        !entries && writing.runs(records).len() == 1
+        self.group.entries.writer(&self.pool)
     }
 
     /// Whether every one of `records` is written as its access-log entry, so
@@ -1084,6 +1076,7 @@ pub(crate) const fn resource_class(object: ObjectClass) -> &'static str {
         ObjectClass::Directory => "directory",
         ObjectClass::Query => "query",
         ObjectClass::Template => "template",
+        ObjectClass::QueryDefinition => "query_definition",
         ObjectClass::Demographic => "demographic",
         ObjectClass::Extract => "extract",
         ObjectClass::ApplicationActivity => "application_activity",
@@ -1389,6 +1382,7 @@ pub(crate) fn object_class(stored: &str) -> Option<ObjectClass> {
         ObjectClass::Directory,
         ObjectClass::Query,
         ObjectClass::Template,
+        ObjectClass::QueryDefinition,
         ObjectClass::Demographic,
         ObjectClass::Extract,
         ObjectClass::ApplicationActivity,

@@ -86,11 +86,11 @@ definition_archetype_adl2_list	false	-	-	Some((Read, Template))	-	false	false
 definition_artefact_adl2_count	false	-	-	Some((Read, Template))	-	false	false
 definition_artefact_adl2_delete	false	-	-	Some((Delete, Template))	-	false	false
 definition_artefact_adl2_list	false	-	-	Some((Read, Template))	-	false	false
-definition_query_list	true	Some(Clinical)	false	Some((Read, Query))	Read	false	false
-definition_query_list_all	false	-	-	Some((Read, Query))	-	false	false
-definition_query_store.yaml	true	Some(Clinical)	true	Some((Create, Query))	Create	false	false
-definition_query_version_get	true	Some(Clinical)	false	Some((Read, Query))	Read	false	false
-definition_query_version_store.yaml	true	Some(Clinical)	true	Some((Create, Query))	Create	false	false
+definition_query_list	true	Some(Clinical)	false	Some((Read, QueryDefinition))	Read	false	false
+definition_query_list_all	false	-	-	Some((Read, QueryDefinition))	-	false	false
+definition_query_store.yaml	true	Some(Clinical)	true	Some((Create, QueryDefinition))	Create	false	false
+definition_query_version_get	true	Some(Clinical)	false	Some((Read, QueryDefinition))	Read	false	false
+definition_query_version_store.yaml	true	Some(Clinical)	true	Some((Create, QueryDefinition))	Create	false	false
 definition_template_adl1.4_example_get	true	Some(Clinical)	false	Some((Read, Template))	Read	false	false
 definition_template_adl1.4_get	true	Some(Clinical)	false	Some((Read, Template))	Read	false	false
 definition_template_adl1.4_list	true	Some(Clinical)	false	Some((Read, Template))	Read	false	false
