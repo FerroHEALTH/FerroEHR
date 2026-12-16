@@ -549,6 +549,7 @@ pub(crate) struct TokenArgs {
     /// Whether each token belongs to its record's shared set.
     pub(crate) shared: Vec<bool>,
     /// How many records the write holds.
+    #[cfg(feature = "fhir")]
     pub(crate) count: i32,
     /// The `search_tokens` the writers know each record's tokens resolved
     /// to, sent in place of the tokens; empty when the write names none.
@@ -639,20 +640,5 @@ impl TokenArgs {
                 i32::try_from(offset + i64::from(run.count)).map_err(AuditError::TokenCount)?;
         }
         Ok(args)
-    }
-}
-
-#[cfg(not(feature = "fhir"))]
-impl TokenArgs {
-    /// The arrays of `count` records that name no token.
-    ///
-    /// # Errors
-    /// [`AuditError::TokenCount`] when `count` exceeds what an `integer`
-    /// counts.
-    pub(crate) fn none(count: usize) -> Result<Self, AuditError> {
-        Ok(Self {
-            count: i32::try_from(count).map_err(AuditError::TokenCount)?,
-            ..Self::default()
-        })
     }
 }

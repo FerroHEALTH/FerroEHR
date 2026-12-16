@@ -402,10 +402,10 @@ impl AuditStore {
     #[cfg(not(feature = "fhir"))]
     fn batch_tokens(
         _writing: &WritePolicy,
-        records: &[AuditRecord],
+        _records: &[AuditRecord],
         _known: Option<&known_tokens::KnownTokens>,
     ) -> std::future::Ready<Result<batch::TokenArgs, AuditError>> {
-        std::future::ready(batch::TokenArgs::none(records.len()))
+        std::future::ready(Ok(batch::TokenArgs::default()))
     }
 
     /// Store one audit record and seal it before this returns: an access
