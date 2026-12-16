@@ -2064,10 +2064,10 @@ writers commit in; the audit frontier rests on the same xid order
 pg_snapshot)`, rides in the one read of the store's revisions a request
 makes, so a request finds the copy behind in that read, with no extra
 round trip. A stamp the snapshot missed is one at or above its `xmax` or
-one of its in-progress transactions, so the check reads the newest stamp at
-or above its `xmin` and, only when that one lies below its `xmax`, the
-stamps of its in-progress list: the stamps an old `xmin` leaves below
-`xmax` are never read (#7704). A refill and an
+one of its in-progress transactions, so the check reads at most the 32
+newest stamps from its `xmin` up and, when all 32 were seen, the stamps of
+its in-progress list: an old `xmin` with many stamps after it costs one
+more index search, never a walk over them (#7704). A refill and an
 erasure stamp the grants, which reads every fact again. A store that holds
 no grant stamp is refilled by the next boot before it serves, with no
 command run (#5675).

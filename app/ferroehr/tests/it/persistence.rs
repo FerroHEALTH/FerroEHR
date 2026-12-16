@@ -80,7 +80,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
     // set's table of contents.
     assert_eq!(applied("ext").await, 5);
     assert_eq!(applied("clinical").await, 18);
-    assert_eq!(applied("party").await, 23);
+    assert_eq!(applied("party").await, 24);
     assert_eq!(applied("audit").await, 14);
 
     let tables = |schema: &'static str| {
