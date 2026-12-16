@@ -252,6 +252,12 @@ impl MapDigest {
     fn of(map: &CategoryMap) -> Self {
         MapDigest(Sha256::digest(map.canonical().as_bytes()).into())
     }
+
+    /// The digest's bytes.
+    #[must_use]
+    pub const fn bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
 }
 
 impl fmt::Display for MapDigest {

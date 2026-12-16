@@ -1,8 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The parallel column arrays of the batched intake of the system chain, one
-//! entry per record, which the `unnest` of the statement reads.
+//! The rows of the batched intake of the system chain: each record's columns
+//! computed once, its content digest read from them, and the batch sent as
+//! one JSON array that the statement reads element by element, each row
+//! naming only the columns it sets, so a column a record leaves empty moves
+//! no byte over the wire. No openEHR spec governs audit storage: our own
+//! design.
 
 #![expect(
     clippy::disallowed_types,
@@ -10,8 +14,10 @@
               already-rendered FHIR document, never a typed resource"
 )]
 
+use base64::Engine as _;
 use ferrohealth_smart::assurance::AssuranceLevel;
-use jiff_sqlx::Timestamp;
+use serde::ser::{Serialize, SerializeMap, Serializer};
+use serde_json::Value;
 
 use super::{
     AuditRecord, RecordEnd, access_ehr_id, action_str, binding_columns, categories_json,
@@ -24,255 +30,506 @@ use crate::system_log::content_digest::{self, Record};
 use crate::system_log::event::ActingMode;
 use openehr_rm::draft::access_control::terminology::Confidentiality;
 
-/// Declares [`BatchColumns`] with one `Vec` per column and its
-/// `with_capacity`, so a column is named once.
-macro_rules! batch_columns {
-    ($($column:ident: $ty:ty),+ $(,)?) => {
-        /// The parallel column arrays of a batched insert, one entry per
-        /// record, which the `unnest` of the statement reads.
-        pub(super) struct BatchColumns<'a> {
-            $(pub(super) $column: Vec<$ty>,)+
-        }
-
-        impl BatchColumns<'_> {
-            pub(super) fn with_capacity(n: usize) -> Self {
-                Self {
-                    $($column: Vec::with_capacity(n),)+
-                }
-            }
-        }
-    };
+/// The columns of one record as the batched insert writes them, each computed
+/// once from its event.
+struct Columns<'a> {
+    id: uuid::Uuid,
+    recorded_at: jiff::Timestamp,
+    stored_at: jiff::Timestamp,
+    action: String,
+    outcome: i16,
+    event_code: &'a str,
+    operation: Option<&'a str>,
+    principal: Option<&'a str>,
+    patient_id: Option<&'a str>,
+    resource_class: &'a str,
+    resource_id: Option<&'a str>,
+    client_ip: Option<&'a str>,
+    token_id: Option<&'a str>,
+    domain: &'a str,
+    purpose: Option<&'a str>,
+    legal_basis: Option<String>,
+    result_count: Option<i64>,
+    request_id: Option<&'a str>,
+    roles: Option<Value>,
+    origins: Option<Value>,
+    origin_count: Option<i64>,
+    categories: Option<Value>,
+    category_basis: Option<&'static str>,
+    category_evidence: Option<Value>,
+    category_map_digest: Option<String>,
+    map_digest: Option<crate::system_log::categories::MapDigest>,
+    acting_mode: Option<&'static str>,
+    assurance_level: Option<&'static str>,
+    assurance_value: Option<&'a str>,
+    professional_id: Option<&'a str>,
+    justification: Option<Value>,
+    retention_ends: Option<String>,
+    retention_stated: bool,
+    permit: Option<&'a str>,
+    issuer: Option<&'a str>,
+    client_id: Option<&'a str>,
+    ehr_id: Option<&'a str>,
+    subject_namespace: Option<&'a str>,
+    subject_lookup_failed: bool,
+    review: Option<&'static str>,
+    category_content: Option<Value>,
+    binding: Option<&'static str>,
+    party: Option<Value>,
+    party_groups: Option<Value>,
+    provider: Option<Value>,
+    representation: Option<Value>,
+    external_fields: Option<Value>,
+    agreement: Option<Value>,
+    actor_chain: Option<Value>,
+    facilities: Option<Value>,
+    binding_detail: Option<Value>,
+    summary: Option<Value>,
+    token_attributes: Option<Value>,
 }
 
-batch_columns! {
-    ids: uuid::Uuid,
-    recorded_at: Timestamp,
-    stored_at: Timestamp,
-    actions: String,
-    outcomes: i16,
-    event_codes: &'a str,
-    operations: Option<&'a str>,
-    principals: Option<&'a str>,
-    patient_ids: Option<&'a str>,
-    resource_classes: &'a str,
-    resource_ids: Option<&'a str>,
-    client_ips: Option<&'a str>,
-    token_ids: Option<&'a str>,
-    domains: &'a str,
-    purposes: Option<&'a str>,
-    legal_bases: Option<String>,
-    result_counts: Option<i64>,
-    request_ids: Option<&'a str>,
-    roles: Option<serde_json::Value>,
-    origins: Option<serde_json::Value>,
-    origin_counts: Option<i64>,
-    categories: Option<serde_json::Value>,
-    bases: Option<&'static str>,
-    evidence: Option<serde_json::Value>,
-    digests: Option<String>,
-    modes: Option<&'static str>,
-    levels: Option<&'static str>,
-    values: Option<&'a str>,
-    professionals: Option<&'a str>,
-    justifications: Option<serde_json::Value>,
-    ends: Option<String>,
-    stated: bool,
-    permits: Option<&'a str>,
-    issuers: Option<&'a str>,
-    clients: Option<&'a str>,
-    ehr_ids: Option<&'a str>,
-    namespaces: Option<&'a str>,
-    lookups_failed: bool,
-    reviews: Option<&'static str>,
-    contents: Option<serde_json::Value>,
-    bindings: Option<&'static str>,
-    parties: Option<serde_json::Value>,
-    groups: Option<serde_json::Value>,
-    providers: Option<serde_json::Value>,
-    representations: Option<serde_json::Value>,
-    externals: Option<serde_json::Value>,
-    agreements: Option<serde_json::Value>,
-    actor_chains: Option<serde_json::Value>,
-    facilities: Option<serde_json::Value>,
-    details: Option<serde_json::Value>,
-    summaries: Option<serde_json::Value>,
-    token_attributes: Option<serde_json::Value>,
+/// `value`, with a JSON `null` taken as no value: the column then holds SQL
+/// `NULL`, which the content digest writes as it writes a JSON `null`.
+fn present(value: Option<Value>) -> Option<Value> {
+    value.filter(|value| !value.is_null())
 }
 
-impl<'a> BatchColumns<'a> {
-    /// Append one record, with the retention end it states (`None` when it
-    /// states none), written at `stored_at`, to every column; both instants
-    /// at the microsecond, the precision the store keeps.
+impl<'a> Columns<'a> {
+    /// The columns of `record`, with the retention end it states (`None` when
+    /// it states none), written at `stored_at`; both instants at the
+    /// microsecond, the precision the store keeps.
     ///
     /// # Errors
     /// [`AuditError::Render`] when the classified content cannot be written as
     /// JSON.
-    pub(super) fn push(
-        &mut self,
+    fn of(
         record: &'a AuditRecord,
         end: Option<&RecordEnd>,
         stored_at: jiff::Timestamp,
-    ) -> Result<(), AuditError> {
+    ) -> Result<Self, AuditError> {
         let AuditRecord { event, subject, .. } = record;
-        self.ids.push(uuid::Uuid::now_v7());
-        self.recorded_at
-            .push(Timestamp::from(content_digest::to_microsecond(
-                event.timestamp,
-            )));
-        self.stored_at.push(Timestamp::from(stored_at));
-        self.actions.push(action_str(event));
-        self.outcomes.push(outcome_smallint(event));
-        self.event_codes.push(event_code(event));
-        self.operations.push(operation(event));
-        self.principals.push(nonempty_opt(&event.user_id));
-        self.patient_ids.push(subject.as_deref());
-        self.resource_classes.push(resource_class(event.object));
-        self.resource_ids.push(event.object_id.as_deref());
-        self.client_ips.push(event.client_ip.as_deref());
-        self.token_ids.push(event.token_id.as_deref());
-        self.domains.push(event.domain.as_str());
-        self.purposes.push(event.purpose.as_deref());
-        self.legal_bases.push(
-            event
-                .legal_basis
-                .map(crate::system_log::event::legal_basis_text),
-        );
-        self.result_counts.push(result_count(event));
-        self.request_ids.push(event.request_id.as_deref());
-        self.roles.push(roles_json(event));
-        self.origins.push(origins_json(event));
-        self.origin_counts.push(origin_count(event));
-        self.categories.push(categories_json(event));
-        self.bases.push(category_basis(event));
-        self.evidence.push(category_evidence_json(event));
-        self.digests.push(category_map_digest(event));
-        self.modes.push(event.actor.mode.map(ActingMode::as_str));
-        self.levels
-            .push(event.actor.assurance_level.map(AssuranceLevel::as_str));
-        self.values.push(event.actor.assurance_value.as_deref());
-        self.professionals
-            .push(event.actor.professional_id.as_deref());
-        self.justifications.push(justification_json(event));
-        self.ends.push(match end {
-            Some(RecordEnd::On(date)) => Some(date.to_string()),
-            Some(RecordEnd::Never) | None => None,
-        });
-        self.stated.push(end.is_some());
-        self.permits.push(event.permit.as_deref());
-        self.issuers.push(event.issuer.as_deref());
-        self.clients.push(event.client_id.as_deref());
-        self.ehr_ids.push(access_ehr_id(event));
-        self.namespaces.push(event.subject_namespace.as_deref());
-        self.lookups_failed.push(event.subject_lookup_failed);
-        self.reviews.push(event.review.map(Confidentiality::code));
-        self.contents.push(category_content_json(event)?);
         let (binding, json) = binding_columns(event);
-        self.bindings.push(binding);
         let [
             party,
-            groups,
+            party_groups,
             provider,
             representation,
-            external,
+            external_fields,
             agreement,
-            chain,
-            facility,
-            detail,
+            actor_chain,
+            facilities,
+            binding_detail,
             summary,
-        ] = json;
-        self.parties.push(party);
-        self.groups.push(groups);
-        self.providers.push(provider);
-        self.representations.push(representation);
-        self.externals.push(external);
-        self.agreements.push(agreement);
-        self.actor_chains.push(chain);
-        self.facilities.push(facility);
-        self.details.push(detail);
-        self.summaries.push(summary);
-        self.token_attributes.push(token_attributes_json(event));
-        Ok(())
+        ] = json.map(present);
+        Ok(Self {
+            id: uuid::Uuid::now_v7(),
+            recorded_at: content_digest::to_microsecond(event.timestamp),
+            stored_at,
+            action: action_str(event),
+            outcome: outcome_smallint(event),
+            event_code: event_code(event),
+            operation: operation(event),
+            principal: nonempty_opt(&event.user_id),
+            patient_id: subject.as_deref(),
+            resource_class: resource_class(event.object),
+            resource_id: event.object_id.as_deref(),
+            client_ip: event.client_ip.as_deref(),
+            token_id: event.token_id.as_deref(),
+            domain: event.domain.as_str(),
+            purpose: event.purpose.as_deref(),
+            legal_basis: event
+                .legal_basis
+                .map(crate::system_log::event::legal_basis_text),
+            result_count: result_count(event),
+            request_id: event.request_id.as_deref(),
+            roles: present(roles_json(event)),
+            origins: present(origins_json(event)),
+            origin_count: origin_count(event),
+            categories: present(categories_json(event)),
+            category_basis: category_basis(event),
+            category_evidence: present(category_evidence_json(event)),
+            category_map_digest: category_map_digest(event),
+            map_digest: event.category_map_digest,
+            acting_mode: event.actor.mode.map(ActingMode::as_str),
+            assurance_level: event.actor.assurance_level.map(AssuranceLevel::as_str),
+            assurance_value: event.actor.assurance_value.as_deref(),
+            professional_id: event.actor.professional_id.as_deref(),
+            justification: present(justification_json(event)),
+            retention_ends: match end {
+                Some(RecordEnd::On(date)) => Some(date.to_string()),
+                Some(RecordEnd::Never) | None => None,
+            },
+            retention_stated: end.is_some(),
+            permit: event.permit.as_deref(),
+            issuer: event.issuer.as_deref(),
+            client_id: event.client_id.as_deref(),
+            ehr_id: access_ehr_id(event),
+            subject_namespace: event.subject_namespace.as_deref(),
+            subject_lookup_failed: event.subject_lookup_failed,
+            review: event.review.map(Confidentiality::code),
+            category_content: present(category_content_json(event)?),
+            binding,
+            party,
+            party_groups,
+            provider,
+            representation,
+            external_fields,
+            agreement,
+            actor_chain,
+            facilities,
+            binding_detail,
+            summary,
+            token_attributes: present(token_attributes_json(event)),
+        })
+    }
+
+    /// The columns as the content digest reads them, under the policy
+    /// `policy` names.
+    fn record<'b>(&'b self, policy: &'b [u8]) -> Record<'b> {
+        Record {
+            id: self.id,
+            recorded_at: self.recorded_at,
+            stored_at: self.stored_at,
+            action: &self.action,
+            outcome: self.outcome,
+            event_code: self.event_code,
+            operation: self.operation,
+            principal: self.principal,
+            patient_id: self.patient_id,
+            resource_class: self.resource_class,
+            resource_id: self.resource_id,
+            client_ip: self.client_ip,
+            token_id: self.token_id,
+            domain: self.domain,
+            purpose: self.purpose,
+            legal_basis: self.legal_basis.as_deref(),
+            result_count: self.result_count,
+            request_id: self.request_id,
+            roles: self.roles.as_ref(),
+            origins: self.origins.as_ref(),
+            origin_count: self.origin_count,
+            categories: self.categories.as_ref(),
+            category_basis: self.category_basis,
+            category_evidence: self.category_evidence.as_ref(),
+            category_map_digest: self.category_map_digest.as_deref(),
+            acting_mode: self.acting_mode,
+            assurance_level: self.assurance_level,
+            assurance_value: self.assurance_value,
+            professional_id: self.professional_id,
+            justification: self.justification.as_ref(),
+            retention_ends: self.retention_ends.as_deref(),
+            retention_stated: self.retention_stated,
+            permit: self.permit,
+            issuer: self.issuer,
+            client_id: self.client_id,
+            ehr_id: self.ehr_id,
+            subject_namespace: self.subject_namespace,
+            subject_lookup_failed: self.subject_lookup_failed,
+            review: self.review,
+            category_content: self.category_content.as_ref(),
+            render_policy: policy,
+            binding: self.binding,
+            party: self.party.as_ref(),
+            party_groups: self.party_groups.as_ref(),
+            provider: self.provider.as_ref(),
+            representation: self.representation.as_ref(),
+            external_fields: self.external_fields.as_ref(),
+            agreement: self.agreement.as_ref(),
+            actor_chain: self.actor_chain.as_ref(),
+            facilities: self.facilities.as_ref(),
+            binding_detail: self.binding_detail.as_ref(),
+            summary: self.summary.as_ref(),
+            digest_version: content_digest::VERSION,
+            token_attributes: self.token_attributes.as_ref(),
+        }
     }
 }
 
-impl BatchColumns<'_> {
-    /// The content digest of each record ([`content_digest`]), every one
-    /// rendered under the policy `policy` names.
-    ///
-    /// # Errors
-    /// [`AuditError::Digest`] when a record has no RFC 8785 form.
-    pub(super) fn content_digests(&self, policy: &[u8]) -> Result<Vec<Vec<u8>>, AuditError> {
-        let digests = (0..self.ids.len()).map(|i| {
-            let record = self.record(i, policy);
-            content_digest::of(&record)
-                .map(|digest| digest.to_vec())
-                .map_err(AuditError::Digest)
-        });
-        digests.collect()
-    }
-
-    /// The columns of record `i` as its content digest reads them.
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "i is below self.ids.len(), and push appends one entry to every column together"
-    )]
-    fn record<'b>(&'b self, i: usize, policy: &'b [u8]) -> Record<'b> {
-        Record {
-            id: self.ids[i],
-            recorded_at: self.recorded_at[i].to_jiff(),
-            stored_at: self.stored_at[i].to_jiff(),
-            action: &self.actions[i],
-            outcome: self.outcomes[i],
-            event_code: self.event_codes[i],
-            operation: self.operations[i],
-            principal: self.principals[i],
-            patient_id: self.patient_ids[i],
-            resource_class: self.resource_classes[i],
-            resource_id: self.resource_ids[i],
-            client_ip: self.client_ips[i],
-            token_id: self.token_ids[i],
-            domain: self.domains[i],
-            purpose: self.purposes[i],
-            legal_basis: self.legal_bases[i].as_deref(),
-            result_count: self.result_counts[i],
-            request_id: self.request_ids[i],
-            roles: self.roles[i].as_ref(),
-            origins: self.origins[i].as_ref(),
-            origin_count: self.origin_counts[i],
-            categories: self.categories[i].as_ref(),
-            category_basis: self.bases[i],
-            category_evidence: self.evidence[i].as_ref(),
-            category_map_digest: self.digests[i].as_deref(),
-            acting_mode: self.modes[i],
-            assurance_level: self.levels[i],
-            assurance_value: self.values[i],
-            professional_id: self.professionals[i],
-            justification: self.justifications[i].as_ref(),
-            retention_ends: self.ends[i].as_deref(),
-            retention_stated: self.stated[i],
-            permit: self.permits[i],
-            issuer: self.issuers[i],
-            client_id: self.clients[i],
-            ehr_id: self.ehr_ids[i],
-            subject_namespace: self.namespaces[i],
-            subject_lookup_failed: self.lookups_failed[i],
-            review: self.reviews[i],
-            category_content: self.contents[i].as_ref(),
-            render_policy: policy,
-            binding: self.bindings[i],
-            party: self.parties[i].as_ref(),
-            party_groups: self.groups[i].as_ref(),
-            provider: self.providers[i].as_ref(),
-            representation: self.representations[i].as_ref(),
-            external_fields: self.externals[i].as_ref(),
-            agreement: self.agreements[i].as_ref(),
-            actor_chain: self.actor_chains[i].as_ref(),
-            facilities: self.facilities[i].as_ref(),
-            binding_detail: self.details[i].as_ref(),
-            summary: self.summaries[i].as_ref(),
-            digest_version: content_digest::VERSION,
-            token_attributes: self.token_attributes[i].as_ref(),
+/// Declares, from one list, the JSON key each column of a system record
+/// carries in its row of the intake ([`Row`]), as the constants of `key`, and
+/// the batched insert that reads those rows, [`INSERT_BATCH`]. A key is one
+/// letter, so a row spends one byte on each column it names; every key is
+/// quoted in the statement, where an unquoted name folds to lower case.
+macro_rules! intake {
+    (
+        $($column:ident $key:literal $type:literal),+ ;
+        $($wrapped:ident $wkey:literal $wtype:literal => $select:literal),+ $(,)?
+    ) => {
+        /// The JSON key of each column in a row of the intake.
+        #[expect(non_upper_case_globals, reason = "each key is named by the column it carries")]
+        mod key {
+            $(pub(super) const $column: &str = $key;)+
+            $(pub(super) const $wrapped: &str = $wkey;)+
         }
+
+        /// The batched write of the system records (#6203, #6242, #7710): one
+        /// `audit.audit_event` row per object of the JSON array in `$1`
+        /// ([`Row`]), a column the object leaves out written as `NULL` (or
+        /// `false`), under the render policy whose id is `$2`, stored at `$9`,
+        /// and held under the reservation in `$8` by `audit.audit_event_hold`.
+        /// The xid is taken in the materialized `own_xid` before any row draws
+        /// its position ([`crate::access_log::frontier`]). A record's search
+        /// tokens arrive as its tokens in `$3` to `$7`, which
+        /// `audit.search_tokens_of` resolves (#6633), or as the ids its writer
+        /// learned under the token epoch in `$11`, under key `_`, refused when
+        /// retention has moved the epoch since. With `$10` set, the statement
+        /// answers the ids it resolved and the epoch.
+        const INSERT_BATCH: &str = concat!(
+            "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
+             lk AS MATERIALIZED (SELECT pg_catalog.pg_advisory_xact_lock_shared( \
+             pg_catalog.hashtext('audit.audit_search_token'), 0)), \
+             ep AS MATERIALIZED (SELECT coalesce(pg_catalog.pg_sequence_last_value( \
+             'audit.audit_search_token_epoch'::regclass), 0) AS epoch FROM lk), \
+             pol AS MATERIALIZED (SELECT coalesce((SELECT p.digest FROM audit.audit_render_policy p \
+             WHERE p.id = $2::integer), audit.audit_event_intake_unknown_policy($2::integer)) AS digest), \
+             tok AS MATERIALIZED (SELECT t.record, t.tokens FROM audit.search_tokens_of($3::integer[], \
+             $4::text[], $5::text[], $6::text[], $7::boolean[], jsonb_array_length($1::jsonb)) t), \
+             written AS (INSERT INTO audit.audit_event (",
+            $(stringify!($column), ", ",)+
+            $(stringify!($wrapped), ", ",)+
+            "render_policy, search_tokens, stored_at) SELECT ",
+            $("v.\"", $key, "\", ",)+
+            $($select, ", ",)+
+            "pol.digest, CASE WHEN v.\"_\" IS NULL THEN t.tokens::integer[] \
+             WHEN ep.epoch = $11::bigint THEN v.\"_\" \
+             ELSE audit.audit_event_intake_stale_tokens($11::bigint) END, $9::timestamptz \
+             FROM own_xid CROSS JOIN pol CROSS JOIN ep \
+             CROSS JOIN LATERAL jsonb_array_elements($1::jsonb) WITH ORDINALITY AS e(row, ord) \
+             CROSS JOIN LATERAL jsonb_to_record(e.row) AS v(",
+            $("\"", $key, "\" ", $type, ", ",)+
+            $("\"", $wkey, "\" ", $wtype, ", ",)+
+            "\"_\" integer[]) \
+             JOIN tok t ON t.record = e.ord \
+             RETURNING seq), \
+             hold AS (INSERT INTO audit.audit_event_hold (seq, reserved_by) \
+             SELECT w.seq, $8::uuid FROM written w WHERE $8::uuid IS NOT NULL) \
+             SELECT t.record, t.tokens::integer[], ep.epoch FROM tok t CROSS JOIN ep \
+             WHERE $10::boolean AND t.record = ANY($3::integer[])"
+        );
+    };
+}
+
+intake! {
+    id "a" "uuid",
+    recorded_at "b" "timestamptz",
+    action "c" "text",
+    outcome "d" "smallint",
+    event_code "e" "text",
+    operation "f" "text",
+    principal "g" "text",
+    patient_id "h" "text",
+    resource_class "i" "text",
+    resource_id "j" "text",
+    client_ip "k" "text",
+    token_id "l" "text",
+    domain "m" "text",
+    purpose "n" "text",
+    legal_basis "o" "text",
+    result_count "p" "bigint",
+    request_id "q" "text",
+    roles "r" "jsonb",
+    origins "s" "jsonb",
+    origin_count "t" "bigint",
+    categories "u" "jsonb",
+    category_basis "v" "text",
+    category_evidence "w" "jsonb",
+    acting_mode "y" "text",
+    assurance_level "z" "text",
+    assurance_value "A" "text",
+    professional_id "B" "text",
+    justification "C" "jsonb",
+    retention_ends "D" "date",
+    permit "E" "text",
+    issuer "F" "text",
+    client_id "G" "text",
+    ehr_id "H" "text",
+    subject_namespace "I" "text",
+    category_content "J" "jsonb",
+    binding "K" "text",
+    party "L" "jsonb",
+    party_groups "M" "jsonb",
+    provider "N" "jsonb",
+    representation "O" "jsonb",
+    external_fields "P" "jsonb",
+    agreement "Q" "jsonb",
+    actor_chain "R" "jsonb",
+    facilities "S" "jsonb",
+    binding_detail "T" "jsonb",
+    summary "U" "jsonb",
+    token_attributes "V" "jsonb",
+    review "W" "text";
+    category_map_digest "x" "text" => "'sha256:' || encode(decode(v.\"x\", 'base64'), 'hex')",
+    retention_stated "X" "boolean" => "coalesce(v.\"X\", false)",
+    subject_lookup_failed "Y" "boolean" => "coalesce(v.\"Y\", false)",
+    content_digest "Z" "text" => "decode(v.\"Z\", 'base64')",
+}
+
+/// Writes `records`, with their retention `ends` (one per record, or none),
+/// by [`INSERT_BATCH`] on `conn`, under the policy `policy` names, their
+/// search tokens as `tokens` holds them; teaches `known`, when given, the
+/// `search_tokens` the statement resolved. Returns each record's id.
+///
+/// # Errors
+/// [`AuditError::Render`] and [`AuditError::Digest`] when a record has no
+/// stored form, and [`AuditError::Store`] when the statement fails.
+pub(super) async fn insert(
+    conn: &mut sqlx::PgConnection,
+    records: &[AuditRecord],
+    ends: &[RecordEnd],
+    policy: &super::writers::Registered,
+    tokens: TokenArgs,
+    reserved_by: Option<uuid::Uuid>,
+    known: Option<&super::known_tokens::KnownTokens>,
+) -> Result<Vec<uuid::Uuid>, AuditError> {
+    let stored_at = content_digest::to_microsecond(jiff::Timestamp::now());
+    let columns = records
+        .iter()
+        .enumerate()
+        .map(|(index, record)| Columns::of(record, ends.get(index), stored_at))
+        .collect::<Result<Vec<_>, _>>()?;
+    let ids = columns.iter().map(|columns| columns.id).collect();
+    let rows = columns
+        .iter()
+        .zip((0..).map(|record| tokens.known.get(record).cloned().flatten()))
+        .map(|(columns, held)| {
+            let record = columns.record(&policy.digest);
+            let digest = content_digest::of(&record).map_err(AuditError::Digest)?;
+            Ok(Row {
+                record,
+                digest,
+                map_digest: columns.map_digest,
+                held,
+            })
+        })
+        .collect::<Result<Vec<_>, AuditError>>()?;
+    let resolved: Vec<(i32, Vec<i32>, i64)> = sqlx::query_as(INSERT_BATCH)
+        .bind(sqlx::types::Json(rows))
+        .bind(policy.id)
+        .bind(nonempty(tokens.records))
+        .bind(nonempty(tokens.parameters))
+        .bind(nonempty(tokens.systems))
+        .bind(nonempty(tokens.codes))
+        .bind(nonempty(tokens.shared))
+        .bind(reserved_by)
+        .bind(jiff_sqlx::Timestamp::from(stored_at))
+        .bind(known.is_some())
+        .bind(tokens.epoch)
+        .fetch_all(&mut *conn)
+        .await?;
+    if let Some(known) = known {
+        known.learn(tokens.taught, resolved);
+    }
+    Ok(ids)
+}
+
+/// `values`, or `NULL` when there are none: an empty array crosses the wire
+/// with its header, `NULL` with four bytes.
+fn nonempty<T>(values: Vec<T>) -> Option<Vec<T>> {
+    (!values.is_empty()).then_some(values)
+}
+
+/// One row of the intake: a record's columns and its content digest, written
+/// as a JSON object that names, by its [`key`], each column the record sets,
+/// each digest in base64, and under `_` the `search_tokens` the writers know
+/// its tokens resolved to.
+struct Row<'a> {
+    record: Record<'a>,
+    digest: [u8; 32],
+    /// The category map digest, sent as its bytes in base64; the statement
+    /// writes the column's `sha256:` text from them.
+    map_digest: Option<crate::system_log::categories::MapDigest>,
+    held: Option<std::sync::Arc<[i32]>>,
+}
+
+impl Serialize for Row<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let r = &self.record;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry(key::id, &r.id)?;
+        map.serialize_entry(key::recorded_at, &r.recorded_at)?;
+        map.serialize_entry(key::action, r.action)?;
+        map.serialize_entry(key::outcome, &r.outcome)?;
+        map.serialize_entry(key::event_code, r.event_code)?;
+        map.serialize_entry(key::resource_class, r.resource_class)?;
+        map.serialize_entry(key::domain, r.domain)?;
+        let base64 = base64::engine::general_purpose::STANDARD;
+        map.serialize_entry(key::content_digest, &base64.encode(self.digest))?;
+        if let Some(map_digest) = self.map_digest {
+            map.serialize_entry(key::category_map_digest, &base64.encode(map_digest.bytes()))?;
+        }
+        let texts = [
+            (key::operation, r.operation),
+            (key::principal, r.principal),
+            (key::patient_id, r.patient_id),
+            (key::resource_id, r.resource_id),
+            (key::client_ip, r.client_ip),
+            (key::token_id, r.token_id),
+            (key::purpose, r.purpose),
+            (key::legal_basis, r.legal_basis),
+            (key::request_id, r.request_id),
+            (key::category_basis, r.category_basis),
+            (key::acting_mode, r.acting_mode),
+            (key::assurance_level, r.assurance_level),
+            (key::assurance_value, r.assurance_value),
+            (key::professional_id, r.professional_id),
+            (key::retention_ends, r.retention_ends),
+            (key::permit, r.permit),
+            (key::issuer, r.issuer),
+            (key::client_id, r.client_id),
+            (key::ehr_id, r.ehr_id),
+            (key::subject_namespace, r.subject_namespace),
+            (key::review, r.review),
+            (key::binding, r.binding),
+        ];
+        for (column, text) in texts {
+            if let Some(text) = text {
+                map.serialize_entry(column, text)?;
+            }
+        }
+        for (column, count) in [
+            (key::result_count, r.result_count),
+            (key::origin_count, r.origin_count),
+        ] {
+            if let Some(count) = count {
+                map.serialize_entry(column, &count)?;
+            }
+        }
+        for (column, set) in [
+            (key::retention_stated, r.retention_stated),
+            (key::subject_lookup_failed, r.subject_lookup_failed),
+        ] {
+            if set {
+                map.serialize_entry(column, &true)?;
+            }
+        }
+        let documents = [
+            (key::roles, r.roles),
+            (key::origins, r.origins),
+            (key::categories, r.categories),
+            (key::category_evidence, r.category_evidence),
+            (key::justification, r.justification),
+            (key::category_content, r.category_content),
+            (key::party, r.party),
+            (key::party_groups, r.party_groups),
+            (key::provider, r.provider),
+            (key::representation, r.representation),
+            (key::external_fields, r.external_fields),
+            (key::agreement, r.agreement),
+            (key::actor_chain, r.actor_chain),
+            (key::facilities, r.facilities),
+            (key::binding_detail, r.binding_detail),
+            (key::summary, r.summary),
+            (key::token_attributes, r.token_attributes),
+        ];
+        for (column, document) in documents {
+            if let Some(document) = document {
+                map.serialize_entry(column, document)?;
+            }
+        }
+        if let Some(held) = &self.held {
+            map.serialize_entry("_", &**held)?;
+        }
+        map.end()
     }
 }
 
@@ -293,6 +550,15 @@ pub(crate) struct TokenArgs {
     pub(crate) shared: Vec<bool>,
     /// How many records the write holds.
     pub(crate) count: i32,
+    /// The `search_tokens` the writers know each record's tokens resolved
+    /// to, sent in place of the tokens; empty when the write names none.
+    pub(crate) known: Vec<Option<std::sync::Arc<[i32]>>>,
+    /// The token epoch the `known` sets were learned under, when there is
+    /// one.
+    pub(crate) epoch: Option<i64>,
+    /// The tokens of each record sent as text, by its 1-based position,
+    /// which the written statement teaches the writers.
+    pub(crate) taught: Vec<(i32, super::known_tokens::Tokens)>,
 }
 
 #[cfg(feature = "fhir")]
@@ -321,6 +587,32 @@ impl TokenArgs {
                 args.codes.push(token.code);
             }
         }
+        Ok(args)
+    }
+
+    /// [`Self::of`], each record whose tokens `known` knows resolved naming
+    /// their `search_tokens` in place of the tokens, and each other record's
+    /// tokens kept to be taught.
+    ///
+    /// # Errors
+    /// As [`Self::of`].
+    pub(crate) fn of_known(
+        mut records: Vec<std::collections::BTreeSet<crate::system_log::search::SearchToken>>,
+        known: &super::known_tokens::KnownTokens,
+    ) -> Result<Self, AuditError> {
+        let (epoch, held) = known.named(records.iter());
+        let mut taught = Vec::new();
+        for ((record, tokens), named) in (1..).zip(&mut records).zip(&held) {
+            if named.is_some() {
+                tokens.clear();
+            } else if !tokens.is_empty() {
+                taught.push((record, tokens.clone()));
+            }
+        }
+        let mut args = Self::of(records)?;
+        args.epoch = held.iter().any(Option::is_some).then_some(epoch);
+        args.known = held;
+        args.taught = taught;
         Ok(args)
     }
 
