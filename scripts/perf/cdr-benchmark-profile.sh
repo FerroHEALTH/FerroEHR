@@ -132,9 +132,10 @@ prof_plans() {
 # guarded commit opens with the `ehr` row's modifiable check; the gathered
 # and held intakes take their transaction's xid first; the frontier reads,
 # tokenises and copies entries; an AQL statement scoped to one EHR binds
-# `"e0"."id"` and an `ehr_id` as parameters; the read selects the party
-# revisions beside a version. Each statement is kept with its group and
-# counts, without its text, for the targets (#7559).
+# that EHR once as `ehr_pin` (#7707), or `"e0"."id"` and an `ehr_id` as
+# parameters; the read selects the party revisions beside a version. Each
+# statement is kept with its group and counts, without its text, for the
+# targets (#7559).
 prof_ferroehr_groups() {
   local profile="$1" plans="$2" requests="$3"
   jq -n --slurpfile p "$profile" --slurpfile pl "$plans" --argjson r "$requests" '
@@ -144,7 +145,9 @@ prof_ferroehr_groups() {
         elif ($q | test("own_xid")) then "intake"
         elif ($q | test("access_log_index|search_tokens_of|AS row_part|audit\\.")) then "frontier"
         elif ($q | test("\"q\" AS MATERIALIZED|access_set_0")) then
-          (if ($q | test("\"e0\"\\.\"id\" = \\$[0-9]+")) and ($q | test("ehr_id\" = \\$[0-9]+")) then "aql_single_ehr" else "aql_population" end)
+          (if ($q | test("\"ehr_pin\" AS \\(SELECT CAST\\(\\$[0-9]+ AS uuid\\)"))
+              or (($q | test("\"e0\"\\.\"id\" = \\$[0-9]+")) and ($q | test("ehr_id\" = \\$[0-9]+")))
+           then "aql_single_ehr" else "aql_population" end)
         elif ($q | test("party_door\\.party_revisions")) and ($q | test("v\\.vo_id, v\\.kind")) then "read"
         else "other" end;
     def per(f): (f / $r * 1000 | round) / 1000;
