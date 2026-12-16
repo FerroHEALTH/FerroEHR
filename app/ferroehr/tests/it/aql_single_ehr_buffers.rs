@@ -67,7 +67,7 @@ const SHAPES: [Shape; 6] = [
               FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(20),
-        ceiling: 336,
+        ceiling: 269,
     },
     Shape {
         name: "latest blood pressure",
@@ -98,7 +98,7 @@ const SHAPES: [Shape; 6] = [
               CONTAINS EVALUATION ev[openEHR-EHR-EVALUATION.problem_diagnosis.v1] \
               ORDER BY c/context/start_time/value DESC",
         fetch: Some(50),
-        ceiling: 236,
+        ceiling: 223,
     },
     Shape {
         name: "latest pulse",
@@ -114,7 +114,7 @@ const SHAPES: [Shape; 6] = [
         name: "count",
         aql: "SELECT count(c) FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c",
         fetch: None,
-        ceiling: 114,
+        ceiling: 28,
     },
 ];
 

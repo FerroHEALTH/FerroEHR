@@ -237,7 +237,10 @@ impl Builder<'_> {
                 on = on.and(cond);
             }
         }
-        let rows = bound_rows(Node::Table, &inner, on);
+        let mut rows = bound_rows(Node::Table, &inner, on);
+        // NOTE: our own design (#7707), a deferred step is single-valued, so its scan of the
+        // parent's subtree stops at the one row it binds.
+        rows.limit(1);
         if let Some(deferred) = self.deferred.as_mut() {
             if !deferred.binds(parent) && !deferred.parents.iter().any(|p| p == parent) {
                 deferred.parents.push(parent.to_owned());
