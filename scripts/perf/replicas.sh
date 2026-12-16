@@ -59,7 +59,7 @@ reload_up() {
   docker run -d --name "$RELOAD_PG" --network "$NETWORK" \
     -e "POSTGRES_PASSWORD=$PG_SUPER_SECRET" -e PG_INIT_USER=ferroehr -e "PG_INIT_PASSWORD=$PG_SECRET" \
     -e PG_INIT_DB=ferroehr "$pg_image" \
-    -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all >/dev/null
+    -c shared_preload_libraries=pg_stat_statements,pg_prewarm -c pg_stat_statements.track=all >/dev/null
   wait_for "PostgreSQL" 60 docker exec "$RELOAD_PG" pg_isready -h 127.0.0.1 -U ferroehr -d ferroehr
   reload_sql "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" >/dev/null
   for ((i = 1; i <= count; i++)); do

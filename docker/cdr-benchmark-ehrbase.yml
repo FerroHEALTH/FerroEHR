@@ -5,7 +5,8 @@
 # its PostgreSQL image, from the FerroTASK mirror of docker.io/ehrbase, under
 # the limits the campaign gives FerroEHR's quickstart: the server and
 # PostgreSQL 4 CPUs and 4 GiB each, `shared_buffers` 1GB, `work_mem` 16MB,
-# `max_connections` 100, `max_wal_size` 4GB, `wal_compression` lz4.
+# `max_connections` 100, `max_wal_size` 4GB, `wal_compression` lz4, and
+# `pg_prewarm` preloaded.
 # `scripts/perf/cdr-benchmark.sh compare` runs it; nothing else does.
 # EHRbase is prior art and the comparison point, never an oracle.
 # No openEHR spec governs this: our own measurement procedure.
@@ -15,7 +16,7 @@ services:
     command:
       - postgres
       - -c
-      - shared_preload_libraries=pg_stat_statements
+      - shared_preload_libraries=pg_stat_statements,pg_prewarm
       - -c
       - shared_buffers=1GB
       - -c

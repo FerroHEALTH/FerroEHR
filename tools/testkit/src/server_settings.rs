@@ -10,7 +10,8 @@
 /// statement budget test of `ferroehr-rest` (#5885), as CI's server does
 /// (`docker/ci-postgres/Dockerfile`), with room for the statements of every
 /// clone a parallel run holds at once, so none is evicted while a test counts
-/// it (a dropped clone's statements leave with it, [`crate::TestDb`]). It
+/// it (a dropped clone's statements leave with it, [`crate::TestDb`]), and
+/// `pg_prewarm`, which every `FerroEHR` server loads. It
 /// keeps 1 GB of past WAL (`PostgreSQL` docs § "Replication", `wal_keep_size`),
 /// so a checkpoint during a parallel run removes no segment a WAL budget is
 /// about to read with `pg_walinspect` (#6035).
@@ -25,7 +26,7 @@ pub(crate) const COMMAND: [&str; 17] = [
     "-c",
     "max_connections=400",
     "-c",
-    "shared_preload_libraries=pg_stat_statements",
+    "shared_preload_libraries=pg_stat_statements,pg_prewarm",
     "-c",
     "pg_stat_statements.track=all",
     "-c",

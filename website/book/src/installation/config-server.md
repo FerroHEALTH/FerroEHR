@@ -488,6 +488,39 @@ Where PostgreSQL runs outside a container, the same sum sets its share of
 the host's memory. `min_connections` keeps fewer connections open while
 idle, which saves their memory at the price of opening the rest under load.
 
+### Warming the buffers after a restart
+
+A restarted or failed-over PostgreSQL starts with empty shared buffers, and
+every read misses until traffic has read the hot set back in. Load
+`pg_prewarm` and keep its `autoprewarm` worker on: the worker writes the list
+of blocks in shared buffers to `autoprewarm.blocks` every
+`pg_prewarm.autoprewarm_interval` (five minutes by default) and at shutdown,
+and loads those blocks back after the next start ([PostgreSQL 18
+documentation, F.30
+`pg_prewarm`](https://www.postgresql.org/docs/18/pgprewarm.html)). Both
+settings take effect only at server start:
+
+```conf
+# postgresql.conf
+shared_preload_libraries = 'pg_stat_statements,pg_prewarm'
+pg_prewarm.autoprewarm = on
+```
+
+The worker needs no `CREATE EXTENSION`. The quickstart compose file starts
+PostgreSQL this way; on a managed PostgreSQL, add `pg_prewarm` to the
+provider's list of preloaded libraries.
+
+`db_buffer_blocks` on `GET /management/prometheus` shows whether the hot set
+fits: it carries the database's `blks_hit` and `blks_read` from
+`pg_stat_database` as `kind="hit"` and `kind="read"`, one series per pool,
+read every 30 seconds in the background, never on a request or a scrape
+([PostgreSQL 18 documentation, 27.2.17
+`pg_stat_database`](https://www.postgresql.org/docs/18/monitoring-stats.html#MONITORING-PG-STAT-DATABASE-VIEW)).
+The hit ratio is `rate(hit) / (rate(hit) + rate(read))`; a ratio that stays
+low after the first minutes asks for more `shared_buffers`. The Grafana
+dashboard the chart and the compose observability overlay ship plots it per
+pool, and the viewer's **Server** page lists the counters under **Metrics**.
+
 `statement_timeout` is the backstop for every statement. An AQL query
 (ad hoc or stored) and the composition-count statistics stop sooner when their
 caller goes away: a client that disconnects, or the AQL engine's own
