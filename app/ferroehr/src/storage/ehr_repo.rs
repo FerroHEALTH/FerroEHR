@@ -151,28 +151,20 @@ pub async fn ehr_subject_columns(
 }
 
 /// The statement [`ehr_summary_read`] runs, `$head` leading its select list.
+// NOTE: our own design (#7721), the `EHR_STATUS` and `EHR_ACCESS` ids come from their head rows,
+// which every committed object has, with no read of their versions.
 macro_rules! ehr_summary_select {
     ($head:expr) => {
         concat!(
         "SELECT ", $head, "e.system_id, e.time_created, ",
         access_revision!("e.id"),
-        ", s.vo_id AS status_vo, s.trunk_version, s.branch_number, \
-                s.branch_version, s.creating_system_id, \
-                a.vo_id AS access_vo, \
+        ", s.vo_id AS status_vo, a.vo_id AS access_vo, \
                 COALESCE(f.folders, ARRAY[]::uuid[]) AS folders, f.folders_changed_at \
          FROM ehr e \
-         LEFT JOIN LATERAL ( \
-             SELECT version.vo_id, version.trunk_version, version.branch_number, \
-                    version.branch_version, version.creating_system_id \
-             FROM version \
-             JOIN vo_head h ON h.vo_id = version.vo_id AND h.trunk_head_sys_version = version.sys_version \
-             WHERE version.ehr_id = e.id AND version.kind = 'EHR_STATUS' \
-         ) s ON true \
-         LEFT JOIN LATERAL ( \
-             SELECT version.vo_id FROM version \
-             JOIN vo_head h ON h.vo_id = version.vo_id AND h.trunk_head_sys_version = version.sys_version \
-             WHERE version.ehr_id = e.id AND version.kind = 'EHR_ACCESS' \
-         ) a ON true \
+         LEFT JOIN vo_head s ON s.ehr_id = e.id AND s.kind = 'EHR_STATUS' \
+                            AND s.trunk_head_sys_version IS NOT NULL \
+         LEFT JOIN vo_head a ON a.ehr_id = e.id AND a.kind = 'EHR_ACCESS' \
+                            AND a.trunk_head_sys_version IS NOT NULL \
          LEFT JOIN LATERAL ( \
              SELECT array_agg(f.vo_id ORDER BY f.rank) \
                         FILTER (WHERE v.lifecycle_state <> '523') AS folders, \
@@ -201,10 +193,10 @@ const EHR_SUMMARY_RIDE_SQL: &str = ehr_summary_select!(party_revisions!("$2"));
 
 /// Reads the whole `GET /ehr/{ehr_id}` representation in ONE statement.
 ///
-/// Returns the EHR header, the current `EHR_STATUS` version identity, the
-/// `EHR_ACCESS` versioned-object id, the LIVE folder-hierarchy ids in `rank`
-/// order and the latest commit that changed them, in one round trip (no openEHR spec governs read batching —
-/// our own design).
+/// Returns the EHR header, the `EHR_STATUS` and `EHR_ACCESS` versioned-object
+/// ids, the LIVE folder-hierarchy ids in `rank` order and the latest commit
+/// that changed them, in one round trip (no openEHR spec governs read
+/// batching: our own design).
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
@@ -223,22 +215,12 @@ pub async fn ehr_summary_read(
     let Some(row) = query.fetch_optional(&mut *acquire(pool).await?).await? else {
         return Ok(None);
     };
-    let status = match row.try_get::<Option<VoId>, _>("status_vo")? {
-        None => None,
-        Some(vo_id) => Some(EhrStatusIdentity {
-            vo_id,
-            trunk_version: row.try_get("trunk_version")?,
-            branch_number: row.try_get("branch_number")?,
-            branch_version: row.try_get("branch_version")?,
-            creating_system_id: row.try_get("creating_system_id")?,
-        }),
-    };
     Ok(Some(EhrSummaryRead {
         system_id: row.try_get("system_id")?,
         time_created: row
             .try_get::<jiff_sqlx::Timestamp, _>("time_created")?
             .to_jiff(),
-        status,
+        status_vo: row.try_get("status_vo")?,
         access_vo: row.try_get("access_vo")?,
         folders: row.try_get("folders")?,
         folders_changed_at: row
@@ -255,8 +237,8 @@ pub struct EhrSummaryRead {
     pub system_id: String,
     /// `EHR.time_created`.
     pub time_created: jiff::Timestamp,
-    /// The current `EHR_STATUS` version identity.
-    pub status: Option<EhrStatusIdentity>,
+    /// The `EHR_STATUS` versioned-object id.
+    pub status_vo: Option<Uuid>,
     /// The `EHR_ACCESS` versioned-object id.
     pub access_vo: Option<Uuid>,
     /// The LIVE folder-hierarchy ids in `rank` order — the members of
@@ -271,21 +253,6 @@ pub struct EhrSummaryRead {
     pub folders_changed_at: Option<jiff::Timestamp>,
     /// The revision of the EHR's access settings row.
     pub access_revision: crate::storage::access_projection::Revision,
-}
-
-/// The current `EHR_STATUS` version identity of the merged summary read.
-#[derive(Debug)]
-pub struct EhrStatusIdentity {
-    /// The `EHR_STATUS` versioned object.
-    pub vo_id: VoId,
-    /// `VERSION_TREE_ID` trunk.
-    pub trunk_version: i32,
-    /// `VERSION_TREE_ID` branch number (0 = trunk).
-    pub branch_number: i32,
-    /// `VERSION_TREE_ID` branch version.
-    pub branch_version: i32,
-    /// The per-version creating system.
-    pub creating_system_id: String,
 }
 
 /// The versioned-object id of the EHR's directory — `EHR.directory`
