@@ -53,6 +53,8 @@ BEGIN
                             WHERE audit.record_keys(e.search_tokens, e.request_id, e.resource_id,
                                                     e.principal, e.party_id)
                                   @> ARRAY[t.id::bigint])
+           AND NOT EXISTS (SELECT 1 FROM audit.access_log_member m
+                            WHERE m.search_keys @> ARRAY[t.id::bigint])
            AND NOT EXISTS (SELECT 1 FROM audit.audit_search_set s
                             WHERE s.tokens @> ARRAY[t.id])
         RETURNING 1

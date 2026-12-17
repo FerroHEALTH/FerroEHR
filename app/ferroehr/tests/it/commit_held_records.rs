@@ -251,6 +251,7 @@ async fn store_and_entry(
         event,
         subject: None,
         entry: None,
+        members: Vec::new(),
     };
     (
         ferroehr::system_log::store::AuditStore::new(audit.clone()),
@@ -319,6 +320,7 @@ async fn a_held_write_of_more_than_entries_leaves_nothing_when_a_later_statement
         event: login,
         subject: None,
         entry: None,
+        members: Vec::new(),
     };
     let reservation = Uuid::now_v7();
     let mut conn = audit.acquire().await.expect("an audit connection");

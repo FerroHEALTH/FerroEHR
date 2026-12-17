@@ -156,7 +156,10 @@ macro_rules! behind {
         "CASE c.chain \
          WHEN 'system' THEN (SELECT count(*) FROM audit.audit_event e WHERE e.seq > c.through_id) \
          ELSE (SELECT count(*) FROM audit.access_log_entry e \
-                WHERE e.id > c.through_id AND e.render_policy_id IS NOT NULL) END"
+                WHERE e.id > c.through_id AND e.render_policy_id IS NOT NULL) \
+            + (SELECT count(*) FROM audit.access_log_member m \
+                JOIN audit.access_log_entry e ON e.id = m.entry_id \
+                WHERE m.id > c.through_id AND e.render_policy_id IS NOT NULL) END"
     };
 }
 

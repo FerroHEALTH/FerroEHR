@@ -297,6 +297,116 @@ async fn a_multi_category_query_records_every_category_it_served() {
     );
 }
 
+/// The record of a query that served two patients names each patient by a
+/// member, and each member carries the categories of its own patient's data
+/// and none the query read from the other's: only patient B holds a
+/// medical-imaging report, and patient A's record of the query never shows
+/// it (EHDS Art. 9(2), GDPR Art. 9(1)), while it shows A's laboratory report
+/// (EHDS Annex II 3.2(c)). The request's own record keeps every category it
+/// served.
+#[tokio::test]
+async fn a_member_shows_its_own_patients_categories_and_never_another_patients() {
+    let (_db, pool, app, patient_a) = app(map(&json!({})), Observability::default()).await;
+    let (status, headers, _) = send(
+        &app,
+        Request::post(format!("{BASE}/ehr"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "EHR create");
+    let patient_b = etag_uid(&headers);
+    commit(&app, &patient_a, &composition(ENCOUNTER)).await;
+    commit(&app, &patient_b, &composition(REPORT)).await;
+
+    query(&app, "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c").await;
+
+    classified(&pool, "query_execute_adhoc_query_body", "query").await;
+    let groups: Vec<i64> = sqlx::query_scalar(
+        "SELECT e.id FROM audit.access_log_entry e \
+          WHERE EXISTS (SELECT 1 FROM audit.access_log_member m WHERE m.entry_id = e.id)",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("read the grouped entries");
+    let [group] = groups.as_slice() else {
+        panic!("one entry for the request: {groups:?}");
+    };
+    let (statement, _) = ferroehr::system_log::store::AuditStore::new(pool.clone())
+        .record(
+            ferroehr::system_log::store::chains::AuditChain::AccessLog,
+            *group,
+        )
+        .await
+        .expect("read the request's record")
+        .expect("the request's record is stored");
+    assert_eq!(
+        statement
+            .category
+            .as_ref()
+            .map(|category| json!(category.stored_categories())),
+        Some(json!([
+            token("Laboratory-Reports"),
+            token("Medical-Imaging")
+        ])),
+        "the request's record keeps every category it served"
+    );
+    for (patient, own, other) in [
+        (
+            &patient_a,
+            ("Laboratory-Reports", ENCOUNTER),
+            ("Medical-Imaging", REPORT),
+        ),
+        (
+            &patient_b,
+            ("Medical-Imaging", REPORT),
+            ("Laboratory-Reports", ENCOUNTER),
+        ),
+    ] {
+        let (chain_seq, subject_document): (i64, String) = sqlx::query_as(
+            "SELECT r.chain_seq, audit.access_log_member_document( \
+                    audit.access_log_document(r.content, sh.content, r.record_type, r.uid, \
+                        r.time_recorded, r.ehr_id, r.request_id, r.resource_id), \
+                    r.member_subject, r.member_namespace, r.member_failed, r.member_count, \
+                    r.member_categories)::text \
+               FROM audit.access_log_record r \
+               LEFT JOIN audit.access_log_shared sh ON sh.digest = r.shared \
+              WHERE r.ehr_id = $1::uuid AND r.member_group IS NOT NULL",
+        )
+        .bind(patient.as_str())
+        .fetch_one(&pool)
+        .await
+        .expect("the patient's member of the query's record");
+        let fhir = common::rendered_audit_event(&pool, "access_log", chain_seq).await;
+        let rendered = fhir.to_string();
+        assert!(
+            !rendered.contains(other.0),
+            "a member carries no category of the other patient: {rendered}"
+        );
+        assert!(
+            subject_document.contains(own.1) && !subject_document.contains(other.1),
+            "the AQL view of a member carries its own patient's content only: {subject_document}"
+        );
+        let (record, _) = ferroehr::system_log::store::AuditStore::new(pool.clone())
+            .record(
+                ferroehr::system_log::store::chains::AuditChain::AccessLog,
+                chain_seq,
+            )
+            .await
+            .expect("read the member")
+            .expect("the member is stored");
+        assert_eq!(
+            record
+                .category
+                .as_ref()
+                .map(|category| json!(category.stored_categories())),
+            Some(json!([token(own.0)])),
+            "a member keeps its own patient's categories"
+        );
+        assert_eq!(record.ehr_id.as_deref(), Some(patient.as_str()));
+    }
+}
+
 /// A template the map does not name, on a root archetype it does not name
 /// either, is recorded `unclassified` with both ids as evidence, in the
 /// comparison form the map is read in, and the read is served.

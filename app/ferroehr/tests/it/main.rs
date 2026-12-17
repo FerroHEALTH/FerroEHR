@@ -45,6 +45,7 @@ mod access_log_aql;
 mod access_log_checkpoint;
 mod access_log_gaps;
 mod access_log_imported;
+mod access_log_members;
 mod access_log_retention;
 mod access_log_seal;
 mod access_log_shared_collect;

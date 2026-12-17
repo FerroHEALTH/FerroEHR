@@ -341,6 +341,7 @@ struct Budget {
 // counts the record's whole write, its row and its search indexes, at the measured figure.
 // NOTE: owner-delegated decision of 2026-12-14 (#7212), the template example and the stored query
 // read and list carry the party door's call, one nested statement, for one round trip fewer.
+// NOTE: owner decision of 2026-12-16 (#7667), the ITI-81 least allocations rise to Linux's figure.
 // NOTE: owner decision of 2026-12-13 (#7611), a window measures its costs with the
 // `sqlx::query` events off, as a server pays them, and its round trips in a pass of their own.
 // NOTE: our own design (#7664), a plain COMPOSITION create reads no gate read, one round trip
@@ -348,7 +349,7 @@ struct Budget {
 // NOTE: owner decision of 2026-12-15 (#7559), the stored query store wire and list WAL stay above
 // their earlier ceilings, at the slimmed system record's figures (#7710).
 // NOTE: our own design (#7721), the access record's token check locks no row, so each path that
-// writes one comes down by the 54 WAL bytes of the lock, the population AQL and update by 46.
+// writes one comes down by the 54 WAL bytes of the lock, the population AQLs and update by 46.
 const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::CommitJson,
@@ -462,20 +463,20 @@ const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::AqlPopulation,
         conversions: 2,
-        least: 1_933,
-        allocations: 1_993,
+        least: 1_137,
+        allocations: 1_197,
         peak_bytes: 158_823,
         round_trips: 1,
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 7532,
-        wire: 5194,
+        wal: 4850,
+        wire: 2063,
     },
     Budget {
         path: Path::Iti81,
         conversions: 0,
-        least: 6_506,
+        least: 6_548,
         allocations: 6_586,
         peak_bytes: 573_561,
         round_trips: 1,
@@ -483,7 +484,7 @@ const BUDGETS: [Budget; 44] = [
         nested: 1,
         notifies: 0,
         wal: 954,
-        wire: 26_187,
+        wire: 20_647,
     },
     Budget {
         path: Path::PartyRead,
@@ -569,15 +570,15 @@ const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::AqlMatches,
         conversions: 2,
-        least: 3_221,
-        allocations: 3_281,
+        least: 2_305,
+        allocations: 2_366,
         peak_bytes: 192_267,
         round_trips: 1,
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 8056,
-        wire: 14_377,
+        wal: 5946,
+        wire: 11_798,
     },
     Budget {
         path: Path::AqlParty,

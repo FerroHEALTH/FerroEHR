@@ -106,6 +106,13 @@ pub enum AccessLogError {
     /// level.
     #[error("{0:?} is no confidentiality level")]
     KeyLevel(&'static str),
+    /// A member of a grouped entry cannot be rendered.
+    #[error("a member of a grouped access-log entry cannot be rendered")]
+    Member(#[source] crate::access_log::member::MemberError),
+    /// A guarded write's entries name members, which only the intake
+    /// statement writes.
+    #[error("a guarded write's access-log entries carry no grouped entry")]
+    GroupedBeside,
     /// A window holds more entries than a seal can count.
     #[error("the access-log window holds more entries than a seal counts")]
     Exhausted,
@@ -125,15 +132,17 @@ pub fn canonical_form(record: &impl serde::Serialize) -> Result<String, AccessLo
 }
 
 /// The columns a stored access-log record is read back from, over the record
-/// `r` and its shared part `sh`: the row and shared parts and the columns
+/// `r` with its shared part: the row and shared parts and the columns
 /// that hold the members the row part leaves out, which
 /// [`document_of`] joins into the record's canonical form
 /// (`migrations/audit/0004_baseline_access_log.sql`).
 macro_rules! entry_parts {
     () => {
-        "r.content AS row_part, sh.content AS shared_part, r.record_type AS entry_type, \
+        "r.content AS row_part, r.shared_content AS shared_part, r.record_type AS entry_type, \
          r.uid AS entry_uid, r.time_recorded AS recorded_at, r.ehr_id AS entry_ehr, \
-         r.request_id, r.resource_id, r.form AS stored_form"
+         r.request_id, r.resource_id, r.form AS stored_form, r.member_group, \
+         r.member_subject, r.member_namespace, r.member_failed, r.member_count, \
+         r.member_categories"
     };
 }
 pub(crate) use entry_parts;
@@ -146,8 +155,7 @@ macro_rules! records {
             "SELECT r.uid, r.chain_seq, ",
             crate::access_log::store::entry_parts!(),
             ", encode(r.content_digest, 'hex') AS content_digest \
-             FROM audit.access_log_record r \
-             LEFT JOIN audit.access_log_shared sh ON sh.digest = r.shared"
+             FROM audit.access_log_record r"
         )
     };
 }
@@ -291,10 +299,26 @@ impl AccessLogStore {
         let Ok(uid) = uuid::Uuid::parse_str(uid) else {
             return Ok(None);
         };
-        let row = sqlx::query(concat!(records!(), " WHERE r.uid = $1"))
-            .bind(uid)
-            .fetch_optional(&mut *acquire(&self.pool).await?)
-            .await?;
+        // NOTE: our own design (#7667), a member's uid is written from its group's and names its
+        // position, which the read goes by.
+        let row = match crate::access_log::member::position(uid) {
+            Some((position, _)) => {
+                sqlx::query(concat!(
+                    records!(),
+                    " WHERE r.chain_seq = $2 AND r.uid = $1"
+                ))
+                .bind(uid)
+                .bind(position)
+                .fetch_optional(&mut *acquire(&self.pool).await?)
+                .await?
+            }
+            None => {
+                sqlx::query(concat!(records!(), " WHERE r.uid = $1"))
+                    .bind(uid)
+                    .fetch_optional(&mut *acquire(&self.pool).await?)
+                    .await?
+            }
+        };
         row.as_ref().map(stored).transpose()
     }
 
@@ -343,22 +367,52 @@ impl AccessLogStore {
         };
         // NOTE: our own design (#6319), the record view takes no row lock, so the entry's row is
         // locked by its own read.
+        // NOTE: our own design (#7667), a member's uid names its position, and the record's own
+        // uid, which the view writes from its group's, must be the one asked for.
+        let member = crate::access_log::member::position(uid).map(|(position, _)| position);
         let row = sqlx::query(concat!(
             "WITH locked AS (SELECT e.id FROM audit.access_log_entry e \
               WHERE NOT EXISTS (SELECT 1 FROM audit.access_log_hold h WHERE h.entry_id = e.id) \
-                AND e.uid = $1 AND e.time_removed IS NULL FOR UPDATE OF e) ",
+                AND e.uid = $1 AND e.time_removed IS NULL FOR UPDATE OF e), \
+             locked_member AS (SELECT m.id FROM audit.access_log_member m \
+              WHERE NOT EXISTS (SELECT 1 FROM audit.access_log_hold h \
+                                 WHERE h.entry_id = m.entry_id) \
+                AND m.id = $2 AND m.tombstone IS NULL FOR UPDATE OF m) ",
             records!(),
-            " WHERE r.chain_seq IN (SELECT id FROM locked)"
+            " WHERE r.chain_seq IN (SELECT id FROM locked UNION ALL SELECT id FROM locked_member) \
+              AND r.uid = $1"
         ))
         .bind(uid)
+        .bind(member)
         .fetch_optional(&mut *conn)
         .await?;
         let Some(row) = row else {
             return Ok(None);
         };
         let entry: AccessLogEntry = stored(&row)?;
+        let chain_seq: i64 = row.try_get("chain_seq")?;
+        // NOTE: our own design (#7667), the erasure of a group's entry erases the record of every
+        // EHR it reached, so its members go with it.
+        let members = if member.is_some() {
+            Vec::new()
+        } else {
+            members_of(conn, &[chain_seq]).await?
+        };
+        let mut replacing = Vec::with_capacity(members.len());
+        for row in &members {
+            let entry: AccessLogEntry = stored(row)?;
+            replacing.push((
+                row.try_get::<i64, _>("chain_seq")?,
+                tombstone_of(entry, time_removed.clone(), grounds.clone()),
+            ));
+        }
         let tombstone = tombstone_of(entry, time_removed, grounds);
-        let replaced = replace(conn, &[(row.try_get("chain_seq")?, &tombstone)]).await?;
+        replacing.push((chain_seq, tombstone.clone()));
+        let replacing = replacing
+            .iter()
+            .map(|(chain_seq, tombstone)| (*chain_seq, tombstone))
+            .collect::<Vec<_>>();
+        let replaced = replace(conn, &replacing).await?;
         Ok(replaced.then_some(tombstone))
     }
 
@@ -401,8 +455,15 @@ impl AccessLogStore {
         .bind(i64::from(limit))
         .fetch_all(&mut *tx)
         .await?;
-        let mut tombstones = Vec::with_capacity(rows.len());
+        let mut groups = Vec::with_capacity(rows.len());
         for row in &rows {
+            groups.push(row.try_get::<i64, _>("chain_seq")?);
+        }
+        // NOTE: our own design (#7667), a member is kept as long as its group, so it is replaced
+        // with it.
+        let members = members_of(&mut tx, &groups).await?;
+        let mut tombstones = Vec::with_capacity(rows.len() + members.len());
+        for row in rows.iter().chain(&members) {
             let entry: AccessLogEntry = stored(row)?;
             let grounds = entry.retention.grounds.clone();
             tombstones.push((
@@ -445,6 +506,20 @@ impl AccessLogStore {
                 .await?;
         Ok(u64::try_from(removed).unwrap_or(0))
     }
+}
+
+/// The live members of the groups whose entries are at `groups`, each as
+/// the columns [`stored`] reads, locked for their replacement on `conn`.
+async fn members_of(conn: &mut PgConnection, groups: &[i64]) -> Result<Vec<PgRow>, AccessLogError> {
+    Ok(sqlx::query(concat!(
+        "WITH due AS (SELECT m.id FROM audit.access_log_member m \
+          WHERE m.entry_id = ANY($1) AND m.tombstone IS NULL FOR UPDATE OF m) ",
+        records!(),
+        " WHERE r.chain_seq IN (SELECT id FROM due) ORDER BY r.chain_seq"
+    ))
+    .bind(groups)
+    .fetch_all(conn)
+    .await?)
 }
 
 /// The tombstone of `entry`, removed at `time_removed` on `grounds`: its uid,
@@ -493,7 +568,35 @@ async fn replace(
     .bind(&contents)
     .execute(&mut *tx)
     .await?;
+    sqlx::query(
+        "UPDATE audit.access_log_member m SET tombstone = t.content \
+         FROM unnest($1::bigint[], $2::text[]) AS t(id, content) \
+         WHERE m.id = t.id",
+    )
+    .bind(&positions)
+    .bind(&contents)
+    .execute(&mut *tx)
+    .await?;
     Ok(true)
+}
+
+/// A record as a read of the log gives it, which a member's rendering is
+/// put into as its entry.
+pub(crate) trait Stored: serde::de::DeserializeOwned {
+    /// The record that is `entry`.
+    fn of_entry(entry: AccessLogEntry) -> Self;
+}
+
+impl Stored for AccessLogEntry {
+    fn of_entry(entry: AccessLogEntry) -> Self {
+        entry
+    }
+}
+
+impl Stored for AccessLogRecord {
+    fn of_entry(entry: AccessLogEntry) -> Self {
+        Self::AccessLogEntry(entry)
+    }
 }
 
 /// The record `row` of this system's log holds, read as a `T`: its canonical
@@ -502,7 +605,7 @@ async fn replace(
 ///
 /// # Errors
 /// [`AccessLogError::Unreadable`] when the record does not read.
-pub(crate) fn stored<T: serde::de::DeserializeOwned>(row: &PgRow) -> Result<T, AccessLogError> {
+pub(crate) fn stored<T: Stored>(row: &PgRow) -> Result<T, AccessLogError> {
     let shared = row.try_get("shared_part")?;
     stored_with(row, shared)
 }
@@ -512,12 +615,15 @@ pub(crate) fn stored<T: serde::de::DeserializeOwned>(row: &PgRow) -> Result<T, A
 ///
 /// # Errors
 /// [`AccessLogError::Unreadable`] when the record does not read.
-pub(crate) fn stored_with<T: serde::de::DeserializeOwned>(
+pub(crate) fn stored_with<T: Stored>(
     row: &PgRow,
     shared: Option<&str>,
 ) -> Result<T, AccessLogError> {
-    let document = document_of(row, shared)?;
-    read_document(row, &document)
+    let (document, member) = assembled(row, shared)?;
+    match member {
+        Some(member) => dress(row, member, read_document(row, &document)?).map(T::of_entry),
+        None => read_document(row, &document),
+    }
 }
 
 /// The canonical form of the record `row` holds, joined from the columns of
@@ -529,6 +635,27 @@ pub(crate) fn stored_with<T: serde::de::DeserializeOwned>(
 /// [`AccessLogError::Unreadable`] when the parts do not join, and the store
 /// errors when a column does not read.
 pub(crate) fn document_of(row: &PgRow, shared: Option<&str>) -> Result<String, AccessLogError> {
+    let (document, member) = assembled(row, shared)?;
+    match member {
+        Some(member) => {
+            let entry: AccessLogEntry = read_document(row, &document)?;
+            canonical_form(&dress(row, member, entry)?)
+        }
+        None => Ok(document),
+    }
+}
+
+/// The text the stored parts of the record `row` holds join to, with the
+/// member it renders when it is a live member; a member's text is its
+/// group's entry until [`dress`] renders it.
+///
+/// # Errors
+/// [`AccessLogError::Unreadable`] when the parts do not join, and the store
+/// errors when a column does not read.
+fn assembled(
+    row: &PgRow,
+    shared: Option<&str>,
+) -> Result<(String, Option<crate::access_log::member::Member>), AccessLogError> {
     let chain_seq: i64 = row.try_get("chain_seq")?;
     let columns = row_columns(row)?;
     let form: i16 = row.try_get("stored_form")?;
@@ -538,8 +665,68 @@ pub(crate) fn document_of(row: &PgRow, shared: Option<&str>) -> Result<String, A
             source: serde::de::Error::custom(format!("no renderer reads stored form {form}")),
         });
     }
-    stored_form::parts::assemble::whole(row.try_get("row_part")?, shared, &columns)
-        .map_err(|source| AccessLogError::Unreadable { chain_seq, source })
+    let live = columns.record_type == "ACCESS_LOG_ENTRY";
+    let document = stored_form::parts::assemble::whole(row.try_get("row_part")?, shared, &columns)
+        .map_err(|source| AccessLogError::Unreadable { chain_seq, source })?;
+    let member = member_of(row)?.filter(|_| live).map(|(_, member)| member);
+    Ok((document, member))
+}
+
+/// `entry`, the group's entry a member's row joins to, rendered as the
+/// member's record ([`crate::access_log::member::Member::dressed`]).
+///
+/// # Errors
+/// [`AccessLogError::Unreadable`] when the group's access details do not read.
+fn dress(
+    row: &PgRow,
+    member: crate::access_log::member::Member,
+    entry: AccessLogEntry,
+) -> Result<AccessLogEntry, AccessLogError> {
+    let chain_seq: i64 = row.try_get("chain_seq")?;
+    member
+        .dressed(entry)
+        .map_err(|source| AccessLogError::Unreadable {
+            chain_seq,
+            source: serde::de::Error::custom(source),
+        })
+}
+
+/// The member the record `row` holds, with the uid of its group's entry;
+/// `None` for an entry, which names no group. A member's tombstone reads as
+/// a member with no EHR.
+///
+/// # Errors
+/// The store errors when a column does not read, and
+/// [`AccessLogError::Unreadable`] when the member's result count is negative.
+pub(crate) fn member_of(
+    row: &PgRow,
+) -> Result<Option<(uuid::Uuid, crate::access_log::member::Member)>, AccessLogError> {
+    let Some(group) = row.try_get::<Option<uuid::Uuid>, _>("member_group")? else {
+        return Ok(None);
+    };
+    let Some(ehr_id) = row.try_get::<Option<uuid::Uuid>, _>("entry_ehr")? else {
+        return Ok(None);
+    };
+    Ok(Some((
+        group,
+        crate::access_log::member::Member {
+            ehr_id,
+            subject: row.try_get("member_subject")?,
+            namespace: row.try_get("member_namespace")?,
+            lookup_failed: row.try_get("member_failed")?,
+            result_count: row
+                .try_get::<Option<i64>, _>("member_count")?
+                .map(|count| match u64::try_from(count) {
+                    Ok(count) => Ok(count),
+                    Err(_negative) => Err(AccessLogError::Unreadable {
+                        chain_seq: row.try_get("chain_seq")?,
+                        source: serde::de::Error::custom("a member's result count is negative"),
+                    }),
+                })
+                .transpose()?,
+            categories: row.try_get("member_categories")?,
+        },
+    )))
 }
 
 /// The columns of the record `row` holds that its renderer joins its stored

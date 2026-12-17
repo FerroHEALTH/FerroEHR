@@ -71,12 +71,16 @@ impl BesideIntake {
     ///
     /// # Errors
     /// [`AccessLogError::TooMany`] when the batch holds more entries or units
-    /// than an `integer` counts.
+    /// than an `integer` counts, and [`AccessLogError::GroupedBeside`] when an
+    /// entry has members, which [`BESIDE`] does not write.
     pub fn of(
         entries: Vec<IntakeEntry>,
         stored: BTreeSet<String>,
         known: &tokens::KnownTokens,
     ) -> Result<Self, AccessLogError> {
+        if entries.iter().any(|entry| !entry.members().is_empty()) {
+            return Err(AccessLogError::GroupedBeside);
+        }
         let mut batch = known.batch(&entries)?;
         let known_ids = std::mem::take(&mut batch.known);
         let (tokens, generation, units) = batch.values();

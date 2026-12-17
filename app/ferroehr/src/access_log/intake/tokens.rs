@@ -103,41 +103,61 @@ impl KnownTokens {
         for (position, entry) in entries.iter().enumerate() {
             let record =
                 i32::try_from(position.saturating_add(1)).map_err(AccessLogError::TooMany)?;
-            let mut known = String::new();
-            let mut name = |id: i32| {
-                if known.is_empty() {
-                    // NOTE: no specification governs this: our own design; room for a set and a
-                    // few token ids, so naming an entry's known ids rarely grows the text.
-                    known.reserve(64);
-                }
-                known.push(if known.is_empty() { '{' } else { ',' });
-                // NOTE: writing to a String cannot fail
-                // (<https://doc.rust-lang.org/std/fmt/trait.Write.html#impl-Write-for-String>).
-                let _written = std::fmt::Write::write_fmt(&mut known, format_args!("{id}"));
-            };
-            let (shared, own) = entry
-                .tokens
-                .split_at(entry.tokens.partition_point(|token| token.shared));
-            if !shared.is_empty() {
-                if let Some(set) = ids.sets.get(shared) {
-                    name(-set);
-                } else {
-                    batch.unit(record, Unit::Shared(shared.to_vec()))?;
-                }
-            }
-            for token in own {
-                if let Some(id) = ids.own.get(token) {
-                    name(*id);
-                } else {
-                    batch.unit(record, Unit::Own(token.clone()))?;
-                }
-            }
-            batch.known.push((!known.is_empty()).then(|| {
-                known.push('}');
-                known
-            }));
+            let known = Self::named(&ids, record, &entry.tokens, &mut batch)?;
+            batch.known.push(known);
+        }
+        // NOTE: our own design (#7667), a member's tokens are a record of their own, numbered
+        // after every entry of the batch, so `known` names the entries' ids first.
+        let mut record = entries.len();
+        for member in entries.iter().flat_map(|entry| &entry.members) {
+            record = record.saturating_add(1);
+            let number = i32::try_from(record).map_err(AccessLogError::TooMany)?;
+            let known = Self::named(&ids, number, &member.tokens, &mut batch)?;
+            batch.known.push(known);
         }
         Ok(batch)
+    }
+
+    /// The ids `ids` knows of `tokens`, the tokens of the record at `record`,
+    /// as the text of an `integer[]`, with each unit it does not know added
+    /// to `batch`.
+    fn named(
+        ids: &Ids,
+        record: i32,
+        tokens: &[super::EntryToken],
+        batch: &mut Batch,
+    ) -> Result<Option<String>, AccessLogError> {
+        let mut known = String::new();
+        let mut name = |id: i32| {
+            if known.is_empty() {
+                // NOTE: no specification governs this: our own design; room for a set and a
+                // few token ids, so naming an entry's known ids rarely grows the text.
+                known.reserve(64);
+            }
+            known.push(if known.is_empty() { '{' } else { ',' });
+            // NOTE: writing to a String cannot fail
+            // (<https://doc.rust-lang.org/std/fmt/trait.Write.html#impl-Write-for-String>).
+            let _written = std::fmt::Write::write_fmt(&mut known, format_args!("{id}"));
+        };
+        let (shared, own) = tokens.split_at(tokens.partition_point(|token| token.shared));
+        if !shared.is_empty() {
+            if let Some(set) = ids.sets.get(shared) {
+                name(-set);
+            } else {
+                batch.unit(record, Unit::Shared(shared.to_vec()))?;
+            }
+        }
+        for token in own {
+            if let Some(id) = ids.own.get(token) {
+                name(*id);
+            } else {
+                batch.unit(record, Unit::Own(token.clone()))?;
+            }
+        }
+        Ok((!known.is_empty()).then(|| {
+            known.push('}');
+            known
+        }))
     }
 
     /// Learns the ids `resolved` gives `units`, a batch's units: each unit's

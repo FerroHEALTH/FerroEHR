@@ -82,7 +82,7 @@ pub fn writes_entry(event: &AuditEvent) -> bool {
         | EntryScope::LogRead
         | EntryScope::LogChange
         | EntryScope::LogMeaning => true,
-        EntryScope::Written => false,
+        EntryScope::Written | EntryScope::Member => false,
     }
 }
 
@@ -493,6 +493,27 @@ fn item(event: &AuditEvent) -> Option<AccessedItem> {
                 EventActionCode::Read | EventActionCode::Execute
             ),
     })
+}
+
+/// The item a read of the EHR `ehr` names, as [`entry_of`] writes it for
+/// the access to one EHR a query served: the EHR, delivered when the query
+/// was granted, with no category or origin of its own.
+#[must_use]
+pub(crate) fn ehr_item(ehr: &str, delivered: bool) -> AccessedItem {
+    AccessedItem {
+        object: Some(local_ref(
+            rm_type(ObjectClass::Ehr).unwrap_or_default(),
+            ehr,
+        )),
+        version_id: None,
+        rm_type: rm_type(ObjectClass::Ehr).map(str::to_owned),
+        archetype_id: None,
+        template_id: None,
+        paths: None,
+        categories: None,
+        origins: None,
+        was_delivered: delivered,
+    }
 }
 
 /// A local `OBJECT_REF` to the object `id` of class `class`.

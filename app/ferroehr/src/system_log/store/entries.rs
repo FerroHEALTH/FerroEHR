@@ -28,7 +28,7 @@ use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use sqlx::postgres::{PgConnection, PgRow};
 use sqlx::{Connection, Row};
 
-use crate::access_log::intake::{EntryToken, IndexRow, IntakeEntry};
+use crate::access_log::intake::{EntryToken, IndexRow, IntakeEntry, IntakeMember};
 
 use super::chains::AuditChain;
 use super::writers::Pinned;
@@ -117,7 +117,8 @@ impl AuditStore {
     /// The intake rows of `records`, which the write they record writes in
     /// its own statement (#7557), with their render policies registered
     /// on `conn`, a connection of the store's pool; `records` back when one
-    /// is no access-log entry, which only a held write takes.
+    /// is no access-log entry or groups members (#7667), which only a held
+    /// write takes.
     ///
     /// # Errors
     /// As [`Self::write`].
@@ -127,7 +128,8 @@ impl AuditStore {
         conn: &mut PgConnection,
         records: Vec<AuditRecord>,
     ) -> Result<Result<Vec<IntakeEntry>, Vec<AuditRecord>>, AuditError> {
-        if !Self::only_entries(&records) {
+        if !Self::only_entries(&records) || records.iter().any(|record| !record.members.is_empty())
+        {
             return Ok(Err(records));
         }
         let writing = self.writing.pin();
@@ -156,6 +158,7 @@ impl AuditStore {
             let Some(mut entry) = record.entry else {
                 continue;
             };
+            let grouped = record.members;
             let written = writing.of(&record.event);
             let digest = Self::registered(&written)?.digest.clone();
             let policy = written.compiled().await?;
@@ -169,10 +172,26 @@ impl AuditStore {
             let keyed = IntakeEntry::keyed(&mut entry, Some(index), &key, &self.shared_parts)?;
             // NOTE: our own design (#7213), entries whose stored parts are equal under one policy
             // have the same search tokens, so the writer derives them once.
+            let token_key = keyed.token_key();
             let tokens = self
                 .entry_tokens
-                .get_with(keyed.token_key(), || entry_tokens(&entry, &policy));
-            intake.push(keyed.with_tokens(tokens));
+                .entries
+                .get_with(token_key, || entry_tokens(&entry, &policy));
+            // NOTE: our own design (#7667), a member's tokens follow from its group's stored parts
+            // and its own facts, so members alike take them from a cache of their own.
+            let members = grouped
+                .into_iter()
+                .map(|member| {
+                    let tokens = self
+                        .entry_tokens
+                        .members
+                        .try_get_with(member.token_key(&token_key), || {
+                            member_tokens(&entry, &member, &policy)
+                        })?;
+                    Ok(IntakeMember { member, tokens })
+                })
+                .collect::<Result<Vec<_>, AuditError>>()?;
+            intake.push(keyed.with_tokens(tokens).with_members(members));
         }
         Ok((uids, intake))
     }
@@ -233,6 +252,7 @@ impl AuditStore {
             event: event.clone(),
             subject: None,
             entry: None,
+            members: Vec::new(),
         };
         let writing = self.writing.pin();
         let recorded = self.with_entries(&writing, vec![record]).await?;
@@ -427,6 +447,30 @@ pub(crate) fn index_row(event: &AuditEvent, subject: Option<String>, digest: Vec
     }
 }
 
+/// The search tokens of `member`'s rendering: `group`, its group's entry,
+/// under the member's EHR with its subject, as every reader renders it
+/// ([`crate::access_log::member::Member::dressed`]).
+///
+/// # Errors
+/// [`AuditError::AccessLog`] when the group's access details do not read.
+fn member_tokens(
+    group: &AccessLogEntry,
+    member: &crate::access_log::member::Member,
+    policy: &CompiledPolicy,
+) -> Result<Vec<EntryToken>, AuditError> {
+    let mut entry = group.clone();
+    entry.ehr_id = Some(
+        openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId::from(
+            member.ehr_id,
+        ),
+    );
+    let entry = member
+        .clone()
+        .dressed(entry)
+        .map_err(crate::access_log::store::AccessLogError::Member)?;
+    Ok(entry_tokens(&entry, policy))
+}
+
 /// The read of the record at one chain position, its text built once (#6467).
 static ROW_AT: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| row_at_statement(AuditChain::System, 0).0);
@@ -450,13 +494,23 @@ const KEPT_TOKENS: usize = 4096;
 
 /// The search tokens of the entries a store has written, by their
 /// [`IntakeEntry::token_key`], so an entry whose stored parts another entry
-/// had under the same policy takes that entry's tokens (#7552).
+/// had under the same policy takes that entry's tokens (#7552), and of its
+/// members, by [`crate::access_log::member::Member::token_key`] (#7667).
 #[derive(Debug, Default)]
 pub(crate) struct EntryTokens {
+    /// The entries' tokens.
+    entries: KeptTokens,
+    /// The members' tokens, kept apart so no member evicts an entry's.
+    members: KeptTokens,
+}
+
+/// Search tokens by a key, at most [`KEPT_TOKENS`] of them.
+#[derive(Debug, Default)]
+struct KeptTokens {
     kept: std::sync::Mutex<std::collections::BTreeMap<[u8; 32], Arc<[EntryToken]>>>,
 }
 
-impl EntryTokens {
+impl KeptTokens {
     /// The tokens kept for `key`, or those `derive` gives, which are then
     /// kept.
     fn get_with(
@@ -464,6 +518,22 @@ impl EntryTokens {
         key: [u8; 32],
         derive: impl FnOnce() -> Vec<EntryToken>,
     ) -> Arc<[EntryToken]> {
+        match self.try_get_with(key, || Ok::<_, std::convert::Infallible>(derive())) {
+            Ok(tokens) => tokens,
+            Err(never) => match never {},
+        }
+    }
+
+    /// The tokens kept for `key`, or those `derive` gives, which are then
+    /// kept.
+    ///
+    /// # Errors
+    /// The error of `derive`, when it fails; nothing is kept then.
+    fn try_get_with<E>(
+        &self,
+        key: [u8; 32],
+        derive: impl FnOnce() -> Result<Vec<EntryToken>, E>,
+    ) -> Result<Arc<[EntryToken]>, E> {
         let kept = |map: &std::collections::BTreeMap<_, Arc<[EntryToken]>>| map.get(&key).cloned();
         let lock = || {
             self.kept
@@ -471,15 +541,15 @@ impl EntryTokens {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
         };
         if let Some(tokens) = kept(&lock()) {
-            return tokens;
+            return Ok(tokens);
         }
-        let tokens = crate::access_log::intake::shared_first(derive());
+        let tokens = crate::access_log::intake::shared_first(derive()?);
         let mut map = lock();
         if map.len() >= KEPT_TOKENS {
             map.clear();
         }
         map.insert(key, Arc::clone(&tokens));
-        tokens
+        Ok(tokens)
     }
 }
 

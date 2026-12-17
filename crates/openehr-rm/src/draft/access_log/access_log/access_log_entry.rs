@@ -21,7 +21,7 @@ use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId
 
 /// The record of one access event to the data of at most one EHR: who accessed, on whose behalf, what, when, why, under which authorisation, with which outcome, and through which channel.
 ///
-/// An access that reaches the data of several EHRs is recorded as one entry per EHR, and the entries of one request share `_channel.request_id_`.
+/// An access that reaches the data of several EHRs is recorded as one entry per EHR, or as one entry of the request that names no EHR with one member per EHR, each member read as the entry of its EHR; the entries of one request share `_channel.request_id_`.
 #[doc(alias = "ACCESS_LOG_ENTRY")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct AccessLogEntry {
