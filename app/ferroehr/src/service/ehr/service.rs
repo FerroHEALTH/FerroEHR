@@ -20,6 +20,7 @@ use crate::system_log::event::{
 };
 use openehr_base::prelude::{ArchetypeId, HierObjectId, ObjectId, ObjectRef, ObjectRefData};
 use openehr_rm::prelude::{Archetyped, DvText, DvTextData, Ehr, EhrStatus, PartySelf};
+use uuid::Uuid;
 
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
@@ -30,7 +31,7 @@ use crate::storage::version_repo::ehr_create::NewEhr;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
-use crate::versioning::object_version_id::{VersionIdError, hier_object_id};
+use crate::versioning::object_version_id::hier_object_id;
 
 impl FerroEhrService {
     /// Create an EHR (with the given id), its initial `EHR_STATUS`, and its
@@ -143,13 +144,13 @@ impl FerroEhrService {
             committed
                 .iter()
                 .find(|c| c.kind == kind)
-                .map(|c| c.vo_id.to_string())
+                .map(|c| c.vo_id.0)
         };
         ehr_object(
             &self.effective_system_id(),
             ehr_id,
-            vo_of(Kind::EhrStatus).as_deref(),
-            vo_of(Kind::EhrAccess).as_deref(),
+            vo_of(Kind::EhrStatus),
+            vo_of(Kind::EhrAccess),
             time_created,
             &[],
         )
@@ -297,17 +298,16 @@ impl EhrAhead {
             ));
         }
         let time_created = read.time_created;
-        let status = read.status.ok_or_else(|| {
+        let status_vo = read.status_vo.ok_or_else(|| {
             ServiceError::not_found(Missing::Ehr, format!("EHR_STATUS for EHR {ehr_id}"))
         })?;
-        let folders: Vec<String> = read.folders.iter().map(ToString::to_string).collect();
         let body = ehr_object(
             &read.system_id,
             ehr_id,
-            Some(&status.vo_id.to_string()),
-            read.access_vo.map(|vo| vo.to_string()).as_deref(),
+            Some(status_vo),
+            read.access_vo,
             time_created,
-            &folders,
+            &read.folders,
         )?;
         // NOTE: `Requests_and_responses.md` §ETag and Last-Modified: the served EHR changes
         // when its creation or its `folders` membership does, so the later of the two dates it.
@@ -326,17 +326,15 @@ impl EhrAhead {
 /// `HIER_OBJECT_ID` (BASE `base_types` `master05-identification_package.adoc`
 /// §References: `OBJECT_REF.id` is the "Globally unique id of an object"), and
 /// `namespace` is `"local"` (same section: `"local"` is the namespace of the
-/// containing system).
-///
-/// # Errors
-/// [`VersionIdError`] when the stored container key is not a well-formed
-/// `HIER_OBJECT_ID` (BASE `master05-identification_package.adoc` §Syntaxes).
-fn container_ref(rm_type: &str, vo_id: &str) -> Result<ObjectRef, VersionIdError> {
-    Ok(ObjectRef::ObjectRef(ObjectRefData {
+/// containing system). A container id is a UUID by type, so the
+/// `HIER_OBJECT_ID` is total (BASE `master05-identification_package.adoc`
+/// §Syntaxes: `uid = iso_oid | uuid | internet_id`).
+fn container_ref(rm_type: &str, vo_id: Uuid) -> ObjectRef {
+    ObjectRef::ObjectRef(ObjectRefData {
         namespace: "local".to_owned(),
         r#type: rm_type.to_owned(),
-        id: ObjectId::HierObjectId(hier_object_id(vo_id)?),
-    }))
+        id: ObjectId::HierObjectId(HierObjectId::from(vo_id)),
+    })
 }
 
 /// Assembles the canonical RM `EHR` wire body, the one builder of the create
@@ -352,25 +350,21 @@ fn container_ref(rm_type: &str, vo_id: &str) -> Result<ObjectRef, VersionIdError
 /// # Errors
 /// [`ServiceError::Internal`] when `status_vo` or `access_vo` is absent — an
 /// EHR without either is RM-invalid and cannot be represented; a
-/// [`VersionIdError`]-derived error when a stored container key or the
-/// configured `system_id` is not a well-formed BASE identifier.
+/// [`VersionIdError`](crate::versioning::object_version_id::VersionIdError)-derived
+/// error when the stored `system_id` is not a well-formed BASE identifier.
 fn ehr_object(
     system_id: &str,
     ehr_id: EhrId,
-    status_vo: Option<&str>,
-    access_vo: Option<&str>,
+    status_vo: Option<Uuid>,
+    access_vo: Option<Uuid>,
     time_created: jiff::Timestamp,
-    folder_vos: &[String],
+    folder_vos: &[Uuid],
 ) -> Result<Ehr, ServiceError> {
     // NOTE: the `ehr_status` ref names the version CONTAINER, per the normative
     // `Ehr_status_valid: ehr_status.type.is_equal("VERSIONED_EHR_STATUS")` (RM
     // ehr `ehr.adoc`), which wins over the non-normative ITS-REST example.
-    let ehr_status = status_vo
-        .map(|vo| container_ref("VERSIONED_EHR_STATUS", vo))
-        .transpose()?;
-    let ehr_access = access_vo
-        .map(|vo| container_ref("VERSIONED_EHR_ACCESS", vo))
-        .transpose()?;
+    let ehr_status = status_vo.map(|vo| container_ref("VERSIONED_EHR_STATUS", vo));
+    let ehr_access = access_vo.map(|vo| container_ref("VERSIONED_EHR_ACCESS", vo));
     let (Some(ehr_status), Some(ehr_access)) = (ehr_status, ehr_access) else {
         return Err(ServiceError::exception(format!(
             "EHR {ehr_id} has no EHR_STATUS or no EHR_ACCESS version; both are \
@@ -382,8 +376,8 @@ fn ehr_object(
     // `Folders_valid`; RM ehr master04 §Folders).
     let folders: Vec<ObjectRef> = folder_vos
         .iter()
-        .map(|vo| container_ref("VERSIONED_FOLDER", vo))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|vo| container_ref("VERSIONED_FOLDER", *vo))
+        .collect();
     let ehr = Ehr {
         system_id: hier_object_id(system_id)?,
         // The EHR id is a UUID by type, so the conversion is total.
