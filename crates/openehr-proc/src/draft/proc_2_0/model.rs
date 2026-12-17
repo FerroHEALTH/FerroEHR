@@ -20933,10 +20933,6 @@ pub static TABLE: ClassTable = ClassTable {
                     value: EnumValue::Str("trigger"),
                 },
                 RmEnumLiteral {
-                    name: "decision_move",
-                    value: EnumValue::Str("decision_move"),
-                },
-                RmEnumLiteral {
                     name: "data_absent",
                     value: EnumValue::Str("data_absent"),
                 },

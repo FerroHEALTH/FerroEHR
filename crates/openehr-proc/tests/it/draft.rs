@@ -255,7 +255,11 @@ fn a_decision_move_is_no_proposal_kind_of_the_draft() {
         ("priority", ProposalKind::Priority),
         ("dispatch", ProposalKind::Dispatch),
     ] {
-        assert_eq!(ProposalKind::try_from(wire), Ok(kind.clone()), "{wire} reads");
+        assert_eq!(
+            ProposalKind::try_from(wire),
+            Ok(kind.clone()),
+            "{wire} reads"
+        );
         assert_eq!(kind.as_str(), wire, "{wire} writes back");
     }
 }
