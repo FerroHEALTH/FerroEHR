@@ -255,8 +255,10 @@ During the v6 candidates the box runs each candidate instead (owner decision,
 1. **When a candidate is cut** (`v6.0.0-rcN`), whoever cuts it rolls it on
    in this order. A prerelease moves no `:latest`, so no release leg does
    this step.
-   1. Move both lines in the box's `.env` to that candidate's tag and index
-      digest, and keep the previous file as `.env.prev`.
+   1. Keep a timestamped copy of the box's `.env` as the rollback
+      (`cp -p .env ".env.$(date -u +%Y%m%dT%H%M%SZ)"`), then move both lines
+      to that candidate's tag and index digest. `.env.prev` is no rollback
+      here: the `release` verb writes it, and a later step may too (#7734).
    2. Bring the box up on the candidate by hand, through the operator's
       manual reseed key: the `wipe` verb, then the `deploy` verb. Wait for
       `/health/readiness` to answer 200 and for `/ferroehr/rest/status` to
@@ -790,7 +792,13 @@ No secret is printed: the log shows a 12-digit SHA-256 fingerprint.
    the private network.
 3. **App box.** Writes `FERROPIX_DATABASE_URL`, `FERROPIX_DATA_KEY`
    (generated on the box) and `FERROTERM_INDEXES` (the old `FERROTERM_INDEX`
-   with commas) into `.env`, keeping `.env.prev`. Per the lesson above, a line
+   with commas) into `.env`, keeping the file before it as
+   `.env.rollout-<UTC timestamp>` and leaving `.env.prev` alone. The URL ends
+   in `?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt` (#7115);
+   a line that already names the database with `sslmode=verify-full` stays as
+   it is, and the step, `--check` included, fails on a URL short of
+   `verify-full` with `sslrootcert`, which the production profile refuses at
+   boot (#7734). Per the lesson above, a line
    stays commented out until the running release knows it, unless no
    container of the installed posture receives the name. These three are
    compose substitution names that no container receives, so they are written

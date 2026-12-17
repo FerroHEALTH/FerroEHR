@@ -57,6 +57,9 @@ CLOUD_INIT="$ROOT/deploy/hosted/cloud-init.yaml"
 CLOUD_INIT_DB="$ROOT/deploy/hosted/cloud-init-postgres.yaml"
 INDEX_RECORD="$ROOT/deploy/hosted/ferroterm-index.env"
 SOURCE_DOMAIN="urn:oid:2.999.1.1"
+# The query every database URL on the app box ends in (#7115): the DB box's
+# certificate verified against the CA compose mounts there.
+readonly DB_TLS_QUERY="sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt"
 # The image the DB box runs: the default cloud-init-postgres.yaml pins.
 DB_IMAGE="$(sed -nE 's/.*\$\{FERROEHR_POSTGRES_IMAGE:-([^}]+)\}.*/\1/p' "$CLOUD_INIT_DB" | sed -n 1p)"
 # The FerroTERM the posture pins, and its version: the default the compose
@@ -248,6 +251,71 @@ judge_login() {
   ok "from the app box over the private network: $out$note"
 }
 
+# 0 when the query $1 of a database URL verifies the server: sslmode is
+# verify-full and sslrootcert names a file (#7115, PostgreSQL 19 §32.19.1).
+# The production profile refuses any other URL at boot (#7734).
+db_query_verified() {
+  local query="&$1&"
+  [[ "$query" == *"&sslmode=verify-full&"* && "$query" =~ \&sslrootcert=[^\&]+\& ]]
+}
+
+# Step 3 on a stand-in app box (#7734): a FerroPIX URL without the TLS query
+# is rewritten with it, a verified line stays as it is, .env.prev is left
+# alone, and --check refuses a URL that verifies nothing. The --check rows
+# come last, so the box carries the deploy.sh the first row installs. Every value is a
+# placeholder. Runs inside self_test, whose stub ssh and docker it reuses.
+self_test_step3() {
+  local base="postgres://ferropix:CHANGE_ME@10.0.0.2:$DB_PORT/ferropix" header kept before line copies rc=0
+  header="# FerroPIX and FerroTERM 0.3 (#4242), written by sandbox-ferropix-rollout.sh"
+  kept="$base?sslrootcert=/etc/ferroehr-db-ca/ca.crt&sslmode=verify-full"
+  DB_DIR="$WORK/db"
+  mkdir -p "$DB_DIR"
+  printf 'FERROPIX_DB_PASSWORD=CHANGE_ME\nPG_BIND_IP=10.0.0.2\n' > "$DB_DIR/.env"
+  # NOTE: step 3 reads the mode with GNU stat -c, which the BSD stat of a macOS runner lacks.
+  if ! stat -c %a / > /dev/null 2>&1; then
+    printf '#!/usr/bin/env bash\necho 600\n' > "$WORK/stub/stat"
+    chmod +x "$WORK/stub/stat"
+  fi
+  while read -r check before want; do
+    # The deploy.sh the first row installs stays for the --check rows.
+    rm -f "$APP_DIR"/.env* "$WORK/db-password"
+    mkdir -p "$APP_DIR"
+    echo "the operator's rollback" > "$APP_DIR/.env.prev"
+    case "$before" in
+      bare) line="$base" ;;
+      kept) line="$kept" ;;
+      *) line="$base?sslmode=require" ;;
+    esac
+    printf '%s\nFERROPIX_DATABASE_URL=%s\nFERROPIX_DATA_KEY=CHANGE_ME\n' "$header" "$line" > "$APP_DIR/.env"
+    chmod 600 "$APP_DIR/.env"
+    CHECK="$check"
+    if (step3) > "$WORK/step3.log" 2>&1; then got=pass; else got=refuse; fi
+    line="$(sed -n 's/^FERROPIX_DATABASE_URL=//p' "$APP_DIR/.env")"
+    copies="$(find "$APP_DIR" -name '.env.rollout-*' | wc -l | tr -d ' ')"
+    # A rewrite keeps one timestamped copy of the file before it; no change keeps none.
+    [[ "$want" != written || "$copies" == 1 ]] || got="$got, $copies copies"
+    [[ "$want" != kept || "$copies" == 0 ]] || got="$got, $copies copies"
+    case "$want" in
+      written) [[ "$got" == pass && "$line" == "$base?$DB_TLS_QUERY" ]] || got="$got, line $line" ;;
+      kept) [[ "$got" == pass && "$line" == "$kept" ]] || got="$got, line $line" ;;
+      refuse) grep -q '^FAIL: FERROPIX_DATABASE_URL does not end in' "$WORK/step3.log" || got="$got for another reason" ;;
+    esac
+    if [[ "$got" != pass && "$got" != refuse ]] || [[ "$got" == refuse && "$want" != refuse ]] \
+      || [[ "$(cat "$APP_DIR/.env.prev")" != "the operator's rollback" ]]; then
+      echo "self-test: step 3 check=$check on a $before line: got $got, want $want (log: $(tr '\n' ';' < "$WORK/step3.log"))" >&2
+      rc=1
+    fi
+  done <<'CASES'
+0 bare written
+0 require written
+0 kept kept
+1 bare refuse
+1 require refuse
+1 kept kept
+CASES
+  return "$rc"
+}
+
 # Runs ferropix_login against a stub box whose docker records each call:
 # --check with the image absent pulls nothing, and every other case logs in.
 self_test() {
@@ -338,8 +406,27 @@ CASES
 5.4.9 5.5.0 below
 - 5.5.0 below
 CASES
+  # A placeholder URL; the guard over committed database URLs reads only literals.
+  local url pix="postgres://ferropix:CHANGE_ME@10.0.0.2:$DB_PORT/ferropix"
+  while read -r url want; do
+    verdict=refuse
+    [[ "$url" == *\?* ]] && db_query_verified "${url#*\?}" && verdict=pass
+    if [[ "$verdict" != "$want" ]]; then
+      echo "self-test: database URL $url: got $verdict, want $want" >&2
+      failures=1
+    fi
+  done <<CASES
+$pix?$DB_TLS_QUERY pass
+$pix?sslrootcert=/etc/ferroehr-db-ca/ca.crt&sslmode=verify-full pass
+$pix refuse
+$pix?sslmode=require&sslrootcert=/etc/ferroehr-db-ca/ca.crt refuse
+$pix?sslmode=verify-fullx&sslrootcert=/etc/ferroehr-db-ca/ca.crt refuse
+$pix?sslmode=verify-full refuse
+$pix?sslmode=verify-full&sslrootcert= refuse
+CASES
+  self_test_step3 || failures=1
   [[ "$failures" -eq 0 ]] || return 1
-  echo "sandbox-ferropix-rollout: self-test OK (--check runs no docker run without the client image; 3 login cases run it; only the served release runs; a candidate passes the floor; a CDR that is down reads the release from the image .env names, pulling nothing)."
+  echo "sandbox-ferropix-rollout: self-test OK (--check runs no docker run without the client image; 3 login cases run it; only the served release runs; a candidate passes the floor; a CDR that is down reads the release from the image .env names, pulling nothing; a FerroPIX database URL short of sslmode=verify-full with sslrootcert is refused)."
 }
 
 # ── step 1: preflight ─────────────────────────────────────────────────────────
@@ -523,11 +610,20 @@ else echo "ferroterm_image=stale \$override"; fi
 pix_override="\$(sed -n 's/^FERROPIX_IMAGE=//p' .env | tail -n 1)"
 if [ "$CHECK" -eq 0 ]; then
   umask 077
-  cp -p .env .env.prev
+  # A copy of its own: .env.prev belongs to deploy.sh's release verb and to
+  # the operator's rollback, and this step overwrites neither (#7734).
+  before=".env.rollout-\$(date -u +%Y%m%dT%H%M%SZ)"
+  cp -p .env "\$before"
   key="\$(sed -nE 's/^#? ?FERROPIX_DATA_KEY=//p' .env | tail -n 1)"
   [ -n "\$key" ] || key=$(printf '%q' "${FERROPIX_DATA_KEY:-}")
   [ -n "\$key" ] || key="\$(openssl rand -base64 32)"
   dsn="postgres://ferropix:$(printf '%q' "${pw:-}")@${DB_DIAL_HOST:-$bind}:$DB_PORT/ferropix"
+  # A line that already names this database and verifies it stays as it is.
+  current="\$(sed -nE 's/^#? ?FERROPIX_DATABASE_URL=//p' .env | tail -n 1)"
+  case "\$current" in
+    "\$dsn?"*sslmode=verify-full*) dsn="\$current" ;;
+    *) dsn="\$dsn?$DB_TLS_QUERY" ;;
+  esac
   indexes="\$(printf '%s' "\$legacy" | tr ':' ',')"
   prefix=""
   [ "\$active" -eq 1 ] || prefix="# "
@@ -546,7 +642,12 @@ if [ "$CHECK" -eq 0 ]; then
     sed -i -E 's|^(FERROPIX_IMAGE=.*)\$|# \1 (retired by sandbox-ferropix-rollout.sh, #4392: the posture pins FerroPIX)|' .env
   fi
   chmod 600 .env
-  cmp -s .env .env.prev && echo "changed=no" || echo "changed=yes (previous: $APP_DIR/.env.prev)"
+  if cmp -s .env "\$before"; then
+    rm -f "\$before"
+    echo "changed=no"
+  else
+    echo "changed=yes (previous: $APP_DIR/\$before)"
+  fi
 fi
 for name in FERROPIX_DATABASE_URL FERROPIX_DATA_KEY FERROTERM_INDEXES; do
   v="\$(sed -nE "s/^#? ?\$name=//p" .env | tail -n 1)"
@@ -555,6 +656,9 @@ for name in FERROPIX_DATABASE_URL FERROPIX_DATA_KEY FERROTERM_INDEXES; do
   grep -qE "^# ?\$name=" .env && state=commented
   echo "after \$name \$state \$([ -n "\$v" ] && printf '%s' "\$v" | sha256sum | cut -c1-12)"
 done
+# The URL's query alone: it carries no secret.
+url="\$(sed -nE 's/^#? ?FERROPIX_DATABASE_URL=//p' .env | tail -n 1)"
+case "\$url" in *\?*) echo "after_db_query=\${url#*\?}" ;; *) echo "after_db_query=" ;; esac
 echo "after_ferroterm_image=\$(grep -qE '^FERROTERM_IMAGE=' .env && sed -n 's/^FERROTERM_IMAGE=//p' .env | tail -n 1 || echo unset)"
 echo "after_ferropix_image=\$(grep -qE '^FERROPIX_IMAGE=' .env && sed -n 's/^FERROPIX_IMAGE=//p' .env | tail -n 1 || echo unset)"
 echo "env_mode=\$(stat -c %a .env)"
@@ -572,6 +676,11 @@ EOF
       || fail "the .env carries no FERROPIX_DATA_KEY line; run step 3 without --check"
   fi
   [[ "$(sed -n 's/^env_mode=//p' <<<"$out")" == 600 ]] || fail ".env is not mode 600"
+  if grep -qE '^after FERROPIX_DATABASE_URL (active|commented) ' <<<"$out"; then
+    db_query_verified "$(sed -n 's/^after_db_query=//p' <<<"$out")" \
+      || fail "FERROPIX_DATABASE_URL does not end in ?$DB_TLS_QUERY, so the production profile stops FerroPIX at boot (#7115); restore the line from the timestamped .env copy, or run step 3 without --check"
+    ok "FERROPIX_DATABASE_URL verifies the database server ($DB_TLS_QUERY)"
+  fi
   ok "the .env lines are in place (states and fingerprints above)"
   local image_after
   image_after="$(sed -n 's/^after_ferroterm_image=//p' <<<"$out")"
