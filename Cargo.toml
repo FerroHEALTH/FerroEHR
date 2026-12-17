@@ -315,8 +315,8 @@ ferrobridge-term = { version = "0.38.0", default-features = false, features = ["
 # retention floor, and with `witness` the client side of the external
 # checkpoint witness), and `ihe-atna`'s `retrieve` reads the ITI-81 query and
 # writes its searchset Bundle. Features are chosen per member.
-ihe-atna = { version = "=0.49.0", default-features = false }
-ehds-logging = { version = "=0.49.0", default-features = false }
+ihe-atna = { version = "=0.50.0", default-features = false }
+ehds-logging = { version = "=0.50.0", default-features = false }
 # The generated FHIR R4 model `ihe-atna` builds on, at the version it requires:
 # the CDR's ITI-81 page holds each typed BALP `AuditEvent`, and the viewer reads
 # the searchset, each `AuditEvent` and a refusal's `OperationOutcome` through it. `r4-resources` compiles R4's resources alone;
@@ -337,7 +337,7 @@ fhir-search = { version = "0.2.1", default-features = false }
 # Subscriber and Consumer (ITI-94, ITI-93) of `[pix]`, which reads every
 # Patient's `active` and links and rebuilds a subscription from its stored
 # Location.
-ihe-iti = { version = "=0.45.0", default-features = false }
+ihe-iti = { version = "=0.45.1", default-features = false }
 jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }   # JWT encode for the test fixtures that mint tokens; aws-lc-rs crypto provider (matches the rustls stack)
 argon2 = "0.6"                      # password hashing (Argon2id); its `password-hash` feature re-exports the PHC string traits
 secrecy = "0.10"                   # wrap secrets, avoid logging
@@ -463,10 +463,11 @@ csv = "1.4"                        # RESULT_SET → CSV export (viewer BFF; veri
 # modules and table model (FerroUI), pinned exactly: a console moves its pin
 # after looking at its own screens. 0.6.0 renders every part on the server and
 # depends on no Leptos crate (FerroUI `docs/migration-0.6.md`; verified on
-# crates.io 2026-10-30). 0.6.11 takes the locale first in
-# `action_menu::items` and adds the FerroSMART brand, which the viewer does
-# not draw; its screens are unchanged. Verified on crates.io 2026-11-17.
-ferrohealth-ui = "=0.6.12"
+# crates.io 2026-10-30). 0.6.13 and 0.6.14 add the tree form, which the
+# viewer does not draw, and give the diagnostics list's severity column one
+# width, so a finding's code lines up in the findings beside the viewer's
+# editors. Verified on crates.io 2026-12-17.
+ferrohealth-ui = "=0.6.14"
 # The viewer's string catalogs (#300): Project Fluent messages embedded at
 # build time from app/ferroehr-viewer/locales/, the crate and version
 # ferrohealth-ui catalogs its own words with, so one locale drives both.
