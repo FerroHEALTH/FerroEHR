@@ -1,0 +1,1 @@
+- `REUSE.toml` and the licensing chapter declare the vendored FerroHEALTH PROC and CDS drafts under the licences their `SOURCES.md` state, CC-BY-SA-3.0 for the computable artefacts and CC-BY-ND-3.0 for the text, where the tree was declared BUSL-1.1, and `LICENSES/` carries the CC-BY-ND-3.0 text.

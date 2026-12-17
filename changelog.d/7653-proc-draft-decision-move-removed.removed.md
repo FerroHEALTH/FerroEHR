@@ -1,0 +1,1 @@
+- `openehr-proc`'s Task Planning 2.0.0 draft drops the `decision_move` proposal kind with FerroTASK's draft: `ProposalKind::DecisionMove` is gone, and a `decision_move` token reads as `ProposalKind::Other`. The removed variant breaks the crate's public API.

@@ -233,3 +233,29 @@ fn the_reader_refuses_an_undeclared_member() {
         "an undeclared member is refused"
     );
 }
+
+#[test]
+fn a_decision_move_is_no_proposal_kind_of_the_draft() {
+    use openehr_proc::draft::proc_2_0::execution::proposal_kind::ProposalKind;
+    assert_eq!(
+        ProposalKind::from_wire("decision_move"),
+        ProposalKind::Other("decision_move".to_owned()),
+        "the draft dropped decision_move, so it reads as an out-of-set value"
+    );
+    assert!(
+        ProposalKind::try_from("decision_move").is_err(),
+        "the strict reader refuses decision_move"
+    );
+    for (wire, kind) in [
+        ("enable", ProposalKind::Enable),
+        ("choice", ProposalKind::Choice),
+        ("exit", ProposalKind::Exit),
+        ("trigger", ProposalKind::Trigger),
+        ("data_absent", ProposalKind::DataAbsent),
+        ("priority", ProposalKind::Priority),
+        ("dispatch", ProposalKind::Dispatch),
+    ] {
+        assert_eq!(ProposalKind::try_from(wire), Ok(kind.clone()), "{wire} reads");
+        assert_eq!(kind.as_str(), wire, "{wire} writes back");
+    }
+}
