@@ -1,6 +1,3 @@
-<!-- SPDX-FileCopyrightText: Cadasto B.V. -->
-<!-- SPDX-License-Identifier: BUSL-1.1 -->
-
 # Provenance: the FerroHEALTH PROC 2.0.0 and CDS 3.0.0 drafts
 
 - Source: <https://github.com/FerroHEALTH/FerroTASK>, `docs/drafts/`
@@ -9,17 +6,18 @@
   Modules, CDS 3.0.0 (`cds/`), FerroHEALTH-authored drafts with no openEHR
   status; FerroTASK's own record of each draft (`proc/SOURCES.md`,
   `cds/SOURCES.md`) is vendored beside it
-- Retrieved: 2026-12-14
+- Retrieved: 2026-12-17
 - Licence: the drafts take the licences openEHR publishes its own
   specifications under, as each `SOURCES.md` states: the two BMM schemas
   are under CC BY-SA 3.0 (<https://creativecommons.org/licenses/by-sa/3.0/>)
   and the two `SOURCES.md` under CC BY-ND 3.0
   (<https://creativecommons.org/licenses/by-nd/3.0/>), copyright Cadasto B.V.
   The worked examples, the template and the public key are computable
-  artefacts under CC BY-SA 3.0, which the template's header names. The Rust that `openehr-codegen`
-  generates from the schemas into `openehr-proc` and `openehr-cds` ships
-  under those crates' Apache-2.0
-- Revisions: every file is at one FerroTASK commit, where the worked
+  artefacts under CC BY-SA 3.0, which the template's header names. The
+  Rust that `openehr-codegen` generates from the schemas into
+  `openehr-proc` and `openehr-cds` ships under those crates' MIT OR
+  Apache-2.0
+- Revisions: each file is at the FerroTASK commit its row names; the worked
   examples follow the restructured drafts the schemas define
 - What is taken: the two BMM schemas `openehr-codegen` reads
   (`plan::drafts`), FerroTASK's two records of them, the three worked examples
@@ -41,4 +39,4 @@
 | `cds/openehr_cds_3.0.0-draft.bmm.json` | `5543b1acbe9e4548cf64cbed836e9116a6deb6ef` | `be83b9354629d6d4fb253079435fdcb58c7a788fcf747b27c4574665b9acc0b1` |
 | `proc/SOURCES.md` | `5543b1acbe9e4548cf64cbed836e9116a6deb6ef` | `2c2048c6264f30157138c75010ebd36392a6ec98b8adaeb2d87dfc3d27fb5dac` |
 | `proc/examples/sepsis_screening.work_plan.json` | `5543b1acbe9e4548cf64cbed836e9116a6deb6ef` | `b0a02b06ddb843a245438d6f57bd4b4cc3fd3e15e78691044981c98595fd63d0` |
-| `proc/openehr_proc_2.0.0-draft.bmm.json` | `5543b1acbe9e4548cf64cbed836e9116a6deb6ef` | `0fe993858a59aa337a0571793b22c7fba4cff41cf858f156c214f5a7324424be` |
+| `proc/openehr_proc_2.0.0-draft.bmm.json` | `c0b3469a7cf3edba3bb4dc49a197778966708168` | `4759fb386af9337715d45a9c9eb48bffdfaa2f983abe30acb8b18c50c226af26` |

@@ -4216,7 +4216,7 @@
     "PROPOSAL_KIND": {
       "_type": "P_BMM_ENUMERATION_STRING",
       "name": "PROPOSAL_KIND",
-      "documentation": "The kind of a proposed engine move: an enable, a branch choice, an exit, a move a state trigger causes, a move that follows from a decision output, the settlement of an absent-driven precondition, a priority from patient data, and a dispatch whose arguments read patient data.",
+      "documentation": "The kind of a proposed engine move: an enable, a branch choice, an exit, a move a state trigger causes, the settlement of an absent-driven precondition, a priority from patient data, and a dispatch whose arguments read patient data.",
       "ancestors": [
         "String"
       ],
@@ -4225,7 +4225,6 @@
         "choice",
         "exit",
         "trigger",
-        "decision_move",
         "data_absent",
         "priority",
         "dispatch"

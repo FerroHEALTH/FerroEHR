@@ -8,7 +8,7 @@
 
 /// The openEHR `PROPOSAL_KIND` class.
 ///
-/// The kind of a proposed engine move: an enable, a branch choice, an exit, a move a state trigger causes, a move that follows from a decision output, the settlement of an absent-driven precondition, a priority from patient data, and a dispatch whose arguments read patient data.
+/// The kind of a proposed engine move: an enable, a branch choice, an exit, a move a state trigger causes, the settlement of an absent-driven precondition, a priority from patient data, and a dispatch whose arguments read patient data.
 #[doc(alias = "PROPOSAL_KIND")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ProposalKind {
@@ -20,8 +20,6 @@ pub enum ProposalKind {
     Exit,
     /// `trigger`
     Trigger,
-    /// `decision_move`
-    DecisionMove,
     /// `data_absent`
     DataAbsent,
     /// `priority`
@@ -45,7 +43,6 @@ impl ProposalKind {
             Self::Choice => "choice",
             Self::Exit => "exit",
             Self::Trigger => "trigger",
-            Self::DecisionMove => "decision_move",
             Self::DataAbsent => "data_absent",
             Self::Priority => "priority",
             Self::Dispatch => "dispatch",
@@ -62,7 +59,6 @@ impl ProposalKind {
             "choice" => Self::Choice,
             "exit" => Self::Exit,
             "trigger" => Self::Trigger,
-            "decision_move" => Self::DecisionMove,
             "data_absent" => Self::DataAbsent,
             "priority" => Self::Priority,
             "dispatch" => Self::Dispatch,
@@ -83,7 +79,6 @@ impl ::core::convert::TryFrom<&str> for ProposalKind {
             "choice" => ::core::result::Result::Ok(Self::Choice),
             "exit" => ::core::result::Result::Ok(Self::Exit),
             "trigger" => ::core::result::Result::Ok(Self::Trigger),
-            "decision_move" => ::core::result::Result::Ok(Self::DecisionMove),
             "data_absent" => ::core::result::Result::Ok(Self::DataAbsent),
             "priority" => ::core::result::Result::Ok(Self::Priority),
             "dispatch" => ::core::result::Result::Ok(Self::Dispatch),

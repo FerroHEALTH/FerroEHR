@@ -97,11 +97,26 @@ precedence = "override"
 SPDX-FileCopyrightText = "openEHR Foundation"
 SPDX-License-Identifier = "Apache-2.0"
 
-# ── FerroHEALTH specification drafts — BUSL-1.1 ───────────────────────────────
-# The PROC 2.0.0 and CDS 3.0.0 draft BMMs FerroTASK publishes, vendored by
-# scripts/vendor/ferrotask-drafts.sh; Cadasto B.V. is their Licensor too.
+# ── FerroHEALTH specification drafts — CC-BY-SA-3.0 and CC-BY-ND-3.0 ─────────
+# The PROC 2.0.0 and CDS 3.0.0 drafts FerroTASK publishes, vendored by
+# scripts/vendor/ferrotask-drafts.sh under the licences openEHR publishes its
+# own specifications under, as each draft's SOURCES.md states: the computable
+# artefacts (BMM schemas, worked examples, template, public key) CC-BY-SA-3.0,
+# the text CC-BY-ND-3.0. The tree's PROVENANCE.md is this repository's record.
 [[annotations]]
 path = "tools/openehr-codegen/vendor/drafts/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Cadasto B.V."
+SPDX-License-Identifier = "CC-BY-SA-3.0"
+
+[[annotations]]
+path = "tools/openehr-codegen/vendor/drafts/*/SOURCES.md"
+precedence = "override"
+SPDX-FileCopyrightText = "Cadasto B.V."
+SPDX-License-Identifier = "CC-BY-ND-3.0"
+
+[[annotations]]
+path = "tools/openehr-codegen/vendor/drafts/PROVENANCE.md"
 precedence = "override"
 SPDX-FileCopyrightText = "Cadasto B.V."
 SPDX-License-Identifier = "BUSL-1.1"
