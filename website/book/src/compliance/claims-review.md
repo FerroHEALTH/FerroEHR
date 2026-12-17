@@ -1851,3 +1851,30 @@ The facts added since 6.0.0-rc9, checked in every text in scope:
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-17, for 6.0.0-rc11
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc11.
+The facts added since 6.0.0-rc10, checked in every text in scope:
+
+- **The access log's write path:** each entry is written once with its search tokens on its own row and the index copy is gone (#7552), a clinical write or an EHR create whose audit store shares the clinical database commits once (#7557, #7611), an AQL statement that served several EHRs writes one entry with a member per EHR (#7667), a population request's entries have a gathered writer of their own (#7659), and `[audit.store] gather_writers` is new (#7154); [the audit configuration](../installation/config-audit.md), [audit](../audit.md) and [storage sizing](../storage-sizing.md) say so as the changes wrote them.
+- **A stored query's definition is a system record** (#7677); no text in scope called it an access to EHR data.
+- **The compressed version body and the kept renderings** (#7558, #7696, #7701); no text in scope claims a format changed.
+- **The refusal past `max_result_rows`** (#7618) and **the XML `406`** (#7583, #7589); [querying with AQL](../querying-aql.md) and the [integrations configuration](../installation/config-integrations.md) say so as the changes wrote them.
+- **The response compression level** (#7632), **the request log of refused and failed requests** (#7546), **the multimedia part concurrency** (#5955), **`db_buffer_blocks` and `pg_prewarm`** (#7705) and **the image debug symbols** (#7547); [the server configuration](../installation/config-server.md), [the compose installation](../installation/compose.md), [operations](../operations.md), the [integrations configuration](../installation/config-integrations.md) and [verifying releases](../verifying-releases.md) say so as the changes wrote them.
+- **The viewer's `private_key_jwt` and SMART launch** (#7717); [the viewer](../viewer/index.md) says so as the change wrote it.
+- **Rust 1.100.1**, **the distroless base of 2026-12-13** with the glibc resolver finding judged (#7590), and **the `openehr-*` crates at 0.19.0 under `MIT OR Apache-2.0`** (#7539, #7685); the crate READMEs name their licence as the change wrote it.
+- **Chart 44.1.12-rc11** carries `appVersion` 6.0.0-rc11, with FerroTERM 0.6.1, FerroBRIDGE 0.0.36 and FerroSMART 0.12.2 (#7654).
+
+### Changed on 2026-12-17, for 6.0.0-rc11
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 44.1.12-rc11 and image 6.0.0-rc11.
+
+### Read and kept on 2026-12-17, for 6.0.0-rc11
+
+- Every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-17, for 6.0.0-rc11
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory.
