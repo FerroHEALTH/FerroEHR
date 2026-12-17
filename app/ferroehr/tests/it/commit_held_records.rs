@@ -659,7 +659,7 @@ async fn a_held_write_sends_again_a_shared_part_the_store_lost() {
     );
 }
 
-/// A held write after the store's token generation moved on records exactly
+/// A held write after the store's token epoch moved on records exactly
 /// one entry, and the version still commits after it; the entry carries no
 /// search token, which the frontier round renders into the index from the
 /// stored entry once its write is released (#6244, #6322).
@@ -671,18 +671,10 @@ async fn a_held_write_after_the_token_generation_moved_is_indexed_with_its_token
     let (ehr, created) = object(&svc).await;
     let (first, recorder) = Box::pin(recorded_update(&svc, (ehr, &created), 1)).await;
     holds_one_entry(&pool, &recorder).await;
-    let mut tx = pool.begin().await.expect("begin");
-    for statement in [
-        "ALTER TABLE audit.audit_search_token_generation DISABLE TRIGGER USER",
-        "UPDATE audit.audit_search_token_generation SET generation = generation + 1",
-        "ALTER TABLE audit.audit_search_token_generation ENABLE TRIGGER USER",
-    ] {
-        sqlx::query(statement)
-            .execute(&mut *tx)
-            .await
-            .expect("the generation moves on");
-    }
-    tx.commit().await.expect("commit");
+    sqlx::query("SELECT nextval('audit.audit_search_token_epoch')")
+        .execute(&pool)
+        .await
+        .expect("the token epoch moves on");
     let before = entries(&pool).await;
     let (second, recorder) = Box::pin(recorded_update(&svc, (ehr, &first), 2)).await;
     assert_eq!(entries(&pool).await, before + 1, "one entry is recorded");

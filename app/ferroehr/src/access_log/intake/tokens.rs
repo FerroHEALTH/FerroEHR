@@ -7,11 +7,12 @@
 //! A statement resolves units: an entry's shared tokens, which name one
 //! shared set, and each of its other tokens alone, so every resolved unit
 //! maps to one id. A shared set is never deleted. A token is deleted by
-//! retention once no record names it (`audit.release_search_tokens`), which
-//! first moves the token generation under the generation row's lock, so a
-//! statement that names ids learned under another generation is refused and
-//! sent again with the tokens' text. No specification governs it: our own
-//! design.
+//! retention once no record names it (`audit.release_search_tokens`), whose
+//! deletion first takes the exclusive hold on the tokens and moves the token
+//! epoch (`audit.audit_search_token_epoch`, #7721), so a statement that names
+//! ids learned under another epoch, read under its shared hold, is refused
+//! and sent again with the tokens' text. No specification governs it: our
+//! own design.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
