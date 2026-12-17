@@ -736,12 +736,13 @@ async fn a_token_search_is_not_held_back_by_an_open_transaction() {
 const STEADY_RATE: u32 = 800;
 
 /// The most buffers an ITI-81 page by its date window may read under the
-/// steady load.
-const PAGE_OWN: u64 = 150;
+/// steady load: 86 to 121 on PostgreSQL 18 and 64 to 105 on 19 (#7722).
+const PAGE_OWN: u64 = 130;
 
 /// Under a steady write load an ITI-81 page by its date window reads within
 /// [`PAGE_OWN`] buffers, whatever the entries the load wrote a moment before
-/// (#7166, #7552). The test runs on the isolated cluster
+/// (#7166, #7552), reading its render policy and each shared part once
+/// (#7722). The test runs on the isolated cluster
 /// (`testkit::isolated`), where no other test's transaction holds a snapshot
 /// back (#7198).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

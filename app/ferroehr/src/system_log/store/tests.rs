@@ -158,7 +158,10 @@ fn every_identifier_comes_from_the_closed_set() {
         "position",
         "page_key",
         "page_record",
+        "page_row",
         "shared_digest",
+        "render_policy_id",
+        "first_policy",
     ]);
     expected.sort_unstable();
     expected.dedup();
