@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-13T00:00:00Z",
-  "version": 25,
+  "timestamp": "2026-12-17T00:00:00Z",
+  "version": 26,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -1604,7 +1604,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Perl is in the image because postgresql-common's maintenance scripts need it. None of them runs in this container: the entrypoint starts initdb, pg_ctl and postgres directly, PL/Perl is not installed, and the server runs no Perl. The finding is in File::Temp."
+      "impact_statement": "Perl is in the image because postgresql-common's scripts need it. The only one that runs is pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. The finding is in File::Temp."
     },
     {
       "vulnerability": {
@@ -1630,8 +1630,8 @@
         }
       ],
       "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Perl is in the image because postgresql-common's maintenance scripts need it. None of them runs in this container: the entrypoint starts initdb, pg_ctl and postgres directly, PL/Perl is not installed, and the server runs no Perl. The finding is in the Perl regular-expression engine."
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "Perl is in the image because postgresql-common's scripts need it. The only one that runs is pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. The finding is in the Perl regular-expression engine, which pg_wrapper runs: an out-of-bounds access needs a subject of about 286 MB matched against a pattern with many participating WHILEM nodes. pg_wrapper matches its patterns only against the psql argument list, PGCLUSTER and postgresql-common's configuration, which the entrypoint and the operator set, never against data a client or a database session supplies, and none of them comes near that size."
     },
     {
       "vulnerability": {
@@ -1658,7 +1658,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Perl is in the image because postgresql-common's maintenance scripts need it. None of them runs in this container: the entrypoint starts initdb, pg_ctl and postgres directly, PL/Perl is not installed, and the server runs no Perl. The finding is in Pod::Text."
+      "impact_statement": "Perl is in the image because postgresql-common's scripts need it. The only one that runs is pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. The finding is in Pod::Text."
     },
     {
       "vulnerability": {
@@ -1685,7 +1685,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Perl is in the image because postgresql-common's maintenance scripts need it. None of them runs in this container: the entrypoint starts initdb, pg_ctl and postgres directly, PL/Perl is not installed, and the server runs no Perl. The finding is in Archive::Tar."
+      "impact_statement": "Perl is in the image because postgresql-common's scripts need it. The only one that runs is pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. The finding is in Archive::Tar."
     },
     {
       "vulnerability": {
@@ -2768,7 +2768,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "https://security-tracker.debian.org/tracker/CVE-2026-40558: a flaw in Net::FTP, the FTP client module of libnet that src:perl ships (fixed upstream in libnet 3.17; trixie: perl 5.40.1-6+deb13u1 unfixed, no DSA, minor issue). Perl is in the image because postgresql-common's maintenance scripts need it. None of them runs in this container: the entrypoint starts initdb, pg_ctl and postgres directly, PL/Perl is not installed, and the server runs no Perl, so no process loads Net::FTP."
+      "impact_statement": "https://security-tracker.debian.org/tracker/CVE-2026-40558: a flaw in Net::FTP, the FTP client module of libnet that src:perl ships (fixed upstream in libnet 3.17; trixie: perl 5.40.1-6+deb13u1 unfixed, no DSA, minor issue). Perl is in the image because postgresql-common's scripts need it. The only one that runs is pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. No process loads Net::FTP."
     },
     {
       "vulnerability": {
@@ -3311,7 +3311,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Perl is in the image because postgresql-common's maintenance scripts need it. None of them runs in this container: the entrypoint starts initdb, pg_ctl and postgres directly, PL/Perl is not installed, and the server runs no Perl. The finding is in CPAN::Meta::YAML (/usr/share/perl/5.40.1/CPAN/Meta/YAML.pm from perl-modules-5.40), which only CPAN::Meta, Parse::CPAN::Meta and TAP::Harness load, the CPAN and test toolchain; no postgresql-common script loads it, and nothing in the image parses YAML a client supplies."
+      "impact_statement": "Perl is in the image because postgresql-common's scripts need it. The only one that runs is pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. The finding is in CPAN::Meta::YAML (/usr/share/perl/5.40.1/CPAN/Meta/YAML.pm from perl-modules-5.40), which only CPAN::Meta, Parse::CPAN::Meta and TAP::Harness load, the CPAN and test toolchain; no postgresql-common script loads it, and nothing in the image parses YAML a client supplies."
     },
     {
       "vulnerability": {
@@ -3339,6 +3339,411 @@
       "status": "affected",
       "impact_statement": "https://security-tracker.debian.org/tracker/CVE-2026-148716 and GLIBC-SA-2026-0037: with the resolver option RES_NOAAAA set, the stub resolver's internal __res_noaaaa leaves its result length unset when a DNS response is malformed, so a crafted response from a compromised DNS server can make the process read past the response buffer and crash; the bytes it reads are not returned to the caller (glibc 2.36 and later; trixie: 2.41-12+deb13u6 unfixed, no DSA, minor issue). The code is in libc.so.6 (libc6); libc-bin, libc-l10n and locales are reported because they are built from the same glibc source. The ferroehr-postgres image is the official postgres image on Debian trixie (postgres:18.6 in the published 5.7.0 release, postgres:19.0 in the image built from main) with Debian's security updates applied. The PostgreSQL server resolves a name through getaddrinfo when the configuration names a host: a host name in listen_addresses or pg_hba.conf, or an LDAP or RADIUS server. The configuration FerroEHR ships names none (listen_addresses '*' and address-based pg_hba.conf entries from the upstream entrypoint), but an operator's can. RES_NOAAAA is set only by an options no-aaaa line in /etc/resolv.conf, which the container runtime writes, or a no-aaaa entry in RES_OPTIONS in the container environment; the image, the Helm chart and the compose files set neither, but an operator's configuration can, so the image is taken to be affected. The worst case is that the backend making the lookup crashes and the postmaster restarts every session.",
       "action_statement": "Do not turn on no-aaaa in the resolver configuration of the ferroehr-postgres container: on Kubernetes leave no-aaaa out of the pod's dnsConfig.options, on Docker or Podman do not pass --dns-option no-aaaa, and do not set RES_OPTIONS in the container environment. Point the container at DNS servers you control, or name hosts in the database configuration by address. Debian has not released a fix for trixie; the image's security-upgrade layer installs it on the first release build after Debian publishes it."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-119586"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The command injection is in the sqlite3 command-line shell's .recover command (shell.c), which emits dot-commands planted in sqlite_schema.sql verbatim. The shell is the sqlite3 package, which is not installed: the image carries only the libsqlite3-0 library, which does not contain the shell. In this image SQLite is linked only by liblastlog2, the util-linux login-accounting library, which no file in the image links: no login, su, lastlog2 or pam_lastlog2 is present, and PostgreSQL does not link SQLite."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-152923"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The use-after-free is in the FTS5 extension, reached by an attacker able to run SQL that calls an auxiliary function such as highlight() over an exhausted ORDER BY rank cursor. In this image SQLite is linked only by liblastlog2, the util-linux login-accounting library, which no file in the image links: no login, su, lastlog2 or pam_lastlog2 is present, and PostgreSQL does not link SQLite. No process of the image opens an SQLite database or runs SQL against one."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-137717"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libgssapi-krb5-2"
+            },
+            {
+              "@id": "pkg:deb/debian/libk5crypto3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5-3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5support0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The stack exhaustion is in the KDC's processing of many padata elements in an AS-REQ. The image carries the krb5 client libraries PostgreSQL links (libkrb5-3, libgssapi-krb5-2, libk5crypto3, libkrb5support0) and no Kerberos server: the krb5-kdc and krb5-admin-server packages are not installed, and no krb5kdc, kadmind, kpropd, libkdb5 or libkadm5srv file is in the image, so the vulnerable code is not present."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-131917"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libgssapi-krb5-2"
+            },
+            {
+              "@id": "pkg:deb/debian/libk5crypto3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5-3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5support0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The ping-pong denial of service is in kadmind's password-change service. The image carries the krb5 client libraries PostgreSQL links (libkrb5-3, libgssapi-krb5-2, libk5crypto3, libkrb5support0) and no Kerberos server: the krb5-kdc and krb5-admin-server packages are not installed, and no krb5kdc, kadmind, kpropd, libkdb5 or libkadm5srv file is in the image, so the vulnerable code is not present."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-131918"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libgssapi-krb5-2"
+            },
+            {
+              "@id": "pkg:deb/debian/libk5crypto3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5-3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5support0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The skipped TGS authenticator checksum validation is in the KDC. The image carries the krb5 client libraries PostgreSQL links (libkrb5-3, libgssapi-krb5-2, libk5crypto3, libkrb5support0) and no Kerberos server: the krb5-kdc and krb5-admin-server packages are not installed, and no krb5kdc, kadmind, kpropd, libkdb5 or libkadm5srv file is in the image, so the vulnerable code is not present."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-138338"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libgssapi-krb5-2"
+            },
+            {
+              "@id": "pkg:deb/debian/libk5crypto3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5-3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5support0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The account lockout bypass through multiple PA-DATA elements in an AS-REQ is in the KDC. The image carries the krb5 client libraries PostgreSQL links (libkrb5-3, libgssapi-krb5-2, libk5crypto3, libkrb5support0) and no Kerberos server: the krb5-kdc and krb5-admin-server packages are not installed, and no krb5kdc, kadmind, kpropd, libkdb5 or libkadm5srv file is in the image, so the vulnerable code is not present."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-144714"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libgssapi-krb5-2"
+            },
+            {
+              "@id": "pkg:deb/debian/libk5crypto3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5-3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5support0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The quadratic memory use in the alternate cross-realm TGS principal lookup is in the KDC. The image carries the krb5 client libraries PostgreSQL links (libkrb5-3, libgssapi-krb5-2, libk5crypto3, libkrb5support0) and no Kerberos server: the krb5-kdc and krb5-admin-server packages are not installed, and no krb5kdc, kadmind, kpropd, libkdb5 or libkadm5srv file is in the image, so the vulnerable code is not present."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-144716"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libgssapi-krb5-2"
+            },
+            {
+              "@id": "pkg:deb/debian/libk5crypto3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5-3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5support0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The principal impersonation is in kadmind's iprop service. The image carries the krb5 client libraries PostgreSQL links (libkrb5-3, libgssapi-krb5-2, libk5crypto3, libkrb5support0) and no Kerberos server: the krb5-kdc and krb5-admin-server packages are not installed, and no krb5kdc, kadmind, kpropd, libkdb5 or libkadm5srv file is in the image, so the vulnerable code is not present."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-144713"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libgssapi-krb5-2"
+            },
+            {
+              "@id": "pkg:deb/debian/libk5crypto3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5-3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5support0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The improper match is in libkrb5's rule-based auth_to_local mapping (krb5_aname_to_localname and krb5_kuserok), which libgssapi_krb5 calls only from gss_localname, gss_userok, gss_authorize_localname and gss_pname_to_uid. Of the files that link the krb5 libraries, postgres imports gss_accept_sec_context, gss_display_name, gss_display_status, gss_store_cred_into, gss_wrap, gss_unwrap, gss_wrap_size_limit and the release functions, and libpq the client calls; neither imports a localname, userok or kuserok entry point nor any krb5_ function, read off their dynamic symbol tables. PostgreSQL maps a GSSAPI principal to a role through pg_ident.conf on the name gss_display_name returns, never through auth_to_local, and the configuration FerroEHR ships has no gss or hostgssenc line in pg_hba.conf."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-139841"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libperl5.40"
+            },
+            {
+              "@id": "pkg:deb/debian/perl"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-base"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-modules-5.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The mode and owner change through a symlink swapped in between make_path's mkdir and its chmod or chown is in File::Path before 2.21. The only Perl the image runs is postgresql-common's pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. File::Path is never loaded, so the vulnerable code is not in the execute path."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-139842"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libperl5.40"
+            },
+            {
+              "@id": "pkg:deb/debian/perl"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-base"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-modules-5.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The CPU and memory exhaustion through a long path given to make_path is in File::Path before 2.21. The only Perl the image runs is postgresql-common's pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. File::Path is never loaded, so the vulnerable code is not in the execute path."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-139843"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libperl5.40"
+            },
+            {
+              "@id": "pkg:deb/debian/perl"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-base"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-modules-5.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The memory exhaustion through a deeply nested tree given to remove_tree is in File::Path before 2.21. The only Perl the image runs is postgresql-common's pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. File::Path is never loaded, so the vulnerable code is not in the execute path."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-139845"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libperl5.40"
+            },
+            {
+              "@id": "pkg:deb/debian/perl"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-base"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-modules-5.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The indefinite block in remove_tree on a directory replaced by a symlink to a FIFO is in File::Path before 2.21. The only Perl the image runs is postgresql-common's pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. File::Path is never loaded, so the vulnerable code is not in the execute path."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-151128"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libperl5.40"
+            },
+            {
+              "@id": "pkg:deb/debian/perl"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-base"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-modules-5.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The code injection through the names passed to load_remote and autoload_remote is in Module::Load before 0.40. The only Perl the image runs is postgresql-common's pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. Module::Load is never loaded, so the vulnerable code is not in the execute path."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-151129"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libperl5.40"
+            },
+            {
+              "@id": "pkg:deb/debian/perl"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-base"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-modules-5.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The load of a file outside @INC through a module name with repeated leading separators is in Module::Load before 0.40. The only Perl the image runs is postgresql-common's pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. Module::Load is never loaded, so the vulnerable code is not in the execute path."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-145754"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/less"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The bypass is in less's -R filter, which is meant to pass only allow-listed escape sequences to the terminal; an unsafe sequence nested in an allowed one reaches it. No process of the image runs less: the entrypoint, the initdb scripts and the server never start a pager, and psql pipes its output to a pager only for an interactive session on a terminal. less applies the -R filter only when it is started with -R or LESS names it, the image sets no LESS, and without -R less shows escape sequences in caret notation, so the filter the finding bypasses is not in use unless an operator sets LESS=-R in their own session."
     }
   ]
 }
