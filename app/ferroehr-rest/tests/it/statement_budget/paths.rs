@@ -436,15 +436,15 @@ const BUDGETS: [Budget; 44] = [
     Budget {
         path: Path::EhrRead,
         conversions: 1,
-        least: 649,
-        allocations: 709,
+        least: 632,
+        allocations: 692,
         peak_bytes: 79_269,
         round_trips: 1,
         pings: 1,
         nested: 1,
         notifies: 0,
         wal: 1090,
-        wire: 1035,
+        wire: 974,
     },
     Budget {
         path: Path::AqlSingle,
