@@ -191,6 +191,9 @@ struct Converter<'a> {
     /// terminology rebuild clones the definition/bindings of the first id
     /// under each minted one (VATDF: every used code must be defined).
     dup_mints: Vec<(String, String)>,
+    /// Each id-less 1.4 node under a container whose minted code VATID requires
+    /// a term for, in document order.
+    container_mints: Vec<ContainerMint>,
     /// Next free id-number for synthesised object nodes of an id-coded
     /// conversion (top-level id space); an at-coded one mints from the
     /// minter's at-code space.
@@ -214,6 +217,7 @@ impl<'a> Converter<'a> {
             value_at_codes: std::collections::BTreeSet::new(),
             assigned_node_ids: std::collections::BTreeSet::new(),
             dup_mints: Vec::new(),
+            container_mints: Vec::new(),
             next_id: 1,
             root_id: root_code(cfg.coding).to_owned(),
         }
@@ -381,16 +385,25 @@ impl<'a> Converter<'a> {
     // ── node-id renumbering ──────────────────────────────────────────────────
 
     fn renumber_nodes(&mut self, def: &mut CComplexObject) {
-        renumber_cco(def, self);
+        renumber_cco(def, self, None);
         if let CComplexObject::CComplexObject(d) = def {
             self.root_id = d.node_id.clone();
         }
     }
 
-    fn new_node_id(&mut self, old: &str) -> String {
+    fn new_node_id(&mut self, old: &str, site: Option<MintSite<'_>>) -> String {
         if old.is_empty() {
             let fresh = self.alloc_id();
             self.assigned_node_ids.insert(fresh.clone());
+            if let Some(site) = site {
+                self.container_mints.push(ContainerMint {
+                    code: fresh.clone(),
+                    parent: site.parent.to_owned(),
+                    parent_type: site.parent_type.to_owned(),
+                    attribute: site.attribute.to_owned(),
+                    rm_type: site.rm_type.to_owned(),
+                });
+            }
             return fresh;
         }
         let mapped = self
@@ -471,8 +484,28 @@ impl<'a> Converter<'a> {
                     out.insert(fresh.clone(), term_with_code(term, fresh.clone()));
                 }
             }
+            for mint in &self.container_mints {
+                let parent = out
+                    .get(&mint.parent)
+                    .map_or(mint.parent_type.as_str(), |t| t.text.as_str());
+                let text = format!("{parent}: {}", mint.attribute);
+                let description = format!("{text} ({})", mint.rm_type);
+                let term = ArchetypeTerm {
+                    code: mint.code.clone(),
+                    text,
+                    description,
+                    other_items: None,
+                };
+                out.insert(mint.code.clone(), term);
+            }
             self.minter.add_terms(&mut out);
             term_definitions.insert(lang.clone(), out);
+        }
+        for mint in &self.container_mints {
+            self.minter.log.note(format!(
+                "id-less node {}/{} minted as {} with a term from its parent (VATID)",
+                mint.parent, mint.attribute, mint.code
+            ));
         }
         term_definitions
     }
@@ -620,34 +653,65 @@ impl<'a> Converter<'a> {
 
 // ── free-function tree walks ─────────────────────────────────────────────────
 
-fn renumber_cco(cco: &mut CComplexObject, cx: &mut Converter<'_>) {
+/// Where an id-less 1.4 node sits under a multiply-valued attribute.
+#[derive(Debug, Clone, Copy)]
+struct MintSite<'s> {
+    parent: &'s str,
+    parent_type: &'s str,
+    attribute: &'s str,
+    rm_type: &'s str,
+}
+
+/// A code minted for an id-less container child, and the text its term takes.
+#[derive(Debug)]
+struct ContainerMint {
+    code: String,
+    parent: String,
+    parent_type: String,
+    attribute: String,
+    rm_type: String,
+}
+
+fn renumber_cco(cco: &mut CComplexObject, cx: &mut Converter<'_>, site: Option<MintSite<'_>>) {
     let Some(d) = cco_data_mut(cco) else { return };
-    d.node_id = cx.new_node_id(&d.node_id);
+    d.node_id = cx.new_node_id(&d.node_id, site);
     let coding = cx.cfg.coding;
     tuple_primitive_node_ids_mut(d).for_each(|id| coding.recode_primitive_node_id(id));
+    let parent = d.node_id.clone();
+    let parent_type = d.rm_type_name.clone();
     for attr in d.attributes.iter_mut().flatten() {
+        // NOTE: AOM2 master07 §Overview makes a term optional only on a child of
+        // a single-valued attribute, so a container child's minted code needs one.
+        let is_multiple = attr.is_multiple;
         for child in attr.children.iter_mut().flatten() {
-            renumber_obj(child, cx);
+            let rm_type = common_mut(child).0.clone();
+            let child_site = is_multiple.then_some(MintSite {
+                parent: &parent,
+                parent_type: &parent_type,
+                attribute: &attr.rm_attribute_name,
+                rm_type: &rm_type,
+            });
+            renumber_obj(child, cx, child_site);
         }
     }
     for tuple in d.attribute_tuples.iter_mut().flatten() {
         for member in tuple.members.iter_mut().flatten() {
             for child in member.children.iter_mut().flatten() {
-                renumber_obj(child, cx);
+                renumber_obj(child, cx, None);
             }
         }
     }
 }
 
-fn renumber_obj(obj: &mut CObject, cx: &mut Converter<'_>) {
+fn renumber_obj(obj: &mut CObject, cx: &mut Converter<'_>, site: Option<MintSite<'_>>) {
     match obj {
-        CObject::CComplexObject(cco) => renumber_cco(cco, cx),
+        CObject::CComplexObject(cco) => renumber_cco(cco, cx, site),
         CObject::CComplexObjectProxy(p) => {
-            p.node_id = cx.new_node_id(&p.node_id);
+            p.node_id = cx.new_node_id(&p.node_id, site);
             p.target_path = rewrite_path(&p.target_path, cx);
         }
         CObject::ArchetypeSlot(s) => {
-            s.node_id = cx.new_node_id(&s.node_id);
+            s.node_id = cx.new_node_id(&s.node_id, site);
             let assertions = s.includes.iter_mut().chain(s.excludes.iter_mut()).flatten();
             assertions.for_each(|a| crate::rules::recode_slot_matcher(a, cx.cfg.coding));
         }

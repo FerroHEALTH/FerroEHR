@@ -253,11 +253,11 @@ impl StructureScan<'_> {
             self.check_vcoc(&attr_path, attr);
         }
 
-        // AOM2 requires a node id on every non-primitive object (master04.5
-        // §`C_OBJECT`), AOM 1.4 only under a container (AOM1.4 master04 §Node_id).
+        // NOTE: AOM 1.4 master04 §Node_id and Paths and ADL 1.4 master05
+        // §Object Node Identification require an id only on a container child with siblings.
         let require_child_node_id = match self.dialect {
             Dialect::Adl2 => true,
-            Dialect::Adl14 => attr.is_multiple,
+            Dialect::Adl14 => attr.is_multiple && attr.children.iter().flatten().nth(1).is_some(),
         };
         for child in attr.children.iter().flatten() {
             let cpath = child_path(&attr_path, object_node_id(child));

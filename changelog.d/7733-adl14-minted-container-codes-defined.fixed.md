@@ -1,0 +1,1 @@
+- The ADL 1.4 to ADL 2 conversion of an archetype or an operational template defines, in every language, the code it mints for a container child with no node id, so the converted archetype passes VATID. The term reads as the parent's text and the attribute name, with the reference-model type in the description.
