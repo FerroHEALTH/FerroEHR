@@ -808,7 +808,7 @@ async fn every_screen_draws_its_heading_and_its_reading() {
         ),
         (
             "/about".to_owned(),
-            vec!["ferrohealth-ui 0.6.12", "The conformance manifest"],
+            vec!["ferrohealth-ui 0.6.14", "The conformance manifest"],
         ),
         ("/access".to_owned(), vec!["Signed in as", RECORDED_USER]),
         (

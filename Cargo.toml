@@ -463,9 +463,10 @@ csv = "1.4"                        # RESULT_SET → CSV export (viewer BFF; veri
 # modules and table model (FerroUI), pinned exactly: a console moves its pin
 # after looking at its own screens. 0.6.0 renders every part on the server and
 # depends on no Leptos crate (FerroUI `docs/migration-0.6.md`; verified on
-# crates.io 2026-10-30). 0.6.11 takes the locale first in
-# `action_menu::items` and adds the FerroSMART brand, which the viewer does
-# not draw; its screens are unchanged. Verified on crates.io 2026-11-17.
+# crates.io 2026-10-30). 0.6.13 and 0.6.14 add the tree form, which the
+# viewer does not draw, and give the diagnostics list's severity column one
+# width, so a finding's code lines up in the findings beside the viewer's
+# editors. Verified on crates.io 2026-12-17.
 ferrohealth-ui = "=0.6.14"
 # The viewer's string catalogs (#300): Project Fluent messages embedded at
 # build time from app/ferroehr-viewer/locales/, the crate and version
