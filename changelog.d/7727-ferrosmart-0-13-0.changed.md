@@ -1,0 +1,1 @@
+- The FerroSMART overlays run FerroSMART 0.13.0, pinned by tag and image-index digest, with the links into its architecture and examples at the `ferrosmart-v0.13.0` tag. FerroSMART 0.13.0 adds the optional `[server] compression_level` and `onward_resources` keys and renames no key FerroEHR sets.
