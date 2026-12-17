@@ -126,7 +126,6 @@ pub(super) fn build(
 ) -> (String, SqlxValues, String, SqlxValues) {
     let condition = crate::system_log::search::condition::search_condition(filter, resolved);
     let (count_sql, count_values) = total(&condition).build_sqlx(PostgresQueryBuilder);
-    let mut page = page(condition, numbers.count, numbers.offset, numbers.served);
     // NOTE: our own design (#6320), the revisions ride on the page's first record alone, which
     // the confirmation reads, so the other records carry a NULL over the wire.
     let first = |carried: Expr| -> Expr {
@@ -137,24 +136,15 @@ pub(super) fn build(
             )
             .into()
     };
-    match carried {
-        CarriedRead::Nothing => {}
-        CarriedRead::Policy => {
-            page.expr_as(
-                first(Expr::cust(super::carried::POLICY)),
-                Alias::new(super::carried::CARRIED),
-            );
-        }
-        CarriedRead::Party(door) => {
-            page.expr_as(
-                first(Expr::cust_with_values(
-                    super::carried::PARTY,
-                    [door.clone()],
-                )),
-                Alias::new(super::carried::CARRIED),
-            );
-        }
-    }
+    let carried = match carried {
+        CarriedRead::Nothing => None,
+        CarriedRead::Policy => Some(first(Expr::cust(super::carried::POLICY))),
+        CarriedRead::Party(door) => Some(first(Expr::cust_with_values(
+            super::carried::PARTY,
+            [door.clone()],
+        ))),
+    };
+    let page = page(condition, numbers, carried);
     let (sql, values) = page.build_sqlx(PostgresQueryBuilder);
     (count_sql, count_values, sql, values)
 }
@@ -267,11 +257,42 @@ const SHARED_PART: &str = "shared_part";
 /// `audit_record`.
 const SHARED_DIGEST: &str = "shared_digest";
 
+/// The digest of the policy a record is rendered under, in `audit_record`.
+const RENDER_POLICY: &str = "render_policy";
+
+/// The id of an access-log record's render policy, in its by-key view; NULL
+/// for a system record, which names its policy by digest.
+const RENDER_POLICY_ID: &str = "render_policy_id";
+
 /// A page record's shared part, carried only by the first record of the page
 /// that names it, so a part many entries share crosses the wire once a page
-/// (#6244); the server reuses it for the records after.
+/// (#6244); the server reuses it for the records after. It is read only for
+/// that first record (#7722).
 const FIRST_NAMING: &str = "CASE WHEN row_number() OVER (PARTITION BY \"page_record\".\"shared_digest\" \
-     ORDER BY \"page_key\".\"position\") = 1 THEN \"page_record\".\"shared_part\" END";
+     ORDER BY \"page_key\".\"position\") = 1 THEN coalesce(\"page_record\".\"shared_part\", \
+     (SELECT sh.content FROM audit.access_log_shared sh \
+     WHERE sh.digest = \"page_record\".\"shared_digest\")) END";
+
+/// The column of a page row that holds its render policy's digest when it is
+/// the first record of the page naming that policy, or a system record.
+const FIRST_POLICY_COLUMN: &str = "first_policy";
+
+/// A page record's render policy digest: a system record's own, and for an
+/// access-log record the digest read once, for the first record of the page
+/// naming its policy (#7722).
+const FIRST_POLICY: &str = "CASE WHEN \"page_record\".\"render_policy_id\" IS NULL \
+     THEN \"page_record\".\"render_policy\" \
+     WHEN row_number() OVER (PARTITION BY \"page_record\".\"render_policy_id\" \
+     ORDER BY \"page_key\".\"position\") = 1 \
+     THEN (SELECT p.digest FROM audit.audit_render_policy p \
+     WHERE p.id = \"page_record\".\"render_policy_id\") END";
+
+/// Every page record's render policy digest: its own [`FIRST_POLICY`], or
+/// the one the first record naming its policy read.
+const EVERY_POLICY: &str = "CASE WHEN \"page_row\".\"render_policy_id\" IS NULL \
+     THEN \"page_row\".\"first_policy\" \
+     ELSE first_value(\"page_row\".\"first_policy\") OVER (PARTITION BY \
+     \"page_row\".\"render_policy_id\" ORDER BY \"page_row\".\"position\") END";
 
 /// The page: the `count` records after the first `offset` of those
 /// `condition` selects, newest first, the first `served` of them read whole
@@ -283,7 +304,18 @@ const FIRST_NAMING: &str = "CASE WHEN row_number() OVER (PARTITION BY \"page_rec
 /// only then is each record it serves read through `audit_record`, where an
 /// access-log entry's document is rendered (#5965). A record past `served`,
 /// the one that says another page follows, keeps its keys and no record.
-fn page(condition: Cond, count: u64, offset: u64, served: u64) -> SelectStatement {
+/// Each policy and shared part is read once, for the first record naming it
+/// (#7722); `carried` is the first record's [`super::carried::CARRIED`].
+fn page(
+    condition: Cond,
+    Numbers {
+        count,
+        offset,
+        served,
+    }: Numbers,
+    carried: Option<Expr>,
+) -> SelectStatement {
+    let with_revisions = carried.is_some();
     let first = offset.saturating_add(count);
     let mut system = Query::select();
     system
@@ -318,11 +350,75 @@ fn page(condition: Cond, count: u64, offset: u64, served: u64) -> SelectStatemen
         .to_owned();
     let key = Alias::new("page_key");
     let record = Alias::new("page_record");
+    let by_key = records_by_key(&key, served);
+    let row = Alias::new("page_row");
+    let mut rows = Query::select();
+    rows.columns(KEYS.map(|column| (key.clone(), Alias::new(column))))
+        .column((key.clone(), Alias::new("position")))
+        .columns(
+            record_columns()
+                .filter(|column| ![SHARED_PART, RENDER_POLICY].contains(column))
+                .map(|column| (record.clone(), Alias::new(column))),
+        )
+        .column((record.clone(), Alias::new(SHARED_DIGEST)))
+        .column((record.clone(), Alias::new(RENDER_POLICY_ID)))
+        .expr_as(Expr::cust(FIRST_NAMING), Alias::new(SHARED_PART))
+        .expr_as(Expr::cust(FIRST_POLICY), Alias::new(FIRST_POLICY_COLUMN))
+        .from_subquery(keys, key.clone())
+        .join_lateral(
+            sea_query::JoinType::LeftJoin,
+            by_key,
+            record,
+            Expr::val(true),
+        );
+    if let Some(carried) = carried {
+        rows.expr_as(carried, Alias::new(super::carried::CARRIED));
+    }
+    let mut page = Query::select();
+    page.columns(KEYS.map(|column| (row.clone(), Alias::new(column))))
+        .columns(
+            record_columns()
+                .filter(|column| *column != RENDER_POLICY)
+                .map(|column| (row.clone(), Alias::new(column))),
+        )
+        .column((row.clone(), Alias::new(SHARED_DIGEST)))
+        .expr_as(Expr::cust(EVERY_POLICY), Alias::new(RENDER_POLICY));
+    if with_revisions {
+        page.column((row.clone(), Alias::new(super::carried::CARRIED)));
+    }
+    page.from_subquery(rows, row.clone());
+    for column in ["recorded_at", "stored_at", "chain", "chain_seq"] {
+        page.order_by((row.clone(), Alias::new(column)), Order::Desc);
+    }
+    page
+}
+
+/// The lateral read of one page key's record, in its own chain's relation,
+/// when its position is within the `served` records.
+fn records_by_key(key: &Alias, served: u64) -> SelectStatement {
     // NOTE: our own design (#5965, #6320), `OFFSET 0` keeps the read lateral, one key read per
     // served record in its own chain's relation.
     let in_chain = |relation: &str, chain: &str, member: bool| {
-        Query::select()
-            .columns(record_columns().map(Alias::new))
+        let mut select = Query::select();
+        for column in record_columns() {
+            match (chain, column) {
+                // NOTE: our own design (#7722), the page reads an entry's policy and shared part
+                // once each by the ids it names, so the views' joins of them are left out.
+                ("access_log", RENDER_POLICY) => {
+                    select.expr_as(Expr::cust("NULL::bytea"), Alias::new(column))
+                }
+                ("access_log", SHARED_PART) => {
+                    select.expr_as(Expr::cust("NULL::text"), Alias::new(column))
+                }
+                _ => select.column(Alias::new(column)),
+            };
+        }
+        if chain == "system" {
+            select.expr_as(Expr::cust("NULL::integer"), Alias::new(RENDER_POLICY_ID));
+        } else {
+            select.column(Alias::new(RENDER_POLICY_ID));
+        }
+        select
             .column(Alias::new(SHARED_DIGEST))
             .from((Alias::new(AUDIT), Alias::new(relation)))
             .and_where(Expr::col((key.clone(), Alias::new("chain"))).eq(chain))
@@ -347,26 +443,7 @@ fn page(condition: Cond, count: u64, offset: u64, served: u64) -> SelectStatemen
             in_chain(ACCESS_LOG_MEMBER_BY_KEY, "access_log", true),
         )
         .offset(0);
-    let mut page = Query::select();
-    page.columns(KEYS.map(|column| (key.clone(), Alias::new(column))))
-        .columns(
-            record_columns()
-                .filter(|column| *column != SHARED_PART)
-                .map(|column| (record.clone(), Alias::new(column))),
-        )
-        .column((record.clone(), Alias::new(SHARED_DIGEST)))
-        .expr_as(Expr::cust(FIRST_NAMING), Alias::new(SHARED_PART))
-        .from_subquery(keys, key.clone())
-        .join_lateral(
-            sea_query::JoinType::LeftJoin,
-            by_key,
-            record,
-            Expr::val(true),
-        );
-    for column in ["recorded_at", "stored_at", "chain", "chain_seq"] {
-        page.order_by((key.clone(), Alias::new(column)), Order::Desc);
-    }
-    page
+    by_key
 }
 
 /// The columns of a record past its keys.
