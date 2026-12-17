@@ -78,7 +78,8 @@ else; each helper has exactly ONE home.
 | `adl14/code_shift` | the 1.4 → 2 code spelling (`recode`: kept as written at-coded, `shift_code` id-coded) and the ac allocation floor |
 | `adl14/quantity_property` | the ONE owner of the AOM 1.4 `DV_QUANTITY.property` pseudo-attribute: the converter drop and the ADL 2 `VCARM` advice read it |
 | `adl14/specialised_codes` | `check_introduced_codes`: the AOM 1.4 rule that a specialisation's new term codes carry its depth in dots, judged against the 1.4 parent |
-| `adl14/convert` | the 1.4→2 conversion core: code planning, node-id renumbering, terminology rebuild |
+| `adl14/convert` | the 1.4→2 conversion core: code planning, terminology rebuild |
+| `adl14/convert/node_ids` | node-id renumbering, with a minted code for an id-less node and a term for one under a container (VATID) |
 | `adl14/term_constraint` | the ONE 1.4 terminology-constraint rewrite (external code → bound at-code, code list → ac value set), behind the `CodeSpace` seam: the converter shifts codes into the ADL2 numbering, `opt::create_opt` keeps an unconverted constituent's 1.4 codes as authored |
 | `adl14/authored_flat` | `flattening_parent`: the parent a flat form is built over, none for an artefact whose `adl_version` is ADL 1.4 or earlier (authored as its own flat form), read by `flatten::flat_form` and `opt::unresolved_constituents` |
 | `adl14/walk` | the read-only definition traversals the code planning consumes + the shared `cco_data_mut` |

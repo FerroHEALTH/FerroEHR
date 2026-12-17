@@ -15,6 +15,7 @@ mod adl14_assertions;
 mod adl14_at_coded;
 mod adl14_cadl_gates;
 mod adl14_cnf_fixture_slot;
+mod adl14_container_node_ids;
 mod adl14_conversion;
 mod adl14_conversion_ckm_cases;
 mod adl14_conversion_metadata;

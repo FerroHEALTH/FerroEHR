@@ -1,0 +1,1 @@
+- ADL 1.4 validation asks for a node id only on a container child that has siblings, as AOM 1.4 § Node_id and Paths and ADL 1.4 § Object Node Identification and Paths require. An ADL 1.4 archetype whose sole container child carries no node id, such as a `languages` text, now uploads; ADL 2 validation is unchanged.

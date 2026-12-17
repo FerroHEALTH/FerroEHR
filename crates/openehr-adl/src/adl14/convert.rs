@@ -19,7 +19,6 @@ use openehr_am::v2_4::aom2::archetype::authored_archetype::{
     AuthoredArchetype, AuthoredArchetypeData,
 };
 use openehr_am::v2_4::aom2::constraint_model::c_complex_object::CComplexObject;
-use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 use openehr_am::v2_4::aom2::definitions::adl_code_definitions::AdlCodeDefinitionsData;
 use openehr_am::v2_4::aom2::terminology::archetype_term::ArchetypeTerm;
 use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology;
@@ -30,13 +29,14 @@ use crate::adl14::log::ConversionLog;
 use crate::adl14::metadata::{ConversionRecord, convert_meta_data};
 use crate::adl14::multiplicity::{elide_multiplicity, materialise_adl14_occurrences};
 use crate::adl14::term_constraint::{CodeSpace, TermMinter, highest_at_number, rewrite_definition};
-use crate::adl14::walk::{
-    cco_data_mut, collect_local_value_codes, collect_node_codes, collect_slot_codes,
-};
-use crate::aom::access::{common_mut, tuple_primitive_node_ids_mut};
+use crate::adl14::walk::{collect_local_value_codes, collect_node_codes, collect_slot_codes};
 use crate::codes::{NodeCoding, is_new_at_level, specialisation_parent_from_code};
 use crate::error::SyntaxError;
 use crate::hrid::set_release_version;
+
+mod node_ids;
+
+use node_ids::ContainerMint;
 
 /// Configuration for a 1.4→2 conversion (all spec-silent — our own design).
 #[derive(Debug, Clone)]
@@ -191,6 +191,9 @@ struct Converter<'a> {
     /// terminology rebuild clones the definition/bindings of the first id
     /// under each minted one (VATDF: every used code must be defined).
     dup_mints: Vec<(String, String)>,
+    /// Each id-less 1.4 node under a container whose minted code VATID requires
+    /// a term for, in document order.
+    container_mints: Vec<ContainerMint>,
     /// Next free id-number for synthesised object nodes of an id-coded
     /// conversion (top-level id space); an at-coded one mints from the
     /// minter's at-code space.
@@ -214,6 +217,7 @@ impl<'a> Converter<'a> {
             value_at_codes: std::collections::BTreeSet::new(),
             assigned_node_ids: std::collections::BTreeSet::new(),
             dup_mints: Vec::new(),
+            container_mints: Vec::new(),
             next_id: 1,
             root_id: root_code(cfg.coding).to_owned(),
         }
@@ -378,42 +382,6 @@ impl<'a> Converter<'a> {
         }
     }
 
-    // ── node-id renumbering ──────────────────────────────────────────────────
-
-    fn renumber_nodes(&mut self, def: &mut CComplexObject) {
-        renumber_cco(def, self);
-        if let CComplexObject::CComplexObject(d) = def {
-            self.root_id = d.node_id.clone();
-        }
-    }
-
-    fn new_node_id(&mut self, old: &str) -> String {
-        if old.is_empty() {
-            let fresh = self.alloc_id();
-            self.assigned_node_ids.insert(fresh.clone());
-            return fresh;
-        }
-        let mapped = self
-            .node_map
-            .get(old)
-            .cloned()
-            .unwrap_or_else(|| recode(self.cfg.coding, old, "id"));
-        if self.assigned_node_ids.insert(mapped.clone()) {
-            return mapped;
-        }
-        // A second occurrence of a reused 1.4 code: 1.4 node ids are only
-        // sibling-unique, ADL2 requires archetype-wide uniqueness (VCOSU,
-        // `AOM2/master04.5` §Validity Rules: C_OBJECT) — mint a fresh id and
-        // clone the first id's terminology in the rebuild.
-        let fresh = self.alloc_id();
-        self.assigned_node_ids.insert(fresh.clone());
-        self.minter.log.note(format!(
-            "reused 1.4 node code {old} re-minted as {fresh} (archetype-wide id uniqueness)"
-        ));
-        self.dup_mints.push((mapped, fresh.clone()));
-        fresh
-    }
-
     // ── terminology rebuild ──────────────────────────────────────────────────
 
     fn rebuild_terminology(&mut self, old: &ArchetypeTerminology) -> ArchetypeTerminology {
@@ -471,9 +439,11 @@ impl<'a> Converter<'a> {
                     out.insert(fresh.clone(), term_with_code(term, fresh.clone()));
                 }
             }
+            self.define_container_mints(&mut out);
             self.minter.add_terms(&mut out);
             term_definitions.insert(lang.clone(), out);
         }
+        self.note_container_mints();
         term_definitions
     }
 
@@ -616,83 +586,6 @@ impl<'a> Converter<'a> {
         };
         convert_meta_data(data, &record, &self.minter.log.notes);
     }
-}
-
-// ── free-function tree walks ─────────────────────────────────────────────────
-
-fn renumber_cco(cco: &mut CComplexObject, cx: &mut Converter<'_>) {
-    let Some(d) = cco_data_mut(cco) else { return };
-    d.node_id = cx.new_node_id(&d.node_id);
-    let coding = cx.cfg.coding;
-    tuple_primitive_node_ids_mut(d).for_each(|id| coding.recode_primitive_node_id(id));
-    for attr in d.attributes.iter_mut().flatten() {
-        for child in attr.children.iter_mut().flatten() {
-            renumber_obj(child, cx);
-        }
-    }
-    for tuple in d.attribute_tuples.iter_mut().flatten() {
-        for member in tuple.members.iter_mut().flatten() {
-            for child in member.children.iter_mut().flatten() {
-                renumber_obj(child, cx);
-            }
-        }
-    }
-}
-
-fn renumber_obj(obj: &mut CObject, cx: &mut Converter<'_>) {
-    match obj {
-        CObject::CComplexObject(cco) => renumber_cco(cco, cx),
-        CObject::CComplexObjectProxy(p) => {
-            p.node_id = cx.new_node_id(&p.node_id);
-            p.target_path = rewrite_path(&p.target_path, cx);
-        }
-        CObject::ArchetypeSlot(s) => {
-            s.node_id = cx.new_node_id(&s.node_id);
-            let assertions = s.includes.iter_mut().chain(s.excludes.iter_mut()).flatten();
-            assertions.for_each(|a| crate::rules::recode_slot_matcher(a, cx.cfg.coding));
-        }
-        primitive => cx
-            .cfg
-            .coding
-            .recode_primitive_node_id(common_mut(primitive).1),
-    }
-}
-
-fn rewrite_path(path: &str, cx: &Converter<'_>) -> String {
-    // Rewrite `[atNNNN]` predicates in an ADL path to their converted codes.
-    let mut out = String::with_capacity(path.len());
-    let mut chars = path.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        if c == '[' {
-            // Read to the matching ']'.
-            let start = i + 1;
-            let rest = path.get(start..).unwrap_or_default();
-            if let Some(end) = rest.find(']')
-                && let Some(code) = rest.get(..end)
-            {
-                out.push('[');
-                out.push_str(&converted_predicate_code(code, cx));
-                out.push(']');
-                for _ in 0..=end {
-                    chars.next();
-                }
-                continue;
-            }
-        }
-        out.push(c);
-    }
-    out
-}
-
-/// The converted spelling of one path-predicate code.
-fn converted_predicate_code(code: &str, cx: &Converter<'_>) -> String {
-    if let Some(id) = cx.node_map.get(code) {
-        return id.clone();
-    }
-    if AdlCodeDefinitionsData::is_at_code(code) {
-        return recode(cx.cfg.coding, code, "id");
-    }
-    code.to_owned()
 }
 
 /// The root node code of a depth-0 archetype in `coding`
