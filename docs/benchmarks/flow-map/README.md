@@ -262,7 +262,7 @@ sequenceDiagram
 
 | Step | Round trips | Wire B | Verdict |
 |---|---:|---|---|
-| the confirm reads, `binding_grant_revision` (party) and `policy_revision`/`definition_revision` (clinical) | 1 or 2 | 47 / 66 and 39 / 61 | required: the exact-reads rule (#5891); the clinical read rides on the path's own statement where it has one (#6837: template example, stored query read and list), and the party read stays its own on the reads: no party statement to ride on, and a `party_door` call adds a nested statement. EHR create and stored query store ride (#7104): their gate read or their write selects the party revisions through `party_door`, one nested statement more and one party read fewer |
+| the confirm reads, `binding_grant_revision` (party) and `policy_revision`/`definition_revision` (clinical) | 1 or 2 | 47 / 66 and 39 / 61 | required: the exact-reads rule (#5891); the clinical read rides on the path's own statement where it has one (#6837: template example, stored query read and list), and the party read rides it there too (#7212), one nested statement more and one party read fewer. EHR create and stored query store ride (#7104): their gate read or their write selects the party revisions through `party_door`, one nested statement more and one party read fewer |
 | EHR create: the gate read, the access-log entry held under its reservation, then one guarded statement with the `ehr`, `EHR_STATUS`, audit, outbox and reservation rows | 3 | 111 / 95, 1,015 / 32 and 4,000 / 158 | the EHR and its `EHR_STATUS` with their audit are required (ITS-REST `ehr.md`, RM common §Committal and Audits); done (#6836: 12 to 4 round trips; #7104: it rides, 4 to 3) |
 | template read: served from the definitions cache | 0 | | required: ITS-REST `definition.md`, the OPT itself; done (#6840: one copy of the text, kept in the cache) |
 | template example: `EXISTS` on `template_store` with the policy and definition revisions, the example built from the cached compiled template | 1 | 72 / 66 | required: the exact-reads rule, the template is still stored; keep |
@@ -417,7 +417,7 @@ issue under #6239:
 | Issue | Step | Paths | State |
 |---|---|---|---|
 | #7211 | sqlx's release ping on an idle connection | every checkout of every path | open, waits on sqlx |
-| #7212 | the ride's own party read on reads that have a clinical statement | template example, stored query read and list | open, its `nested` +1 needs the approval #6838 and #7104 had |
+| #7212 | the ride's own party read on reads that have a clinical statement | template example, stored query read and list | done (#7535): 3 to 2, 2 to 1, 2 to 1, with one nested statement more |
 | #7213 | the frontier's second writing and parse of each entry | every path that writes an entry | done (#7218) |
 
 Steps found when the rest of the mix joined the harness (#7288):
