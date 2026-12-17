@@ -140,12 +140,7 @@ impl FerroEhrService {
         time_created: jiff::Timestamp,
         committed: &[crate::versioning::change::Committed],
     ) -> Result<Ehr, ServiceError> {
-        let vo_of = |kind: Kind| {
-            committed
-                .iter()
-                .find(|c| c.kind == kind)
-                .map(|c| c.vo_id.0)
-        };
+        let vo_of = |kind: Kind| committed.iter().find(|c| c.kind == kind).map(|c| c.vo_id.0);
         ehr_object(
             &self.effective_system_id(),
             ehr_id,
