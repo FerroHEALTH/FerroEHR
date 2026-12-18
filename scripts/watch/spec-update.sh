@@ -94,13 +94,15 @@ trap 'rm -rf "$tmp"' EXIT
 BMM_PROVENANCE="tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
 ADL_GRAMMARS="scripts/vendor/adl-grammars.sh"
 LANG_GRAMMARS="scripts/vendor/lang-grammars.sh"
+# The pin kind of a ref that follows a branch, as `pin_kind` prints it.
+BRANCH_KIND="branch"
 
 # The kind of a human pin ref: `master…` is a branch pin, `Release-…` a
 # release-tag pin; any other ref word fails, so a mislabelled pin cannot land
 # silently in either class.
 pin_kind() {
   case "$1" in
-    master*) echo "branch" ;;
+    master*) echo "$BRANCH_KIND" ;;
     Release-*) echo "release" ;;
     *) return 1 ;;
   esac
@@ -790,7 +792,7 @@ while IFS= read -r local_path; do
     <(grep -oE 'SPEC[A-Z]*-[0-9]+' "$local_path" | sort -u) || true)
   [[ -n "$new_keys" ]] || continue
   route="file"
-  [[ "$(kind_of "$comp")" = "branch" ]] && route="rolling:$comp"
+  [[ "$(kind_of "$comp")" = "$BRANCH_KIND" ]] && route="rolling:$comp"
   while IFS= read -r key; do
     if [[ "$route" != file ]]; then
       printf "%s${US}amendment row\n" "$key" >> "$tmp/delta/$comp.keys"
@@ -871,7 +873,7 @@ sort -t"$US" -k1,1 -k4,4r "$CANDIDATES" | awk -F"$US" '!seen[$1]++' > "$tmp/uniq
 # leaves the issue blocked until that tag exists.
 amendment_keys=$(awk -F"$US" '$4 == "amendment" { print $1 "\t" $2 }' "$CANDIDATES" |
   while IFS=$'\t' read -r akey acomp; do
-    if [[ "$(kind_of "$acomp")" = "branch" ]]; then echo "$akey"; fi
+    if [[ "$(kind_of "$acomp")" = "$BRANCH_KIND" ]]; then echo "$akey"; fi
   done | sort -u)
 
 created=0 skipped=0 unblocked=0 routed=0

@@ -110,7 +110,7 @@ impl BesideIntake {
 
     /// The column of a guarded statement's last row that answers the ids its
     /// token units resolved to ([`INTAKE_RESOLVED`]).
-    pub const RESOLVED: &'static str = "intake_resolved";
+    pub const RESOLVED: &str = "intake_resolved";
 
     /// Keeps the ids the statement answered in `row`'s [`Self::RESOLVED`],
     /// learned once the statement's transaction committed ([`GroupWriter::stored`]).

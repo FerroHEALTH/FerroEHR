@@ -61,7 +61,8 @@ in_set() {
 
 # The BUSL-1.1 crates "$1/deny.toml" admits, as a JSON array.
 busl_crates() {
-  yq -p toml -o json '.licenses.exceptions' "$1/deny.toml" |
+  local root="$1"
+  yq -p toml -o json '.licenses.exceptions' "$root/deny.toml" |
     jq -c '[.[] | select(any(.allow[]; . == "BUSL-1.1")) | .crate]'
 }
 

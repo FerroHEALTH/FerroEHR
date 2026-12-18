@@ -299,6 +299,7 @@ self_test_step3() {
       written) [[ "$got" == pass && "$line" == "$base?$DB_TLS_QUERY" ]] || got="$got, line $line" ;;
       kept) [[ "$got" == pass && "$line" == "$kept" ]] || got="$got, line $line" ;;
       refuse) grep -q '^FAIL: FERROPIX_DATABASE_URL does not end in' "$WORK/step3.log" || got="$got for another reason" ;;
+      *) got="$got, no check for a $want case" ;;
     esac
     if [[ "$got" != pass && "$got" != refuse ]] || [[ "$got" == refuse && "$want" != refuse ]] \
       || [[ "$(cat "$APP_DIR/.env.prev")" != "the operator's rollback" ]]; then

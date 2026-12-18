@@ -12,8 +12,8 @@
 # the runner's mirror list (#7466), in `/etc/apt/sources.list` or under
 # `/etc/apt/sources.list.d/`, whatever the file is called. A runner image that
 # carries none (#7457) gets one written for its own release from
-# `/etc/os-release`, signed by the Ubuntu archive keyring under either name;
-# a missing release or keyring still fails loudly.
+# `/etc/os-release`, signed by the Ubuntu archive keyring under either name
+# and fetched over https; a missing release or keyring still fails loudly.
 #
 # Usage: scripts/lib/apt-install.sh <package>...
 #        scripts/lib/apt-install.sh --self-test
@@ -26,17 +26,18 @@ readonly UBUNTU_URI='https?://([A-Za-z0-9-]+\.)*(archive|ports|security)\.ubuntu
 
 # names_ubuntu FILE: whether FILE holds a source entry for the Ubuntu archive.
 names_ubuntu() {
-  [[ -s "$1" ]] || return 1
-  grep -qE '^(deb |Types:)' "$1" || return 1
-  grep -qE "$UBUNTU_URI" "$1"
+  local file="$1"
+  [[ -s "$file" ]] || return 1
+  grep -qE '^(deb |Types:)' "$file" || return 1
+  grep -qE "$UBUNTU_URI" "$file"
 }
 
 # keyring ROOT: prints the Ubuntu archive keyring under ROOT, as an absolute
 # path on the runner, or fails when there is none.
 keyring() {
-  local candidate
+  local root="$1" candidate
   for candidate in ubuntu-archive-keyring.pgp ubuntu-archive-keyring.gpg; do
-    if [[ -s "$1/usr/share/keyrings/$candidate" ]]; then
+    if [[ -s "$root/usr/share/keyrings/$candidate" ]]; then
       echo "/usr/share/keyrings/$candidate"
       return
     fi
@@ -64,11 +65,11 @@ write_sources() {
   else
     case "$arch" in
       amd64 | i386)
-        archive=http://archive.ubuntu.com/ubuntu
-        security=http://security.ubuntu.com/ubuntu
+        archive=https://archive.ubuntu.com/ubuntu
+        security=https://security.ubuntu.com/ubuntu
         ;;
       *)
-        archive=http://ports.ubuntu.com/ubuntu-ports
+        archive=https://ports.ubuntu.com/ubuntu-ports
         security="$archive"
         ;;
     esac
@@ -116,18 +117,23 @@ self_test() {
   trap 'rm -r "$tmp"' RETURN
   # fresh NAME: a runner root with the release and the keyring, and its output.
   fresh() {
-    mkdir -p "$tmp/$1/etc/apt/sources.list.d" "$tmp/$1/usr/share/keyrings" "$tmp/$1-out"
-    printf 'VERSION_CODENAME=resolute\n' > "$tmp/$1/etc/os-release"
-    printf 'key' > "$tmp/$1/usr/share/keyrings/ubuntu-archive-keyring.gpg"
+    local root="$tmp/$1"
+    mkdir -p "$root/etc/apt/sources.list.d" "$root/usr/share/keyrings" "$root-out"
+    printf 'VERSION_CODENAME=resolute\n' > "$root/etc/os-release"
+    printf 'key' > "$root/usr/share/keyrings/ubuntu-archive-keyring.gpg"
   }
   expect() {
-    if [[ "$1" != "$2" ]]; then
-      echo "self-test: $3: expected '$2', got '$1'" >&2
+    local got="$1" want="$2" what="$3"
+    if [[ "$got" != "$want" ]]; then
+      echo "self-test: $what: expected '$want', got '$got'" >&2
       fails=$((fails + 1))
     fi
   }
-  listing() { find "$1" -type f -exec basename {} \; | sort | tr '\n' ' '; }
-  local ubuntu='Types: deb\nURIs: http://azure.archive.ubuntu.com/ubuntu/\nSuites: resolute\nComponents: main\n'
+  listing() {
+    local dir="$1"
+    find "$dir" -type f -exec basename {} \; | sort | tr '\n' ' '
+  }
+  local ubuntu='Types: deb\nURIs: https://azure.archive.ubuntu.com/ubuntu/\nSuites: resolute\nComponents: main\n'
   local mirrored='Types: deb\nURIs: mirror+file:/etc/apt/apt-mirrors.txt\nSuites: resolute\nComponents: main\n'
   local microsoft='deb [arch=amd64] https://packages.microsoft.com/ubuntu/26.04/prod resolute main\n'
 
@@ -160,10 +166,10 @@ self_test() {
   collect_sources "$tmp/empty" "$tmp/empty-out" amd64 2> /dev/null
   expect "$(listing "$tmp/empty-out")" "ubuntu.sources " "a written source in place of an empty one"
   expect "$(grep -c '^Suites: resolute' "$tmp/empty-out/ubuntu.sources")" "2" "the written source names the release"
-  expect "$(grep -c 'archive.ubuntu.com/ubuntu$' "$tmp/empty-out/ubuntu.sources")" "1" "the archive on amd64"
+  expect "$(grep -c '^URIs: https://archive.ubuntu.com/ubuntu$' "$tmp/empty-out/ubuntu.sources")" "1" "the archive on amd64, over https"
 
   fresh listed
-  printf 'http://azure.archive.ubuntu.com/ubuntu/\n' > "$tmp/listed/$MIRRORS"
+  printf 'https://azure.archive.ubuntu.com/ubuntu/\n' > "$tmp/listed/$MIRRORS"
   rm "$tmp/listed/usr/share/keyrings/ubuntu-archive-keyring.gpg"
   printf 'key' > "$tmp/listed/usr/share/keyrings/ubuntu-archive-keyring.pgp"
   collect_sources "$tmp/listed" "$tmp/listed-out" amd64 2> /dev/null
@@ -173,8 +179,8 @@ self_test() {
 
   fresh ports
   collect_sources "$tmp/ports" "$tmp/ports-out" arm64 2> /dev/null
-  expect "$(grep -c 'ports.ubuntu.com/ubuntu-ports$' "$tmp/ports-out/ubuntu.sources")" "2" \
-    "the ports archive off amd64"
+  expect "$(grep -c '^URIs: https://ports.ubuntu.com/ubuntu-ports$' "$tmp/ports-out/ubuntu.sources")" "2" \
+    "the ports archive off amd64, over https"
 
   fresh nokey
   rm "$tmp/nokey/usr/share/keyrings/ubuntu-archive-keyring.gpg"

@@ -124,7 +124,8 @@ expected_header() {
 
 # The SPDX tags in the header window of file $1.
 found_header() {
-  head -n "$HEAD_LINES" "$1" | grep -E '^// SPDX-(FileCopyrightText|License-Identifier): ' || true
+  local file="$1"
+  head -n "$HEAD_LINES" "$file" | grep -E '^// SPDX-(FileCopyrightText|License-Identifier): ' || true
 }
 
 # Proves the header each kind of path is held to, in both directions: the dual

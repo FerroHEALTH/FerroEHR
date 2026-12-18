@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# CodeQL configuration (#7751).
+#
+# The `tests/` trees are integration tests and `#[cfg(test)]` module files:
+# no release artifact, image or published crate carries them. The security
+# queries read their assertion messages as log writes and their fixture
+# passwords as credentials, which held 95 alerts in #4254 and 20 more since,
+# every one dismissed as test code. CodeQL analyses Rust without a build, so
+# `paths-ignore` applies to it.
+# https://docs.github.com/en/code-security/code-scanning/creating-an-advanced-setup-for-code-scanning/customizing-your-advanced-setup-for-code-scanning
+name: FerroEHR CodeQL
+
+paths-ignore:
+  - "**/tests/**"

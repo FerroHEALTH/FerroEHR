@@ -184,19 +184,19 @@ crates_io() {
 # published by hand. Any other failure is fatal, because an unanswered request
 # must not read as "never published".
 newest_release() {
-  local body version code
+  local crate="$1" body version code
   body="$(mktemp)"
   code="$(curl --proto '=https' --tlsv1.2 -sSL --retry 4 --retry-connrefused \
-    -H "$AGENT" -o "$body" -w '%{http_code}' "https://crates.io/api/v1/crates/$1")" \
-    || { rm -f "$body"; echo "semver: crates.io did not answer for $1" >&2; exit 2; }
+    -H "$AGENT" -o "$body" -w '%{http_code}' "https://crates.io/api/v1/crates/$crate")" \
+    || { rm -f "$body"; echo "semver: crates.io did not answer for $crate" >&2; exit 2; }
   if [[ "$code" == 404 ]]; then
     rm -f "$body"
     return 0
   fi
-  [[ "$code" == 200 ]] || { rm -f "$body"; echo "semver: crates.io answered $code for $1" >&2; exit 2; }
+  [[ "$code" == 200 ]] || { rm -f "$body"; echo "semver: crates.io answered $code for $crate" >&2; exit 2; }
   version="$(jq -r '.crate.max_stable_version // empty' "$body")"
   rm -f "$body"
-  [[ -n "$version" ]] || { echo "semver: $1 has no stable release on crates.io" >&2; exit 2; }
+  [[ -n "$version" ]] || { echo "semver: $crate has no stable release on crates.io" >&2; exit 2; }
   echo "$version"
 }
 

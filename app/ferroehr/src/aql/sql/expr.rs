@@ -54,7 +54,7 @@ pub(super) fn iden(alias: &str) -> DynIden {
 /// [`INTERNED`] names an alias is copied per use. No openEHR spec governs
 /// the SQL build: our own design.
 pub(super) fn name(alias: &str) -> Cow<'static, str> {
-    static NAMES: OnceLock<RwLock<BTreeSet<&'static str>>> = OnceLock::new();
+    static NAMES: OnceLock<RwLock<BTreeSet<&str>>> = OnceLock::new();
     let names = NAMES.get_or_init(RwLock::default);
     if let Some(name) = names
         .read()

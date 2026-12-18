@@ -101,7 +101,8 @@ internal_requirements() {
 
 # The member manifests a commit holds, one path per line.
 member_manifests() {
-  git ls-tree -r --name-only "$1" -- crates | grep -E '^crates/[^/]+/Cargo\.toml$' || true
+  local commit="$1"
+  git ls-tree -r --name-only "$commit" -- crates | grep -E '^crates/[^/]+/Cargo\.toml$' || true
 }
 
 # Whether a root Cargo.toml change moves a [workspace.dependencies] or

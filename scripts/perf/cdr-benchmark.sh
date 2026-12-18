@@ -79,6 +79,8 @@ readonly BIN="${CDR_BENCH_BIN:-$TOOLS/bin/cdr-benchmark}"
 readonly PROJECT="${CDR_BENCH_PROJECT:-ferroehr-cdrbench}"
 readonly EHRBASE_COMPOSE="$ROOT/docker/cdr-benchmark-ehrbase.yml"
 readonly SAMPLER_APP=cdrbench-sampler
+# The `docker inspect` format of an object's full id.
+readonly ID_FORMAT='{{.Id}}'
 
 die() {
   echo "cdr-benchmark: $*" >&2
@@ -170,11 +172,13 @@ wait_quiet() {
 
 # has_key <git-ref> <key>: whether the server of <git-ref> knows a key.
 has_key() {
-  git -C "$ROOT" grep -q "$2" "$1" -- app/ferroehr/src/config
+  local ref="$1" key="$2"
+  git -C "$ROOT" grep -q "$key" "$ref" -- app/ferroehr/src/config
 }
 
 pg_sql() {
-  prof_sql "$PG_CTR" "$PG_DB" "$1"
+  local sql="$1"
+  prof_sql "$PG_CTR" "$PG_DB" "$sql"
 }
 
 # sample_cgroups <out> <server-id> <pg-id>: every 2 s, one line per container:
@@ -194,8 +198,9 @@ sample_cgroups() {
 
 # peaks <server-id> <pg-id>: each cgroup's memory.peak, as `role bytes`.
 peaks() {
+  local server="$1" pg="$2"
   # shellcheck disable=SC2016 # the script runs in the containers' kernel, which expands it
-  kernel_sh "$KERNEL_CG"'; for x in server:'"$1"' postgres:'"$2"'; do d=$(cg "${x#*:}"); echo "${x%%:*} $(cat "$d/memory.peak" 2>/dev/null || echo null)"; done'
+  kernel_sh "$KERNEL_CG"'; for x in server:'"$server"' postgres:'"$pg"'; do d=$(cg "${x#*:}"); echo "${x%%:*} $(cat "$d/memory.peak" 2>/dev/null || echo null)"; done'
 }
 
 # pg_processes: the PostgreSQL processes' count and anonymous and shared
@@ -281,8 +286,8 @@ run_one() {
       WHERE name IN ('server_version', 'shared_buffers', 'work_mem', 'maintenance_work_mem', 'max_connections',
                      'huge_pages', 'io_method', 'ssl', 'effective_cache_size')" >"$dir/$name.pg-settings.json"
   if [[ "${CDR_BENCH_QUIET:-0}" == 1 ]]; then wait_quiet || { "${COMPOSE[@]}" down -v >/dev/null 2>&1; return 1; }; fi
-  srv=$(docker inspect -f '{{.Id}}' "$SRV_CTR")
-  pg=$(docker inspect -f '{{.Id}}' "$PG_CTR")
+  srv=$(docker inspect -f "$ID_FORMAT" "$SRV_CTR")
+  pg=$(docker inspect -f "$ID_FORMAT" "$PG_CTR")
   : >"$dir/$name.cgroups"
   sample_cgroups "$dir/$name.cgroups" "$srv" "$pg" &
   sampler=$!
@@ -404,9 +409,9 @@ arm() {
     echo "git_ref $ref"
     echo "harness_revision $(git -C "$ROOT" rev-parse HEAD)"
     echo "image $image"
-    echo "image_id $(docker image inspect -f '{{.Id}}' "$image")"
+    echo "image_id $(docker image inspect -f "$ID_FORMAT" "$image")"
     echo "pg_image $pg_image"
-    echo "pg_image_id $(docker image inspect -f '{{.Id}}' "$pg_image")"
+    echo "pg_image_id $(docker image inspect -f "$ID_FORMAT" "$pg_image")"
     echo "cdr_benchmark $(pin)"
   } >"$dir/arm.meta"
   for spec in "$@"; do
@@ -431,9 +436,9 @@ ehrbase_meta() {
     echo "git_ref none"
     echo "harness_revision $(git -C "$ROOT" rev-parse HEAD)"
     echo "image $image"
-    echo "image_id $(docker image inspect -f '{{.Id}}' "$image")"
+    echo "image_id $(docker image inspect -f "$ID_FORMAT" "$image")"
     echo "pg_image $pg_image"
-    echo "pg_image_id $(docker image inspect -f '{{.Id}}' "$pg_image")"
+    echo "pg_image_id $(docker image inspect -f "$ID_FORMAT" "$pg_image")"
     echo "cdr_benchmark $(pin)"
   } >"$dir/ehrbase.meta"
 }
@@ -443,9 +448,9 @@ ehrbase_meta() {
 # (default 24), then <label>/compare.json and its table.
 compare() {
   (($# == 4 || $# == 5)) || die "usage: compare <label> <git-ref> <image> <pg-image> [<workers>]"
-  local label="$1" workers="${5:-24}" dir rc=0
+  local label="$1" ref="$2" image="$3" pg_image="$4" workers="${5:-24}" dir rc=0
   [[ "$workers" =~ ^[1-9][0-9]*$ ]] || die "workers is a positive count, not $workers"
-  arm "$1" "$2" "$3" "$4" "ferroehr:$workers" || rc=1
+  arm "$label" "$ref" "$image" "$pg_image" "ferroehr:$workers" || rc=1
   dir="$OUT/$label"
   ehrbase_meta "$dir" "$label"
   use_ehrbase
@@ -462,6 +467,7 @@ compare() {
 
 # compare_table <compare.json>: the comparison as Markdown, per request.
 compare_table() {
+  local compare="$1"
   jq -r '
     def row(name; f): "| \(name) | \(.ferroehr.postgres_per_request | f) | \(.ehrbase.postgres_per_request | f) |";
     "| per request | FerroEHR | EHRbase |", "|---|---:|---:|",
@@ -472,7 +478,7 @@ compare_table() {
     "| throughput, op/s | \(.ferroehr.ops_per_s) | \(.ehrbase.ops_per_s) |",
     "", "| FerroEHR group | statements | ms | buffers | buffers a call | WAL, B |", "|---|---:|---:|---:|---:|---:|",
     (.ferroehr.statement_groups // {} | to_entries[]
-      | "| \(.key) | \(.value.statements_per_request) | \(.value.exec_ms_per_request) | \(.value.buffers_per_request) | \(.value.buffers_per_call) | \(.value.wal_bytes_per_request) |")' "$1"
+      | "| \(.key) | \(.value.statements_per_request) | \(.value.exec_ms_per_request) | \(.value.buffers_per_request) | \(.value.buffers_per_call) | \(.value.wal_bytes_per_request) |")' "$compare"
 }
 
 # measures <dir> [<baseline-record>]: the measures targets-<version>.json
@@ -512,11 +518,12 @@ measures() {
 # unmeasured.
 targets() {
   (($# == 1 || $# == 2)) || die "usage: targets <label> [<baseline-label>]"
-  local dir="$OUT/$1" baseline="" spec="$ROOT/docs/benchmarks/cdr-benchmark/targets-6.0.0.json"
+  local label="$1" base_label="${2:-}" dir baseline="" spec="$ROOT/docs/benchmarks/cdr-benchmark/targets-6.0.0.json"
+  dir="$OUT/$label"
   [[ -f "$dir/compare.json" ]] || die "no compare run under $dir"
-  if (($# == 2)); then
-    baseline="$OUT/$2/baseline.record.json"
-    [[ -f "$baseline" ]] || die "no baseline run under $OUT/$2"
+  if [[ -n "$base_label" ]]; then
+    baseline="$OUT/$base_label/baseline.record.json"
+    [[ -f "$baseline" ]] || die "no baseline run under $OUT/$base_label"
   fi
   measures "$dir" "$baseline" \
     | jq --slurpfile t "$spec" '. as $m | $t[0].targets | map(. + {measured: $m[.measure]}
