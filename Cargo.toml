@@ -235,7 +235,7 @@ ferrohealth-smart = { version = "=0.45.0", default-features = false, features = 
 # builds on `ferrohealth-smart` 0.44; 0.43 on 0.45, with its configuration
 # types split into `config::oidc`, `config::client` and `config::session`.
 # Verified on crates.io 2026-12-16.
-ferrohealth-session = { version = "=0.43.0", default-features = false }
+ferrohealth-session = { version = "=0.44.0", default-features = false }
 # The family's one secret mask (FerroSYS, the same Licensor's BUSL-1.1 code):
 # `Secret`, `SecretUrl` and `RedactedUrl`, so every FerroHEALTH product renders
 # a secret as `***` and a URL's userinfo and query masked. Pinned exactly.
@@ -467,7 +467,7 @@ csv = "1.4"                        # RESULT_SET → CSV export (viewer BFF; veri
 # viewer does not draw, and give the diagnostics list's severity column one
 # width, so a finding's code lines up in the findings beside the viewer's
 # editors. Verified on crates.io 2026-12-17.
-ferrohealth-ui = "=0.6.14"
+ferrohealth-ui = "=0.7.0"
 # The viewer's string catalogs (#300): Project Fluent messages embedded at
 # build time from app/ferroehr-viewer/locales/, the crate and version
 # ferrohealth-ui catalogs its own words with, so one locale drives both.
