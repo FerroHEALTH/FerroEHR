@@ -115,6 +115,8 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
+          # The `tests/` trees are out of scope (#7751).
+          config-file: ./.github/codeql/codeql-config.yml
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6

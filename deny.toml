@@ -54,7 +54,7 @@ unmaintained = "all"
 # quick-xml 0.26) is off and the SVG renders through a direct inferno 0.12.
 ignore = [
   # 2026-08-13: Marvin attack timing sidechannel in `rsa` 0.9; rsa 0.10 is
-  # fixed, but pgp 0.22.0, the newest release (re-verified 2026-12-08), still
+  # fixed, but pgp 0.22.1, the newest release (re-verified 2026-12-18), still
   # requires ^0.9.10. The
   # dependency-path argument lives in ONE place — the RUSTSEC-2023-0071
   # statement in security/vex/rust-advisories.toml, whose carrier/root claims
