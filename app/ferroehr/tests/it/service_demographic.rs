@@ -29,7 +29,8 @@ fn vo_uuid(v: &Value) -> String {
     ovid(v).split("::").next().expect("vo uuid").to_owned()
 }
 
-fn person(name: &str) -> Value {
+/// A PERSON named `name`, with one legal identity.
+pub(crate) fn person(name: &str) -> Value {
     json!({
         "_type": "PERSON",
         "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.person.v1",
@@ -85,7 +86,7 @@ fn organisation(name: &str) -> Value {
 
 /// A ROLE whose performer is the PERSON container `performer` (RM demographic
 /// `role.adoc` `performer`: the version container of an Actor).
-fn role(name: &str, performer: &str) -> Value {
+pub(crate) fn role(name: &str, performer: &str) -> Value {
     json!({
         "_type": "ROLE",
         "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.role.v1",

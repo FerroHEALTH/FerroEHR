@@ -169,10 +169,13 @@ pub(super) enum Path {
     /// The CONTRIBUTION commit answered with the CONTRIBUTION
     /// (`return=representation`, #7742).
     CommitContributionRepresentation,
+    /// The demographic CONTRIBUTION commit of one `PERSON`, answered with the
+    /// CONTRIBUTION (`return=representation`, #7749).
+    CommitPartyContribution,
 }
 
 impl Path {
-    pub(super) const ALL: [Self; 45] = [
+    pub(super) const ALL: [Self; 46] = [
         Self::CommitJson,
         Self::CommitXml,
         Self::CommitFlat,
@@ -218,6 +221,7 @@ impl Path {
         Self::ReadStatusAtTime,
         Self::DirectoryRead,
         Self::CommitContributionRepresentation,
+        Self::CommitPartyContribution,
     ];
 
     /// The measured requests of the path: [`READS`] for a read, else
@@ -299,6 +303,7 @@ impl Path {
             Self::ReadStatusAtTime => "EHR_STATUS read at time",
             Self::DirectoryRead => "directory read",
             Self::CommitContributionRepresentation => "contribution commit, representation",
+            Self::CommitPartyContribution => "demographic contribution commit, representation",
         }
     }
 }
@@ -355,7 +360,7 @@ struct Budget {
 // their earlier ceilings, at the slimmed system record's figures (#7710).
 // NOTE: our own design (#7721), the access record's token check locks no row, so each path that
 // writes one comes down by the 54 WAL bytes of the lock, the population AQLs and update by 46.
-const BUDGETS: [Budget; 45] = [
+const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitJson,
         conversions: 5,
@@ -950,6 +955,19 @@ const BUDGETS: [Budget; 45] = [
         notifies: 0,
         wal: 141_259,
         wire: 85_686,
+    },
+    Budget {
+        path: Path::CommitPartyContribution,
+        conversions: 11,
+        least: 1_494,
+        allocations: 1_554,
+        peak_bytes: 159_974,
+        round_trips: 14,
+        pings: 5,
+        nested: 2,
+        notifies: 0,
+        wal: 5416,
+        wire: 6087,
     },
 ];
 
@@ -1578,7 +1596,10 @@ impl World {
                     user: "root",
                     accept: JSON,
                     headers: Vec::new(),
-                    body: Some((JSON, contribution().to_string())),
+                    body: Some((
+                        JSON,
+                        contribution(&common::ips_canonical_composition()).to_string(),
+                    )),
                 },
             )
             .await;
@@ -1905,7 +1926,10 @@ impl World {
                     }
                     .to_owned(),
                 )],
-                body: Some((JSON, contribution().to_string())),
+                body: Some((
+                    JSON,
+                    contribution(&common::ips_canonical_composition()).to_string(),
+                )),
             },
             Path::ReadStructured => get(format!("{BASE}/ehr/{ehr}/composition/{vo}"), STRUCTURED),
             Path::ContributionRead => {
@@ -1944,6 +1968,18 @@ impl World {
             | Path::QueryRun => self.mix_call(path, ehr, n),
             Path::CommitParty => Self::party_commit(self.person.clone()),
             Path::CommitPartyScored => Self::party_commit(self.scored.clone()),
+            Path::CommitPartyContribution => Call {
+                method: "POST",
+                uri: format!("{BASE}/demographic/contribution"),
+                user: "root",
+                accept: JSON,
+                headers: vec![("Prefer", "return=representation".to_owned())],
+                body: Some((
+                    JSON,
+                    contribution(&serde_json::from_str(&self.person).expect("the PERSON"))
+                        .to_string(),
+                )),
+            },
             Path::PartyUpdate | Path::PartyDelete => self.party_write(path, n),
             _ => self.kind_commit(path),
         }
@@ -2033,8 +2069,8 @@ fn scored(person: &str) -> String {
     body.to_string()
 }
 
-/// A CONTRIBUTION that creates the IPS composition.
-fn contribution() -> Value {
+/// A CONTRIBUTION that creates `data`.
+fn contribution(data: &Value) -> Value {
     let coded = |code: &str, value: &str| {
         serde_json::json!({ "_type": "DV_CODED_TEXT", "value": value,
             "defining_code": { "_type": "CODE_PHRASE",
@@ -2049,7 +2085,7 @@ fn contribution() -> Value {
             "_type": "ORIGINAL_VERSION",
             "commit_audit": { "change_type": coded("249", "creation"), "committer": committer },
             "lifecycle_state": coded("532", "complete"),
-            "data": common::ips_canonical_composition(),
+            "data": data,
         } ],
         "audit": { "change_type": coded("249", "creation"), "committer": committer },
     })

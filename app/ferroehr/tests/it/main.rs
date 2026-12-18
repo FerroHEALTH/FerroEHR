@@ -136,6 +136,7 @@ mod db_request_scope;
 mod decommission;
 mod definition_copies;
 mod definition_load;
+mod demographic_contribution_answer;
 mod directory_item_refs;
 mod directory_slot_lock;
 mod ehr_create_race;
