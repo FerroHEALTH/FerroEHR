@@ -33,10 +33,8 @@ use crate::error::refusal::Missing;
 use crate::service::FerroEhrService;
 use crate::service::contribution::commit_version_set;
 use crate::versioning::audit::AuditInput;
-use crate::versioning::contribution::get_contribution;
+use crate::versioning::contribution::{self as stored, get_contribution};
 use crate::versioning::envelope::{self, ContributionText, Parts};
-use crate::versioning::object_version_id;
-use openehr_base::prelude::{HierObjectId, ObjectId, ObjectRef, ObjectRefData};
 
 impl FerroEhrService {
     /// `POST /ehr/{ehr_id}/contribution` — commit a raw wire CONTRIBUTION body
@@ -48,7 +46,7 @@ impl FerroEhrService {
     /// committed by `crate::service::contribution::commit_version_set`,
     /// where all RM `change_control` semantics stay. The answer is the
     /// CONTRIBUTION as [`Self::ehr_contribution`] serves it, built from what
-    /// the commit wrote ([`written_contribution`]) or, where that cannot tell
+    /// the commit wrote (`written_contribution`) or, where that cannot tell
     /// what the read serves, read back.
     ///
     /// # Errors
@@ -356,25 +354,18 @@ fn written_contribution(
     }
     let mut versions = Vec::with_capacity(written.len());
     for v in written {
-        versions.push(openehr_its::json::to_canonical_value(
-            &ObjectRef::ObjectRef(ObjectRefData {
-                namespace: "local".to_owned(),
-                r#type: v.kind.as_str().to_owned(),
-                id: ObjectId::ObjectVersionId(object_version_id::version_id(
-                    v.vo_id,
-                    &v.creating_system_id,
-                    v.tree,
-                )?),
-            }),
-        ));
+        versions.push(stored::version_ref(
+            v.kind.as_str().to_owned(),
+            v.vo_id,
+            &v.creating_system_id,
+            v.tree,
+        )?);
     }
-    // NOTE: a JSON-literal envelope over canonical parts, as `get_contribution` builds it.
-    Ok(Some(json!({
-        "_type": "CONTRIBUTION",
-        "uid": openehr_its::json::to_canonical_value(&HierObjectId::from(committed.id)),
-        "audit": audit.canonical(&committed.time_committed),
-        "versions": versions
-    })))
+    Ok(Some(stored::envelope(
+        committed.id,
+        &audit.canonical(&committed.time_committed),
+        &versions,
+    )))
 }
 
 /// Whether a stored CONTRIBUTION lists an `EHR_ACCESS` version, as an

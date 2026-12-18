@@ -485,8 +485,8 @@ impl FerroEhrService {
             other => other,
         };
         match outcome {
-            Ok(Recorded::Inline(inline)) => held.inline = Some(inline),
-            Ok(Recorded::Held | Recorded::Unwritten(_)) => {}
+            Ok(Recorded::Written(inline)) => held.inline = inline,
+            Ok(Recorded::Unwritten(_)) => {}
             Err(unwritten) => {
                 Self::unhold(&held);
                 return Err(unwritten);
@@ -545,7 +545,7 @@ impl FerroEhrService {
             .write_rendered(audit, rendered, reservation)
             .await
             .map_err(unrecorded)?;
-        Ok(Recorded::Held)
+        Ok(Recorded::Written(None))
     }
 
     /// Whether a clinical write's statement writes its access-log entries

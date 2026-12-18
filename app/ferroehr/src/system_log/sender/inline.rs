@@ -27,6 +27,13 @@ impl AuditSender {
     /// As [`Self::record`].
     pub(crate) async fn record_or_inline(
         &self,
+        #[cfg_attr(
+            not(feature = "fhir"),
+            expect(
+                unused_mut,
+                reason = "only the fhir feature lends the connection to the entries"
+            )
+        )]
         mut conn: Option<&mut sqlx::PgConnection>,
         (events, created): (
             Vec<AuditEvent>,
@@ -36,7 +43,7 @@ impl AuditSender {
     ) -> Result<Recorded, AuditError> {
         let rendered = stage::instrument(Stage::Entry, self.rendered(events, created));
         let Some((records, ends, count)) = rendered.await else {
-            return Ok(Recorded::Held);
+            return Ok(Recorded::Written(None));
         };
         #[cfg(feature = "fhir")]
         let records = if inline {
@@ -48,16 +55,16 @@ impl AuditSender {
                         Err(error) => {
                             return self
                                 .settled(count, false, None, Err(error.into()))
-                                .map(|()| Recorded::Held);
+                                .map(|()| Recorded::Written(None));
                         }
                     };
-                    return Ok(Recorded::Inline(Inline { count, beside }));
+                    return Ok(Recorded::Written(Some(Inline { count, beside })));
                 }
                 Ok(Err(records)) => records,
                 Err(error) => {
                     return self
                         .settled(count, false, None, Err(error))
-                        .map(|()| Recorded::Held);
+                        .map(|()| Recorded::Written(None));
                 }
             }
         } else {
@@ -77,7 +84,7 @@ impl AuditSender {
             Some(conn) => self
                 .write_rendered(conn, rendered, reservation)
                 .await
-                .map(|()| Recorded::Held),
+                .map(|()| Recorded::Written(None)),
             None => Ok(Recorded::Unwritten(rendered)),
         }
     }
@@ -149,10 +156,10 @@ impl Inline {
 /// What [`AuditSender::record_or_inline`] did with a write's records.
 #[derive(Debug)]
 pub(crate) enum Recorded {
-    /// It held them under the reservation, or there were none.
-    Held,
-    /// The write's guarded statement writes them beside its CONTRIBUTION.
-    Inline(Inline),
+    /// It held them under the reservation, or there were none; or, with the
+    /// values, the write's guarded statement writes them beside its
+    /// CONTRIBUTION.
+    Written(Option<Inline>),
     /// They are to be held, on an audit connection the write did not take.
     Unwritten(Rendered),
 }

@@ -883,17 +883,7 @@ pub(crate) async fn get_contribution(
             // IMPORTED_VERSION, not the ORIGINAL_VERSION it wraps.
             versions.push(version_envelope(&loaded, signer)?);
         } else {
-            versions.push(openehr_its::json::to_canonical_value(
-                &ObjectRef::ObjectRef(ObjectRefData {
-                    namespace: "local".to_owned(),
-                    r#type: kind.clone(),
-                    id: ObjectId::ObjectVersionId(object_version_id::version_id(
-                        vo_id,
-                        &creating_system_id,
-                        tree,
-                    )?),
-                }),
-            ));
+            versions.push(version_ref(kind, vo_id, &creating_system_id, tree)?);
         }
     }
 
@@ -915,18 +905,48 @@ pub(crate) async fn get_contribution(
             .map(Box::new),
     }
     .canonical(&time_committed);
+    Ok((
+        envelope(contribution_id, &audit_details, &versions),
+        found.content,
+    ))
+}
+
+/// The canonical `OBJECT_REF` a CONTRIBUTION lists for the version `tree` of
+/// the object `vo_id` of `kind`, created at `creating_system_id`.
+///
+/// # Errors
+/// [`ServiceError`] when the `OBJECT_VERSION_ID` cannot be formed.
+pub(crate) fn version_ref(
+    kind: String,
+    vo_id: VoId,
+    creating_system_id: &str,
+    tree: TreeId,
+) -> Result<Value, ServiceError> {
+    Ok(openehr_its::json::to_canonical_value(
+        &ObjectRef::ObjectRef(ObjectRefData {
+            namespace: "local".to_owned(),
+            r#type: kind,
+            id: ObjectId::ObjectVersionId(object_version_id::version_id(
+                vo_id,
+                creating_system_id,
+                tree,
+            )?),
+        }),
+    ))
+}
+
+/// The CONTRIBUTION `contribution_id` over its canonical `audit` and
+/// `versions`, as its read serves it and its commit answers it (#7742).
+pub(crate) fn envelope(contribution_id: Uuid, audit: &Value, versions: &[Value]) -> Value {
     // NOTE: a JSON-literal envelope over already-canonical parts — `versions`
     // holds EITHER `OBJECT_REF`s OR whole resolved VERSION envelopes, which the
     // generated `Contribution.versions: Vec<ObjectRef>` cannot express.
-    Ok((
-        json!({
-            "_type": "CONTRIBUTION",
-            "uid": openehr_its::json::to_canonical_value(&HierObjectId::from(contribution_id)),
-            "audit": audit_details,
-            "versions": versions
-        }),
-        found.content,
-    ))
+    json!({
+        "_type": "CONTRIBUTION",
+        "uid": openehr_its::json::to_canonical_value(&HierObjectId::from(contribution_id)),
+        "audit": audit,
+        "versions": versions
+    })
 }
 
 /// Inside a CONTRIBUTION commit the modification/deletion target is
