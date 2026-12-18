@@ -125,6 +125,7 @@ it, counted with the reads.
 | ITI-81 page | 0 | 1 | 1 | 1 | 886 | 20,647 |
 | party read | 0 | 2 | 1 | 1 | 997 | 4,492 |
 | party commit | 8 | 7 | 4 | 4 | 5,177 | 6,861 |
+| demographic contribution commit, representation | 11 | 14 | 5 | 2 | 5,400 | 6,087 |
 | demographic AQL | 2 | 1 | 1 | 1 | 989 | 10,340 |
 
 A composition commit's wire is the composition itself, and its WAL is the
@@ -267,9 +268,11 @@ The party paths are the demographic workload of cdr-benchmark
 | the access fences' look at `pg_stat_activity` for the clinical transactions a withdrawn grant may still land under (#6851) | 1 | our own design under the exact-reads rule (#5891): no write lands under a grant the store no longer holds; keep |
 | system audit record in one statement, its tokens resolved in the same statement (#6633, #7710) | 1 | required: EHDS Annex II 3.2, IHE BALP; keep |
 | `binding_changed()` notification on a `PERSON` commit | 1 delivered | our own design (#6284): only when a binding row changed; keep |
+| a demographic CONTRIBUTION under `return=representation`: the answer built from what the commit wrote, its uid, its audit and an `OBJECT_REF` per version (`create_demographic_contribution`) | 0 | the body is required (ITS-REST `demographic_contribution_create`); building it from the commit is our own design, as the EHR CONTRIBUTION does (#7749). An attestation, an unchanged re-send and a person under an access delay still read it back |
 
 A party commit measures 7 round trips and 4 nested statements, an
-ORGANISATION, GROUP or AGENT commit 6 and 2, and a ROLE commit 13 and 5. A
+ORGANISATION, GROUP or AGENT commit 6 and 2, a ROLE commit 13 and 5, and a
+demographic CONTRIBUTION of one `PERSON` 14 and 2. A
 party read measures 2 round trips and 1 nested statement.
 
 ## EHR create, templates and stored queries

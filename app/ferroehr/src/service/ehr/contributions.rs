@@ -33,7 +33,8 @@ use crate::error::refusal::Missing;
 use crate::service::FerroEhrService;
 use crate::service::contribution::commit_version_set;
 use crate::versioning::audit::AuditInput;
-use crate::versioning::contribution::{self, get_contribution};
+use crate::versioning::contribution::get_contribution;
+use crate::versioning::contribution::served;
 use crate::versioning::envelope::{self, ContributionText, Parts};
 
 impl FerroEhrService {
@@ -62,7 +63,7 @@ impl FerroEhrService {
             .commit_wire_contribution(ehr_id, &body.into())
             .await
             .map_err(ServiceError::flattened)?;
-        let body = match written_contribution(ehr_id, &committed, &audit)? {
+        let body = match served::written_contribution(Some(ehr_id), &committed, &audit)? {
             Some(written) => {
                 self.served_contribution(ehr_id, committed.id, written, false)
                     .await?
@@ -313,59 +314,6 @@ impl FerroEhrService {
         ids.dedup();
         ids
     }
-}
-
-/// The CONTRIBUTION `committed` as [`get_contribution`] reads it back without
-/// resolving its references, built from what its commit wrote under `audit`:
-/// its uid, its audit as stored and an `OBJECT_REF` of each version it wrote,
-/// in the read's object order. `None` where the read could serve another
-/// list: a member it attested or skipped as an identical re-send, an object
-/// the request did not judge as its own write, a person's request under an
-/// EHDS Art. 3(3) delay, or two versions of one object.
-///
-/// # Errors
-/// [`ServiceError`] when a version's `OBJECT_VERSION_ID` cannot be formed.
-fn written_contribution(
-    ehr_id: EhrId,
-    committed: &crate::versioning::change::CommittedContribution,
-    audit: &AuditInput,
-) -> Result<Option<Value>, ServiceError> {
-    // NOTE: EHDS Art. 3(3) (`docs/law/eu/ehds/text.html`), a version the delay withholds from
-    // the person is left out of the read, which only the store knows.
-    let access = crate::access_eval::condition::current();
-    if crate::system_log::access_context::access_delay_enforced_on(ehr_id)
-        || committed.versions.iter().any(|v| {
-            v.skipped
-                || v.change_type == crate::versioning::audit::change_type::ATTESTATION
-                || access
-                    .as_ref()
-                    .is_some_and(|access| !access.written(v.vo_id.0))
-        })
-    {
-        return Ok(None);
-    }
-    let mut written: Vec<_> = committed.versions.iter().collect();
-    written.sort_unstable_by_key(|v| v.vo_id);
-    if written
-        .windows(2)
-        .any(|w| w.first().map(|v| v.vo_id) == w.get(1).map(|v| v.vo_id))
-    {
-        return Ok(None);
-    }
-    let mut versions = Vec::with_capacity(written.len());
-    for v in written {
-        versions.push(contribution::version_ref(
-            v.kind.as_str().to_owned(),
-            v.vo_id,
-            &v.creating_system_id,
-            v.tree,
-        )?);
-    }
-    Ok(Some(contribution::envelope(
-        committed.id,
-        &audit.canonical(&committed.time_committed),
-        &versions,
-    )))
 }
 
 /// Whether a stored CONTRIBUTION lists an `EHR_ACCESS` version, as an

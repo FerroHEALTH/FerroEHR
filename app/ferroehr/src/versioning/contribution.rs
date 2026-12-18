@@ -23,19 +23,18 @@
               verification"
 )]
 
-use openehr_base::prelude::{HierObjectId, ObjectId, ObjectRef, ObjectRefData, ObjectVersionId};
+use openehr_base::prelude::{HierObjectId, ObjectVersionId};
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateVersion};
-use serde_json::{Value, json};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::storage::version_repo::content::ServedContent;
-use crate::versioning::attestation::{AttestationInput, AttestationParts, PendingAttest};
+use crate::versioning::attestation::{AttestationInput, PendingAttest};
 use crate::versioning::audit::{
-    AuditInput, change_type, change_type_code, decode_description, party_proxy, plain_audit,
-    validate_commit_audit,
+    AuditInput, change_type, change_type_code, plain_audit, validate_commit_audit,
 };
 use crate::versioning::change::Change;
 use crate::versioning::envelope::{Member, MemberData};
@@ -856,7 +855,6 @@ pub(crate) async fn get_contribution(
         )
     })?;
     let (audit, referenced) = (found.audit, found.refs);
-    let time_committed = audit.time_committed;
 
     // Resolved members load in ONE batched statement (never one point read
     // per member — a K-member CONTRIBUTION resolves with K+2 statements
@@ -883,70 +881,20 @@ pub(crate) async fn get_contribution(
             // IMPORTED_VERSION, not the ORIGINAL_VERSION it wraps.
             versions.push(version_envelope(&loaded, signer)?);
         } else {
-            versions.push(version_ref(kind, vo_id, &creating_system_id, tree)?);
+            versions.push(served::version_ref(
+                served::Namespace::Local,
+                kind,
+                vo_id,
+                &creating_system_id,
+                tree,
+            )?);
         }
     }
 
-    let audit_details = AuditInput {
-        system_id: audit.system_id,
-        change_type: audit.change_type,
-        description: audit
-            .description
-            .as_ref()
-            .map(decode_description)
-            .transpose()?,
-        server_description: false,
-        committer: party_proxy(&audit.committer)?,
-        attestation: audit
-            .attestation
-            .as_ref()
-            .map(AttestationParts::decode)
-            .transpose()?
-            .map(Box::new),
-    }
-    .canonical(&time_committed);
     Ok((
-        envelope(contribution_id, &audit_details, &versions),
+        served::envelope(contribution_id, &served::stored_audit(audit)?, &versions),
         found.content,
     ))
-}
-
-/// The canonical `OBJECT_REF` a CONTRIBUTION lists for the version `tree` of
-/// the object `vo_id` of `kind`, created at `creating_system_id`.
-///
-/// # Errors
-/// [`ServiceError`] when the `OBJECT_VERSION_ID` cannot be formed.
-pub(crate) fn version_ref(
-    kind: String,
-    vo_id: VoId,
-    creating_system_id: &str,
-    tree: TreeId,
-) -> Result<Value, ServiceError> {
-    Ok(openehr_its::json::to_canonical_value(
-        &ObjectRef::ObjectRef(ObjectRefData {
-            namespace: "local".to_owned(),
-            r#type: kind,
-            id: ObjectId::ObjectVersionId(object_version_id::version_id(
-                vo_id,
-                creating_system_id,
-                tree,
-            )?),
-        }),
-    ))
-}
-
-/// The CONTRIBUTION `contribution_id` over its canonical `audit` and
-/// `versions`, as its read serves it and its commit answers it (#7742).
-pub(crate) fn envelope(contribution_id: Uuid, audit: &Value, versions: &[Value]) -> Value {
-    // NOTE: a JSON-literal envelope over already-canonical parts — `versions`
-    // holds EITHER `OBJECT_REF`s OR whole resolved VERSION envelopes, which the
-    // generated `Contribution.versions: Vec<ObjectRef>` cannot express.
-    json!({
-        "_type": "CONTRIBUTION",
-        "uid": openehr_its::json::to_canonical_value(&HierObjectId::from(contribution_id)),
-        "audit": audit,
-        "versions": versions
-    })
 }
 
 /// Inside a CONTRIBUTION commit the modification/deletion target is
@@ -965,5 +913,6 @@ pub(crate) fn body_target_not_found_is_bad_request(e: ServiceError) -> ServiceEr
     }
 }
 
+pub(crate) mod served;
 #[cfg(test)]
 mod tests;

@@ -5,6 +5,10 @@
 
 use openehr_its::rest::generated::common::UpdateAuditData;
 use openehr_its::rest::generated::ehr::NewContribution;
+use serde_json::json;
+
+use crate::versioning::attestation::AttestationParts;
+use crate::versioning::audit::party_proxy;
 
 use super::*;
 

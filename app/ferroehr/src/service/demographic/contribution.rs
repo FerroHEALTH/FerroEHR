@@ -24,10 +24,9 @@
               fragment the seam produced once; stored-content serving"
 )]
 
-use openehr_base::prelude::{HierObjectId, ObjectId, ObjectRef, ObjectRefData};
 use openehr_its::rest::generated::demographic::NewContribution;
+use serde_json::Value;
 use serde_json::value::RawValue;
-use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::error::ServiceError;
@@ -36,15 +35,17 @@ use crate::service::FerroEhrService;
 use crate::service::contribution::commit_version_set;
 use crate::service::response::{ResourceMeta, ServiceResponse};
 use crate::storage::version_repo;
-use crate::versioning::audit::AuditInput;
+use crate::versioning::contribution::served::{self, Namespace};
 use crate::versioning::envelope::{self, ContributionText, Parts};
-use crate::versioning::object_version_id::{TreeId, version_id};
+use crate::versioning::object_version_id::TreeId;
 
 impl FerroEhrService {
     /// Commit a demographic CONTRIBUTION (ehr-less): its versions must reference
     /// party / relationship objects (an EHR-kind type inside is rejected `422`
-    /// by the engine's scope check). Returns the assembled CONTRIBUTION with its
-    /// `ETag`/`Location` (the contribution uid).
+    /// by the engine's scope check). Returns the CONTRIBUTION as
+    /// [`Self::demographic_contribution`] serves it, built from what the commit
+    /// wrote or, where that cannot tell what the read serves, read back, with
+    /// its `ETag`/`Location` (the contribution uid).
     pub(super) async fn create_demographic_contribution(
         &self,
         body: &ContributionText,
@@ -54,9 +55,12 @@ impl FerroEhrService {
             versions,
             audit,
         } = envelope::read::<NewContribution<Box<RawValue>>, NewContribution<Value>>(body)?;
-        let (committed, _) =
+        let (committed, audit) =
             commit_version_set(self, None, uid.as_ref(), versions, &audit, true).await?;
-        let body = self.demographic_contribution(committed.id).await?;
+        let body = match served::written_contribution(None, &committed, &audit)? {
+            Some(written) => written,
+            None => self.demographic_contribution(committed.id).await?,
+        };
         let meta = ResourceMeta::new(String::new(), committed.id.to_string())
             .with_last_modified(committed.time_committed);
         Ok(ServiceResponse::new(body, meta))
@@ -93,43 +97,19 @@ impl FerroEhrService {
         )
         .await?;
         let mut versions: Vec<Value> = Vec::with_capacity(version_refs.len());
-        for (vo_id, columns, creating_system_id, kind) in version_refs {
-            let tree = TreeId::from_columns(columns.0, columns.1, columns.2);
-            versions.push(openehr_its::json::to_canonical_value(
-                &ObjectRef::ObjectRef(ObjectRefData {
-                    namespace: "demographic".to_owned(),
-                    r#type: kind.clone(),
-                    id: ObjectId::ObjectVersionId(version_id(vo_id, &creating_system_id, tree)?),
-                }),
-            ));
+        for (vo_id, (t, b, v), creating_system_id, kind) in version_refs {
+            versions.push(served::version_ref(
+                Namespace::Demographic,
+                kind,
+                vo_id,
+                &creating_system_id,
+                TreeId::from_columns(t, b, v),
+            )?);
         }
-
-        let audit_details = AuditInput {
-            system_id: audit.system_id,
-            change_type: audit.change_type,
-            description: audit
-                .description
-                .as_ref()
-                .map(crate::versioning::audit::decode_description)
-                .transpose()?,
-            server_description: false,
-            committer: crate::versioning::audit::party_proxy(&audit.committer)?,
-            attestation: audit
-                .attestation
-                .as_ref()
-                .map(crate::versioning::attestation::AttestationParts::decode)
-                .transpose()?
-                .map(Box::new),
-        }
-        .canonical(&audit.time_committed);
-        // NOTE: a JSON-literal envelope over the already-canonical `audit`
-        // fragment; every part this builder SYNTHESIZES is built from its
-        // generated type.
-        Ok(json!({
-            "_type": "CONTRIBUTION",
-            "uid": openehr_its::json::to_canonical_value(&HierObjectId::from(contribution_id)),
-            "audit": audit_details,
-            "versions": versions
-        }))
+        Ok(served::envelope(
+            contribution_id,
+            &served::stored_audit(audit)?,
+            &versions,
+        ))
     }
 }
