@@ -404,8 +404,8 @@ j_role() {
 # The ids the setup records, by name: realm subjects, PERSONs, parties, EHRs
 # and compositions. Bash 3 has no associative arrays, so each is a variable
 # `HV_<name>`.
-hv() { local name="$1"; eval "printf '%s' \"\${HV_$name:-}\""; }
-hv_set() { local name="$1" value="$2"; eval "HV_$name=\"\$value\""; }
+hv() { local var="HV_$1"; printf '%s' "${!var:-}"; }
+hv_set() { local name="$1" value="$2"; printf -v "HV_$name" '%s' "$value"; }
 
 # Fails the running probe with what the last call answered, and the lines
 # both instances logged for its request id: a `401` names no reason in its

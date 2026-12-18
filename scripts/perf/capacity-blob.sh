@@ -60,7 +60,8 @@ blob_field() {
 
 # blob_set <what>: whether <what> is a blob group or a set of them.
 blob_set() {
-  [[ -n "$(blob_members "$1")" ]]
+  local what="$1"
+  [[ -n "$(blob_members "$what")" ]]
 }
 
 # blob_members <what>: "<group> <weight>" for each group a blob group or set

@@ -19,7 +19,8 @@
 
 # prof_sql <container> <db> <sql>: one statement as the superuser, unaligned.
 prof_sql() {
-  docker exec "$1" psql -U postgres -d "$2" -qAtX -c "$3"
+  local container="$1" db="$2" sql="$3"
+  docker exec "$container" psql -U postgres -d "$db" -qAtX -c "$sql"
 }
 
 # prof_prepare <container> <db>: the extensions, auto_explain in every
@@ -50,7 +51,8 @@ prof_prepare() {
 # prof_net <container>: PostgreSQL's received and sent bytes on eth0, which
 # carries only its clients' traffic.
 prof_net() {
-  docker exec "$1" cat /proc/net/dev | awk '$1 == "eth0:" { print $2, $10 }'
+  local container="$1"
+  docker exec "$container" cat /proc/net/dev | awk '$1 == "eth0:" { print $2, $10 }'
 }
 
 # prof_start <container> <db> <out-prefix>: the counters reset and the
@@ -168,7 +170,8 @@ prof_ferroehr_groups() {
 # prof_per_request <pg-profile.json> <requests>: the comparison measures per
 # request (the v6.0.0 targets, #7551).
 prof_per_request() {
-  jq --argjson r "$2" '
+  local profile="$1" requests="$2"
+  jq --argjson r "$requests" '
     def per(f): (f / $r * 1000 | round) / 1000;
     {requests: $r,
      statement_ms: per(.totals.exec_ms), statements: per(.totals.statements), buffers: per(.totals.buffers),
@@ -176,5 +179,5 @@ prof_per_request() {
      wal_commit_records: per(.wal_by_record_type | map(select(.record_type == "Transaction/COMMIT") | .count) | add // 0),
      transactions_committed: per(.transactions.xact_commit),
      to_postgres_bytes: per(.network.to_postgres_bytes), from_postgres_bytes: per(.network.from_postgres_bytes),
-     database_bytes: .sizes.database_bytes}' "$1"
+     database_bytes: .sizes.database_bytes}' "$profile"
 }
