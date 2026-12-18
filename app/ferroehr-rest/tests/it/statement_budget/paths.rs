@@ -959,9 +959,9 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitPartyContribution,
         conversions: 11,
-        least: 1_494,
-        allocations: 1_554,
-        peak_bytes: 159_974,
+        least: 1_465,
+        allocations: 1_525,
+        peak_bytes: 157_956,
         round_trips: 14,
         pings: 5,
         nested: 2,
