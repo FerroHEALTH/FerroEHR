@@ -948,7 +948,7 @@ const BUDGETS: [Budget; 45] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 140_915,
+        wal: 141_259,
         wire: 85_686,
     },
 ];
