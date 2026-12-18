@@ -23,7 +23,7 @@ impl RequestAccess {
     }
 
     /// Whether this request committed a version of the object `vo_id`.
-    pub(super) fn written(&self, vo_id: Uuid) -> bool {
+    pub(crate) fn written(&self, vo_id: Uuid) -> bool {
         self.written
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

@@ -201,6 +201,23 @@ pub(crate) async fn write(
     preceding: u32,
     settings: &Value,
 ) -> Result<String, ServiceError> {
+    let contribution = access_contribution(svc, ehr_id, caller, preceding, settings).await;
+    let committed = as_caller(caller, svc.create_ehr_contribution(ehr_id, contribution)).await?;
+    Ok(committed.body["uid"]["value"]
+        .as_str()
+        .expect("the contribution uid")
+        .to_owned())
+}
+
+/// The CONTRIBUTION of an `EHR_ACCESS` version carrying `settings` over the
+/// current version `preceding`, committed by `caller`.
+pub(crate) async fn access_contribution(
+    svc: &FerroEhrService,
+    ehr_id: EhrId,
+    caller: &Caller,
+    preceding: u32,
+    settings: &Value,
+) -> Value {
     let ehr = openehr_its::json::to_canonical_value(
         &svc.ehr_read(ehr_id).await.expect("ehr object").body,
     );
@@ -211,7 +228,7 @@ pub(crate) async fn write(
     let audit = json!({ "change_type": change_type("251", "modification"),
                         "committer": placeholder(caller) });
     let archetype = "openEHR-EHR-EHR_ACCESS.access_directives.v1";
-    let contribution = json!({
+    json!({
         "_type": "CONTRIBUTION",
         "versions": [ {
             "_type": "ORIGINAL_VERSION",
@@ -233,12 +250,7 @@ pub(crate) async fn write(
             }
         } ],
         "audit": audit
-    });
-    let committed = as_caller(caller, svc.create_ehr_contribution(ehr_id, contribution)).await?;
-    Ok(committed.body["uid"]["value"]
-        .as_str()
-        .expect("the contribution uid")
-        .to_owned())
+    })
 }
 
 /// Asserts `outcome` is a `403`.

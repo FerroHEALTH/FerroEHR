@@ -128,7 +128,7 @@ async fn the_syslog_feed_carries_a_record_about_a_held_composition() {
         .expect("an isolated testkit database");
     let pool = db.pool();
     let mut listener = SyslogTlsListener::bind(0).await.expect("listener");
-    let (svc, sender, handle) = service(&pool, Some(&listener), None).await;
+    let (svc, sender, handle) = Box::pin(service(&pool, Some(&listener), None)).await;
     let (ehr, vo) = held(&svc).await;
     let mut read = AuditEvent::new(
         EventActionCode::Read,
@@ -180,7 +180,8 @@ async fn the_fhir_feed_carries_a_record_about_a_held_composition() {
         .respond_with(ResponseTemplate::new(201))
         .mount(&arr)
         .await;
-    let (svc, _sender, handle) = service(&pool, None, Some(&format!("{}/fhir", arr.uri()))).await;
+    let (svc, _sender, handle) =
+        Box::pin(service(&pool, None, Some(&format!("{}/fhir", arr.uri())))).await;
     let (_ehr, vo) = held(&svc).await;
 
     let mark = format!("access-delay:{vo}");
@@ -213,7 +214,7 @@ async fn the_fhir_feed_carries_a_record_about_a_held_composition() {
 async fn the_event_stream_carries_the_commit_of_a_held_composition() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
-    let (svc, _sender, audit) = service(&pool, None, None).await;
+    let (svc, _sender, audit) = Box::pin(service(&pool, None, None)).await;
     crate::policy_fixtures::grant_reader(&svc, "ferrobridge").await;
     let (_ehr, vo) = held(&svc).await;
 

@@ -19,40 +19,53 @@ impl AuditSender {
     /// naming the subject of the EHR the write creates as `created` says;
     /// unless `inline` and every record is an access-log entry: those are
     /// rendered into the values the write's guarded statement writes beside
-    /// its CONTRIBUTION (#7557), and nothing is held.
+    /// its CONTRIBUTION (#7557), and nothing is held. A write that took no
+    /// audit connection gets back the records it must hold
+    /// ([`Recorded::Unwritten`], #7743).
     ///
     /// # Errors
     /// As [`Self::record`].
     pub(crate) async fn record_or_inline(
         &self,
-        conn: &mut sqlx::PgConnection,
+        #[cfg_attr(
+            not(feature = "fhir"),
+            expect(
+                unused_mut,
+                reason = "only the fhir feature lends the connection to the entries"
+            )
+        )]
+        mut conn: Option<&mut sqlx::PgConnection>,
         (events, created): (
             Vec<AuditEvent>,
             Option<&crate::system_log::reservation::Created>,
         ),
         (reservation, inline): (uuid::Uuid, bool),
-    ) -> Result<Option<Inline>, AuditError> {
+    ) -> Result<Recorded, AuditError> {
         let rendered = stage::instrument(Stage::Entry, self.rendered(events, created));
         let Some((records, ends, count)) = rendered.await else {
-            return Ok(None);
+            return Ok(Recorded::Written(None));
         };
         #[cfg(feature = "fhir")]
         let records = if inline {
-            let rows = stage::instrument(Stage::Entry, self.inner.store.inline_rows(conn, records));
-            match rows.await {
+            let rows = self.inner.store.inline_rows(conn.as_deref_mut(), records);
+            match stage::instrument(Stage::Entry, rows).await {
                 Ok(Ok(entries)) => {
                     let beside = match self.inner.store.group().beside(entries) {
                         Ok(beside) => Arc::new(beside),
                         Err(error) => {
                             return self
                                 .settled(count, false, None, Err(error.into()))
-                                .map(|()| None);
+                                .map(|()| Recorded::Written(None));
                         }
                     };
-                    return Ok(Some(Inline { count, beside }));
+                    return Ok(Recorded::Written(Some(Inline { count, beside })));
                 }
                 Ok(Err(records)) => records,
-                Err(error) => return self.settled(count, false, None, Err(error)).map(|()| None),
+                Err(error) => {
+                    return self
+                        .settled(count, false, None, Err(error))
+                        .map(|()| Recorded::Written(None));
+                }
             }
         } else {
             records
@@ -62,13 +75,42 @@ impl AuditSender {
             !inline,
             "only the fhir feature writes entries in the write's transaction"
         );
+        let rendered = Rendered {
+            records,
+            ends,
+            count,
+        };
+        match conn {
+            Some(conn) => self
+                .write_rendered(conn, rendered, reservation)
+                .await
+                .map(|()| Recorded::Written(None)),
+            None => Ok(Recorded::Unwritten(rendered)),
+        }
+    }
+
+    /// The `rendered` records held under `reservation`, written on `conn`, a
+    /// connection of the audit pool.
+    ///
+    /// # Errors
+    /// As [`Self::record`].
+    pub(crate) async fn write_rendered(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        rendered: Rendered,
+        reservation: uuid::Uuid,
+    ) -> Result<(), AuditError> {
+        let Rendered {
+            records,
+            ends,
+            count,
+        } = rendered;
         let write = self
             .inner
             .store
             .write_held_on(conn, records, &ends, reservation);
         self.wrote(count, true, stage::instrument(Stage::Entry, write))
             .await
-            .map(|()| None)
     }
 
     /// Forget what the intake writers learned the store holds, after a
@@ -109,6 +151,26 @@ impl Inline {
     pub(crate) fn beside(&self) -> Arc<crate::access_log::intake::beside::BesideIntake> {
         Arc::clone(&self.beside)
     }
+}
+
+/// What [`AuditSender::record_or_inline`] did with a write's records.
+#[derive(Debug)]
+pub(crate) enum Recorded {
+    /// It held them under the reservation, or there were none; or, with the
+    /// values, the write's guarded statement writes them beside its
+    /// CONTRIBUTION.
+    Written(Option<Inline>),
+    /// They are to be held, on an audit connection the write did not take.
+    Unwritten(Rendered),
+}
+
+/// A write's records rendered for the store, with their retention ends and
+/// how many they are.
+#[derive(Debug)]
+pub(crate) struct Rendered {
+    records: Vec<crate::system_log::store::AuditRecord>,
+    ends: Vec<crate::system_log::store::RecordEnd>,
+    count: u64,
 }
 
 /// Without the `fhir` feature no write inserts its entries itself.

@@ -59,7 +59,8 @@ fn domain_pool(cx: &FerroEhrService, party_only: bool) -> &sqlx::PgPool {
 }
 
 /// Commit a CONTRIBUTION's version set atomically under one contribution +
-/// audit, returning its id together with the commit instant its audit recorded.
+/// audit, returning its id together with the commit instant its audit recorded,
+/// and the audit it was committed under.
 /// Shared by the EHR-scoped contribution path (`ehr_id = Some`, `party_only =
 /// false`) and the demographic contribution path (`ehr_id = None`, `party_only
 /// = true`), each of which hands over the parts of its own group's generated
@@ -86,7 +87,7 @@ pub(crate) async fn commit_version_set(
     versions: Vec<UpdateVersion<MemberData>>,
     audit: &UpdateAudit,
     party_only: bool,
-) -> Result<CommittedContribution, ServiceError> {
+) -> Result<(CommittedContribution, AuditInput), ServiceError> {
     // Planning reads no store, so the EHR's existence and writability, the
     // policy revisions and every target's head are read in one gate read after
     // it, and the 404 of a missing EHR still answers before a planning refusal
@@ -187,7 +188,7 @@ pub(crate) async fn commit_version_set(
         cx.invalidate_ehr_access(ehr_id).await;
     }
 
-    Ok(outcome)
+    Ok((outcome, contribution_audit))
 }
 
 /// The resolved change set of one CONTRIBUTION, ready to write.

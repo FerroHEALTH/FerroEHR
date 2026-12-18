@@ -321,14 +321,18 @@ impl AuditStore {
         writing: &Pinned,
         records: &[AuditRecord],
     ) -> Result<(), AuditError> {
-        if writing
-            .runs(records)
-            .iter()
-            .all(|(policy, _, _)| policy.registered.get().is_some())
-        {
+        if Self::all_registered(writing, records) {
             return Ok(());
         }
         Self::register_policies_on(&mut *acquire(&self.pool).await?, writing, records).await
+    }
+
+    /// Whether every policy `writing` writes `records` under is registered.
+    fn all_registered(writing: &Pinned, records: &[AuditRecord]) -> bool {
+        writing
+            .runs(records)
+            .iter()
+            .all(|(policy, _, _)| policy.registered.get().is_some())
     }
 
     /// [`Self::register_policies`] on `conn`, a connection of the store's

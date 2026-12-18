@@ -99,18 +99,19 @@ it, counted with the reads.
 | `EHR_STATUS` read at time | 0 | 1 | 1 | 1 | 1,110 | 2,216 |
 | directory read | 0 | 1 | 1 | 1 | 1,110 | 2,246 |
 | contribution read | 5 | 2 | 2 | 0 | 1,254 | 1,972 |
-| commit JSON | 5 | 1 | 2 | 1 | 161,524 | 200,754 |
-| commit XML | 5 | 1 | 2 | 1 | 161,548 | 200,754 |
-| commit FLAT | 5 | 1 | 2 | 1 | 161,722 | 200,750 |
-| commit STRUCTURED | 5 | 1 | 2 | 1 | 161,050 | 200,700 |
-| update JSON | 5 | 2 | 2 | 1 | 160,900 | 201,110 |
-| delete | 2 | 2 | 2 | 1 | 3,576 | 3,301 |
-| contribution commit | 6 | 2 | 2 | 1 | 161,899 | 200,958 |
-| `EHR_STATUS` commit | 4 | 2 | 2 | 1 | 3,693 | 3,728 |
-| directory create | 5 | 2 | 2 | 2 | 4,632 | 4,013 |
-| directory update | 4 | 2 | 2 | 2 | 3,598 | 3,826 |
-| directory delete | 2 | 2 | 2 | 2 | 3,548 | 3,182 |
-| EHR create | 11 | 2 | 2 | 1 | 7,145 | 5,616 |
+| commit JSON | 5 | 1 | 1 | 1 | 161,524 | 200,754 |
+| commit XML | 5 | 1 | 1 | 1 | 161,548 | 200,754 |
+| commit FLAT | 5 | 1 | 1 | 1 | 161,722 | 200,750 |
+| commit STRUCTURED | 5 | 1 | 1 | 1 | 161,050 | 200,700 |
+| update JSON | 5 | 2 | 1 | 1 | 160,900 | 201,110 |
+| delete | 2 | 2 | 1 | 1 | 3,576 | 3,301 |
+| contribution commit | 6 | 2 | 1 | 1 | 161,899 | 85,686 |
+| contribution commit, representation | 10 | 2 | 1 | 1 | 140,899 | 85,686 |
+| `EHR_STATUS` commit | 4 | 2 | 1 | 1 | 3,693 | 3,728 |
+| directory create | 5 | 2 | 1 | 2 | 4,632 | 4,013 |
+| directory update | 4 | 2 | 1 | 2 | 3,598 | 3,826 |
+| directory delete | 2 | 2 | 1 | 2 | 3,548 | 3,182 |
+| EHR create | 11 | 2 | 1 | 1 | 7,145 | 5,616 |
 | EHR delete (admin) | 0 | 8 | 3 | 23 | 24,583 | 2,038 |
 | template read | 0 | 2 | 2 | 0 | 997 | 888 |
 | template example | 0 | 1 | 1 | 1 | 1,005 | 878 |
@@ -142,7 +143,7 @@ Every request passes these steps.
 | 1 | Edge stack: request id, panic catch, timeout, body ceiling (`ferrohealth-server`) | in the rest stage, 73 to 260 µs of thread CPU | required: the family's server contract; a panic is a clean 500 (`reliability.md`) |
 | 2 | Request log | one line only for a refused or failed request (#7546); the request span costs under 1% of server CPU (#7547) | our own design, operational: keep at `warn` |
 | 3 | Authentication: Basic against the credential cache, or a bearer JWT verified (`extensions/auth`) | CPU, no statement on a cache hit | required: ITS-REST `overview.md` §Security, SMART App Launch 2.x |
-| 4 | One connection per pool per request, given back after the last statement (#5879, #5986, #6255) | one checkout and one release ping per pool | the checkout is required by the pool rules; the ping on a connection released idle is not: delete, #7211 (waits on sqlx). A plain create's second checkout: #7743 |
+| 4 | One connection per pool per request, given back after the last statement (#5879, #5986, #6255) | one checkout and one release ping per pool | the checkout is required by the pool rules; the ping on a connection released idle is not: delete, #7211 (waits on sqlx). A clinical write whose statement writes its own entries takes no audit connection (#7743) |
 | 5 | The access decision, from copies confirmed on the request's own first statement per store (#6251, #6320, #6837); each request revision read once beside the access revision (#7740) | no round trip of its own where the path has a statement on that store; one nested `party_door.party_revisions` call | required: EHDS Art 9 and the exact-reads rule (#5891); keep |
 | 6 | The operation's own statements | per group below | per group below |
 | 7 | Render: canonical JSON served as the stored gzip member to a client that takes gzip, else its text inflated once and kept (#7558, #7701); XML, FLAT and STRUCTURED rendered on a version's first read in that form, then served from the kept rendering (#7696) | the conversions and encode columns | required: ITS-REST `Resources.md` §Simplified Formats and the canonical XML schema |
@@ -210,12 +211,12 @@ sequenceDiagram
 | parse and validate the body | 0 | 0 | required: RM `COMPOSITION` invariants and the template (ITS-REST 400 and 422); keep |
 | one guarded statement: contribution, `commit_audit_facts`, version, `vo_head`, node rows, event outbox row, and the access-log entry with its search keys | 1 | 161,524 in all: nodes 86,115, `node_hot_pkey` 32,000, the six secondary node indexes about 39,600, the version and its ten indexes about 1,190, the access-log entry and its indexes about 1,100, the outbox row and its index about 560, the head, contribution and audit rows with their indexes about 970 | contribution, audit, version identity and signature are required (RM common §Committal and Audits, §Digital Signature); the node rows and their indexes are our own design, kept by measurement (#6210, #6229, #6393, #7555); the entry is required (EHDS Annex II 3.2), and writing it in the write's own transaction, one WAL flush for both, is our own design (#7557); the outbox row is written only while a reader is granted; keep |
 | render the committer and description of `AUDIT_DETAILS` for `commit_audit_facts` (two `to_canonical_json`) | 0 | 0 | our own design: kept, a few microseconds each |
-| a CONTRIBUTION under `return=representation`: the stored CONTRIBUTION read back to build the answer (`create_ehr_contribution`) | a CONTRIBUTION read: 2, with 2 pings and 5 conversions | 0 | the body is required (ITS-REST `ehr.md` POST CONTRIBUTION); reading it back is our own design, and an EHR create already builds its answer from what it wrote: merge, #7742 |
+| a CONTRIBUTION under `return=representation`: the answer built from what the commit wrote, its uid, its audit and an `OBJECT_REF` per version (`create_ehr_contribution`) | 0, and 4 conversions | 0 | the body is required (ITS-REST `ehr.md` POST CONTRIBUTION); building it from the commit is our own design, as an EHR create does (#7742). An attestation, an unchanged re-send, a delete and a person under an access delay still read it back: those answers hold what only the store knows |
 
-A plain create sends one statement and takes two checkouts. An update
-takes two, one for its gate read and one for its statement after the body is
-decoded; the create's second checkout has no statement the harness counts:
-#7743. A `CONTRIBUTION` of the IPS composition has the same two statements,
+A plain create sends one statement on one checkout. A clinical write took
+an audit connection first and sent nothing on it while its statement writes
+its own entries; it now takes one only when its records need the audit pool
+(#7743). A `CONTRIBUTION` of the IPS composition has the same two statements,
 and its guarded statement writes every version of the contribution. A delete
 reads what it deletes on the gate read and writes 3,576 B, about 1,100 of
 them its access-log entry.
@@ -509,8 +510,8 @@ This map, at `458e47d9c4`:
 
 | Issue | Step | Paths | Decision |
 |---|---|---|---|
-| #7742 | the stored CONTRIBUTION read back to answer `return=representation` | CONTRIBUTION commit (5.8% of the mix) | merge: build the answer from what the commit wrote |
-| #7743 | a second connection checkout with no statement the harness counts | plain create (5.7%) | delete, or name the checkout's statement |
+| #7742 | the stored CONTRIBUTION read back to answer `return=representation` | CONTRIBUTION commit (5.8% of the mix) | done: the answer built from what the commit wrote |
+| #7743 | a second connection checkout with no statement the harness counts | every clinical write | done: the audit connection taken only when the records need it |
 | #7745 | the CONTRIBUTION read's own party read | contribution read (1.2%) | merge, as #7212 did |
 | #7744 | ceilings left above their measured figures | many paths | lower every ceiling to its measured figure and the suite's margin |
 
