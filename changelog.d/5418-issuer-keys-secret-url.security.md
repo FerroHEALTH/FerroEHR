@@ -9,7 +9,7 @@
   `[[auth.scim.client]] issuer`, `authz.rbac.role_issuers` and
   `auth.smart.patient_issuers`, and, through `ferrohealth-smart` 0.18,
   `[[auth.attributes]]`, `[[auth.federation]]`, `[[auth.party]]` and
-  `auth.scopeless_subjects`. Each of these keys that 5.7.1 still reads holds
+  `auth.scopeless_subjects`. Each of these keys that 6.0.0 still reads holds
   the issuer as a `SecretUrl` and renders it as `https://***@host/...`, as
   `[[auth.issuer]]` already did; the others are removed with the move of
   policy into the CDR. Only a deployment that wrote credentials into an issuer
