@@ -49,12 +49,7 @@ const ALLOWLIST: &[(&str, &str)] = &[
          see the TODO(#1695) at the composition site",
     ),
     (
-        "service/demographic/contribution.rs",
-        "CONTRIBUTION envelope over the opaque canonical AUDIT_DETAILS \
-         fragment; the synthesized parts are built from their generated types",
-    ),
-    (
-        "versioning/contribution.rs",
+        "versioning/contribution/served.rs",
         "CONTRIBUTION envelope whose `versions` hold either OBJECT_REFs or \
          whole resolved VERSION envelopes, which `Contribution.versions: \
          Vec<ObjectRef>` cannot express",
