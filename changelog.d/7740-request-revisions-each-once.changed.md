@@ -1,0 +1,1 @@
+- A read that checks its access verdict for staleness reads the policy and definition revisions once each. The clinical migration `0019_request_revisions_each_once` redefines the view `request_revisions` so each column reads its own table, and the two subqueries beside an EHR's access revision no longer read both tables each.

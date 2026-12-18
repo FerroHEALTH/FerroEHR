@@ -360,6 +360,38 @@ async fn the_current_version_read_probes_the_head_row_by_primary_key() {
     assert_no_policy_qual(&plan, &scans);
 }
 
+/// A read that selects the policy and definition revisions beside the access
+/// revision (`access_revision!`) reads each revision's table once (#7740).
+#[tokio::test]
+async fn a_read_reads_each_request_revision_once() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    let seeded = seed(&svc, &pool).await;
+
+    let mut tx = explain_tx(&pool).await;
+    let plan: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "{EXPLAIN}{}",
+        read::READ_CURRENT_SQL
+    )))
+    .bind(seeded.vo)
+    .fetch_one(&mut *tx)
+    .await
+    .expect("explain the current-version read");
+    tx.rollback().await.expect("roll the explain back");
+
+    let scans = scans(&plan);
+    for relation in ["policy_revision", "definition_revision"] {
+        let read = on(&scans, relation);
+        assert_eq!(read.len(), 1, "one {relation} read:\n{}", render(&scans));
+        assert!(
+            read[0].loops <= 1.0,
+            "{relation} is read once:\n{}",
+            render(&scans)
+        );
+    }
+}
+
 /// A COMPOSITION read that judges its own row (#5773) reads the head facts
 /// and the version in one statement, every relation of it by an index: the
 /// head row by its primary key, the version and the root nodes by theirs.
