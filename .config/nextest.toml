@@ -101,8 +101,8 @@ test-group = 'isolated-cluster'
 filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_steady_write_load_a_page_stays_bounded) | package(ferroehr-rest) & binary(it) & test(=statement_budget::paths::every_hot_path_stays_within_its_budget)'
 threads-required = "num-test-threads"
 
-# The statement budget's figures in every CI log, passing or failing, so the
-# Linux counts are read from the run (#6548).
+# The statement budget's figures and its wire figures in every CI log, passing
+# or failing, so the Linux counts are read from the run (#6548, #7744).
 [[profile.ci.overrides]]
-filter = 'package(ferroehr-rest) & binary(it) & test(=statement_budget::paths::every_hot_path_stays_within_its_budget)'
+filter = 'package(ferroehr-rest) & binary(it) & (test(=statement_budget::paths::every_hot_path_stays_within_its_budget) | test(=statement_budget::paths::every_hot_path_stays_within_its_wire_budget))'
 success-output = "final"
