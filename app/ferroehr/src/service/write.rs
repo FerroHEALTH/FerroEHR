@@ -18,16 +18,18 @@ use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::service::version_update::WriteRequest;
 use crate::storage::error::StorageError;
+use crate::storage::version_repo::fence::FenceHeld;
 use crate::storage::version_repo::guarded::GuardFlags;
 use crate::system_log::categories::AccessedContent;
 use crate::system_log::event::{
     AccessDomain, AuditEvent, EventActionCode, EventOutcome, EventType, ObjectClass,
 };
 use crate::system_log::recorder::WriteFacts;
-use crate::system_log::reservation::Held;
+use crate::system_log::reservation::{Held, Recording};
 use crate::versioning::Kind;
+use crate::versioning::SigningCtx;
 use crate::versioning::audit::AuditInput;
-use crate::versioning::change::ready::prepare_write;
+use crate::versioning::change::ready::{Ready, prepare_write};
 use crate::versioning::change::{Committed, Write, WriteEnvelope, commit, record_commit};
 use crate::versioning::lifecycle;
 
@@ -197,27 +199,9 @@ impl FerroEhrService {
                 crate::policy_register::observed::wrote();
                 let recording = held.as_ref().map_or_default(Held::recording);
                 let outcome = if ready.needs_transaction(&signing_ctx) {
-                    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-                    // NOTE: our own design (#5762, #7557), the records are held (#6256) before this
-                    // commit and its statement inserts their reservation, or writes them itself.
-                    let written = ready.commit(&mut tx, &signing_ctx, recording).await;
-                    self.seams.before_commit_check().await;
-                    match written {
-                        // NOTE: our own design (#6851), the transaction's last statement reads
-                        // the fences again, past any row lock its guarded statement waited on.
-                        Ok(committed) => match self.fence_hold(&mut tx, fence.as_deref()).await {
-                            Ok(()) => {
-                                // NOTE: our own design (#5762), a party commit's record subjects
-                                // are checked by their deferred key at this COMMIT (#6257).
-                                let done = tx.commit().await;
-                                done.map(|()| committed).map_err(
-                                    crate::party_binding::grants::caller::subject::collision,
-                                )
-                            }
-                            Err(refused) => Err(refused),
-                        },
-                        Err(error) => Err(error),
-                    }
+                    let tx = sqlx::Connection::begin(&mut *conn).await?;
+                    self.commit_fenced(tx, ready, &signing_ctx, recording, fence.as_deref())
+                        .await
                 } else {
                     ready.commit(&mut conn, &signing_ctx, recording).await
                 };
@@ -243,6 +227,36 @@ impl FerroEhrService {
             }
             Err(ServiceError::overloaded(MOVED, Contended))
         })
+    }
+
+    /// Commits `ready` in the transaction `tx`, whose last statement reads the
+    /// access `fence` again before the COMMIT.
+    ///
+    /// # Errors
+    /// The commit's refusals, a moved fence, a record-subject collision at
+    /// the COMMIT, and a failed commit.
+    async fn commit_fenced(
+        &self,
+        mut tx: sqlx::Transaction<'_, sqlx::Postgres>,
+        ready: Ready,
+        signing_ctx: &SigningCtx<'_>,
+        recording: Recording,
+        fence: Option<&FenceHeld>,
+    ) -> Result<Committed, ServiceError> {
+        // NOTE: our own design (#5762, #7557), the records are held (#6256) before this
+        // commit and its statement inserts their reservation, or writes them itself.
+        let written = ready.commit(&mut tx, signing_ctx, recording).await;
+        self.seams.before_commit_check().await;
+        let committed = written?;
+        // NOTE: our own design (#6851), the transaction's last statement reads
+        // the fences again, past any row lock its guarded statement waited on.
+        self.fence_hold(&mut tx, fence).await?;
+        // NOTE: our own design (#5762), a party commit's record subjects
+        // are checked by their deferred key at this COMMIT (#6257).
+        tx.commit()
+            .await
+            .map(|()| committed)
+            .map_err(crate::party_binding::grants::caller::subject::collision)
     }
 
     /// What a held write's `outcome` leaves (#6256): its records handed on
