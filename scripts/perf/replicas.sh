@@ -117,8 +117,8 @@ reload_refreshes() {
 
 # reload_change <kind>: one change of <kind>.
 reload_change() {
-  local version
-  case "$1" in
+  local kind="$1" version
+  case "$kind" in
   none) ;;
   grant)
     "${ACCESS_FERROEHR[@]}" party-binding grant --basic-user ferroehr --operation access_service >/dev/null
@@ -134,7 +134,7 @@ reload_change() {
       "$SERVER_URL$EXT/admin/access_policy" || die "replicas: the policy change was refused"
     ;;
   settings) access_directives "$RELOAD_EHR" ;;
-  *) die "replicas: unknown change kind '$1'" ;;
+  *) die "replicas: unknown change kind '$kind'" ;;
   esac
 }
 

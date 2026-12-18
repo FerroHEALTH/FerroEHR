@@ -934,8 +934,9 @@ group_weight() { # <group>
 
 # group_slo <group>: its p99 SLO in milliseconds.
 group_slo() {
-  case "$1" in
-  blob_*) blob_group_slo "$1" ;;
+  local group="$1"
+  case "$group" in
+  blob_*) blob_group_slo "$group" ;;
   aql_population | aql_caseload | access_log_read | export) echo "$SLO_SLOW_MS" ;;
   *) echo "$SLO_MS" ;;
   esac
@@ -1094,7 +1095,8 @@ generate() {
 # perf_report <dir>: the report ferrohealth-perf wrote in <dir>, the one JSON
 # file there the step's instruments did not write.
 perf_report() {
-  find "$1" -maxdepth 1 -name '*.json' ! -name statements.json ! -name step.json \
+  local dir="$1"
+  find "$dir" -maxdepth 1 -name '*.json' ! -name statements.json ! -name step.json \
     ! -name 'storage*.json' ! -name memory.json ! -name host.json ! -name server_latency.json \
     ! -name activity.json ! -name server_metrics.json ! -name beside.json | sed -n 1p
 }

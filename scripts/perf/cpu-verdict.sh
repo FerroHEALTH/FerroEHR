@@ -43,14 +43,14 @@ usage() {
 calibrated() {
   local file="$1" model="$2" listed
   listed="$(grep -v '^[[:space:]]*#' "$file" | sed -e 's/[[:space:]]*$//' -e '/^$/d' || true)"
-  [ -z "$listed" ] && return 0
+  [[ -z "$listed" ]] && return 0
   grep -Fxq -- "$model" <<<"$listed"
 }
 
 verdict() {
   local dir="$1" models="$2"
-  [ -d "$dir" ] || { echo "error: $dir is no directory" >&2; exit 2; }
-  [ -f "$models" ] || { echo "error: $models does not exist" >&2; exit 2; }
+  [[ -d "$dir" ]] || { echo "error: $dir is no directory" >&2; exit 2; }
+  [[ -f "$models" ]] || { echo "error: $models does not exist" >&2; exit 2; }
   local -a logs
   shopt -s nullglob
   logs=("$dir"/round-*.log)
@@ -115,7 +115,7 @@ verdict() {
 # The self-test: recorded rounds and built ones, each with the verdict and the
 # summary line it must give.
 self_test() {
-  local work data="$HERE/testdata/cpu-verdict/47735109293" fails=0 cases=0
+  local work data="$HERE/testdata/cpu-verdict/47735109293" fails=0 cases=0 hot="read JSON"
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' RETURN
   : > "$work/none.txt"
@@ -131,7 +131,7 @@ self_test() {
     local name="$1" dir="$2" models="$3" want_status="$4" want_line="$5" out status=0
     cases=$((cases + 1))
     out="$(verdict "$dir" "$models" 2>&1)" || status=$?
-    if [ "$status" -ne "$want_status" ] || ! grep -Fq -- "$want_line" <<<"$out"; then
+    if [[ "$status" -ne "$want_status" ]] || ! grep -Fq -- "$want_line" <<<"$out"; then
       echo "self-test FAILED: $name (exit $status, wanted $want_status and '$want_line')" >&2
       echo "$out" >&2
       fails=$((fails + 1))
@@ -140,7 +140,7 @@ self_test() {
 
   # Run 47735109293: round 2 breached three read ceilings, rounds 1 and 3 did
   # not; the median outvotes it.
-  check "47735109293, every model judged" "$data" "$work/none.txt" 0 "$(row "read JSON" 431 680 ok)"
+  check "47735109293, every model judged" "$data" "$work/none.txt" 0 "$(row "$hot" 431 680 ok)"
   check "47735109293, the breach outvoted" "$data" "$work/none.txt" 0 "0 of the paths are over"
 
   # The same rounds with round 2 on an uncalibrated model: it is unjudged.
@@ -150,13 +150,13 @@ self_test() {
   echo "Model B" > "$work/model/round-2.model"
   echo "Model A" > "$work/model/round-3.model"
   check "47735109293, round 2 uncalibrated" "$work/model" "$work/a.txt" 0 "$(row round-2 "Model B" "unjudged: uncalibrated model")"
-  check "47735109293, judged on rounds 1 and 3" "$work/model" "$work/a.txt" 0 "$(row "read JSON" 416.5 680 ok)"
+  check "47735109293, judged on rounds 1 and 3" "$work/model" "$work/a.txt" 0 "$(row "$hot" 416.5 680 ok)"
 
   # Two rounds of three over one ceiling: the median is over.
   mkdir "$work/two"
   cp "$data"/round-*.log "$work/two/"
   sed 's/^read JSON | 402 /read JSON | 700 /' "$data/round-1.log" > "$work/two/round-1.log"
-  check "two rounds over one ceiling" "$work/two" "$work/none.txt" 1 "$(row "read JSON" 700 680 "**over**")"
+  check "two rounds over one ceiling" "$work/two" "$work/none.txt" 1 "$(row "$hot" 700 680 "**over**")"
 
   # Run 48698027897 (#7413): one round on the calibrated model, slow on
   # every path. Alone it carries no breach, but it still counts towards one.
@@ -166,14 +166,14 @@ self_test() {
   echo "Model A" > "$work/one/round-1.model"
   echo "Model B" > "$work/one/round-2.model"
   echo "Model B" > "$work/one/round-3.model"
-  check "one judged round above" "$work/one" "$work/a.txt" 0 "$(row "read JSON" 700 680 "one round above, not judged over")"
+  check "one judged round above" "$work/one" "$work/a.txt" 0 "$(row "$hot" 700 680 "one round above, not judged over")"
   check "one judged round says so" "$work/one" "$work/a.txt" 0 "one judged round: a path is over only when two"
   echo "Model A" > "$work/one/round-3.model"
-  check "two judged rounds, one above" "$work/one" "$work/a.txt" 0 "$(row "read JSON" 565.5 680 ok)"
+  check "two judged rounds, one above" "$work/one" "$work/a.txt" 0 "$(row "$hot" 565.5 680 ok)"
   sed 's/^read JSON | [0-9]* /read JSON | 2000 /' "$data/round-1.log" > "$work/one/round-1.log"
-  check "two judged rounds, a median over from one" "$work/one" "$work/a.txt" 0 "$(row "read JSON" 1215.5 680 "one round above, not judged over")"
+  check "two judged rounds, a median over from one" "$work/one" "$work/a.txt" 0 "$(row "$hot" 1215.5 680 "one round above, not judged over")"
   sed 's/^read JSON | [0-9]* /read JSON | 700 /' "$data/round-3.log" > "$work/one/round-3.log"
-  check "two judged rounds, both above" "$work/one" "$work/a.txt" 1 "$(row "read JSON" 1350 680 "**over**")"
+  check "two judged rounds, both above" "$work/one" "$work/a.txt" 1 "$(row "$hot" 1350 680 "**over**")"
 
   # Every round on an uncalibrated model: nothing judged, a warning.
   mkdir "$work/foreign"
