@@ -165,7 +165,7 @@ impl FerroEhrService {
         Box::pin(async move {
             let signing_ctx = self.signing_ctx();
             for _ in 0..ATTEMPTS {
-                let mut conn = self.recorded_conn(pool).await?;
+                let mut conn = self.guarded_conn(pool).await?;
                 let write = judge()(&mut conn).await?;
                 let ehr_id = write.ehr_id;
                 let mut guard = write.guard.clone().ok_or_else(|| {

@@ -54,7 +54,7 @@ impl FerroEhrService {
             versions,
             audit,
         } = envelope::read::<NewContribution<Box<RawValue>>, NewContribution<Value>>(body)?;
-        let committed =
+        let (committed, _) =
             commit_version_set(self, None, uid.as_ref(), versions, &audit, true).await?;
         let body = self.demographic_contribution(committed.id).await?;
         let meta = ResourceMeta::new(String::new(), committed.id.to_string())

@@ -78,7 +78,7 @@ impl FerroEhrService {
         );
         let signing_ctx = self.signing_ctx();
         for _ in 0..ATTEMPTS {
-            let mut conn = self.recorded_conn(&self.pool).await?;
+            let mut conn = self.guarded_conn(&self.pool).await?;
             let ask = Ask {
                 ehr_id,
                 targets: &[],

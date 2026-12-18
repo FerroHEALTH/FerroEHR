@@ -95,6 +95,7 @@ mod compressed_request_http;
 mod connection_bounds;
 mod connection_per_request;
 mod contact_point_http;
+mod contribution_answer_http;
 mod contribution_uid_http;
 mod controller_rules_http;
 mod credential_separation;

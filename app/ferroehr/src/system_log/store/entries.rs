@@ -118,14 +118,15 @@ impl AuditStore {
     /// its own statement (#7557), with their render policies registered
     /// on `conn`, a connection of the store's pool; `records` back when one
     /// is no access-log entry or groups members (#7667), which only a held
-    /// write takes.
+    /// write takes, or when a policy is yet to be registered and the write
+    /// took no connection of the store's pool (#7743).
     ///
     /// # Errors
     /// As [`Self::write`].
     #[cfg(feature = "fhir")]
     pub async fn inline_rows(
         &self,
-        conn: &mut PgConnection,
+        conn: Option<&mut PgConnection>,
         records: Vec<AuditRecord>,
     ) -> Result<Result<Vec<IntakeEntry>, Vec<AuditRecord>>, AuditError> {
         if !Self::only_entries(&records) || records.iter().any(|record| !record.members.is_empty())
@@ -133,7 +134,11 @@ impl AuditStore {
             return Ok(Err(records));
         }
         let writing = self.writing.pin();
-        Self::register_policies_on(conn, &writing, &records).await?;
+        match conn {
+            Some(conn) => Self::register_policies_on(conn, &writing, &records).await?,
+            None if !Self::all_registered(&writing, &records) => return Ok(Err(records)),
+            None => {}
+        }
         let entered = self.with_entries(&writing, records).await?;
         let (_, intake) = self.entry_rows(&writing, entered).await?;
         Ok(Ok(intake))

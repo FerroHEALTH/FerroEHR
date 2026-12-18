@@ -48,7 +48,7 @@ use super::paths::{Path, REQUESTS, World, exchange, order};
 
 /// The most CPU each path's lower-quartile request may take, in thousandths
 /// of the [`reference`] round trip timed on the same thread (#6321).
-const CPU_BUDGETS: [(Path, u64); 44] = [
+const CPU_BUDGETS: [(Path, u64); 45] = [
     (Path::CommitJson, 5340),
     (Path::CommitXml, 6540),
     (Path::CommitFlat, 7780),
@@ -93,6 +93,7 @@ const CPU_BUDGETS: [(Path, u64); 44] = [
     (Path::ContributionRead, 890),
     (Path::ReadStatusAtTime, 520),
     (Path::DirectoryRead, 530),
+    (Path::CommitContributionRepresentation, 6020),
 ];
 
 /// How far, in thousandths, a path's [`Reference`] may read above the

@@ -113,7 +113,7 @@ impl FerroEhrService {
             super::access_fence::Fenced::Held(held) => Some(Box::new(held)),
         };
         for attempt in 0..ATTEMPTS {
-            let mut conn = self.recorded_conn(&self.pool).await?;
+            let mut conn = self.guarded_conn(&self.pool).await?;
             // The first attempt commits on the gate read the set's planning made.
             let gate = if let Some(gate) = first.take() {
                 gate

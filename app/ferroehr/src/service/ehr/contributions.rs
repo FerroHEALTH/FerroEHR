@@ -32,8 +32,11 @@ use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::service::FerroEhrService;
 use crate::service::contribution::commit_version_set;
+use crate::versioning::audit::AuditInput;
 use crate::versioning::contribution::get_contribution;
 use crate::versioning::envelope::{self, ContributionText, Parts};
+use crate::versioning::object_version_id;
+use openehr_base::prelude::{HierObjectId, ObjectId, ObjectRef, ObjectRefData};
 
 impl FerroEhrService {
     /// `POST /ehr/{ehr_id}/contribution` — commit a raw wire CONTRIBUTION body
@@ -43,7 +46,10 @@ impl FerroEhrService {
     /// The body is the wire CONTRIBUTION, decoded through the generated
     /// `NewContribution` (ITS-REST `schemas/ehr/NewContribution.yaml`) and then
     /// committed by `crate::service::contribution::commit_version_set`,
-    /// where all RM `change_control` semantics stay.
+    /// where all RM `change_control` semantics stay. The answer is the
+    /// CONTRIBUTION as [`Self::ehr_contribution`] serves it, built from what
+    /// the commit wrote ([`written_contribution`]) or, where that cannot tell
+    /// what the read serves, read back.
     ///
     /// # Errors
     /// [`ServiceError`] if the body is not a `NewContribution` (400), or the
@@ -54,14 +60,22 @@ impl FerroEhrService {
         ehr_id: EhrId,
         body: impl Into<ContributionText>,
     ) -> Result<ServiceResponse, ServiceError> {
-        let committed = self
+        let (committed, audit) = self
             .commit_wire_contribution(ehr_id, &body.into())
             .await
             .map_err(ServiceError::flattened)?;
-        let body = self
-            .ehr_contribution(ehr_id, committed.id, false)
-            .await?
-            .body;
+        let body = match written_contribution(ehr_id, &committed, &audit)? {
+            Some(written) => {
+                self.served_contribution(ehr_id, committed.id, written, false)
+                    .await?
+                    .0
+            }
+            None => {
+                self.ehr_contribution(ehr_id, committed.id, false)
+                    .await?
+                    .body
+            }
+        };
         let meta = ResourceMeta::new(ehr_id.to_string(), committed.id.to_string())
             .with_last_modified(committed.time_committed)
             .with_content(self.written_content(None, &committed.versions).await);
@@ -78,7 +92,7 @@ impl FerroEhrService {
         &self,
         ehr_id: EhrId,
         body: &ContributionText,
-    ) -> Result<crate::versioning::change::CommittedContribution, ServiceError> {
+    ) -> Result<(crate::versioning::change::CommittedContribution, AuditInput), ServiceError> {
         let Parts {
             uid,
             versions,
@@ -111,7 +125,7 @@ impl FerroEhrService {
         contribution_id: Uuid,
         resolve_refs: bool,
     ) -> Result<ContributionRead, ServiceError> {
-        let (mut contribution, served) = get_contribution(
+        let (contribution, served) = get_contribution(
             &self.pool,
             self.signer(),
             self.spec_profile,
@@ -122,12 +136,32 @@ impl FerroEhrService {
         )
         .await?;
         let content = served.iter().map(crate::system_log::content_ids).collect();
+        let (body, redacted) = self
+            .served_contribution(ehr_id, contribution_id, contribution, resolve_refs)
+            .await?;
+        Ok(ContributionRead {
+            body,
+            redacted,
+            content,
+        })
+    }
+
+    /// The CONTRIBUTION `contribution` as it is served to the caller, and
+    /// whether a version of it was redacted: one that commits an `EHR_ACCESS`
+    /// version is judged as [`Self::ehr_contribution`] describes.
+    ///
+    /// # Errors
+    /// [`ServiceError::NotFound`] when the caller may not see it, and the
+    /// failed read of the EHR's access view.
+    async fn served_contribution(
+        &self,
+        ehr_id: EhrId,
+        contribution_id: Uuid,
+        mut contribution: Value,
+        resolve_refs: bool,
+    ) -> Result<(Value, bool), ServiceError> {
         if !commits_ehr_access(&contribution) {
-            return Ok(ContributionRead {
-                body: contribution,
-                redacted: false,
-                content,
-            });
+            return Ok((contribution, false));
         }
         // NOTE: draft access control decision procedure, Reading and Writing the Settings, the
         // signed versions of a CONTRIBUTION are never served altered, so exclusions hide it.
@@ -142,11 +176,7 @@ impl FerroEhrService {
             ));
         }
         let redacted = view.redacts() && redact_access_versions(&mut contribution);
-        Ok(ContributionRead {
-            body: contribution,
-            redacted,
-            content,
-        })
+        Ok((contribution, redacted))
     }
 }
 
@@ -230,7 +260,7 @@ impl FerroEhrService {
             // the post-commit composite re-read the representation path pays is
             // pure waste here (RM common master06 §Committal and Audits — the
             // commit itself yields the new CONTRIBUTION id).
-            let committed = self
+            let (committed, _) = self
                 .commit_wire_contribution(an_ehr_id, &a_contribution.into())
                 .await
                 .map_err(ServiceError::flattened)?;
@@ -285,6 +315,66 @@ impl FerroEhrService {
         ids.dedup();
         ids
     }
+}
+
+/// The CONTRIBUTION `committed` as [`get_contribution`] reads it back without
+/// resolving its references, built from what its commit wrote under `audit`:
+/// its uid, its audit as stored and an `OBJECT_REF` of each version it wrote,
+/// in the read's object order. `None` where the read could serve another
+/// list: a member it attested or skipped as an identical re-send, an object
+/// the request did not judge as its own write, a person's request under an
+/// EHDS Art. 3(3) delay, or two versions of one object.
+///
+/// # Errors
+/// [`ServiceError`] when a version's `OBJECT_VERSION_ID` cannot be formed.
+fn written_contribution(
+    ehr_id: EhrId,
+    committed: &crate::versioning::change::CommittedContribution,
+    audit: &AuditInput,
+) -> Result<Option<Value>, ServiceError> {
+    // NOTE: EHDS Art. 3(3) (`docs/law/eu/ehds/text.html`), a version the delay withholds from
+    // the person is left out of the read, which only the store knows.
+    let access = crate::access_eval::condition::current();
+    if crate::system_log::access_context::access_delay_enforced_on(ehr_id)
+        || committed.versions.iter().any(|v| {
+            v.skipped
+                || v.change_type == crate::versioning::audit::change_type::ATTESTATION
+                || access
+                    .as_ref()
+                    .is_some_and(|access| !access.written(v.vo_id.0))
+        })
+    {
+        return Ok(None);
+    }
+    let mut written: Vec<_> = committed.versions.iter().collect();
+    written.sort_unstable_by_key(|v| v.vo_id);
+    if written
+        .windows(2)
+        .any(|w| w.first().map(|v| v.vo_id) == w.get(1).map(|v| v.vo_id))
+    {
+        return Ok(None);
+    }
+    let mut versions = Vec::with_capacity(written.len());
+    for v in written {
+        versions.push(openehr_its::json::to_canonical_value(
+            &ObjectRef::ObjectRef(ObjectRefData {
+                namespace: "local".to_owned(),
+                r#type: v.kind.as_str().to_owned(),
+                id: ObjectId::ObjectVersionId(object_version_id::version_id(
+                    v.vo_id,
+                    &v.creating_system_id,
+                    v.tree,
+                )?),
+            }),
+        ));
+    }
+    // NOTE: a JSON-literal envelope over canonical parts, as `get_contribution` builds it.
+    Ok(Some(json!({
+        "_type": "CONTRIBUTION",
+        "uid": openehr_its::json::to_canonical_value(&HierObjectId::from(committed.id)),
+        "audit": audit.canonical(&committed.time_committed),
+        "versions": versions
+    })))
 }
 
 /// Whether a stored CONTRIBUTION lists an `EHR_ACCESS` version, as an

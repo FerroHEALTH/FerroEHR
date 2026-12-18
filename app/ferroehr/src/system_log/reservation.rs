@@ -37,7 +37,10 @@
 //! audit connection its records are written on first ([`RecordedConn`]), then
 //! the connection of its own domain, so its transaction never waits for the
 //! audit pool and no two requests wait for each other across the pools
-//! (`crate::db::acquire` refuses the other order in a debug build).
+//! (`crate::db::acquire` refuses the other order in a debug build). A write
+//! whose statement writes its own entries takes no audit connection unless
+//! its records turn out to need one; it then gives its domain's connection
+//! back and takes both in that order (#7743).
 
 use std::ops::{Deref, DerefMut};
 
@@ -47,7 +50,7 @@ use uuid::Uuid;
 
 use super::event::AuditEvent;
 use super::recorder::{Reserved, WriteFacts, WriteRecorder};
-use super::sender::inline::Inline;
+use super::sender::inline::{Inline, Recorded};
 use crate::db::acquire::{AcquireError, Checkout, acquire};
 use crate::error::ServiceError;
 use crate::error::refusal::Refusal;
@@ -64,10 +67,14 @@ pub(crate) type Created = (String, Option<super::sender::ResolvedSubject>);
 #[derive(Debug)]
 pub(crate) struct RecordedConn {
     audit: Option<Checkout>,
-    conn: Checkout,
+    /// The domain's connection, absent only inside [`Self::take_audit`].
+    conn: Option<Checkout>,
     /// Whether `conn` serves the clinical domain, whose writes check the
     /// access fences before they commit (#6851).
     clinical: bool,
+    /// The pool of `conn` while the write leaves its audit connection until
+    /// its records need one ([`FerroEhrService::guarded_conn`]).
+    deferred: Option<PgPool>,
 }
 
 impl RecordedConn {
@@ -76,30 +83,71 @@ impl RecordedConn {
     /// # Errors
     /// The database error of a failed `BEGIN`.
     pub(crate) async fn begin(&mut self) -> Result<RecordedTx<'_>, sqlx::Error> {
-        let Self {
-            audit,
-            conn,
-            clinical,
-        } = self;
+        let clinical = self.clinical;
+        let (audit, conn) = self.both();
         Ok(RecordedTx {
             tx: conn.begin().await?,
-            audit: audit.as_deref_mut(),
-            clinical: *clinical,
+            audit,
+            clinical,
         })
     }
+
+    /// The audit connection, if taken, and the domain's.
+    fn both(&mut self) -> (Option<&mut PgConnection>, &mut PgConnection) {
+        let Self { audit, conn, .. } = self;
+        (audit.as_deref_mut(), domain_mut(conn))
+    }
+
+    /// The audit connection of the audit pool `pool`, taken now when the
+    /// write left it for later: the domain's connection goes back to the
+    /// request first and is taken again after it, so the pools are taken
+    /// audit first, as [`crate::db::acquire`] requires (#5964, #7743).
+    ///
+    /// # Errors
+    /// [`AcquireError`] when either pool fails.
+    async fn take_audit(
+        &mut self,
+        pool: &PgPool,
+    ) -> Result<Option<&mut PgConnection>, AcquireError> {
+        if let Some(domain) = self.deferred.take() {
+            drop(self.conn.take());
+            let audit = acquire(pool).await;
+            self.conn = Some(acquire(&domain).await?);
+            self.audit = Some(audit?);
+        }
+        Ok(self.audit.as_deref_mut())
+    }
+}
+
+/// The domain's connection `conn` of a [`RecordedConn`].
+#[expect(
+    clippy::expect_used,
+    reason = "only `RecordedConn::take_audit` takes the connection out, and it puts one back \
+              before it returns, or returns an error its caller answers with"
+)]
+fn domain_mut(conn: &mut Option<Checkout>) -> &mut PgConnection {
+    conn.as_deref_mut()
+        .expect("the domain's connection should be held outside `take_audit`")
 }
 
 impl Deref for RecordedConn {
     type Target = PgConnection;
 
+    #[expect(
+        clippy::expect_used,
+        reason = "only `RecordedConn::take_audit` takes the connection out, and it puts one back \
+                  before it returns, or returns an error its caller answers with"
+    )]
     fn deref(&self) -> &PgConnection {
-        &self.conn
+        self.conn
+            .as_deref()
+            .expect("the domain's connection should be held outside `take_audit`")
     }
 }
 
 impl DerefMut for RecordedConn {
     fn deref_mut(&mut self) -> &mut PgConnection {
-        &mut self.conn
+        domain_mut(&mut self.conn)
     }
 }
 
@@ -187,6 +235,19 @@ const WHERE_SQL: &str = "SELECT s.system_identifier::text, current_database()::t
      COALESCE(has_table_privilege(to_regclass('audit.access_log_entry'), 'INSERT'), false) \
      FROM pg_control_system() s";
 
+/// Whether `pool` serves the clinical domain.
+fn clinical(pool: &PgPool) -> bool {
+    crate::db::pool_name::name_of(pool)
+        == Some(crate::db::pool_name::PoolName::Domain(
+            crate::db::domain::Domain::Clinical,
+        ))
+}
+
+/// The refusal of a write whose records could not be written.
+fn unrecorded(unwritten: super::AuditError) -> ServiceError {
+    ServiceError::Unrecorded(Refusal::new((), "audit trail unavailable").with_source(unwritten))
+}
+
 /// The statement that reserves a write's records in its own transaction;
 /// the pool's search path names the domain's schema.
 const RESERVE: &str = "INSERT INTO audit_reservation (id) VALUES ($1) ON CONFLICT (id) DO NOTHING";
@@ -219,11 +280,29 @@ impl FerroEhrService {
         };
         Ok(RecordedConn {
             audit,
-            conn: acquire(pool).await?,
-            clinical: crate::db::pool_name::name_of(pool)
-                == Some(crate::db::pool_name::PoolName::Domain(
-                    crate::db::domain::Domain::Clinical,
-                )),
+            conn: Some(acquire(pool).await?),
+            clinical: clinical(pool),
+            deferred: None,
+        })
+    }
+
+    /// The connections of a write on `pool` whose records
+    /// [`Self::hold_records`] writes before its guarded statement: those of
+    /// [`Self::recorded_conn`], save that a clinical write whose statement
+    /// writes its access-log entries itself (#7557) takes the audit
+    /// connection only once its records need one (#7743).
+    ///
+    /// # Errors
+    /// [`AcquireError`] when the pool fails.
+    pub(crate) async fn guarded_conn(&self, pool: &PgPool) -> Result<RecordedConn, AcquireError> {
+        if !clinical(pool) || self.audit_inline.get() != Some(&true) {
+            return self.recorded_conn(pool).await;
+        }
+        Ok(RecordedConn {
+            audit: None,
+            conn: Some(acquire(pool).await?),
+            clinical: true,
+            deferred: Some(pool.clone()),
         })
     }
 
@@ -293,7 +372,12 @@ impl FerroEhrService {
         let reservation = Uuid::now_v7();
         // NOTE: our own design (#7557), a write committed here has no guarded statement to carry
         // its entries, so they are held under its reservation.
-        let writing = self.record_for(sender, (audit, &mut tx, false), (events, None), reservation);
+        let writing = self.record_for(
+            sender,
+            (Some(&mut *audit), &mut tx, false),
+            (events, None),
+            reservation,
+        );
         Box::pin(writing).await.inspect_err(|_| unbuild())?;
         let committed = async {
             let reserved = if let Some(held) = fence.as_ref() {
@@ -352,15 +436,11 @@ impl FerroEhrService {
         conn: &mut RecordedConn,
         (facts, created): (&WriteFacts, Option<&Created>),
     ) -> Result<Option<Held>, ServiceError> {
-        let RecordedConn {
-            audit,
-            conn: clinical,
-            clinical: is_clinical,
-        } = conn;
-        let (Some(sender), Some(audit)) = (
-            self.audit.as_ref().filter(|sender| sender.enabled()),
-            audit.as_deref_mut(),
-        ) else {
+        let Some(sender) = self
+            .audit
+            .as_ref()
+            .filter(|sender| sender.enabled() && (conn.audit.is_some() || conn.deferred.is_some()))
+        else {
             return Ok(None);
         };
         let recorder = super::recorder::current();
@@ -384,14 +464,29 @@ impl FerroEhrService {
             deferred,
             inline: None,
         };
+        let clinical = conn.clinical;
+        let (audit, own) = conn.both();
         let writing = self.record_for(
             sender,
-            (audit, clinical, *is_clinical),
+            (audit, own, clinical),
             (events, created),
             held.reservation,
         );
-        match Box::pin(writing).await {
-            Ok(inline) => held.inline = inline,
+        let outcome = match Box::pin(writing).await {
+            Ok(Recorded::Unwritten(rendered)) => {
+                Box::pin(Self::hold_rendered(
+                    sender,
+                    conn,
+                    rendered,
+                    held.reservation,
+                ))
+                .await
+            }
+            other => other,
+        };
+        match outcome {
+            Ok(Recorded::Inline(inline)) => held.inline = Some(inline),
+            Ok(Recorded::Held | Recorded::Unwritten(_)) => {}
             Err(unwritten) => {
                 Self::unhold(&held);
                 return Err(unwritten);
@@ -404,7 +499,8 @@ impl FerroEhrService {
     /// on `own`, a connection of the clinical domain when `clinical`, whose
     /// statement may write them ([`Self::inline_on`]), their values for it to
     /// write; the subjects they name are learned on `own` first
-    /// ([`super::sender::AuditSender::learn_subjects`]).
+    /// ([`super::sender::AuditSender::learn_subjects`]). A write that took no
+    /// audit connection gets back the records it must hold.
     ///
     /// # Errors
     /// [`ServiceError::Unrecorded`] when the records cannot be written, and
@@ -412,22 +508,44 @@ impl FerroEhrService {
     async fn record_for(
         &self,
         sender: &super::sender::AuditSender,
-        (audit, own, clinical): (&mut PgConnection, &mut PgConnection, bool),
+        (mut audit, own, clinical): (Option<&mut PgConnection>, &mut PgConnection, bool),
         (events, created): (Vec<AuditEvent>, Option<&Created>),
         reservation: Uuid,
-    ) -> Result<Option<Inline>, ServiceError> {
+    ) -> Result<Recorded, ServiceError> {
         sender
             .learn_subjects(&mut *own, (&events, created.map(|(id, _)| id.as_str())))
             .await?;
-        let inline = clinical && self.inline_on(audit, own).await?;
+        let inline = clinical && self.inline_on(audit.as_deref_mut(), own).await?;
         sender
             .record_or_inline(audit, (events, created), (reservation, inline))
             .await
-            .map_err(|unwritten| {
-                ServiceError::Unrecorded(
-                    Refusal::new((), "audit trail unavailable").with_source(unwritten),
-                )
-            })
+            .map_err(unrecorded)
+    }
+
+    /// Hold `rendered` under `reservation` on the audit connection `conn`
+    /// takes now, the write having left it for later
+    /// ([`Self::guarded_conn`]).
+    ///
+    /// # Errors
+    /// [`ServiceError::Unrecorded`] when the records cannot be written, and
+    /// the failed acquire of either connection.
+    async fn hold_rendered(
+        sender: &super::sender::AuditSender,
+        conn: &mut RecordedConn,
+        rendered: super::sender::inline::Rendered,
+        reservation: Uuid,
+    ) -> Result<Recorded, ServiceError> {
+        let audit = conn
+            .take_audit(&sender.store().pool)
+            .await?
+            .ok_or_else(|| {
+                ServiceError::exception("a write's records reached no audit connection")
+            })?;
+        sender
+            .write_rendered(audit, rendered, reservation)
+            .await
+            .map_err(unrecorded)?;
+        Ok(Recorded::Held)
     }
 
     /// Whether a clinical write's statement writes its access-log entries
@@ -441,9 +559,17 @@ impl FerroEhrService {
     /// The database error of either read.
     async fn inline_on(
         &self,
-        audit: &mut PgConnection,
+        audit: Option<&mut PgConnection>,
         clinical: &mut PgConnection,
     ) -> Result<bool, sqlx::Error> {
+        if let Some(known) = self.audit_inline.get() {
+            return Ok(*known);
+        }
+        // NOTE: our own design (#7743), only a write that knows the answer leaves its audit
+        // connection, so one without it holds its records.
+        let Some(audit) = audit else {
+            return Ok(false);
+        };
         self.audit_inline
             .get_or_try_init(|| async {
                 let (cluster, database, _): (String, String, bool) =

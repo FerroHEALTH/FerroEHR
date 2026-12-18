@@ -166,10 +166,13 @@ pub(super) enum Path {
     ReadStatusAtTime,
     /// A directory read.
     DirectoryRead,
+    /// The CONTRIBUTION commit answered with the CONTRIBUTION
+    /// (`return=representation`, #7742).
+    CommitContributionRepresentation,
 }
 
 impl Path {
-    pub(super) const ALL: [Self; 44] = [
+    pub(super) const ALL: [Self; 45] = [
         Self::CommitJson,
         Self::CommitXml,
         Self::CommitFlat,
@@ -214,6 +217,7 @@ impl Path {
         Self::ContributionRead,
         Self::ReadStatusAtTime,
         Self::DirectoryRead,
+        Self::CommitContributionRepresentation,
     ];
 
     /// The measured requests of the path: [`READS`] for a read, else
@@ -294,6 +298,7 @@ impl Path {
             Self::ContributionRead => "contribution read",
             Self::ReadStatusAtTime => "EHR_STATUS read at time",
             Self::DirectoryRead => "directory read",
+            Self::CommitContributionRepresentation => "contribution commit, representation",
         }
     }
 }
@@ -350,7 +355,7 @@ struct Budget {
 // their earlier ceilings, at the slimmed system record's figures (#7710).
 // NOTE: our own design (#7721), the access record's token check locks no row, so each path that
 // writes one comes down by the 54 WAL bytes of the lock, the population AQLs and update by 46.
-const BUDGETS: [Budget; 44] = [
+const BUDGETS: [Budget; 45] = [
     Budget {
         path: Path::CommitJson,
         conversions: 5,
@@ -359,7 +364,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 13_963,
         peak_bytes: 1_190_233,
         round_trips: 2,
-        pings: 2,
+        pings: 1,
         nested: 1,
         notifies: 0,
         wal: 163_678,
@@ -372,7 +377,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 34_757,
         peak_bytes: 1_192_535,
         round_trips: 2,
-        pings: 2,
+        pings: 1,
         nested: 1,
         notifies: 0,
         wal: 163_656,
@@ -385,7 +390,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 26_654,
         peak_bytes: 1_255_562,
         round_trips: 2,
-        pings: 2,
+        pings: 1,
         nested: 1,
         notifies: 0,
         wal: 163_542,
@@ -506,7 +511,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 14_178,
         peak_bytes: 1_309_850,
         round_trips: 3,
-        pings: 2,
+        pings: 1,
         nested: 1,
         notifies: 0,
         wal: 164_039,
@@ -534,7 +539,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1_092,
         peak_bytes: 147_242,
         round_trips: 3,
-        pings: 2,
+        pings: 1,
         nested: 1,
         notifies: 1,
         wal: 4233,
@@ -626,7 +631,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 13_996,
         peak_bytes: 1_187_117,
         round_trips: 3,
-        pings: 2,
+        pings: 1,
         nested: 1,
         notifies: 0,
         wal: 163_480,
@@ -639,7 +644,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1_069,
         peak_bytes: 135_002,
         round_trips: 3,
-        pings: 2,
+        pings: 1,
         nested: 1,
         notifies: 0,
         wal: 4108,
@@ -652,7 +657,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1_164,
         peak_bytes: 150_606,
         round_trips: 3,
-        pings: 2,
+        pings: 1,
         nested: 2,
         notifies: 0,
         wal: 5188,
@@ -665,7 +670,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1_118,
         peak_bytes: 152_696,
         round_trips: 3,
-        pings: 2,
+        pings: 1,
         nested: 2,
         notifies: 0,
         wal: 4130,
@@ -678,7 +683,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 999,
         peak_bytes: 144_129,
         round_trips: 3,
-        pings: 2,
+        pings: 1,
         nested: 2,
         notifies: 0,
         wal: 4080,
@@ -769,7 +774,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 1_493,
         peak_bytes: 126_000,
         round_trips: 3,
-        pings: 2,
+        pings: 1,
         nested: 1,
         notifies: 0,
         wal: 7729,
@@ -875,7 +880,7 @@ const BUDGETS: [Budget; 44] = [
         allocations: 32_064,
         peak_bytes: 1_255_568,
         round_trips: 2,
-        pings: 2,
+        pings: 1,
         nested: 1,
         notifies: 0,
         wal: 163_652,
@@ -932,6 +937,19 @@ const BUDGETS: [Budget; 44] = [
         notifies: 0,
         wal: 1222,
         wire: 2246,
+    },
+    Budget {
+        path: Path::CommitContributionRepresentation,
+        conversions: 10,
+        least: 14_400,
+        allocations: 14_463,
+        peak_bytes: 1_309_850,
+        round_trips: 2,
+        pings: 1,
+        nested: 1,
+        notifies: 0,
+        wal: 140_915,
+        wire: 200_958,
     },
 ];
 
@@ -1773,14 +1791,6 @@ impl World {
                 "root",
                 JSON,
             ),
-            Path::CommitContribution => Call {
-                method: "POST",
-                uri: format!("{BASE}/ehr/{ehr}/contribution"),
-                user: "root",
-                accept: JSON,
-                headers: minimal.clone(),
-                body: Some((JSON, contribution().to_string())),
-            },
             Path::ReadAtTime => get(
                 format!("{composition}?version_at_time={}", self.at),
                 "nurse",
@@ -1795,6 +1805,8 @@ impl World {
             }
             Path::ReadVersion => self.read_version(n),
             Path::CommitStructured
+            | Path::CommitContribution
+            | Path::CommitContributionRepresentation
             | Path::ReadStructured
             | Path::ContributionRead
             | Path::ReadStatusAtTime
@@ -1855,9 +1867,9 @@ impl World {
     }
 
     /// The `n`th request of a path of the mix the first paths left out: the
-    /// STRUCTURED commit and read, the CONTRIBUTION read, the `EHR_STATUS`
-    /// read at an instant and the directory read, on the EHR `ehr` whose
-    /// composition is `vo`.
+    /// STRUCTURED commit and read, the CONTRIBUTION commits and read, the
+    /// `EHR_STATUS` read at an instant and the directory read, on the EHR
+    /// `ehr` whose composition is `vo`.
     fn rest_of_mix(&self, path: Path, ehr: &str, vo: &str, n: usize) -> Call {
         let get = |uri: String, accept| Call {
             method: "GET",
@@ -1878,6 +1890,22 @@ impl World {
                     ("Prefer", "return=minimal".to_owned()),
                 ],
                 body: Some((STRUCTURED, self.structured.clone())),
+            },
+            Path::CommitContribution | Path::CommitContributionRepresentation => Call {
+                method: "POST",
+                uri: format!("{BASE}/ehr/{ehr}/contribution"),
+                user: "root",
+                accept: JSON,
+                headers: vec![(
+                    "Prefer",
+                    if path == Path::CommitContribution {
+                        "return=minimal"
+                    } else {
+                        "return=representation"
+                    }
+                    .to_owned(),
+                )],
+                body: Some((JSON, contribution().to_string())),
             },
             Path::ReadStructured => get(format!("{BASE}/ehr/{ehr}/composition/{vo}"), STRUCTURED),
             Path::ContributionRead => {
