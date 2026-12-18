@@ -33,7 +33,7 @@ use crate::error::refusal::Missing;
 use crate::service::FerroEhrService;
 use crate::service::contribution::commit_version_set;
 use crate::versioning::audit::AuditInput;
-use crate::versioning::contribution::{self as stored, get_contribution};
+use crate::versioning::contribution::{self, get_contribution};
 use crate::versioning::envelope::{self, ContributionText, Parts};
 
 impl FerroEhrService {
@@ -354,14 +354,14 @@ fn written_contribution(
     }
     let mut versions = Vec::with_capacity(written.len());
     for v in written {
-        versions.push(stored::version_ref(
+        versions.push(contribution::version_ref(
             v.kind.as_str().to_owned(),
             v.vo_id,
             &v.creating_system_id,
             v.tree,
         )?);
     }
-    Ok(Some(stored::envelope(
+    Ok(Some(contribution::envelope(
         committed.id,
         &audit.canonical(&committed.time_committed),
         &versions,
