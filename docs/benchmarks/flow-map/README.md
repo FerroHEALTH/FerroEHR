@@ -1,18 +1,18 @@
-# Operation flow map (cdr-benchmark v0.19.0)
+# Operation flow map (cdr-benchmark v0.24.0)
 
-This record maps every operation the cdr-benchmark v0.19.0 mix sends through
+This record maps every operation the cdr-benchmark v0.24.0 mix sends through
 FerroEHR, from the request's first byte to its last row and byte, with what
 each step costs and whether a specification or a binding rule needs it
 (#6239, under #6236). Each step is marked **required**, with its citation,
 or **our own design**, with the decision taken on it: delete, merge or keep.
 
-It was measured at main `d20b9af8aa` (2026-12-02) on PostgreSQL 19.0, after
-#6835, #6836, #6837, #6839 and #6840 merged the steps the first map marked
-merge (§Decisions). The figures change with the code, so re-measure before
-relying on one. The round trips and nested statements of the commits are
-the harness's ceilings after #6838 merged; their WAL and wire bytes are
-still the figures of `d20b9af8aa`, which carried a party read of 47 bytes
-sent and 74 received that a commit no longer sends.
+The statement figures are the budget harness's measured report at main
+`458e47d9c4` (2026-12-18), read from the CI log of the statement budget on
+the head of #7741 (run 50193902200, Linux, PostgreSQL 19). The thread CPU
+figures are the nightly `cpu-budget` job of 2026-12-17 at main `dc898817f6`
+(run 49958179820, round 1). The mix's request counts are the FerroEHR run
+of 2026-12-12 posted on #6239. The figures change with the code, so
+re-measure before relying on one.
 
 **A benchmark record, not a conformance record.** No openEHR specification
 governs how a request is executed inside the CDR: the steps marked our own
@@ -24,101 +24,114 @@ binds them.
 The budget harness (`app/ferroehr-rest/tests/it/statement_budget/`) drives
 the assembled router with authentication, the access evaluator, the audit
 drain and the local access log, over the IPS composition (128 KB, 402 node
-rows), 10 measured requests a path after 3 warm ones. Per request it counts:
+rows), 10 measured requests a write path and 15 a read path, after 3 warm
+ones. A path's costs are measured with the `sqlx::query` events off, as a
+server pays them, and its round trips in a pass of their own (#7611). Per
+request it counts:
 
-- **round trips:** the statements the request sends on the clinical and
-  party pools inside the request (`paths.rs`);
+- **round trips:** the statements the request sends on the clinical, party
+  and audit pools (`paths.rs`);
+- **pings:** the connections the request checks out of a pool, each given
+  back with sqlx's release ping, a round trip no statement counts (#7533);
 - **nested:** the statements PostgreSQL runs inside them (functions,
   triggers);
 - **WAL B:** the row records the request writes, as `pg_walinspect` reads
-  them (`statement_budget::wal`), the background rounds left out;
-- **wire B:** the bytes on the database wire in both directions, split by
-  statement through a protocol relay (`statement_budget::wire`, #6286);
+  them (`statement_budget::wal`), stored bodies left out (#7324) and an
+  access record counted whole, its row and its search indexes (#7552);
+- **wire B:** the bytes on the database wire in both directions
+  (`statement_budget::wire`, #6286). The CI log prints no wire figure, so
+  the table gives the ceiling, which sits at or just above the measure;
 - **conversions:** the representation changes of the body
   (`openehr_its::conversion`).
 
-The harness ran against a `postgres:19.0` container with the testkit's
-settings. The counts do not depend on the host load.
+The counts do not depend on the host load.
 
 ## The mix
 
-cdr-benchmark v0.19.0 (`docs/guides/architecture.md` at the tag) sends, per
-job operation, 77% reads, 15% creates, 6% updates and 2% deletes; 90% of them
-on compositions, 8% on directories and 2% on `EHR_STATUS`. A composition is
-sent as canonical JSON 40%, FLAT 30%, canonical XML 20% and STRUCTURED 10%.
-Beside the job operations run the query workload (template reads, stored
-query `PUT`, `GET` and list, EHR-scoped and population AQL), one EHR create
-and 45 template example reads per new-EHR job, and one administrative EHR
-delete per 100 jobs.
+cdr-benchmark v0.24.0 (`docs/guides/architecture.md` §The plan and
+`docs/guides/benchmark.md` §Workload mix at the tag) plans per job 4 to 25
+compositions created, a composition POST for one and a CONTRIBUTION for two,
+3 to 5 updates each after a GET of the composition, 0 or 2 to 3 deletes, 20
+to 75 reads (90% composition, 2% `EHR_STATUS`, 8% directory) topped up to
+77% of the job's tasks, history reads (a composition version read, a read
+at an instant, the CONTRIBUTION read, an `EHR_STATUS` read at an instant), 6
+to 14 single-EHR AQL queries, and 45 template examples in a new-EHR job. A
+composition is sent as canonical JSON 40%, FLAT 30%, canonical XML 20% and
+STRUCTURED 10%. Beside the jobs run the query workload (template reads,
+stored query `PUT`, `GET` and list, and the transport and engine AQL
+sections), one EHR create per new-EHR job and one administrative EHR delete
+per 100 jobs.
 
-The template example reads (5.7 per 100 operations), the EHR create, the
-template reads, the stored queries and the administrative EHR delete (#6834)
-are paths of the harness too, and so are the STRUCTURED format, the
-CONTRIBUTION read, the `EHR_STATUS` read at an instant and the directory read
-(#7288).
+The requests of one run (`--ehrs 200`, 24 workers), and the harness path
+that measures each:
 
-| Operation | Share of job operations |
-|---|---|
-| composition read | 69.3% |
-| composition create | 13.5% |
-| directory read | 6.2% |
-| composition update | 5.4% |
-| composition delete | 1.8% |
-| `EHR_STATUS` read | 1.5% |
-| directory create, update, delete | 1.8% together |
-| `EHR_STATUS` update | 0.5% |
+| Operation | Requests | Share | Harness path |
+|---|---:|---:|---|
+| GET composition: latest, at an instant, by version id | 96,664 | 56.8% | read JSON, XML, FLAT, STRUCTURED; read at time; read from the version copy |
+| AQL: the single-EHR section, the transport and engine sections | 21,133 | 12.4% | single-EHR AQL, population AQL, population AQL matches, stored query run; the section's shapes in `aql_single_ehr_buffers` and `aql_population_reads` |
+| POST CONTRIBUTION of one or two compositions, `Prefer: return=representation` | 9,804 | 5.8% | contribution commit, sent with `return=minimal` (§Commits) |
+| POST composition, `Prefer: return=minimal` | 9,780 | 5.7% | commit JSON, XML, FLAT, STRUCTURED |
+| GET `EHR_STATUS`, latest and at an instant | 8,989 | 5.3% | `EHR_STATUS` read, `EHR_STATUS` read at time |
+| GET template example | 8,844 | 5.2% | template example |
+| PUT composition | 7,760 | 4.6% | update JSON |
+| DELETE composition | 2,455 | 1.4% | delete |
+| GET CONTRIBUTION | 1,959 | 1.2% | contribution read |
+| GET EHR | 1,800 | 1.1% | EHR read |
+| GET directory | 718 | 0.4% | directory read |
+| POST EHR with an `EHR_STATUS` body, `Prefer: return=representation` | 221 | 0.1% | EHR create, sent with no body (§EHR create, templates and stored queries) |
+
+Below 0.1% each: the template GET, the stored query `PUT`, `GET` and list,
+the directory POST and PUT, the `EHR_STATUS` PUT, the administrative EHR
+delete, the `GET /ehr?subject_id=…` lookup after a `409` on an EHR create,
+and the ten `OPTIONS` requests of the set-up. The harness measures all but
+the last two. The PUT of a composition and of a directory follows a GET of
+it, counted with the reads.
 
 ## Per path
 
-| Path | Conversions | Round trips | Nested | WAL B | Wire B (sent / received) |
-|---|---:|---:|---:|---:|---|
-| read JSON | 0 | 1 | 1 | 775 | 1,006 / 129,372 |
-| read XML | 0 | 1 | 1 | 775 | 1,006 / 129,372 |
-| read FLAT | 0 | 1 | 1 | 775 | 1,006 / 129,372 |
-| read at time | 0 | 1 | 1 | 775 | 1,037 / 129,372 |
-| read from the version copy | 0 | 1 | 1 | 775 | 1,014 / 214 |
-| EHR read | 1 | 1 | 1 | 575 | 813 / 286 |
-| `EHR_STATUS` read | 0 | 1 | 1 | 703 | 950 / 1,354 |
-| commit JSON | 5 | 3 | 1 | 176,585 | 200,397 / 412 |
-| commit XML | 5 | 3 | 1 | 176,601 | 200,397 / 412 |
-| commit FLAT | 5 | 3 | 1 | 176,484 | 200,393 / 412 |
-| update JSON | 5 | 3 | 1 | 176,412 | 200,467 / 692 |
-| delete | 2 | 3 | 1 | 3,597 | 2,632 / 718 |
-| `CONTRIBUTION` commit | 6 | 3 | 1 | 176,976 | 200,595 / 412 |
-| `EHR_STATUS` commit | 4 | 3 | 1 | 4,170 | 3,164 / 613 |
-| directory create | 5 | 3 | 2 | 5,197 | 3,526 / 534 |
-| directory update | 4 | 3 | 2 | 4,139 | 3,225 / 649 |
-| directory delete | 2 | 3 | 2 | 3,569 | 2,610 / 621 |
-| EHR create | 11 | 4 | 0 | 8,058 | 5,256 / 408 |
-| template read | 0 | 3 | 2 | 1,035 | 2,811 / 159 |
-| template example | 1 | 3 | 2 | 1,043 | 2,860 / 164 |
-| stored query store | 0 | 6 | 0 | 1,306 | 1,374 / 315 |
-| stored query read | 1 | 2 | 0 | 751 | 1,023 / 282 |
-| stored query list | 1 | 2 | 0 | 519 | 765 / 282 |
-| stored query run | 1 | 3 | 1 | 1,958 | 2,597 / 2,348 |
-| party read | 0 | 3 | 3 | 1,035 | 2,850 / 1,627 |
-| party commit | 8 | 7 | 7 | 5,971 | 6,240 / 606 |
-| single-EHR AQL | 2 | 1 | 1 | 1,758 | 2,150 / 1,496 |
-| population AQL | 2 | 1 | 1 | 4,762 | 5,035 / 543 |
-| demographic AQL | 2 | 2 | 3 | 1,027 | 2,786 / 7,539 |
-| ITI-81 page | 0 | 1 | 1 | 567 | 1,040 / 25,132 |
-| commit STRUCTURED | 5 | 3 | 1 | 176,556 | 200,290 / 395 |
-| read STRUCTURED | 3 | 1 | 1 | 775 | 942 / 129,420 |
-| contribution read | 5 | 2 | 0 | 855 | 1,089 / 883 |
-| `EHR_STATUS` read at time | 0 | 1 | 1 | 703 | 917 / 1,299 |
-| directory read | 0 | 1 | 1 | 711 | 875 / 1,371 |
+| Path | Conversions | Round trips | Pings | Nested | WAL B | Wire B (ceiling) |
+|---|---:|---:|---:|---:|---:|---:|
+| read JSON, XML, FLAT, STRUCTURED | 0 | 1 | 1 | 1 | 1,190 | 130,314 to 130,362 |
+| read at time | 0 | 1 | 1 | 1 | 1,190 | 130,345 |
+| read from the version copy | 0 | 1 | 1 | 1 | 1,190 | 1,164 |
+| EHR read | 1 | 1 | 1 | 1 | 982 | 974 |
+| `EHR_STATUS` read | 0 | 1 | 1 | 1 | 1,110 | 2,240 |
+| `EHR_STATUS` read at time | 0 | 1 | 1 | 1 | 1,110 | 2,216 |
+| directory read | 0 | 1 | 1 | 1 | 1,110 | 2,246 |
+| contribution read | 5 | 2 | 2 | 0 | 1,254 | 1,972 |
+| commit JSON | 5 | 1 | 2 | 1 | 161,524 | 200,754 |
+| commit XML | 5 | 1 | 2 | 1 | 161,548 | 200,754 |
+| commit FLAT | 5 | 1 | 2 | 1 | 161,722 | 200,750 |
+| commit STRUCTURED | 5 | 1 | 2 | 1 | 161,050 | 200,700 |
+| update JSON | 5 | 2 | 2 | 1 | 160,900 | 201,110 |
+| delete | 2 | 2 | 2 | 1 | 3,576 | 3,301 |
+| contribution commit | 6 | 2 | 2 | 1 | 161,899 | 200,958 |
+| `EHR_STATUS` commit | 4 | 2 | 2 | 1 | 3,693 | 3,728 |
+| directory create | 5 | 2 | 2 | 2 | 4,632 | 4,013 |
+| directory update | 4 | 2 | 2 | 2 | 3,598 | 3,826 |
+| directory delete | 2 | 2 | 2 | 2 | 3,548 | 3,182 |
+| EHR create | 11 | 2 | 2 | 1 | 7,145 | 5,616 |
+| EHR delete (admin) | 0 | 8 | 3 | 23 | 24,583 | 2,038 |
+| template read | 0 | 2 | 2 | 0 | 997 | 888 |
+| template example | 0 | 1 | 1 | 1 | 1,005 | 878 |
+| stored query store | 0 | 5 | 2 | 1 | 1,560 | 2,134 |
+| stored query read | 1 | 1 | 1 | 1 | 997 | 993 |
+| stored query list | 1 | 1 | 1 | 1 | 973 | 930 |
+| stored query run | 1 | 3 | 1 | 1 | 2,692 | 5,038 |
+| single-EHR AQL | 2 | 1 | 1 | 1 | 2,476 | 3,814 |
+| population AQL | 2 | 1 | 1 | 1 | 4,826 | 2,063 |
+| population AQL matches | 2 | 1 | 1 | 1 | 5,922 | 11,798 |
+| ITI-81 page | 0 | 1 | 1 | 1 | 886 | 20,647 |
+| party read | 0 | 2 | 1 | 1 | 997 | 4,492 |
+| party commit | 8 | 7 | 4 | 4 | 5,177 | 6,861 |
+| demographic AQL | 2 | 1 | 1 | 1 | 989 | 10,340 |
 
-The last five rows are the operations of the mix the harness lacked (#7288),
-measured at main `ca8f52cccb`. STRUCTURED goes through the same simplified tree
-as FLAT, but its text passed through a JSON document on both sides. The
-commit now reads its text straight into the tree, a `|raw` part kept as text
-as FLAT keeps it (#7295): 7 to 5 conversions, FLAT's count, and 33,929 to
-32,014 allocations. The read writes the tree as text with no document between
-them (#7290): 16,159 to 13,862 allocations, below FLAT's 14,729.
-A composition commit's wire is the composition itself:
-199,263 of its 200,397 sent bytes are the one guarded statement. A template
-read is served from the definitions cache once warm, so it sends no
-statement for the template (#6840).
+A composition commit's wire is the composition itself, and its WAL is the
+node rows (§Commits). The commit WAL fell from 176,585 to 161,524 B since
+the last map: the stored body's TOAST (13,456 B) is no longer counted, and
+the rest, about 1.6 kB, came off with the cuts since. The read wire of 130 kB is the stored IPS body;
+a client that takes gzip is served the stored member (#7558, #7701). Many
+ceilings sit above these figures: #7744 brings them down.
 
 ## The common spine
 
@@ -126,13 +139,15 @@ Every request passes these steps.
 
 | # | Step | Cost | Verdict |
 |---|---|---|---|
-| 1 | Edge stack: request id, panic catch, timeout, body ceiling (`ferrohealth-server`) | CPU only | required: the family's server contract; a panic is a clean 500 (`reliability.md`) |
-| 2 | Authentication: Basic against the credential cache, or a bearer JWT verified (`extensions/auth`) | CPU, no statement on a cache hit | required: ITS-REST `overview.md` §Security, SMART App Launch 2.x |
-| 3 | One connection per pool per request, given back after the last statement (#5879, #5986, #6255) | one checkout per pool | required by the pool rules; keep |
-| 4 | The access decision, from copies confirmed on the request's own first statement per store (#6251, #6320, #6837) | no round trip of its own where the path has a statement on that store; one nested `party_door.party_revisions` call on a read | required: EHDS Art 9 and the exact-reads rule (#5891); keep |
-| 5 | The operation's own statements | per group below | per group below |
-| 6 | Render: canonical JSON served as the stored gzip member to a client that takes gzip, and to any other as the text inflated on a version's first such read, then kept (#7701); XML, FLAT and STRUCTURED parsed and rendered on a version's first read in that form, then served from the version copy's rendering (#7696) | the conversions column | required: ITS-REST `Resources.md` §Simplified Formats and the canonical XML schema |
-| 7 | The access-log entry, one statement on the audit pool, durable before the response | one round trip; 431 to 639 B of WAL a read | required: EHDS Annex II 3.2 (every access) and the audit-completeness rule; how it is written is our own design (§The audit step) |
+| 1 | Edge stack: request id, panic catch, timeout, body ceiling (`ferrohealth-server`) | in the rest stage, 73 to 260 µs of thread CPU | required: the family's server contract; a panic is a clean 500 (`reliability.md`) |
+| 2 | Request log | one line only for a refused or failed request (#7546); the request span costs under 1% of server CPU (#7547) | our own design, operational: keep at `warn` |
+| 3 | Authentication: Basic against the credential cache, or a bearer JWT verified (`extensions/auth`) | CPU, no statement on a cache hit | required: ITS-REST `overview.md` §Security, SMART App Launch 2.x |
+| 4 | One connection per pool per request, given back after the last statement (#5879, #5986, #6255) | one checkout and one release ping per pool | the checkout is required by the pool rules; the ping on a connection released idle is not: delete, #7211 (waits on sqlx). A plain create's second checkout: #7743 |
+| 5 | The access decision, from copies confirmed on the request's own first statement per store (#6251, #6320, #6837); each request revision read once beside the access revision (#7740) | no round trip of its own where the path has a statement on that store; one nested `party_door.party_revisions` call | required: EHDS Art 9 and the exact-reads rule (#5891); keep |
+| 6 | The operation's own statements | per group below | per group below |
+| 7 | Render: canonical JSON served as the stored gzip member to a client that takes gzip, else its text inflated once and kept (#7558, #7701); XML, FLAT and STRUCTURED rendered on a version's first read in that form, then served from the kept rendering (#7696) | the conversions and encode columns | required: ITS-REST `Resources.md` §Simplified Formats and the canonical XML schema |
+| 8 | Response compression at level 3 (#7632) | 4 to 5% of server CPU under load (#7547) | our own design; content coding is negotiated (RFC 9110 §8.4.1, §12.5.3): keep, its cost is below the run-to-run spread |
+| 9 | The access-log entry, durable before the response: in a clinical write's own statement, else in the gathered intake on the audit pool | a read's entry writes 1,190 B of WAL | required: EHDS Annex II 3.2 (every access); that it is durable before the answer is our own audit-completeness rule (#7693); how it is written is our own design (§The audit step) |
 
 ## Reads
 
@@ -144,34 +159,32 @@ sequenceDiagram
     participant A as Audit store
     C->>S: GET .../composition/{uid}
     S->>S: authenticate, decide from copies
-    S->>D: version read, party revisions on the same statement
-    D-->>S: canonical text and revisions
-    S->>S: confirm copies, render the format asked for
-    S->>A: access-log entry (one INSERT)
+    S->>D: head and version read, party revisions on the same statement
+    D-->>S: stored body and revisions
+    S->>S: confirm copies; serve the gzip member, or render once and keep
+    S->>A: access-log entry (gathered intake)
     A-->>S: durable
     S-->>C: 200 body
 ```
 
-| Step | Round trips | Rows | WAL B | Wire B | Verdict |
-|---|---:|---:|---:|---|---|
-| version read with the party revisions (`party_door.party_revisions`, one nested call) | 1 | 0 | 0 | 67 / 129,340 | required: ITS-REST `ehr.md` GET COMPOSITION; the revisions ride on it by the exact-reads rule (#6320); keep |
-| render XML or FLAT: parse the stored text, render the format, on a version's first read in that form; a repeated read is served the kept rendering (#7696) | 0 | 0 | 0 | 0 | required: ITS-REST §Simplified Formats; JSON is served verbatim with no conversion, as its stored gzip member or its kept inflated text (#7701); keep |
-| access-log entry | 1 (audit) | 1 | 775 | 939 / 32 | required: EHDS Annex II 3.2; written once (§The audit step); the 939 bytes it sends are 93% of a read's |
+| Step | Round trips | Rows | WAL B | Verdict |
+|---|---:|---:|---:|---|
+| the head and version read with the party revisions (`party_door.party_revisions`, one nested call): 13 buffers, 15 with the party revisions, 19 for an earlier version, which also reads its own root node and the trunk head's origins (#7556) | 1 | 0 | 0 | required: ITS-REST `ehr.md` GET COMPOSITION; the revisions ride on it by the exact-reads rule (#6320); keep |
+| render XML, FLAT or STRUCTURED on a version's first read in that form; a repeated read is served the kept rendering (#7696) | 0 | 0 | 0 | required: ITS-REST §Simplified Formats; keep |
+| the access-log entry: heap row 584 B, search keys GIN 291 B, four B-tree leaves of 64 to 88 B | 1 (audit, gathered) | 1 | 1,190 | required: EHDS Annex II 3.2; written once (§The audit step) |
 
-A read writes no clinical row. The EHR read (575 B), the `EHR_STATUS` read
-(703 B), the `EHR_STATUS` read at an instant (703 B) and the directory read
-(711 B) have the same shape.
+A read writes no clinical row. The EHR read reads the status and access ids
+from their head rows (#7721, PR #7737) and renders the EHR (1 conversion).
+The `EHR_STATUS` read, at an instant or not, and the directory read have the
+same shape. The version read of the mix reads the first version of a
+composition its job updated, so it is the earlier-version case.
 
-The CONTRIBUTION read took five round trips: the ride's own party read, the
-up-front policy read, the CONTRIBUTION's audit, the versions it affected with
-their facts, and the content identities its access record is classified by.
-All five are needed (ITS-REST `ehr.md` GET CONTRIBUTION, the exact-reads
-rule, EHDS Annex II 3.2). One statement now reads the audit, the versions,
-the content identities and the policy revisions, and the read confirms its
-policy copies after it ran (#7289): 5 to 2 round trips, 2,213 to 1,972 wire
-bytes. The ride's own party read stays: selecting the party revisions on the
-same statement saves one more round trip for one nested `party_door` call,
-the trade #7212 waits on.
+The CONTRIBUTION read takes two round trips: the ride's own party read, then
+one statement that reads the audit, the versions, the content identities and
+the policy revisions (#7289). Its ride stage takes 51 µs against 6 to 8 µs on
+a read that rides its statement. Taking the party revisions on its statement,
+as #7212 did for the template example and the stored query reads: merge,
+#7745.
 
 ## Commits (composition create, update, delete, `CONTRIBUTION`)
 
@@ -180,31 +193,38 @@ sequenceDiagram
     participant C as Client
     participant S as FerroEHR
     participant D as Clinical store
-    participant A as Audit store
     C->>S: POST .../composition (JSON, XML, FLAT or STRUCTURED)
-    S->>S: authenticate, parse, validate against the template
-    S->>D: gate read: writability, tip, policy revisions, party revisions through party_door
-    S->>S: decompose into nodes, build version and audit
-    S->>A: access-log entry held under reservation R
-    S->>D: one guarded statement: contribution, audit, version, nodes, reservation R
-    D-->>S: written, or a failed condition
-    S->>A: release R (audit_intake_release)
+    S->>S: authenticate, decide from copies, parse, validate against the template
+    opt an update, a delete, a CONTRIBUTION, or a create that is not plain
+        S->>D: gate read: writability, tip, policy revisions, party revisions through party_door
+    end
+    S->>S: decompose into nodes, build version, audit and access-log entry
+    S->>D: one guarded statement: contribution, audit, version, nodes, outbox, access-log entry
+    D-->>S: written, or a failed condition (then judged again on the gate read path)
     S-->>C: 201 Location, ETag
 ```
 
-| Step | Round trips | Rows | WAL B (IPS) | Wire B | Verdict |
-|---|---:|---:|---:|---|---|
-| gate read: writability, restriction, tip, access and policy revisions, and the binding and grant revision through `party_door` (one nested statement) | 1 | 0 | 0 | 111 / 114 before #6838 | required: ITS-REST `ehr.md` (412 on a stale `If-Match`, 409 on an EHR that is not modifiable) and the exact-reads rule (#5891); done (#6838: the party read rides on the gate read, every commit 4 to 3 round trips); keep |
-| parse and validate the body | 0 | 0 | 0 | 0 | required: RM `COMPOSITION` invariants and the template (ITS-REST 400 and 422); keep |
-| the access-log entry, held under the write's reservation | 1 (audit) | 1 entry, 1 hold | 575, plus 141 for the hold and 136 for its two indexes | 893 / 32 | required: audit before domain (#5747, #5986); keep |
-| one guarded statement: contribution, `commit_audit_facts`, version, `vo_head`, node rows, event outbox row, reservation | 1 | 2 contribution, 1 audit, 1 version, 1 head, 402 nodes, 1 outbox, 1 reservation | 176,585 in all: nodes 86,115, `node_hot_pkey` 32,000, the seven secondary node indexes 41,024, body TOAST 13,456, the version and its 11 indexes 1,191 | 199,263 / 143 | contribution, audit, version identity and signature are required (RM common §Committal and Audits, §Digital Signature); the node rows and their indexes are our own design, kept by measurement (#6210, #6229, #6393); the outbox row is written only while a reader is granted; keep |
-| render the committer and description of `AUDIT_DETAILS` for `commit_audit_facts` (two `to_canonical_json`) | 0 | 0 | 0 | 0 | our own design: kept, a few microseconds each |
-| release of the hold, `audit.audit_intake_release` once the guarded statement committed | 1 (audit) | the hold row deleted | counted in the release | 83 / 49 | our own design under the reservation rule (#5762): an entry stays unread and unsealed until its write commits; the chainer round releases what a request did not; keep |
+| Step | Round trips | WAL B (IPS) | Verdict |
+|---|---:|---:|---|
+| gate read: writability, restriction, tip, access and policy revisions, and the binding and grant revisions through `party_door` (one nested statement) | 1, none on a plain create | 0 | required: ITS-REST `ehr.md` (412 on a stale `If-Match`, 409 on an EHR that is not modifiable) and the exact-reads rule (#5891). A plain create (an event composition with no attestation, no transaction and a valid body) is judged on the copies and guarded by its statement (#7664). For an update, the same change needs three more guard facts for a gain of about 1% of PostgreSQL time: keep (#7668, closed as not planned) |
+| parse and validate the body | 0 | 0 | required: RM `COMPOSITION` invariants and the template (ITS-REST 400 and 422); keep |
+| one guarded statement: contribution, `commit_audit_facts`, version, `vo_head`, node rows, event outbox row, and the access-log entry with its search keys | 1 | 161,524 in all: nodes 86,115, `node_hot_pkey` 32,000, the six secondary node indexes about 39,600, the version and its ten indexes about 1,190, the access-log entry and its indexes about 1,100, the outbox row and its index about 560, the head, contribution and audit rows with their indexes about 970 | contribution, audit, version identity and signature are required (RM common §Committal and Audits, §Digital Signature); the node rows and their indexes are our own design, kept by measurement (#6210, #6229, #6393, #7555); the entry is required (EHDS Annex II 3.2), and writing it in the write's own transaction, one WAL flush for both, is our own design (#7557); the outbox row is written only while a reader is granted; keep |
+| render the committer and description of `AUDIT_DETAILS` for `commit_audit_facts` (two `to_canonical_json`) | 0 | 0 | our own design: kept, a few microseconds each |
+| a CONTRIBUTION under `return=representation`: the stored CONTRIBUTION read back to build the answer (`create_ehr_contribution`) | a CONTRIBUTION read: 2, with 2 pings and 5 conversions | 0 | the body is required (ITS-REST `ehr.md` POST CONTRIBUTION); reading it back is our own design, and an EHR create already builds its answer from what it wrote: merge, #7742 |
 
-A `CONTRIBUTION` of the IPS composition has the same three statements; the
-guarded statement writes every version of the contribution. A delete reads
-what it deletes on the gate read and writes 3,597 B. An update writes a new
-version as a create does.
+A plain create sends one statement and takes two checkouts. An update
+takes two, one for its gate read and one for its statement after the body is
+decoded; the create's second checkout has no statement the harness counts:
+#7743. A `CONTRIBUTION` of the IPS composition has the same two statements,
+and its guarded statement writes every version of the contribution. A delete
+reads what it deletes on the gate read and writes 3,576 B, about 1,100 of
+them its access-log entry.
+
+Where the audit store is another database, or the clinical role may not
+write the access log, a write keeps the reservation path: the entry is held
+on the audit pool before the guarded statement and released after it, two
+statements more (#5762, #5986). A party write and a write that commits no
+guarded statement keep it too (#7557).
 
 ## `EHR_STATUS` and directory
 
@@ -212,18 +232,19 @@ version as a create does.
 sequenceDiagram
     participant S as FerroEHR
     participant D as Clinical store
-    participant A as Audit store
     S->>D: gate read, party revisions through party_door
-    S->>A: access-log entry held under R
-    S->>D: guarded statement: version, head, subject columns, reservation R
+    S->>D: guarded statement: version, head, subject columns or slot, access-log entry
     Note over S,D: EHR_STATUS notifies replicas only when its subject moved (#6298)
 ```
 
 | Step | Round trips | WAL B | Verdict |
 |---|---:|---:|---|
-| the three statements of a commit | 3 | `EHR_STATUS` 4,170; directory create 5,197, update 4,139, delete 3,569 | as for commits; keep |
+| the two statements of a commit | 2 | `EHR_STATUS` 3,693; directory create 4,632, update 3,598, delete 3,548 | as for commits; keep |
 | `EHR_STATUS`: the promoted subject columns and the access copy dropped, only when the subject moved | 0 (on the guarded statement) | | our own design (#5513, #6298); keep |
 | directory: `directory_slot_held`, one nested call | 0 | | our own design for the one directory an EHR holds (ITS-REST `ehr.md` DIRECTORY); keep |
+
+The mix's lock task and directory update each read before they write: the
+`EHR_STATUS` GET and the directory GET are the reads of §Reads.
 
 ## Party
 
@@ -236,16 +257,19 @@ sequenceDiagram
     S->>A: system audit record, its tokens resolved in the same statement
 ```
 
+The party paths are the demographic workload of cdr-benchmark
+(`--workload demographic`), not the EHR mix.
+
 | Step | Round trips | Verdict |
 |---|---:|---|
-| guarded party statement, binding facts, the binding and grant revision and the policy revisions through `clinical_door`, in `BEGIN` … `COMMIT` (#6257, #6271) | 6 | required: RM demographic versioning and the exact-reads rule; keep |
+| guarded party statement, binding facts, the binding and grant revision and the policy revisions through `clinical_door`, in `BEGIN` … `COMMIT` (#6257, #6271) | the rest | required: RM demographic versioning and the exact-reads rule; keep |
 | the access fences' look at `pg_stat_activity` for the clinical transactions a withdrawn grant may still land under (#6851) | 1 | our own design under the exact-reads rule (#5891): no write lands under a grant the store no longer holds; keep |
-| system audit record in one statement: `audit.search_tokens_of` takes the token hold and resolves the tokens in two nested statements (#6633) | 1 | required: EHDS Annex II 3.2, IHE BALP; done (#6633: party read 6 to 3 round trips, party commit 9 to 6; the access fences of #6851 brought the commit to 7) |
+| system audit record in one statement, its tokens resolved in the same statement (#6633, #7710) | 1 | required: EHDS Annex II 3.2, IHE BALP; keep |
 | `binding_changed()` notification on a `PERSON` commit | 1 delivered | our own design (#6284): only when a binding row changed; keep |
 
-A party commit's seven nested statements are its two policy-revision reads,
-the binding triggers' two change sets and notify, and the record's token hold
-and token statement.
+A party commit measures 7 round trips and 4 nested statements, an
+ORGANISATION, GROUP or AGENT commit 6 and 2, and a ROLE commit 13 and 5. A
+party read measures 2 round trips and 1 nested statement.
 
 ## EHR create, templates and stored queries
 
@@ -255,21 +279,28 @@ sequenceDiagram
     participant P as Party store
     participant D as Clinical store
     participant A as Audit store
-    S->>P: binding and grant revision
+    S->>P: binding and grant revision, where no statement carries it
     S->>D: the path's own statements, the policy and definition revisions on the first
-    S->>A: access-log entry or system record
+    S->>A: system record, where the path writes one
 ```
 
-| Step | Round trips | Wire B | Verdict |
-|---|---:|---|---|
-| the confirm reads, `binding_grant_revision` (party) and `policy_revision`/`definition_revision` (clinical) | 1 or 2 | 47 / 66 and 39 / 61 | required: the exact-reads rule (#5891); the clinical read rides on the path's own statement where it has one (#6837: template example, stored query read and list), and the party read rides it there too (#7212), one nested statement more and one party read fewer. EHR create and stored query store ride (#7104): their gate read or their write selects the party revisions through `party_door`, one nested statement more and one party read fewer |
-| EHR create: the gate read, the access-log entry held under its reservation, then one guarded statement with the `ehr`, `EHR_STATUS`, audit, outbox and reservation rows | 3 | 111 / 95, 1,015 / 32 and 4,000 / 158 | the EHR and its `EHR_STATUS` with their audit are required (ITS-REST `ehr.md`, RM common §Committal and Audits); done (#6836: 12 to 4 round trips; #7104: it rides, 4 to 3) |
-| template read: served from the definitions cache | 0 | | required: ITS-REST `definition.md`, the OPT itself; done (#6840: one copy of the text, kept in the cache) |
-| template example: `EXISTS` on `template_store` with the policy and definition revisions, the example built from the cached compiled template | 1 | 72 / 66 | required: the exact-reads rule, the template is still stored; keep |
-| stored query store: one `INSERT … ON CONFLICT DO UPDATE` and the reservation in `BEGIN` … `COMMIT` | 4 | 143 / 32 and 123 / 32 | done (#6835: 7 to 6 round trips; #7104: it rides, 6 to 5) |
-| stored query read and list: the rows with the policy and definition revisions | 1 | 78 / 184 | required: ITS-REST `definition.md`; keep (#6837) |
-| stored query run: the stored text, the EHR's existence, the query with the served versions | 3 | 78 / 160, 83 / 57, 332 / 2,099 | required: ITS-REST `query.md` (404 on an unknown EHR); done (#6839: the served versions on the query's statement) |
-| the system record of a template read, an access-log entry of a stored-query read | 1 (audit) | 2,725 to 2,741 and 898 sent | required: EHDS Annex II 3.2; keep (#6633) |
+| Step | Round trips | Verdict |
+|---|---:|---|
+| EHR create: the gate read, then one guarded statement with the `ehr`, `EHR_STATUS`, audit, outbox and access-log rows (#7611) | 2 | the EHR and its `EHR_STATUS` with their audit are required (ITS-REST `ehr.md`, RM common §Committal and Audits). The mix asks `return=representation`, served from what the commit built with no read-back (`ehr_created_object`), and sends an `EHR_STATUS` with a subject, which the harness does not; 0.1% of the mix: keep |
+| administrative EHR delete: 8 statements, 23 nested deletes of every row the EHR holds | 8 | required: the erasure of the EHR (#6834); one per 100 jobs: keep |
+| template read: the access copies confirmed, the definitions cache serves the text (#6840), and the system record | 2 | required: ITS-REST `definition.md` and EHDS Annex II 3.2; its ride stage takes 48 µs for its own party read; 0.1% of the mix: keep |
+| template example: `EXISTS` on `template_store` with the policy, definition and party revisions on the one statement (#7212), the example built from the cached compiled template as RM (#7574) | 1 | required: the exact-reads rule, the template is still stored; keep |
+| stored query store: one `INSERT … ON CONFLICT DO UPDATE` and the system record under its reservation, in `BEGIN` … `COMMIT` (#6835, #7104, #7710) | 5 | required: ITS-REST `definition.md` and the system record; 0.1% of the mix: keep |
+| stored query read and list: the rows with the policy, definition and party revisions | 1 | required: ITS-REST `definition.md`; keep (#6837, #7212) |
+| stored query run: the stored text, the EHR's existence for a REST `ehr_id`, the query with the served versions | 3 | required: ITS-REST `query.md` (404 on an unknown EHR); 0.1% of the mix: keep |
+
+The AQL transport section runs on four surfaces: ad-hoc POST and ad-hoc GET
+send the query's one statement; stored POST, which addresses the entry's
+`__ehr` form with `$ehr_uid` bound, sends the stored text's read and the
+query; stored GET with the REST `ehr_id` sends all three
+(`execute_stored_query`, `check_ehr_ids` in
+`app/ferroehr/src/service/query/execute.rs`). Each surface carries about
+100 requests a run.
 
 ## AQL and ITI-81
 
@@ -280,157 +311,213 @@ sequenceDiagram
     participant A as Audit store
     S->>D: the query, its revisions confirmed on its first row (#6320)
     D-->>S: rows, with the facts of the versions they name (#6839)
-    S->>A: one access-log entry per EHR served (one INSERT)
+    S->>A: the access record: an entry per EHR, or one entry with a member per EHR
 ```
 
-| Step | Round trips | WAL B | Wire B | Verdict |
-|---|---:|---:|---|---|
-| the query with the access condition in its one statement; single-EHR also selects the served versions' origins and template ids for the access record | 1 | 0 | single-EHR 245 / 1,464; population 103 / 511 | required: AQL 1.1, EHDS Art 9 (the rows a caller may not read never leave the database) and EHDS Annex II 3.2 (categories and origin); done (#6839: the served versions on the query's statement) |
-| access-log entries, one per EHR served | 1 (audit) | single-EHR 1,758 (2 entries), population 4,762 (6 entries) | 1,905 and 4,932 sent | required: EHDS Annex II 3.2 for each person whose data is accessed; keep, one statement for all |
-| ITI-81: the page from `access_log_index` | 1 | 567 (its own entry) | 320 / 25,100 | required: IHE ITI-81 and the BALP AuditEvent; keep |
+| Step | Round trips | WAL B | Verdict |
+|---|---:|---:|---|
+| the query with the access condition in its one statement, the served versions' origins and template ids for the access record on its rows | 1 | 0 | required: AQL 1.1, EHDS Art 9 (the rows a caller may not read never leave the database) and EHDS Annex II 3.2 (categories and origin); keep |
+| the access record: a single-EHR query writes the statement's entry and the EHR's; a query that served two or more EHRs writes one entry with a member per EHR (#7667), on a writer apart from single-EHR reads (#7659) | 1 (audit) | single-EHR 2,476 (2 entries); population 4,826 (1 entry, 5 members); matches 5,922 | required: EHDS Annex II 3.2 for each person whose data is accessed; keep |
+| ITI-81: the page from `access_log_entry` and its members, the render policy and shared parts read once a page (#7722) | 1 | 886 (its own entry) | required: IHE ITI-81 and the BALP AuditEvent; keep |
+
+The single-EHR section of the mix (`chart`, `latest_bp`,
+`temperature_trend`, `problem_list`, `latest_news`, `count_only`), about
+94% of its AQL, is held by `aql_single_ehr_buffers` on a store of
+benchmark-sized EHRs: at most 28 to 223 shared buffers a query (each ceiling
+the measure plus 15%), against 1,280 to 1,780 in the mix of 2026-12-12 (#7543, #7553, #7562, #7707, #7713). The harness's single-EHR
+path is a metadata query of the same statement shape. The engine section's
+population queries are held by `aql_population_reads` (#7554).
 
 ## Thread CPU by stage
 
 The statement counts above say what a request sends; this table says what
 the server's own code costs it. Each figure is the lower-quartile request
-in µs of the thread CPU, from the nightly `cpu-budget` job of 2026-12-07 at
-main `f1325fc1c8` (run 47735109293, round 1), as `statement_budget::cpu`
-charges it (#6321). The stages are grouped: **caller and ride** is
-authentication, verification, the binding, its lookup, the gates, the
-committer, the ride's copies, scopes and checks and the stack below them;
-**entry** is the access record from its event to its gathered write, or
-the system record on the template and party paths. Runners differ by up
-to about 1.8 times, so compare paths within one run.
+in µs of thread CPU, from the nightly `cpu-budget` job of 2026-12-17 at main
+`dc898817f6` (run 49958179820, round 1), as `statement_budget::cpu` charges
+it (#6321). **Caller and ride** is authentication, verification, the
+binding, its lookup, the gates, the committer, the ride's copies, scopes
+and checks and the stack below them; **entry** is the access record from its
+event to its gathered write, or the system record on the template and party
+paths. Runners differ by up to about 1.8 times, so compare paths within one
+run.
 
 | Path | Total | Caller and ride | Access | Decode | Handler | Encode | Entry | Rest |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| read JSON | 714 | 151 | 23 | 0 | 197 | 14 | 189 | 109 |
-| read XML | 2,288 | 147 | 23 | 0 | 203 | 1,574 | 186 | 114 |
-| read FLAT | 3,002 | 146 | 23 | 0 | 202 | 2,287 | 186 | 106 |
-| EHR read | 622 | 139 | 26 | 0 | 141 | 9 | 171 | 99 |
-| EHR_STATUS read | 585 | 124 | 24 | 0 | 140 | 6 | 164 | 89 |
-| commit JSON | 5,739 | 219 | 43 | 836 | 4,203 | 12 | 248 | 150 |
-| commit XML | 7,270 | 247 | 49 | 2,280 | 4,230 | 12 | 251 | 171 |
-| commit FLAT | 8,307 | 235 | 44 | 3,414 | 4,117 | 12 | 248 | 154 |
-| update JSON | 5,866 | 226 | 44 | 832 | 4,317 | 13 | 255 | 158 |
-| delete | 1,261 | 240 | 45 | 0 | 491 | 0 | 257 | 164 |
-| contribution commit | 6,588 | 229 | 45 | 581 | 5,313 | 0 | 247 | 150 |
-| EHR_STATUS commit | 1,292 | 239 | 46 | 16 | 529 | 0 | 238 | 166 |
-| directory create | 1,270 | 231 | 44 | 20 | 555 | 0 | 237 | 156 |
-| EHR create | 1,198 | 230 | 46 | 0 | 525 | 0 | 235 | 148 |
-| single-EHR AQL | 729 | 130 | 27 | 5 | 226 | 10 | 226 | 81 |
-| population AQL | 830 | 130 | 27 | 3 | 191 | 9 | 357 | 82 |
-| ITI-81 page | 2,410 | 129 | 15 | 0 | 2,007 | 0 | 157 | 90 |
-| party read | 651 | 140 | 14 | 0 | 180 | 5 | 189 | 98 |
-| party commit | 1,643 | 281 | 25 | 29 | 712 | 0 | 260 | 259 |
-| template read | 697 | 184 | 18 | 0 | 92 | 1 | 204 | 169 |
-| template example | 1,142 | 183 | 16 | 0 | 603 | 21 | 193 | 97 |
-| stored query store | 1,338 | 265 | 29 | 0 | 584 | 0 | 242 | 178 |
-| stored query read | 595 | 179 | 15 | 0 | 107 | 6 | 165 | 96 |
-| stored query list | 585 | 177 | 15 | 0 | 102 | 6 | 162 | 92 |
-| stored query run | 960 | 145 | 41 | 0 | 368 | 11 | 242 | 111 |
+| read JSON | 628 | 125 | 22 | 0 | 163 | 15 | 174 | 103 |
+| read XML | 592 | 119 | 22 | 0 | 151 | 14 | 157 | 97 |
+| read FLAT | 593 | 121 | 21 | 0 | 155 | 17 | 162 | 98 |
+| read STRUCTURED | 626 | 121 | 21 | 0 | 157 | 17 | 175 | 96 |
+| read at time | 626 | 120 | 22 | 0 | 160 | 17 | 172 | 95 |
+| read from the version copy | 564 | 121 | 25 | 0 | 131 | 17 | 157 | 94 |
+| EHR read | 563 | 126 | 23 | 0 | 115 | 8 | 160 | 88 |
+| `EHR_STATUS` read | 565 | 114 | 22 | 0 | 142 | 11 | 163 | 83 |
+| directory read | 544 | 113 | 22 | 0 | 134 | 11 | 154 | 83 |
+| contribution read | 690 | 166 | 24 | 0 | 180 | 8 | 189 | 96 |
+| commit JSON | 4,614 | 145 | 31 | 600 | 3,589 | 9 | 123 | 97 |
+| commit XML | 5,641 | 142 | 29 | 1,744 | 3,439 | 9 | 118 | 97 |
+| commit FLAT | 6,472 | 146 | 29 | 2,570 | 3,454 | 9 | 119 | 99 |
+| commit STRUCTURED | 6,963 | 144 | 28 | 3,103 | 3,434 | 9 | 119 | 95 |
+| update JSON | 4,928 | 167 | 34 | 608 | 3,778 | 10 | 140 | 121 |
+| delete | 711 | 142 | 24 | 0 | 326 | 0 | 109 | 91 |
+| contribution commit | 5,693 | 168 | 35 | 448 | 4,718 | 0 | 178 | 117 |
+| `EHR_STATUS` commit | 845 | 158 | 30 | 13 | 408 | 0 | 116 | 100 |
+| directory create | 849 | 151 | 29 | 14 | 421 | 0 | 112 | 103 |
+| EHR create | 754 | 134 | 23 | 0 | 383 | 0 | 121 | 73 |
+| EHR delete (admin) | 1,217 | 288 | 7 | 0 | 394 | 0 | 280 | 201 |
+| single-EHR AQL | 724 | 124 | 26 | 5 | 224 | 9 | 217 | 86 |
+| population AQL | 665 | 124 | 26 | 3 | 197 | 9 | 196 | 92 |
+| population AQL matches | 1,014 | 134 | 29 | 6 | 454 | 14 | 247 | 106 |
+| ITI-81 page | 1,751 | 114 | 13 | 0 | 1,375 | 0 | 141 | 82 |
+| template read | 491 | 157 | 16 | 0 | 80 | 1 | 56 | 154 |
+| template example | 719 | 110 | 14 | 0 | 438 | 2 | 47 | 81 |
+| stored query store | 1,318 | 255 | 30 | 0 | 572 | 0 | 225 | 188 |
+| stored query read | 376 | 118 | 13 | 0 | 92 | 6 | 49 | 76 |
+| stored query list | 365 | 116 | 14 | 0 | 86 | 5 | 48 | 76 |
+| stored query run | 872 | 137 | 43 | 0 | 315 | 10 | 234 | 105 |
+| party read | 472 | 125 | 14 | 0 | 169 | 5 | 53 | 93 |
+| party commit | 1,564 | 285 | 30 | 37 | 699 | 0 | 222 | 259 |
 
 | Stage | Verdict |
 |---|---|
-| caller and ride | required: ITS-REST `overview.md` §Security, SMART App Launch 2.x and the exact-reads rule (#5891); the split and the merges are on #7104 and #7138. On the template read and example and the stored query read and list, the ride's own party read is 58 to 60 µs against 7 to 8 µs on a read that rides its statement: merge, #7212 |
+| caller and ride | required: ITS-REST `overview.md` §Security, SMART App Launch 2.x and the exact-reads rule (#5891). A ride that reads the party store on its own statement costs 48 to 51 µs against 6 to 8 µs on a read that rides its statement: the contribution read, merge, #7745; the template read, keep (0.1% of the mix) |
 | access | required: EHDS Art 9 and the access model; keep |
-| decode, encode | required: ITS-REST §Simplified Formats and the canonical XML schema; canonical JSON is served from the stored text with no conversion, its gzip member as stored to a client that takes gzip and its inflated text, kept after a version's first such read, to any other (#7701). A repeated XML, FLAT or STRUCTURED read is served the version's kept rendering: in nightly run 49544321427 (EPYC 7763) read XML encode was 15 µs of a 695 µs total and read FLAT 18 µs of 698 µs (#7696) |
+| decode, encode | required: ITS-REST §Simplified Formats and the canonical XML schema; canonical JSON is served from the stored text with no conversion, and a repeated XML, FLAT or STRUCTURED read is served the version's kept rendering (#7696, #7701) |
 | handler | the operation's statements and its validation, per group above; a commit's handler is the IPS composition (128 KB, 402 nodes) |
-| entry | required: EHDS Annex II 3.2 and audit completeness; how it is built is our own design, cut by #7103, #7111 and #7113 |
+| entry | required: EHDS Annex II 3.2 and audit completeness; how it is built is our own design, cut by #7103, #7111, #7113 and #7552: on a read 154 to 175 µs, on a commit 109 to 178 µs |
 | rest | routing, the edge stack and the middleware outside every stage: the family's server contract (request id, panic catch, timeout, body ceiling, request log); keep |
 
 ## Work outside the request
 
 The CPU table counts the request's own polls and what the gathered writer
-runs for it. Two steps every operation causes run on other tasks, so
-neither the statement budget nor the CPU budget sees them. Measured on main
-`148ddf2e79` with the budget harness under a `pprof` sampler at 4,999 Hz,
-over 15,000 EHR reads on a macOS host (sampled thread time, system calls
-included):
+runs for it. Two steps run on other tasks, so neither the statement budget
+nor the CPU budget sees them. Measured on main `148ddf2e79` with the budget
+harness under a `pprof` sampler at 4,999 Hz, over 15,000 EHR reads on a
+macOS host (sampled thread time, system calls included):
 
 | Step | Per request | Verdict |
 |---|---:|---|
 | the request itself | 160 µs | |
 | sqlx's release ping: a `Sync` and its `ReadyForQuery` on every connection given back to a pool (`sqlx-core` 0.9.1 `Floating::return_to_pool`) | 194 µs | no specification or rule needs it for a connection released idle: delete, #7211 (an upstream sqlx change) |
-| the frontier round: the entry's document written again, parsed, rendered as the BALP `AuditEvent` and walked for its search tokens | 29 µs, of which about 15 µs user CPU | the index is required (#6319); writing and parsing the whole document again is not: merge, #7213 |
+| the frontier round's second writing and parse of each entry | 29 µs | removed: #7213, then #7552 removed the index copy it fed |
+
+The frontier round now only merges the access log's GIN pending list
+(`audit.access_log_clean_pending()`), every 10,000 entries or once the log
+has rested 10 s, so no request merges it (#7552).
 
 ## The audit step
 
-Each event is written once: an access-log entry into `access_log_entry`, a
-system record into `audit_event`, sealed by window and delivered by a cursor
-per sink (#6241, #6242, #6280).
+Each event is written once, with its search keys on its own row: an
+access-log entry into `access_log_entry` (and, for a request that served
+several EHRs, one member per EHR into `access_log_member`, #7667), a system
+record into `audit_event`. Records are sealed by window and delivered by a
+cursor per sink (#6241, #6242, #6280). The search index copy, its cursor and
+its catch-up `503` are gone (#7552).
 
-| Per entry | `37c5dd3279` (before #6242) | main `ef9de89e6a` |
-|---|---|---|
-| statements on the request | one intake statement, plus the chainer's round | one `INSERT` |
-| nested statements of a read | 2 | 0 |
-| WAL, composition read | 2,634 | 775 |
-| WAL, single-EHR AQL | 2,087 | 879 |
-| WAL, population AQL | 1,777 | 793 |
-| WAL, commit | 2,543 | 988 |
-| wire sent by the entry write, composition read | | 1,395 |
-| background per entry | link row, intake delete, head move, checkpoint | the search copy into `access_log_index` (about 0.9 kB of WAL: the row and its six indexes) and one seal row a window |
+| Per request | main `ef9de89e6a` (last map) | main `458e47d9c4` |
+|---|---:|---:|
+| WAL, composition read | 775, plus about 900 in the index copy off the request | 1,190, the row and its search indexes |
+| WAL, single-EHR AQL | 1,758, plus the copy | 2,476 |
+| WAL, population AQL | 4,762 (6 entries), plus the copy | 4,826 (1 entry, 5 members) |
+| statements of a write's entry | the hold, then the release | none of its own: in the guarded statement (#7557) |
 
-`37c5dd3279` ran on PostgreSQL 18.6 and main on 19.0;
-`docs/benchmarks/pg19/README.md` shows the server leaves these WAL figures
-within 0.8%.
+The mix measured the copy at 1.9 kB of WAL a request, a quarter of all WAL,
+before #7552 removed it (#6239, 2026-12-12; PR #7567).
+
+How the entry is written:
+
+| Step | Verdict |
+|---|---|
+| a read's entry in the gathered intake on the audit pool, a durable commit shared by the reads in flight (#7545, the writer count configurable, #7154) | the record is required (EHDS Annex II 3.2); durable before the answer is our own rule (#7693); the gathering is our own design: keep |
+| a clinical write's entry in its guarded statement, committed with the write by one WAL flush, where the audit and clinical stores share a database (#7557) | our own design; keep |
+| a population request's entries on a writer apart from single-EHR reads, so no read waits for a batch of about 230 (#7659) | our own design; keep |
+| the token ids the writers know sent as integers, checked against the token epoch, only new codings inserted (#7552, #7721 PR #7723) | our own design; keep |
 
 What remains beside the one write, and why:
 
 | Second touch of one event | Verdict |
 |---|---|
-| the hold row of a write's entry, inserted with it and deleted by the chainer round | required: audit before domain with the reservation semantics (#5762, #5986): an entry stays unread and unsealed until its write commits, and is discarded when it never does |
-| the search copy in `access_log_index`, built off the request path | our own design (#6319): each of its indexes serves a read the specifications ask for (ITI-81 patient, agent, date and token parameters; EHDS Annex II 3.3 review); keep |
+| the hold row of a write's entry, only on the reservation path (another database, a party write) | required there: audit before domain with the reservation semantics (#5762, #5986) |
+| the GIN pending-list merge | our own design (#7552): the search keys serve ITI-81's patient, agent, date and token parameters and the EHDS Annex II 3.3 review; keep |
 | the seal row a window | required: CRA Annex I Part I (2)(f) "report on corruptions", met by sealed windows (citations on #6239); keep |
 | the delivery cursor per sink | our own design: one cursor row per sink, no row per entry; keep |
+
+Open on the read's entry: reads measured slower on main than on rc10 with
+the held-intake path at 0.256 ms a request (#7721).
 
 ## Background work
 
 | Task | Work |
 |---|---|
-| chainer round | releases the holds of the writes that committed since the last round, in one statement |
-| frontier round, once a second | copies new entries into `access_log_index` in one batch |
+| chainer round | releases the holds of the writes on the reservation path that committed since the last round, in one statement |
+| frontier round | merges the access log's GIN pending list |
 | sealer, once a minute per log | one read of the window's ids and digests, one seal row, one signature |
 | verification | walks the sealed windows in paced steps |
 | delivery (syslog, FHIR Feed) | a cursor per sink, only while a sink is configured |
 | care projector | applies stamped `PERSON`s to `access_care` and analyzes it after a write of 1,000 rows or more (#6630) |
+| statistics | refreshes the partitioned parents' statistics at boot, 1, 5 and 15 minutes later, then hourly (#7687) |
 
 ## Decisions
 
-Every step above is marked. The system record's five round trips are merged
-into one (#6633). The steps the first map marked merge, each its own issue
-under #6239, and where they stand at `d20b9af8aa`:
+Every step above is marked. The issues under #6239, by the map that found
+them.
 
-| Issue | Step | Paths | Round trips | State |
-|---|---|---|---|---|
-| #6835 | the stored query store's `DELETE` and `INSERT` | stored query store | 7 to 6 | done |
-| #6836 | the EHR create's transaction | EHR create | 12 to 4 | done |
-| #6837 | the confirm reads on the first statement of each pool | template example, stored query read and list | 4 to 3, 3 to 2, 3 to 2 | done; the party read stays its own on these paths |
-| #6838 | the party revisions on the commit's gate read | every commit | 4 to 3, with one nested statement more | done |
-| #6839 | `read_served` in the query's statement | single-EHR AQL, stored query run | 2 to 1, 4 to 3 | done |
-| #6840 | the template text's copies | template read | 4 to 3, served from the cache | done |
-| #6834 | the administrative EHR delete's plans, and its budget | EHR delete | 8 | done; budgeted in the harness |
-
-Steps found by the CPU split and the sampler at `148ddf2e79`, each its own
-issue under #6239:
+The first map (to `d20b9af8aa`):
 
 | Issue | Step | Paths | State |
 |---|---|---|---|
-| #7211 | sqlx's release ping on an idle connection | every checkout of every path | open, waits on sqlx |
-| #7212 | the ride's own party read on reads that have a clinical statement | template example, stored query read and list | done (#7535): 3 to 2, 2 to 1, 2 to 1, with one nested statement more |
+| #6633 | the system record's five round trips | template read, stored query store, party paths | done: one statement |
+| #6835 | the stored query store's `DELETE` and `INSERT` | stored query store | done: one upsert |
+| #6836 | the EHR create's transaction | EHR create | done: 12 to 4 round trips |
+| #6837 | the confirm reads on the first statement of each pool | template example, stored query read and list | done |
+| #6838 | the party revisions on the commit's gate read | every commit | done |
+| #6839 | `read_served` in the query's statement | single-EHR AQL, stored query run | done |
+| #6840 | the template text's copies | template read | done: served from the cache |
+| #6834 | the administrative EHR delete's plans, and its budget | EHR delete | done; budgeted |
+
+The CPU split and the sampler (`148ddf2e79`) and the rest of the mix
+(#7288):
+
+| Issue | Step | Paths | State |
+|---|---|---|---|
+| #7211 | sqlx's release ping on an idle connection | every checkout of every path | open (v6.1.0), waits on sqlx |
+| #7212 | the ride's own party read on reads that have a clinical statement | template example, stored query read and list | done (#7535) |
 | #7213 | the frontier's second writing and parse of each entry | every path that writes an entry | done (#7218) |
+| #7289 | the CONTRIBUTION read's five statements | contribution read | done: 5 to 2 round trips |
+| #7290, #7295 | the JSON document between the simplified tree and STRUCTURED text | read and commit STRUCTURED | done |
 
-Steps found when the rest of the mix joined the harness (#7288):
+The overhead map and performance plan of 2026-12-12 (cdr-benchmark v0.24.0
+beside EHRbase 2.40.0, on #6239):
 
-| Issue | Step | Paths | State |
+| Issue | Step | State |
+|---|---|---|
+| #7543, #7553, #7562, #7707, #7713 | single-EHR AQL buffers | done: at most 28 to 223 buffers a query |
+| #7554 | population AQL buffers | done |
+| #7552 | the access-log index copy | done: removed, keys on the entry |
+| #7545 | entries per intake statement | done |
+| #7546, #7547 | the request log at `info`; a symbolised profile | done: the log ships at `warn`; the span is under 1% of server CPU |
+| #7555 | the guarded commit statement | done |
+| #7556 | the composition read's rows | done: head and version only |
+| #7557 | a write's two WAL flushes | done: the entry in the write's statement |
+| #7558, #7701 | the response body compressed per request | done: the stored gzip member served |
+| #7664 | the gate read of a plain create | done: 2 to 1 round trips |
+| #7668 | the gate read of an update and a CONTRIBUTION of creates | closed as not planned: about 1% of PostgreSQL time for three more guard facts |
+| #7659, #7667 | population entries | done: a writer apart, one entry with members |
+| #7722, #7740 | the ITI-81 page's reads, the request revisions read twice | done |
+| #7721 | reads slower on main than on rc10 | open; the token check (#7723) and GET EHR's head rows (#7737) merged |
+
+This map, at `458e47d9c4`:
+
+| Issue | Step | Paths | Decision |
 |---|---|---|---|
-| #7289 | the CONTRIBUTION read's five statements | contribution read | done: 5 to 2 round trips; to 1 with the ride, the trade #7212 waits on |
-| #7290 | the JSON document between the simplified tree and STRUCTURED text | read STRUCTURED | done: 16,159 to 13,862 allocations |
-| #7295 | the JSON document between STRUCTURED text and the simplified tree | commit STRUCTURED | done: 7 to 5 conversions |
+| #7742 | the stored CONTRIBUTION read back to answer `return=representation` | CONTRIBUTION commit (5.8% of the mix) | merge: build the answer from what the commit wrote |
+| #7743 | a second connection checkout with no statement the harness counts | plain create (5.7%) | delete, or name the checkout's statement |
+| #7745 | the CONTRIBUTION read's own party read | contribution read (1.2%) | merge, as #7212 did |
+| #7744 | ceilings left above their measured figures | many paths | lower every ceiling to its measured figure and the suite's margin |
 
-No CPU ceiling comes down with this refresh: the shares of the two nightly
-runs since #7138 (47713166802 and 47735109293), times 1.4, sit at or above
-every ceiling #7161 set.
+Kept with their measured reason, each below 0.2% of the mix: the template
+read's own party read, the stored query store's five statements, the stored
+query run's three, the EHR create's eleven conversions and the
+administrative EHR delete's eight statements.
 
 Every other step of our own design is kept with the measured reason in its
 row.
