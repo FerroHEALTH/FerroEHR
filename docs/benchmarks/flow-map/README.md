@@ -105,8 +105,8 @@ it, counted with the reads.
 | commit STRUCTURED | 5 | 1 | 1 | 1 | 161,050 | 200,700 |
 | update JSON | 5 | 2 | 1 | 1 | 160,900 | 201,110 |
 | delete | 2 | 2 | 1 | 1 | 3,576 | 3,301 |
-| contribution commit | 6 | 2 | 1 | 1 | 161,899 | 200,958 |
-| contribution commit, representation | 10 | 2 | 1 | 1 | 140,899 | 200,958 |
+| contribution commit | 6 | 2 | 1 | 1 | 161,899 | 85,686 |
+| contribution commit, representation | 10 | 2 | 1 | 1 | 140,899 | 85,686 |
 | `EHR_STATUS` commit | 4 | 2 | 1 | 1 | 3,693 | 3,728 |
 | directory create | 5 | 2 | 1 | 2 | 4,632 | 4,013 |
 | directory update | 4 | 2 | 1 | 2 | 3,598 | 3,826 |
