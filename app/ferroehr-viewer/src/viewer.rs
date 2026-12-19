@@ -29,8 +29,8 @@ use crate::sign_in::{self, Offer, ViewerPages};
 /// # Errors
 /// Returns the [`Error`] of the file, the provider or the client.
 pub fn boot() -> Result<ApplicationBuilder, Error> {
-    let settings = Config::load()?.resolve()?;
     install_tls_provider();
+    let settings = Config::load()?.resolve()?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -69,6 +69,8 @@ pub fn configure(
     };
     Application::configure()
         .with_config(|config, _| {
+            // The product names every page's title, whatever `APP_NAME` says.
+            config.app.name = String::from("FerroEHR");
             // NOTE: NIST SP 800-38D; laravel-rust 0.4 encryption.md, "Configuration": cookies
             // default to AES-256-CBC, so the viewer seals them with AES-256-GCM.
             config.app.cipher = Cipher::Aes256Gcm;

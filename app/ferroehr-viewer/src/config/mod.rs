@@ -23,6 +23,9 @@
 //! base_url = "https://cdr.example.org/ferroehr/rest/"
 //! timeout = "30s"
 //!
+//! [cdr.tls]
+//! trust_roots_file = "/etc/ferroehr-cdr-ca/ca.crt"
+//!
 //! [sign_in]
 //! basic = false
 //!
@@ -44,10 +47,13 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use ferrohealth_config::loader::Loader;
+use ferrohealth_config::tls::TlsClientSection;
 use ferrohealth_config::units::Duration as Span;
 use ferrohealth_session::config::client::OidcSettings;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::{SessionSection, SessionSettings};
+use ferrohealth_smart::client::PresentedTls;
+use ferrohealth_smart::config::{ServerTls, TlsBuilder};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -141,6 +147,9 @@ pub struct Cdr {
     pub base_url: String,
     /// How long one call to the CDR may take.
     pub timeout: Span,
+    /// `[cdr.tls]`: the trust roots beside the platform's, the client
+    /// certificate and the TLS floor of the connection to the CDR.
+    pub tls: TlsClientSection,
 }
 
 impl Default for Cdr {
@@ -148,6 +157,7 @@ impl Default for Cdr {
         Self {
             base_url: String::from("http://127.0.0.1:8080/ferroehr/rest/"),
             timeout: Span::from_secs(30),
+            tls: TlsClientSection::default(),
         }
     }
 }
@@ -177,12 +187,15 @@ pub struct Settings {
 }
 
 /// `[cdr]` checked.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct CdrSettings {
     /// The CDR's product root, ending in `/`.
     pub root: Url,
     /// How long one call may take.
     pub timeout: Duration,
+    /// The TLS configuration `[cdr.tls]` builds, which keeps the CDR's
+    /// origin cleared for revocation when its roots ask for that.
+    pub tls: PresentedTls,
 }
 
 impl Config {
@@ -217,6 +230,7 @@ impl Config {
     /// Returns [`Error::Url`] or [`Error::UrlShape`] for an address that is
     /// not an http or https root, [`Error::Zero`] for a zero timeout,
     /// [`Error::TimeZone`] for a zone the IANA database does not hold,
+    /// [`Error::Tls`] for a `[cdr.tls]` file that does not read,
     /// [`Error::NoSignIn`] when neither a provider nor the Basic form is
     /// offered, and [`Error::Session`] for a refused `[oidc]` or `[session]`.
     pub fn resolve(&self) -> Result<Settings, Error> {
@@ -234,20 +248,22 @@ impl Config {
         if jiff::tz::TimeZone::get(&self.site.time_zone).is_err() {
             return Err(Error::TimeZone);
         }
+        // NOTE: ferrohealth-smart 0.45 PresentedTls::clear: the revocation check of the
+        // CDR's origin starts at the first call, on the runtime that serves it.
+        let tls = ServerTls
+            .build("cdr.tls", &self.cdr.tls, &[])
+            .map_err(|source| Error::Tls { source })?;
         if self.oidc.is_none() && !self.sign_in.basic {
             return Err(Error::NoSignIn);
         }
         let oidc = self
             .oidc
             .as_ref()
-            .map(|oidc| {
-                oidc.check_with_tls(&ferrohealth_smart::config::ServerTls)
-                    .map_err(Error::from)
-            })
+            .map(|oidc| oidc.check_with_tls(&ServerTls).map_err(Error::from))
             .transpose()?;
         Ok(Settings {
             site: self.site.clone(),
-            cdr: CdrSettings { root, timeout },
+            cdr: CdrSettings { root, timeout, tls },
             sign_in: self.sign_in,
             session: self.session.check()?,
             oidc,
@@ -284,6 +300,7 @@ mod tests {
     use super::*;
 
     fn resolved(text: &str) -> Result<Settings, Error> {
+        crate::viewer::install_tls_provider();
         let signed = format!("[sign_in]\nbasic = true\n{text}");
         Config::from_sources(Some(&signed), &BTreeMap::new())?.resolve()
     }
@@ -332,6 +349,7 @@ mod tests {
 
     #[test]
     fn a_viewer_with_no_way_to_sign_in_is_refused() {
+        crate::viewer::install_tls_provider();
         let refused = Config::from_sources(Some(""), &BTreeMap::new())
             .expect("an empty file reads")
             .resolve();
@@ -344,6 +362,20 @@ mod tests {
             Some("[site]\nproducts = [{ id = \"ferroehr\", url = \"https://x.example.org/\" }]\n"),
             &BTreeMap::new(),
         );
+        assert!(matches!(refused, Err(Error::Load(_))), "{refused:?}");
+    }
+
+    #[test]
+    fn a_cdr_trust_root_that_does_not_read_is_refused() {
+        let refused = resolved(
+            "[cdr.tls]\ntrust_roots_without_revocation_file = \"/nonexistent/ferroehr-viewer-ca.crt\"\n",
+        );
+        assert!(matches!(refused, Err(Error::Tls { .. })), "{refused:?}");
+    }
+
+    #[test]
+    fn a_cdr_tls_table_with_an_unknown_key_is_refused() {
+        let refused = Config::from_sources(Some("[cdr.tls]\ntrust = \"x\"\n"), &BTreeMap::new());
         assert!(matches!(refused, Err(Error::Load(_))), "{refused:?}");
     }
 

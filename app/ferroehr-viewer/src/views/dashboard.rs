@@ -104,6 +104,18 @@ impl StoredQueries {
     }
 }
 
+/// The CDR as its public status document states it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Server {
+    /// The CDR's own word for its state, `UP` when it serves.
+    pub status: String,
+    /// The CDR's release.
+    pub release: String,
+    /// The ITS-REST release it implements.
+    pub rest_api: String,
+}
+
 /// The dashboard page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -118,6 +130,8 @@ pub struct Dashboard {
     pub stored_queries: Part<StoredQueries>,
     /// The compositions committed on each of the last days, oldest first.
     pub committed: Part<Vec<Day>>,
+    /// The CDR itself.
+    pub server: Part<Server>,
 }
 
 /// A length as a count.

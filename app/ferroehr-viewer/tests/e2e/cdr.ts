@@ -34,6 +34,21 @@ function countFixture(aql: string): string {
     return 'count-ehrs.json';
 }
 
+/**
+ * The CDR account a Basic request names, or none. Two invented accounts draw the overview's other
+ * states: `synthetic-empty` reads a CDR that holds nothing, and `synthetic-refused` has every read
+ * but the sign-in check refused.
+ */
+function account(request: IncomingMessage): string | null {
+    const header = request.headers.authorization ?? '';
+    if (!header.startsWith('Basic ')) return null;
+    const decoded = Buffer.from(header.slice('Basic '.length), 'base64').toString('utf8');
+    return decoded.slice(0, Math.max(0, decoded.indexOf(':')));
+}
+
+/** The sign-in check of a CDR account, which every account passes. */
+const SIGN_IN_CHECK = 'GET openehr/v1/definition/template/adl1.4';
+
 /** A made-up count of the commits of the day `from` starts, lower at the weekend. */
 function committedOn(from: string): number {
     const day = new Date(from);
@@ -58,6 +73,21 @@ const server = createServer((request, response) => {
         }
         const below = url.pathname.startsWith(ROOT) ? url.pathname.slice(ROOT.length) : null;
         const headers = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+        const who = account(request);
+        if (who === 'synthetic-refused' && `${request.method} ${below}` !== SIGN_IN_CHECK) {
+            response.writeHead(503, headers);
+            response.end(JSON.stringify({ message: 'the stub CDR refuses this account' }));
+            return;
+        }
+        if (who === 'synthetic-empty' && below !== 'status' && `${request.method} ${below}` !== SIGN_IN_CHECK) {
+            response.writeHead(200, headers);
+            response.end(
+                below === 'openehr/v1/query/aql'
+                    ? JSON.stringify({ columns: [{ name: 'count' }], rows: [[0]] })
+                    : JSON.stringify([]),
+            );
+            return;
+        }
         if (request.method === 'POST' && below === 'openehr/v1/query/aql') {
             const query = JSON.parse(await body(request)) as {
                 q: string;

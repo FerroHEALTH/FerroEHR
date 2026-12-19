@@ -14,7 +14,7 @@ use laravel::prelude::*;
 use crate::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE, TemplateKind};
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
-use crate::views::dashboard::{Dashboard, Day, Ehrs, StoredQueries, Templates};
+use crate::views::dashboard::{Dashboard, Day, Ehrs, Server, StoredQueries, Templates};
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
@@ -27,13 +27,14 @@ pub async fn show(cdr: Inject<Cdr>, site: Inject<Site>, Signed(credential): Sign
     let now = laravel::now().timestamp();
     let today = now.to_zoned_datetime(zone.clone()).date();
     let none = BTreeMap::new();
-    let (ehrs, compositions, adl14, adl2, stored, committed) = tokio::join!(
+    let (ehrs, compositions, adl14, adl2, stored, committed, status) = tokio::join!(
         ehrs(&cdr, &credential, now),
         cdr.count(&credential, COMPOSITIONS, &none),
         cdr.templates(&credential, TemplateKind::Adl14),
         cdr.templates(&credential, TemplateKind::Adl2),
         cdr.stored_queries(&credential),
         committed(&cdr, &credential, today, &zone),
+        cdr.status(),
     );
     let templates = adl14.and_then(|adl14| adl2.map(|adl2| Templates::of(&adl14, &adl2)));
     let dashboard = Dashboard {
@@ -42,6 +43,11 @@ pub async fn show(cdr: Inject<Cdr>, site: Inject<Site>, Signed(credential): Sign
         templates: Part::of("templates", templates, |templates| templates),
         stored_queries: Part::of("stored queries", stored, |list| StoredQueries::of(&list)),
         committed: Part::of("committed", committed, |days| days),
+        server: Part::of("status", status, |status| Server {
+            status: status.status,
+            release: status.server_version,
+            rest_api: status.openehr_rest_api_version,
+        }),
     };
     inertia::render("Dashboard", props! { dashboard => dashboard })
 }

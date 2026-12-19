@@ -39,6 +39,13 @@ pub enum Error {
     /// A time zone the bundled IANA database does not hold.
     #[error("`site.time_zone` names no time zone of the IANA database")]
     TimeZone,
+    /// `[cdr.tls]` names material that does not read or is refused.
+    #[error("`cdr.tls` is refused")]
+    Tls {
+        /// The refusal, which never quotes the material.
+        #[source]
+        source: Box<dyn std::error::Error + Send + Sync>,
+    },
     /// Neither `[oidc]` nor `sign_in.basic` lets anyone sign in.
     #[error("no one can sign in: set `[oidc]`, `sign_in.basic = true`, or both")]
     NoSignIn,

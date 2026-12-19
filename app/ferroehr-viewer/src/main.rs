@@ -18,6 +18,7 @@ fn main() -> ExitCode {
     {
         ["healthcheck"] => app::healthcheck::probe(),
         ["config", "check"] => {
+            app::viewer::install_tls_provider();
             match app::config::Config::load().and_then(|config| config.resolve()) {
                 Ok(_) => ExitCode::SUCCESS,
                 Err(error) => report(&error),

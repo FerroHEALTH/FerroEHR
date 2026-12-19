@@ -20,7 +20,7 @@ export const en = {
     } as Record<string, string>,
     nav: {
         overview: 'Overview',
-        dashboard: 'Dashboard',
+        dashboard: 'Overview',
         preferences: 'Preferences',
         help: 'Help',
     },
@@ -38,7 +38,7 @@ export const en = {
         list: 'Keyboard shortcuts',
         sidebar: 'Show or hide the sidebar',
         close: 'Close a dialog or menu',
-        dashboard: 'Dashboard',
+        dashboard: 'Overview',
         help: 'Help',
     },
     error: {
@@ -48,7 +48,7 @@ export const en = {
         notFoundLine: 'The address may be wrong, or the page has moved.',
         unavailable: 'The CDR is not available',
         unavailableLine: 'The viewer could not reach the CDR. Try again in a moment.',
-        back: 'Back to the dashboard',
+        back: 'Back to the overview',
     },
     failure: {
         forbidden: 'The CDR refused your account for this read.',
@@ -58,7 +58,7 @@ export const en = {
         status: 'Status {status}',
     } as Record<string, string>,
     dashboard: {
-        title: 'Dashboard',
+        title: 'Overview',
         line: 'What the CDR holds right now.',
         ehrs: 'EHRs',
         ehrsLine: '+{count} this week, each one a patient record',
@@ -76,6 +76,25 @@ export const en = {
         byNamespace: 'Stored queries by namespace',
         noNamespace: 'No namespace',
         noQueries: 'The CDR holds no stored query.',
+        attention: 'Needs attention',
+        nothing: 'Nothing needs attention.',
+        unreadItem: 'The {part} could not be read',
+        statusItem: 'The CDR reports {status}',
+        failed: 'Failed',
+        notUp: 'Not up',
+        parts: {
+            ehrs: 'EHR count',
+            compositions: 'composition count',
+            templates: 'template list',
+            storedQueries: 'stored query list',
+            committed: 'commit history',
+            server: 'CDR status',
+        } as Record<string, string>,
+        server: 'The CDR',
+        serverStatus: 'Status',
+        serverRelease: 'Release',
+        serverRestApi: 'ITS-REST',
+        up: 'Up',
     },
     preferences: {
         title: 'Preferences',
@@ -100,7 +119,7 @@ export const en = {
         noNotes: 'The changelog has no summary of this release yet.',
         tasks: {
             dashboard: {
-                title: 'Read the dashboard',
+                title: 'Read the overview',
                 description: 'What the CDR holds and what it took in each day.',
             },
             access: {

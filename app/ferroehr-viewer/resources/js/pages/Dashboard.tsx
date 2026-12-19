@@ -4,12 +4,15 @@
 import {
     ChartCard,
     DefinitionList,
+    NeedsAttention,
     PageHeader,
     StatCards,
+    StatusBadge,
     Card,
     CardContent,
     CardHeader,
     CardTitle,
+    type AttentionItem,
     dateWriter,
     useFormat,
     useLocale,
@@ -36,6 +39,9 @@ type StoredQueries = { total: number; namespaces: { name: string | null; queries
 /** The compositions committed on one day (`views::dashboard::Day`). */
 type Day = { day: string; committed: number };
 
+/** The CDR as its status document states it (`views::dashboard::Server`). */
+type Server = { status: string; release: string; restApi: string };
+
 /** The dashboard's props (`views::dashboard::Dashboard`), each part read on its own. */
 type Dashboard = {
     ehrs: Part<Ehrs>;
@@ -43,18 +49,24 @@ type Dashboard = {
     templates: Part<Templates>;
     storedQueries: Part<StoredQueries>;
     committed: Part<Day[]>;
+    server: Part<Server>;
 };
 
-/** What the CDR holds, what it took in each day and its stored queries; no patient appears here. */
+/**
+ * The overview: what the CDR holds, what needs attention, what it took in each day, its stored queries and
+ * its status. No patient appears here.
+ */
 export default function DashboardPage({ dashboard }: Readonly<{ dashboard: Dashboard }>) {
-    const t = useViewerMessages().dashboard;
+    const messages = useViewerMessages();
+    const t = messages.dashboard;
+    const failure = messages.failure;
     const { number } = useFormat();
     const locale = useLocale();
     const { preferences } = usePage().props;
     // A day of the chart is a calendar day of the site, so it is written in no time zone of its own.
     const day = dateWriter(locale, 'UTC', preferences.dateFormat);
     const unread = (id: string, label: string): Stat => ({ id, label, value: '–', line: t.unread });
-    const { ehrs, compositions, templates, storedQueries, committed } = dashboard;
+    const { ehrs, compositions, templates, storedQueries, committed, server } = dashboard;
     const today = committed.state === 'read' ? (committed.value.at(-1)?.committed ?? 0) : null;
     const stats: Stat[] = [
         ehrs.state === 'read'
@@ -93,11 +105,48 @@ export default function DashboardPage({ dashboard }: Readonly<{ dashboard: Dashb
               }
             : unread('stored-queries', t.storedQueries),
     ];
+    // Every read that failed, and a CDR that is not up, each one row; Help says where to report it.
+    const parts: [string, Part<unknown>][] = [
+        ['ehrs', ehrs],
+        ['compositions', compositions],
+        ['templates', templates],
+        ['storedQueries', storedQueries],
+        ['committed', committed],
+        ['server', server],
+    ];
+    const attention: AttentionItem[] = parts.flatMap(([id, part]) =>
+        part.state === 'failed'
+            ? [
+                  {
+                      id,
+                      title: fill(t.unreadItem, { part: t.parts[id] ?? id }),
+                      meta: failure[part.failure.kind],
+                      tone: 'bad' as const,
+                      state: t.failed,
+                      href: '/help',
+                  },
+              ]
+            : [],
+    );
+    if (server.state === 'read' && server.value.status !== 'UP') {
+        attention.push({
+            id: 'status',
+            title: fill(t.statusItem, { status: server.value.status }),
+            tone: 'warn',
+            state: t.notUp,
+            href: '/help',
+        });
+    }
     return (
         <>
             <Head title={t.title} />
             <PageHeader title={t.title} description={t.line} />
             <StatCards stats={stats} />
+            {attention.length > 0 ? (
+                <NeedsAttention items={attention} title={t.attention} />
+            ) : (
+                <p className="text-muted-foreground text-sm">{t.nothing}</p>
+            )}
             {committed.state === 'read' ? (
                 <ChartCard
                     title={t.committed}
@@ -114,28 +163,57 @@ export default function DashboardPage({ dashboard }: Readonly<{ dashboard: Dashb
             ) : (
                 <FailureNote failure={committed.failure} />
             )}
-            <Card>
-                <CardHeader>
-                    <CardTitle>{t.byNamespace}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    {storedQueries.state === 'read' ? (
-                        storedQueries.value.namespaces.length > 0 ? (
+            <div className="grid gap-4 lg:grid-cols-2">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t.byNamespace}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        {storedQueries.state === 'read' ? (
+                            storedQueries.value.namespaces.length > 0 ? (
+                                <DefinitionList
+                                    items={storedQueries.value.namespaces.map((namespace) => ({
+                                        id: namespace.name ?? '',
+                                        label: namespace.name ?? t.noNamespace,
+                                        value: number(namespace.queries),
+                                    }))}
+                                />
+                            ) : (
+                                <p className="text-muted-foreground text-sm">{t.noQueries}</p>
+                            )
+                        ) : (
+                            <FailureNote failure={storedQueries.failure} />
+                        )}
+                    </CardContent>
+                </Card>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t.server}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        {server.state === 'read' ? (
                             <DefinitionList
-                                items={storedQueries.value.namespaces.map((namespace) => ({
-                                    id: namespace.name ?? '',
-                                    label: namespace.name ?? t.noNamespace,
-                                    value: number(namespace.queries),
-                                }))}
+                                items={[
+                                    {
+                                        id: 'status',
+                                        label: t.serverStatus,
+                                        value:
+                                            server.value.status === 'UP' ? (
+                                                <StatusBadge tone="ok">{t.up}</StatusBadge>
+                                            ) : (
+                                                <StatusBadge tone="warn">{server.value.status}</StatusBadge>
+                                            ),
+                                    },
+                                    { id: 'release', label: t.serverRelease, value: server.value.release },
+                                    { id: 'rest', label: t.serverRestApi, value: server.value.restApi },
+                                ]}
                             />
                         ) : (
-                            <p className="text-muted-foreground text-sm">{t.noQueries}</p>
-                        )
-                    ) : (
-                        <FailureNote failure={storedQueries.failure} />
-                    )}
-                </CardContent>
-            </Card>
+                            <FailureNote failure={server.failure} />
+                        )}
+                    </CardContent>
+                </Card>
+            </div>
         </>
     );
 }

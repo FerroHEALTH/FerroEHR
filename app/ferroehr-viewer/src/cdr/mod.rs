@@ -13,6 +13,7 @@
 pub mod dashboard;
 
 use ferrohealth_secret::secret::Secret;
+use ferrohealth_smart::client::PresentedTls;
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{
     Answer, Client, ClientError, Credentials, ErrorBody, Request, ReqwestTransport,
@@ -162,6 +163,7 @@ pub struct PublicStatus {
 #[derive(Debug, Clone)]
 pub struct Cdr {
     transport: ReqwestTransport,
+    tls: PresentedTls,
     root: Url,
     api: Url,
 }
@@ -174,7 +176,9 @@ impl Cdr {
     /// and [`CdrError::Call`] when the product root carries no openEHR API
     /// path.
     pub fn new(settings: &CdrSettings) -> Result<Self, CdrError> {
-        let transport = ReqwestTransport::with_timeout(settings.timeout)
+        let builder = reqwest::Client::builder()
+            .use_preconfigured_tls(rustls::ClientConfig::clone(settings.tls.config()));
+        let transport = ReqwestTransport::with_builder_timeout(builder, settings.timeout)
             .map_err(|source| CdrError::Transport { source })?;
         let api = settings
             .root
@@ -186,6 +190,7 @@ impl Cdr {
             })?;
         Ok(Self {
             transport,
+            tls: settings.tls.clone(),
             root: settings.root.clone(),
             api,
         })
@@ -199,6 +204,7 @@ impl Cdr {
     /// [`CdrError::Call`] when the call failed or the body is not the
     /// document.
     pub async fn status(&self) -> Result<PublicStatus, CdrError> {
+        self.tls.clear(&self.root).await;
         let client = Client::new(self.transport.clone(), self.root.clone())
             .map_err(|source| CdrError::Call { source })?;
         let answer = client
@@ -234,6 +240,7 @@ impl Cdr {
     /// Sends `request` below the openEHR API as the user and returns its
     /// `200` answer; any other status is a [`CdrError::Status`].
     async fn answer(&self, request: Request, credential: &Credential) -> Result<Answer, CdrError> {
+        self.tls.clear(&self.root).await;
         let client = Client::new(self.transport.clone(), self.api.clone())
             .map_err(|source| CdrError::Call { source })?
             .with_credentials(credential.credentials());

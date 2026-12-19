@@ -9,7 +9,7 @@ import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
     lint: {
-        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**', 'fixtures/**'],
+        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**', 'tests/fixtures/**'],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
     },
     // The Playwright journeys under tests/e2e run apart, with `npm run test:e2e`, in CI only.
@@ -25,7 +25,7 @@ export default defineConfig({
             'storage/**',
             'target/**',
             '*.toml',
-            'fixtures/**',
+            'tests/fixtures/**',
         ],
     },
     // The unit tests run the components alone: no dev server, no bundle, no SSR.

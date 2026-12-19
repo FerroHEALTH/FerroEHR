@@ -133,3 +133,26 @@ async fn the_status_pill_names_the_cdrs_release() {
         .equals("cdr.version", "6.0.0")
         .equals("user.via", "provider");
 }
+
+#[tokio::test]
+async fn the_overview_states_the_cdrs_status_release_and_rest_api() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    let page = viewer.app.get("/").cookie(SESSION_COOKIE, &session).await;
+    page.assert_inertia()
+        .equals("dashboard.server.state", "read")
+        .equals("dashboard.server.value.status", "UP")
+        .equals("dashboard.server.value.release", "6.0.0")
+        .equals("dashboard.server.value.restApi", "1.1.0");
+}
+
+#[tokio::test]
+async fn an_unreachable_cdr_fails_the_status_card_in_words() {
+    let viewer = Viewer::unreachable().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let page = viewer.app.get("/").cookie(SESSION_COOKIE, &session).await;
+    page.assert_inertia()
+        .equals("dashboard.server.state", "failed")
+        .equals("dashboard.server.failure.kind", "unreachable");
+}

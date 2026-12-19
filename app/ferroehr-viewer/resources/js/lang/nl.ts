@@ -22,7 +22,7 @@ export const nl: Messages = {
     } as Record<string, string>,
     nav: {
         overview: 'Overzicht',
-        dashboard: 'Dashboard',
+        dashboard: 'Overzicht',
         preferences: 'Voorkeuren',
         help: 'Help',
     },
@@ -40,7 +40,7 @@ export const nl: Messages = {
         list: 'Sneltoetsen',
         sidebar: 'De zijbalk tonen of verbergen',
         close: 'Een venster of menu sluiten',
-        dashboard: 'Dashboard',
+        dashboard: 'Overzicht',
         help: 'Help',
     },
     error: {
@@ -50,7 +50,7 @@ export const nl: Messages = {
         notFoundLine: 'Het adres klopt misschien niet, of de pagina is verplaatst.',
         unavailable: 'Het CDR is niet beschikbaar',
         unavailableLine: 'De viewer kon het CDR niet bereiken. Probeer het zo opnieuw.',
-        back: 'Terug naar het dashboard',
+        back: 'Terug naar het overzicht',
     },
     failure: {
         forbidden: 'Het CDR weigerde uw account voor deze lezing.',
@@ -60,7 +60,7 @@ export const nl: Messages = {
         status: 'Status {status}',
     } as Record<string, string>,
     dashboard: {
-        title: 'Dashboard',
+        title: 'Overzicht',
         line: 'Wat het CDR nu bevat.',
         ehrs: 'EHR’s',
         ehrsLine: '+{count} deze week, elk een patiëntdossier',
@@ -78,6 +78,25 @@ export const nl: Messages = {
         byNamespace: 'Opgeslagen queries per namespace',
         noNamespace: 'Zonder namespace',
         noQueries: 'Het CDR bevat geen opgeslagen query.',
+        attention: 'Vraagt aandacht',
+        nothing: 'Niets vraagt aandacht.',
+        unreadItem: 'De {part} kon niet worden gelezen',
+        statusItem: 'Het CDR meldt {status}',
+        failed: 'Mislukt',
+        notUp: 'Niet in de lucht',
+        parts: {
+            ehrs: 'telling van EHR’s',
+            compositions: 'telling van composities',
+            templates: 'lijst van templates',
+            storedQueries: 'lijst van opgeslagen queries',
+            committed: 'vastleggingsgeschiedenis',
+            server: 'CDR-status',
+        } as Record<string, string>,
+        server: 'Het CDR',
+        serverStatus: 'Status',
+        serverRelease: 'Release',
+        serverRestApi: 'ITS-REST',
+        up: 'In de lucht',
     },
     preferences: {
         title: 'Voorkeuren',
@@ -102,7 +121,7 @@ export const nl: Messages = {
         noNotes: 'De changelog heeft nog geen samenvatting van deze release.',
         tasks: {
             dashboard: {
-                title: 'Het dashboard lezen',
+                title: 'Het overzicht lezen',
                 description: 'Wat het CDR bevat en wat het elke dag ontving.',
             },
             access: {
