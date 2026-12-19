@@ -5,6 +5,11 @@ holds, never a patient. Each part is its own read of the CDR with your
 credential, made at the same time as the others, so a part the CDR refuses
 or cannot answer is drawn as its failure while the rest still show.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/overview-dark.png">
+  <img src="img/overview.png" alt="The overview: the EHRs, compositions, templates and stored queries the CDR holds, Needs attention, the compositions committed per day, the CDR's status and the stored queries by namespace">
+</picture>
+
 - **Four counts.** The EHRs, with those created in the last seven days; the
   compositions, with those committed today; the operational templates, ADL
   1.4 and ADL 2; and the stored queries, with the namespaces they fall
@@ -24,3 +29,9 @@ or cannot answer is drawn as its failure while the rest still show.
   implements, from its public status document.
 
 The CDR logs each read in its access log as it logs any client's.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/attention-dark.png">
+  <img src="img/attention.png" alt="The overview of a CDR that refused every read: each count shows Not read, and Needs attention lists one row for each read with its failure">
+</picture>
+
