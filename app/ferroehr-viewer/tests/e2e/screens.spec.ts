@@ -8,9 +8,9 @@ import { capture } from './capture';
 test('the overview reads the CDR', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
-    await expect(page.getByText('12,408').first()).toBeVisible();
-    await expect(page.getByText('CDR up').first()).toBeVisible();
-    await expect(page.getByText('org.example.vitals').first()).toBeVisible();
+    await expect(page.getByText('12,408').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('CDR up').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('org.example.vitals').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('Nothing needs attention.')).toBeVisible();
     await capture(page, 'overview');
 });
@@ -110,13 +110,13 @@ async function errorPage(page: Page, status: number) {
 
 test('the forbidden page', async ({ page }) => {
     await errorPage(page, 403);
-    await expect(page.getByText('You do not have access to this page')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'You do not have access to this page' })).toBeVisible();
     await capture(page, 'forbidden');
 });
 
 test('the unavailable page', async ({ page }) => {
     await errorPage(page, 503);
-    await expect(page.getByText('The CDR is not available')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'The CDR is not available' })).toBeVisible();
     await capture(page, 'unavailable');
 });
 
@@ -140,7 +140,7 @@ test.describe('another CDR account', () => {
 
     test('the overview lists every read the CDR refused', async ({ page }) => {
         await signIn(page, 'synthetic-refused');
-        await expect(page.getByText('Needs attention').first()).toBeVisible();
+        await expect(page.getByText('Needs attention').filter({ visible: true }).first()).toBeVisible();
         await capture(page, 'attention');
     });
 });
