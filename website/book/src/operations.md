@@ -455,11 +455,6 @@ curl -u admin:… -o flamegraph.svg \
     ghcr.io/ferrohealth/ferroehr:<version>
   ```
 
-With the surface enabled, the viewer grows an **Operations** screen over
-it (dependency health, build provenance, the metric registry, and runtime log
-control) which appears only while the CDR serves `/management/info`. See
-[Viewer → Server](viewer/server.md).
-
 ## The manufacturer and the deployment report
 
 Cadasto B.V. is the manufacturer of each tagged release. The running system
@@ -472,7 +467,6 @@ surface an operator or a user reads:
 | `ferroehr --version` | the version (a release build prints the release, any other build appends its commit as `+dev.<commit>`, as `server_version` on `GET /ferroehr/rest/status` does), then `Manufactured by Cadasto B.V., Comeniusstraat 2d, 1817 MS Alkmaar, The Netherlands, info@cadasto.com` and the website |
 | `GET /management/info` | a `manufacturer` object with `name`, `postal_address`, `email` and `website` |
 | `OPTIONS` on the API base path | `vendor` defaults to `Cadasto B.V.` ([`[api.options]`](installation/config-server.md#apioptions)) |
-| viewer | the footer of every screen, and a Manufacturer card on `/system` |
 | container images | the `eu.ferroehr.image.manufacturer` label |
 
 `ferroehr report` writes one JSON file naming what a deployment runs: the

@@ -1,0 +1,89 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The signed-in user as every page shows them: a name, never a credential
+//! or a scope list.
+
+use std::future::ready;
+
+use axum::extract::FromRequestParts;
+use ferrohealth_session::record::{self, Held};
+use http::request::Parts;
+use laravel::prelude::*;
+use serde::Serialize;
+
+use crate::cdr::Credential;
+
+/// How the user signed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Via {
+    /// At the OpenID Provider, FerroSMART.
+    Provider,
+    /// With a CDR account's user name and password.
+    Account,
+}
+
+/// The signed-in user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct User {
+    /// The name the provider gave, or the CDR account's user name.
+    pub name: Option<String>,
+    /// How they signed in.
+    pub via: Via,
+}
+
+impl User {
+    /// The user of a live session, `None` for any other.
+    #[must_use]
+    pub fn of(held: &Held) -> Option<Self> {
+        let Held::SignedIn(session) = held else {
+            return None;
+        };
+        Some(Self {
+            name: session.operator().map(str::to_owned),
+            via: match session.credential() {
+                record::Credential::Bearer(_) => Via::Provider,
+                record::Credential::Basic { .. } => Via::Account,
+            },
+        })
+    }
+}
+
+/// The credential of a live session, `None` for any other.
+#[must_use]
+pub fn credential(held: &Held) -> Option<Credential> {
+    match held {
+        Held::SignedIn(session) => Some(match session.credential() {
+            record::Credential::Bearer(token) => Credential::Bearer(token.clone()),
+            record::Credential::Basic { username, password } => Credential::Basic {
+                username: username.clone(),
+                password: password.clone(),
+            },
+        }),
+        Held::TokenExpired | Held::Ended | Held::Absent => None,
+    }
+}
+
+/// The signed-in user's credential, which every handler that calls the CDR
+/// takes as an extractor; a request without one answers `401`.
+#[derive(Debug)]
+pub struct Signed(pub Credential);
+
+impl<S: Send + Sync> FromRequestParts<S> for Signed {
+    type Rejection = laravel::Error;
+
+    fn from_request_parts(
+        parts: &mut Parts,
+        _state: &S,
+    ) -> impl Future<Output = laravel::Result<Self>> + Send {
+        ready(
+            parts
+                .extensions
+                .get::<Held>()
+                .and_then(credential)
+                .map(Self)
+                .or_abort(401),
+        )
+    }
+}

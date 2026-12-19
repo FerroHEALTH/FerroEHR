@@ -68,6 +68,15 @@ crates/openehr-its/schemas/xml/
 # Agent worktrees (full duplicate build trees) and Node artifacts.
 .claude/worktrees/
 **/node_modules/
+# The viewer's local bundle, dev-server marker and test output: the image
+# builds its own bundle (docker/viewer/Dockerfile).
+app/ferroehr-viewer/public/build/
+app/ferroehr-viewer/public/hot
+app/ferroehr-viewer/bootstrap/ssr/
+app/ferroehr-viewer/storage/
+app/ferroehr-viewer/screens/
+app/ferroehr-viewer/playwright-report/
+app/ferroehr-viewer/test-results/
 
 # CI, tooling, and editor dirs — never a compile input.
 .github/

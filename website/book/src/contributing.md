@@ -83,11 +83,10 @@ is a plain `bash` script you can run yourself, and the failure message names
 what to fix.
 
 CI adds a few gates that need more than a checkout: a container smoke test that
-composes the built server image against the database image, the browser
-end-to-end battery for the viewer (`bash scripts/ui-e2e.sh`), the Helm
-chart render and boot lanes, and the changelog, crate-version, and attribution
-guards. Viewer-only work has its own local battery; see the repository's
-`CONTRIBUTING.md`.
+composes the built server image against the database image, the viewer's
+Playwright screens with axe, the Helm chart render and boot lanes, and the changelog, crate-version, and attribution
+guards. Viewer work runs `npm run check` and `npm test` in
+`app/ferroehr-viewer`; see the repository's `CONTRIBUTING.md`.
 
 > [!IMPORTANT]
 > Two rules are absolute. Never hand-edit a generated file: anything under a

@@ -1,0 +1,36 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! `GET /help`: the book, what is new, the diagnostic and About.
+//!
+//! About states this build of the viewer (`crate::about`) and the CDR's own
+//! release and the ITS-REST release it implements, read from its public
+//! status document; a read that fails is drawn as its failure beside the
+//! build.
+
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use serde::Serialize;
+
+use crate::about::BUILD;
+use crate::cdr::Cdr;
+use crate::views::part::Part;
+
+/// The CDR as About states it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Server {
+    /// The CDR's release.
+    pub version: String,
+    /// The ITS-REST release it implements.
+    pub rest_api: String,
+}
+
+/// The help page.
+pub async fn show(cdr: Inject<Cdr>) -> Page {
+    let server = Part::of("status", cdr.status().await, |status| Server {
+        version: status.server_version,
+        rest_api: status.openehr_rest_api_version,
+    });
+    inertia::render("Help", props! { build => BUILD, server => server })
+}

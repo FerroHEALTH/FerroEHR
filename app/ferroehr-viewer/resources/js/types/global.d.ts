@@ -1,0 +1,45 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import type { DateFormat, Density, FamilyProduct } from '@ferrohealth/ui';
+
+import type { NavKey } from '@/lang';
+import type { CdrState } from '@/types/view';
+
+/** A FerroHEALTH product the site runs, for the product switcher (`config::Sibling`). */
+export type Sibling = { id: Exclude<FamilyProduct, 'ferroehr'>; url: string };
+
+/** The user's choices, kept in this browser (`preferences::Preferences`). */
+export type Preferences = {
+    language: 'en' | 'nl' | null;
+    density: Density;
+    dateFormat: DateFormat;
+    timeZone: string | null;
+    singleKeyShortcuts: boolean;
+};
+
+/** The props every page shares (`HandleInertiaRequests::share`). Optional: an error page may lack one. */
+export type SharedProps = {
+    locale: 'en' | 'nl';
+    preferences: Preferences;
+    product: { version: string };
+    site: { organisation: string; profile_url?: string; products: Sibling[]; time_zone: string };
+    user: { name: string | null; via: 'provider' | 'account' } | null;
+    session: { secondsLeft: number } | null;
+    notice: string | null;
+    requestId: string | null;
+    cdr: CdrState | null;
+};
+
+/** One step of a page's breadcrumb: a sidebar page by its message, or a record by its own name. */
+export type FrameCrumb = { href?: string } & ({ nav: NavKey } | { title: string });
+
+/** What a page tells the viewer frame: its place in the breadcrumb. */
+export type FrameProps = { crumbs: FrameCrumb[] };
+
+declare module '@inertiajs/core' {
+    export interface InertiaConfig {
+        sharedPageProps: SharedProps;
+        layoutProps: FrameProps;
+    }
+}

@@ -24,8 +24,6 @@ HS_BASE="http://localhost:8080/ferroehr/rest/openehr/v1"
 HS_APP="hospital-app"
 HS_REDIRECT="http://localhost:9999/callback"
 HS_JSON="Content-Type: application/json"
-# shellcheck disable=SC2034 # read by hospital.sh
-HS_LAUNCH_URL="http://localhost:9999/launch"
 HS_KC="http://localhost:8380"
 HS_KC_ISSUER="$HS_KC/realms/ferroehr"
 HS_ZITADEL="http://localhost:8480"
@@ -113,12 +111,10 @@ TOML
 }
 
 # The client documents of the scenario, which the overlay's
-# `ferrosmart-clients` one-shot applies: the viewer's, from the one
-# docker/ferrosmart/secrets.sh writes, names the scenario's base.
+# `ferrosmart-clients` one-shot applies, each naming the scenario's base.
 hs_documents() {
   local dir client scope
   dir="$(hs_dir)/documents"
-  jq --arg base "$HS_BASE" '.resources = [$base]' "$(hs_dir)/viewer_client.json" > "$dir/ferroehr-viewer.json"
   jq -n --arg id "$HS_APP" --arg redirect "$HS_REDIRECT" --arg base "$HS_BASE" '{
     client_id: $id,
     client_name: "Hospital app",
@@ -148,7 +144,7 @@ hs_documents() {
 # one-shot reads them.
 hs_document_paths() {
   local client
-  for client in ferroehr-viewer "$HS_APP" $HS_SYSTEMS; do
+  for client in "$HS_APP" $HS_SYSTEMS; do
     printf '/etc/ferrosmart/clients/%s.json' "$client"
     [[ "$client" == "${HS_SYSTEMS##* }" ]] || printf ', '
   done

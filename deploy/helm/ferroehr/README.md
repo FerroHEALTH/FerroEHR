@@ -2,7 +2,7 @@
 
 Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL 1.1). A single static binary that runs as a non-root, read-only-rootfs workload and connects to an EXTERNAL PostgreSQL 18 or 19 as an unprivileged app role, with schema preparation on its own credential. The default NetworkPolicy narrows ingress to the serving ports but admits every source until networkPolicy.ingressFrom is set, and the default-deny egress policy is off (networkPolicy.egress.enabled). The chart refuses to render until config.deployment.profile names the posture: sandbox, which must not hold real patient data, or production (start from values-production.yaml).
 
-![Version: 44.1.12-rc11](https://img.shields.io/badge/Version-44.1.12--rc11-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc11](https://img.shields.io/badge/AppVersion-6.0.0--rc11-informational?style=flat-square&logo=helm)
+![Version: 45.0.0-rc11](https://img.shields.io/badge/Version-45.0.0--rc11-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc11](https://img.shields.io/badge/AppVersion-6.0.0--rc11-informational?style=flat-square&logo=helm)
 
 FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.1.0 at the
 API, AQL 1.1 as the query language, PostgreSQL 18 and 19 storage, shipped as a
@@ -44,7 +44,7 @@ to add; `helm repo add` does not apply to this chart:
 
 ```console
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 44.1.12-rc11 \
+  --version 45.0.0-rc11 \
   --namespace ferroehr --create-namespace \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
@@ -62,7 +62,7 @@ They are independent SemVer lines and they move independently:
 
 | What | Set with | This release |
 |---|---|---|
-| the **chart** (templates, defaults, this document) | `--version` | `44.1.12-rc11` |
+| the **chart** (templates, defaults, this document) | `--version` | `45.0.0-rc11` |
 | the **server image** | `image.tag` | `6.0.0-rc11` |
 
 `appVersion` is the image the chart defaults to; pinning `image.tag` explicitly
@@ -74,7 +74,7 @@ The chart carries two keyless Sigstore artifacts, and they answer different
 questions. A **cosign signature:** who signed this:
 
 ```console
-cosign verify ghcr.io/ferrohealth/charts/ferroehr:44.1.12-rc11 \
+cosign verify ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc11 \
   --certificate-identity-regexp '^https://github\.com/FerroHEALTH/FerroEHR/\.github/workflows/publish-chart\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -82,7 +82,7 @@ cosign verify ghcr.io/ferrohealth/charts/ferroehr:44.1.12-rc11 \
 A **SLSA build provenance attestation:** what source it was built from, and how:
 
 ```console
-gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:44.1.12-rc11 \
+gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc11 \
   -R FerroHEALTH/FerroEHR
 gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc11 \
   -R FerroHEALTH/FerroEHR
@@ -540,16 +540,17 @@ each one holds.
 | topologySpreadConstraints | list | `[]` | Spread replicas across nodes. Empty does NOT mean "no spreading": it means the chart's own default constraint applies — one soft `maxSkew: 1` over `kubernetes.io/hostname`, so two replicas prefer two nodes and a node failure does not take the whole CDR with it. It is `ScheduleAnyway`, not `DoNotSchedule`, so a single-node or capacity-constrained cluster still schedules rather than leaving a pod Pending forever.  A non-empty list REPLACES that default entirely — give the full constraint, including its own `labelSelector`. Add a `topology.kubernetes.io/zone` constraint here if your cluster spans zones; the chart does not assume one (https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/). |
 | usageReport.enabled | bool | `true` | Send the usage report (on by default). false sends nothing. |
 | viewer.affinity | object | `{}` | Affinity. |
+| viewer.appKey.existingSecret | string | `""` | Name of an existing Secret holding the key the viewer seals its cookies with (Laravel for Rust's APP_KEY, `base64:` and 32 random bytes). Required while the viewer is enabled: without it the viewer refuses to start. |
+| viewer.appKey.existingSecretKey | string | `"APP_KEY"` | Key within `appKey.existingSecret` carrying the APP_KEY. |
 | viewer.auth.oidc.caExistingSecret | string | `""` | Name of an existing Secret holding a PEM bundle of the certificate authorities the viewer trusts for the issuer, beside the image's own roots: for an issuer behind a private PKI. The chart mounts the key as a file and names it in `[oidc.tls]` as `caRevocation` says. Empty trusts the image's roots alone. |
 | viewer.auth.oidc.caExistingSecretKey | string | `"ca.crt"` | Key within `caExistingSecret` carrying the PEM bundle. |
 | viewer.auth.oidc.caRevocation | string | `"required"` | How the viewer checks a chain to that CA: `required` names it in `trust_roots_file`, so a connection opens only once a CRL or OCSP check cleared the chain; `none` names it in `trust_roots_without_revocation_file`, for a CA that publishes no revocation service. |
 | viewer.auth.oidc.clientId | string | `""` | OAuth2 client id. |
-| viewer.auth.oidc.enabled | bool | `false` | Authenticate viewer users through OIDC. Off means the viewer's own session auth is whatever its defaults provide — acceptable for a private cluster, not for anything reachable by a person who should not see PHI. |
+| viewer.auth.oidc.enabled | bool | `false` | Sign viewer users in at an OpenID Provider, FerroSMART in the family (the authorization-code flow with PKCE). |
 | viewer.auth.oidc.issuer | string | `""` | Issuer URL (must be https for anything but local development). |
-| viewer.auth.oidc.publicBaseUrl | string | `""` | The viewer's own externally-reachable base URL, used to build the OIDC redirect. Must match what the identity provider has registered. |
 | viewer.enabled | bool | `false` | Deploy the viewer alongside the CDR. |
 | viewer.existingSecret | string | `""` | Name of an existing Secret holding the viewer's OIDC client secret. The chart mounts that key as a FILE and passes only its path, so the credential never enters the pod's environment — the same discipline the server's DSN uses. |
-| viewer.existingSecretKey | string | `"FERROEHR_VIEWER__AUTH__OIDC__CLIENT_SECRET"` | Key within `existingSecret` carrying the client secret. |
+| viewer.existingSecretKey | string | `"client_secret"` | Key within `existingSecret` carrying the client secret. |
 | viewer.extraEnv | list | `[]` | Extra environment for the viewer (escape hatch). |
 | viewer.image.digest | string | `""` | Image digest (`sha256:…`); wins over `tag` when set, exactly as the server's `image.digest` does. |
 | viewer.image.pullPolicy | string | `"IfNotPresent"` | Pull policy. |
@@ -560,7 +561,9 @@ each one holds.
 | viewer.ingress.enabled | bool | `false` | Publish the viewer through an Ingress. The viewer is a human-facing web UI, so unlike the API this is the normal way to reach it. |
 | viewer.ingress.hosts | list | `[]` | Hosts and paths. |
 | viewer.ingress.tls | list | `[]` | TLS blocks. |
-| viewer.networkPolicy.enabled | bool | `true` | Install a NetworkPolicy for the viewer. Egress admits the CDR Service and DNS, and nothing else — the viewer is a REST client of the CDR by mandate, so that half is enforceable rather than aspirational. Ingress narrows the viewer's PORT unconditionally and its SOURCES only when `ingressFrom` is set. |
+| viewer.log.format | string | `"json"` | How the viewer writes its log lines to stderr (`LOG_FORMAT`): `json` for a cluster log collector, as the server's `config.telemetry.format`. |
+| viewer.log.level | string | `""` | The viewer's log level (`LOG_LEVEL`). Empty keeps `info`. |
+| viewer.networkPolicy.enabled | bool | `true` | Install a NetworkPolicy for the viewer. Egress admits the CDR Service, DNS and, with OIDC on, the issuer on 443, and nothing else — the viewer is a REST client of the CDR by mandate, so that half is enforceable rather than aspirational. Ingress narrows the viewer's PORT unconditionally and its SOURCES only when `ingressFrom` is set. |
 | viewer.networkPolicy.ingressAllowAll | bool | `true` | Admit every source while `ingressFrom` is empty — the posture this chart SHIPS for the viewer, stated as a value rather than left implicit in an empty list. Set it to `false` to have the render REFUSED while `ingressFrom` is empty, instead of quietly exposing the viewer to everything. It only decides the empty case — a non-empty `ingressFrom` always narrows. |
 | viewer.networkPolicy.ingressFrom | list | `[]` | Ingress `from` selectors admitted to the viewer port. Empty means the rule carries no `from`, which admits EVERY source — other namespaces and off-cluster clients included (https://kubernetes.io/docs/concepts/services-networking/network-policies/). This is the human-facing login surface, so SET this to your ingress-controller namespace/pods. |
 | viewer.nodeSelector | object | `{}` | Node selector. |
@@ -571,10 +574,10 @@ each one holds.
 | viewer.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"privileged":false,"readOnlyRootFilesystem":true,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context. Mirrors the server's. |
 | viewer.service.port | int | `3000` | Service port. The container always listens on 3000. |
 | viewer.service.type | string | `"ClusterIP"` | Service type for the viewer. |
-| viewer.telemetry.filter | string | `""` | The viewer's console filter (`[telemetry] filter`). Empty keeps the viewer's default, `info,hyper=warn,tower=warn,h2=warn`. |
-| viewer.telemetry.format | string | `"json"` | The viewer's console rendering (`[telemetry] format`): `json` for a cluster log collector, as the server's `config.telemetry.format`. |
+| viewer.signIn.basic | bool | `true` | Offer the CDR account form on the sign-in page: the user name and password of a CDR Basic user, which the CDR checks. With it off, `auth.oidc` must be enabled, or no one can sign in. |
 | viewer.terminationGracePeriodSeconds | int | `20` | Termination grace period for the viewer. Shorter than the server's: it holds no write in flight and nothing to drain but in-flight page renders. |
 | viewer.tolerations | list | `[]` | Tolerations. |
+| viewer.url | string | `""` | The viewer's own address as a browser reaches it, `https://…` behind an Ingress (Laravel for Rust's APP_URL). The OIDC redirection endpoint is `<url>/auth/callback`. Required while the viewer is enabled. |
 
 ## More
 

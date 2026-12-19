@@ -101,9 +101,9 @@ jobs:
         if: github.event_name == 'push'
         with:
           # The app filter mirrors the binary cache key of .github/actions/server-binary (the
-          # inputs the server build reads); viewer mirrors the ui-e2e-console
-          # key plus its own Dockerfile and the compose file its smoke lane
-          # drives. Shared workspace manifests appear in both — a lockfile bump
+          # inputs the server build reads); viewer is what the viewer build reads
+          # (its crate with its bundle sources) plus its own Dockerfile and
+          # smoke. Shared workspace manifests appear in both — a lockfile bump
           # rebuilds both images, correctly.
           filters: |
             app:
@@ -139,9 +139,6 @@ jobs:
               - 'rust-toolchain.toml'
               - '.cargo/**'
               - 'docker/viewer/**'
-              - 'docker-compose.yml'
-              # The battery its smoke lane drives.
-              - 'scripts/ui-e2e.sh'
               - '.github/workflows/containers.yml'
             postgres:
               - 'docker/postgres/**'
@@ -455,7 +452,7 @@ jobs:
       binary-artifact-prefix: ferroehr-viewer
       labels: |
         org.opencontainers.image.title=FerroEHR Viewer
-        org.opencontainers.image.description=Viewer for openEHR ITS-REST CDRs — pure-Rust server-rendered web app (template manager, visual AQL query builder, EHR browser)
+        org.opencontainers.image.description=The FerroEHR Viewer: a web client of an openEHR CDR over ITS-REST, a Laravel for Rust app with Inertia and React
         org.opencontainers.image.source=https://github.com/FerroHEALTH/FerroEHR
         org.opencontainers.image.url=https://ferroehr.eu/
         org.opencontainers.image.documentation=https://ferroehr.eu/docs/latest/
@@ -557,16 +554,11 @@ jobs:
       server-image: ${{ case(needs.app-image.result == 'success', format('ghcr.io/ferrohealth/ferroehr@{0}', needs.app-image.outputs.digest), 'ghcr.io/ferrohealth/ferroehr:main') }}
       postgres-image: ${{ case(needs.postgres-image.result == 'success', format('ghcr.io/ferrohealth/ferroehr-postgres@{0}', needs.postgres-image.outputs.digest), 'ghcr.io/ferrohealth/ferroehr-postgres:main') }}
 
-  # The pushed VIEWER artifact was once assembled from two jobs (the per-arch
-  # binary and a separately built site bundle), and an assembly that
-  # disagreed published green. The from-source e2e
-  # battery (ci.yml) never sees the assembled artifact — which is exactly how
-  # a viewer whose pages 404 their own wasm published green (issue #2550,
-  # found live on the 3.20.0 image during #2164). This smoke drives the very
-  # image this run pushed: every asset the served page references must exist
-  # in the artifact that serves it, AND a real browser must log in through
-  # them — the second half exists because 4.0.8 shipped a viewer nobody had
-  # ever driven in a browser (#2871).
+  # The pushed VIEWER image is checked as assembled: every asset of the Vite
+  # bundle the sign-in page references must be served by the image that
+  # serves the page (docker/viewer/smoke.sh). A viewer whose pages 404 their
+  # own assets once published green (issue #2550); the browser journeys run
+  # against the binary and the bundle in ci.yml's test-viewer job.
   viewer-smoke:
     name: viewer smoke (amd64)
     runs-on: ubuntu-26.04
@@ -574,15 +566,7 @@ jobs:
     permissions:
       contents: read
       packages: read # pull the image this run just pushed
-    # The browser-login step pulls the CDR fixture by its `:main` tag, and
-    # `scan-and-tag` is what APPLIES that tag — without the edge the smoke
-    # raced it and pulled a tag that did not exist yet (#2904). `skipped` is
-    # accepted so a viewer-only run keeps driving the last published
-    # fixture (the designed behaviour); a failed tag application refuses.
-    needs: [viewer-image, scan-and-tag]
-    if: >-
-      !cancelled() && needs.viewer-image.result == 'success' &&
-      contains(fromJSON('["success", "skipped"]'), needs.scan-and-tag.result)
+    needs: viewer-image
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -601,50 +585,8 @@ jobs:
           docker pull "${VIEWER_IMAGE}@${DIGEST}"
           docker tag  "${VIEWER_IMAGE}@${DIGEST}" ferroehr-viewer:smoke
 
-      - name: Serve and verify the asset chain
-        shell: bash
-        run: |
-          set -euo pipefail
-          # A dummy CDR base URL: the login page renders without a CDR.
-          docker run -d --rm --name viewer-smoke -p 127.0.0.1:3000:3000 \
-            -e FERROEHR_VIEWER__CDR__BASE_URL=http://127.0.0.1:9 \
-            ferroehr-viewer:smoke
-          for i in $(seq 1 30); do
-            curl -sf -o /dev/null http://127.0.0.1:3000/sign-in && break
-            sleep 1
-            [ "$i" = 30 ] && { echo "viewer never served /sign-in"; docker logs viewer-smoke; exit 1; }
-          done
-          html=$(curl -sf http://127.0.0.1:3000/sign-in)
-          # Every FerroUI asset the page references (the stylesheet, the
-          # theme and the script loader) must be served by the artifact
-          # serving the page.
-          assets=$(printf '%s' "$html" | grep -oE '(href|src)="/ferrohealth-ui/[^"]+"' | sed -E 's/^(href|src)="//; s/"$//' | sort -u)
-          [ -n "$assets" ] || { echo "the served page references no /ferrohealth-ui/ assets: the shell changed shape; update this smoke"; exit 1; }
-          echo "$assets"
-          fail=0
-          while IFS= read -r a; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:3000$a")
-            echo "$a -> $code"
-            [ "$code" = "200" ] || fail=1
-          done <<< "$assets"
-          docker stop viewer-smoke >/dev/null
-          [ "$fail" = 0 ] || { echo "the pushed viewer image references assets it does not ship (#2550)"; exit 1; }
-
-      - name: Build the postgres image (amd64; COPY-only, seconds)
-        run: docker build -t ferroehr-postgres:smoke docker/postgres
-
-      # The asset-chain step proves the image SERVES its assets; nothing proved
-      # a browser can log in THROUGH them, and 4.0.8 shipped with this lane
-      # green (#2871). The CDR and its database are FIXTURES — the last main
-      # build of the server image, which this lane never re-tags — while the
-      # viewer is the artifact under test.
-      - name: Browser-driven login against the pushed viewer image
-        shell: bash
-        run: |
-          FERROEHR_VIEWER_IMAGE=ferroehr-viewer:smoke \
-          FERROEHR_IMAGE="${APP_IMAGE}:main" \
-          FERROEHR_POSTGRES_IMAGE=ferroehr-postgres:smoke \
-            bash docker/viewer/login-smoke.sh
+      - name: Serve the sign-in page and its bundle from the pushed image
+        run: bash docker/viewer/smoke.sh ferroehr-viewer:smoke
 
   # ── Smoke test (amd64): pull the pushed image, compose up, exercise the API ──
   smoke:

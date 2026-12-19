@@ -221,7 +221,7 @@ async-trait = "0.1"                 # still handy for dyn traits; native async-f
 # (the same Licensor's BUSL-1.1 code, deny.toml): token validation against the
 # issuer's key set, Basic users, the SMART on openEHR scopes, the discovery
 # document and the client credentials grant. It checks tokens and never issues
-# them; the viewer reads its scope grammar (`openehr-scopes`). 0.35 signs and
+# them. 0.35 signs and
 # verifies every JWS in its own `jws` module over aws-lc-rs, ML-DSA among the
 # algorithms (#6689); 0.44 builds on `ferrohealth-server` 0.17, so the
 # lockfile holds one copy; 0.45 puts the resource server behind a feature
@@ -229,13 +229,10 @@ async-trait = "0.1"                 # still handy for dyn traits; native async-f
 ferrohealth-smart = { version = "=0.45.0", default-features = false, features = ["fetch"] }
 # The operator consoles' OpenID Connect sign-in and session (FerroSMART, the
 # same Licensor's BUSL-1.1 code): the `[oidc]` and `[session]` sections, the
-# memory store, and the sign-in routes (`axum`), over ferrohealth-smart's
-# relying party; 0.32 deletes the sealed store's removal aid, so `store =
-# "sealed"` and `key`/`key_file` are refused as unknown keys (#6721); 0.42
-# builds on `ferrohealth-smart` 0.44; 0.43 on 0.45, with its configuration
-# types split into `config::oidc`, `config::client` and `config::session`.
-# Verified on crates.io 2026-12-16.
-ferrohealth-session = { version = "=0.43.0", default-features = false }
+# memory store, the sign-in handlers and the layer the viewer appends to its
+# `web` group (`axum`), over ferrohealth-smart's relying party; 0.45 builds on
+# `ferrohealth-smart` 0.45. Verified on crates.io 2026-12-19.
+ferrohealth-session = { version = "=0.45.0", default-features = false }
 # The family's one secret mask (FerroSYS, the same Licensor's BUSL-1.1 code):
 # `Secret`, `SecretUrl` and `RedactedUrl`, so every FerroHEALTH product renders
 # a secret as `***` and a URL's userinfo and query masked. Pinned exactly.
@@ -347,7 +344,7 @@ secrecy = "0.10"                   # wrap secrets, avoid logging
 rustls = "0.23"
 tokio-rustls = "0.26"
 rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs", "pem"] }   # the testkit's syslog listener (#3955) and the server TLS tests (#3963) mint their certificates at run time; aws-lc-rs matches the rustls provider
-aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys"] }   # the viewer tests generate their ML-DSA keys (RFC 9964) with it; the provider ferrohealth-smart and rustls already build on
+aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys"] }   # the viewer tests generate their test provider's P-256 key with it; the provider ferrohealth-smart and rustls already build on
 pem = "4.0.0"                      # PEM armour for the DER the server TLS tests build (#3963); rcgen's own copy
 yasna = "0.6.0"                    # DER reading and writing in the server TLS tests (#3963); rcgen's own copy
 sha2 = "0.11.0"
@@ -456,28 +453,14 @@ urlencoding = "2.1.3"
 # crates.io 2026-11-07.
 unicode-normalization = "0.1.25"
 semver = "1.0.28"                  # Semantic Versioning 2.0.0 grammar for the ITS-REST `version` path parameter (#4541)
-csv = "1.4"                        # RESULT_SET → CSV export (viewer BFF; verified live 2026-07-18)
 
-# ── Viewer (app/ferroehr-viewer: axum handlers drawing FerroUI's server-rendered parts) ──
-# The shared FerroHEALTH console components, role tokens, stylesheet, script
-# modules and table model (FerroUI), pinned exactly: a console moves its pin
-# after looking at its own screens. 0.6.0 renders every part on the server and
-# depends on no Leptos crate (FerroUI `docs/migration-0.6.md`; verified on
-# crates.io 2026-10-30). 0.6.13 and 0.6.14 add the tree form, which the
-# viewer does not draw, and give the diagnostics list's severity column one
-# width, so a finding's code lines up in the findings beside the viewer's
-# editors. Verified on crates.io 2026-12-17.
-ferrohealth-ui = "=0.6.14"
-# The viewer's string catalogs (#300): Project Fluent messages embedded at
-# build time from app/ferroehr-viewer/locales/, the crate and version
-# ferrohealth-ui catalogs its own words with, so one locale drives both.
-# Verified against crates.io on 2026-10-19.
-fluent-templates = { version = "0.15.1", default-features = false, features = ["macros", "walkdir"] }
-# E2E WebDriver client (dev-dep of the viewer). Default features off: the
-# `manager` feature downloads and unpacks a WebDriver binary through zip 8
-# (RUSTSEC-2026-0367/0368/0369, #3806); the journeys reach a chromedriver
-# the harness starts.
-thirtyfour = { version = "0.38.1", default-features = false, features = ["reqwest", "rustls", "component", "cdp"] }
+# ── Viewer (app/ferroehr-viewer: Laravel for Rust with Inertia and React) ──
+# The viewer's framework (#7761): routing, the web group's cookies and
+# forgery check, Inertia with history encryption, the CSP nonce and the
+# request log, with the OpenTelemetry export. Pinned exactly: a 0.x minor
+# breaks the API, and the framework skills under .agents/skills/ move with
+# it. Verified against crates.io on 2026-12-19.
+laravel-rust = { version = "=0.4.0", features = ["opentelemetry"] }
 
 # ── Observability (opentelemetry set is lockstep: keep versions equal) ────────
 tracing = "0.1"
@@ -616,16 +599,16 @@ debug = "line-tables-only"
 # default units anyway.
 lto = "thin"
 
-# The binary the ui-e2e battery and chart-boot run on a pull request (#3490).
-# Every ui-e2e shard waits for it, and its first-party chain (openehr-* ->
+# The server binary chart-boot, conformance and the deploy probes run on a pull
+# request (#3490). Each of them waits for it, and its first-party chain (openehr-* ->
 # ferroehr -> ferroehr-rest -> ferroehr-server) changes with every commit, so
 # no cache shortens it: at opt-level 3 that chain alone took about 18 minutes
 # even at a 96% sccache hit rate. Workspace crates build at opt-level 1 while
 # dependencies keep 3 and stay cacheable; LTO is "off", because `false` still
 # runs thin local LTO (Cargo book, profiles §lto); the job strips the binary,
 # so it carries no debuginfo. overflow-checks and panic = "unwind" are
-# inherited from release. The battery asserts behaviour, and
-# ui-e2e-published.yml drives the LTO-built release image.
+# inherited from release. Its consumers assert behaviour, and the release
+# images carry the LTO-built binary.
 [profile.e2e]
 inherits = "release"
 opt-level = 1

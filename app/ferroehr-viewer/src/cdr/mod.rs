@@ -1,0 +1,270 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The viewer's client of the FerroEHR CDR: its public ITS-REST surface over
+//! HTTP, and nothing else.
+//!
+//! Every call goes through the `openehr-its` client, sent with the signed-in
+//! user's own credential, so the CDR authorizes and logs the viewer's
+//! requests exactly as it does any other client's. A refusal or a failure is
+//! a typed [`CdrError`] carrying the CDR's status, never an empty answer, and
+//! its body never reaches a log or the browser.
+
+pub mod dashboard;
+
+use ferrohealth_secret::secret::Secret;
+use ferrohealth_smart::client::PresentedTls;
+use http::{Method, StatusCode};
+use openehr_its::rest::client::{
+    Answer, Client, ClientError, Credentials, ErrorBody, Request, ReqwestTransport,
+};
+use serde::Deserialize;
+use url::Url;
+
+use crate::config::CdrSettings;
+
+/// The credential a user signed in with, which every call to the CDR sends.
+#[derive(Debug, Clone)]
+pub enum Credential {
+    /// The access token FerroSMART issued, sent as a bearer token.
+    Bearer(Secret),
+    /// A CDR account, sent with HTTP Basic (RFC 7617).
+    Basic {
+        /// The user name.
+        username: String,
+        /// The password, held in the family's redacting [`Secret`].
+        password: Secret,
+    },
+}
+
+impl Credential {
+    fn credentials(&self) -> Credentials {
+        match self {
+            Self::Bearer(token) => Credentials::bearer(token.to_secret_string()),
+            Self::Basic { username, password } => {
+                Credentials::basic(username.clone(), password.to_secret_string())
+            }
+        }
+    }
+}
+
+/// Why a call to the CDR gave no answer the viewer can use.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum CdrError {
+    /// The HTTP client could not be built.
+    #[error("the CDR client could not be built")]
+    Transport {
+        /// What the HTTP client refused.
+        #[source]
+        source: reqwest::Error,
+    },
+    /// The client refused the base URL, or the call failed on the way.
+    #[error("the CDR call failed")]
+    Call {
+        /// What the client reported, the CDR's status among it.
+        #[source]
+        source: ClientError,
+    },
+    /// The CDR answered with a status the call does not expect.
+    #[error("the CDR answered {status}")]
+    Status {
+        /// The status the CDR answered with.
+        status: StatusCode,
+        /// The body it sent with it.
+        body: ErrorBody,
+    },
+    /// The CDR answered a result set that is not the one the call asked for.
+    #[error("the CDR answered a result set of another shape")]
+    Shape,
+}
+
+/// How a failed call is drawn and logged: a kind and a status, never a body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Failure {
+    /// What went wrong, as the page names it.
+    pub kind: FailureKind,
+    /// The status the CDR answered with, when it answered.
+    pub status: Option<u16>,
+}
+
+/// The kinds of failure a page draws in words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FailureKind {
+    /// The CDR refused the user, `401` or `403`.
+    Forbidden,
+    /// The CDR answered with another refusal or fault.
+    Refused,
+    /// The CDR could not be reached in time, or at all.
+    Unreachable,
+    /// The CDR answered a body the viewer cannot read.
+    Unreadable,
+}
+
+impl CdrError {
+    /// The failure a page draws for this error.
+    #[must_use]
+    pub fn failure(&self) -> Failure {
+        let status = self.refused();
+        let kind = match (self, status) {
+            (_, Some(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)) => FailureKind::Forbidden,
+            (_, Some(_)) => FailureKind::Refused,
+            (
+                Self::Call {
+                    source: ClientError::Body { .. },
+                }
+                | Self::Shape,
+                None,
+            ) => FailureKind::Unreadable,
+            _ => FailureKind::Unreachable,
+        };
+        Failure {
+            kind,
+            status: status.map(|status| status.as_u16()),
+        }
+    }
+
+    /// The status the CDR refused the call with.
+    #[must_use]
+    pub fn refused(&self) -> Option<StatusCode> {
+        match self {
+            Self::Status { status, .. }
+            | Self::Call {
+                source:
+                    ClientError::ServiceFailure { status, .. }
+                    | ClientError::UndocumentedStatus { status, .. },
+            } => Some(*status),
+            Self::Call {
+                source: ClientError::Unauthorized { .. },
+            } => Some(StatusCode::UNAUTHORIZED),
+            Self::Call {
+                source: ClientError::Forbidden { .. },
+            } => Some(StatusCode::FORBIDDEN),
+            Self::Transport { .. } | Self::Call { .. } | Self::Shape => None,
+        }
+    }
+}
+
+/// The public status document the CDR serves at `{root}status` before any
+/// credential: that it answers, its version and its deployment profile.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PublicStatus {
+    /// The CDR's own word for its state.
+    pub status: String,
+    /// The CDR's release.
+    pub server_version: String,
+    /// The ITS-REST release it implements.
+    pub openehr_rest_api_version: String,
+}
+
+/// The CDR the viewer is a client of.
+#[derive(Debug, Clone)]
+pub struct Cdr {
+    transport: ReqwestTransport,
+    tls: PresentedTls,
+    root: Url,
+    api: Url,
+}
+
+impl Cdr {
+    /// A client of the CDR `settings` names.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Transport`] when the HTTP client cannot be built,
+    /// and [`CdrError::Call`] when the product root carries no openEHR API
+    /// path.
+    pub fn new(settings: &CdrSettings) -> Result<Self, CdrError> {
+        let builder = reqwest::Client::builder()
+            .use_preconfigured_tls(rustls::ClientConfig::clone(settings.tls.config()));
+        let transport = ReqwestTransport::with_builder_timeout(builder, settings.timeout)
+            .map_err(|source| CdrError::Transport { source })?;
+        let api = settings
+            .root
+            .join("openehr/v1/")
+            .map_err(|_unjoined| CdrError::Call {
+                source: ClientError::BaseUrl {
+                    base: settings.root.clone(),
+                },
+            })?;
+        Ok(Self {
+            transport,
+            tls: settings.tls.clone(),
+            root: settings.root.clone(),
+            api,
+        })
+    }
+
+    /// Reads the CDR's public status document (`GET {root}status`), which
+    /// takes no credential.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and
+    /// [`CdrError::Call`] when the call failed or the body is not the
+    /// document.
+    pub async fn status(&self) -> Result<PublicStatus, CdrError> {
+        self.tls.clear(&self.root).await;
+        let client = Client::new(self.transport.clone(), self.root.clone())
+            .map_err(|source| CdrError::Call { source })?;
+        let answer = client
+            .execute(Request::new(Method::GET, String::from("/status")))
+            .await
+            .map_err(|source| CdrError::Call { source })?;
+        decode(&ok(answer)?)
+    }
+
+    /// Checks a CDR account's user name and password with a read every
+    /// account may make, the ADL 1.4 template list
+    /// (`GET {api}definition/template/adl1.4`, ITS-REST 1.1.0 Definition
+    /// API).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Call`] carrying the `401` of a refused account,
+    /// and the errors of any other failed call.
+    pub async fn check(&self, credential: &Credential) -> Result<(), CdrError> {
+        let request = Request::new(Method::GET, String::from("/definition/template/adl1.4"));
+        self.answer(request, credential).await.map(drop)
+    }
+
+    /// Sends `request` below the openEHR API as the user and decodes its
+    /// `200` answer.
+    async fn send<T: serde::de::DeserializeOwned>(
+        &self,
+        request: Request,
+        credential: &Credential,
+    ) -> Result<T, CdrError> {
+        decode(&self.answer(request, credential).await?)
+    }
+
+    /// Sends `request` below the openEHR API as the user and returns its
+    /// `200` answer; any other status is a [`CdrError::Status`].
+    async fn answer(&self, request: Request, credential: &Credential) -> Result<Answer, CdrError> {
+        self.tls.clear(&self.root).await;
+        let client = Client::new(self.transport.clone(), self.api.clone())
+            .map_err(|source| CdrError::Call { source })?
+            .with_credentials(credential.credentials());
+        let answer = client
+            .execute(request)
+            .await
+            .map_err(|source| CdrError::Call { source })?;
+        ok(answer)
+    }
+}
+
+/// `answer` when the CDR answered `200`, else its status as a refusal.
+fn ok(answer: Answer) -> Result<Answer, CdrError> {
+    if answer.status() == StatusCode::OK {
+        Ok(answer)
+    } else {
+        Err(CdrError::Status {
+            status: answer.status(),
+            body: answer.error_body(),
+        })
+    }
+}
+
+/// The body of a `200` answer as `T`.
+fn decode<T: serde::de::DeserializeOwned>(answer: &Answer) -> Result<T, CdrError> {
+    answer.json().map_err(|source| CdrError::Call { source })
+}

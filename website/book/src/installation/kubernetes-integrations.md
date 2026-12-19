@@ -24,7 +24,7 @@ config:
 
 ```shell
 helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 44.1.12-rc11 -n ferroehr --reuse-values \
+  --version 45.0.0-rc11 -n ferroehr --reuse-values \
   --set config.record.query.plan_cache_capacity=512
 ```
 
@@ -92,10 +92,13 @@ Three properties are worth knowing before you switch it on:
   assumes: the viewer's egress admits the CDR Service, DNS and outbound HTTPS
   for an identity provider, and nothing else. It holds no database credential.
 - **It is a human-facing web UI**, so `viewer.ingress.enabled` is the normal way
-  to reach it, and `viewer.auth.oidc.enabled` with an issuer, client id and
-  `viewer.auth.oidc.publicBaseUrl` is how you keep a person who should not see
-  PHI out of it. Its client secret comes from `viewer.existingSecret`, mounted
-  as a file exactly as the server's DSN is.
+  to reach it. Name the address a browser reaches it at in `viewer.url` and
+  the Secret holding its APP_KEY in `viewer.appKey.existingSecret`; the chart
+  refuses to render without either. A user signs in with a CDR account
+  (`viewer.signIn.basic`, which the CDR checks) or at an OpenID Provider
+  (`viewer.auth.oidc.enabled` with an issuer and client id, redirecting to
+  `<viewer.url>/auth/callback`). The client secret comes from
+  `viewer.existingSecret`, mounted as a file exactly as the server's DSN is.
 - **`viewer.replicaCount` is 1 deliberately.** The viewer holds session state
   in process, so a second replica needs sticky sessions at the ingress or users
   are logged out on a reroute.
@@ -205,7 +208,7 @@ running. It is the Helm equivalent of the
 
 ```shell
 helm upgrade --install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 44.1.12-rc11 -n ferroehr --reuse-values \
+  --version 45.0.0-rc11 -n ferroehr --reuse-values \
   --set terminology.enabled=true
 ```
 

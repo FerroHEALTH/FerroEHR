@@ -228,10 +228,6 @@ esac
 # What survives, and why each one is structural rather than unfinished:
 #
 #   app/ferroehr           `prometheus::Error` has no source-bearing variant.
-#   app/ferroehr-viewer  `ViewerError` crosses the server-fn boundary, so
-#                          `FromServerFnError` requires Serialize/Deserialize;
-#                          `LiftError` is held in an `RwSignal`, so it must be
-#                          Clone + Eq. No underlying error is any of those.
 #
 # A line that ALSO calls `.with_source(e)` is not flattened — it carries the
 # cause and stringifies only for the message — so the count excludes it.
@@ -246,7 +242,7 @@ esac
 declare -a BUDGETS=(
   "app/ferroehr:1"
   "app/ferroehr-ext:0"
-  "app/ferroehr-viewer:3"
+  "app/ferroehr-viewer:0"
 )
 
 fail=0

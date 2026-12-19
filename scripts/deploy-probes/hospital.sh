@@ -86,15 +86,6 @@ services:
     environment: *hospital-env
   ferrosmart-clients:
     command: [client, apply, $(hs_document_paths)]
-  # The viewer launches the hospital's app from an EHR's page (#5880), and
-  # declares treatment as its purpose of use until its reader chooses (#6105).
-  ferroehr-viewer:
-    environment:
-      FERROEHR_VIEWER__AUTH__PUBLIC_BASE_URL: http://localhost:3000
-      FERROEHR_VIEWER__CDR__PURPOSE_OF_USE: TREAT
-      FERROEHR_VIEWER__LAUNCH__APP__0__NAME: Hospital app
-      FERROEHR_VIEWER__LAUNCH__APP__0__CLIENT_ID: $HS_APP
-      FERROEHR_VIEWER__LAUNCH__APP__0__LAUNCH_URL: $HS_LAUNCH_URL
   # Grants the SCIM client \`hospital-scim\` scim_provision in the CDR for
   # FerroSMART's binding issuer, on the operator's authority, as the
   # quickstart's ferroehr-grant does for its own client.
@@ -135,11 +126,11 @@ hospital_files() {
     -f "$(hospital_overlay "$PROBE_TMP/hospital.yml")")
 }
 
-hdc() { dc "${HOSPITAL_FILES[@]}" --profile replicas --profile s3 --profile viewer "$@"; }
+hdc() { dc "${HOSPITAL_FILES[@]}" --profile replicas --profile s3 "$@"; }
 
 # Brings the whole stack up on fresh volumes, its EHR subjects named in
 # `namespace` for FerroSMART's picker: the upstream provider, FerroSMART, both
-# instances, the viewer, the bucket, the provisioning of the Basic user and
+# instances, the bucket, the provisioning of the Basic user and
 # the grant of the SCIM client, all at once, since an instance reads
 # FerroSMART's metadata in the background and is ready once it has.
 hospital_up() {
@@ -152,7 +143,7 @@ hospital_up() {
   hdc down -v --remove-orphans >/dev/null 2>&1 || true
   hs_prepare "$namespace" || return 1
   # shellcheck disable=SC2046 # one word per service
-  hdc up -d --wait $(hs_upstream_services) ferrosmart ferroehr ferroehr-2 ferroehr-viewer \
+  hdc up -d --wait $(hs_upstream_services) ferrosmart ferroehr ferroehr-2 \
     seaweedfs seaweedfs-init ferroehr-provision >/dev/null 2>&1
   hdc up ferroehr-grant-ferrosmart >/dev/null 2>&1
   wait_http "$HS_ISSUER/.well-known/smart-configuration" 60 \
@@ -1144,7 +1135,6 @@ probes_hospital() {
   hospital_care_and_consent
   hospital_scim_lifecycle
   hospital_portal
-  hospital_ehr_launch
   hospital_log
   hospital_pixm
 
@@ -1457,78 +1447,6 @@ h_portal_bound() {
   done
 }
 
-# The EHR launch through the viewer's Launch button (#5880): the viewer
-# registers Eva's EHR at FerroSMART's launch API and sends its new window to
-# the app with `iss` and `launch` (SMART App Launch 2.2.0, Launch App: EHR
-# Launch); the app then takes Dr. Jansen through FerroSMART, and the token
-# response carries the EHR in context (FerroSMART docs/architecture.md §13.17).
-hospital_ehr_launch() {
-  probe "P-HOSP-EHR-LAUNCH" "$PROBE_WORKING" "server" "#5880 #5832" \
-    "the viewer's Launch button launches the app for Eva's EHR, and its token response carries that EHR"
-  local eva viewer jar answer location launch iss response
-  eva="$(hv ehr_eva)"
-  h_viewer_clinician || h_fail_call "the viewer's user, a clinician of Cardiology"
-  viewer="http://localhost:${FERROEHR_VIEWER_PORT:-3000}"
-  jar="$(mktemp "$PROBE_TMP/viewer.XXXXXX")"
-  curl -s -o /dev/null -c "$jar" -b "$jar" -H "Origin: $viewer" -H 'Sec-Fetch-Site: same-origin' \
-    --data-urlencode username=ferroehr --data-urlencode password=ferroehr --data-urlencode next=/ \
-    "$viewer/sign-in"
-  location="$(curl -s -o "$PROBE_TMP/launch-body" -w '%{http_code} %{redirect_url}' -c "$jar" -b "$jar" \
-    -H "Origin: $viewer" -H 'Sec-Fetch-Site: same-origin' \
-    --data-urlencode intent=launch --data-urlencode "app=$HS_APP" "$viewer/ehrs/$eva")"
-  rm -f "$jar"
-  assert_eq 303 "${location%% *}" "the Launch post answers See Other: $(head -c 300 "$PROBE_TMP/launch-body")"
-  if [[ "${location%% *}" != 303 ]]; then
-    local service
-    echo "      the viewer's page says: $(tr -s '\n' ' ' < "$PROBE_TMP/launch-body" \
-      | sed -E 's/.*<main[^>]*>//; s/<[^>]*>/ /g; s/ +/ /g' | cut -c1-600)"
-    for service in ferroehr-viewer ferrosmart; do
-      echo "      log of $service:"
-      hdc logs --no-color --tail 10 "$service" 2>&1 | sed 's/^/        /'
-    done
-  fi
-  location="${location#* }"
-  assert_contains "$location" "$HS_LAUNCH_URL?" "the new window goes to the app's launch URL"
-  iss="$(hs_param iss "$location")"
-  launch="$(hs_param launch "$location")"
-  assert_eq "$HS_BASE" "$iss" "the launch names the openEHR base as iss"
-  if [[ -z "$launch" ]]; then
-    probe_fail "a launch value" "none in ${location:0:200}"
-    probe_done
-    return 0
-  fi
-  answer="$(hs_code_flow anna "launch openid patient/composition-*.rs" "$launch")"
-  response="$(jq -c '{ehrId, patient, scope}' <<<"$answer" 2>/dev/null)"
-  assert_eq "$eva" "$(jq -r '.ehrId // empty' <<<"$answer" 2>/dev/null)" \
-    "the app's token response carries Eva's EHR: ${response:-${answer:0:300}}"
-  assert_contains "$(jq -r '.scope // empty' <<<"$answer" 2>/dev/null)" "launch" \
-    "the app keeps the launch scope"
-  probe_done
-}
-
-# Makes the PERSON of the Basic user `ferroehr`, whom the viewer signs in as,
-# a clinician of Cardiology, which treats Eva: the controller's rules admit a
-# professional under a clinical role alone and with a care relationship
-# (j_rules, j_policy). The controller's administrator writes the ROLE and the
-# membership, since a caller is never admitted on a fact it wrote naming
-# itself (#6073). The quickstart SCIM client provisioned that PERSON, so its
-# User names it.
-h_viewer_clinician() {
-  local token person
-  token="$(hp_token quickstart-scim ferroehr/scim)"
-  person="$(curl -s -H "Authorization: Bearer $token" -H 'Accept: application/scim+json' \
-    "$(h_base 1)/scim/v2/Users?filter=userName%20eq%20%22ferroehr%22" \
-    | jq -r '[.Resources[]? | select(.userName == "ferroehr") | .id] | first // empty')"
-  [[ -n "$person" ]] || { H_CODE="none"; H_BODY="no SCIM User ferroehr"; return 1; }
-  hv_set person_ferroehr "$person"
-  h_call 1 p:controller POST /demographic/role "$(j_named_party ROLE "ferroehr CLINICIAN" "$(jq -nc \
-    --argjson p "$(j_party PERSON "$person")" --argjson n "$(j_role_code CLINICIAN)" \
-    '{performer:$p,name:$n}')")"
-  [[ "$H_CODE" = 201 ]] || return 1
-  h_relate 1 p:controller person "$person" \
-    "[$(j_care member_of PERSON "$person" GROUP "$(hv cardiology)" "$(j_dates "$(h_day -1)")")]"
-}
-
 # The controller's administrator writes the ACCESS_POLICY through the admin
 # API; Hans, the privacy officer, reads it.
 hospital_policy() {
@@ -1653,6 +1571,7 @@ hospital_pixm() {
   unset FERROEHR_EHR_INDEX
   # FerroEHR serves TLS in this leg (hospital_pix_up), so the base FerroSMART
   # names in `aud` and its picker reads is the https one.
+  # shellcheck disable=SC2034 # HS_BASE is read by the hs_ helpers in hospital_smart.sh
   HS_BASE="https://localhost:8080/ferroehr/rest/openehr/v1"
   hospital_files
   probe "P-HOSP-PIXM-BOOT" "$PROBE_WORKING" "deployment" "#5610" \

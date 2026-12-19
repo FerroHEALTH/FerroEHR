@@ -99,8 +99,8 @@ What changes against a provider FerroEHR trusts directly, such as the
   to (`[[ferrosmart.role]]`), and the person approves or narrows them on its
   consent page. A directly trusted provider puts a fixed set in every token.
 - **Launch context.** FerroSMART puts `ehrId` (at an openEHR base), `patient`
-  and `fhirUser` in the token response and the access token, from the
-  viewer's EHR launch or its own patient picker
+  and `fhirUser` in the token response and the access token, from an EHR's
+  launch or its own patient picker
   ([SMART App Launch](smart-app-launch.md)). A `patient/` grant reaches only
   the EHR its `ehrId` names, and it is trust in the grant and nothing more:
   whether a caller is the record's person comes from the party binding alone

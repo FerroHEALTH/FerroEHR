@@ -221,9 +221,8 @@ evaluation, not for production:
 - **No TLS:** plain HTTP on port 8080.
 - **The `sandbox` deployment profile, declared in the inline configuration:**
   the binary's default, stated so the file says what it runs. The server names every
-  separation it has not made on the boot banner, in the log and on
-  `GET /management/status`, and the viewer raises a notice saying the
-  deployment must not hold real patient data. That is the quickstart telling
+  separation it has not made on the boot banner, in the log
+  and `GET /management/status`. That is the quickstart telling
   the truth about itself, not a fault. See
   [`deployment.profile`](configuration.md#deploymentprofile).
 
@@ -346,8 +345,8 @@ docker compose -f docker-compose.yml -f docker-compose.ferrosmart.yml \
   FerroEHR trusts it as a SMART App Launch issuer, binds people by
   FerroSMART's subject under `urn:example:ferrosmart-login`, and describes it
   in the discovery document.
-  The viewer's [Launch button](../smart-app-launch.md#launching-an-app-from-the-viewer)
-  registers its EHR launches there, for the example app `example-app`.
+  The viewer signs its users in there, as the OpenID client
+  `ferroehr-viewer` with `private_key_jwt`.
   FerroSMART's configuration is `docker/ferrosmart/ferrosmart.toml`
   (`FERROSMART_CONFIG_FILE` names another), its picker looks EHRs up under
   `FERROSMART_SUBJECT_NAMESPACE` (the FerroPIX domain `urn:oid:2.999.7.1` by

@@ -49,12 +49,10 @@ findings:
   exclusion: ~20.5k of the 30.8k duplicated lines (67%) sat in that class.
   Extracting or macro-izing it would hide the citation surface, not remove
   repetition the wire does not itself carry.
-- **`sonar.coverage.exclusions`** carries `app/ferroehr-viewer/**`: the
-  viewer's acceptance instrument is the browser journey battery
-  (`scripts/ui-e2e.sh`) and the published-image login probe, which no lcov
-  run can observe (browser/wasm execution) — the metric misstated verified
-  code, and view-macro unit tests would be the line-execution-only class
-  `testing.md` forbids.
+- **`sonar.coverage.exclusions`** carries `app/ferroehr-viewer/resources/**`:
+  the viewer's pages are TypeScript that Vitest and Playwright drive in
+  the test-viewer job, and no lcov report carries them. The viewer's Rust is
+  measured.
 
 Both were adjudicated per-cluster from the live MCP ranking on #2862, where
 the before/after numbers are recorded. Do not widen either list without the

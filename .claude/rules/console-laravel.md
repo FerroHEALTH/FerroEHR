@@ -1,5 +1,5 @@
 ---
-paths: ["app/*-console/**", ".agents/**"]
+paths: ["app/*-console/**", "app/*/resources/**", "app/*/package.json", "app/*/vite.config.ts", ".agents/**"]
 ---
 
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
@@ -138,6 +138,11 @@ an example `inspire` command, event and listener), `resources/`
 `views/app.html`, `css/app.css`), `tests/` (`welcome.rs`, `api.rs`),
 `AGENTS.md`, `CLAUDE.md` (`@AGENTS.md`) and `.agents/skills/` (eight
 skills). The ref app came from Laravel CLI 0.5.5.
+
+A console is the `app/<name>/` folder that holds a `package.json` beside a
+`Cargo.toml` requiring `laravel-rust`. The family names it
+`<product>-console`; a product with its own name for it keeps that name
+(FerroEHR's `app/ferroehr-viewer`), and the kit's hooks find it all the same.
 
 **Do not run the CLI inside a product repo.** Judgement: scaffold once in a
 scratch directory to get the current stubs and skills, then build
@@ -506,7 +511,7 @@ and Fluent goes, because every page string now renders in React.
   build (ref app).
 - **Shell.** `@ferrohealth/ui`'s `AppShell`, shadcn's block `sidebar-07`
   with a skip link and `SidebarInset` as the `main` landmark, is the default
-  layout; its sign-in page is `login-03`, a home starts from `dashboard-01`,
+  layout; its sign-in page is `login-03`, the first page is `OverviewPage`,
   and `PageHeader` draws the title, one primary action and at most one line
   (skill `console-components`). Shell data (navigation, banners) comes as a
   prop from the handler.

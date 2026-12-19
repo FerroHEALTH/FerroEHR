@@ -3,8 +3,7 @@
 # SPDX-License-Identifier: BUSL-1.1
 #
 # The one seed of FerroEHR's synthetic demo dataset (#2710, #3045, #6663): the
-# hosted sandbox every night and the browser journeys' stack
-# (scripts/ui-e2e.sh). It drives the PUBLIC API only, the same surface
+# hosted sandbox every night. It drives the PUBLIC API only, the same surface
 # visitors use, so the seed itself proves the deployment and every write
 # leaves the access record a client's does. This file is a WALKER: what gets
 # loaded is scripts/sandbox/seed/manifest.json plus the bodies beside it, so

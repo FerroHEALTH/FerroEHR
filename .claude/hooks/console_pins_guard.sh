@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
-# The console pin guard of FerroUI's agent kit, for every console
-# (`app/<product>-console/`) of a product repository:
+# The console pin guard of FerroUI's agent kit, for every console of a
+# product repository. A console is an `app/<name>/` folder that holds a
+# `package.json` and a `Cargo.toml` requiring `laravel-rust`, whatever the
+# folder is called. For each one:
 #   - every dependency, devDependency, optionalDependency and override of
 #     the console's package.json is an exact version (`1.2.3`, `1.2.3-rc.1`
 #     or an `npm:` alias to one), `@ferrohealth/ui` included;
@@ -119,7 +121,8 @@ check_console() {
   if [[ ! "$req" =~ ^=[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     findings+=$'\n'"  $source requires laravel-rust \"$req\"; pin it as \"=X.Y.Z\""
   fi
-  want="$(sed -nE 's/.*laravel-rust ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$provenance" 2>/dev/null | head -n 1)"
+  want="$(sed -nE 's/.*laravel-rust ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$provenance" 2>/dev/null)"
+  want="${want%%$'\n'*}"
   if [[ -z "$want" ]]; then
     findings+=$'\n'"  $provenance is missing or names no laravel-rust version; copy the skills from FerroUI's agent kit"
   elif [[ "${req#=}" != "$want" ]]; then
@@ -127,11 +130,32 @@ check_console() {
   fi
 }
 
+# True when the folder holds a package.json and a Cargo.toml that requires laravel-rust in any form.
+is_console() {
+  local dir="$1"
+  [[ -f "$dir/package.json" && -f "$dir/Cargo.toml" ]] || return 1
+  [[ -n "$(laravel_requirement "$dir/Cargo.toml" member)" ]]
+}
+
 check_all() {
-  local root="$1" console
-  for console in "$root"/app/*-console; do
-    [[ -d "$console" ]] && check_console "$console" "$root"
+  local root="$1" dir
+  for dir in "$root"/app/*/; do
+    dir="${dir%/}"
+    if is_console "$dir"; then check_console "$dir" "$root"; fi
   done
+}
+
+# Checks what an edit of the file reaches: its console, or every console for the root Cargo.toml or the skills' provenance.
+check_edit() {
+  local file="$1" root="$2" dir
+  case "$file" in
+  "$root/Cargo.toml" | */.agents/skills/PROVENANCE.md) check_all "$root" ;;
+  */package.json | */Cargo.toml)
+    dir="$(dirname -- "$file")"
+    if [[ "$(dirname -- "$dir")" == "$root/app" ]] && is_console "$dir"; then check_console "$dir" "$root"; fi
+    ;;
+  *) ;;
+  esac
 }
 
 report() {
@@ -147,15 +171,20 @@ self_test() {
   local tmp failed=0
   tmp="$(mktemp -d)" || exit 1
   trap 'rm -rf "$tmp"' EXIT
-  # case <name> <want: pass|fail> <expected text or -> <console Cargo.toml> [root Cargo.toml]
+  local exact='{ "dependencies": { "@ferrohealth/ui": "0.17.0" } }'
+  # case <name> <want: pass|fail> <expected text or -> <app Cargo.toml> [root Cargo.toml] [app folder] [app package.json, - for none] [edited file]
+  # The app folder is app/demo-console unless named; the package.json pins @ferrohealth/ui exactly unless given; with an
+  # edited file (relative to the root) the hook's check runs, otherwise --all.
   case_() {
-    local name="$1" want="$2" needle="$3" member="$4" rootfile="${5-}" dir="$tmp/$1"
-    mkdir -p "$dir/app/demo-console" "$dir/.agents/skills"
+    local name="$1" want="$2" needle="$3" member="$4" rootfile="${5-}" app="${6:-demo-console}" edited="${8-}" dir="$tmp/$1"
+    local npm="${7:-$exact}"
+    mkdir -p "$dir/app/$app" "$dir/.agents/skills"
     printf 'the skills of a new application of laravel-rust 0.4.0\n' >"$dir/.agents/skills/PROVENANCE.md"
-    printf '%s\n' "$member" >"$dir/app/demo-console/Cargo.toml"
+    printf '%s\n' "$member" >"$dir/app/$app/Cargo.toml"
+    [[ "$npm" != - ]] && printf '%s\n' "$npm" >"$dir/app/$app/package.json"
     [[ -n "$rootfile" ]] && printf '%s\n' "$rootfile" >"$dir/Cargo.toml"
     findings=""
-    check_all "$dir"
+    if [[ -n "$edited" ]]; then check_edit "$dir/$edited" "$dir"; else check_all "$dir"; fi
     local out got=pass
     out="$(report 2>&1)" || got=fail
     if [[ "$got" != "$want" ]]; then
@@ -182,8 +211,23 @@ self_test() {
   case_ inherited-missing fail 'names none' "$pkg"$'\nlaravel-rust.workspace = true' "$root"$'\nserde = "1.0.0"'
   case_ inherited-no-root fail 'names none' "$pkg"$'\nlaravel-rust.workspace = true'
   case_ inherited-wrong-table fail 'names none' "$pkg"$'\nlaravel-rust.workspace = true' $'[dependencies]\nlaravel-rust = "=0.4.0"'
+  local viewer=$'[package]\nname = "demo-viewer"\n\n[dependencies]'
+  case_ another-name pass - "$viewer"$'\nlaravel-rust = "=0.4.0"' '' demo-viewer
+  case_ another-name-other fail 'pins laravel-rust 0.5.0' "$viewer"$'\nlaravel-rust = "=0.5.0"' '' demo-viewer
+  case_ another-name-npm-range fail '"^0.17.0" is not an exact version' "$viewer"$'\nlaravel-rust = "=0.4.0"' '' demo-viewer \
+    '{ "dependencies": { "@ferrohealth/ui": "^0.17.0" } }'
+  case_ another-name-edit-npm fail 'is not an exact version' "$viewer"$'\nlaravel-rust = "=0.4.0"' '' demo-viewer \
+    '{ "dependencies": { "react": "~19.2.0" } }' app/demo-viewer/package.json
+  case_ another-name-edit-cargo fail 'pin it as "=X.Y.Z"' "$viewer"$'\nlaravel-rust = "0.4"' '' demo-viewer '' \
+    app/demo-viewer/Cargo.toml
+  local server=$'[package]\nname = "demo-server"\n\n[dependencies]'
+  case_ server-no-package-json pass - "$server"$'\nlaravel-rust = "0.4"' '' demo-server -
+  case_ server-no-laravel pass - "$server"$'\nserde = "1.0.0"' '' demo-server '{ "devDependencies": { "vite": "^8.0.0" } }'
+  case_ server-edit pass - "$server"$'\nserde = "1.0.0"' '' demo-server '{ "devDependencies": { "vite": "^8.0.0" } }' \
+    app/demo-server/package.json
+  case_ nested-package-json pass - "$viewer"$'\nlaravel-rust = "=0.4.0"' '' demo-viewer '' app/demo-viewer/resources/package.json
   [[ "$failed" == 0 ]] || exit 1
-  echo "console_pins_guard: self-test OK (a written and an inherited laravel-rust pin checked against the skills; a range, another version, a git source and an inherited pin the root lacks each refused)."
+  echo "console_pins_guard: self-test OK (a console found by what it holds under any folder name, by --all and by the hook; a written and an inherited laravel-rust pin checked against the skills; a range, another version, a git source and an inherited pin the root lacks each refused; an app without a package.json or laravel-rust skipped)."
   exit 0
 }
 
@@ -207,10 +251,6 @@ file="$(jq -r '.tool_input.file_path // empty' <<<"$payload" 2>/dev/null)" || ex
 case "$file" in */node_modules/* | */target/*) exit 0 ;; *) ;; esac
 root="$(git -C "$(dirname -- "$file")" rev-parse --show-toplevel 2>/dev/null)" || exit 0
 
-case "$file" in
-*/app/*-console/package.json | */app/*-console/Cargo.toml) check_console "$(dirname -- "$file")" "$root" ;;
-"$root/Cargo.toml" | */.agents/skills/PROVENANCE.md) check_all "$root" ;;
-*) exit 0 ;;
-esac
+check_edit "$file" "$root"
 report || exit 2
 exit 0

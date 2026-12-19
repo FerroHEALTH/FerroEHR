@@ -568,6 +568,10 @@ services:
           memory: 1024m
     environment:
       FERROEHR_VIEWER_CONFIG: /etc/ferroehr/viewer.toml
+      # The key the viewer seals its cookies with (Laravel for Rust's
+      # APP_KEY), from the box's .env; the viewer refuses to start without it.
+      APP_KEY: base64:${FERROEHR_VIEWER_APP_KEY:?the box .env names no FERROEHR_VIEWER_APP_KEY}
+      APP_URL: https://sandbox.ferroehr.eu
     volumes:
       - ./ferroehr-viewer.sandbox.toml:/etc/ferroehr/viewer.toml:ro
     depends_on:

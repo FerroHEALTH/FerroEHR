@@ -3,14 +3,14 @@
 
 # Ratchet tighten (#4554). No specification governs this: our own design.
 #
-# The ratchet guards (scripts/checks/duplication.sh, file-size.sh,
-# stray-literals.sh and forwarders.sh) fail a rise and pass a fall with a
-# note, so a pull request that removes duplication, shortens a file, moves
-# strings to the catalogs or removes a forwarder touches none of the shared
-# ratchet files and conflicts with no other open pull request. This lane does
-# the tightening instead: once a day it runs each guard's --update on main
-# and opens one pull request that holds only the ratchet files, or moves its
-# open one to the new counts. When nothing fell it does nothing.
+# The ratchet guards (scripts/checks/duplication.sh, file-size.sh and
+# forwarders.sh) fail a rise and pass a fall with a note, so a pull request
+# that removes duplication, shortens a file or removes a forwarder touches
+# none of the shared ratchet files and conflicts with no other open pull
+# request. This lane does the tightening instead: once a day it runs each
+# guard's --update on main and opens one pull request that holds only the
+# ratchet files, or moves its open one to the new counts. When nothing fell it
+# does nothing.
 #
 # MAIN MOVES (#5049). The counts hold only for the commit they were measured
 # on: a merge after the measurement that grows a count within main's recorded
@@ -103,7 +103,6 @@ jobs:
           set -euo pipefail
           bash scripts/checks/duplication.sh
           bash scripts/checks/file-size.sh
-          bash scripts/checks/stray-literals.sh app/ferroehr-viewer/src
           bash scripts/checks/forwarders.sh
 
       # The open pull request lowers counts below what main measures now, so it
@@ -137,7 +136,6 @@ jobs:
             git checkout -- scripts/checks/duplication.count scripts/checks/duplication-baseline.txt
           fi
           bash scripts/checks/file-size.sh --update
-          bash scripts/checks/stray-literals.sh --update app/ferroehr-viewer/src
           forwarders_before=$(git show HEAD:scripts/checks/forwarders.count | awk '/^[[:space:]]*(#|$)/ { next } { print; exit }')
           bash scripts/checks/forwarders.sh --update
           forwarders_after=$(awk '/^[[:space:]]*(#|$)/ { next } { print; exit }' scripts/checks/forwarders.count)
@@ -148,7 +146,7 @@ jobs:
 
           git diff --name-only -- \
             scripts/checks/duplication.count scripts/checks/duplication-baseline.txt \
-            scripts/checks/file-size.list scripts/checks/stray-literals.baseline \
+            scripts/checks/file-size.list \
             scripts/checks/forwarders.count scripts/checks/forwarders-baseline.txt >changed-files.txt
           other=$(git status --porcelain --untracked-files=no | awk '{ print $2 }' | grep -vxF -f changed-files.txt || true)
           if [ -n "$other" ]; then
@@ -193,7 +191,7 @@ jobs:
           branch="chore/ratchet-tighten"
           ratchet_files=(
             scripts/checks/duplication.count scripts/checks/duplication-baseline.txt
-            scripts/checks/file-size.list scripts/checks/stray-literals.baseline
+            scripts/checks/file-size.list
             scripts/checks/forwarders.count scripts/checks/forwarders-baseline.txt
           )
           open=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')

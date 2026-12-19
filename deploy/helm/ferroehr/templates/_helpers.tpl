@@ -990,28 +990,25 @@ because a client speaking plain HTTP to a TLS listener fails every call.
 {{- end }}
 
 {{/*
-The in-cluster root of the release's own CDR management surface, its base path
-included, as the viewer's `[cdr] management_base_url` names it. On the API port
-it is the CDR origin; on its own port (config.management.listen) the Service
-publishes that port and the listener serves plain HTTP whatever
-config.server.tls says, so the scheme there is always http.
-*/}}
-{{- define "ferroehr.cdrManagementUrl" -}}
-{{- $basePath := .Values.config.management.base_path | trimSuffix "/" }}
-{{- with include "ferroehr.managementOwnPort" . }}
-{{- printf "http://%s:%v%s" (include "ferroehr.fullname" $) . $basePath }}
-{{- else }}
-{{- printf "%s%s" (include "ferroehr.cdrOrigin" .) $basePath }}
-{{- end }}
-{{- end }}
-
-{{/*
 The in-cluster ITS-REST root of the release's own CDR, as FerroBRIDGE's
 `[cdr.endpoint] url` names it: the origin plus the REST base path, which is the server's
 own default when config.api.base_path is unset.
 */}}
 {{- define "ferroehr.cdrRestUrl" -}}
 {{- printf "%s%s" (include "ferroehr.cdrOrigin" .) (dig "api" "base_path" "/ferroehr/rest/openehr/v1" (.Values.config | default dict)) }}
+{{- end }}
+
+{{/*
+The in-cluster product root of the release's own CDR, as the viewer's `[cdr]
+base_url` names it: the REST base path less its `openehr/v1`, which the viewer
+adds for ITS-REST beside the CDR's `status` route.
+*/}}
+{{- define "ferroehr.viewerCdrUrl" -}}
+{{- $basePath := dig "api" "base_path" "/ferroehr/rest/openehr/v1" (.Values.config | default dict) | trimSuffix "/" }}
+{{- if not (hasSuffix "/openehr/v1" $basePath) }}
+{{- fail (printf "viewer.enabled is set and config.api.base_path is %q: the viewer reaches ITS-REST at its product root plus `openehr/v1`, so the base path must end in `/openehr/v1`." $basePath) }}
+{{- end }}
+{{- printf "%s%s/" (include "ferroehr.cdrOrigin" .) (trimSuffix "openehr/v1" $basePath | trimSuffix "/") }}
 {{- end }}
 
 {{/*

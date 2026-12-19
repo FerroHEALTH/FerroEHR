@@ -1156,10 +1156,6 @@
                 "clientId": {
                   "type": "string"
                 },
-                "publicBaseUrl": {
-                  "description": "The viewer's externally-reachable base URL, used to build the OIDC redirect.",
-                  "type": "string"
-                },
                 "caExistingSecret": {
                   "description": "An existing Secret holding a PEM bundle of extra certificate authorities the viewer trusts for the issuer.",
                   "type": "string"
@@ -1220,22 +1216,50 @@
         "affinity": {
           "type": "object"
         },
-        "telemetry": {
-          "description": "The viewer's console: the family's `[telemetry]` section, rendered as `FERROEHR_VIEWER__TELEMETRY__*` variables.",
+        "url": {
+          "description": "The viewer's address as a browser reaches it (APP_URL); the OIDC redirection endpoint is <url>/auth/callback. Required while the viewer is enabled.",
+          "type": "string"
+        },
+        "appKey": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingSecret": {
+              "description": "An existing Secret holding the viewer's APP_KEY. Required while the viewer is enabled.",
+              "type": "string"
+            },
+            "existingSecretKey": {
+              "description": "Key within appKey.existingSecret carrying the APP_KEY.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "signIn": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "basic": {
+              "description": "Offer the CDR account form on the sign-in page.",
+              "type": "boolean"
+            }
+          }
+        },
+        "log": {
+          "description": "How the viewer logs to stderr, as LOG_FORMAT and LOG_LEVEL.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "format": {
-              "description": "The console rendering.",
+              "description": "The line format.",
               "type": "string",
               "enum": [
-                "auto",
-                "json",
-                "pretty"
+                "text",
+                "json"
               ]
             },
-            "filter": {
-              "description": "The console filter directive; empty keeps the viewer's default.",
+            "level": {
+              "description": "The log level; empty keeps info.",
               "type": "string"
             }
           }

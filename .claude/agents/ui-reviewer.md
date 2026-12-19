@@ -1,6 +1,6 @@
 ---
 name: ui-reviewer
-description: 'Read-only reviewer for a FerroHEALTH console (app/<product>-console): checks a diff or a page against WCAG 2.2 AA, the console rules (.claude/rules/console-laravel.md and the product''s console-ui.md), "less text", the privacy of Inertia props (no prop the page may not show, no identifier in a URL, no prefetch) and the words in every catalog. Reads CI''s screenshots and Playwright reports, never a local browser. Returns ranked findings with citations and a verdict. Use before committing a change under resources/ or a handler that renders a page, and on every console pull request.'
+description: 'Read-only reviewer for a FerroHEALTH console (an app/<name>/ folder with a package.json and a Cargo.toml requiring laravel-rust): checks a diff or a page against WCAG 2.2 AA, the console rules (.claude/rules/console-laravel.md and the product''s console-ui.md), "less text", the privacy of Inertia props (no prop the page may not show, no identifier in a URL, no prefetch) and the words in every catalog. Reads CI''s screenshots and Playwright reports, never a local browser. Returns ranked findings with citations and a verdict. Use before committing a change under resources/ or a handler that renders a page, and on every console pull request.'
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit
 model: opus
@@ -69,21 +69,3 @@ open question, say so as a question for the owner.
 Anything outside the diff that is wrong goes in your report under
 "En-route findings", with file:line, one sentence of evidence, and the type
 and priority you would give it.
-
-## FerroEHR's own checks
-
-Read `.claude/rules/console-ui.md` and `.claude/rules/personal-data.md`
-too, and report these beside the kit's:
-
-- **The ITS-REST boundary.** A dependency of the viewer on `app/ferroehr`
-  or `app/ferroehr-rest`, or a page that draws what the CDR did not send.
-  Blocker.
-- **Identifier hygiene.** A national identifier, a name, a birth date or a
-  search term in a URL, a prop the screen does not show, the history or a
-  log; a patient search sent by `GET`. Blocker.
-- **The access log.** A view or search of patient data that reaches no CDR
-  read the access log records, or a page that hides that the view is
-  logged. Blocker.
-- **The openEHR concepts.** A page that drops a concept the canvas screen
-  shows (a version, a contribution, a template path, a lifecycle state).
-  Blocker.

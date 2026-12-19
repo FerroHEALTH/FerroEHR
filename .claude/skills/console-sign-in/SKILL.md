@@ -1,6 +1,6 @@
 ---
 name: console-sign-in
-description: Wires a FerroHEALTH console's sign-in, sign-out and session watch through ferrohealth-session (FerroSMART) as a Laravel for Rust request guard, with the pages from @ferrohealth/ui. Use when touching authentication, the operator type, protected routes, the sign-in, signed-out, session-expired or sign-in-stopped pages, Log out, or the session watch in app/*-console/.
+description: Wires a FerroHEALTH console's sign-in, sign-out and session watch through ferrohealth-session (FerroSMART) as a Laravel for Rust request guard, with the pages from @ferrohealth/ui. Use when touching authentication, the operator type, protected routes, the sign-in, signed-out, session-expired or sign-in-stopped pages, Log out, or the session watch in a console (app/<name>/ with a package.json and a Cargo.toml requiring laravel-rust).
 ---
 
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
@@ -39,7 +39,8 @@ cookies are not used. The recipe in full is section 5 of
 From `@ferrohealth/ui`, never drawn again in the console:
 
 - `SignInPage`: one provider button, and a basic form only where the
-  product's configuration asks for one.
+  product's configuration asks for one; with no provider configured, pass
+  `basic` alone and the page draws only the form.
 - `SignInStoppedPage`: the crate's `Pages::stopped` code and retry flag,
   in the package's words.
 - Signed out and session expired, from the crate's `Pages`.

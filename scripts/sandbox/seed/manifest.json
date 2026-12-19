@@ -4,8 +4,8 @@
     "it is synthetic, made up for the demo, and names no real person. scripts/sandbox/reseed.sh",
     "walks this file and drives the PUBLIC REST API only, as an administrator, a clinician and",
     "a patient's representative, so every write passes the same authorization and leaves the",
-    "same access record a client's does. It seeds the hosted sandbox every night and the",
-    "browser journeys' stack (scripts/ui-e2e.sh). Adding content means editing this file plus",
+    "same access record a client's does. It seeds the hosted sandbox every night.",
+    "Adding content means editing this file plus",
     "a body under scripts/sandbox/seed/, never the walker.",
     "",
     "What one run loads: 19 ADL 1.4 operational templates (the curated CKM pack, one",
@@ -136,7 +136,7 @@
     { "slug": "death-recent", "file": "scripts/sandbox/seed/templates/demo-death.opt", "example": "scripts/sandbox/seed/compositions/death-recent.json", "ehrs": [20], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "death-long-ago", "file": "scripts/sandbox/seed/templates/demo-death.opt", "example": "scripts/sandbox/seed/compositions/death-long-ago.json", "ehrs": [21], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "death-infant", "file": "scripts/sandbox/seed/templates/demo-death.opt", "example": "scripts/sandbox/seed/compositions/death-infant.json", "ehrs": [22], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "minimal-evaluation", "file": "app/ferroehr-viewer/tests/fixtures/minimal_evaluation.opt", "template_id": "minimal_evaluation.en.v1", "example": "generated", "ehrs": [0], "compositions_per_ehr": 1, "extra_versions": 1 }
+    { "slug": "minimal-evaluation", "file": "corpus/fixtures/service/knowledge/opt/minimal_evaluation.opt", "template_id": "minimal_evaluation.en.v1", "example": "generated", "ehrs": [0], "compositions_per_ehr": 1, "extra_versions": 1 }
   ],
 
   "flat_compositions": [

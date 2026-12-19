@@ -178,7 +178,7 @@ run_family decommission && probes_decommission
 uncovered "kubernetes platform" \
   "a separate harness covers it — scripts/deploy-probe-k8s.sh, recorded in kubernetes.json"
 uncovered "viewer journeys (#2164)" \
-  "scripts/ui-e2e.sh already drives these with a real browser; folding it in is the next step"
+  "the test-viewer CI job drives them in a browser against a stub CDR, not against this stack"
 
 
 probe_report "$PROBE_OUT" "compose"

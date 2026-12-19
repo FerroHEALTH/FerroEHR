@@ -94,14 +94,12 @@ env:
   # workflow passed `conclusion` on the pushed tree. Such a push only writes
   # the caches pull requests read: each rust-cache lane `cache_refresh` names
   # (its key's inputs moved, or main holds no entry) builds without running
-  # its tests, and ui-e2e-binary and ui-e2e-viewer write the exact-key binary
-  # caches and main's sccache entries. A push no queue run passed runs every
-  # lane.
+  # its tests, and ui-e2e-binary writes the exact-key binary cache and
+  # main's sccache entries. A push no queue run passed runs every lane.
   #
-  # perf and the browser lanes (ui-e2e, ui-docs-shots, viewer-login-smoke)
-  # run on the pull request when the viewer changed, and in full on the
-  # schedule. Perf A/B and the CPU budget read a clock, so they run in
-  # nightly.yml and never gate a merge (docs/ci-cd.md, #6517).
+  # The viewer's screens run in test-viewer on the pull request when the
+  # viewer changed, and in full on the schedule. Perf A/B and the CPU budget
+  # read a clock, so they run in nightly.yml and never gate a merge (docs/ci-cd.md, #6517).
   # No lane reads anything a queue run cannot: the conformance catalogue runs
   # for a push in containers.yml, against the images it pushes.
   #
@@ -109,8 +107,8 @@ env:
   # per-job rust-cache entries and the sccache entries; PR branches restore
   # main's warm cache and never publish their own. PR-branch caches are read by nothing else (GHA
   # cache scoping), so letting every PR save would only thrash the shared
-  # 10 GB repo quota and evict the caches that matter — including the ui-e2e
-  # exact-key binary caches below. actions-cache-prune.yml deletes what main
+  # 10 GB repo quota and evict the caches that matter — including the server
+  # binary's exact-key cache below. actions-cache-prune.yml deletes what main
   # replaced and every entry outside main (#6388).
 
 jobs:
@@ -565,18 +563,6 @@ jobs:
             exit 1
           fi
           echo "OK: no attribution found."
-
-      # ---- stray-literals ----------------------------------------------
-      # No viewer string a reader sees outside its catalog under
-      # app/ferroehr-viewer/locales/, beyond the per-file baseline the remaining
-      # strings hold while they move (#300). A fall passes, and
-      # ratchet-tighten.yml lowers the baseline on main.
-      - name: stray-literals / Stray-literal ratchet self-test
-        if: ${{ !cancelled() }}
-        run: bash scripts/checks/stray-literals.sh --self-test
-      - name: stray-literals / Stray literals in the viewer
-        if: ${{ !cancelled() }}
-        run: bash scripts/checks/stray-literals.sh app/ferroehr-viewer/src
 
       # ---- duplication -------------------------------------------------
       # Code is written once (.claude/rules/rust-style.md, #4454): the duplicated
@@ -1241,21 +1227,6 @@ jobs:
       - name: default-style / Access-layer rationale cites durable sources
         if: ${{ !cancelled() }}
         run: bash scripts/checks/access-provenance.sh
-
-      # ---- e2e-waits ---------------------------------------------------
-      # E2E wait guard (#3296): a browser journey holds the bounded
-      # `common::Element`, never a raw `WebElement`/`SelectElement`, and waits on a
-      # condition rather than on a timer. The guard's scope is fixed (every journey
-      # file, always) — the migration that landed it swept all 26, so the tree is
-      # clean. The detector is mutation-proven by its own `--self-test`, which runs
-      # first, so a pattern that silently matched nothing would fail the job rather
-      # than report OK.
-      - name: e2e-waits / The detector catches what it claims to catch
-        if: ${{ !cancelled() }}
-        run: bash scripts/checks/e2e-waits.sh --self-test
-      - name: e2e-waits / E2E journeys wait on conditions through the bounded harness
-        if: ${{ !cancelled() }}
-        run: bash scripts/checks/e2e-waits.sh
 
       # ---- docs-claims -------------------------------------------------
       # Docs-claim guard (#1984): a documented KEY must exist in the thing it
@@ -2096,21 +2067,47 @@ jobs:
           path: target/instructions/
           retention-days: 14
 
-  # ── The viewer's own build + unit tests ────────────────────────────────────
-  # The viewer links none of the CDR's application crates, so it shares
-  # little build cache with them. It needs no database.
+  # ── The viewer: its Rust tests, its bundle and its screens ─────────────────
+  # The viewer links none of the CDR's application crates and needs no
+  # database. Its screens run in Playwright with axe over the stub CDR and the
+  # loopback provider of app/ferroehr-viewer/tests/e2e/, and the console-screens
+  # artifact is what a reviewer checks against the design and what
+  # scripts/site/console-screens.sh copies into the book and the README.
   test-viewer:
     name: build & test (viewer)
     needs: changes
     if: github.event_name != 'merge_group' && (needs.changes.outputs.viewer_crate == 'true' && (needs.changes.outputs.queue_verified != 'true' || contains(fromJSON(needs.changes.outputs.cache_refresh), 'test-viewer')))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
+    defaults:
+      run:
+        working-directory: app/ferroehr-viewer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/ferroehr-viewer/.node-version
+          package-manager-cache: false
+      - name: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Lint and format (Vite Plus)
+        run: npm run check
+      - name: Type check
+        if: ${{ !cancelled() }}
+        run: npm run types:check
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: npm test
+      - name: Build the bundle
+        if: ${{ !cancelled() }}
+        run: npm run build
+      - name: npm audit
+        if: ${{ !cancelled() }}
+        run: npm audit --omit=dev --audit-level=high
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           # sccache holds the compiled crates when its bucket exists (#6521).
@@ -2126,10 +2123,23 @@ jobs:
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-nextest
+      # Built ahead so the Playwright server timeout covers the start alone.
       - run: cargo build --locked -p ferroehr-viewer
       - if: needs.changes.outputs.queue_verified != 'true'
         run: cargo nextest run --locked -p ferroehr-viewer --no-tests=pass --profile ci
-
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: The screens, with axe
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: console-screens
+          path: |
+            app/ferroehr-viewer/screens
+            app/ferroehr-viewer/playwright-report
+          if-no-files-found: ignore
+          retention-days: 14
   # ── The Helm chart's lint + golden renders (issue #2110) ────────────────────
   # deploy/helm/validate.sh is the only check in the repository that pins the
   # chart's security posture — runAsNonRoot, readOnlyRootFilesystem,
@@ -2251,7 +2261,7 @@ jobs:
   # The instrument for what lives between "the code is correct" and "the
   # thing an operator runs works".
   #
-  # It reuses the binary the ui-e2e lane already builds, packaged COPY-only in
+  # It reuses the binary ui-e2e-binary already builds, packaged COPY-only in
   # seconds — building the image again here would double a long lane to prove
   # the same bytes.
   #
@@ -2324,12 +2334,11 @@ jobs:
   # provider of FerroSMART, the SMART authorization server that issues every
   # token the scenario presents: Keycloak and ZITADEL, each pinned by digest in
   # the overlays docs/VERSIONS.md names. It packages the server binary the
-  # ui-e2e lane builds and the viewer binary of ui-e2e-viewer, whose Launch
-  # button starts the scenario's EHR launch. The merge queue skips it: the pull
-  # request's run of the same tree proved it.
+  # ui-e2e-binary lane builds. The merge queue skips it: the pull request's
+  # run of the same tree proved it.
   deploy-probe-hospital:
     name: deploy-probe hospital (${{ matrix.upstream }})
-    needs: [changes, ui-e2e-binary, ui-e2e-viewer]
+    needs: [changes, ui-e2e-binary]
     if: >-
       github.event_name != 'merge_group' &&
       (needs.changes.outputs.code_runs == 'true' || needs.changes.outputs.deploy == 'true') &&
@@ -2350,12 +2359,6 @@ jobs:
         with:
           name: ui-e2e-server-binary
           path: bin/amd64
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ui-e2e-console
-          path: ui-e2e-console-stage
-      - name: Place the prebuilt viewer in the image context
-        run: install -m0755 ui-e2e-console-stage/ferroehr-viewer bin/amd64/ferroehr-viewer
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Package the app image (COPY-only, seconds)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -2365,14 +2368,6 @@ jobs:
           target: runtime-prebuilt
           load: true
           tags: ferroehr:deploy-probe
-      - name: Package the viewer image (COPY-only, seconds)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: docker/viewer/Dockerfile
-          target: runtime-prebuilt
-          load: true
-          tags: ferroehr-viewer:deploy-probe
       - name: Package the postgres image (base + security updates)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -2385,7 +2380,6 @@ jobs:
       - name: Probe the hospital scenario
         env:
           FERROEHR_IMAGE: ferroehr:deploy-probe
-          FERROEHR_VIEWER_IMAGE: ferroehr-viewer:deploy-probe
           FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:deploy-probe
           PROBE_ONLY: hospital
           PROBE_HOSPITAL_UPSTREAM: ${{ matrix.upstream }}
@@ -2420,28 +2414,28 @@ jobs:
       # the manifests and sources and needs no toolchain.
       - run: cargo-machete
 
-  # ── The CDR binary the ui-e2e battery runs against (#335) ─────────────────
+  # ── The CDR binary the image lanes package (#335) ─────────────────────────
   # The server binary is compiled here natively, in the pinned
   # rust:*-slim-trixie image and never inside a Dockerfile, under the `e2e`
-  # profile (the release profile without LTO, #3490), and ui-e2e PACKAGES it
-  # with `runtime-prebuilt`, the final target containers.yml ships. No layer
-  # cache can serve an in-image build: every ui-e2e trigger path is in the
-  # build context.
+  # profile (the release profile without LTO, #3490), and its consumers
+  # PACKAGE it with `runtime-prebuilt`, the final target containers.yml ships.
+  # No layer cache can serve an in-image build: every consumer's trigger path
+  # is in the build context.
   #
   # Two caches, strongest first:
   #   1. the finished binary, keyed on the exact content of every input the
-  #      server build reads, so a viewer-only PR compiles nothing;
+  #      server build reads, so a PR that changes none compiles nothing;
   #   2. sccache (per compilation unit) for the miss case.
   #
   # SOURCE_DATE_EPOCH is pinned and REVISION is not passed: app/ferroehr/build.rs
   # bakes both through `cargo:rustc-env`, and sccache keys on `env!` values
   # (github.com/mozilla/sccache docs/Rust.md), so a per-run value would make
   # the largest first-party crates uncacheable. build.rs then reads
-  # SHA=unknown; the battery asserts behaviour, never provenance, and
+  # SHA=unknown; its consumers assert behaviour, never provenance, and
   # containers.yml stamps github.sha into the published images.
   #
-  # Consumers: the ui-e2e battery, the `chart-boot` job, the `conformance` job
-  # (#4539) and `deploy-probe` (#5271); scripts/checks/binary-consumers.sh
+  # Consumers: the `chart-boot` job, the `conformance` job (#4539),
+  # `deploy-probe` (#5271) and `deploy-probe-hospital`; scripts/checks/binary-consumers.sh
   # holds every consumer's lanes here. The job id and name are
   # branch-protection check names. The steps are .github/actions/server-binary,
   # shared with nightly.yml's perf binaries and the scheduled deploy probe under one cache
@@ -2452,7 +2446,6 @@ jobs:
     needs: changes
     if: >-
       github.event_name != 'merge_group' && (
-      needs.changes.outputs.viewer == 'true' ||
       needs.changes.outputs.chart_boot == 'true' ||
       (needs.changes.outputs.perf == 'true' && github.event_name == 'push') ||
       (needs.changes.outputs.conformance == 'true' && github.event_name != 'push') ||
@@ -2483,354 +2476,8 @@ jobs:
         with:
           artifact-name: ui-e2e-server-binary
 
-  # ── Viewer + e2e test binaries, prebuilt in parallel (issue #335) ──────────
-  # The second half of the compile-nothing-in-the-battery split (#335): this
-  # job builds the host viewer and the nextest test binaries beside
-  # ui-e2e-binary and ships them as one artifact; the battery job then only
-  # composes, seeds, and drives the browser.
-  #
-  # Runs on the BARE runner (not a container) deliberately: the viewer binary
-  # executes on the battery job's host, and the e2e binaries bake
-  # env!("CARGO_MANIFEST_DIR") paths at compile time — both jobs being
-  # ubuntu-latest gives them the same glibc AND the same workspace path
-  # (/home/runner/work/<repo>/<repo>), so the baked paths resolve. Keep this
-  # job and ui-e2e on the same runner image always. Kept on a verified push,
-  # like ui-e2e-binary, as main's writer of its exact-key cache (#4546).
-  ui-e2e-viewer:
-    name: ui-e2e viewer + test binaries
-    needs: changes
-    # The hospital scenario launches an app through the viewer (#5880), so the
-    # deploy-probe-hospital job packages this binary too.
-    if: >-
-      github.event_name != 'merge_group' && (needs.changes.outputs.viewer == 'true' ||
-      ((needs.changes.outputs.code_runs == 'true' || needs.changes.outputs.deploy == 'true') && needs.changes.outputs.queue_verified != 'true'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Cache 1 — the built outputs themselves, exact key, no restore-keys
-      # (the ui-e2e-binary pattern above): the key covers everything the
-      # viewer + its e2e binaries read. app/ferroehr, app/ferroehr-rest,
-      # app/ferroehr-server are deliberately absent — the viewer consumes the
-      # CDR strictly over ITS-REST and never links those crates, so a
-      # server-only PR reuses the viewer artifact.
-      # NOTE: `ui-e2e-console-*` here is a cache/artifact IDENTITY string, not
-      # prose — renaming it would strand every stored entry, so it stays.
-      - id: viewer-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ui-e2e-console-stage
-          key: ui-e2e-console-1.100.1-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/**', 'crates/**', 'app/ferroehr-viewer/**') }}
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        if: steps.viewer-cache.outputs.cache-hit != 'true'
-        with:
-          # Registry-only cache; sccache owns compilation caching (the same
-          # split, for the same lockfile-rotation reason, as the jobs above).
-          cache-targets: false
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        if: steps.viewer-cache.outputs.cache-hit != 'true'
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
-        if: steps.viewer-cache.outputs.cache-hit != 'true'
-        with:
-          tool: cargo-nextest
-      - name: Build the viewer + archive the e2e test binaries
-        if: steps.viewer-cache.outputs.cache-hit != 'true'
-        env:
-          SCCACHE_GHA_ENABLED: "true"
-          # Only main writes (the cache policy above, #3490): a pull-request
-          # entry is readable by that pull request alone, and its writes evicted
-          # main's from the full 10 GB quota (github.com/mozilla/sccache,
-          # docs/Configuration.md, SCCACHE_GHA_RW_MODE).
-          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
-          RUSTC_WRAPPER: sccache
-          # "Incrementally compiled crates cannot be cached"
-          # (github.com/mozilla/sccache#known-caveats).
-          CARGO_INCREMENTAL: "0"
-          # A throttled cache backend (Azure 503 ServerBusy) failed sccache's
-          # startup probe and with it the build (#5556); skip the probe and use
-          # the configured mode, so a busy cache only costs misses
-          # (github.com/mozilla/sccache, docs/Configuration.md,
-          # SCCACHE_SKIP_CACHE_CHECK).
-          SCCACHE_SKIP_CACHE_CHECK: "true"
-        run: |
-          set -euo pipefail
-          cargo nextest archive -p ferroehr-viewer \
-            --archive-file ui-e2e-tests.tar.zst
-          cargo build --locked -p ferroehr-viewer --bin ferroehr-viewer
-          # One staging tree = one artifact = one cache path. The viewer
-          # binary's executable bit is restored by the battery job (GitHub
-          # artifacts do not preserve file permissions).
-          mkdir -p ui-e2e-console-stage
-          cp target/debug/ferroehr-viewer ui-e2e-console-stage/
-          cp ui-e2e-tests.tar.zst ui-e2e-console-stage/
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.viewer-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        with:
-          path: ui-e2e-console-stage
-          key: ${{ steps.viewer-cache.outputs.cache-primary-key }}
-      - name: sccache statistics
-        if: always() && steps.viewer-cache.outputs.cache-hit != 'true'
-        env:
-          SCCACHE_GHA_ENABLED: "true"
-        run: ${SCCACHE_PATH} --show-stats
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ui-e2e-console
-          path: ui-e2e-console-stage
-          if-no-files-found: error
-          retention-days: 1
-
-  # ── Viewer E2E (merge gate for viewer-touching changes) ────────────────────
-  # Runs the full composed journey battery (scripts/ui-e2e.sh): postgres +
-  # ferroehr + Keycloak via compose, the viewer + e2e binaries prebuilt by the
-  # jobs above, chromedriver journeys with the browser-console gate. Screenshots
-  # upload on success AND failure (human review — no pixel-diff assertions).
-  # The pipeline's critical path (#3120): this job cannot start until the
-  # binaries it downloads exist, so the wall clock is `ui-e2e-binary` plus this.
-  # The journeys run `-j 1` because all 139 share one composed stack and one
-  # browser; sharding gives each shard its own stack, so the serialization holds
-  # inside a shard and the shards divide the wall clock. That sidesteps the
-  # question of which journeys are order-dependent rather than answering it —
-  # the answer is worth having, and it is not this file's to give.
-  ui-e2e:
-    name: ui-e2e ${{ matrix.viewport }} ${{ matrix.shard }}/${{ needs.changes.outputs.ui_e2e_shard_count }}
-    needs: [changes, ui-e2e-binary, ui-e2e-viewer]
-    if: needs.changes.outputs.viewer == 'true' && (github.event_name == 'pull_request' || github.event_name == 'schedule')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # The battery runs once at the desktop width and once at a phone's 390 px,
-    # by device emulation in the harness (UI_E2E_VIEWPORT, #3910).
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.ui_e2e_shards) }}
-        viewport: [desktop, phone]
-    # `contents: read` is all it needs: nothing here writes to a registry.
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Nothing compiles in this job (#335): the server binary,
-      # the viewer, and the e2e test binaries all arrive as artifacts from
-      # the two parallel jobs above. The toolchain stays only because
-      # `cargo nextest run --archive-file` is a cargo subcommand; nextest
-      # resolves no dependencies here, so the job restores and writes no cache
-      # (#6388).
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          cache: false
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
-        with:
-          tool: cargo-nextest
-      # The CDR image is PACKAGED here, never compiled here (issue #335 — the
-      # rationale is on the ui-e2e-binary job above). `runtime-prebuilt` is
-      # COPY-only, so this is a seconds-long step with no layer-cache backend
-      # involved at all — which is why GHCR stays product-images-only
-      # (ferroehr, ferroehr-postgres, ferroehr-viewer) and no
-      # `build-cache` package is published beside them (owner call 2026-07-26).
-      # `load: true` puts the result in the docker store so the compose
-      # `--no-build` below finds it.
-      #
-      # The artifact download loses the executable bit (GitHub artifacts do not
-      # preserve file permissions), which is exactly why the Dockerfile COPYs
-      # the binary with `--chmod=0755`
-      # (docs.docker.com/reference/dockerfile — COPY --chmod).
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ui-e2e-server-binary
-          path: bin/amd64
-      # The prebuilt viewer + e2e binaries from the ui-e2e-viewer job. The
-      # artifact download strips the executable bit (GitHub artifacts do not
-      # preserve file permissions) — restored here for the viewer binary; the
-      # binaries inside the nextest archive keep theirs (tar preserves modes).
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ui-e2e-console
-          path: ui-e2e-console-stage
-      - name: Place the prebuilt viewer where the harness expects it
-        run: |
-          set -euo pipefail
-          mkdir -p target/debug
-          install -m0755 ui-e2e-console-stage/ferroehr-viewer target/debug/ferroehr-viewer
-          test -f ui-e2e-console-stage/ui-e2e-tests.tar.zst
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Package the app image (COPY-only, seconds)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: docker/Dockerfile
-          target: runtime-prebuilt
-          load: true
-          tags: ferroehr:ui-e2e
-      - name: Build the postgres image (COPY-only, seconds)
-        run: docker buildx build --load -t ferroehr-postgres:ui-e2e docker/postgres
-      - name: Run the E2E journey battery
-        # UI_E2E_NO_BUILD makes ui-e2e.sh `up --no-build` the pre-built
-        # images; the two PREBUILT vars make it run the viewer + e2e
-        # binaries the ui-e2e-viewer job compiled — zero rustc here.
-        env:
-          UI_E2E_NO_BUILD: "1"
-          UI_E2E_PREBUILT_VIEWER: "1"
-          UI_E2E_NEXTEST_ARCHIVE: ${{ github.workspace }}/ui-e2e-console-stage/ui-e2e-tests.tar.zst
-          FERROEHR_IMAGE: ferroehr:ui-e2e
-          FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:ui-e2e
-          UI_E2E_PARTITION: hash:${{ matrix.shard }}/${{ needs.changes.outputs.ui_e2e_shard_count }}
-          UI_E2E_VIEWPORT: ${{ matrix.viewport }}
-        run: bash scripts/ui-e2e.sh
-      - name: Upload journey screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ui-e2e-screenshots-${{ matrix.viewport }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
-          path: target/ui-e2e/screenshots/
-          if-no-files-found: ignore
-
-  # The book's viewer screenshots (website/book/src/viewer/img), captured by
-  # the `e2e_docs_shots` pass against the same composed stack and prebuilt
-  # binaries the journeys use, and uploaded as `ui-docs-shots` (#3634). The
-  # development machines run no compose stack, so this is where a viewer PR
-  # gets the captures `ui-screenshot-guard` asks it to commit: download the
-  # artifact, read every image, commit the ones the change moved.
-  ui-docs-shots:
-    name: ui-docs-shots
-    needs: [changes, ui-e2e-binary, ui-e2e-viewer]
-    if: needs.changes.outputs.viewer == 'true' && (github.event_name == 'pull_request' || github.event_name == 'schedule')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # No cache, as in ui-e2e: nothing compiles here.
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          cache: false
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
-        with:
-          tool: cargo-nextest
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ui-e2e-server-binary
-          path: bin/amd64
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ui-e2e-console
-          path: ui-e2e-console-stage
-      - name: Place the prebuilt viewer where the harness expects it
-        run: |
-          set -euo pipefail
-          mkdir -p target/debug
-          install -m0755 ui-e2e-console-stage/ferroehr-viewer target/debug/ferroehr-viewer
-          test -f ui-e2e-console-stage/ui-e2e-tests.tar.zst
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Package the app image (COPY-only, seconds)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: docker/Dockerfile
-          target: runtime-prebuilt
-          load: true
-          tags: ferroehr:ui-e2e
-      - name: Build the postgres image (COPY-only, seconds)
-        run: docker buildx build --load -t ferroehr-postgres:ui-e2e docker/postgres
-      - name: Capture the documentation screenshots
-        env:
-          UI_E2E_NO_BUILD: "1"
-          UI_E2E_PREBUILT_VIEWER: "1"
-          UI_E2E_NEXTEST_ARCHIVE: ${{ github.workspace }}/ui-e2e-console-stage/ui-e2e-tests.tar.zst
-          FERROEHR_IMAGE: ferroehr:ui-e2e
-          FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:ui-e2e
-          UI_E2E_SHOTS_ONLY: "1"
-          UI_E2E_DOCS_SHOTS: "1"
-        run: bash scripts/ui-e2e.sh
-      - name: Upload the documentation screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ui-docs-shots
-          path: website/book/src/viewer/img/
-          if-no-files-found: error
-      # Every route at 1440 and 390 px, light and dark, for the family
-      # screenshot review (#3910); not committed.
-      - name: Upload the route screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ui-route-shots
-          path: target/ui-e2e/screenshots/routes/
-          if-no-files-found: error
-
-  # ── The viewer login smoke on a pull request (#3982) ───────────────────────
-  # docker/viewer/login-smoke.sh drives a real browser through the sign-in of
-  # a viewer IMAGE. It ran only in containers.yml on main and in the release,
-  # so the islands rebuild's broken sign-in surfaced first in the v5.4.0
-  # release (#3980, #3981). Here the viewer and CDR images are packaged
-  # COPY-only from the binaries ui-e2e-binary and ui-e2e-viewer already built
-  # (the `runtime-prebuilt` targets the published images use), and nothing is
-  # pushed. The asset chain of the RELEASE build stays containers.yml's check.
-  viewer-login-smoke:
-    name: viewer login smoke
-    needs: [changes, ui-e2e-binary, ui-e2e-viewer]
-    if: needs.changes.outputs.viewer == 'true' && (github.event_name == 'pull_request' || github.event_name == 'schedule')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ui-e2e-server-binary
-          path: bin/amd64
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ui-e2e-console
-          path: ui-e2e-console-stage
-      # docker/viewer/Dockerfile `runtime-prebuilt` COPYs
-      # bin/<arch>/ferroehr-viewer, the layout build-image.yml stages.
-      - name: Stage the viewer binary
-        run: |
-          set -euo pipefail
-          install -m0755 ui-e2e-console-stage/ferroehr-viewer bin/amd64/ferroehr-viewer
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Package the CDR image (COPY-only, seconds)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: docker/Dockerfile
-          target: runtime-prebuilt
-          load: true
-          tags: ferroehr:login-smoke
-      - name: Package the viewer image (COPY-only, seconds)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: docker/viewer/Dockerfile
-          target: runtime-prebuilt
-          load: true
-          tags: ferroehr-viewer:login-smoke
-      - name: Build the postgres image (COPY-only, seconds)
-        run: docker buildx build --load -t ferroehr-postgres:login-smoke docker/postgres
-      - name: Browser-driven login against the packaged viewer image
-        env:
-          FERROEHR_VIEWER_IMAGE: ferroehr-viewer:login-smoke
-          FERROEHR_IMAGE: ferroehr:login-smoke
-          FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:login-smoke
-        run: bash docker/viewer/login-smoke.sh
-
   # ── The compose/local image target (docker/Dockerfile runtime-from-source) ──
-  # ui-e2e packages the shipped `runtime-prebuilt` target (#335), so
+  # Every CI lane packages the shipped `runtime-prebuilt` target (#335), so
   # the in-image source build that docker-compose.dev.yml (the repo-dev
   # `up --build` posture) and docker/sut-ferroehr.yml (the conformance SUT
   # stack) rely on would otherwise have no CI exercise at all.
@@ -2881,44 +2528,6 @@ jobs:
           file: docker/viewer/Dockerfile
           target: runtime-from-source
           push: false
-
-  # Screenshot-freshness guard (the changelog-guard pattern): a PR that
-  # changes the viewer UI must re-capture the published book screenshots in
-  # the same PR (freshness, not pixels — owner decision). Escape hatch: the
-  # `no-ui-visual-change` label for BFF-only/comment/test changes.
-  #
-  # PULL-REQUEST ONLY, deliberately (#2777): both halves — the merge-base diff
-  # and the label — are pull-request payload, and neither exists on a
-  # merge_group event. It has already gated this pull request by then.
-  ui-screenshot-guard:
-    name: ui-screenshot-guard
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read # the labels when the step runs
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Require refreshed screenshots for UI changes
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          # Read when the step runs: a re-run replays the event payload (#3948).
-          HAS_LABEL=$(gh api "repos/${GH_REPO}/pulls/${PR}" --jq 'any(.labels[].name; . == "no-ui-visual-change")')
-          if [ "$HAS_LABEL" = "true" ]; then
-            echo "no-ui-visual-change label set — guard skipped."; exit 0
-          fi
-          bash scripts/checks/ui-screenshot.sh --self-test
-          bash scripts/checks/ui-screenshot.sh "$BASE" "$HEAD"
 
   # Crate-version guard: a PR never edits the lockstep version of the
   # published crates/* members or their internal requirements; only the
@@ -3461,15 +3070,10 @@ jobs:
       - helm-golden
       - unused-deps
       - ui-e2e-binary
-      - ui-e2e-viewer
-      - ui-e2e
-      - ui-docs-shots
-      - viewer-login-smoke
       - deploy-probe
       - deploy-probe-hospital
       - server-image-from-source
       - viewer-image-from-source
-      - ui-screenshot-guard
       - privacy-boundary
       - migration-immutability
       - changelog

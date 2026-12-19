@@ -54,6 +54,9 @@ config:
 
 viewer:
   enabled: true
+  url: https://viewer.ferroehr.invalid
+  appKey:
+    existingSecret: ferroehr-viewer-app-key
 
 # No FerroPIX beside it: the local EHR index above.
 ferropix:

@@ -1,0 +1,86 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The user's sign-in and the gate in front of every page.
+
+use laravel::testing::MakesHttpRequests as _;
+
+use crate::support::{SESSION_COOKIE, Viewer};
+
+#[tokio::test]
+async fn a_guest_is_sent_to_the_sign_in_page() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    viewer.app.get("/").await.assert_redirect_to("/sign-in");
+}
+
+#[tokio::test]
+async fn a_cookie_that_names_no_session_is_sent_to_the_expired_page() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    viewer
+        .app
+        .get("/")
+        .cookie(SESSION_COOKIE, "synthetic-ended-session")
+        .await
+        .assert_redirect_to("/session-expired");
+}
+
+#[tokio::test]
+async fn the_sign_in_page_is_its_inertia_page() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let page = viewer.app.get("/sign-in").await;
+    page.assert_ok();
+    page.assert_inertia().component("Auth/SignIn");
+}
+
+#[tokio::test]
+async fn a_signed_in_user_is_sent_home_from_the_sign_in_page() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer
+        .app
+        .get("/sign-in")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to("/");
+}
+
+#[tokio::test]
+async fn the_signed_out_and_expired_pages_clear_the_history() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    for (path, component) in [
+        ("/signed-out", "Auth/SignedOut"),
+        ("/session-expired", "Auth/SessionExpired"),
+    ] {
+        let page = viewer.app.get(path).await;
+        page.assert_ok();
+        let page = page.assert_inertia();
+        page.component(component);
+        assert!(page.page().clear_history, "{path} clears the history");
+    }
+}
+
+#[tokio::test]
+async fn a_sign_out_ends_the_session() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer
+        .app
+        .post("/logout")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_cookie_expired(SESSION_COOKIE);
+    viewer
+        .app
+        .get("/")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to("/session-expired");
+}
+
+#[tokio::test]
+async fn an_unknown_path_answers_the_not_found_page() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let page = viewer.app.get("/no-such-page").await;
+    page.assert_not_found();
+    page.assert_inertia().component("Error");
+}

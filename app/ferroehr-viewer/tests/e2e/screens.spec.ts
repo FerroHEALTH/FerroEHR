@@ -1,0 +1,200 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import { expect, test, type Page } from '@playwright/test';
+
+import { capture } from './capture';
+
+test('the overview reads the CDR', async ({ page }, info) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    await expect(page.getByText('12,408').filter({ visible: true }).first()).toBeVisible();
+    // The top bar's status pill is left out of a phone's top bar; the status card holds it there.
+    if (info.project.name !== 'phone') {
+        await expect(page.getByText('CDR up').filter({ visible: true }).first()).toBeVisible();
+    }
+    await expect(page.getByText('The CDR', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('org.example.vitals').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Nothing needs attention.')).toBeVisible();
+    await capture(page, 'overview');
+});
+
+test('the preferences page', async ({ page }) => {
+    await page.goto('/preferences');
+    await expect(page.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();
+    await capture(page, 'preferences');
+});
+
+test('the help page states the build and the CDR', async ({ page }) => {
+    await page.goto('/help');
+    await expect(page.getByText('laravel-rust')).toBeVisible();
+    await expect(page.getByText('FerroEHR 6.0.0, ITS-REST 1.1.0').first()).toBeVisible();
+    await capture(page, 'help');
+});
+
+test('the keyboard shortcuts dialog', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone', 'a phone has no keyboard shortcuts');
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    await page.keyboard.press('?');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await capture(page, 'shortcuts', { fullPage: false });
+});
+
+test('the command menu', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone', 'a phone opens no command menu from the keyboard');
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await capture(page, 'command-menu', { fullPage: false });
+});
+
+test('the user menu', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone', 'a phone holds the user menu in its menu sheet');
+    await page.goto('/');
+    await page.getByRole('button', { name: /Sam Example/ }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await capture(page, 'user-menu', { fullPage: false });
+});
+
+test('the product switcher', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone', 'a phone holds the switcher in its menu sheet');
+    await page.goto('/');
+    await page
+        .getByRole('button', { name: /FerroEHR/ })
+        .first()
+        .click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await capture(page, 'switcher', { fullPage: false });
+});
+
+test('the phone menu', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'only a phone draws the menu sheet');
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Open the menu' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await capture(page, 'phone-menu', { fullPage: false });
+});
+
+test('a saved preference is confirmed', async ({ page }) => {
+    await page.goto('/preferences');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Your preferences are saved in this browser.')).toBeVisible();
+    await capture(page, 'toast', { fullPage: false });
+});
+
+test('the not-found page', async ({ page }) => {
+    await page.goto('/no-such-page');
+    await capture(page, 'not-found');
+});
+
+/**
+ * Answers `/` with the error page for `status`, drawn in the signed-in frame: no route of the
+ * viewer answers 403 or 503 for a whole page, so the page object the server sent is rewritten to
+ * the `Error` component the framework renders for an aborted request.
+ */
+async function errorPage(page: Page, status: number) {
+    await page.route('**/', async (route) => {
+        const answer = await route.fetch();
+        const html = await answer.text();
+        const drawn = html.replace(
+            /(<script data-page="app" type="application\/json">)([\s\S]*?)(<\/script>)/,
+            (_whole, open: string, json: string, close: string) => {
+                const object = JSON.parse(json) as { component: string; props: Record<string, unknown> };
+                object.component = 'Error';
+                object.props.error = { status, message: '' };
+                return `${open}${JSON.stringify(object).replaceAll('<', '\\u003c').replaceAll('/', '\\/')}${close}`;
+            },
+        );
+        await route.fulfill({ response: answer, body: drawn });
+    });
+    await page.goto('/');
+}
+
+test('the forbidden page', async ({ page }) => {
+    await errorPage(page, 403);
+    await expect(page.getByRole('heading', { name: 'You do not have access to this page' })).toBeVisible();
+    await capture(page, 'forbidden');
+});
+
+test('the unavailable page', async ({ page }) => {
+    await errorPage(page, 503);
+    await expect(page.getByRole('heading', { name: 'The CDR is not available' })).toBeVisible();
+    await capture(page, 'unavailable');
+});
+
+test.describe('another CDR account', () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    /** Signs in with the CDR account `user`, which the stub CDR answers in its own way. */
+    async function signIn(page: Page, user: string) {
+        await page.goto('/sign-in');
+        await page.getByLabel('Username').fill(user);
+        await page.getByLabel('Password').fill('synthetic-password');
+        await page.getByRole('button', { name: /Sign in/ }).click();
+        await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    }
+
+    test('the overview of an empty CDR', async ({ page }) => {
+        await signIn(page, 'synthetic-empty');
+        await expect(page.getByText('The CDR holds no stored query.')).toBeVisible();
+        await capture(page, 'empty');
+    });
+
+    test('the overview lists every read the CDR refused', async ({ page }) => {
+        await signIn(page, 'synthetic-refused');
+        await expect(page.getByText('Needs attention').filter({ visible: true }).first()).toBeVisible();
+        await capture(page, 'attention');
+    });
+});
+
+test('no response is stored by a cache', async ({ page }) => {
+    const answer = await page.goto('/');
+    expect(answer?.headers()['cache-control']).toBe('no-store');
+});
+
+test('every script runs by its nonce', async ({ page }) => {
+    const answer = await page.goto('/');
+    const policy = answer?.headers()['content-security-policy'] ?? '';
+    expect(policy).toContain("script-src 'nonce-");
+    expect(policy).not.toContain("'unsafe-eval'");
+});
+
+test.describe('signed out', () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test('the sign-in page offers FerroSMART and a CDR account', async ({ page }) => {
+        await page.goto('/sign-in');
+        await expect(page.getByText('Continue with FerroSMART').first()).toBeVisible();
+        await capture(page, 'sign-in');
+    });
+
+    test('a CDR account signs in', async ({ page }) => {
+        await page.goto('/sign-in');
+        await page.getByLabel('Username').fill('synthetic-user');
+        await page.getByLabel('Password').fill('synthetic-password');
+        await page.getByRole('button', { name: /Sign in/ }).click();
+        await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    });
+
+    test('a stopped sign-in says why', async ({ page }) => {
+        await page.goto('/auth/callback?code=synthetic-code&state=synthetic-state');
+        await capture(page, 'sign-in-stopped');
+    });
+
+    test('the session-expired page', async ({ page }) => {
+        await page.goto('/session-expired');
+        await capture(page, 'session-expired');
+    });
+
+    test('the signed-out page', async ({ page }) => {
+        await page.goto('/signed-out');
+        await capture(page, 'signed-out');
+    });
+
+    test('a guest is sent to the sign-in page', async ({ page }) => {
+        await page.goto('/');
+        await expect(page).toHaveURL(/\/sign-in$/);
+    });
+});

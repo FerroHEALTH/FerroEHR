@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# The viewer the screens photograph: an invented site that runs two other
+# FerroHEALTH products, over the stub CDR of `cdr.ts`, signed in at the
+# loopback provider of `provider.ts` and offering the CDR account form.
+
+[site]
+organisation = "Acme Hospital"
+profile_url = "http://127.0.0.1:18090/profile"
+time_zone = "Europe/Amsterdam"
+products = [
+    { id = "ferrosmart", url = "http://127.0.0.1:8001/" },
+    { id = "ferrotask", url = "http://127.0.0.1:8002/" },
+]
+
+[cdr]
+base_url = "http://127.0.0.1:18080/ferroehr/rest/"
+
+[sign_in]
+basic = true
+
+[session]
+secure_cookie = false
+
+[oidc]
+issuer = "http://127.0.0.1:18090"
+authorization_endpoint = "http://127.0.0.1:18090/authorize"
+token_endpoint = "http://127.0.0.1:18090/token"
+jwks_uri = "http://127.0.0.1:18090/jwks.json"
+end_session_endpoint = "http://127.0.0.1:18090/end-session"
+revocation_endpoint = "http://127.0.0.1:18090/revoke"
+client_id = "ferroehr-viewer"
+redirect_uri = "http://127.0.0.1:8000/auth/callback"
+post_logout_redirect_uri = "http://127.0.0.1:8000/signed-out"
+scopes = ["openid", "user/*.rs"]

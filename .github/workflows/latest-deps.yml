@@ -72,20 +72,13 @@ jobs:
         run: cargo update
       - name: Check the workspace against it
         id: check
-        # The viewer is excluded from --all-features lanes (mutually
-        # exclusive hydrate/ssr, compile_error!-guarded) and checked
-        # per-feature instead — the same split as ci.yml.
-        #
         # The exit status is CAPTURED, not propagated: a break here is the
         # finding this lane exists to report, and the log is carried into the
         # issue body so the first-line triage needs no run archaeology.
         run: |
           set -uo pipefail
           status=0
-          {
-            cargo check --workspace --exclude ferroehr-viewer --all-targets --all-features &&
-              cargo check -p ferroehr-viewer --all-targets
-          } 2>&1 | tee check.log || status=$?
+          cargo check --workspace --all-targets --all-features 2>&1 | tee check.log || status=$?
           echo "status=$status" >> "$GITHUB_OUTPUT"
           echo "cargo check exited ${status}"
       - name: Write the tracking-issue body
@@ -98,8 +91,8 @@ jobs:
             printf 'The scheduled latest-deps run found that the newest in-range dependency set no'
             printf ' longer compiles (Cargo book: verifying latest dependencies).\n\n'
             printf 'Run: %s\n\n' "$RUN_URL"
-            printf 'Triage: reproduce with `cargo update && cargo check --workspace --exclude'
-            printf ' ferroehr-viewer --all-targets --all-features`, then either fix the'
+            printf 'Triage: reproduce with `cargo update && cargo check --workspace'
+            printf ' --all-targets --all-features`, then either fix the'
             printf ' incompatibility or pin the offending range with a dated comment.\n\n'
             printf '<details><summary>Last 200 lines of the check log</summary>\n\n```\n'
             tail -n 200 check.log

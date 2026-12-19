@@ -23,7 +23,7 @@ metadata:
     kubernetes.io/description: >-
       Ingress for the CDR: only the API port (and the management port when enabled), but from EVERY source — this policy narrows ports, NOT sources (networkPolicy.ingressAllowAll=true). Set networkPolicy.ingressFrom for a PHI workload.
   labels:
-    helm.sh/chart: ferroehr-44.1.12-rc11
+    helm.sh/chart: ferroehr-45.0.0-rc11
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc11"
@@ -59,9 +59,9 @@ metadata:
   name: ferroehr-viewer
   annotations:
     kubernetes.io/description: >-
-      Ingress for the viewer: only its HTTP port, but from EVERY source — this policy narrows ports, NOT sources (viewer.networkPolicy.ingressAllowAll=true). Set viewer.networkPolicy.ingressFrom for a PHI workload. Egress admits the CDR (its API port, and its management port when that is its own) and DNS only.
+      Ingress for the viewer: only its HTTP port, but from EVERY source — this policy narrows ports, NOT sources (viewer.networkPolicy.ingressAllowAll=true). Set viewer.networkPolicy.ingressFrom for a PHI workload. Egress admits the CDR's API port and DNS, and the OIDC issuer on 443 when viewer.auth.oidc.enabled is set.
   labels:
-    helm.sh/chart: ferroehr-44.1.12-rc11
+    helm.sh/chart: ferroehr-45.0.0-rc11
     app.kubernetes.io/name: ferroehr-viewer
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc11"
@@ -118,7 +118,7 @@ metadata:
     kubernetes.io/description: >-
       Keeps the CDR available during voluntary disruption (node drains, cluster upgrades). AlwaysAllow lets a drain evict already-unhealthy pods rather than waiting for them to recover.
   labels:
-    helm.sh/chart: ferroehr-44.1.12-rc11
+    helm.sh/chart: ferroehr-45.0.0-rc11
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc11"
@@ -139,7 +139,7 @@ kind: ServiceAccount
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-44.1.12-rc11
+    helm.sh/chart: ferroehr-45.0.0-rc11
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc11"
@@ -154,7 +154,7 @@ kind: ServiceAccount
 metadata:
   name: ferroehr-viewer
   labels:
-    helm.sh/chart: ferroehr-44.1.12-rc11
+    helm.sh/chart: ferroehr-45.0.0-rc11
     app.kubernetes.io/name: ferroehr-viewer
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc11"
@@ -183,7 +183,7 @@ kind: Secret
 metadata:
   name: ferroehr-env
   labels:
-    helm.sh/chart: ferroehr-44.1.12-rc11
+    helm.sh/chart: ferroehr-45.0.0-rc11
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc11"
@@ -200,7 +200,7 @@ kind: ConfigMap
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-44.1.12-rc11
+    helm.sh/chart: ferroehr-45.0.0-rc11
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc11"
@@ -287,7 +287,7 @@ kind: Service
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-44.1.12-rc11
+    helm.sh/chart: ferroehr-45.0.0-rc11
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc11"
@@ -317,7 +317,7 @@ metadata:
     kubernetes.io/description: >-
       In-cluster address for the FerroEHR Viewer. The viewer is a REST client of the CDR and holds no data of its own; it is the human-facing surface, so this is the Service an Ingress normally publishes.
   labels:
-    helm.sh/chart: ferroehr-44.1.12-rc11
+    helm.sh/chart: ferroehr-45.0.0-rc11
     app.kubernetes.io/name: ferroehr-viewer
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc11"
@@ -343,7 +343,7 @@ metadata:
     kubernetes.io/description: >-
       The FerroEHR CDR itself: a stateless openEHR ITS-REST API server against an EXTERNAL PostgreSQL 18 or 19. It stores nothing locally, so a pod is disposable; readiness reports the database and its schema, liveness does not.
   labels:
-    helm.sh/chart: ferroehr-44.1.12-rc11
+    helm.sh/chart: ferroehr-45.0.0-rc11
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc11"
@@ -541,9 +541,9 @@ metadata:
   name: ferroehr-viewer
   annotations:
     kubernetes.io/description: >-
-      The FerroEHR Viewer: a Leptos SSR web UI that consumes the CDR strictly over ITS-REST. It never reaches the database, which the viewer NetworkPolicy enforces rather than assumes.
+      The FerroEHR Viewer: a Laravel for Rust app with Inertia and React that consumes the CDR strictly over ITS-REST. It never reaches the database, which the viewer NetworkPolicy enforces rather than assumes.
   labels:
-    helm.sh/chart: ferroehr-44.1.12-rc11
+    helm.sh/chart: ferroehr-45.0.0-rc11
     app.kubernetes.io/name: ferroehr-viewer
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc11"
@@ -600,38 +600,40 @@ spec:
               containerPort: 3000
               protocol: TCP
           env:
-            # The CDR is addressed by its in-cluster Service — the viewer never
-            # talks to the database, and the egress policy below enforces that.
-            # The scheme follows config.server.tls.
-            - name: FERROEHR_VIEWER__CDR__BASE_URL
-              value: "http://ferroehr:8080"
-            # The console: the family's `[telemetry]`, as the server's.
-            - name: FERROEHR_VIEWER__TELEMETRY__FORMAT
+            # Laravel for Rust's own keys: the address a browser reaches the
+            # viewer at, and the key it seals its cookies with, from a Secret.
+            - name: APP_URL
+              value: "https://viewer.ferroehr.invalid"
+            - name: APP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ferroehr-viewer-app-key
+                  key: APP_KEY
+            - name: LOG_FORMAT
               value: "json"
-            # The management surface as the CDR serves it: on its own port when
-            # config.management.listen is set, under config.management.base_path
-            # either way, so the viewer never guesses either.
-            - name: FERROEHR_VIEWER__CDR__MANAGEMENT_BASE_URL
-              value: "http://ferroehr:8080/management"
-            # The viewer's base path mirrors the CDR's own, so shortening
-            # config.api.base_path cannot leave the two disagreeing.
-            - name: FERROEHR_VIEWER__CDR__BASE_PATH
-              value: "/ferroehr/rest/openehr/v1"
+            # The CDR's product root by its in-cluster Service: the viewer
+            # never talks to the database, and the egress policy below enforces
+            # that. The scheme follows config.server.tls, the path the CDR's
+            # config.api.base_path less its `openehr/v1`.
+            - name: FERROEHR_VIEWER__CDR__BASE_URL
+              value: "http://ferroehr:8080/ferroehr/rest/"
+            - name: FERROEHR_VIEWER__SIGN_IN__BASIC
+              value: "true"
           livenessProbe:
             httpGet:
-              path: /health/liveness
+              path: /up
               port: http
             initialDelaySeconds: 10
             periodSeconds: 20
           readinessProbe:
             httpGet:
-              path: /health/readiness
+              path: /up
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10
           startupProbe:
             httpGet:
-              path: /health/readiness
+              path: /up
               port: http
             periodSeconds: 5
             failureThreshold: 24
@@ -650,6 +652,12 @@ spec:
             # writable scratch the runtime needs is an explicit emptyDir.
             - name: tmp
               mountPath: /tmp
+            # Laravel for Rust's storage/ under the app root, where a framework
+            # cache or the `daily` log channel would write.
+            - name: storage
+              mountPath: /app/storage
       volumes:
         - name: tmp
+          emptyDir: {}
+        - name: storage
           emptyDir: {}

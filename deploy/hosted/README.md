@@ -646,8 +646,7 @@ The sandbox signs every version with an ML-DSA-65+Ed25519 key of its own
 (RFC 9980 algorithm ID 30), `[record.signing] mode = "pgp"` in
 `ferroehr.sandbox.toml`, and seals the access log into signed checkpoints
 with it. The key is made on the app box and never leaves it: no copy goes
-into the repository, the image, CI, a log or a message. The committed test
-key under `docker/signing/` signs in the development lanes and never here.
+into the repository, the image, CI, a log or a message.
 
 The key and its passphrase are two files under
 `/opt/ferroehr-sandbox/secrets/`, a directory only `deploy` may enter. Both

@@ -1,0 +1,3 @@
+[
+  { "template_id": "openEHR-EHR-COMPOSITION.example_problem_list.v1.0.0", "concept": "Example problem list", "archetype_id": "openEHR-EHR-COMPOSITION.problem_list.v2", "created_timestamp": "2026-12-10T10:00:00Z" }
+]

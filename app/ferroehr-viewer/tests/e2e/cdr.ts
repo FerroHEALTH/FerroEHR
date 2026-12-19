@@ -1,0 +1,117 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+// The FerroEHR CDR the screens read, on loopback in CI only: it answers each read the viewer makes
+// with the invented fixture under `tests/fixtures/cdr/`, the same documents the Rust suite reads
+// as the `openehr-its` types, so every answer is one the CDR could give. The count of each day's
+// commits is made up from the day, so the chart has a shape. No specification governs the stub
+// itself: our own test design.
+
+import { readFileSync } from 'node:fs';
+import { createServer, type IncomingMessage } from 'node:http';
+
+/** Where the CDR listens; the viewer's `[cdr]` names the same root. */
+const BASE = 'http://127.0.0.1:18080';
+
+/** The product root every path is under. */
+const ROOT = '/ferroehr/rest/';
+
+const fixtures = new URL('../fixtures/cdr/', import.meta.url);
+
+/** The fixture each read is answered with, by method and path below the root. */
+const answers = new Map<string, string>([
+    ['GET status', 'status.json'],
+    ['GET openehr/v1/definition/template/adl1.4', 'templates-adl1.4.json'],
+    ['GET openehr/v1/definition/template/adl2', 'templates-adl2.json'],
+    ['GET openehr/v1/definition/query', 'stored-queries.json'],
+]);
+
+/** The fixture of each count, by the start of its AQL's `WHERE`, or none. */
+function countFixture(aql: string): string {
+    if (aql.includes('time_created')) return 'count-ehrs-since.json';
+    if (aql.includes('COMPOSITION') && aql.includes('VERSION')) return 'count-committed.json';
+    if (aql.includes('COMPOSITION')) return 'count-compositions.json';
+    return 'count-ehrs.json';
+}
+
+/**
+ * The CDR account a Basic request names, or none. Two invented accounts draw the overview's other
+ * states: `synthetic-empty` reads a CDR that holds nothing, and `synthetic-refused` has every read
+ * but the sign-in check refused.
+ */
+function account(request: IncomingMessage): string | null {
+    const header = request.headers.authorization ?? '';
+    if (!header.startsWith('Basic ')) return null;
+    const decoded = Buffer.from(header.slice('Basic '.length), 'base64').toString('utf8');
+    return decoded.slice(0, Math.max(0, decoded.indexOf(':')));
+}
+
+/** The sign-in check of a CDR account, which every account passes. */
+const SIGN_IN_CHECK = 'GET openehr/v1/definition/template/adl1.4';
+
+/** A made-up count of the commits of the day `from` starts, lower at the weekend. */
+function committedOn(from: string): number {
+    const day = new Date(from);
+    const weekend = day.getUTCDay() === 0 || day.getUTCDay() === 6;
+    return 2100 + ((day.getUTCDate() * 37) % 600) - (weekend ? 900 : 0);
+}
+
+/** The body of `request`, read whole. */
+async function body(request: IncomingMessage): Promise<string> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    return Buffer.concat(chunks).toString('utf8');
+}
+
+const server = createServer((request, response) => {
+    void (async () => {
+        const url = new URL(request.url ?? '/', BASE);
+        if (request.method === 'GET' && url.pathname === '/up') {
+            response.writeHead(204);
+            response.end();
+            return;
+        }
+        const below = url.pathname.startsWith(ROOT) ? url.pathname.slice(ROOT.length) : null;
+        const headers = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+        const who = account(request);
+        if (who === 'synthetic-refused' && `${request.method} ${below}` !== SIGN_IN_CHECK) {
+            response.writeHead(503, headers);
+            response.end(JSON.stringify({ message: 'the stub CDR refuses this account' }));
+            return;
+        }
+        if (who === 'synthetic-empty' && below !== 'status' && `${request.method} ${below}` !== SIGN_IN_CHECK) {
+            response.writeHead(200, headers);
+            response.end(
+                below === 'openehr/v1/query/aql'
+                    ? JSON.stringify({ columns: [{ name: 'count' }], rows: [[0]] })
+                    : JSON.stringify([]),
+            );
+            return;
+        }
+        if (request.method === 'POST' && below === 'openehr/v1/query/aql') {
+            const query = JSON.parse(await body(request)) as {
+                q: string;
+                query_parameters?: Record<string, string>;
+            };
+            const fixture = countFixture(query.q);
+            const from = query.query_parameters?.from;
+            response.writeHead(200, headers);
+            response.end(
+                fixture === 'count-committed.json' && from
+                    ? JSON.stringify({ columns: [{ name: 'count' }], rows: [[committedOn(from)]] })
+                    : readFileSync(new URL(fixture, fixtures)),
+            );
+            return;
+        }
+        const fixture = below === null ? undefined : answers.get(`${request.method} ${below}`);
+        if (!fixture) {
+            response.writeHead(404, headers);
+            response.end(JSON.stringify({ message: 'the stub CDR has no such read' }));
+            return;
+        }
+        response.writeHead(200, headers);
+        response.end(readFileSync(new URL(fixture, fixtures)));
+    })();
+});
+
+server.listen(Number(new URL(BASE).port), '127.0.0.1');

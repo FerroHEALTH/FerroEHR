@@ -345,11 +345,11 @@ file, `CLAUDE.md`, and the manifest, **the manifest wins**. Add a dependency to
 a crate with `dep.workspace = true`; do not hand-pin a version at the crate
 level.
 
-The viewer's component library, `ferrohealth-ui` (FerroUI), is pinned exactly
-(`=0.6.14`; it renders HTML on the server and ships its own scripts, with no
-Leptos and no WebAssembly), and its rules, guide and design are read at the
-matching tag (`v0.6.14`); the viewer moves to a new FerroUI release in a
-change of its own.
+The viewer's component library, `@ferrohealth/ui` (FerroUI), is pinned exactly
+in `app/ferroehr-viewer/package.json` (`0.18.0`), and the agent kit's rules,
+skills and hooks are copied verbatim from the matching tag (`v0.18.0`); the
+viewer moves to a new FerroUI release in a change of its own. Its framework,
+`laravel-rust`, is pinned `=0.4.0` in the viewer's `Cargo.toml`.
 
 ## CI tools
 

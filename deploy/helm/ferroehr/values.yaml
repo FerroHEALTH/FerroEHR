@@ -1218,7 +1218,7 @@ extraVolumes: []
 extraVolumeMounts: []
 
 # ── Viewer (optional companion workload) ──────────────────────────────
-# The Leptos viewer. OFF by default: it is a separate product surface
+# The FerroEHR Viewer, a Laravel for Rust app. OFF by default: it is a separate product surface
 # with its own OCI image and its own attack surface, and a CDR is complete
 # without it. Enabling it renders a second Deployment/Service (and optionally an
 # Ingress) alongside the server.
@@ -1261,19 +1261,32 @@ viewer:
     hosts: []
     # -- TLS blocks.
     tls: []
+  # -- The viewer's own address as a browser reaches it, `https://…` behind an
+  # Ingress (Laravel for Rust's APP_URL). The OIDC redirection endpoint is
+  # `<url>/auth/callback`. Required while the viewer is enabled.
+  url: ""
+  appKey:
+    # -- Name of an existing Secret holding the key the viewer seals its
+    # cookies with (Laravel for Rust's APP_KEY, `base64:` and 32 random bytes).
+    # Required while the viewer is enabled: without it the viewer refuses to
+    # start.
+    existingSecret: ""
+    # -- Key within `appKey.existingSecret` carrying the APP_KEY.
+    existingSecretKey: APP_KEY
+  signIn:
+    # -- Offer the CDR account form on the sign-in page: the user name and
+    # password of a CDR Basic user, which the CDR checks. With it off,
+    # `auth.oidc` must be enabled, or no one can sign in.
+    basic: true
   auth:
     oidc:
-      # -- Authenticate viewer users through OIDC. Off means the viewer's own
-      # session auth is whatever its defaults provide — acceptable for a private
-      # cluster, not for anything reachable by a person who should not see PHI.
+      # -- Sign viewer users in at an OpenID Provider, FerroSMART in the family
+      # (the authorization-code flow with PKCE).
       enabled: false
       # -- Issuer URL (must be https for anything but local development).
       issuer: ""
       # -- OAuth2 client id.
       clientId: ""
-      # -- The viewer's own externally-reachable base URL, used to build the
-      # OIDC redirect. Must match what the identity provider has registered.
-      publicBaseUrl: ""
       # -- Name of an existing Secret holding a PEM bundle of the certificate
       # authorities the viewer trusts for the issuer, beside the image's own
       # roots: for an issuer behind a private PKI. The chart mounts the key as
@@ -1294,10 +1307,10 @@ viewer:
   # uses.
   existingSecret: ""
   # -- Key within `existingSecret` carrying the client secret.
-  existingSecretKey: FERROEHR_VIEWER__AUTH__OIDC__CLIENT_SECRET
+  existingSecretKey: client_secret
   networkPolicy:
-    # -- Install a NetworkPolicy for the viewer. Egress admits the CDR Service
-    # and DNS, and nothing else — the viewer is a REST client of the CDR by
+    # -- Install a NetworkPolicy for the viewer. Egress admits the CDR Service,
+    # DNS and, with OIDC on, the issuer on 443, and nothing else — the viewer is a REST client of the CDR by
     # mandate, so that half is enforceable rather than aspirational. Ingress
     # narrows the viewer's PORT unconditionally and its SOURCES only when
     # `ingressFrom` is set.
@@ -1359,13 +1372,12 @@ viewer:
   tolerations: []
   # -- Affinity.
   affinity: {}
-  telemetry:
-    # -- The viewer's console rendering (`[telemetry] format`): `json` for a
-    # cluster log collector, as the server's `config.telemetry.format`.
+  log:
+    # -- How the viewer writes its log lines to stderr (`LOG_FORMAT`): `json`
+    # for a cluster log collector, as the server's `config.telemetry.format`.
     format: json
-    # -- The viewer's console filter (`[telemetry] filter`). Empty keeps the
-    # viewer's default, `info,hyper=warn,tower=warn,h2=warn`.
-    filter: ""
+    # -- The viewer's log level (`LOG_LEVEL`). Empty keeps `info`.
+    level: ""
   # -- Extra environment for the viewer (escape hatch).
   extraEnv: []
 

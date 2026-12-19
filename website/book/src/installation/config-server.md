@@ -291,8 +291,8 @@ headers and its served OpenAPI paths from its own `api.base_path`, and it
 cannot see a prefix the proxy adds. Name the prefix in
 [`server.public_base_url`](#public_base_url-the-one-public-url), which the
 SMART discovery document, the SCIM locations and the DPoP check read. The
-[FerroEHR Viewer](../viewer/index.md) has its own mirror key, `cdr.base_path`,
-which must match.
+[FerroEHR Viewer](../viewer/index.md) names the CDR's product root in its own
+`cdr.base_url`, which must match.
 
 ### `system_id`: the data-authoring identity
 

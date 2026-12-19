@@ -87,10 +87,7 @@ status = "admin_only"
 
 # No token issuer beside the Basic users' one: the CDR reads an issuer's
 # metadata at boot, and the dev stack starts Keycloak only under its `keycloak`
-# profile. The trust of the
-# dev realm (https://keycloak:8443/auth/realms/ferroehr, served with the
-# development CA docker-compose.dev.yml generates) rides docker/viewer/e2e-env.yml,
-# the overlay the OIDC lanes add beside that profile.
+# profile.
 
 # The read-only terminology extension API (six GETs over the in-process
 # openEHR vocabulary bundle) is ON in the dev stack so the viewer's
