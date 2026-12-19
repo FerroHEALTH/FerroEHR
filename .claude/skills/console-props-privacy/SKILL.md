@@ -1,6 +1,6 @@
 ---
 name: console-props-privacy
-description: Keeps patient data private in a FerroHEALTH console's Inertia pages (history encryption, no-store, no prefetch, no browser telemetry carrying props, typed view models that redact, no identifier in a URL, path or log). Use when writing a handler that renders a page, its props struct, shared props, a link, a route path, or anything that logs or traces a request in app/*-console/.
+description: Keeps patient data private in a FerroHEALTH console's Inertia pages (history encryption, no-store, no prefetch, no browser telemetry carrying props, typed view models that redact, no identifier in a URL, path or log). Use when writing a handler that renders a page, its props struct, shared props, a link, a route path, or anything that logs or traces a request in a console (app/<name>/ with a package.json and a Cargo.toml requiring laravel-rust).
 ---
 
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->

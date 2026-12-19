@@ -1,6 +1,6 @@
 ---
 name: console-sign-in
-description: Wires a FerroHEALTH console's sign-in, sign-out and session watch through ferrohealth-session (FerroSMART) as a Laravel for Rust request guard, with the pages from @ferrohealth/ui. Use when touching authentication, the operator type, protected routes, the sign-in, signed-out, session-expired or sign-in-stopped pages, Log out, or the session watch in app/*-console/.
+description: Wires a FerroHEALTH console's sign-in, sign-out and session watch through ferrohealth-session (FerroSMART) as a Laravel for Rust request guard, with the pages from @ferrohealth/ui. Use when touching authentication, the operator type, protected routes, the sign-in, signed-out, session-expired or sign-in-stopped pages, Log out, or the session watch in a console (app/<name>/ with a package.json and a Cargo.toml requiring laravel-rust).
 ---
 
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->

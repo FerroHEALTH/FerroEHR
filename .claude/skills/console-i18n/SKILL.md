@@ -1,6 +1,6 @@
 ---
 name: console-i18n
-description: Writes the words of a FerroHEALTH console as one typed message object per language, with the locale from the server, counts as functions, Intl formatting and validation messages as keys. Use when adding or changing any user-visible string, a language, a validation message or a date or number display in app/*-console/.
+description: Writes the words of a FerroHEALTH console as one typed message object per language, with the locale from the server, counts as functions, Intl formatting and validation messages as keys. Use when adding or changing any user-visible string, a language, a validation message or a date or number display in a console (app/<name>/ with a package.json and a Cargo.toml requiring laravel-rust).
 ---
 
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->

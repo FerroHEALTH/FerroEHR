@@ -46,8 +46,7 @@ readonly COMMENT='^[[:space:]]*#'
 readonly DELIBERATE='# pipe-early-exit: deliberate$'
 readonly SELF='scripts/checks/pipe-early-exit.sh'
 
-# The hooks of FerroUI's agent kit are copied verbatim (#7763) and held by FerroUI.
-readonly VENDORED='^(docs/specs/|corpus/|website/book/theme/|(crates|tools)/[^/]+/vendor/|\.claude/hooks/(console_pins_guard|format_edit|framework_skills_guard)\.sh$)'
+readonly VENDORED='^(docs/specs/|corpus/|website/book/theme/|(crates|tools)/[^/]+/vendor/)'
 
 # Print stdin as logical lines, `line:text`, each numbered by its first
 # physical line. A line ending in `\`, or in a lone `|` that no `:` or `-`

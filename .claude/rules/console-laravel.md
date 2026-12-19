@@ -1,5 +1,5 @@
 ---
-paths: ["app/*-console/**", ".agents/**"]
+paths: ["app/*-console/**", "app/*/resources/**", "app/*/package.json", "app/*/vite.config.ts", ".agents/**"]
 ---
 
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
@@ -138,6 +138,11 @@ an example `inspire` command, event and listener), `resources/`
 `views/app.html`, `css/app.css`), `tests/` (`welcome.rs`, `api.rs`),
 `AGENTS.md`, `CLAUDE.md` (`@AGENTS.md`) and `.agents/skills/` (eight
 skills). The ref app came from Laravel CLI 0.5.5.
+
+A console is the `app/<name>/` folder that holds a `package.json` beside a
+`Cargo.toml` requiring `laravel-rust`. The family names it
+`<product>-console`; a product with its own name for it keeps that name
+(FerroEHR's `app/ferroehr-viewer`), and the kit's hooks find it all the same.
 
 **Do not run the CLI inside a product repo.** Judgement: scaffold once in a
 scratch directory to get the current stubs and skills, then build
