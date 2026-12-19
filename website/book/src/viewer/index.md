@@ -90,13 +90,12 @@ out, and more than one replica needs sticky sessions at the ingress.
 
 ## Signing in
 
-The sign-in page, `/sign-in`, offers what the configuration turns on:
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/sign-in-dark.png">
   <img src="img/sign-in.png" alt="The sign-in page with both ways offered: Continue with FerroSMART, and the CDR account form">
 </picture>
 
+The sign-in page, `/sign-in`, offers what the configuration turns on:
 
 - **An OpenID Provider**, FerroSMART in the family, with `[oidc]`. The
   viewer runs the authorization-code flow with PKCE
