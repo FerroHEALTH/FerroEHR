@@ -13,14 +13,12 @@ use std::time::Duration;
 
 use laravel::config::Env;
 
-/// Laravel for Rust's listening port when `SERVER_PORT` names none.
-const DEFAULT_PORT: u16 = 8000;
-
 /// Asks `GET /up` on loopback and answers 0 on a 200, 1 otherwise.
 pub fn probe() -> ExitCode {
+    // 8000 is Laravel for Rust's listening port when `SERVER_PORT` names none.
     let port = Env::from_process()
         .get::<u16>("SERVER_PORT")
-        .unwrap_or(DEFAULT_PORT);
+        .unwrap_or(8000);
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

@@ -29,12 +29,11 @@ build your own EHR on the CDR.
 
 The quickstart compose ships the viewer as the `ferroehr-viewer` service on
 port 3000, behind the `viewer` [profile](../installation/compose.md). It
-needs a key to seal its cookies, which the quickstart reads from
-`secrets/viewer.env`:
+needs a key to seal its cookies, 32 random bytes in base64, which the
+quickstart reads from `FERROEHR_VIEWER_APP_KEY`:
 
 ```bash
-mkdir -p secrets
-printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" > secrets/viewer.env
+export FERROEHR_VIEWER_APP_KEY="$(openssl rand -base64 32)"
 docker compose --profile viewer up
 # → http://localhost:3000  (sign in with the quickstart user ferroehr/ferroehr)
 ```

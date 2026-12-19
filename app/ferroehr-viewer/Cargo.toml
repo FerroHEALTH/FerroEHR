@@ -75,3 +75,8 @@ wiremock.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.cargo-machete]
+# The package's library is named `laravel`, which cargo-machete does not map
+# back to `laravel-rust`.
+ignored = ["laravel-rust"]

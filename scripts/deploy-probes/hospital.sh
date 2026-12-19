@@ -1571,6 +1571,7 @@ hospital_pixm() {
   unset FERROEHR_EHR_INDEX
   # FerroEHR serves TLS in this leg (hospital_pix_up), so the base FerroSMART
   # names in `aud` and its picker reads is the https one.
+  # shellcheck disable=SC2034 # HS_BASE is read by the hs_ helpers in hospital_smart.sh
   HS_BASE="https://localhost:8080/ferroehr/rest/openehr/v1"
   hospital_files
   probe "P-HOSP-PIXM-BOOT" "$PROBE_WORKING" "deployment" "#5610" \

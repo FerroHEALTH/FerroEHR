@@ -48,7 +48,6 @@ use std::time::Duration;
 
 use ferrohealth_config::loader::Loader;
 use ferrohealth_config::tls::TlsClientSection;
-use ferrohealth_config::units::Duration as Span;
 use ferrohealth_session::config::client::OidcSettings;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::{SessionSection, SessionSettings};
@@ -146,7 +145,7 @@ pub struct Cdr {
     /// status at `status`.
     pub base_url: String,
     /// How long one call to the CDR may take.
-    pub timeout: Span,
+    pub timeout: ferrohealth_config::units::Duration,
     /// `[cdr.tls]`: the trust roots beside the platform's, the client
     /// certificate and the TLS floor of the connection to the CDR.
     pub tls: TlsClientSection,
@@ -156,7 +155,7 @@ impl Default for Cdr {
     fn default() -> Self {
         Self {
             base_url: String::from("http://127.0.0.1:8080/ferroehr/rest/"),
-            timeout: Span::from_secs(30),
+            timeout: ferrohealth_config::units::Duration::from_secs(30),
             tls: TlsClientSection::default(),
         }
     }

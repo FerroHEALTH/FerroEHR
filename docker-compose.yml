@@ -798,21 +798,18 @@ services:
   # (`docker compose --profile viewer up`). Here it offers the CDR account
   # form, which the quickstart user (ferroehr/ferroehr) signs in with; for a
   # provider set the FERROEHR_VIEWER__OIDC__* variables. The viewer seals its
-  # cookies with Laravel for Rust's APP_KEY, which it reads from
-  # ./secrets/viewer.env and without which it refuses to start:
+  # cookies with Laravel for Rust's APP_KEY, 32 random bytes in base64 that
+  # it reads from FERROEHR_VIEWER_APP_KEY and without which it refuses to start:
   #
-  #   mkdir -p secrets
-  #   printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" > secrets/viewer.env
+  #   export FERROEHR_VIEWER_APP_KEY="$(openssl rand -base64 32)"
   ferroehr-viewer:
     profiles: [viewer]
     image: ${FERROEHR_VIEWER_IMAGE:-ghcr.io/ferrohealth/ferroehr-viewer:main}
     depends_on:
       ferroehr:
         condition: service_healthy
-    env_file:
-      - path: ./secrets/viewer.env
-        required: false
     environment:
+      APP_KEY: base64:${FERROEHR_VIEWER_APP_KEY:-}
       APP_URL: http://localhost:${FERROEHR_VIEWER_PORT:-3000}
       FERROEHR_VIEWER__CDR__BASE_URL: http://ferroehr:8080/ferroehr/rest/
       FERROEHR_VIEWER__SIGN_IN__BASIC: "true"

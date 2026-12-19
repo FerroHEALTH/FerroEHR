@@ -9,7 +9,7 @@ use std::error::Error;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
-use app::config::{Cdr as CdrSection, Config, SignInSection};
+use app::config::{Config, SignInSection};
 use app::sign_in::sign_in;
 use ferrohealth_session::clock::Clock;
 use ferrohealth_session::config::session::SessionSection;
@@ -89,9 +89,9 @@ impl Viewer {
     async fn over(cdr: MockServer, root: String, basic: bool) -> Result<Self, Box<dyn Error>> {
         let provider = Provider::start().await?;
         let config = Config {
-            cdr: CdrSection {
+            cdr: app::config::Cdr {
                 base_url: root,
-                ..CdrSection::default()
+                ..app::config::Cdr::default()
             },
             sign_in: SignInSection { basic },
             oidc: Some(provider.section()),
