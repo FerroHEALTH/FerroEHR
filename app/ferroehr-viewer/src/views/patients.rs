@@ -1,0 +1,219 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The patient list's props: a page of EHRs with each subject's name, date
+//! of birth, sex and masked subject id, and the search that chose them.
+//!
+//! The search term is parsed here into what the CDR searches by: an EHR id,
+//! a date of birth, a subject id or a part of the name.
+
+use std::fmt;
+
+use jiff::civil::Date;
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::cdr::patients::{Patient, PatientList, PatientQuery};
+use crate::views::part::Part;
+
+/// The page sizes the list offers, the first the default.
+pub const PAGE_SIZES: [u16; 3] = [25, 50, 100];
+
+/// One EHR of the page, as the page draws it.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Row {
+    /// The EHR id.
+    pub ehr_id: Uuid,
+    /// The subject's name.
+    pub name: Option<String>,
+    /// The subject's date of birth, `YYYY-MM-DD`.
+    pub birth_date: Option<String>,
+    /// The subject's sex.
+    pub sex: Option<String>,
+    /// The subject id, masked to its last characters.
+    pub subject: Option<String>,
+    /// The subject's namespace.
+    pub namespace: Option<String>,
+    /// The compositions the EHR holds.
+    pub compositions: u64,
+    /// The last commit to one of them.
+    pub last_committed: Option<String>,
+    /// The current `EHR_STATUS.is_queryable`.
+    pub queryable: bool,
+    /// The current `EHR_STATUS.is_modifiable`.
+    pub modifiable: bool,
+}
+
+impl fmt::Debug for Row {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Row")
+            .field("ehr_id", &self.ehr_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl From<Patient> for Row {
+    fn from(patient: Patient) -> Self {
+        Self {
+            ehr_id: patient.ehr_id,
+            name: patient.name,
+            birth_date: patient.birth_date,
+            sex: patient.sex,
+            subject: patient.subject_id,
+            namespace: patient.subject_namespace,
+            compositions: patient.compositions,
+            last_committed: patient.last_committed,
+            queryable: patient.is_queryable,
+            modifiable: patient.is_modifiable,
+        }
+    }
+}
+
+/// A page of the list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listing {
+    /// The EHRs, newest first.
+    pub rows: Vec<Row>,
+    /// The EHRs of the whole list.
+    pub total: u64,
+    /// The zero-based page.
+    pub index: u32,
+    /// The page size.
+    pub size: u16,
+}
+
+impl Listing {
+    /// The page `list` answers for page `index` of `size`.
+    #[must_use]
+    pub fn of(list: PatientList, index: u32, size: u16) -> Self {
+        Self {
+            rows: list.patients.into_iter().map(Row::from).collect(),
+            total: list.total,
+            index,
+            size,
+        }
+    }
+}
+
+/// The patient list page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Patients {
+    /// The search the page shows, empty for the whole list.
+    pub search: String,
+    /// The page.
+    pub listing: Part<Listing>,
+}
+
+/// Which page of which size a request asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Window {
+    /// The zero-based page.
+    pub index: u32,
+    /// The page size, one of [`PAGE_SIZES`].
+    pub size: u16,
+}
+
+impl Window {
+    /// The window of `index` and `size`; a size the list does not offer is
+    /// the default one.
+    #[must_use]
+    pub fn new(index: Option<u32>, size: Option<u16>) -> Self {
+        Self {
+            index: index.unwrap_or(0),
+            size: size
+                .filter(|size| PAGE_SIZES.contains(size))
+                .unwrap_or(PAGE_SIZES[0]),
+        }
+    }
+
+    /// The query of this window over the search `term`.
+    #[must_use]
+    pub fn query(self, term: &str) -> PatientQuery {
+        let mut query = PatientQuery {
+            offset: self.index.saturating_mul(u32::from(self.size)),
+            limit: self.size,
+            ..PatientQuery::default()
+        };
+        let mut name = Vec::new();
+        for word in term.split_whitespace() {
+            if let Ok(ehr_id) = word.parse::<Uuid>() {
+                query.ehr_id = Some(ehr_id);
+            } else if let Some(date) = birth_date(word) {
+                query.birth_date = Some(date.to_string());
+            } else if word.chars().any(|c| c.is_ascii_digit()) {
+                query.subject_id = Some(word.to_owned());
+            } else {
+                name.push(word);
+            }
+        }
+        if !name.is_empty() {
+            query.name = Some(name.join(" "));
+        }
+        query
+    }
+}
+
+/// The date `word` writes, as `YYYY-MM-DD` or as day, month and year joined
+/// by `-`, `/` or `.`.
+// NOTE: no specification governs this: our own design; a word that is no date is a subject id or
+// a part of a name, so the parse failure is the answer.
+fn birth_date(word: &str) -> Option<Date> {
+    if let Ok(date) = word.parse::<Date>() {
+        return Some(date);
+    }
+    let mut parts = word.split(['-', '/', '.']);
+    let (day, month, year) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || year.len() != 4 {
+        return None;
+    }
+    Date::new(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_term_is_read_as_what_the_cdr_searches_by() {
+        let query = Window::new(Some(2), Some(50)).query("  ada  van Voorbeeld 04-03-1971 ");
+        assert_eq!(query.name.as_deref(), Some("ada van Voorbeeld"));
+        assert_eq!(query.birth_date.as_deref(), Some("1971-03-04"));
+        assert_eq!((query.offset, query.limit), (100, 50));
+        assert!(query.subject_id.is_none() && query.ehr_id.is_none());
+    }
+
+    #[test]
+    fn an_id_is_an_ehr_id_or_a_subject_id() {
+        let query = Window::new(None, None)
+            .query("7d44b88c-4199-4bad-97dc-d78268e01398 MRN-000123 1971-03-04");
+        assert_eq!(
+            query.ehr_id.map(|id| id.to_string()).as_deref(),
+            Some("7d44b88c-4199-4bad-97dc-d78268e01398")
+        );
+        assert_eq!(query.subject_id.as_deref(), Some("MRN-000123"));
+        assert_eq!(query.birth_date.as_deref(), Some("1971-03-04"));
+        assert!(query.name.is_none());
+    }
+
+    #[test]
+    fn an_empty_term_asks_for_the_whole_list() {
+        let query = Window::new(None, Some(7)).query("");
+        assert_eq!(
+            query,
+            PatientQuery {
+                limit: 25,
+                ..PatientQuery::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_word_that_is_no_date_is_not_read_as_one() {
+        for word in ["31-02-1971", "4-3-71", "1-2-3-4"] {
+            assert_eq!(birth_date(word), None, "{word}");
+        }
+    }
+}

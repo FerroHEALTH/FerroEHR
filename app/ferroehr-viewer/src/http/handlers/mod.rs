@@ -7,4 +7,5 @@ pub mod auth;
 pub mod dashboard;
 pub mod errors;
 pub mod help;
+pub mod patients;
 pub mod preferences;

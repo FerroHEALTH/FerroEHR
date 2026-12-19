@@ -11,7 +11,7 @@ import {
     toast,
 } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { LayoutGridIcon, LifeBuoyIcon, SlidersHorizontalIcon } from 'lucide-react';
+import { LayoutGridIcon, LifeBuoyIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
 import { languages, useViewerMessages } from '@/lang';
@@ -43,6 +43,17 @@ function useNav(url: string): NavGroup[] {
                     href: '/',
                     icon: <LayoutGridIcon aria-hidden="true" />,
                     isActive: within(url, '/'),
+                },
+            ],
+        },
+        {
+            label: t.records,
+            items: [
+                {
+                    title: t.patients,
+                    href: '/patients',
+                    icon: <UsersIcon aria-hidden="true" />,
+                    isActive: within(url, '/patients'),
                 },
             ],
         },

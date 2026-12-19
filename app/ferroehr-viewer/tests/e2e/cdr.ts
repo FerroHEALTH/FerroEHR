@@ -56,6 +56,30 @@ function committedOn(from: string): number {
     return 2100 + ((day.getUTCDate() * 37) % 600) - (weekend ? 900 : 0);
 }
 
+/** Where the CDR serves its patient list, below the root. */
+const PATIENT_LIST = 'extensions/v1/admin/patient-list';
+
+/** An EHR's status, below the root. */
+const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
+
+/** What the viewer asks the patient list for. */
+type PatientQuery = { name?: string; birth_date?: string; offset: number; limit: number };
+
+/** One invented patient of the fixture. */
+type Patient = { name?: string; birth_date?: string };
+
+/** The page of the invented patients `query` finds, as the CDR answers it. */
+function patientPage(query: PatientQuery) {
+    const all = (
+        JSON.parse(readFileSync(new URL('patients.json', fixtures), 'utf8')) as { patients: Patient[] }
+    ).patients.filter(
+        (patient) =>
+            (!query.name || (patient.name ?? '').toLowerCase().includes(query.name.toLowerCase())) &&
+            (!query.birth_date || patient.birth_date === query.birth_date),
+    );
+    return { patients: all.slice(query.offset, query.offset + query.limit), total: all.length };
+}
+
 /** The body of `request`, read whole. */
 async function body(request: IncomingMessage): Promise<string> {
     const chunks: Buffer[] = [];
@@ -84,8 +108,20 @@ const server = createServer((request, response) => {
             response.end(
                 below === 'openehr/v1/query/aql'
                     ? JSON.stringify({ columns: [{ name: 'count' }], rows: [[0]] })
-                    : JSON.stringify([]),
+                    : below === PATIENT_LIST
+                      ? JSON.stringify({ patients: [], total: 0 })
+                      : JSON.stringify([]),
             );
+            return;
+        }
+        if (request.method === 'POST' && below === PATIENT_LIST) {
+            response.writeHead(200, headers);
+            response.end(JSON.stringify(patientPage(JSON.parse(await body(request)) as PatientQuery)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && EHR_STATUS.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('ehr-status.json', fixtures)));
             return;
         }
         if (request.method === 'POST' && below === 'openehr/v1/query/aql') {

@@ -17,6 +17,8 @@ build your own EHR on the CDR.
 - **[Overview](overview.md)**, at `/`: what the CDR holds, what needs
   attention, the compositions committed each day, the stored queries by
   namespace and the CDR's status. No patient appears on it.
+- **[Patients](patients.md)**, at `/patients`: every EHR with its
+  subject's name, date of birth and sex, and a search of them.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they

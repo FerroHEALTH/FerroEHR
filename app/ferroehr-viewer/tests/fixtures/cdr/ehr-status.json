@@ -1,0 +1,17 @@
+{
+  "_type": "EHR_STATUS",
+  "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
+  "name": { "_type": "DV_TEXT", "value": "EHR Status" },
+  "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::example.cdr::1" },
+  "subject": {
+    "_type": "PARTY_SELF",
+    "external_ref": {
+      "_type": "PARTY_REF",
+      "id": { "_type": "GENERIC_ID", "value": "SYN-000-4821", "scheme": "example.mrn" },
+      "namespace": "example.mrn",
+      "type": "PERSON"
+    }
+  },
+  "is_queryable": true,
+  "is_modifiable": true
+}

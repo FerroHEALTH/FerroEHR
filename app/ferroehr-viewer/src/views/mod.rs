@@ -9,4 +9,5 @@
 
 pub mod dashboard;
 pub mod part;
+pub mod patients;
 pub mod user;

@@ -1,0 +1,124 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The patient list: `GET /patients` pages the whole list, `POST /patients`
+//! searches it, and `POST /patients/{ehr_id}/subject` reveals one subject id.
+//!
+//! A search term travels only in a `POST` body, and the CDR writes every
+//! page, search and reveal to its access log under the user's own
+//! credential. No term, name or identifier reaches a log line here.
+
+use axum::Json;
+use axum::extract::{Path, Query};
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::cdr::{Cdr, Failure};
+use crate::views::part::Part;
+use crate::views::patients::{Listing, Patients, Window};
+use crate::views::user::Signed;
+
+/// The page a `GET` asks for: numbers only, never a search.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PageQuery {
+    /// The zero-based page.
+    page: Option<u32>,
+    /// The page size.
+    size: Option<u16>,
+}
+
+/// A search of the list.
+#[laravel::input]
+#[validate(anyone)]
+pub struct SearchInput {
+    /// A name or part of one, a date of birth, a subject id or an EHR id.
+    q: Option<String>,
+    /// The zero-based page.
+    page: Option<u32>,
+    /// The page size.
+    size: Option<u16>,
+}
+
+impl std::fmt::Debug for SearchInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SearchInput")
+            .field("q", &self.q.is_some())
+            .field("page", &self.page)
+            .field("size", &self.size)
+            .finish()
+    }
+}
+
+/// A revealed subject id, or how its read failed.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Revealed {
+    /// The whole subject id, when the status names one.
+    subject: Option<String>,
+    /// How the read failed, when it did.
+    failure: Option<Failure>,
+}
+
+/// `GET /patients`: a page of the whole list.
+pub async fn index(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Query(query): Query<PageQuery>,
+) -> Page {
+    let window = Window::new(query.page, query.size);
+    let read = cdr.patients(&credential, &window.query("")).await;
+    render(String::new(), window, read)
+}
+
+/// `POST /patients`: a page of the patients the term finds.
+pub async fn search(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Valid(input): Valid<SearchInput>,
+) -> Page {
+    let window = Window::new(input.page, input.size);
+    let term = input.q.unwrap_or_default().trim().to_owned();
+    let read = cdr.patients(&credential, &window.query(&term)).await;
+    render(term, window, read)
+}
+
+/// `POST /patients/{ehr_id}/subject`: the whole subject id of one EHR, read
+/// from its `EHR_STATUS`, which the CDR logs.
+pub async fn reveal(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path(ehr_id): Path<Uuid>,
+) -> Json<Revealed> {
+    Json(match cdr.subject_id(&credential, ehr_id).await {
+        Ok(subject) => Revealed {
+            subject,
+            failure: None,
+        },
+        Err(error) => {
+            let failure = error.failure();
+            tracing::warn!(read = "subject", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+            Revealed {
+                subject: None,
+                failure: Some(failure),
+            }
+        }
+    })
+}
+
+/// The page of `read` for `term` in `window`.
+fn render(
+    term: String,
+    window: Window,
+    read: Result<crate::cdr::patients::PatientList, crate::cdr::CdrError>,
+) -> Page {
+    let patients = Patients {
+        search: term,
+        listing: Part::of("patients", read, |list| {
+            Listing::of(list, window.index, window.size)
+        }),
+    };
+    inertia::render("Patients", props! { patients => patients })
+}
