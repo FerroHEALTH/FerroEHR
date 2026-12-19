@@ -1,0 +1,8 @@
+/node_modules
+/public/build
+/public/hot
+/bootstrap/ssr
+/storage
+/test-results
+/playwright-report
+/screens

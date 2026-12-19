@@ -1,7 +1,9 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
 [package]
 name = "ferroehr-viewer"
 version.workspace = true
-description = "FerroEHR Viewer: a server-rendered web console + BFF over the ITS-REST API (its own binary and OCI image; a pure REST client of the CDR, never in-process)"
+description = "The FerroEHR Viewer: a Laravel for Rust app with Inertia and React over the CDR's ITS-REST surface (its own binary and OCI image, never in-process)"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -12,114 +14,64 @@ keywords.workspace = true
 categories.workspace = true
 publish = false
 
-# An axum service whose every page is a handler drawing FerroUI's
-# server-rendered parts (FerroUI `docs/migration-0.6.md`): one `cargo build`,
-# no WebAssembly half and no site bundle.
-# NOTE: no openEHR spec governs the viewer — our own design / product
-# extension; the wire it consumes is spec-bound (see CLAUDE.md).
+# Laravel for Rust names an application's own library `app`.
 [lib]
+name = "app"
 path = "src/lib.rs"
 
 [[bin]]
 name = "ferroehr-viewer"
 path = "src/main.rs"
 
-[dependencies]
-openehr-query = { path = "../../crates/openehr-query" }
-# The SMART on openEHR scope grammar (`ferrohealth_smart::openehr::smart_scopes`,
-# master08) is the ONE parser the CDR's scope gate and the viewer's scope
-# previewer share, so what the drawer explains can never drift from what the CDR
-# enforces. Its outbound client (`fetch`) builds the CDR client.
-ferrohealth-smart = { workspace = true, features = ["fetch", "openehr-scopes", "server-tls"] }
-# The console sign-in and session: the `[oidc]` and `[session]` sections, the
-# memory store the one viewer instance runs on, and the four sign-in routes
-# with the middleware every page sits behind (`axum`).
-ferrohealth-session = { workspace = true, features = ["axum"] }
-# The full ITS surface (OPT parsing + WebTemplate building) and the Simplified
-# Formats (`openehr_sdt::flat`, the query-builder path catalog).
-openehr-its = { path = "../../crates/openehr-its", default-features = false, features = ["full"] }
-openehr-sdt = { path = "../../crates/openehr-sdt", default-features = false, features = ["full"] }
-# The FHIR R4 `Bundle`, `AuditEvent` and `OperationOutcome` of the audit
-# screen and of a refusal body.
-fhir-types.workspace = true
-# The `OBJECT_VERSION_ID` parse and its verbatim parts, which every version id
-# the viewer reduces or rebuilds goes through.
-openehr-base = { path = "../../crates/openehr-base" }
-# The AOM2 operational-template type the ADL2 detail screen's path catalog is
-# built from (`OperationalTemplateV2` canonical JSON in, Web Template out).
-openehr-am = { path = "../../crates/openehr-am" }
-# The draft access control package's terminology ids, such as the care role
-# terminology a care relationship form defaults to.
-openehr-rm = { path = "../../crates/openehr-rm", features = ["draft"] }
+# Help's About states the build's commit, its date and the components it is
+# built on, which the build script reads from the lockfiles.
+[build-dependencies]
+serde_json.workspace = true
 
-# The shared FerroHEALTH console components, tokens, stylesheet, script
-# modules, highlighters and table model, with its asset router (`axum`).
-ferrohealth-ui.workspace = true
-# The family readiness document the CDR serves, and the registry and
-# lifecycle the health routes read.
-ferrohealth-health = { workspace = true, features = ["registry"] }
-# The viewer's own string catalogs under locales/.
-fluent-templates.workspace = true
-serde.workspace = true
-toml.workspace = true
-# NOTE: preserve_order draws the configuration page and an RM object without a
-# declared attribute order in the order the CDR answers them (#6734).
-serde_json = { workspace = true, features = ["preserve_order"] }
-# ISO 8601 parsing/formatting for the results chart's time axis.
-jiff.workspace = true
-thiserror.workspace = true
-# Percent-encoding is ALWAYS the `urlencoding` crate (owner hard rule —
-# never hand-rolled).
-urlencoding = { workspace = true }
-# The BFF's bounded concurrent fan-out (`cdr::FANOUT_CONCURRENCY`).
-futures = { workspace = true }
-# Typed status comparisons (owner directive 2026-08-06, issue #2055).
-http = { workspace = true }
-axum.workspace = true
-tokio.workspace = true
-tracing.workspace = true
-# The family's `[telemetry]`: the console, the panic line, the request log the
-# stack writes and the OpenTelemetry export, as the CDR's.
-ferrohealth-telemetry.workspace = true
-# `form`: the launch request's form body (`crate::launch`).
-reqwest = { workspace = true, features = ["form"] }
+# The viewer is a client of the CDR over ITS-REST and FerroEHR's extension
+# routes, and links no part of it (`app/ferroehr`, `app/ferroehr-rest`).
+[dependencies]
+# The viewer app: routing, the web group's cookies and forgery check,
+# Inertia with history encryption, the CSP nonce and the request log.
+laravel-rust.workspace = true
+# Every call to the CDR goes through the ITS-REST client, and its answers
+# are read as the contract's own types.
+openehr-its = { path = "../../crates/openehr-its", default-features = false, features = ["rest-client"] }
+# The sign-in and the session: the code flow with PKCE, the server-side
+# store that keeps every token in this process, and its handlers and layer.
+ferrohealth-session = { workspace = true, features = ["axum"] }
+ferrohealth-smart = { workspace = true, features = ["oidc", "server-tls"] }
+# The `[site]`, `[cdr]`, `[sign_in]`, `[oidc]` and `[session]` file the
+# viewer reads, with its `FERROEHR_VIEWER__` overrides and the `_file` rule.
 ferrohealth-config.workspace = true
 ferrohealth-secret.workspace = true
-# The family's server plumbing: the stack with the health routes, the bounded
-# drain, `cli::Common` and the healthcheck, the console's browser security
-# headers and same-origin check (`console`), and the outbound TLS of the OIDC
-# and CDR clients (`reqwest`).
-ferrohealth-server = { workspace = true, features = ["console", "otlp"] }
-clap.workspace = true
-# The public URL the same-origin check compares `Origin` with.
+# The family TLS provider, X25519MLKEM768 first, installed as the process
+# default every client of the viewer is built over.
+ferrohealth-server.workspace = true
+rustls.workspace = true
+axum.workspace = true
+http.workspace = true
+# The time zone a site and a user name, checked against the bundled IANA
+# database, so a container without `/usr/share/zoneinfo` knows them; and the
+# days the dashboard counts commits by.
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+futures.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tracing.workspace = true
 url.workspace = true
-base64.workspace = true
-csv.workspace = true
 
 [dev-dependencies]
-# Generates the ML-DSA keys of the launch and sign-in tests (RFC 9964).
+# Every AQL the viewer sends is parsed by the CDR's own parser in a test.
+openehr-query = { path = "../../crates/openehr-query" }
+# The test OpenID Provider signs its ID Tokens with a key made for the run.
 aws-lc-rs.workspace = true
-# Reads the launch tests' client assertions and mints their ID tokens.
 jsonwebtoken.workspace = true
-indexmap.workspace = true
-# A test CA and a server certificate minted at run time, for the outbound TLS
-# tests of the CDR and issuer clients.
-rcgen.workspace = true
-# `ServiceExt::oneshot`: the in-process suites drive the router with no
-# listener.
-tower.workspace = true
-# E2E journeys (tests/e2e_*.rs): Rust-native WebDriver + the async runtime;
-# the browser-console gate reads the browser log via thirtyfour's legacy-log API.
-thirtyfour.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
-# The docs-shots journey seeds stored queries over the Definition API
-# directly (bypassing the UI) — a plain HTTP client for test setup. `form`
-# (test-only): the export journey re-posts the viewer's own
-# `<form method="post">` to /export/aql, which is url-encoded by definition.
-reqwest = { workspace = true, features = ["form"] }
-# The missing-constituent journey removes an archetype's row from the e2e
-# stack's database, a state the CDR's API refuses to make.
-sqlx.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
+wiremock.workspace = true
 
 [lints]
 workspace = true

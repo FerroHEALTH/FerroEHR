@@ -1,0 +1,118 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The viewer app: its configuration, middleware, routes and services.
+
+use ferrohealth_session::clock::Clock;
+use ferrohealth_session::routes::{SessionLayer, SignIn};
+use laravel::Application;
+use laravel::crypt::Cipher;
+use laravel::foundation::ApplicationBuilder;
+use laravel::head::Head;
+use laravel::http::layer;
+use laravel::http::middleware::TokenMismatch;
+use laravel::inertia;
+use laravel::prelude::*;
+
+use crate::cdr::Cdr;
+use crate::config::error::Error;
+use crate::config::{Config, SignInSection, Site};
+use crate::http::middleware::content_security_policy::ContentSecurityPolicy;
+use crate::http::middleware::handle_inertia_requests::{HandleInertiaRequests, NOTICE};
+use crate::http::middleware::privacy_headers::privacy_headers;
+use crate::routes;
+use crate::sign_in::{self, Offer, ViewerPages};
+
+/// Reads the viewer's file, reads the provider it names and builds the
+/// app, ready to run.
+///
+/// # Errors
+/// Returns the [`Error`] of the file, the provider or the client.
+pub fn boot() -> Result<ApplicationBuilder, Error> {
+    let settings = Config::load()?.resolve()?;
+    install_tls_provider();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(Error::Runtime)?;
+    let sign_in = runtime.block_on(sign_in::sign_in(&settings, Clock::system()))?;
+    let cdr = Cdr::new(&settings.cdr).map_err(Error::Client)?;
+    Ok(configure(settings.site, settings.sign_in, sign_in, cdr))
+}
+
+/// Installs the family TLS provider as the rustls process default, unless
+/// one is installed already, so every client the viewer builds offers
+/// X25519MLKEM768 first.
+pub fn install_tls_provider() {
+    // NOTE: RFC 10024; rustls 0.23.48 orders its default groups P-384 before
+    // X25519, and reqwest builds every client over the process default.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // An `Err` means another caller installed one first, which serves.
+        drop(rustls::crypto::CryptoProvider::install_default(
+            std::sync::Arc::unwrap_or_clone(ferrohealth_server::tls::provider()),
+        ));
+    }
+}
+
+/// The viewer app over `site`, the sign-in `offer`, `sign_in` and `cdr`.
+pub fn configure(
+    site: Site,
+    offer: SignInSection,
+    sign_in: SignIn<ViewerPages>,
+    cdr: Cdr,
+) -> ApplicationBuilder {
+    let sessions = sign_in.sessions().clone();
+    let named = site.clone();
+    let offer = Offer {
+        provider: sign_in.party().is_some(),
+        basic: offer.basic,
+    };
+    Application::configure()
+        .with_config(|config, _| {
+            // NOTE: NIST SP 800-38D; laravel-rust 0.4 encryption.md, "Configuration": cookies
+            // default to AES-256-CBC, so the viewer seals them with AES-256-GCM.
+            config.app.cipher = Cipher::Aes256Gcm;
+        })
+        .with_head(|head, config| {
+            head.defaults(Head::new().title_template(format!("%s - {}", config.app.name)));
+        })
+        .with_errors(|errors, _| {
+            // NOTE: laravel-rust 0.4 inertia.md, "Expired pages": a 303 sends an expired form
+            // back with a GET, and the notice is a message key, never text.
+            errors.render(|_: &TokenMismatch, request, _| {
+                request
+                    .header("X-Inertia")
+                    .is_some()
+                    .then(|| Redirect::back().status(303).with(NOTICE, "pageExpired"))
+            });
+        })
+        .with_logging(|logging, _| {
+            // NOTE: W3C Trace Context §3: a browser's `traceparent` is never continued, as
+            // ferrohealth-telemetry holds for every family server.
+            logging.continue_incoming_traces(false);
+        })
+        .with_middleware({
+            let policy = ContentSecurityPolicy::new(sign_in.party());
+            let shared = HandleInertiaRequests {
+                site,
+                cdr: cdr.clone(),
+            };
+            move |middleware, config| {
+                middleware.append(policy.for_debug(config.app.debug));
+                middleware.append(privacy_headers);
+                middleware.web(move |web| {
+                    web.append(layer(SessionLayer::new(sign_in)))
+                        .append(inertia::middleware(shared));
+                });
+            }
+        })
+        .with_routing(|routing, _| {
+            routing.web(routes::web).health("/up");
+        })
+        .with_services(move |app| {
+            app.instance(cdr);
+            app.instance(sessions);
+            app.instance(offer);
+            app.instance(named);
+        })
+}

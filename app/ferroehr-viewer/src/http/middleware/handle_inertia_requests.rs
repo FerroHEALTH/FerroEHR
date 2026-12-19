@@ -1,0 +1,123 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The props every page shares, and the Inertia settings that keep a page's
+//! data out of the browser's history.
+
+use ferrohealth_session::record::Held;
+use laravel::inertia::{self, Props, props};
+use laravel::prelude::*;
+
+use crate::cdr::Cdr;
+use crate::config::Site;
+use crate::preferences::{Locale, Preferences};
+use crate::views::user::User;
+
+/// The session key of the notice a page shows once, such as an expired form.
+pub const NOTICE: &str = "notice";
+
+/// What the session has left, for the page's session watch.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionReport {
+    /// The seconds before the idle or the absolute lifetime ends, whichever is first.
+    pub seconds_left: u32,
+}
+
+/// This build of the viewer, as the frame and Help name it.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct Product {
+    /// The release the viewer was built as.
+    pub version: &'static str,
+}
+
+/// Whether the CDR answers, as the top bar's pill shows it, read from its
+/// public status document.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+pub enum CdrState {
+    /// The CDR answered its status document.
+    Up {
+        /// The CDR's release.
+        version: String,
+    },
+    /// The CDR did not answer it.
+    Down,
+}
+
+impl CdrState {
+    /// The state `cdr` answers; a failure is logged once, by its kind and
+    /// status.
+    pub async fn of(cdr: &Cdr) -> Self {
+        match cdr.status().await {
+            Ok(status) => Self::Up {
+                version: status.server_version,
+            },
+            Err(error) => {
+                let failure = error.failure();
+                tracing::warn!(kind = ?failure.kind, status = ?failure.status, "the CDR's status did not read");
+                Self::Down
+            }
+        }
+    }
+}
+
+/// The viewer's Inertia middleware.
+#[derive(Debug, Clone)]
+pub struct HandleInertiaRequests {
+    /// What the frame names.
+    pub site: Site,
+    /// The CDR whose state the top bar shows.
+    pub cdr: Cdr,
+}
+
+impl inertia::Middleware for HandleInertiaRequests {
+    fn share(&self, request: &Request) -> impl Future<Output = laravel::Result<Props>> + Send {
+        let held = request.extension::<Held>();
+        let left = match held {
+            Some(Held::SignedIn(session)) => Some(session.left()),
+            _ => None,
+        };
+        let signed_in = matches!(held, Some(Held::SignedIn(_)));
+        let locale = Locale::of(request);
+        let preferences = Preferences::of(request);
+        let site = self.site.clone();
+        let user = held.and_then(User::of);
+        let notice = request
+            .session()
+            .ok()
+            .and_then(|session| session.get::<String>(NOTICE));
+        let request_id = request.id().map(str::to_owned);
+        let cdr = self.cdr.clone();
+        async move {
+            // NOTE: no specification governs this: our own design; only a page behind a live
+            // session reads the CDR's state, so a page without one makes no call to the CDR.
+            let state = if signed_in {
+                Some(CdrState::of(&cdr).await)
+            } else {
+                None
+            };
+            Ok(props! {
+                locale => locale,
+                preferences => preferences,
+                product => Product { version: env!("CARGO_PKG_VERSION") },
+                site => site,
+                user => user,
+                session => left.map(|left| SessionReport { seconds_left: left.idle.min(left.absolute) }),
+                notice => notice,
+                requestId => request_id,
+                cdr => state,
+            })
+        }
+    }
+
+    // NOTE: laravel-rust 0.4 inertia.md, "History encryption": a page's props reach the
+    // browser's history encrypted, and the sign-out clears the key.
+    fn configure(&self, config: inertia::Config) -> inertia::Config {
+        config.encrypt_history(true)
+    }
+
+    fn error_page(&self) -> Option<&str> {
+        Some("Error")
+    }
+}

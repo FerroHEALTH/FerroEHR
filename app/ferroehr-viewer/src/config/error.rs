@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! Why the viewer's file was refused, by the key it names.
+
+/// A refusal of the viewer's file or of its start.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// The loader refused the file or an override.
+    #[error("the configuration could not be read: {0}")]
+    Load(#[source] Box<ferrohealth_config::error::ConfigError>),
+    /// `ferrohealth-session` refused `[oidc]` or `[session]`.
+    #[error("the sign-in configuration is refused: {0}")]
+    Session(#[source] Box<ferrohealth_session::config::ConfigError>),
+    /// A URL that does not parse.
+    #[error("`{key}` is not a URL")]
+    Url {
+        /// The key.
+        key: &'static str,
+        /// The parser's refusal.
+        #[source]
+        source: url::ParseError,
+    },
+    /// A URL of the wrong shape.
+    #[error("`{key}` {reason}")]
+    UrlShape {
+        /// The key.
+        key: &'static str,
+        /// What is wrong with it.
+        reason: &'static str,
+    },
+    /// A duration that must not be zero.
+    #[error("`{key}` must be more than zero")]
+    Zero {
+        /// The key.
+        key: &'static str,
+    },
+    /// A time zone the bundled IANA database does not hold.
+    #[error("`site.time_zone` names no time zone of the IANA database")]
+    TimeZone,
+    /// Neither `[oidc]` nor `sign_in.basic` lets anyone sign in.
+    #[error("no one can sign in: set `[oidc]`, `sign_in.basic = true`, or both")]
+    NoSignIn,
+    /// The client of the CDR could not be built.
+    #[error("the client of the CDR could not be built")]
+    Client(#[source] crate::cdr::CdrError),
+    /// The OpenID Provider could not be read at start.
+    #[error("the OpenID Provider could not be read")]
+    Provider(#[source] Box<ferrohealth_session::config::ConfigError>),
+    /// The runtime the provider is read on could not start.
+    #[error("the start-up runtime could not be built")]
+    Runtime(#[source] std::io::Error),
+}
+
+impl From<ferrohealth_config::error::ConfigError> for Error {
+    fn from(error: ferrohealth_config::error::ConfigError) -> Self {
+        Self::Load(Box::new(error))
+    }
+}
+
+impl From<ferrohealth_session::config::ConfigError> for Error {
+    fn from(error: ferrohealth_session::config::ConfigError) -> Self {
+        Self::Session(Box::new(error))
+    }
+}

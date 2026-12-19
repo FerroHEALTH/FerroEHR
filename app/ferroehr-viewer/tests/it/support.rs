@@ -1,0 +1,191 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The viewer a test drives: signed in at the suite's OpenID Provider and
+//! calling a `wiremock` CDR.
+
+use std::collections::BTreeMap;
+use std::error::Error;
+
+use app::cdr::Cdr;
+use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
+use app::config::{Cdr as CdrSection, Config, SignInSection};
+use app::sign_in::sign_in;
+use ferrohealth_session::clock::Clock;
+use ferrohealth_session::config::session::SessionSection;
+use laravel::Application;
+use laravel::testing::{MakesHttpRequests as _, TestResponse};
+use serde::Serialize;
+use url::Url;
+use wiremock::matchers::{body_partial_json, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use crate::provider::Provider;
+
+/// The synthetic access token every test user signs in with.
+pub(crate) const ACCESS: &str = "synthetic-user-access-token";
+
+/// The synthetic refresh token a test user's sign-in leaves.
+pub(crate) const REFRESH: &str = "synthetic-user-refresh-token";
+
+/// The synthetic password of the test CDR account.
+pub(crate) const PASSWORD: &str = "synthetic-account-password";
+
+/// The session cookie of the viewer, `Secure` off on loopback.
+pub(crate) const SESSION_COOKIE: &str = "ferroehr_viewer_session";
+
+/// The CDR fixture `name`, as the stub CDR of the browser suite serves it
+/// too.
+pub(crate) fn fixture(name: &str) -> Result<String, Box<dyn Error>> {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/cdr")
+        .join(name);
+    Ok(std::fs::read_to_string(file)?)
+}
+
+/// The part of an ad hoc query's body a mock matches: its AQL.
+#[derive(Serialize)]
+struct Query<'a> {
+    q: &'a str,
+}
+
+/// A viewer signed in at a test provider, over a `wiremock` CDR.
+pub(crate) struct Viewer {
+    /// The app.
+    pub(crate) app: Application,
+    /// The provider.
+    pub(crate) provider: Provider,
+    /// The CDR.
+    pub(crate) cdr: MockServer,
+}
+
+impl Viewer {
+    /// A viewer whose provider and CDR are fresh, with no account form.
+    pub(crate) async fn start() -> Result<Self, Box<dyn Error>> {
+        Self::offering(false).await
+    }
+
+    /// A viewer whose provider and CDR are fresh, offering the account form
+    /// when `basic` says so.
+    pub(crate) async fn offering(basic: bool) -> Result<Self, Box<dyn Error>> {
+        let cdr = MockServer::start().await;
+        let root = format!("{}/ferroehr/rest/", cdr.uri());
+        Self::over(cdr, root, basic).await
+    }
+
+    /// A viewer whose CDR address answers nothing: a loopback port bound and
+    /// released again.
+    pub(crate) async fn unreachable() -> Result<Self, Box<dyn Error>> {
+        let released = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?;
+        Self::over(
+            MockServer::start().await,
+            format!("http://{released}/ferroehr/rest/"),
+            false,
+        )
+        .await
+    }
+
+    /// A viewer whose calls go to `root`, with `cdr` kept beside it.
+    async fn over(cdr: MockServer, root: String, basic: bool) -> Result<Self, Box<dyn Error>> {
+        let provider = Provider::start().await?;
+        let config = Config {
+            cdr: CdrSection {
+                base_url: root,
+                ..CdrSection::default()
+            },
+            sign_in: SignInSection { basic },
+            oidc: Some(provider.section()),
+            session: SessionSection {
+                secure_cookie: false,
+                ..SessionSection::default()
+            },
+            ..Config::default()
+        };
+        let settings = config.resolve()?;
+        let sign_in = sign_in(&settings, Clock::system()).await?;
+        let app = app::testing::configure(
+            settings.site,
+            settings.sign_in,
+            sign_in,
+            Cdr::new(&settings.cdr)?,
+        )
+        .create();
+        Ok(Self { app, provider, cdr })
+    }
+
+    /// Mounts every fixture at its path on the CDR.
+    pub(crate) async fn serve_fixtures(&self) -> Result<(), Box<dyn Error>> {
+        for (at, name) in [
+            ("/ferroehr/rest/status", "status.json"),
+            (
+                "/ferroehr/rest/openehr/v1/definition/template/adl1.4",
+                "templates-adl1.4.json",
+            ),
+            (
+                "/ferroehr/rest/openehr/v1/definition/template/adl2",
+                "templates-adl2.json",
+            ),
+            (
+                "/ferroehr/rest/openehr/v1/definition/query",
+                "stored-queries.json",
+            ),
+        ] {
+            Mock::given(method("GET"))
+                .and(path(at))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_raw(fixture(name)?, "application/json"),
+                )
+                .mount(&self.cdr)
+                .await;
+        }
+        for (aql, name) in [
+            (EHRS, "count-ehrs.json"),
+            (EHRS_SINCE, "count-ehrs-since.json"),
+            (COMPOSITIONS, "count-compositions.json"),
+            (COMMITTED, "count-committed.json"),
+        ] {
+            Mock::given(method("POST"))
+                .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+                .and(body_partial_json(Query { q: aql }))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_raw(fixture(name)?, "application/json"),
+                )
+                .mount(&self.cdr)
+                .await;
+        }
+        Ok(())
+    }
+
+    /// Signs a user in at the provider and returns the session cookie's
+    /// value, with every answer of the flow for a test that inspects them.
+    pub(crate) async fn sign_in(&self) -> Result<(String, Vec<TestResponse>), Box<dyn Error>> {
+        let begun = self.app.get("/login?return=%2F").await;
+        let location = Url::parse(begun.header("location").ok_or("a redirect")?)?;
+        let query: BTreeMap<String, String> = location.query_pairs().into_owned().collect();
+        let nonce = query.get("nonce").ok_or("a nonce")?;
+        let state = query.get("state").ok_or("a state")?;
+        self.provider.answer_grant(nonce, ACCESS, REFRESH).await?;
+        let back = self
+            .app
+            .get(format!("/auth/callback?code=synthetic-code&state={state}"))
+            .with_cookies_from(&begun)
+            .await;
+        let session = back.cookie(SESSION_COOKIE).ok_or("a session cookie")?;
+        Ok((session, vec![begun, back]))
+    }
+}
+
+/// Everything `response` carries: its status, every header and its body.
+pub(crate) fn carried(response: &TestResponse) -> String {
+    let headers: Vec<String> = response
+        .headers()
+        .iter()
+        .map(|(name, value)| format!("{name}: {}", String::from_utf8_lossy(value.as_bytes())))
+        .collect();
+    format!(
+        "{}\n{}\n{}",
+        response.status(),
+        headers.join("\n"),
+        response.text()
+    )
+}

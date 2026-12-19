@@ -1,0 +1,10 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The viewer's handlers, one module per page.
+
+pub mod auth;
+pub mod dashboard;
+pub mod errors;
+pub mod help;
+pub mod preferences;

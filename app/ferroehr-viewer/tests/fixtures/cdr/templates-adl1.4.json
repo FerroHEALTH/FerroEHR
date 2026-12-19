@@ -1,0 +1,5 @@
+[
+  { "template_id": "Example vital signs.v1", "concept": "Example vital signs", "archetype_id": "openEHR-EHR-COMPOSITION.encounter.v1", "created_timestamp": "2026-11-02T10:00:00Z" },
+  { "template_id": "Example laboratory report.v2", "concept": "Example laboratory report", "archetype_id": "openEHR-EHR-COMPOSITION.report-result.v1", "created_timestamp": "2026-11-20T10:00:00Z" },
+  { "template_id": "Example medication list.v1", "concept": "Example medication list", "archetype_id": "openEHR-EHR-COMPOSITION.medication_list.v1", "created_timestamp": "2026-12-01T10:00:00Z" }
+]
