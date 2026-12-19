@@ -25,17 +25,17 @@ enable = true
 # renamed FerroEHR Viewer. mdBook writes an HTML shim at each old path so links
 # already published keep resolving
 # (https://rust-lang.github.io/mdBook/format/configuration/renderers.html).
-# The two FHIR connector pages were removed with the connector; their old paths
-# land on the section index. The four EHDS system documents moved to the
-# FerroHEALTH book (#3705), where their old paths land.
+# The pages of screens the viewer no longer has, and the two FHIR connector
+# pages removed with the connector, land on the section index. The four EHDS
+# system documents moved to the FerroHEALTH book (#3705), where their old paths land.
 # The party-binding breaking-changes page lands on the migration page.
 [output.html.redirect]
 "/admin-ui/index.html" = "../viewer/index.html"
-"/admin-ui/queries.html" = "../viewer/queries.html"
-"/admin-ui/browsing.html" = "../viewer/browsing.html"
-"/admin-ui/demographics.html" = "../viewer/parties.html"
-"/admin-ui/terminology.html" = "../viewer/terminology.html"
-"/admin-ui/operations.html" = "../viewer/server.html"
+"/admin-ui/queries.html" = "../viewer/index.html"
+"/admin-ui/browsing.html" = "../viewer/index.html"
+"/admin-ui/demographics.html" = "../viewer/index.html"
+"/admin-ui/terminology.html" = "../viewer/index.html"
+"/admin-ui/operations.html" = "../viewer/index.html"
 "/admin-ui/fhir.html" = "../viewer/index.html"
 "/viewer/fhir.html" = "index.html"
 "/beyond-core/fhir.html" = "index.html"
@@ -43,9 +43,17 @@ enable = true
 "/viewer/subscriptions.html" = "index.html"
 "/beyond-core/amqp.html" = "outbox-feed.html"
 "/admin-ui/dark-mode.html" = "../viewer/preferences.html"
-"/viewer/demographics.html" = "parties.html"
-"/viewer/operations.html" = "server.html"
+"/viewer/demographics.html" = "index.html"
+"/viewer/operations.html" = "index.html"
 "/viewer/dark-mode.html" = "preferences.html"
+"/viewer/access-control.html" = "index.html"
+"/viewer/access-log.html" = "index.html"
+"/viewer/archetypes.html" = "index.html"
+"/viewer/browsing.html" = "index.html"
+"/viewer/parties.html" = "index.html"
+"/viewer/queries.html" = "index.html"
+"/viewer/server.html" = "index.html"
+"/viewer/terminology.html" = "index.html"
 "/installation/party-binding-breaking-changes.html" = "party-binding-migration.html"
 "/compliance/information-sheet.html" = "https://ferrohealth.eu/docs/ehds/information-sheet.html"
 "/compliance/instructions-for-use.html" = "https://ferrohealth.eu/docs/ehds/instructions-for-use.html"
