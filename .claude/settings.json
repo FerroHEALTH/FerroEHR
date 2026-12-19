@@ -34,6 +34,15 @@
             "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/crate_version_bump_guard.sh\""
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/framework_skills_guard.sh\""
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -43,6 +52,14 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/rust_fmt_clippy.sh\""
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/format_edit.sh\""
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/console_pins_guard.sh\""
           }
         ]
       }
