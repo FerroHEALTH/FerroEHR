@@ -862,7 +862,8 @@ probes_k8s_ui_serve() {
     "the viewer serves its login page through its Service, to a client inside the cluster"
   local page
   page="$(k8s_ui_get /sign-in)"
-  assert_contains "$page" 'Auth/SignIn' \
+  # The page object is JSON in a script element, with each slash written \/.
+  assert_contains "$page" '"component":"Auth\/SignIn"' \
     "the first response must name the sign-in page the browser draws: the Inertia page object of /sign-in"
   assert_contains "$page" 'data-brand="ferroehr"' \
     "the page served must be the viewer's own, not an error page from something else on that port"
@@ -905,7 +906,7 @@ YAML
             | jq -r --arg k "${K8S_UI_CLIENT_LABEL%=*}" '.spec.ingress[0].from[0].podSelector.matchLabels[$k] // ""')"
   assert_eq "${K8S_UI_CLIENT_LABEL#*=}" "$stored" \
     "the API server must have stored the from selector; a pruned field would leave the rule admitting everything"
-  assert_contains "$(k8s_ui_get /sign-in)" 'Auth/SignIn' \
+  assert_contains "$(k8s_ui_get /sign-in)" '"component":"Auth\/SignIn"' \
     "a narrowed policy that also stops the peer it names is a broken recipe, not a hardened one"
   probe_done
 }
