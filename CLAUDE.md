@@ -11,13 +11,13 @@ A pure-Rust, **openEHR-spec-conformant** CDR (ITS-REST 1.1.0 + AQL 1.1) in a sin
 Single workspace, `members = ["crates/*", "app/*", "tools/*"]`. **Crate naming:** `openehr-*` = the openEHR **specification** (generated from the vendored BMM/XSD/OAS — treat as `// @generated`); `ferroehr-*` = the **application**.
 
 - `crates/openehr-base`, `openehr-rm`, `openehr-am`, `openehr-term`, `openehr-lang` — **generated** spec crates; `openehr-proc` and `openehr-cds` carry only the FerroHEALTH Task Planning 2.0.0 and Decision Modules 3.0.0 drafts (`emit-drafts`, behind the `draft` feature). `openehr-its` — canonical JSON + generated XML (`emit-xml`) + generated ITS-REST contract (`emit-rest`) + hand-written runtimes. `openehr-sdt` — hand-written Simplified Formats (`flat`), RM-instance validation (`rm_instance`). `openehr-query` — hand-written AQL lexer/parser/AST. `openehr-adl` — hand-written ADL 2.4 engine over `openehr-am::v2_4`. **The `openehr-*` crates are PUBLISHED on crates.io under `MIT OR Apache-2.0`** (`openehr-term` adds CC-BY-SA-3.0; owner decision 2026-12-12; the rest of the repository is BUSL-1.1) on their own lockstep SemVer line, decoupled from spec versions: the publish step stamps the next version from crates.io and a PR never edits it (`.claude/rules/crates-publishing.md`; `crate-version-guard` CI + `crate_version_bump_guard.sh` hook).
-- `app/*` — five crates: `ferroehr` (the platform **library**: storage, service layer [our own design: one module per domain area, concrete `FerroEhrService` methods, no traits], AQL engine, versioning + signing, config, telemetry, `privacy`, `system_log`, `licence`), `ferroehr-rest` (ITS-REST adapter + auth + `access` authz, calls the service directly), `ferroehr-server` (wiring-only binary named `ferroehr`), `ferroehr-ext` (feature-gated optional integrations: multimedia), `ferroehr-viewer` (server-rendered viewer on FerroUI 0.6, no WebAssembly, own OCI image, consumes the CDR STRICTLY over ITS-REST — may depend on `crates/openehr-*`, NEVER on `app/ferroehr`/`app/ferroehr-rest`; gates via `/ui-gates`, rules in `.claude/rules/console-ui.md`; FerroUI leads its UI: [FerroUI](https://github.com/FerroHEALTH/FerroUI/blob/v0.6.14/docs/consoles.md), read at the tag matching the `ferrohealth-ui` pin).
+- `app/*` — five crates: `ferroehr` (the platform **library**: storage, service layer [our own design: one module per domain area, concrete `FerroEhrService` methods, no traits], AQL engine, versioning + signing, config, telemetry, `privacy`, `system_log`, `licence`), `ferroehr-rest` (ITS-REST adapter + auth + `access` authz, calls the service directly), `ferroehr-server` (wiring-only binary named `ferroehr`), `ferroehr-ext` (feature-gated optional integrations: multimedia), `ferroehr-viewer` (the viewer, its own OCI image, consumes the CDR STRICTLY over ITS-REST — may depend on `crates/openehr-*`, NEVER on `app/ferroehr`/`app/ferroehr-rest`; being rebuilt on Laravel for Rust, Inertia and `@ferrohealth/ui` under #7760: the console section below, the playbook `.claude/rules/console-laravel.md` and `.claude/rules/console-ui.md` lead its work).
 - **Zero re-exports: import every name from its defining module.**
 - `tools/*` — not part of the app: `openehr-codegen` (BMM/XSD/OAS→Rust), `testkit` (one PostgreSQL server, 19 by default, + template-database cloning; every DB-backed test uses `testkit::db()`, never a per-test container), `docs-meta` (the site search metadata), `loadtest` (the performance guard's load test, run by `scripts/perf/ab.sh` in the release lane and weekly on main), `scaleseed` (the scale test's bulk seeder: compositions committed through the service, cloned with `COPY`, checked against the commit path and measured, #5090), `forwarders` (the forwarder ratchet's `syn` detector) and `seed-templates` (the sandbox seed's own OPT 1.4 templates, written with `openehr_its::opt14_writer` from the vendored CKM archetypes, #7511).
 - **The acceptance instrument is NOT in this workspace:** [Veredictum](https://github.com/Vernum-Projecten/Veredictum) (Apache-2.0: CNF 2.0 runner, catalogue of Arazzo workflows, options for what the release leaves open), pinned in `scripts/lib/veredictum.sh`. The shared vendored test corpus is `corpus/`.
 - `docs/` — plans, VERSIONS, architecture, postgres-features, conformance artifacts. **Endpoint call chains are read from the code (router → handler → service → SQL), never from a standing document.** `docs/specs/openehr/` = the vendored spec text (the oracle) + the CNF test schedule (a stalled structural guide, never the correctness authority); see its README + `/spec-lookup`.
 - `scripts/checks/`: the committed guards. Two hold code to one owner (`.claude/rules/rust-style.md` §Code is written once): `duplication.sh`, the ratchet on the duplicated lines jscpd measures in `app/*/src`, `crates/*/src` and `tools/*/src` (count in `duplication.count`, block keys in `duplication-baseline.txt`, jscpd pinned in `docs/VERSIONS.md`), and `file-size.sh`, the 800-line budget per hand-written file, also run per edit, with the files over it in `file-size.list` that may shrink and never grow. `forwarders.sh` holds the functions whose whole body forwards to one other call (§No function only forwards to another, #4663) to `forwarders.count`, keyed in `forwarders-baseline.txt`, also run per edit. A fall passes every ratchet (these three and `stray-literals.sh`) with a note, and only a rise fails; `.github/workflows/ratchet-tighten.yml` lowers the counts on `main` once a day in its own pull request, so no other pull request touches the ratchet files, and each push to `main` moves that pull request to the counts measured there or closes it when they no longer hold (#5049).
-- `.claude/` — rules, skills, hooks, agents, **`memory/`** (persistent agent memory, in-repo; the harness memory dir under `~/.claude/projects/` is a symlink to it — never break that link). Agents: `spec-researcher`, `spec-conformance-reviewer`, `cnf-triage`, `compliance-researcher`, `compliance-implementer`, `implementer`, `ui-implementer`, `docs-implementer`, `console-reviewer`, `k8s-reviewer`. Website/book + markdown prose goes to `docs-implementer` (never `ui-implementer`); regulation questions to `compliance-researcher`, compliance deliverables to `compliance-implementer` (law corpus `docs/law/`, rule `law-corpus.md`) — kept SEPARATE from the openEHR instruments.
+- `.claude/` — rules, skills, hooks, agents, **`memory/`** (persistent agent memory, in-repo; the harness memory dir under `~/.claude/projects/` is a symlink to it — never break that link). Agents: `spec-researcher`, `spec-conformance-reviewer`, `cnf-triage`, `compliance-researcher`, `compliance-implementer`, `implementer`, `ui-implementer`, `ui-reviewer`, `docs-implementer`, `k8s-reviewer`. Website/book + markdown prose goes to `docs-implementer` (never `ui-implementer`); regulation questions to `compliance-researcher`, compliance deliverables to `compliance-implementer` (law corpus `docs/law/`, rule `law-corpus.md`) — kept SEPARATE from the openEHR instruments.
 
 **Every crate carries its own `CLAUDE.md`** (crate-local role, generated-vs-hand-written split, never-do rules, gates). Nested files load on demand and are not re-injected after `/compact` until the next read, so repo-wide hard rules live ONLY in this root file; never move a global rule down. Update a crate's `CLAUDE.md` in the same change that alters its reality.
 
@@ -86,7 +86,7 @@ bash scripts/conformance.sh perf      # the measured lane: veredictum perf over 
 # published perf SVGs regenerate from the committed record: bash scripts/render/perf-assets.sh
 bash scripts/perf/gate.sh ab <image> <pg-image> <base-image> <base-pg-image>   # the performance gate (idle limits + load against the base), docs/release.md
 # CPU profiling: the /flamegraph skill
-# viewer gates: /ui-gates · browser journeys: bash scripts/ui-e2e.sh
+# viewer gates: the console section below
 bash scripts/deploy-probe.sh  # deployment conformance at the far end, each integration off/working/broken; its report names what it did NOT exercise (silence is never coverage);
                               # record = the JSON under docs/conformance/deployment/ (gitignored): read a named CI run's artifact or your own run, never a stale file
 ```
@@ -101,6 +101,38 @@ A cold build is expensive and `target/` can grow to hundreds of GB.
 - **Disk hygiene:** `du -sh target` at the start of a heavy session and after rewrite-scale changes; above ~30 GB, or above 200k entries in `target/debug/deps` (the macOS unpacked debuginfo leftovers of #5248), check `pgrep -fl 'cargo|rustc'` then `cargo clean`.
 
 The spec layer and the application both compile and are clippy-clean; keep every crate you touch green (generated crates by fixing the emitter). The CDR is shipped; the conformance baseline lives in `docs/conformance/ferroehr/`; remaining work is on GitHub Issues.
+
+## The console (`app/ferroehr-viewer`)
+
+The viewer is being rebuilt (#7760) as a Laravel for Rust application
+(`laravel-rust`, pinned `=0.4.0` in its `Cargo.toml`) with Inertia v3,
+React 19, `@ferrohealth/ui` and shadcn on Base UI, Tailwind 4 and Vite
+Plus. It reaches the CDR only over ITS-REST and FerroEHR's extension
+routes. The playbook is `.claude/rules/console-laravel.md` (FerroUI's agent
+kit); `.claude/rules/console-ui.md` keeps what is particular to the viewer.
+
+- **Framework docs first.** The crate bundles the docs of the installed
+  version. From `app/ferroehr-viewer`, run
+  `node ../../.agents/skills/writing-laravel-rust-apps/scripts/docs-path.mjs`
+  and read `<docs>/documentation.md` and the guide for the feature before
+  writing code. Never guess an API from Laravel PHP or another Rust
+  framework.
+- **Skills.** The Laravel for Rust skills live in `.agents/skills/`,
+  verbatim at the pinned version and symlinked into `.claude/skills/`; the
+  viewer uses `writing-laravel-rust-apps`, `validation-and-input`,
+  `auth-and-authorization` (pages and request guards),
+  `testing-laravel-rust-apps`, `inertia-frontend` and
+  `upgrading-laravel-rust`. The family skills beside them are
+  `console-components`, `console-i18n`, `console-props-privacy`,
+  `console-sign-in` and `console-screens-in-ci`.
+- **Agents.** `ui-implementer` builds a page; `ui-reviewer` reviews one.
+- **Verify** from `app/ferroehr-viewer`: `cargo test`,
+  `cargo clippy --all-targets -- -D warnings`, `npm run check`,
+  `npm run types:check`, `npm test` and `npm run build`. Playwright, axe
+  and the screenshots run in CI only, never on a developer machine.
+- **Run** the binary from `app/ferroehr-viewer` (or with `APP_BASE_PATH`
+  set), because it reads `public/`, `resources/views/`, `storage/` and
+  `bootstrap/ssr/` from the folder it starts in.
 
 ## Conventions
 
