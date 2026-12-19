@@ -137,7 +137,7 @@ Laravel for Rust reads its own variables beside these:
 | Variable | Meaning |
 |---|---|
 | `APP_KEY` | `base64:` and 32 random bytes, the key the cookies are sealed with. Required. |
-| `APP_URL` | The address a browser reaches the viewer at. |
+| `APP_URL` | The address a browser reaches the viewer at. The viewer answers 400 to a request for any host but this one and its subdomains. |
 | `SERVER_HOST`, `SERVER_PORT` | The listener; the image listens on `0.0.0.0:3000`. |
 | `LOG_FORMAT`, `LOG_LEVEL` | `text` or `json`, and the level of the lines on stderr. |
 
