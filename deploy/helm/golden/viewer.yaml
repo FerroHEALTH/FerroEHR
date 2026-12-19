@@ -652,6 +652,12 @@ spec:
             # writable scratch the runtime needs is an explicit emptyDir.
             - name: tmp
               mountPath: /tmp
+            # Laravel for Rust's storage/ under the app root, where a framework
+            # cache or the `daily` log channel would write.
+            - name: storage
+              mountPath: /app/storage
       volumes:
         - name: tmp
+          emptyDir: {}
+        - name: storage
           emptyDir: {}

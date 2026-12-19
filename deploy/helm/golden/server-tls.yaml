@@ -945,11 +945,17 @@ spec:
             # writable scratch the runtime needs is an explicit emptyDir.
             - name: tmp
               mountPath: /tmp
+            # Laravel for Rust's storage/ under the app root, where a framework
+            # cache or the `daily` log channel would write.
+            - name: storage
+              mountPath: /app/storage
             - name: cdr-ca
               mountPath: /etc/ferroehr-cdr-ca
               readOnly: true
       volumes:
         - name: tmp
+          emptyDir: {}
+        - name: storage
           emptyDir: {}
         - name: cdr-ca
           secret:

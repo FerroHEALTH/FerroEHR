@@ -189,6 +189,10 @@ spec:
             # writable scratch the runtime needs is an explicit emptyDir.
             - name: tmp
               mountPath: /tmp
+            # Laravel for Rust's storage/ under the app root, where a framework
+            # cache or the `daily` log channel would write.
+            - name: storage
+              mountPath: /app/storage
             {{- if and .Values.viewer.auth.oidc.enabled .Values.viewer.existingSecret }}
             - name: admin-secrets
               mountPath: /etc/ferroehr-viewer-secrets
@@ -204,6 +208,8 @@ spec:
             {{- end }}
       volumes:
         - name: tmp
+          emptyDir: {}
+        - name: storage
           emptyDir: {}
         {{- if and .Values.viewer.auth.oidc.enabled .Values.viewer.existingSecret }}
         - name: admin-secrets
