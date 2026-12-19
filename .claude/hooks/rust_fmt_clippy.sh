@@ -113,19 +113,5 @@ case "$file_path" in
   ;;
 esac
 
-# E2E wait guard (.claude/rules/console-ui.md §5): a browser journey holds the
-# bounded `common::Element`, never a raw `WebElement`/`SelectElement`, and waits
-# on a condition rather than a timer. Whole-scope only (the guard reads every
-# journey file), so it runs when the edited file IS one.
-case "$file_path" in
-*/app/ferroehr-viewer/tests/it/e2e_*.rs)
-  if [ -x "$repo_root/scripts/checks/e2e-waits.sh" ]; then
-    findings="$("$repo_root/scripts/checks/e2e-waits.sh" 2>&1)" || {
-      printf '%s\n' "$findings" >&2
-      exit 2
-    }
-  fi
-  ;;
-esac
 
 exit 0

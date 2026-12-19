@@ -84,7 +84,7 @@ six retired ones (`bug`, `enhancement`, `P0`–`P3`) wherever they reappear.
   security defect or hardening of a shipped artifact or of the hosted
   deployment).
 - **Pull-request escape hatches** CI reads: `no-changelog`, `no-crate-bump`,
-  `no-chart-bump`, `no-ui-visual-change`, and `perf-accepted`, which
+  `no-chart-bump` and `perf-accepted`, which
   `perf-verdict` honours only with a `Perf-accepted: #<issue> <metric>` line
   per breached metric and the owner's acceptance on that issue, and which
   reports the breach as accepted beside the full report; the release's
@@ -150,9 +150,7 @@ pinned line, act immediately; `spec-version:next` = lands in a different
 upstream release, collected under an on-demand `upstream:<comp>-<ver>` label
 (adoption per the `docs/VERSIONS.md` §Spec version policy). **PR-flow
 labels** (CI escape hatches, on PRs not issues): `no-changelog`
-(changelog-guard; genuinely invisible changes only), `no-ui-visual-change`
-(ui-screenshot-guard; viewer source change with zero visual effect — see
-`.claude/rules/console-ui.md` §5), `no-crate-bump` (crate-version-guard; a
+(changelog-guard; genuinely invisible changes only), `no-crate-bump` (crate-version-guard; a
 PR that sets the `openehr-*` lockstep version by hand, which the publish step
 otherwise owns — see `.claude/rules/crates-publishing.md`). These guards read labels from the PR event
 payload; `ci.yml` listens for the `labeled`/`unlabeled` types (#2777), so
