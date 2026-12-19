@@ -40,16 +40,12 @@ documentation correction, or measurement from your own hardware all count.
 cargo build --workspace
 cargo nextest run --workspace          # unit + integration (real PG 19 via Docker)
 cargo test --workspace --doc
-# clippy is THREE lanes: the viewer's hydrate/ssr features are mutually
-# exclusive (compile_error!-guarded), so it is excluded from --all-features
-# and linted per feature + per target:
-cargo clippy --workspace --exclude ferroehr-viewer --all-targets --all-features -- -D warnings
-cargo clippy -p ferroehr-viewer --all-targets --features ssr -- -D warnings
-cargo clippy -p ferroehr-viewer --target wasm32-unknown-unknown --features hydrate -- -D warnings
+cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --all --check
 cargo deny check && cargo machete      # deny subsumes cargo-audit (same RustSec DB + yanked/licenses/bans/sources)
 cargo hack check --rust-version --workspace  # the declared MSRV actually builds
 bash scripts/checks/codegen-drift.sh    # generated layer matches the vendored specs
+(cd app/ferroehr-viewer && npm ci --ignore-scripts && npm run check && npm test)  # the viewer's pages
 ```
 
 CI runs the same set, plus the `scripts/checks/*` guard family (comment

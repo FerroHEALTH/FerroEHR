@@ -623,7 +623,7 @@ Nothing at the cut: each change above updated its page in its own pull request.
 
 - **The signing statement**: the [PGP signing page](../signing/pgp.md) states
   that a revoked Direct Key signature is not chosen, as the code does.
-- **The viewer statement**: [Templates & EHRs](../viewer/browsing.md) says a
+- **The viewer statement**: the Templates & EHRs page of the viewer chapter said a
   node offers Build a query on this path only on a COMPOSITION template.
 - **The logging component**: the [EHDS readiness page](https://ferrohealth.eu/docs/ehds/readiness.html),
   rendered from the FerroHEALTH book's `website/book/ehds.yaml`, and the [hazard log](hazard-log.md)

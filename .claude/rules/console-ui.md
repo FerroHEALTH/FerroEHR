@@ -84,7 +84,3 @@ FerroEHR Viewer.
   machine's.
 - **Every page is checked on its CI screenshots against the canvas**
   before its pull request merges, and improved where it differs.
-
-The server-drawn viewer of FerroUI 0.6 stays in the tree until #7761
-replaces it whole; until then, a fix to it follows its own
-`app/ferroehr-viewer/CLAUDE.md`.

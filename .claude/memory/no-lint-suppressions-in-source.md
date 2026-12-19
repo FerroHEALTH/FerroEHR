@@ -27,10 +27,9 @@ Worked examples from the 1.97→1.98.1 bump:
   `Err` arm and `*resp` at the single call site.
 
 The one case that is not our code to fix: a lint firing **entirely inside a
-third-party macro expansion** (leptos `#[component]`'s TypedBuilder derive,
-`server_fn`'s `#[server]` on wasm). Those carry a crate-root `#![allow]` whose
-reason states the macro and that no hand-written item in the crate matches —
-the precedent is in `app/ferroehr-viewer/src/lib.rs`. Say so out loud when
+third-party macro expansion** (a derive or attribute macro of another crate).
+Those carry a crate-root `#![allow]` whose reason states the macro and that
+no hand-written item in the crate matches. Say so out loud when
 adding one rather than slipping it in.
 
 Related: [[owner-work-style]], [[gate-parity-and-caller-sweeps]].

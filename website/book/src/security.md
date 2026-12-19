@@ -262,18 +262,12 @@ there. Behind such a proxy, set it at the proxy or ingress that owns TLS.
 beside it.
 
 **The viewer** carries the FerroHEALTH console set instead, because it serves
-HTML: a CSP that admits scripts and styles from its own origin alone
-(`script-src 'self'; style-src 'self'`, no nonce, no inline script or
-style), `Referrer-Policy: no-referrer` and `Cross-Origin-Opener-Policy:
-same-origin` (the [viewer chapter](viewer/index.md#browser-security-headers)
-lists them), with `Cross-Origin-Resource-Policy: same-site` from the API set
-beside them. Its `Cache-Control` has one scoped exception to `no-store`:
-FerroUI's stylesheet, theme and scripts under `/ferrohealth-ui/<version>/`
-are served `no-cache`, so the browser keeps them and revalidates them, and
-they hold nothing clinical (the viewer reaches the CDR from its own server,
-never from the browser). Every document carries `no-store`, because
-documents carry patient data. An asset response that is not a served body
-(a `404`, a redirect) is never kept either.
+HTML: a CSP that admits a script only by the request's nonce
+(`script-src 'nonce-…' 'strict-dynamic'`) and refuses framing
+(`frame-ancestors 'none'`), `Referrer-Policy: no-referrer`, and
+`Cache-Control: no-store` on every response (the [viewer
+chapter](viewer/index.md#browser-security-headers) lists them). The viewer
+reaches the CDR from its own server, never from the browser.
 
 **The published documentation site cannot carry response headers at all:** it is
 static files on GitHub Pages, so its policy travels as a `<meta http-equiv>`

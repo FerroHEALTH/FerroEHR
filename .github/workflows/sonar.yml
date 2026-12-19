@@ -10,9 +10,9 @@
 # https://www.sonarsource.com/blog/introducing-rust-in-sonarqube/): the
 # analyzer runs Clippy itself from the root Cargo.toml — 85 Clippy rules
 # managed as quality-profile rules, plus complexity metrics. That run uses
-# the workspace DEFAULT features (the viewer compiles as an empty shell
-# with neither ssr nor hydrate), so it sees less than our own deny-tier
-# clippy lanes; it is a second, independent configuration on purpose.
+# the workspace DEFAULT features, so it sees less than our own deny-tier
+# clippy lanes, which add --all-features; it is a second, independent
+# configuration on purpose.
 # Scope (what is scanned vs excluded) lives in sonar-project.properties.
 #
 # Rust is not in SonarQube Cloud's Automatic Analysis — CI-based analysis

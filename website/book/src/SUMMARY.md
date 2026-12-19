@@ -63,15 +63,8 @@
   - [Returning to the original state](operations-reset.md)
   - [Decommissioning](operations-decommissioning.md)
 - [FerroEHR Viewer](viewer/index.md)
-  - [Dashboard & queries](viewer/queries.md)
-  - [Templates & EHRs](viewer/browsing.md)
-  - [Archetypes](viewer/archetypes.md)
-  - [Parties](viewer/parties.md)
-  - [Access log](viewer/access-log.md)
-  - [Terminology](viewer/terminology.md)
-  - [Server & audit log](viewer/server.md)
-  - [Access control](viewer/access-control.md)
-  - [Preferences & the theme](viewer/preferences.md)
+  - [Overview](viewer/overview.md)
+  - [Preferences](viewer/preferences.md)
 
 # Reference
 

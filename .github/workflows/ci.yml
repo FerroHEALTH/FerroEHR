@@ -107,8 +107,8 @@ env:
   # per-job rust-cache entries and the sccache entries; PR branches restore
   # main's warm cache and never publish their own. PR-branch caches are read by nothing else (GHA
   # cache scoping), so letting every PR save would only thrash the shared
-  # 10 GB repo quota and evict the caches that matter — including the ui-e2e
-  # exact-key binary caches below. actions-cache-prune.yml deletes what main
+  # 10 GB repo quota and evict the caches that matter — including the server
+  # binary's exact-key cache below. actions-cache-prune.yml deletes what main
   # replaced and every entry outside main (#6388).
 
 jobs:
@@ -2261,7 +2261,7 @@ jobs:
   # The instrument for what lives between "the code is correct" and "the
   # thing an operator runs works".
   #
-  # It reuses the binary the ui-e2e lane already builds, packaged COPY-only in
+  # It reuses the binary ui-e2e-binary already builds, packaged COPY-only in
   # seconds — building the image again here would double a long lane to prove
   # the same bytes.
   #

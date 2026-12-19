@@ -219,10 +219,8 @@ chapters, the Clippy book, and the Cargo/rustdoc books.)
   honestly: `cargo audit`/RustSec = the Rust Secure Code WG (the closest
   thing to official); `cargo deny` = third-party (Embark) — our own tooling
   choice; `cargo vet` = Mozilla, not adopted (a standing-commitment decision
-  for the tracker if ever). Feature discipline: mutually exclusive features
-  carry a `compile_error!` guard (the Cargo book's prescription — the
-  viewer's `hydrate`/`ssr` pair), and `--all-features` lanes exclude the
-  guarded crate, testing it per-feature.
+  for the tracker if ever). Feature discipline: features are additive (the Cargo book), so every
+  crate builds and lints under `--all-features`.
 - **Comment style is machine-enforced** (owner rulings 2026-07-17,
   2026-08-01, 2026-08-04; the full guide is `comments.md` — RFC 505 +
   RFC 1574): line comments only, unfinished work is `// TODO(#NNNN):` (issue
