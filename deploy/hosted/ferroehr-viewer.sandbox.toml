@@ -4,42 +4,26 @@
 # The hosted-sandbox posture for the viewer (#2941, #2974,
 # sandbox.ferroehr.eu), travelling inside the ferroehr image
 # (/opt/sandbox-posture) and bind-mounted by the box's compose file. The
-# viewer is the sandbox's landing surface;
-# it drives the sandbox CDR strictly over the public REST base, so what it
-# shows is exactly what the public API serves. It signs in as the same demo
-# user the API takes (ferroehr / ferroehr, USER role): the CDR's admin and
-# management surfaces stay OFF, and the viewer's probe-and-hide keeps their
-# screens out of the navigation.
+# viewer is the sandbox's landing surface. It reads the sandbox CDR over the
+# public REST base alone, so what it shows is what the public API serves, and
+# a visitor signs in with the demo account the API takes (ferroehr / ferroehr).
+
+[site]
+organisation = "FerroEHR sandbox"
+time_zone = "Europe/Amsterdam"
 
 [cdr]
-# The public REST base — the viewer's BFF calls the same origin a visitor's
-# own tooling calls, never a private channel.
-base_url = "https://sandbox.ferroehr.eu"
-# The CDR's [api] basic_issuer: its system id, the host of its public base
-# URL, under which it issues the Basic login a commit's placeholder names.
-basic_issuer = "sandbox.ferroehr.eu"
+# The public product root: the viewer calls the same origin a visitor's own
+# tooling calls, never a private channel.
+base_url = "https://sandbox.ferroehr.eu/ferroehr/rest/"
+
+[sign_in]
+# The CDR account form, checked by the CDR with HTTP Basic.
+basic = true
 
 [session]
-# The sessions live in the viewer's process, the one store the viewer has:
-# one instance, and a restart signs visitors out (#6721).
+# The sessions live in the viewer's process: one instance, and a restart
+# signs visitors out (#6721).
 store = "memory"
 # TLS terminates at Caddy on the same box.
 secure_cookie = true
-
-# The sign-in card states what a visitor needs (#2941): the demo credentials
-# and the free-tier expectations, with the API reference linked underneath.
-# The [login] key ships in the viewer image from v4.0.12 on — an older
-# :latest refuses it at boot, which the deploy workflow's viewer poll
-# catches.
-[login]
-notice = """
-Public demo sandbox. Sign in with ferroehr / ferroehr.
-Demo data only, wiped nightly."""
-
-[[login.links]]
-label = "API reference (Swagger UI)"
-href = "https://sandbox.ferroehr.eu/ferroehr/rest/swagger-ui"
-
-[[login.links]]
-label = "Documentation"
-href = "https://ferroehr.eu/docs/latest/"

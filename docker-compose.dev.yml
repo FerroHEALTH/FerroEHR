@@ -18,14 +18,11 @@
 #   * the server config swaps from the inline quickstart posture to
 #     docker/ferroehr.dev.toml (three users, RBAC on);
 #   * the dev `keycloak` profile lives here (it bind-mounts the full exported
-#     realm from docker/keycloak/import — the ui-e2e lane and local OIDC work
-#     use it; the standalone docker-compose.keycloak.yml overlay carries its
+#     realm from docker/keycloak/import, for local OIDC work; the standalone docker-compose.keycloak.yml overlay carries its
 #     own minimal demo realm instead).
 #
 # The conformance lanes do NOT use this file — they compose the self-contained
-# SUT stack docker/sut-ferroehr.yml (scripts/conformance.sh). The ui-e2e lane
-# (scripts/ui-e2e.sh, project ferroehr-e2e, COMPOSE_PROFILES=keycloak,viewer)
-# runs on bare compose calls, so this override IS its model.
+# SUT stack docker/sut-ferroehr.yml (scripts/conformance.sh).
 #
 # Build provenance uses the OCI-standard REVISION build-arg only (no bespoke
 # arg): the server Dockerfile bridges it into build.rs so /management/info
@@ -63,7 +60,7 @@ services:
       # knob (the pull-only quickstart carries no such env: its pinned released
       # images may predate the key, whose strict sweep would refuse it at boot).
       FERROEHR__DEPLOYMENT__SPEC_PROFILE: ${FERROEHR__DEPLOYMENT__SPEC_PROFILE:-development}
-      # A source build in development (and the ui-e2e lane) sends no usage report.
+      # A source build in development sends no usage report.
       FERROEHR__USAGE_REPORT__ENABLED: ${FERROEHR__USAGE_REPORT__ENABLED:-false}
       FERROEHR__USAGE_REPORT__DEPLOYMENT: compose
     configs:
@@ -100,17 +97,14 @@ services:
 
   # Keycloak for OAuth2/OIDC bearer auth (the "ferroehr" realm is imported from
   # docker/keycloak/import), behind the `keycloak` profile. The app defaults to
-  # Basic auth, so it does NOT depend on Keycloak; the viewer's OIDC login
-  # points at the realm below, and the OIDC lanes start it with
-  # `docker compose --profile keycloak up`.
+  # Basic auth, so it does NOT depend on Keycloak; local OIDC work starts it
+  # with `docker compose --profile keycloak up`.
   #
   # The CDR accepts a token issuer only over https, or plain http on a
   # loopback host (RFC 8414 §3, §6.2), so Keycloak serves its issuer over TLS
   # at https://keycloak:8443 with a certificate from a development CA that
   # `keycloak-tls` generates on the first `up` (the same script as
-  # docker-compose.keycloak.yml). The CDR reads the issuer's metadata at boot,
-  # so its trust of this realm rides docker/viewer/e2e-env.yml, the overlay
-  # the OIDC lanes add, rather than this file, where Keycloak is optional.
+  # docker-compose.keycloak.yml).
   keycloak-tls:
     cap_drop: [ALL]
     security_opt:
@@ -143,13 +137,13 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_HTTP_RELATIVE_PATH: /auth
-      # Plain HTTP for the admin API calls of scripts/ui-e2e.sh and the
-      # healthcheck. In-network port == default host port (8081).
+      # Plain HTTP for admin API calls and the healthcheck. In-network port ==
+      # default host port (8081).
       KC_HTTP_PORT: 8081
       # The issuer, over TLS. In-network port == default host port (8443), so
       # https://keycloak:8443 is valid from BOTH the docker network and the
-      # host (the E2E browser maps `keycloak` to 127.0.0.1), and the
-      # containerized viewer and a host browser share one OIDC issuer.
+      # host (a browser that maps `keycloak` to 127.0.0.1), and a containerized
+      # client and a host browser share one OIDC issuer.
       KC_HTTPS_PORT: 8443
       KC_HTTPS_KEY_STORE_FILE: /opt/keycloak/conf/tls/keycloak.p12
       KC_HTTPS_KEY_STORE_PASSWORD: ferroehr-dev-tls

@@ -319,7 +319,7 @@ viewer_compose() {
 # ── The hosted sandbox's compose file ────────────────────────────────────────
 # Resolved on every run, whatever program the check is given, with every
 # profile. The box's .env supplies these; a placeholder stands in for each.
-if ! COMPOSE_PROFILES="*" DATABASE_URL="$dsn" FERROPIX_DATABASE_URL="$dsn" FERROPIX_DATA_KEY=placeholder \
+if ! COMPOSE_PROFILES="*" DATABASE_URL="$dsn" FERROPIX_DATABASE_URL="$dsn" FERROPIX_DATA_KEY=placeholder FERROEHR_VIEWER_APP_KEY=placeholder \
   FERROEHR_SIGNING_KEY_FILE="$work/placeholder" FERROEHR_SIGNING_PASSPHRASE_FILE="$work/placeholder" \
   FERROEHR_LAUNCHER_PASSWORD_HASH_FILE="$work/placeholder" \
   "${compose[@]}" -f deploy/hosted/docker-compose.yml config --format json </dev/null >"$work/hosted.json" 2>"$work/hosted.err"; then
@@ -355,12 +355,14 @@ if [[ -n "${FERROEHR_VIEWER_BIN:-}" ]]; then
   for golden in deploy/helm/golden/*.yaml; do
     yq -o=json 'select(.kind == "Deployment" and .metadata.name == "ferroehr-viewer") | .spec.template.spec.containers[0].env // []' "$golden" >"$work/chart-env.json"
     [[ -s "$work/chart-env.json" ]] || continue
-    if jq -e 'map(select(.valueFrom)) | length > 0' "$work/chart-env.json" >/dev/null; then
-      echo "::error file=$golden::the viewer Deployment reads a variable through valueFrom, which this check does not resolve" >&2
+    # A Laravel key such as APP_KEY may come from a Secret: `config check`
+    # reads only the viewer's own `FERROEHR_VIEWER__` keys.
+    if jq -e 'map(select(.valueFrom and (.name | startswith("FERROEHR_VIEWER__")))) | length > 0' "$work/chart-env.json" >/dev/null; then
+      echo "::error file=$golden::the viewer Deployment reads a FERROEHR_VIEWER__ variable through valueFrom, which this check does not resolve" >&2
       fail=1
       continue
     fi
-    jq -r '.[] | "\(.name)=\(.value)"' "$work/chart-env.json" >"$work/viewer.env"
+    jq -r '.[] | select(.valueFrom | not) | "\(.name)=\(.value)"' "$work/chart-env.json" >"$work/viewer.env"
     mounts_in=()
     while IFS= read -r mount; do mounts_in+=("$mount"); done < <(yq 'select(.kind == "Deployment" and .metadata.name == "ferroehr-viewer") | .spec.template.spec.containers[0].volumeMounts[].mountPath' "$golden")
     stage "$work/viewer.env" ${mounts_in[@]+"${mounts_in[@]}"}

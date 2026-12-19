@@ -36,7 +36,7 @@
 # SECRETS. docker/ferrosmart/secrets.sh makes them under ./secrets/ferrosmart
 # (FERROSMART_SECRETS names another directory): FerroSMART's database
 # password and URL, its token signing key, its Backend Services key, its
-# assertion key at the provider, and the viewer's launch key with its client
+# assertion key at the provider, and the viewer's client key with its client
 # document.
 #
 # FerroSMART's configuration is docker/ferrosmart/ferrosmart.toml
@@ -200,9 +200,10 @@ services:
       FERROEHR__AUTH__DESCRIBED_ISSUER: ferrosmart
       FERROEHR__SERVER__PUBLIC_BASE_URL: http://localhost:8080
 
-  # The viewer launches SMART apps from an EHR's page through FerroSMART's
-  # EHR launch API (`[launch]`); it joins the namespace to reach
-  # http://localhost:8280 as the issuer names it.
+  # The viewer signs its users in at FerroSMART, a confidential client that
+  # authenticates with its generated ML-DSA-65 key (private_key_jwt, SMART App
+  # Launch 2.2.0, Client Authentication: Asymmetric); it joins the namespace
+  # to reach http://localhost:8280 as the issuer names it.
   ferroehr-viewer:
     network_mode: service:identity-issuer
     ports: !reset []
@@ -210,18 +211,18 @@ services:
       ferrosmart-clients:
         condition: service_completed_successfully
     environment:
-      FERROEHR_VIEWER__CDR__BASE_URL: http://localhost:8080
-      FERROEHR_VIEWER__SERVER__LISTEN: 0.0.0.0:3000
-      FERROEHR_VIEWER__LAUNCH__ISSUER: http://localhost:8280
-      FERROEHR_VIEWER__LAUNCH__CLIENT_ID: ferroehr-viewer
-      FERROEHR_VIEWER__LAUNCH__PRIVATE_KEY_FILE: /run/secrets/ferrosmart_viewer_launch_key
-      FERROEHR_VIEWER__LAUNCH__KID: ferroehr-viewer
-      FERROEHR_VIEWER__LAUNCH__RESOURCE: http://localhost:8080/ferroehr/rest/openehr/v1
-      FERROEHR_VIEWER__LAUNCH__APP__0__NAME: Example SMART app
-      FERROEHR_VIEWER__LAUNCH__APP__0__CLIENT_ID: example-app
-      FERROEHR_VIEWER__LAUNCH__APP__0__LAUNCH_URL: http://localhost:9000/launch
+      FERROEHR_VIEWER__CDR__BASE_URL: http://localhost:8080/ferroehr/rest/
+      FERROEHR_VIEWER__OIDC__ISSUER: http://localhost:8280
+      FERROEHR_VIEWER__OIDC__CLIENT_ID: ferroehr-viewer
+      FERROEHR_VIEWER__OIDC__PRIVATE_KEY_FILE: /run/secrets/ferrosmart_viewer_key
+      FERROEHR_VIEWER__OIDC__KID: ferroehr-viewer
+      FERROEHR_VIEWER__OIDC__REDIRECT_URI: http://localhost:3000/auth/callback
+      FERROEHR_VIEWER__OIDC__SCOPES__0: openid
+      FERROEHR_VIEWER__OIDC__SCOPES__1: user/composition-*.rs
+      FERROEHR_VIEWER__OIDC__SCOPES__2: user/aql-*.rs
+      FERROEHR_VIEWER__OIDC__SCOPES__3: user/template-*.r
     secrets:
-      - ferrosmart_viewer_launch_key
+      - ferrosmart_viewer_key
 
 secrets:
   ferrosmart_postgres_password:
@@ -232,8 +233,8 @@ secrets:
     file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/signing_key.pem
   ferrosmart_backend_key:
     file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/backend_key.pem
-  ferrosmart_viewer_launch_key:
-    file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/viewer_launch_key.pem
+  ferrosmart_viewer_key:
+    file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/viewer_key.pem
   ferrosmart_viewer_client:
     file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/viewer_client.json
 

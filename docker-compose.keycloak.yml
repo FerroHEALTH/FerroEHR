@@ -147,11 +147,10 @@ services:
       keycloak:
         condition: service_healthy
     environment:
-      FERROEHR_VIEWER__AUTH__OIDC_ENABLED: "true"
       FERROEHR_VIEWER__OIDC__ISSUER: ${KEYCLOAK_HOSTNAME:-https://keycloak.localhost:8443/auth}/realms/ferroehr
       FERROEHR_VIEWER__OIDC__CLIENT_ID: ferroehr-viewer
       FERROEHR_VIEWER__OIDC__CLIENT_SECRET: ferroehr-viewer-quickstart-secret
-      FERROEHR_VIEWER__AUTH__PUBLIC_BASE_URL: http://localhost:${FERROEHR_VIEWER_PORT:-3000}
+      FERROEHR_VIEWER__OIDC__REDIRECT_URI: http://localhost:${FERROEHR_VIEWER_PORT:-3000}/auth/callback
       FERROEHR_VIEWER__OIDC__TLS__TRUST_ROOTS_WITHOUT_REVOCATION_FILE: /run/ferroehr-dev-tls/ca/ca.crt
     volumes:
       - keycloak-tls:/run/ferroehr-dev-tls:ro

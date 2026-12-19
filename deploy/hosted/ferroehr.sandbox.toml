@@ -201,8 +201,7 @@ kind = "coded"
 # passphrase are compose secrets beside the box's `.env`, which the compose
 # file mounts at these paths (deploy/hosted/README.md says how they are made
 # and rotated). Every version then carries an OpenPGP signature, and the
-# access log is sealed into signed checkpoints. The committed test key under
-# docker/signing/ never signs here.
+# access log is sealed into signed checkpoints.
 [record.signing]
 mode = "pgp"
 key_file = "/run/secrets/ferroehr-signing-key"
