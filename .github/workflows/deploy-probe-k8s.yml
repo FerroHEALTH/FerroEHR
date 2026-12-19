@@ -74,10 +74,8 @@ jobs:
         with:
           artifact-name: k8s-server-binary
 
-  # The viewer binary of the tree under probe: ci.yml's ui-e2e-viewer output,
-  # restored by its exact key when that job built this tree on main, and
-  # built otherwise. Nothing here writes that cache, whose entry also holds the
-  # e2e test archive.
+  # The viewer binary of the tree under probe, built here; the image build
+  # below adds the Vite bundle.
   viewer-binary:
     name: kubernetes viewer binary
     runs-on: ubuntu-latest
@@ -88,20 +86,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: viewer-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ui-e2e-console-stage
-          key: ui-e2e-console-1.100.1-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/**', 'crates/**', 'app/ferroehr-viewer/**') }}
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        if: steps.viewer-cache.outputs.cache-hit != 'true'
         with:
           cache-targets: false
           cache-save-if: false
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        if: steps.viewer-cache.outputs.cache-hit != 'true'
       - name: Build the viewer
-        if: steps.viewer-cache.outputs.cache-hit != 'true'
         env:
           SCCACHE_GHA_ENABLED: "true"
           SCCACHE_GHA_RW_MODE: READ_ONLY
@@ -111,12 +101,12 @@ jobs:
         run: |
           set -euo pipefail
           cargo build --locked -p ferroehr-viewer --bin ferroehr-viewer
-          mkdir -p ui-e2e-console-stage
-          cp target/debug/ferroehr-viewer ui-e2e-console-stage/
+          mkdir -p k8s-viewer-build
+          cp target/debug/ferroehr-viewer k8s-viewer-build/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: k8s-viewer-binary
-          path: ui-e2e-console-stage/ferroehr-viewer
+          path: k8s-viewer-build/ferroehr-viewer
           if-no-files-found: error
 
   # The production install, rendered and not installed: the probe's overrides

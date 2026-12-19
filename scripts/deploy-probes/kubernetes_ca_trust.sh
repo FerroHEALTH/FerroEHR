@@ -9,9 +9,9 @@
 #   1. `required` names the CA in `[cdr.tls] trust_roots_file`, whose chains
 #      connect only once a CRL or OCSP check cleared them: a Basic sign-in
 #      through the viewer, which checks the credentials against the CDR, is
-#      not admitted.
+#      sent back to the sign-in page.
 #   2. `none` names it in `trust_roots_without_revocation_file`: the same
-#      sign-in is admitted and redirects (302 Found).
+#      sign-in is admitted and redirects to the overview at `/`.
 #
 # The release is reinstalled without TLS afterwards, so the families after it
 # measure the shipped default. Sourced by scripts/deploy-probe-k8s.sh after
@@ -70,17 +70,16 @@ YAML
 }
 
 # A Basic sign-in posted to the viewer from a pod inside the cluster: the
-# response's status line, its Location header when it has one, and whether
-# the body is the viewer's form. Read from the finished pod's logs, as
-# k8s_ui_get does.
+# response's status and its Location path, the origin left off. The viewer
+# admits a same-origin form (Sec-Fetch-Site), and sends a refused one back to
+# the Referer. Read from the finished pod's logs, as k8s_ui_get does.
 k8s_ca_sign_in() {
   local name="probe-ca-$$-$RANDOM" out phase _i
   kubectl -n "$K8S_NS" run "$name" --image="$PROBE_CURL_IMAGE" --restart=Never \
     --labels="$K8S_UI_CLIENT_LABEL" --command -- curl -s -i \
-    -H 'Sec-Fetch-Site: same-origin' \
+    -H 'Sec-Fetch-Site: same-origin' -H "Referer: http://$K8S_UI:3000/sign-in" \
     --data-urlencode "username=${K8S_BASIC%%:*}" \
     --data-urlencode "password=${K8S_BASIC#*:}" \
-    --data-urlencode "next=/" \
     "http://$K8S_UI:3000/sign-in" >/dev/null 2>&1
   for _i in $(seq 1 40); do
     phase="$(kc get pod "$name" -o jsonpath="$K8S_PHASE_PATH" 2>/dev/null)"
@@ -90,8 +89,7 @@ k8s_ca_sign_in() {
   out="$(kc logs "$name" 2>/dev/null | tr -d '\r')"
   kc delete pod "$name" --ignore-not-found --wait=false >/dev/null 2>&1
   printf 'status=%s\n' "$(printf '%s' "$out" | sed -n '1s/^HTTP\/[0-9.]* \([0-9]*\).*/\1/p')"
-  printf 'location=%s\n' "$(printf '%s' "$out" | sed -n 's/^[Ll]ocation: *//p' | sed -n 1p)"
-  case "$out" in *'name="username"'*) echo "form=yes" ;; *) echo "form=no" ;; esac
+  printf 'location=%s\n' "$(printf '%s' "$out" | sed -n 's/^[Ll]ocation: *//p' | sed -n 1p | sed -E 's#^https?://[^/]+##')"
 }
 
 # Installs the TLS release with the viewer and the given caRevocation, and
@@ -119,10 +117,8 @@ probes_k8s_ui_ca_trust() {
       "the server boots over its own listener before the viewer's trust is read"
   else
     seen="$(k8s_ca_sign_in)"
-    assert_contains "$seen" "form=yes" \
-      "the viewer must answer with its form and the reason, not an error page from elsewhere"
-    assert_not_contains "$seen" "status=302" \
-      "a chain no CRL or OCSP check cleared must never reach the CDR (ferrohealth-server 0.14)"
+    assert_eq "/sign-in" "$(sed -n 's/^location=//p' <<<"$seen")" \
+      "a chain no CRL or OCSP check cleared must never reach the CDR (ferrohealth-server 0.14): the viewer sends the user back to its sign-in page with the reason"
   fi
   probe_done
 
@@ -136,12 +132,10 @@ probes_k8s_ui_ca_trust() {
     local _try
     for _try in 1 2 3 4 5 6; do
       seen="$(k8s_ca_sign_in)"
-      case "$seen" in *status=302*) break ;; *) sleep 5 ;; esac
+      case "$seen" in *"location=/sign-in"*) sleep 5 ;; *) break ;; esac
     done
-    assert_contains "$seen" "status=302" \
-      "the CDR checked the credentials over the in-cluster TLS hop and the viewer redirected"
-    assert_not_contains "$seen" "location=/sign-in" \
-      "a redirect back to sign-in is a refusal, not a session"
+    assert_eq "/" "$(sed -n 's/^location=//p' <<<"$seen")" \
+      "the CDR checked the credentials over the in-cluster TLS hop and the viewer redirected to the overview; a redirect back to sign-in is a refusal"
   fi
   probe_done
 

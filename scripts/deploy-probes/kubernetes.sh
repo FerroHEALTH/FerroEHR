@@ -65,6 +65,8 @@ K8S_UI_CLIENT_LABEL="ferroehr.probe/client=viewer"
 # viewer built from the tree, as .github/workflows/deploy-probe-k8s.yml does, so
 # the chart and the viewer it configures are one generation.
 K8S_UI_IMAGE="${PROBE_K8S_VIEWER_IMAGE:-}"
+# The Secret holding the viewer's APP_KEY, made fresh for each install.
+K8S_UI_APP_KEY_SECRET="ferroehr-viewer-app-key"
 
 # The FerroTERM workload the chart renders behind `terminology.enabled` (#3305,
 # #3328) — a third Deployment, Service, ServiceAccount, ConfigMap and
@@ -283,12 +285,16 @@ k8s_install() {
 
 k8s_rollout() { kc rollout status "deploy/$K8S_RELEASE" --timeout="${1:-180s}" >/dev/null 2>&1; }
 
-# The same install with the viewer switched on. Everything else stays at the
-# chart's defaults, including the viewer's image: an overlay that pins a
+# The same install with the viewer switched on, its address and its APP_KEY
+# Secret named as the chart requires. Everything else stays at the chart's defaults, including the viewer's image: an overlay that pins a
 # hand-built viewer would stop measuring what `viewer.enabled=true` gives an
 # operator.
 k8s_ui_install() {
-  local args=(--set viewer.enabled=true)
+  kc delete secret "$K8S_UI_APP_KEY_SECRET" --ignore-not-found >/dev/null 2>&1
+  kc create secret generic "$K8S_UI_APP_KEY_SECRET" \
+    --from-literal=APP_KEY="base64:$(openssl rand -base64 32)" >/dev/null 2>&1 || return 1
+  local args=(--set viewer.enabled=true --set viewer.url=http://viewer.ferroehr.invalid
+              --set viewer.appKey.existingSecret="$K8S_UI_APP_KEY_SECRET")
   if [[ -n "$K8S_UI_IMAGE" ]]; then
     args+=(--set viewer.image.repository="${K8S_UI_IMAGE%:*}"
            --set viewer.image.tag="${K8S_UI_IMAGE##*:}")
@@ -769,7 +775,8 @@ probes_k8s_viewer() {
   local guard
   guard="$(helm template "$K8S_RELEASE" deploy/helm/ferroehr -n "$K8S_NS" \
              -f "$K8S_AUTH_VALUES" --set database.existingSecret=ferroehr-db \
-             --set viewer.enabled=true \
+             --set viewer.enabled=true --set viewer.url=http://viewer.ferroehr.invalid \
+             --set viewer.appKey.existingSecret="$K8S_UI_APP_KEY_SECRET" \
              --set viewer.networkPolicy.ingressAllowAll=false 2>&1)"
   assert_contains "$guard" "viewer.networkPolicy.ingressFrom" \
     "a refusal that does not name the key that narrows the sources is just a wall"
@@ -853,19 +860,19 @@ probes_k8s_ui_serve() {
     "the viewer serves its login page through its Service, to a client inside the cluster"
   local page
   page="$(k8s_ui_get /sign-in)"
-  assert_contains "$page" 'name="username"' \
-    "the sign-in form must be in the first response: /sign-in renders SsrMode::Async so it works without JavaScript"
-  assert_contains "$page" "FerroEHR Viewer" \
+  assert_contains "$page" 'Auth/SignIn' \
+    "the first response must name the sign-in page the browser draws: the Inertia page object of /sign-in"
+  assert_contains "$page" 'data-brand="ferroehr"' \
     "the page served must be the viewer's own, not an error page from something else on that port"
   probe_done
 
-  # What a served login page does NOT prove, said here rather than left to the
-  # reader: login_modes falls back to the viewer's own configuration when the
-  # CDR is unreachable, so the form renders either way.
+  # What a served sign-in page does NOT prove, said here rather than left to
+  # the reader: the page renders from the viewer's own configuration, so it
+  # renders whether the CDR answers or not.
   # The REST hop itself is P-K8S-UI-CA-NONE (kubernetes_ca_trust.sh): a
   # served login page renders from the viewer configuration alone.
   uncovered "the viewer screens behind a session, and its OIDC sign-in path" \
-    "scripts/ui-e2e.sh drives the browser journeys against compose, and OIDC needs an identity provider plus a client secret this harness does not run"
+    "the test-viewer CI job drives the browser journeys against a stub CDR, and OIDC needs an identity provider this harness does not run"
 }
 
 # The narrowed ingress posture, which no run had ever installed: the chart's
@@ -896,7 +903,7 @@ YAML
             | jq -r --arg k "${K8S_UI_CLIENT_LABEL%=*}" '.spec.ingress[0].from[0].podSelector.matchLabels[$k] // ""')"
   assert_eq "${K8S_UI_CLIENT_LABEL#*=}" "$stored" \
     "the API server must have stored the from selector; a pruned field would leave the rule admitting everything"
-  assert_contains "$(k8s_ui_get /sign-in)" 'name="username"' \
+  assert_contains "$(k8s_ui_get /sign-in)" 'Auth/SignIn' \
     "a narrowed policy that also stops the peer it names is a broken recipe, not a hardened one"
   probe_done
 }

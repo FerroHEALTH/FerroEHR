@@ -93,6 +93,9 @@ metrics:
 
 viewer:
   enabled: true
+  url: https://viewer.ferroehr.invalid
+  appKey:
+    existingSecret: ferroehr-viewer-app-key
 
 bridge:
   enabled: true

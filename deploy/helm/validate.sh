@@ -662,6 +662,10 @@ refusal_registry_gate() {
     "networkpolicy.yaml|networkPolicy.ingressAllowAll=false with an empty|${base}|--set networkPolicy.ingressAllowAll=false|networkPolicy.ingressFrom;hardening-network-policy.md"
     "networkpolicy.yaml|with no destination for the database|${base}|--set networkPolicy.egress.enabled=true|networkPolicy.egress.database.to;hardening-network-policy.md"
     "viewer.yaml|viewer.networkPolicy.ingressAllowAll=false with an empty|${viewer}|--set viewer.networkPolicy.ingressAllowAll=false|viewer.networkPolicy.ingressFrom;hardening-network-policy.md"
+    "viewer.yaml|and viewer.url is empty|${viewer}|--set viewer.url=|viewer.url;APP_URL"
+    "viewer.yaml|and viewer.appKey.existingSecret is empty|${viewer}|--set viewer.appKey.existingSecret=|viewer.appKey.existingSecret;APP_KEY"
+    "viewer.yaml|the viewer would offer no way to sign in|${viewer}|--set viewer.signIn.basic=false|viewer.signIn.basic;viewer.auth.oidc.enabled"
+    "_helpers.tpl|the viewer reaches ITS-REST at its product root|${viewer}|--set-string config.api.base_path=/SENTINEL_PROBE|config.api.base_path;/openehr/v1"
     "backup-cronjob.yaml|persistentVolumeClaim is empty|${base}|--set backup.enabled=true --set backup.party.persistentVolumeClaim=party-dumps|backup.clinical.persistentVolumeClaim"
     "backup-cronjob.yaml|persistentVolumeClaim is empty|${base}|--set backup.enabled=true --set backup.clinical.persistentVolumeClaim=clinical-dumps|backup.party.persistentVolumeClaim"
     "backup-cronjob.yaml|name the same claim|${base}|--set backup.enabled=true --set backup.clinical.persistentVolumeClaim=one-claim --set backup.party.persistentVolumeClaim=one-claim|backup.clinical.persistentVolumeClaim;backup.party.persistentVolumeClaim"
@@ -1293,8 +1297,7 @@ server_tls_gate() {
     grep -qxF "${want} ${got}" <<<"$facts" \
       || { red "  TLS on: ${want} is not '${got}'"; missing=1; }
   done <<CLAIMS
-viewer-url|https://${RELEASE_NAME}:8080
-viewer-management-url|https://${RELEASE_NAME}:8080/management
+viewer-url|https://${RELEASE_NAME}:8080/ferroehr/rest/
 bridge-url|https://${RELEASE_NAME}:8080/ferroehr/rest/openehr/v1
 viewer-trust-roots|/etc/ferroehr-cdr-ca/ca.crt
 bridge-certdir|/etc/ssl/certs:/etc/ferroehr-cdr-ca
@@ -1310,7 +1313,7 @@ ingress-backend-protocol|HTTPS
 CLAIMS
   [[ "$(grep -c -xF "probe-scheme HTTPS" <<<"$facts")" -eq 3 ]] \
     || { red "  TLS on: the server's three probes do not all use scheme HTTPS"; missing=1; }
-  ! grep -qE '^(viewer|viewer-management|bridge)-url http://' <<<"$facts" \
+  ! grep -qE '^(viewer|bridge)-url http://' <<<"$facts" \
     || { red "  TLS on: a client still calls the CDR over http://"; missing=1; }
   ! grep -q '^viewer-trust-roots-unchecked ' <<<"$facts" \
     || { red "  TLS on: caRevocation=required names the CA in trust_roots_without_revocation_file"; missing=1; }
@@ -1330,8 +1333,7 @@ CLAIMS
     grep -qxF "${want} ${got}" <<<"$facts" \
       || { red "  TLS off: ${want} is not '${got}'"; missing=1; }
   done <<CLAIMS
-viewer-url|http://${RELEASE_NAME}:8080
-viewer-management-url|http://${RELEASE_NAME}:8080/management
+viewer-url|http://${RELEASE_NAME}:8080/ferroehr/rest/
 bridge-url|http://${RELEASE_NAME}:8080/ferroehr/rest/openehr/v1
 service-appprotocol|http
 scrape-scheme|http
@@ -1351,46 +1353,47 @@ CLAIMS
 }
 server_tls_gate
 
-# ── The viewer reaches the management surface where the CDR serves it ────────
-# The viewer derives `{base_url}/management` when it is told nothing, which is
-# wrong twice over once config.management.listen moves the surface to its own
-# listener: another port, and an egress policy admitting only the API port.
-# Both halves are read from the render, with and without the separate port.
-viewer_management_gate() {
-  bold "── viewer: the management surface's URL and egress ─────"
-  local viewer="${CI_DIR}/viewer-values.yaml" render wrong=0 url ports port
+# ── The viewer reaches the CDR at its product root ───────────────────────────
+# The viewer reaches the CDR at its product root, the REST base path less its
+# `openehr/v1`, and nowhere else: egress admits the API port alone, even when
+# config.management.listen gives the management surface its own port. Both
+# halves are read from the render, for the default and a moved base path.
+viewer_cdr_gate() {
+  bold "── viewer: the CDR's product root and egress ───────────"
+  local viewer="${CI_DIR}/viewer-values.yaml" render wrong=0 url ports case base want
   local -a extra
-  for port in "" 9464; do
+  for case in "|http://${RELEASE_NAME}:8080/ferroehr/rest/" \
+              "/cdr/openehr/v1|http://${RELEASE_NAME}:8080/cdr/" \
+              "9464|http://${RELEASE_NAME}:8080/ferroehr/rest/"; do
+    base="${case%%|*}"
+    want="${case#*|}"
     extra=()
-    [[ -z "$port" ]] || extra=(--set-string "config.management.listen=0.0.0.0:${port}")
+    case "$base" in
+      "") ;;
+      /*) extra=(--set-string "config.api.base_path=${base}") ;;
+      *) extra=(--set-string "config.management.listen=0.0.0.0:${base}") ;;
+    esac
     if ! render="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$viewer" \
                    ${extra[@]+"${extra[@]}"} -s templates/viewer.yaml 2>&1)"; then
-      red "  viewer: the viewer overlay no longer renders${port:+ with config.management.listen=0.0.0.0:$port}:"
+      red "  viewer: the viewer overlay no longer renders${base:+ with ${base}}:"
       printf '%s\n' "$render" | sed -n 1,4p
       FAIL=1
       return
     fi
-    url="$(printf '%s' "$render" | yq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "FERROEHR_VIEWER__CDR__MANAGEMENT_BASE_URL") | .value')"
+    url="$(printf '%s' "$render" | yq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "FERROEHR_VIEWER__CDR__BASE_URL") | .value')"
     ports="$(printf '%s' "$render" | yq -r 'select(.kind == "NetworkPolicy") | [.spec.egress[] | select(.to[0].podSelector.matchLabels["app.kubernetes.io/name"] == "ferroehr") | .ports[].port] | join(",")')"
-    if [[ -z "$port" ]]; then
-      [[ "$url" == "http://${RELEASE_NAME}:8080/management" ]] \
-        || { red "  viewer, shared port: the management URL is '${url}', not http://${RELEASE_NAME}:8080/management"; wrong=1; }
-      [[ "$ports" == "8080" ]] \
-        || { red "  viewer, shared port: egress to the CDR is '${ports}', not the API port alone"; wrong=1; }
-    else
-      [[ "$url" == "http://${RELEASE_NAME}:${port}/management" ]] \
-        || { red "  viewer, own port: the management URL is '${url}', not http://${RELEASE_NAME}:${port}/management"; wrong=1; }
-      [[ "$ports" == "8080,${port}" ]] \
-        || { red "  viewer, own port: egress to the CDR is '${ports}', not the API port and ${port}"; wrong=1; }
-    fi
+    [[ "$url" == "$want" ]] \
+      || { red "  viewer${base:+ with ${base}}: the CDR base URL is '${url}', not ${want}"; wrong=1; }
+    [[ "$ports" == "8080" ]] \
+      || { red "  viewer${base:+ with ${base}}: egress to the CDR is '${ports}', not the API port alone"; wrong=1; }
   done
   if [[ "$wrong" -eq 0 ]]; then
-    echo "  viewer: the management URL names the listener that serves it, and egress admits its port when it has its own"
+    echo "  viewer: the CDR base URL is the product root of config.api.base_path, and egress admits the API port alone"
   else
     FAIL=1
   fi
 }
-viewer_management_gate
+viewer_cdr_gate
 
 # ── The viewer trusts a private issuer CA only when one is named ────────────
 # viewer.auth.oidc.caExistingSecret mounts the Secret's key as a file and names
@@ -1402,8 +1405,7 @@ viewer_oidc_ca_gate() {
   local viewer="${CI_DIR}/viewer-values.yaml" render wrong=0 roots unchecked volume secret revocation case
   local -a oidc=(--set viewer.auth.oidc.enabled=true
                  --set viewer.auth.oidc.issuer=https://issuer.example/realms/ferroehr
-                 --set viewer.auth.oidc.clientId=ferroehr
-                 --set viewer.auth.oidc.publicBaseUrl=https://viewer.example)
+                 --set viewer.auth.oidc.clientId=ferroehr)
   for case in "" issuer-ca issuer-ca:none; do
     secret="${case%%:*}"
     revocation="${case#*:}"

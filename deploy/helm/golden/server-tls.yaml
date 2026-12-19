@@ -112,7 +112,7 @@ metadata:
   name: ferroehr-viewer
   annotations:
     kubernetes.io/description: >-
-      Ingress for the viewer: only its HTTP port, but from EVERY source — this policy narrows ports, NOT sources (viewer.networkPolicy.ingressAllowAll=true). Set viewer.networkPolicy.ingressFrom for a PHI workload. Egress admits the CDR (its API port, and its management port when that is its own) and DNS only.
+      Ingress for the viewer: only its HTTP port, but from EVERY source — this policy narrows ports, NOT sources (viewer.networkPolicy.ingressAllowAll=true). Set viewer.networkPolicy.ingressFrom for a PHI workload. Egress admits the CDR's API port and DNS, and the OIDC issuer on 443 when viewer.auth.oidc.enabled is set.
   labels:
     helm.sh/chart: ferroehr-44.1.12-rc11
     app.kubernetes.io/name: ferroehr-viewer
@@ -830,7 +830,7 @@ metadata:
   name: ferroehr-viewer
   annotations:
     kubernetes.io/description: >-
-      The FerroEHR Viewer: a Leptos SSR web UI that consumes the CDR strictly over ITS-REST. It never reaches the database, which the viewer NetworkPolicy enforces rather than assumes.
+      The FerroEHR Viewer: a Laravel for Rust app with Inertia and React that consumes the CDR strictly over ITS-REST. It never reaches the database, which the viewer NetworkPolicy enforces rather than assumes.
   labels:
     helm.sh/chart: ferroehr-44.1.12-rc11
     app.kubernetes.io/name: ferroehr-viewer
@@ -889,42 +889,44 @@ spec:
               containerPort: 3000
               protocol: TCP
           env:
-            # The CDR is addressed by its in-cluster Service — the viewer never
-            # talks to the database, and the egress policy below enforces that.
-            # The scheme follows config.server.tls.
-            - name: FERROEHR_VIEWER__CDR__BASE_URL
-              value: "https://ferroehr:8080"
-            # The console: the family's `[telemetry]`, as the server's.
-            - name: FERROEHR_VIEWER__TELEMETRY__FORMAT
+            # Laravel for Rust's own keys: the address a browser reaches the
+            # viewer at, and the key it seals its cookies with, from a Secret.
+            - name: APP_URL
+              value: "https://viewer.ferroehr.invalid"
+            - name: APP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ferroehr-viewer-app-key
+                  key: APP_KEY
+            - name: LOG_FORMAT
               value: "json"
+            # The CDR's product root by its in-cluster Service: the viewer
+            # never talks to the database, and the egress policy below enforces
+            # that. The scheme follows config.server.tls, the path the CDR's
+            # config.api.base_path less its `openehr/v1`.
+            - name: FERROEHR_VIEWER__CDR__BASE_URL
+              value: "https://ferroehr:8080/ferroehr/rest/"
             # The CA that signed the server's certificate, beside the image's
             # own roots, in the `[cdr.tls]` key service.tls.caRevocation names.
             - name: FERROEHR_VIEWER__CDR__TLS__TRUST_ROOTS_FILE
               value: "/etc/ferroehr-cdr-ca/ca.crt"
-            # The management surface as the CDR serves it: on its own port when
-            # config.management.listen is set, under config.management.base_path
-            # either way, so the viewer never guesses either.
-            - name: FERROEHR_VIEWER__CDR__MANAGEMENT_BASE_URL
-              value: "https://ferroehr:8080/management"
-            # The viewer's base path mirrors the CDR's own, so shortening
-            # config.api.base_path cannot leave the two disagreeing.
-            - name: FERROEHR_VIEWER__CDR__BASE_PATH
-              value: "/ferroehr/rest/openehr/v1"
+            - name: FERROEHR_VIEWER__SIGN_IN__BASIC
+              value: "true"
           livenessProbe:
             httpGet:
-              path: /health/liveness
+              path: /up
               port: http
             initialDelaySeconds: 10
             periodSeconds: 20
           readinessProbe:
             httpGet:
-              path: /health/readiness
+              path: /up
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10
           startupProbe:
             httpGet:
-              path: /health/readiness
+              path: /up
               port: http
             periodSeconds: 5
             failureThreshold: 24

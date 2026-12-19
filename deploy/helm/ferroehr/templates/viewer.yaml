@@ -12,6 +12,15 @@ workload is exactly where a hardened posture is quietly lost, so the viewer
 carries its own copy and the chart's security gate checks both.
 */}}
 {{- include "ferroehr.cdrTrustRequired" (dict "root" . "client" "the viewer (viewer.enabled)") }}
+{{- if not .Values.viewer.url }}
+{{- fail "viewer.enabled is set and viewer.url is empty: name the address a browser reaches the viewer at, such as https://viewer.example.org. It is the viewer's APP_URL and the base of its OIDC redirection endpoint." }}
+{{- end }}
+{{- if not .Values.viewer.appKey.existingSecret }}
+{{- fail "viewer.enabled is set and viewer.appKey.existingSecret is empty: name the Secret holding the viewer's APP_KEY (`base64:` and 32 random bytes, `printf 'base64:%s' \"$(openssl rand -base64 32)\"`). Without it the viewer refuses to start." }}
+{{- end }}
+{{- if and (not .Values.viewer.signIn.basic) (not .Values.viewer.auth.oidc.enabled) }}
+{{- fail "viewer.signIn.basic is false and viewer.auth.oidc.enabled is false: the viewer would offer no way to sign in. Turn one on." }}
+{{- end }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -51,7 +60,7 @@ metadata:
   name: {{ include "ferroehr.viewerFullname" . }}
   annotations:
     kubernetes.io/description: >-
-      The FerroEHR Viewer: a Leptos SSR web UI that consumes the CDR strictly over ITS-REST. It never reaches the database, which the viewer NetworkPolicy enforces rather than assumes.
+      The FerroEHR Viewer: a Laravel for Rust app with Inertia and React that consumes the CDR strictly over ITS-REST. It never reaches the database, which the viewer NetworkPolicy enforces rather than assumes.
   labels:
     {{- include "ferroehr.viewerLabels" . | nindent 4 }}
 spec:
@@ -92,46 +101,42 @@ spec:
               containerPort: 3000
               protocol: TCP
           env:
-            # The CDR is addressed by its in-cluster Service — the viewer never
-            # talks to the database, and the egress policy below enforces that.
-            # The scheme follows config.server.tls.
-            - name: FERROEHR_VIEWER__CDR__BASE_URL
-              value: {{ include "ferroehr.cdrOrigin" . | quote }}
-            # The console: the family's `[telemetry]`, as the server's.
-            - name: FERROEHR_VIEWER__TELEMETRY__FORMAT
-              value: {{ .Values.viewer.telemetry.format | quote }}
-            {{- with .Values.viewer.telemetry.filter }}
-            - name: FERROEHR_VIEWER__TELEMETRY__FILTER
+            # Laravel for Rust's own keys: the address a browser reaches the
+            # viewer at, and the key it seals its cookies with, from a Secret.
+            - name: APP_URL
+              value: {{ .Values.viewer.url | quote }}
+            - name: APP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.viewer.appKey.existingSecret }}
+                  key: {{ .Values.viewer.appKey.existingSecretKey }}
+            - name: LOG_FORMAT
+              value: {{ .Values.viewer.log.format | quote }}
+            {{- with .Values.viewer.log.level }}
+            - name: LOG_LEVEL
               value: {{ . | quote }}
             {{- end }}
+            # The CDR's product root by its in-cluster Service: the viewer
+            # never talks to the database, and the egress policy below enforces
+            # that. The scheme follows config.server.tls, the path the CDR's
+            # config.api.base_path less its `openehr/v1`.
+            - name: FERROEHR_VIEWER__CDR__BASE_URL
+              value: {{ include "ferroehr.viewerCdrUrl" . | quote }}
             {{- if eq (include "ferroehr.serverTls" .) "true" }}
             # The CA that signed the server's certificate, beside the image's
             # own roots, in the `[cdr.tls]` key service.tls.caRevocation names.
             - name: FERROEHR_VIEWER__CDR__TLS__{{ include "ferroehr.trustRootsKey" .Values.service.tls.caRevocation }}
               value: {{ printf "%s/ca.crt" (include "ferroehr.cdrCaDir" .) | quote }}
             {{- end }}
-            {{- if .Values.config.management.enabled }}
-            # The management surface as the CDR serves it: on its own port when
-            # config.management.listen is set, under config.management.base_path
-            # either way, so the viewer never guesses either.
-            - name: FERROEHR_VIEWER__CDR__MANAGEMENT_BASE_URL
-              value: {{ include "ferroehr.cdrManagementUrl" . | quote }}
-            {{- end }}
-            {{- with (dig "api" "base_path" "" (.Values.config | default dict)) }}
-            # The viewer's base path mirrors the CDR's own, so shortening
-            # config.api.base_path cannot leave the two disagreeing.
-            - name: FERROEHR_VIEWER__CDR__BASE_PATH
-              value: {{ . | quote }}
-            {{- end }}
+            - name: FERROEHR_VIEWER__SIGN_IN__BASIC
+              value: {{ .Values.viewer.signIn.basic | quote }}
             {{- if .Values.viewer.auth.oidc.enabled }}
-            - name: FERROEHR_VIEWER__AUTH__OIDC_ENABLED
-              value: "true"
             - name: FERROEHR_VIEWER__OIDC__ISSUER
               value: {{ .Values.viewer.auth.oidc.issuer | quote }}
             - name: FERROEHR_VIEWER__OIDC__CLIENT_ID
               value: {{ .Values.viewer.auth.oidc.clientId | quote }}
-            - name: FERROEHR_VIEWER__AUTH__PUBLIC_BASE_URL
-              value: {{ .Values.viewer.auth.oidc.publicBaseUrl | quote }}
+            - name: FERROEHR_VIEWER__OIDC__REDIRECT_URI
+              value: {{ printf "%s/auth/callback" (.Values.viewer.url | trimSuffix "/") | quote }}
             {{- if .Values.viewer.existingSecret }}
             # The client secret is a mounted FILE and only its path is
             # environment: an env VALUE is readable through /proc/<pid>/environ
@@ -149,27 +154,25 @@ spec:
             {{- with .Values.viewer.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          {{- /* The family's health routes, one per probe role
+          {{- /* Laravel for Rust's health route, `/up`, for each probe role
                  (https://kubernetes.io/docs/concepts/workloads/pods/probes/):
-                 liveness answers while the process serves, readiness is
-                 withdrawn on SIGTERM so the drain takes the pod out of the
-                 Service before the listener closes, and the startup probe
+                 it answers while the process serves, and the startup probe
                  keeps a slow first boot from reading as a wedged process. */}}
           livenessProbe:
             httpGet:
-              path: /health/liveness
+              path: /up
               port: http
             initialDelaySeconds: 10
             periodSeconds: 20
           readinessProbe:
             httpGet:
-              path: /health/readiness
+              path: /up
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10
           startupProbe:
             httpGet:
-              path: /health/readiness
+              path: /up
               port: http
             periodSeconds: 5
             failureThreshold: 24
@@ -293,7 +296,7 @@ metadata:
            same honesty the CDR's policy carries, because `kubectl describe` is
            where an operator reads a policy back. */}}
     kubernetes.io/description: >-
-      {{ if .Values.viewer.networkPolicy.ingressFrom }}Ingress for the viewer: only its HTTP port, and only from the viewer.networkPolicy.ingressFrom peers. Egress admits the CDR (its API port, and its management port when that is its own) and DNS only.{{ else }}Ingress for the viewer: only its HTTP port, but from EVERY source — this policy narrows ports, NOT sources (viewer.networkPolicy.ingressAllowAll=true). Set viewer.networkPolicy.ingressFrom for a PHI workload. Egress admits the CDR (its API port, and its management port when that is its own) and DNS only.{{ end }}
+      {{ if .Values.viewer.networkPolicy.ingressFrom }}Ingress for the viewer: only its HTTP port, and only from the viewer.networkPolicy.ingressFrom peers. Egress admits the CDR's API port and DNS, and the OIDC issuer on 443 when viewer.auth.oidc.enabled is set.{{ else }}Ingress for the viewer: only its HTTP port, but from EVERY source — this policy narrows ports, NOT sources (viewer.networkPolicy.ingressAllowAll=true). Set viewer.networkPolicy.ingressFrom for a PHI workload. Egress admits the CDR's API port and DNS, and the OIDC issuer on 443 when viewer.auth.oidc.enabled is set.{{ end }}
   labels:
     {{- include "ferroehr.viewerLabels" . | nindent 4 }}
 spec:
@@ -326,11 +329,6 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
-        {{- if and .Values.config.management.enabled (include "ferroehr.managementOwnPort" .) }}
-        # The management surface on its own listener, which the env above names.
-        - protocol: TCP
-          port: {{ include "ferroehr.managementOwnPort" . }}
-        {{- end }}
     # DNS. Without this the Service name above does not resolve and the viewer
     # fails in a way that looks like the CDR being down.
     - to:
