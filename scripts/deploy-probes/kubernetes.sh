@@ -293,7 +293,9 @@ k8s_ui_install() {
   kc delete secret "$K8S_UI_APP_KEY_SECRET" --ignore-not-found >/dev/null 2>&1
   kc create secret generic "$K8S_UI_APP_KEY_SECRET" \
     --from-literal=APP_KEY="base64:$(openssl rand -base64 32)" >/dev/null 2>&1 || return 1
-  local args=(--set viewer.enabled=true --set viewer.url=http://viewer.ferroehr.invalid
+  # The viewer answers 400 to a Host its URL does not name, so its URL is the
+  # Service address every probe here reaches it at.
+  local args=(--set viewer.enabled=true --set viewer.url="http://$K8S_UI:3000"
               --set viewer.appKey.existingSecret="$K8S_UI_APP_KEY_SECRET")
   if [[ -n "$K8S_UI_IMAGE" ]]; then
     args+=(--set viewer.image.repository="${K8S_UI_IMAGE%:*}"
