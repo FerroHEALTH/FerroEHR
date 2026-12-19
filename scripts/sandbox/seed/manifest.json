@@ -136,7 +136,7 @@
     { "slug": "death-recent", "file": "scripts/sandbox/seed/templates/demo-death.opt", "example": "scripts/sandbox/seed/compositions/death-recent.json", "ehrs": [20], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "death-long-ago", "file": "scripts/sandbox/seed/templates/demo-death.opt", "example": "scripts/sandbox/seed/compositions/death-long-ago.json", "ehrs": [21], "compositions_per_ehr": 1, "extra_versions": 0 },
     { "slug": "death-infant", "file": "scripts/sandbox/seed/templates/demo-death.opt", "example": "scripts/sandbox/seed/compositions/death-infant.json", "ehrs": [22], "compositions_per_ehr": 1, "extra_versions": 0 },
-    { "slug": "minimal-evaluation", "file": "app/ferroehr-viewer/tests/fixtures/minimal_evaluation.opt", "template_id": "minimal_evaluation.en.v1", "example": "generated", "ehrs": [0], "compositions_per_ehr": 1, "extra_versions": 1 }
+    { "slug": "minimal-evaluation", "file": "corpus/fixtures/service/knowledge/opt/minimal_evaluation.opt", "template_id": "minimal_evaluation.en.v1", "example": "generated", "ehrs": [0], "compositions_per_ehr": 1, "extra_versions": 1 }
   ],
 
   "flat_compositions": [

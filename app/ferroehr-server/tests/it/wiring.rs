@@ -592,14 +592,14 @@ fn shipped_default_config() -> ferroehr::config::FerroEhrConfig {
 }
 
 /// The [`WebTemplate`](openehr_sdt::flat::webtemplate::model::WebTemplate) of
-/// the operational template the browser journey battery seeds.
+/// the corpus's minimal evaluation operational template.
 fn seed_web_template() -> openehr_sdt::flat::webtemplate::model::WebTemplate {
     let opt = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../ferroehr-viewer/tests/fixtures/minimal_evaluation.opt");
-    let xml = std::fs::read_to_string(&opt).expect("the seed operational template reads");
-    let parsed = openehr_its::opt14::from_xml(&xml).expect("the seed OPT parses");
+        .join("../../corpus/fixtures/service/knowledge/opt/minimal_evaluation.opt");
+    let xml = std::fs::read_to_string(&opt).expect("the operational template reads");
+    let parsed = openehr_its::opt14::from_xml(&xml).expect("the OPT parses");
     openehr_sdt::flat::webtemplate::builder::build_web_template(&parsed)
-        .expect("the seed OPT builds a WebTemplate")
+        .expect("the OPT builds a WebTemplate")
 }
 
 /// A server booted on the shipped defaults accepts the composition its own
