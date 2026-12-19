@@ -7,7 +7,8 @@
 //! store, rooted at its class (`PERSON`, `ROLE`, `GROUP` or
 //! `PARTY_RELATIONSHIP`), with every mapped path present and of an RM type
 //! that can carry its source: a selector or a patient's identifier a
-//! `DV_IDENTIFIER`, a name a `DV_TEXT`. Every relationship type code of the representation archetype
+//! `DV_IDENTIFIER`, a name or a sex a `DV_TEXT`, a date of birth a
+//! `DV_DATE`. Every relationship type code of the representation archetype
 //! must be mapped to a `subject_relationship` code. No openEHR spec governs a
 //! mapping from SCIM or OpenID Connect to a demographic template: our own
 //! design.
@@ -27,6 +28,8 @@ enum Carries {
     Identifier,
     /// A `DV_TEXT` (or a `DV_CODED_TEXT`).
     Text,
+    /// A `DV_DATE`.
+    Date,
     /// Any data value.
     Any,
 }
@@ -37,6 +40,7 @@ impl Carries {
         match self {
             Self::Identifier => rm_type == "DV_IDENTIFIER",
             Self::Text => matches!(rm_type, "DV_TEXT" | "DV_CODED_TEXT"),
+            Self::Date => rm_type == "DV_DATE",
             Self::Any => true,
         }
     }
@@ -46,6 +50,7 @@ impl Carries {
         match self {
             Self::Identifier => "DV_IDENTIFIER",
             Self::Text => "DV_TEXT",
+            Self::Date => "DV_DATE",
             Self::Any => "data value",
         }
     }
@@ -157,8 +162,14 @@ impl FerroEhrService {
                 Carries::Identifier,
                 errors,
             );
-            if let Some(path) = &patient.name {
-                path_errors(&wt, at, "name", path, Carries::Text, errors);
+            for (name, path, carries) in [
+                ("name", &patient.name, Carries::Text),
+                ("birth_date", &patient.birth_date, Carries::Date),
+                ("sex", &patient.sex, Carries::Text),
+            ] {
+                if let Some(path) = path {
+                    path_errors(&wt, at, name, path, carries, errors);
+                }
             }
         }
         Ok(())

@@ -1,0 +1,266 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! Row I/O of the patient list: a page of EHRs on the clinical pool, and on
+//! the party pool the `PERSON`s their subjects name and the patients a
+//! search by name and date of birth matches.
+//!
+//! The two pools never meet in one statement: the clinical page carries the
+//! subject references, and the party reads take them as identifiers. No
+//! openEHR spec governs a cross-EHR patient listing: our own design.
+
+use std::fmt;
+
+use sqlx::{PgConnection, PgPool, Row};
+use uuid::Uuid;
+
+use crate::db::acquire::acquire;
+use crate::ids::EhrId;
+use crate::party_binding::card::{JsonPath, PatientSearch};
+use crate::storage::error::StorageError;
+
+/// One EHR of a page.
+#[derive(Clone, PartialEq, Eq)]
+pub struct EhrRow {
+    /// The EHR id.
+    pub id: EhrId,
+    /// When the EHR was created.
+    pub time_created: jiff::Timestamp,
+    /// The current `EHR_STATUS.is_queryable`.
+    pub is_queryable: bool,
+    /// The current `EHR_STATUS.is_modifiable`.
+    pub is_modifiable: bool,
+    /// The subject's `external_ref.id.value`, when the status names one.
+    pub subject_id: Option<String>,
+    /// The subject's `external_ref.namespace`, when the status names one.
+    pub subject_namespace: Option<String>,
+    /// The compositions the EHR holds that are not deleted.
+    pub compositions: u64,
+    /// The last commit to one of them, when there is one.
+    pub last_committed: Option<jiff::Timestamp>,
+}
+
+impl fmt::Debug for EhrRow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EhrRow")
+            .field("id", &self.id)
+            .field("time_created", &self.time_created)
+            .field("subject", &self.subject_id.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Up to `limit` EHRs that are not restricted, newest first, each with its
+/// compositions.
+///
+/// The page skips the first `offset` EHRs, holds only those of `within` when
+/// it is given, and only the one whose subject id is `subject_id` when that
+/// is. The order is `idx_ehr_time_created`'s, and the compositions of each
+/// EHR are counted on `idx_vo_head_ehr_kind`.
+///
+/// # Errors
+/// [`StorageError`] when no connection is free or the read fails.
+pub async fn ehr_page(
+    pool: &PgPool,
+    within: Option<&[EhrId]>,
+    subject_id: Option<&str>,
+    offset: i64,
+    limit: i64,
+) -> Result<Vec<EhrRow>, StorageError> {
+    let rows = sqlx::query(
+        "SELECT e.id, e.time_created, e.is_queryable, e.is_modifiable, e.subject_id, \
+                e.subject_namespace, c.compositions, c.last_committed \
+         FROM ehr e \
+         CROSS JOIN LATERAL ( \
+             SELECT count(*) AS compositions, max(h.committed_at) AS last_committed \
+             FROM vo_head h \
+             WHERE h.ehr_id = e.id AND h.kind = 'COMPOSITION' \
+               AND h.lifecycle_state <> '523' AND h.restricted_at IS NULL \
+         ) c \
+         WHERE e.restricted_at IS NULL \
+           AND ($1::uuid[] IS NULL OR e.id = ANY($1)) \
+           AND ($2::text IS NULL OR e.subject_id = $2) \
+         ORDER BY e.time_created DESC, e.id \
+         OFFSET $3 LIMIT $4",
+    )
+    .bind(within.map(uuids))
+    .bind(subject_id)
+    .bind(offset)
+    .bind(limit)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(EhrRow {
+                id: EhrId(row.try_get("id")?),
+                time_created: row
+                    .try_get::<jiff_sqlx::Timestamp, _>("time_created")?
+                    .to_jiff(),
+                is_queryable: row.try_get("is_queryable")?,
+                is_modifiable: row.try_get("is_modifiable")?,
+                subject_id: row.try_get("subject_id")?,
+                subject_namespace: row.try_get("subject_namespace")?,
+                compositions: row.try_get::<i64, _>("compositions")?.unsigned_abs(),
+                last_committed: row
+                    .try_get::<Option<jiff_sqlx::Timestamp>, _>("last_committed")?
+                    .map(jiff_sqlx::Timestamp::to_jiff),
+            })
+        })
+        .collect()
+}
+
+/// How many EHRs [`ehr_page`] pages through for `within` and `subject_id`.
+///
+/// # Errors
+/// [`StorageError`] when no connection is free or the read fails.
+pub async fn ehr_count(
+    pool: &PgPool,
+    within: Option<&[EhrId]>,
+    subject_id: Option<&str>,
+) -> Result<u64, StorageError> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM ehr e \
+         WHERE e.restricted_at IS NULL \
+           AND ($1::uuid[] IS NULL OR e.id = ANY($1)) \
+           AND ($2::text IS NULL OR e.subject_id = $2)",
+    )
+    .bind(within.map(uuids))
+    .bind(subject_id)
+    .fetch_one(&mut *acquire(pool).await?)
+    .await?;
+    Ok(count.unsigned_abs())
+}
+
+/// The bare ids of `ids`, as a statement binds them.
+fn uuids(ids: &[EhrId]) -> Vec<Uuid> {
+    ids.iter().map(|id| id.0).collect()
+}
+
+/// The `PERSON` each of `(namespaces[i], ids[i])` names by a `record_subject`
+/// element, read on `conn` on `uq_binding_record_subject`.
+///
+/// # Errors
+/// [`StorageError::Database`] when the read fails.
+pub async fn record_subject_holders(
+    conn: &mut PgConnection,
+    namespaces: &[&str],
+    ids: &[&str],
+) -> Result<Vec<(String, String, Uuid)>, StorageError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_as(
+        "SELECT r.namespace, r.subject_id, r.holder_id \
+         FROM unnest($1::text[], $2::text[]) AS s (namespace, id) \
+         JOIN binding_record_subject r ON r.namespace = s.namespace AND r.subject_id = s.id \
+         WHERE r.lifecycle_state IN ('532', '553')",
+    )
+    .bind(namespaces)
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// The current body of each of `vo_ids` that is a `PERSON` that is neither
+/// deleted nor restricted, read on `conn`.
+///
+/// # Errors
+/// [`StorageError::Database`] when the read fails.
+pub async fn person_bodies(
+    conn: &mut PgConnection,
+    vo_ids: &[Uuid],
+) -> Result<Vec<(Uuid, String)>, StorageError> {
+    if vo_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_as(
+        "SELECT h.vo_id, v.body FROM vo_head h \
+         JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+                       AND v.sys_version = h.trunk_head_sys_version \
+         WHERE h.vo_id = ANY($1) AND h.kind = 'PERSON' AND h.restricted_at IS NULL \
+           AND v.body IS NOT NULL",
+    )
+    .bind(vo_ids)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// What a search compares, each value as the caller gave it: the name part
+/// in lower case, the date of birth as `YYYY-MM-DD`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct SearchTerms<'a> {
+    /// A part of the name, in lower case.
+    pub name: Option<&'a str>,
+    /// The date of birth.
+    pub birth_date: Option<&'a str>,
+}
+
+impl fmt::Debug for SearchTerms<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SearchTerms")
+            .field("name", &self.name.is_some())
+            .field("birth_date", &self.birth_date.is_some())
+            .finish()
+    }
+}
+
+/// The patient `PERSON`s, up to `cap`, whose name at the mapped path holds
+/// `terms.name` and whose date of birth is `terms.birth_date`, each term
+/// matching when it is `None`; read on `conn`.
+///
+/// A term the mapping has no path for matches no patient. The body is read
+/// as `jsonb` and each path compiled by the mapping, so a value matches as
+/// the `PERSON` carries it whatever its JSON escaping.
+///
+/// # Errors
+/// [`StorageError::Database`] when the read fails.
+pub async fn matching_patients(
+    conn: &mut PgConnection,
+    search: PatientSearch<'_>,
+    terms: SearchTerms<'_>,
+    cap: i64,
+) -> Result<Vec<Uuid>, StorageError> {
+    if (terms.name.is_some() && search.name.is_none())
+        || (terms.birth_date.is_some() && search.birth_date.is_none())
+    {
+        return Ok(Vec::new());
+    }
+    let (name_path, name_variables) = bound(terms.name, search.name);
+    let (birth_path, birth_variables) = bound(terms.birth_date, search.birth_date);
+    Ok(sqlx::query_scalar(
+        "SELECT h.vo_id FROM vo_head h \
+         JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+                       AND v.sys_version = h.trunk_head_sys_version \
+         CROSS JOIN LATERAL (SELECT v.body::jsonb AS b) j \
+         WHERE h.kind = 'PERSON' AND h.tier = 'hot' AND h.restricted_at IS NULL \
+           AND v.body IS NOT NULL \
+           AND lower(btrim(j.b -> 'archetype_details' -> 'template_id' ->> 'value')) = $1 \
+           AND ($2::jsonpath IS NULL OR EXISTS ( \
+               SELECT FROM jsonb_path_query(j.b, $2::jsonpath, $3::jsonb) AS n (x) \
+               WHERE strpos(lower(n.x ->> 'value'), $4) > 0)) \
+           AND ($5::jsonpath IS NULL OR EXISTS ( \
+               SELECT FROM jsonb_path_query(j.b, $5::jsonpath, $6::jsonb) AS d (x) \
+               WHERE d.x ->> 'value' = $7)) \
+         ORDER BY h.vo_id \
+         LIMIT $8",
+    )
+    .bind(search.template)
+    .bind(name_path)
+    .bind(name_variables)
+    .bind(terms.name)
+    .bind(birth_path)
+    .bind(birth_variables)
+    .bind(terms.birth_date)
+    .bind(cap)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// The path and variables a statement binds for `path` when `term` is given,
+/// and two `NULL`s when it is not.
+fn bound<'a>(term: Option<&str>, path: Option<JsonPath<'a>>) -> (Option<&'a str>, Option<&'a str>) {
+    match (term, path) {
+        (Some(_), Some(path)) => (Some(path.path), Some(path.variables)),
+        _ => (None, None),
+    }
+}
