@@ -90,10 +90,9 @@ out, and more than one replica needs sticky sessions at the ingress.
 
 ## Signing in
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/sign-in-dark.png">
-  <img src="img/sign-in.png" alt="The sign-in page with both ways offered: Continue with FerroSMART, and the CDR account form">
-</picture>
+![The sign-in page with both ways offered: Continue with FerroSMART, and the CDR account form](img/sign-in.png)
+
+[The same page in the dark theme](img/sign-in-dark.png)
 
 The sign-in page, `/sign-in`, offers what the configuration turns on:
 
