@@ -511,7 +511,7 @@ and Fluent goes, because every page string now renders in React.
   build (ref app).
 - **Shell.** `@ferrohealth/ui`'s `AppShell`, shadcn's block `sidebar-07`
   with a skip link and `SidebarInset` as the `main` landmark, is the default
-  layout; its sign-in page is `login-03`, a home starts from `dashboard-01`,
+  layout; its sign-in page is `login-03`, the first page is `OverviewPage`,
   and `PageHeader` draws the title, one primary action and at most one line
   (skill `console-components`). Shell data (navigation, banners) comes as a
   prop from the handler.

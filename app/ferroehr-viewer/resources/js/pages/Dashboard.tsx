@@ -2,22 +2,16 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
-    ChartCard,
     DefinitionList,
-    NeedsAttention,
-    PageHeader,
-    StatCards,
+    OverviewPage,
     StatusBadge,
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
     type AttentionItem,
+    type OverviewStat,
+    type OverviewStats,
     dateWriter,
     useFormat,
     useLocale,
     utcDay,
-    type Stat,
 } from '@ferrohealth/ui';
 import { Head, usePage } from '@inertiajs/react';
 
@@ -65,10 +59,10 @@ export default function DashboardPage({ dashboard }: Readonly<{ dashboard: Dashb
     const { preferences } = usePage().props;
     // A day of the chart is a calendar day of the site, so it is written in no time zone of its own.
     const day = dateWriter(locale, 'UTC', preferences.dateFormat);
-    const unread = (id: string, label: string): Stat => ({ id, label, value: '–', line: t.unread });
+    const unread = (id: string, label: string): OverviewStat => ({ id, label, value: '–', line: t.unread });
     const { ehrs, compositions, templates, storedQueries, committed, server } = dashboard;
     const today = committed.state === 'read' ? (committed.value.at(-1)?.committed ?? 0) : null;
-    const stats: Stat[] = [
+    const stats: OverviewStats = [
         ehrs.state === 'read'
             ? {
                   id: 'ehrs',
@@ -82,7 +76,7 @@ export default function DashboardPage({ dashboard }: Readonly<{ dashboard: Dashb
                   id: 'compositions',
                   label: t.compositions,
                   value: number(compositions.value),
-                  line: today === null ? undefined : fill(t.compositionsLine, { count: number(today) }),
+                  line: today === null ? t.compositionsAll : fill(t.compositionsLine, { count: number(today) }),
               }
             : unread('compositions', t.compositions),
         templates.state === 'read'
@@ -140,80 +134,81 @@ export default function DashboardPage({ dashboard }: Readonly<{ dashboard: Dashb
     return (
         <>
             <Head title={t.title} />
-            <PageHeader title={t.title} description={t.line} />
-            <StatCards stats={stats} />
-            {attention.length > 0 ? (
-                <NeedsAttention items={attention} title={t.attention} />
-            ) : (
-                <p className="text-muted-foreground text-sm">{t.nothing}</p>
-            )}
-            {committed.state === 'read' ? (
-                <ChartCard
-                    title={t.committed}
-                    description={t.committedLine}
-                    data={committed.value}
-                    xKey="day"
-                    series={[{ key: 'committed', label: t.committedSeries }]}
-                    summary={fill(t.committedSummary, {
-                        total: number(committed.value.reduce((sum, day) => sum + day.committed, 0)),
-                        days: committed.value.length,
-                    })}
-                    formatX={(iso) => day.date(utcDay(iso))}
-                />
-            ) : (
-                <FailureNote failure={committed.failure} />
-            )}
-            <div className="grid gap-4 lg:grid-cols-2">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t.byNamespace}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        {storedQueries.state === 'read' ? (
-                            storedQueries.value.namespaces.length > 0 ? (
+            <OverviewPage
+                description={t.line}
+                // TODO(#7762): the primary action is Find a patient, which opens the patient list.
+                primary={null}
+                stats={stats}
+                attention={{ items: attention, empty: t.nothing }}
+                charts={[
+                    committed.state === 'read'
+                        ? {
+                              title: t.committed,
+                              description: t.committedLine,
+                              data: committed.value,
+                              xKey: 'day',
+                              series: [{ key: 'committed', label: t.committedSeries }],
+                              summary: fill(t.committedSummary, {
+                                  total: number(committed.value.reduce((sum, day) => sum + day.committed, 0)),
+                                  days: committed.value.length,
+                              }),
+                              formatX: (iso) => day.date(utcDay(iso)),
+                          }
+                        : {
+                              title: t.committed,
+                              description: t.committedLine,
+                              data: [],
+                              xKey: 'day',
+                              series: [{ key: 'committed', label: t.committedSeries }],
+                              summary: t.committedUnread,
+                          },
+                ]}
+                details={{
+                    status: {
+                        title: t.server,
+                        children:
+                            server.state === 'read' ? (
                                 <DefinitionList
-                                    items={storedQueries.value.namespaces.map((namespace) => ({
-                                        id: namespace.name ?? '',
-                                        label: namespace.name ?? t.noNamespace,
-                                        value: number(namespace.queries),
-                                    }))}
+                                    items={[
+                                        {
+                                            id: 'status',
+                                            label: t.serverStatus,
+                                            value:
+                                                server.value.status === 'UP' ? (
+                                                    <StatusBadge tone="ok">{t.up}</StatusBadge>
+                                                ) : (
+                                                    <StatusBadge tone="warn">{server.value.status}</StatusBadge>
+                                                ),
+                                        },
+                                        { id: 'release', label: t.serverRelease, value: server.value.release },
+                                        { id: 'rest', label: t.serverRestApi, value: server.value.restApi },
+                                    ]}
                                 />
                             ) : (
-                                <p className="text-muted-foreground text-sm">{t.noQueries}</p>
-                            )
-                        ) : (
-                            <FailureNote failure={storedQueries.failure} />
-                        )}
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t.server}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        {server.state === 'read' ? (
-                            <DefinitionList
-                                items={[
-                                    {
-                                        id: 'status',
-                                        label: t.serverStatus,
-                                        value:
-                                            server.value.status === 'UP' ? (
-                                                <StatusBadge tone="ok">{t.up}</StatusBadge>
-                                            ) : (
-                                                <StatusBadge tone="warn">{server.value.status}</StatusBadge>
-                                            ),
-                                    },
-                                    { id: 'release', label: t.serverRelease, value: server.value.release },
-                                    { id: 'rest', label: t.serverRestApi, value: server.value.restApi },
-                                ]}
-                            />
-                        ) : (
-                            <FailureNote failure={server.failure} />
-                        )}
-                    </CardContent>
-                </Card>
-            </div>
+                                <FailureNote failure={server.failure} />
+                            ),
+                    },
+                    table: {
+                        title: t.byNamespace,
+                        children:
+                            storedQueries.state === 'read' ? (
+                                storedQueries.value.namespaces.length > 0 ? (
+                                    <DefinitionList
+                                        items={storedQueries.value.namespaces.map((namespace) => ({
+                                            id: namespace.name ?? '',
+                                            label: namespace.name ?? t.noNamespace,
+                                            value: number(namespace.queries),
+                                        }))}
+                                    />
+                                ) : (
+                                    <p className="text-muted-foreground text-sm">{t.noQueries}</p>
+                                )
+                            ) : (
+                                <FailureNote failure={storedQueries.failure} />
+                            ),
+                    },
+                }}
+            />
         </>
     );
 }

@@ -39,7 +39,8 @@ cookies are not used. The recipe in full is section 5 of
 From `@ferrohealth/ui`, never drawn again in the console:
 
 - `SignInPage`: one provider button, and a basic form only where the
-  product's configuration asks for one.
+  product's configuration asks for one; with no provider configured, pass
+  `basic` alone and the page draws only the form.
 - `SignInStoppedPage`: the crate's `Pages::stopped` code and retry flag,
   in the package's words.
 - Signed out and session expired, from the crate's `Pages`.

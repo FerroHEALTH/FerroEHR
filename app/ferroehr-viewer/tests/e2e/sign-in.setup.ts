@@ -9,6 +9,6 @@ import { USER } from './user';
 // through `/login`, `/authorize` and `/auth/callback` back to the dashboard.
 setup('the user signs in', async ({ page }) => {
     await page.goto('/login');
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
     await page.context().storageState({ path: USER });
 });
