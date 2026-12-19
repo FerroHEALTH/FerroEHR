@@ -8,10 +8,10 @@
 #[non_exhaustive]
 pub enum Error {
     /// The loader refused the file or an override.
-    #[error("the configuration could not be read: {0}")]
+    #[error("the configuration could not be read")]
     Load(#[source] Box<ferrohealth_config::error::ConfigError>),
     /// `ferrohealth-session` refused `[oidc]` or `[session]`.
-    #[error("the sign-in configuration is refused: {0}")]
+    #[error("the sign-in configuration is refused")]
     Session(#[source] Box<ferrohealth_session::config::ConfigError>),
     /// A URL that does not parse.
     #[error("`{key}` is not a URL")]

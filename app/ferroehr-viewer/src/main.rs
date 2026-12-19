@@ -36,6 +36,13 @@ fn main() -> ExitCode {
     reason = "a binary that cannot start says why on its standard error before any log runs"
 )]
 fn report(error: &app::config::error::Error) -> ExitCode {
-    eprintln!("ferroehr-viewer: {error}");
+    // The cause chain, outermost first: no message prints its own source (RFC 0201).
+    let mut parts = vec![error.to_string()];
+    let mut cause = std::error::Error::source(error);
+    while let Some(source) = cause {
+        parts.push(source.to_string());
+        cause = source.source();
+    }
+    eprintln!("ferroehr-viewer: {}", parts.join(": "));
     ExitCode::FAILURE
 }
