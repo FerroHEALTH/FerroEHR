@@ -28,12 +28,11 @@ readonly ROOT
 # ci deploy: the deployment harness, the compose files and the server image. The
 # hosted sandbox's files and the guard that reads them (#5396).
 # ci code: the Rust trees and manifests, the shared corpus (#2811), and the
-# only scripts a code-gated job runs (the drift check and the e2e harness);
-# any other script costs no Rust run. The sandbox viewer posture is read by a
+# only script a code-gated job runs (the drift check); any other script
+# costs no Rust run. The sandbox viewer posture is read by a
 # viewer test (#4985).
-# ci viewer (#335, #3190): the viewer, its harness, the stack it drives, the
-# inputs to the server it runs against and the boot-installed policy and
-# access configuration.
+# ci viewer (#5396, #7761): what shipped-viewer-configs reads beside the
+# deploy and helm lanes: the viewer, the lockfile, the guard and the recipe.
 # ci server_dockerfile: the Dockerfile and the build-context ignore list.
 # ci viewer_dockerfile (#4222): the viewer Dockerfile and the same ignore list.
 # ci helm (#2110): the chart and the recipe. ci chart_boot (#2159) is a
@@ -60,8 +59,8 @@ readonly ROOT
 # deployment's compose files and what it mounts, the pipeline scripts and
 # the recipe, conformance.yml, which ci.yml calls.
 readonly LANES='ci|deploy|^(scripts/deploy-probe|docker-compose|docker/|deploy/hosted/|scripts/checks/shipped-configs\.sh$)
-ci|code|^scripts/(checks/codegen-drift|ui-e2e)\.sh$|^deploy/hosted/ferroehr-viewer\.sandbox\.toml$|^(app/|crates/|tools/|corpus/|\.cargo/|\.config/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|rustfmt\.toml$|clippy\.toml$|deny\.toml$)
-ci|viewer|^(app/ferroehr-viewer/|app/ferroehr-server/src/|app/ferroehr/src/privacy/|app/ferroehr/src/config/|app/ferroehr-rest/src/extensions/access/|app/ferroehr-rest/src/smart/|app/ferroehr-rest/src/config\.rs$|app/ferroehr-rest/src/router\.rs$|docker/ferroehr\.dev\.toml$|app/ferroehr/assets/ferroehr\.default\.toml$|scripts/ui-e2e\.sh$|docker-compose\.yml$|docker-compose\.override\.yml$|docker-compose\.dev\.yml$|docker-compose\.keycloak\.yml$|docker/Dockerfile$|docker/viewer/|docker/keycloak/|docker/postgres/|Cargo\.lock$|\.github/workflows/ci\.yml$)
+ci|code|^scripts/checks/codegen-drift\.sh$|^deploy/hosted/ferroehr-viewer\.sandbox\.toml$|^(app/|crates/|tools/|corpus/|\.cargo/|\.config/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|rustfmt\.toml$|clippy\.toml$|deny\.toml$)
+ci|viewer|^(app/ferroehr-viewer/|Cargo\.lock$|scripts/checks/shipped-configs\.sh$|\.github/workflows/ci\.yml$)
 ci|server_dockerfile|^(docker/Dockerfile|\.dockerignore)$
 ci|viewer_dockerfile|^(docker/viewer/Dockerfile|\.dockerignore)$
 ci|helm|^(deploy/helm/|\.github/workflows/ci\.yml$)
@@ -197,16 +196,15 @@ a harness runs the harness build alone|ci|fuzz/fuzz_targets/aql_query.rs|fuzz
 a nested manifest moves the cache|ci|crates/openehr-rm/Cargo.toml|code,perf,cache,semver,fuzz
 the lockfile reaches the viewer, the gate and the cache|ci|Cargo.lock|code,viewer,perf,cache,semver
 the cargo configuration moves the gate and the cache|ci|.cargo/config.toml|code,perf,cache
-the e2e harness runs the cargo lanes and the viewer|ci|scripts/ui-e2e.sh|code,viewer
 the sandbox viewer posture runs its viewer test|ci|deploy/hosted/ferroehr-viewer.sandbox.toml|deploy,code
 any other script runs no lane|ci|scripts/watch/eu-acts.sh|
 the deploy probe runs the deploy lane|ci|scripts/deploy-probe.sh|deploy
 the hosted sandbox configuration runs the deploy lane|ci|deploy/hosted/ferroehr.sandbox.toml|deploy
 a deploy probe family runs the deploy lane|ci|scripts/deploy-probes/bootstrap.sh|deploy
-the server Dockerfile reaches six lanes|ci|docker/Dockerfile|deploy,viewer,server_dockerfile,chart_boot,perf
-the viewer Dockerfile reaches its own image lane|ci|docker/viewer/Dockerfile|deploy,viewer,viewer_dockerfile
+the server Dockerfile reaches five lanes|ci|docker/Dockerfile|deploy,server_dockerfile,chart_boot,perf
+the viewer Dockerfile reaches its own image lane|ci|docker/viewer/Dockerfile|deploy,viewer_dockerfile
 the chart runs helm and chart boot|ci|deploy/helm/ferroehr/values.yaml|helm,chart_boot
-the configuration tree reboots the chart|ci|app/ferroehr/src/config/mod.rs|code,viewer,chart_boot,perf
+the configuration tree reboots the chart|ci|app/ferroehr/src/config/mod.rs|code,chart_boot,perf
 the ci recipe reaches its recipe lanes|ci|.github/workflows/ci.yml|viewer,helm,chart_boot,perf,workflows,cache,semver,fuzz
 a VEX document runs the vex lane|ci|security/vex/rust.openvex.json|vex
 the plan runs the gate alone|ci|perf/plan.toml|perf

@@ -49,9 +49,8 @@ readonly POSTGRES_INPUTS=(docker/postgres)
 # The app filter entries of containers.yml that rebuild the image and that
 # no image holds: the smoke lane's script and compose file, and the workflow.
 readonly NOT_IN_IMAGE=(docker/smoke-test.sh docker-compose.yml .github/workflows/containers.yml)
-# The viewer filter's entries no image holds: its smoke lane's battery and
-# compose file, and the workflow.
-readonly VIEWER_NOT_IN_IMAGE=(scripts/ui-e2e.sh docker-compose.yml .github/workflows/containers.yml)
+# The viewer filter's entry no image holds: the workflow.
+readonly VIEWER_NOT_IN_IMAGE=(.github/workflows/containers.yml)
 
 # The pathspecs of the image kind $1, read in the checkout the caller stands in.
 inputs_of() {

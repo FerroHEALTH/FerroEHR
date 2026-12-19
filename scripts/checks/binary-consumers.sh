@@ -4,7 +4,7 @@
 # Every lane that starts a consumer of the server binary also builds it.
 #
 # `ui-e2e-binary` builds the server binary once per change, and the jobs that
-# need it (chart-boot, perf, deploy-probe, the viewer lanes, quickstart-config,
+# need it (chart-boot, perf, deploy-probe, deploy-probe-hospital, quickstart-config,
 # conformance) are skipped with it when it is skipped. A consumer whose own
 # condition names a lane the builder's condition does not name then reports
 # `skipping` on exactly the change it exists for: a deploy-harness change set
