@@ -3380,7 +3380,7 @@
         "description": "**Our own extension — no ITS-REST operation governs this** (module docs).",
         "operationId": "admin_patient_list",
         "requestBody": {
-          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"ehr_id\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, an EHR id, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first four the page lists every EHR that is not restricted.",
+          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first four the page lists every EHR that is not restricted.",
           "content": {
             "application/json": {
               "schema": {},

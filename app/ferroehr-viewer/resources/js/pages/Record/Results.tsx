@@ -112,7 +112,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                     data={data}
                     xKey="when"
                     series={[{ key: 'value', label: t.result }]}
-                    formatX={(value) => dayMonth.format(new Date(value))}
+                    formatX={(value) => dayThenMonth(dayMonth, new Date(value))}
                     reference={high !== null && Number.isFinite(high) ? { value: high, label: t.upper } : undefined}
                     summary={fill(t.summary, {
                         count: number(data.length),
@@ -240,3 +240,10 @@ RecordResults.layout = (props: Props): FrameProps => ({
         { nav: 'results' },
     ],
 });
+
+/** An axis label: the day, then the month, as the canvas writes it in every language. */
+function dayThenMonth(written: Intl.DateTimeFormat, value: Date): string {
+    const parts = written.formatToParts(value);
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value ?? '';
+    return `${part('day')} ${part('month')}`;
+}

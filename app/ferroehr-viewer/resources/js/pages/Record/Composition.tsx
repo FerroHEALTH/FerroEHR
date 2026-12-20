@@ -17,6 +17,7 @@ import {
     TabsTrigger,
     buttonVariants,
     useFormat,
+    useLocale,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
@@ -48,11 +49,12 @@ function Nearby({
 }: Readonly<{ ehrId: string; current: string; nearby: Part<CompositionRow[]> }>) {
     const t = useViewerMessages().composition;
     const { moment } = useFormat();
+    const locale = useLocale();
     if (nearby.state === 'failed') return <FailureNote failure={nearby.failure} />;
     const months = new Map<string, CompositionRow[]>();
     for (const row of nearby.value) {
         const month = row.start
-            ? new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+            ? new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
                   new Date(row.start),
               )
             : '';
