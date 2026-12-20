@@ -271,10 +271,16 @@ struct Held<'a> {
 }
 
 /// Posts a hold of the invented version 1 from the composition's page.
-async fn post_hold(viewer: &Viewer, session: &str, posted: &Posted<'_>) -> laravel::testing::TestResponse {
+async fn post_hold(
+    viewer: &Viewer,
+    session: &str,
+    posted: &Posted<'_>,
+) -> laravel::testing::TestResponse {
     viewer
         .app
-        .post(format!("/patients/{EHR}/compositions/{OBJECT}::example.cdr::1/hold"))
+        .post(format!(
+            "/patients/{EHR}/compositions/{OBJECT}::example.cdr::1/hold"
+        ))
         .header(
             "referer",
             format!("http://localhost/patients/{EHR}/compositions/{OBJECT}::example.cdr::1"),
@@ -307,7 +313,9 @@ async fn a_hold_ends_when_its_last_day_ends_in_the_site_time_zone() {
     };
     post_hold(&viewer, &session, &posted)
         .await
-        .assert_redirect_to(format!("/patients/{EHR}/compositions/{OBJECT}::example.cdr::1"));
+        .assert_redirect_to(format!(
+            "/patients/{EHR}/compositions/{OBJECT}::example.cdr::1"
+        ));
 }
 
 #[tokio::test]
@@ -332,7 +340,9 @@ async fn a_hold_without_a_last_day_leaves_the_end_to_the_cdr() {
     };
     post_hold(&viewer, &session, &posted)
         .await
-        .assert_redirect_to(format!("/patients/{EHR}/compositions/{OBJECT}::example.cdr::1"));
+        .assert_redirect_to(format!(
+            "/patients/{EHR}/compositions/{OBJECT}::example.cdr::1"
+        ));
 }
 
 #[tokio::test]

@@ -26,8 +26,8 @@ use crate::cdr::Cdr;
 use crate::cdr::composition::{Format, Hold, VersionUid};
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::{CdrError, Failure};
-use crate::http::handlers::record::header;
 use crate::config::Site;
+use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::composition::{Shown, revisions};
 use crate::views::compositions::Row;
@@ -250,7 +250,11 @@ pub async fn hold(
     Valid(input): Valid<HoldInput>,
 ) -> laravel::Result<Redirect> {
     let version = version_uid(&uid)?;
-    let Some(note) = input.basis.map(|basis| basis.trim().to_owned()).filter(|basis| !basis.is_empty() && basis.chars().count() <= 500) else {
+    let Some(note) = input
+        .basis
+        .map(|basis| basis.trim().to_owned())
+        .filter(|basis| !basis.is_empty() && basis.chars().count() <= 500)
+    else {
         invalid!(basis => "basis");
     };
     let until = match input.until {
@@ -269,8 +273,10 @@ pub async fn hold(
         note,
     };
     match cdr.hold_composition(&credential, &hold).await {
-        Ok(()) => Ok(Redirect::to(format!("/patients/{ehr_id}/compositions/{uid}"))
-            .with(NOTICE, "compositionHeld")),
+        Ok(()) => Ok(
+            Redirect::to(format!("/patients/{ehr_id}/compositions/{uid}"))
+                .with(NOTICE, "compositionHeld"),
+        ),
         Err(error) => {
             let failure = error.failure();
             tracing::warn!(write = "hold a composition", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
