@@ -1694,11 +1694,6 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-    # Four jobs put the `ferroehr` and `ferroehr-rest` test targets side by side
-    # at 13 GiB of 16 GiB and 6 GiB of swap, and a runner that swaps through
-    # that peak hangs to its timeout (#7784). Three keep the peak in memory.
-    env:
-      CARGO_BUILD_JOBS: "3"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1731,6 +1726,12 @@ jobs:
           sudo mkswap /ci-swap > /dev/null
           sudo swapon /ci-swap
           free -m
+      # The library and the unit-test build of `ferroehr-rest` each take 6 to 7.5
+      # GiB to compile, and side by side they swap the runner until it hangs
+      # (#7784). The binaries' tests build first: they need every library they
+      # link and no library's unit-test build, so the archive that follows
+      # compiles those with the libraries done. Both are `cargo test` with one
+      # feature set, so the second reuses what the first compiled.
       - name: Build the tests (a verified push writes the cache alone)
         if: needs.changes.outputs.queue_verified == 'true'
         env:
@@ -1738,6 +1739,7 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a packages <<<"$PACKAGES"
+          cargo test --locked "${packages[@]}" --all-features --no-run --bins
           cargo nextest run --locked "${packages[@]}" --all-features --no-run
       - name: Archive the tests
         if: needs.changes.outputs.queue_verified != 'true'
@@ -1755,7 +1757,11 @@ jobs:
           sampler=$!
           df -h / && free -m
           status=0
-          cargo nextest archive --locked "${packages[@]}" --all-features --archive-file "$RUNNER_TEMP/tests.tar.zst" || status=$?
+          if cargo test --locked "${packages[@]}" --all-features --no-run --bins; then
+            cargo nextest archive --locked "${packages[@]}" --all-features --archive-file "$RUNNER_TEMP/tests.tar.zst" || status=$?
+          else
+            status=$?
+          fi
           kill "$sampler" 2>/dev/null || true
           df -h / && du -sh target "$RUNNER_TEMP/tests.tar.zst" 2>/dev/null || true
           exit "$status"
