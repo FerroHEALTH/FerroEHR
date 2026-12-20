@@ -20,7 +20,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { copyEhrId, recordHref } from '@/lib/ehr';
-import { fill } from '@/lib/format';
+import { fill, initials } from '@/lib/format';
 import { revealSubject } from '@/lib/subject';
 import type { Part, PatientRow } from '@/types/view';
 
@@ -135,6 +135,7 @@ export function RecordHeader({
             <RefusalAlert code={errors?.cdr} />
             <PageHeader
                 title={patient.name ?? t.noCard}
+                avatar={initials(patient.name)}
                 description={<Facts record={patient} now={now} />}
                 more={[
                     { id: 'copy', label: t.copyEhrId, onSelect: () => copyEhrId(ehrId, t.copied) },
@@ -161,6 +162,7 @@ export function RecordHeader({
                 onConfirm={remove}
                 destructive
                 typeToConfirm={ehrId.slice(0, 8)}
+                typeToConfirmLabel={t.deleteType}
                 processing={processing}
             >
                 <p className="text-muted-foreground text-sm">{t.deleteRole}</p>

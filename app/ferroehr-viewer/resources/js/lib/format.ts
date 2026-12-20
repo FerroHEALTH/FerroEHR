@@ -15,3 +15,15 @@ export function fill(template: string, values: Readonly<Record<string, string | 
 export function counted(locale: string, n: number, forms: PluralForms, written: string): string {
     return fill(plural(locale, n, forms), { count: written });
 }
+
+/** The initials a header's avatar draws for `name`: the first letters of its first and last words, or undefined without a name. */
+export function initials(name: string | null): string | undefined {
+    const words = (name ?? '').trim().split(/\s+/).filter(Boolean);
+    const first = words[0];
+    if (first === undefined) return undefined;
+    const last = words.length > 1 ? words[words.length - 1] : undefined;
+    return [first, last]
+        .filter((word): word is string => word !== undefined)
+        .map((word) => (Array.from(word)[0] ?? '').toLocaleUpperCase())
+        .join('');
+}

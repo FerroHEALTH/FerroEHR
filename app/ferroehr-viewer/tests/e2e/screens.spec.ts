@@ -205,6 +205,7 @@ test('a record is deleted after its id is typed', async ({ page }) => {
     await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('menuitem', { name: 'Delete EHR…' }).click();
     await expect(page.getByRole('alertdialog', { name: 'Delete this EHR?' })).toBeVisible();
+    await expect(page.getByText('Type the first 8 characters of the EHR id:')).toBeVisible();
     await page.getByRole('alertdialog').getByRole('textbox').fill('7d2f9a1c');
     await capture(page, 'delete-ehr', { fullPage: false });
     await page.getByRole('button', { name: 'Delete EHR', exact: true }).click();
