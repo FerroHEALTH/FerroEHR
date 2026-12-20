@@ -326,7 +326,7 @@ async fn measured(kind: Kind) -> (String, bool) {
     let sent_before = round_trips.0.load(Ordering::Relaxed);
     let resolves_before = round_trips.1.load(Ordering::Relaxed);
     let since = super::wal::now(&world.pool).await;
-    let (relations, evicted) = super::wal::commit_window(&world.pool, async {
+    let (relations, evicted, kinds) = super::wal::commit_window(&world.pool, async {
         for _ in 0..REQUESTS {
             kind.send(&world, Some(tracing::info_span!(REQUEST_SPAN)))
                 .await;
@@ -374,6 +374,7 @@ async fn measured(kind: Kind) -> (String, bool) {
         writeln!(report, "  {bytes:>9} B {records:>6} records  {name}")
             .expect("a String takes the line");
     }
+    writeln!(report, "{kinds}").expect("a String takes the kinds");
     report.push_str(&ledger(&statements));
     assert!(sent > 0, "the round trips are counted");
     let kept = cost.round_trips <= ceiling.round_trips

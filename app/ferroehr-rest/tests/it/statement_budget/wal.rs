@@ -699,7 +699,7 @@ async fn a_composition_commit_stays_within_its_wal_ceiling() {
             commit(ehr.clone()).await;
         }
         let since = now(&pool).await;
-        let (relations, evicted) = commit_window(&pool, async {
+        let (relations, evicted, kinds) = commit_window(&pool, async {
             for (_, (ehr, _)) in (0..REQUESTS).zip(made.iter().cycle()) {
                 commit(ehr.clone()).await;
             }
@@ -734,6 +734,7 @@ async fn a_composition_commit_stays_within_its_wal_ceiling() {
             writeln!(report, "  {bytes:>9} B {records:>6} records  {name}")
                 .expect("a String takes the line");
         }
+        writeln!(report, "{kinds}").expect("a String takes the kinds");
         over |= per_commit > ceiling || nested > nested_ceiling;
     }
     eprintln!("{report}");
@@ -774,11 +775,12 @@ async fn commit_fixture(app: &Router, pool: &PgPool) -> Vec<(String, String)> {
 
 /// The write-ahead log by relation that `commits` writes, with the
 /// statement counts reset before it and a temporary slot keeping the
-/// window's WAL, and the statement table's evictions when the count began.
+/// window's WAL, the statement table's evictions when the count began, and
+/// the window's [`record_kinds`].
 pub(super) async fn commit_window(
     pool: &PgPool,
     commits: impl Future<Output = ()>,
-) -> (Vec<(String, u64, u64)>, i64) {
+) -> (Vec<(String, u64, u64)>, i64, String) {
     drained(pool).await;
     let evicted = testkit::statements::statement_window(pool)
         .await
@@ -790,9 +792,9 @@ pub(super) async fn commit_window(
     let to = insert_lsn(pool).await;
     flushed(pool, &to).await;
     let relations = by_relation(pool, &from, &to).await;
-    eprintln!("{}", record_kinds(pool, &from, &to).await);
+    let kinds = record_kinds(pool, &from, &to).await;
     keeper.release().await;
-    (relations, evicted)
+    (relations, evicted, kinds)
 }
 
 /// The calls of the statements `PostgreSQL` ran nested in the test's
