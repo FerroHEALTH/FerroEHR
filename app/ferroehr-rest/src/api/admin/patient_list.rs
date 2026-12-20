@@ -327,7 +327,10 @@ mod tests {
             Some("2026-12-18T00:00:00Z".parse().expect("an instant"))
         );
         assert_eq!(request.filter.compositions_over, Some(100));
-        assert_eq!(super::request(body("{}")).expect("a request").filter, PatientFilter::default());
+        assert_eq!(
+            super::request(body("{}")).expect("a request").filter,
+            PatientFilter::default()
+        );
     }
 
     #[test]

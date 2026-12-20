@@ -18,9 +18,9 @@ use ferroehr::error::ServiceError;
 use ferroehr::party_binding::card::PatientCard;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::patient_list::{PatientListRequest, PatientPage};
-use ferroehr::storage::patient_list::PatientFilter;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::ehr_index::types::SubjectRef;
+use ferroehr::storage::patient_list::PatientFilter;
 
 fn text(value: &str) -> Value {
     json!({ "_type": "DV_TEXT", "value": value })
@@ -285,7 +285,10 @@ async fn compositions_over_keeps_the_ehrs_holding_more() {
     assert_eq!(found.total, 1);
     filtered.filter.compositions_over = Some(2);
     let none = page(&svc, &filtered).await;
-    assert!(none.entries.is_empty() && none.total == 0, "more than, not at least");
+    assert!(
+        none.entries.is_empty() && none.total == 0,
+        "more than, not at least"
+    );
 }
 
 #[tokio::test]
@@ -302,7 +305,8 @@ async fn committed_since_keeps_the_ehrs_with_a_commit_at_or_after_the_instant() 
     assert_eq!(ehrs(&found), vec![active]);
     assert_eq!(found.total, 1);
     assert!(!ehrs(&found).contains(&idle));
-    filtered.filter.committed_since = Some(jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1));
+    filtered.filter.committed_since =
+        Some(jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1));
     let none = page(&svc, &filtered).await;
     assert!(none.entries.is_empty() && none.total == 0);
 }

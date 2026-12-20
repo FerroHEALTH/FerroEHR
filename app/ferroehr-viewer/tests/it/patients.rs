@@ -218,7 +218,10 @@ async fn the_filters_travel_in_the_body_to_the_cdr() {
         .find(|request| request.url.path() == LIST)
         .map(|request| serde_json::from_slice(&request.body).expect("a JSON body"))
         .expect("the list was read");
-    assert!(sent.committed_since.is_some(), "a recent commit is asked for");
+    assert!(
+        sent.committed_since.is_some(),
+        "a recent commit is asked for"
+    );
 }
 
 /// The filters a search posts.
