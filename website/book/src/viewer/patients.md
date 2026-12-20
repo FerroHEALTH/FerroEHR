@@ -66,7 +66,8 @@ which makes a new EHR from it, and opens the new record.
 ## A record
 
 A patient's name in the list, or **Open record** in its row's menu, opens
-the record at `/patients/{ehr_id}`. Its header repeats the patient's name,
+the record at `/patients/{ehr_id}`. Its header repeats the patient's name
+beside its initials,
 sex, date of birth with the age, masked subject id with **Reveal**, and the EHR id, with
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
