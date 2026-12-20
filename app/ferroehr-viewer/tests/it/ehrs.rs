@@ -96,7 +96,7 @@ async fn a_new_ehr_is_created_with_its_subject_in_the_ehr_status() {
         .form(new_ehr("SYN-000-4821"))
         .cookie(SESSION_COOKIE, &session)
         .await;
-    answer.assert_redirect_to("/patients");
+    answer.assert_redirect_to(format!("/patients/{EHR}"));
     for request in viewer.cdr.received_requests().await.unwrap_or_default() {
         assert!(
             !request.url.as_str().contains("SYN-000"),
@@ -131,7 +131,7 @@ async fn a_new_ehr_with_a_given_id_is_put_at_that_id() {
         .form(BTreeMap::from([("ehrId", EHR), ("modifiable", "1")]))
         .cookie(SESSION_COOKIE, &session)
         .await;
-    answer.assert_redirect_to("/patients");
+    answer.assert_redirect_to(format!("/patients/{EHR}"));
 }
 
 #[tokio::test]
@@ -229,7 +229,7 @@ async fn an_extract_is_imported_as_its_file_with_its_format() {
         .attach("extract", Attachment::from_data(extract, "extract.json"))
         .cookie(SESSION_COOKIE, &session)
         .await;
-    answer.assert_redirect_to("/patients");
+    answer.assert_redirect_to(format!("/patients/{EHR}"));
 }
 
 #[tokio::test]

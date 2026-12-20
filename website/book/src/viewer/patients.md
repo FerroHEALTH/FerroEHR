@@ -42,13 +42,44 @@ of the namespace's scheme: `POST /ehr`, or `PUT /ehr/{ehr_id}` with a given
 id (ITS-REST 1.1.0 EHR API). Leave both subject fields empty for an EHR with
 no subject; give one without the other and the form asks for both. A subject
 or an EHR id the CDR already holds comes back as its `409`, and any other
-refusal with the CDR's status.
+refusal with the CDR's status. The new record opens once the CDR made it.
 
 ## Import an EHR Extract
 
 **Import EHR Extract** takes one file holding a whole EHR as a canonical
 `EXTRACT`, in JSON or XML, and sends it to the CDR's
-`POST {extensions}/message/import`, which makes a new EHR from it. A file
+`POST {extensions}/message/import`, which makes a new EHR from it, and opens the new record. A file
 that opens with neither JSON nor XML is refused before the CDR is asked. The
 CDR stores imported compositions as they are, so upload their templates
 first.
+
+## A record
+
+A patient's name in the list, or **Open record** in its row's menu, opens
+the record at `/patients/{ehr_id}`. Its header repeats the patient's name,
+sex, date of birth, masked subject id with **Reveal**, and the EHR id, with
+the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
+line that your view is logged. The header is the EHR's row of the patient
+list, read with the EHR id alone.
+
+The **Summary** shows the record's four latest compositions with their
+composer and start time, beside three lists read by AQL with the EHR id as
+the query's one parameter (ITS-REST 1.1.0, `POST /query/aql`):
+
+- **Problems:** `openEHR-EHR-EVALUATION.problem_diagnosis.v1`, the name
+  (`at0002`) and the onset (`at0077`).
+- **Medication:** `openEHR-EHR-INSTRUCTION.medication_order.v3`, the
+  medication item (`at0070`), the directions (`at0009`) and the route
+  (`at0091`).
+- **Allergies and intolerances:**
+  `openEHR-EHR-EVALUATION.adverse_reaction_risk.v1`, the substance
+  (`at0002`) and the manifestation of a reaction (`at0011`).
+
+A list the CDR refuses shows its status beside the others.
+
+**Delete EHR…** in the header's More menu asks you to type the first eight
+characters of the EHR id, then deletes the EHR and everything it holds for
+good (ITS-REST 1.1.0 Admin API, `DELETE /admin/ehr/{ehr_id}`). It needs the
+CDR's admin API (`api.admin`) and, with `[authz.rbac]` on, the admin role; a
+refusal shows the CDR's status on the record. **Copy EHR id** puts the whole
+id on the clipboard.

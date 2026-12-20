@@ -10,9 +10,8 @@
 use std::collections::BTreeMap;
 
 use http::Method;
-use openehr_its::rest::client::{ClientError, Request};
+use openehr_its::rest::client::Request;
 use openehr_its::rest::generated::definition::{QueryList, TemplateList};
-use openehr_its::rest::generated::query::ResultSet;
 
 use crate::cdr::{Cdr, CdrError, Credential};
 
@@ -32,16 +31,8 @@ pub const COMMITTED: &str = "SELECT COUNT(v/uid/value) FROM EHR e CONTAINS VERSI
      WHERE v/commit_audit/time_committed/value > $from \
      AND v/commit_audit/time_committed/value <= $to";
 
-/// The body of an ad hoc query: its AQL and the values of its parameters.
-#[derive(serde::Serialize)]
-struct Adhoc<'a> {
-    q: &'a str,
-    query_parameters: &'a BTreeMap<&'a str, String>,
-}
-
 impl Cdr {
-    /// Runs the count `aql` with `parameters` (`POST {api}query/aql`) and
-    /// reads its one cell.
+    /// Runs the count `aql` with `parameters` and reads its one cell.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when the result set is not one row of one
@@ -52,17 +43,7 @@ impl Cdr {
         aql: &str,
         parameters: &BTreeMap<&str, String>,
     ) -> Result<u64, CdrError> {
-        let mut request = Request::new(Method::POST, String::from("/query/aql"));
-        request
-            .json_body(
-                &Adhoc {
-                    q: aql,
-                    query_parameters: parameters,
-                },
-                None,
-            )
-            .map_err(|source: ClientError| CdrError::Call { source })?;
-        let set: ResultSet = self.send(request, credential).await?;
+        let set = self.query(credential, aql, parameters).await?;
         match set.rows.as_slice() {
             [row] => match row.as_slice() {
                 [cell] => cell.as_u64().ok_or(CdrError::Shape),

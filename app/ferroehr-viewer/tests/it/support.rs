@@ -10,6 +10,7 @@ use std::net::SocketAddr;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
+use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT};
 use app::config::{Config, SignInSection};
 use app::sign_in::sign_in;
 use ferrohealth_session::clock::Clock;
@@ -162,6 +163,35 @@ impl Viewer {
             (EHRS_SINCE, "count-ehrs-since.json"),
             (COMPOSITIONS, "count-compositions.json"),
             (COMMITTED, "count-committed.json"),
+        ] {
+            Mock::given(method("POST"))
+                .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+                .and(body_partial_json(Query { q: aql }))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_raw(fixture(name)?, "application/json"),
+                )
+                .mount(&self.cdr)
+                .await;
+        }
+        Ok(())
+    }
+
+    /// Mounts the reads of the record of the invented EHR: its row of the
+    /// patient list and each summary query.
+    pub(crate) async fn serve_record(&self) -> Result<(), Box<dyn Error>> {
+        Mock::given(method("POST"))
+            .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_raw(fixture("record.json")?, "application/json"),
+            )
+            .mount(&self.cdr)
+            .await;
+        for (aql, name) in [
+            (RECENT, "record-recent.json"),
+            (PROBLEMS, "record-problems.json"),
+            (MEDICATION, "record-medication.json"),
+            (ALLERGIES, "record-allergies.json"),
         ] {
             Mock::given(method("POST"))
                 .and(path("/ferroehr/rest/openehr/v1/query/aql"))

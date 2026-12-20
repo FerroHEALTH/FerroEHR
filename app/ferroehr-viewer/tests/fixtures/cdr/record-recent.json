@@ -1,0 +1,14 @@
+{
+  "columns": [
+    { "name": "#0", "path": "c/uid/value" },
+    { "name": "#1", "path": "c/name/value" },
+    { "name": "#2", "path": "c/composer/name" },
+    { "name": "#3", "path": "c/context/start_time/value" }
+  ],
+  "rows": [
+    ["8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1", "Vital signs", "Sam Example", "2026-12-18T10:42:00Z"],
+    ["2b3c4d5e-1f2a-4b3c-9d4e-5f6a7b8c9d0e::example.cdr::2", "Laboratory results", "City Lab", "2026-12-18T09:50:00Z"],
+    ["3c4d5e6f-2a3b-4c5d-8e9f-0a1b2c3d4e5f::example.cdr::1", "Nursing note", "Lee Sample", "2026-12-18T08:15:00Z"],
+    ["4d5e6f7a-3b4c-4d5e-9f0a-1b2c3d4e5f6a::example.cdr::1", "Admission note", null, "2026-12-16T19:32:00Z"]
+  ]
+}
