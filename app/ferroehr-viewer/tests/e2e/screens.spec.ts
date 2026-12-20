@@ -47,6 +47,45 @@ test('a revealed subject id', async ({ page }) => {
     await capture(page, 'patients-reveal', { fullPage: false });
 });
 
+test('the new EHR form', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('link', { name: 'New EHR' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'New EHR' })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Subject namespace' }).fill('example.mrn');
+    await capture(page, 'new-ehr');
+});
+
+test('a new EHR is created and the list says so', async ({ page }) => {
+    await page.goto('/patients/new');
+    await page.getByRole('textbox', { name: 'Subject namespace' }).fill('example.mrn');
+    await page.getByRole('textbox', { name: 'Subject id' }).fill('SYN-000-9001');
+    await page.getByRole('button', { name: 'Create EHR' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
+    await expect(page.getByText('The CDR created the EHR.')).toBeVisible();
+});
+
+test('a subject without its namespace is refused on the form', async ({ page }) => {
+    await page.goto('/patients/new');
+    await page.getByRole('textbox', { name: 'Subject id' }).fill('SYN-000-9001');
+    await page.getByRole('button', { name: 'Create EHR' }).click();
+    await expect(page.getByText('Give both the subject namespace and the subject id, or neither.')).toBeVisible();
+    await capture(page, 'new-ehr-refused');
+});
+
+test('the EHR Extract import', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('link', { name: 'Import EHR Extract' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Import EHR Extract' })).toBeVisible();
+    await page.getByLabel('EHR Extract file').setInputFiles({
+        name: 'extract.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from('{"_type":"EXTRACT"}'),
+    });
+    await capture(page, 'import-extract');
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(page.getByText('The CDR imported the EHR Extract.')).toBeVisible();
+});
+
 test('the preferences page', async ({ page }) => {
     await page.goto('/preferences');
     await expect(page.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();

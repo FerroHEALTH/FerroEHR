@@ -11,6 +11,7 @@
 //! its body never reaches a log or the browser.
 
 pub mod dashboard;
+pub mod ehrs;
 pub mod patients;
 
 use ferrohealth_secret::secret::Secret;
@@ -81,6 +82,9 @@ pub enum CdrError {
 }
 
 /// How a failed call is drawn and logged: a kind and a status, never a body.
+///
+/// Its `Display` is the code a refused form carries back to its page:
+/// the kind, then `:` and the status when the CDR answered one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Failure {
@@ -102,6 +106,21 @@ pub enum FailureKind {
     Unreachable,
     /// The CDR answered a body the viewer cannot read.
     Unreadable,
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let kind = match self.kind {
+            FailureKind::Forbidden => "forbidden",
+            FailureKind::Refused => "refused",
+            FailureKind::Unreachable => "unreachable",
+            FailureKind::Unreadable => "unreadable",
+        };
+        match self.status {
+            Some(status) => write!(f, "{kind}:{status}"),
+            None => f.write_str(kind),
+        }
+    }
 }
 
 impl CdrError {
@@ -218,7 +237,7 @@ impl Cdr {
             .execute(Request::new(Method::GET, String::from("/status")))
             .await
             .map_err(|source| CdrError::Call { source })?;
-        decode(&ok(answer)?)
+        decode(&answered(answer, StatusCode::OK)?)
     }
 
     /// Checks a CDR account's user name and password with a read every
@@ -231,7 +250,9 @@ impl Cdr {
     /// and the errors of any other failed call.
     pub async fn check(&self, credential: &Credential) -> Result<(), CdrError> {
         let request = Request::new(Method::GET, String::from("/definition/template/adl1.4"));
-        self.answer(&self.api, request, credential).await.map(drop)
+        self.answer(&self.api, request, credential, StatusCode::OK)
+            .await
+            .map(drop)
     }
 
     /// Sends `request` below the openEHR API as the user and decodes its
@@ -241,16 +262,22 @@ impl Cdr {
         request: Request,
         credential: &Credential,
     ) -> Result<T, CdrError> {
-        decode(&self.answer(&self.api, request, credential).await?)
+        decode(
+            &self
+                .answer(&self.api, request, credential, StatusCode::OK)
+                .await?,
+        )
     }
 
-    /// Sends `request` below `base` as the user and returns its `200`
-    /// answer; any other status is a [`CdrError::Status`].
+    /// Sends `request` below `base` as the user and returns its answer when
+    /// the CDR answered `expected`; any other status is a
+    /// [`CdrError::Status`].
     async fn answer(
         &self,
         base: &Url,
         request: Request,
         credential: &Credential,
+        expected: StatusCode,
     ) -> Result<Answer, CdrError> {
         self.tls.clear(&self.root).await;
         let client = Client::new(self.transport.clone(), base.clone())
@@ -260,13 +287,13 @@ impl Cdr {
             .execute(request)
             .await
             .map_err(|source| CdrError::Call { source })?;
-        ok(answer)
+        answered(answer, expected)
     }
 }
 
-/// `answer` when the CDR answered `200`, else its status as a refusal.
-fn ok(answer: Answer) -> Result<Answer, CdrError> {
-    if answer.status() == StatusCode::OK {
+/// `answer` when the CDR answered `expected`, else its status as a refusal.
+fn answered(answer: Answer, expected: StatusCode) -> Result<Answer, CdrError> {
+    if answer.status() == expected {
         Ok(answer)
     } else {
         Err(CdrError::Status {

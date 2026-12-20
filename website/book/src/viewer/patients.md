@@ -31,3 +31,24 @@ own credential, so it needs the CDR's admin API (`api.admin`) and, with
 `[authz.rbac]` on, the admin role. The CDR writes every page, search and
 reveal to its access log, with each EHR listed and each `PERSON` shown; see
 [the patient list](../operations-admin-apis.md#the-patient-list).
+
+## A new EHR
+
+**New EHR** above the list opens a form for the subject's namespace and id,
+an optional EHR id and the two status switches, **Queryable** and
+**Modifiable**. **Create EHR** sends an `EHR_STATUS` with the subject as a
+`PARTY_SELF` whose `PARTY_REF` to a `PERSON` holds the id as a `GENERIC_ID`
+of the namespace's scheme: `POST /ehr`, or `PUT /ehr/{ehr_id}` with a given
+id (ITS-REST 1.1.0 EHR API). Leave both subject fields empty for an EHR with
+no subject; give one without the other and the form asks for both. A subject
+or an EHR id the CDR already holds comes back as its `409`, and any other
+refusal with the CDR's status.
+
+## Import an EHR Extract
+
+**Import EHR Extract** takes one file holding a whole EHR as a canonical
+`EXTRACT`, in JSON or XML, and sends it to the CDR's
+`POST {extensions}/message/import`, which makes a new EHR from it. A file
+that opens with neither JSON nor XML is refused before the CDR is asked. The
+CDR stores imported compositions as they are, so upload their templates
+first.

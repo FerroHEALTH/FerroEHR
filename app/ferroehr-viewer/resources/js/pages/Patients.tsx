@@ -3,6 +3,7 @@
 
 import {
     Button,
+    buttonVariants,
     DataTable,
     InputGroup,
     InputGroupAddon,
@@ -19,8 +20,8 @@ import {
     useLocale,
     utcDay,
 } from '@ferrohealth/ui';
-import { Head, router, usePage } from '@inertiajs/react';
-import { SearchIcon } from 'lucide-react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { PlusIcon, SearchIcon, UploadIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -165,7 +166,22 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <PageHeader title={t.title} description={t.line} />
+                <PageHeader
+                    title={t.title}
+                    description={t.line}
+                    primary={
+                        <Link href="/patients/new" className={buttonVariants()}>
+                            <PlusIcon aria-hidden="true" />
+                            {t.newEhr}
+                        </Link>
+                    }
+                    secondary={
+                        <Link href="/patients/import" className={buttonVariants({ variant: 'outline' })}>
+                            <UploadIcon aria-hidden="true" />
+                            {t.importExtract}
+                        </Link>
+                    }
+                />
                 <form
                     role="search"
                     aria-label={t.title}

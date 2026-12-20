@@ -13,7 +13,7 @@
 
 use std::fmt;
 
-use http::Method;
+use http::{Method, StatusCode};
 use openehr_its::rest::client::{ClientError, Request};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -140,7 +140,11 @@ impl Cdr {
         request
             .json_body(query, None)
             .map_err(|source: ClientError| CdrError::Call { source })?;
-        super::decode(&self.answer(&self.extensions, request, credential).await?)
+        super::decode(
+            &self
+                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .await?,
+        )
     }
 
     /// Reads the whole subject id of the EHR `ehr_id` from its `EHR_STATUS`,
