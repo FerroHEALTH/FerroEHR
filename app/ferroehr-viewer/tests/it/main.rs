@@ -14,6 +14,8 @@ mod account;
 #[cfg(test)]
 mod dashboard;
 #[cfg(test)]
+mod ehrs;
+#[cfg(test)]
 mod help;
 #[cfg(test)]
 mod patients;

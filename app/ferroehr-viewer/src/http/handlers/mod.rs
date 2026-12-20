@@ -5,6 +5,7 @@
 
 pub mod auth;
 pub mod dashboard;
+pub mod ehrs;
 pub mod errors;
 pub mod help;
 pub mod patients;

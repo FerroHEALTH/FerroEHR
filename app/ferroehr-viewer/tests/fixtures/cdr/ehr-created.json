@@ -1,0 +1,10 @@
+{
+  "system_id": { "_type": "HIER_OBJECT_ID", "value": "example.cdr" },
+  "ehr_id": { "_type": "HIER_OBJECT_ID", "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821" },
+  "ehr_status": {
+    "id": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::example.cdr::1" },
+    "namespace": "local",
+    "type": "EHR_STATUS"
+  },
+  "time_created": { "_type": "DV_DATE_TIME", "value": "2026-12-20T10:42:00Z" }
+}

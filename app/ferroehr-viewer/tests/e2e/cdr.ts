@@ -26,6 +26,12 @@ const answers = new Map<string, string>([
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
 ]);
 
+/** The fixture each write is answered with, `201`, by method and path below the root. */
+const created = new Map<string, string>([
+    ['POST openehr/v1/ehr', 'ehr-created.json'],
+    ['POST extensions/v1/message/import', 'extract-imported.json'],
+]);
+
 /** The fixture of each count, by the start of its AQL's `WHERE`, or none. */
 function countFixture(aql: string): string {
     if (aql.includes('time_created')) return 'count-ehrs-since.json';
@@ -137,6 +143,13 @@ const server = createServer((request, response) => {
                     ? JSON.stringify({ columns: [{ name: 'count' }], rows: [[committedOn(from)]] })
                     : readFileSync(new URL(fixture, fixtures)),
             );
+            return;
+        }
+        const write = below === null ? undefined : created.get(`${request.method} ${below}`);
+        if (write) {
+            await body(request);
+            response.writeHead(201, headers);
+            response.end(readFileSync(new URL(write, fixtures)));
             return;
         }
         const fixture = below === null ? undefined : answers.get(`${request.method} ${below}`);
