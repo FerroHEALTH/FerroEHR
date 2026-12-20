@@ -1694,6 +1694,11 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    # Four jobs put the `ferroehr` and `ferroehr-rest` test targets side by side
+    # at 13 GiB of 16 GiB and 6 GiB of swap, and a runner that swaps through
+    # that peak hangs to its timeout (#7784). Three keep the peak in memory.
+    env:
+      CARGO_BUILD_JOBS: "3"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1744,6 +1749,8 @@ jobs:
           ( while sleep 15; do
               free -m | awk '/^Mem:/ { printf "usage: %s MiB used, %s MiB available", $3, $7 } /^Swap:/ { printf ", swap %s MiB used", $3 }'
               df -BM --output=avail / | tail -1 | awk '{ printf ", disk %s available\n", $1 }'
+              # The three largest processes, a rustc by the crate it compiles.
+              ps -eo rss=,args= --sort=-rss | head -3 | awk '{ name = $2; sub(/.*\//, "", name); for (i = 3; i < NF; i++) if ($i == "--crate-name") { name = name " " $(i + 1); break } printf "  %d MiB %s\n", $1 / 1024, name }'
             done ) &
           sampler=$!
           df -h / && free -m
