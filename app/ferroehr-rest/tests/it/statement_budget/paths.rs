@@ -1158,6 +1158,8 @@ struct Allocated {
     bytes: u64,
     held: i64,
     peak: i64,
+    /// Each poll: its allocations, its bytes and whether it was ready.
+    polls: Vec<(u64, u64, bool)>,
 }
 
 /// A future whose every poll is measured into an [`Allocated`].
@@ -1180,6 +1182,9 @@ impl<F: Future> Future for Measured<'_, F> {
             .peak
             .max(this.into.held + i64::try_from(info.bytes_max).unwrap());
         this.into.held += info.bytes_current;
+        this.into
+            .polls
+            .push((info.count_total, info.bytes_total, out.is_ready()));
         out
     }
 }
@@ -2377,7 +2382,10 @@ async fn measure(
         if let Some(wire) = wire {
             drop(wire.take());
         }
-        let mut allocated = Allocated::default();
+        let mut allocated = Allocated {
+            polls: Vec::with_capacity(4096),
+            ..Allocated::default()
+        };
         let (status, headers, body) = Measured {
             inner: Box::pin(
                 exchange(app, call.request()).instrument(tracing::info_span!(PATH_SPAN)),
@@ -2682,6 +2690,22 @@ async fn every_hot_path_stays_within_its_budget() {
             .map(|(op, n)| format!("{op}={}", n.div_euclid(m.requests)))
             .collect();
         writeln!(ledger, "{}: {}", path.name(), ops.join(", ")).unwrap();
+        for (n, each) in m.each.iter().enumerate() {
+            let polls: Vec<String> = each
+                .polls
+                .iter()
+                .map(|(c, b, ready)| format!("{c}/{b}{}", if *ready { "R" } else { "" }))
+                .collect();
+            writeln!(
+                statements,
+                "POLLS {} #{n} {} {}: {}",
+                path.name(),
+                each.count,
+                each.polls.len(),
+                polls.join(" ")
+            )
+            .unwrap();
+        }
         writeln!(
             statements,
             "{}: allocations, peak and bytes of each request {:?}\n{}row records by relation:\n{}",
