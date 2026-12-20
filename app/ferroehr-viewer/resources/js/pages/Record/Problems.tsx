@@ -1,0 +1,136 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import {
+    DataTable,
+    StatusBadge,
+    Tabs,
+    TabsList,
+    TabsTrigger,
+    useFormat,
+    type DataTableColumn,
+    type PageSize,
+} from '@ferrohealth/ui';
+import { Head, Link } from '@inertiajs/react';
+import { useState } from 'react';
+
+import { FailureNote } from '@/components/FailureNote';
+import { RecordHeader } from '@/components/RecordHeader';
+import { useViewerMessages } from '@/lang';
+import { isActiveProblem, usePartialDate } from '@/lib/clinical';
+import { compositionHref, recordHref } from '@/lib/ehr';
+import type { FrameProps } from '@/types/global';
+import type { Part, PatientRow, Problem } from '@/types/view';
+
+/** The problems a tab shows. */
+type Shown = 'active' | 'resolved' | 'all';
+
+/** The page's props (`handlers::record::problems`). */
+type Props = { ehrId: string; record: Part<PatientRow>; problems: Part<Problem[]>; now: string };
+
+/**
+ * Every problem and diagnosis of a record, newest first, with its code, onset, severity, the
+ * composer who recorded it and whether it is active, under Active, Resolved and All tabs. Each row
+ * opens the composition that holds it.
+ */
+export default function RecordProblems({ ehrId, record, problems, now }: Readonly<Props>) {
+    const t = useViewerMessages().problems;
+    const { number } = useFormat();
+    const partial = usePartialDate();
+    const [shown, setShown] = useState<Shown>('active');
+    const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
+    const all = problems.state === 'read' ? problems.value : [];
+    const active = all.filter(isActiveProblem);
+    const resolved = all.filter((problem) => !isActiveProblem(problem));
+    const rows = { active, resolved, all }[shown];
+    const columns: DataTableColumn<Problem>[] = [
+        {
+            id: 'name',
+            header: t.problem,
+            cell: ({ row }) =>
+                row.original.composition ? (
+                    <Link
+                        href={compositionHref(ehrId, row.original.composition)}
+                        className="font-medium whitespace-normal hover:underline"
+                    >
+                        {row.original.name ?? t.unnamed}
+                    </Link>
+                ) : (
+                    <span className="font-medium">{row.original.name ?? t.unnamed}</span>
+                ),
+        },
+        {
+            id: 'code',
+            header: t.code,
+            cell: ({ row }) =>
+                row.original.code ? (
+                    <span className="text-muted-foreground font-mono text-xs">
+                        {[row.original.terminology, row.original.code].filter(Boolean).join(' ')}
+                    </span>
+                ) : null,
+        },
+        { id: 'onset', header: t.onset, cell: ({ row }) => (row.original.onset ? partial(row.original.onset) : '') },
+        { id: 'severity', header: t.severity, cell: ({ row }) => row.original.severity ?? '' },
+        { id: 'recorder', header: t.recorder, cell: ({ row }) => row.original.recorder ?? '' },
+        {
+            id: 'status',
+            header: t.status,
+            cell: ({ row }) =>
+                isActiveProblem(row.original) ? (
+                    <StatusBadge tone="info">{t.active}</StatusBadge>
+                ) : (
+                    <StatusBadge tone="neutral">{t.resolved}</StatusBadge>
+                ),
+        },
+    ];
+    const pick = (value: unknown) => {
+        if (value === 'active' || value === 'resolved' || value === 'all') {
+            setShown(value);
+            setPage({ index: 0, size: page.size });
+        }
+    };
+    return (
+        <>
+            <Head title={t.title} />
+            <div className="flex flex-col gap-6">
+                <RecordHeader ehrId={ehrId} record={record} active="problems" now={now} />
+                {problems.state === 'failed' ? (
+                    <FailureNote failure={problems.failure} />
+                ) : (
+                    <div className="flex flex-col gap-4">
+                        <Tabs value={shown} onValueChange={pick}>
+                            <TabsList aria-label={t.shown}>
+                                <TabsTrigger value="active">{`${t.active} ${number(active.length)}`}</TabsTrigger>
+                                <TabsTrigger value="resolved">{`${t.resolved} ${number(resolved.length)}`}</TabsTrigger>
+                                <TabsTrigger value="all">{`${t.all} ${number(all.length)}`}</TabsTrigger>
+                            </TabsList>
+                        </Tabs>
+                        <DataTable
+                            caption={t.caption}
+                            columns={columns}
+                            rows={rows.slice(page.index * page.size, (page.index + 1) * page.size)}
+                            rowId={(row) => row.composition ?? `${row.name ?? ''}${row.onset ?? ''}`}
+                            page={{ ...page, total: rows.length }}
+                            sorting={[]}
+                            onPageChange={setPage}
+                            onSortingChange={() => undefined}
+                            optionalColumns={['code', 'severity', 'recorder']}
+                            empty={<p className="text-muted-foreground text-sm">{t.none}</p>}
+                        />
+                        <p className="text-muted-foreground text-sm">{t.source}</p>
+                    </div>
+                )}
+            </div>
+        </>
+    );
+}
+
+RecordProblems.layout = (props: Props): FrameProps => ({
+    crumbs: [
+        { nav: 'patients', href: '/patients' },
+        props.record.state === 'read' && props.record.value.name
+            ? { title: props.record.value.name, href: recordHref(props.ehrId) }
+            : { nav: 'record', href: recordHref(props.ehrId) },
+        { nav: 'problems' },
+    ],
+});

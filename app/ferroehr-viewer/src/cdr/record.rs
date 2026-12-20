@@ -28,27 +28,41 @@ pub const RECENT: &str = "SELECT c/uid/value, c/name/value, c/composer/name, \
      WHERE e/ehr_id/value = $ehr_id \
      ORDER BY c/context/start_time/value DESC LIMIT 4";
 
-/// The record's problems and diagnoses with their onset
-/// (`openEHR-EHR-EVALUATION.problem_diagnosis.v1`, `at0002` and `at0077`).
+/// The record's problems and diagnoses, newest first.
+///
+/// Each comes with its code, onset, severity and date of resolution and the
+/// composer who recorded it
+/// (`openEHR-EHR-EVALUATION.problem_diagnosis.v1`: `at0002`, `at0077`,
+/// `at0005` and `at0030`).
 pub const PROBLEMS: &str = "SELECT c/uid/value, \
      p/data[at0001]/items[at0002]/value/value, \
-     p/data[at0001]/items[at0077]/value/value \
+     p/data[at0001]/items[at0002]/value/defining_code/terminology_id/value, \
+     p/data[at0001]/items[at0002]/value/defining_code/code_string, \
+     p/data[at0001]/items[at0077]/value/value, \
+     p/data[at0001]/items[at0005]/value/value, \
+     c/composer/name, \
+     p/data[at0001]/items[at0030]/value/value \
      FROM EHR e CONTAINS COMPOSITION c \
      CONTAINS EVALUATION p[openEHR-EHR-EVALUATION.problem_diagnosis.v1] \
      WHERE e/ehr_id/value = $ehr_id \
-     ORDER BY c/context/start_time/value DESC LIMIT 5";
+     ORDER BY c/context/start_time/value DESC LIMIT 200";
 
-/// The record's medication orders with their directions and route
-/// (`openEHR-EHR-INSTRUCTION.medication_order.v3`, `at0070`, `at0009` and
-/// `at0091`).
+/// The record's medication orders, newest first.
+///
+/// Each comes with its directions, route, start and stop and the composer
+/// who ordered it (`openEHR-EHR-INSTRUCTION.medication_order.v3`: `at0070`, `at0009`,
+/// `at0091`, and `at0012` and `at0013` of the order details `at0113`).
 pub const MEDICATION: &str = "SELECT c/uid/value, \
      i/activities[at0001]/description[at0002]/items[at0070]/value/value, \
      i/activities[at0001]/description[at0002]/items[at0009]/value/value, \
-     i/activities[at0001]/description[at0002]/items[at0091]/value/value \
+     i/activities[at0001]/description[at0002]/items[at0091]/value/value, \
+     i/activities[at0001]/description[at0002]/items[at0113]/items[at0012]/value/value, \
+     i/activities[at0001]/description[at0002]/items[at0113]/items[at0013]/value/value, \
+     c/composer/name \
      FROM EHR e CONTAINS COMPOSITION c \
      CONTAINS INSTRUCTION i[openEHR-EHR-INSTRUCTION.medication_order.v3] \
      WHERE e/ehr_id/value = $ehr_id \
-     ORDER BY c/context/start_time/value DESC LIMIT 5";
+     ORDER BY c/context/start_time/value DESC LIMIT 200";
 
 /// The record's allergies and intolerances with the manifestation of a
 /// reaction (`openEHR-EHR-EVALUATION.adverse_reaction_risk.v1`, `at0002` and

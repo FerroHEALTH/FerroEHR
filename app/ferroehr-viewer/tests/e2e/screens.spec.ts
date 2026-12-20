@@ -96,8 +96,29 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();
     await expect(page.getByText('Community-acquired pneumonia')).toBeVisible();
     await expect(page.getByText('Amoxicillin 500 mg')).toBeVisible();
+    await expect(page.getByText('3 active, 5 resolved')).toBeVisible();
+    await expect(page.getByText('4 active', { exact: true })).toBeVisible();
     await expect(page.getByText('Your view is logged')).toBeVisible();
     await capture(page, 'record-summary');
+});
+
+test('the problems of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
+    await page.getByRole('link', { name: 'All 8 problems of this record' }).click();
+    await expect(page.getByRole('link', { name: 'Essential hypertension' })).toBeVisible();
+    await expect(page.getByText('Appendicitis')).toBeHidden();
+    await capture(page, 'record-problems');
+    await page.getByRole('tab', { name: /Resolved/ }).click();
+    await expect(page.getByRole('link', { name: 'Appendicitis' })).toBeVisible();
+    await capture(page, 'record-problems-resolved');
+});
+
+test('the medication of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
+    await page.getByRole('link', { name: 'Medication', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Enoxaparin 40 mg' })).toBeVisible();
+    await expect(page.getByText('Stopped')).toBeVisible();
+    await capture(page, 'record-medication');
 });
 
 test('the compositions of a record', async ({ page }) => {

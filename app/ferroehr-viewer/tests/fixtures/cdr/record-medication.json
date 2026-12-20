@@ -3,11 +3,16 @@
     { "name": "#0", "path": "c/uid/value" },
     { "name": "#1", "path": "i/activities[at0001]/description[at0002]/items[at0070]/value/value" },
     { "name": "#2", "path": "i/activities[at0001]/description[at0002]/items[at0009]/value/value" },
-    { "name": "#3", "path": "i/activities[at0001]/description[at0002]/items[at0091]/value/value" }
+    { "name": "#3", "path": "i/activities[at0001]/description[at0002]/items[at0091]/value/value" },
+    { "name": "#4", "path": "i/activities[at0001]/description[at0002]/items[at0113]/items[at0012]/value/value" },
+    { "name": "#5", "path": "i/activities[at0001]/description[at0002]/items[at0113]/items[at0013]/value/value" },
+    { "name": "#6", "path": "c/composer/name" }
   ],
   "rows": [
-    ["7a8b9c0d-6e7f-4a8b-8c2d-4e5f6a7b8c9d::example.cdr::1", "Amoxicillin 500 mg", "3 times a day for 7 days", "Oral"],
-    ["8b9c0d1e-7f8a-4b9c-9d3e-5f6a7b8c9d0e::example.cdr::1", "Metformin 1000 mg", "Twice a day", "Oral"],
-    ["9c0d1e2f-8a9b-4c0d-8e4f-6a7b8c9d0e1f::example.cdr::1", "Paracetamol 1 g", "As needed, at most 4 a day", null]
+    ["7a8b9c0d-6e7f-4a8b-8c2d-4e5f6a7b8c9d::example.cdr::1", "Amoxicillin 500 mg", "500 mg, 3 times a day", "Oral", "2026-12-16T09:00:00Z", null, "Dr Pat Example"],
+    ["8b9c0d1e-7f8a-4b9c-9d3e-5f6a7b8c9d0e::example.cdr::1", "Metformin 1000 mg", "1000 mg, twice a day", "Oral", "2019-03-04T09:00:00Z", null, "Dr Kim Example"],
+    ["9c0d1e2f-8a9b-4c0d-8e4f-6a7b8c9d0e1f::example.cdr::1", "Lisinopril 10 mg", "10 mg, once a day", "Oral", "2015-05-11T09:00:00Z", null, "GP Lou Sample"],
+    ["0d1e2f3a-9b0c-4d1e-9f5a-7b8c9d0e1f2a::example.cdr::1", "Paracetamol 1 g", "1 g as needed, at most 4 a day", null, "2026-12-16T09:00:00Z", null, "Dr Pat Example"],
+    ["1e2f3a4b-0c1d-4e2f-8a6b-8c9d0e1f2a3b::example.cdr::1", "Enoxaparin 40 mg", "40 mg once a day", "Subcutaneous", "2026-12-16T09:00:00Z", "2026-12-17T09:00:00Z", "Dr Pat Example"]
   ]
 }

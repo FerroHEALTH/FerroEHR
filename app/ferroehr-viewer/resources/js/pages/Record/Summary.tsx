@@ -5,6 +5,7 @@ import {
     Card,
     CardAction,
     CardContent,
+    CardDescription,
     CardHeader,
     CardTitle,
     Table,
@@ -15,21 +16,19 @@ import {
     TableHeader,
     TableRow,
     buttonVariants,
-    dateWriter,
     useFormat,
-    useLocale,
-    utcDay,
 } from '@ferrohealth/ui';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
+import { isActiveOrder, isActiveProblem, useOnset } from '@/lib/clinical';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow } from '@/types/view';
+import type { Order, Part, PatientRow, Problem } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = { composition: string | null; name: string | null; composer: string | null; start: string | null };
@@ -40,41 +39,25 @@ type Item = { composition: string | null; title: string | null; details: string[
 /** The summary's lists (`views::record::Summary`). */
 type Summary = {
     recent: Part<Recent[]>;
-    problems: Part<Item[]>;
-    medication: Part<Item[]>;
+    problems: Part<Problem[]>;
+    medication: Part<Order[]>;
     allergies: Part<Item[]>;
 };
 
-/**
- * The onset of a problem as the summary writes it: a whole day, a month or a year (the partial
- * dates a `DV_DATE_TIME` admits) after "Since", and any other text as it is.
- */
-function useOnset(): (value: string) => string {
-    const t = useViewerMessages().summary;
-    const locale = useLocale();
-    const { preferences } = usePage().props;
-    const day = dateWriter(locale, 'UTC', preferences.dateFormat);
-    return (value) => {
-        const whole = /^(\d{4}-\d{2}-\d{2})/.exec(value);
-        if (whole?.[1]) return fill(t.since, { date: day.date(utcDay(whole[1])) });
-        const month = /^(\d{4})-(\d{2})$/.exec(value);
-        if (month?.[1] && month[2]) {
-            const at = new Date(Date.UTC(Number(month[1]), Number(month[2]) - 1, 1));
-            const written = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' });
-            return fill(t.since, { date: written.format(at) });
-        }
-        if (/^\d{4}$/.test(value)) return fill(t.since, { date: value });
-        return value;
-    };
-}
+/** The most entries a rail card shows; the rest are a click on its All link away. */
+const RAIL = 5;
 
-/** One list of the summary's rail as a card: its heading and its entries, or how its read failed. */
+/** The link of a rail card to the full list. */
+type All = { href: string; text: string; label: string };
+
+/** One list of the summary's rail as a card: its heading, its count line and its entries, or how its read failed. */
 function Rail({
     title,
     part,
     none,
-    lead,
-}: Readonly<{ title: string; part: Part<Item[]>; none: string; lead?: (detail: string) => string }>) {
+    line,
+    all,
+}: Readonly<{ title: string; part: Part<Item[]>; none: string; line?: string; all?: All }>) {
     const t = useViewerMessages().summary;
     let body: ReactNode;
     if (part.state === 'failed') body = <FailureNote failure={part.failure} />;
@@ -82,18 +65,14 @@ function Rail({
     else
         body = (
             <ul className="flex flex-col gap-3">
-                {part.value.map((item, index) => {
-                    const [first, ...rest] = item.details;
-                    const details = first !== undefined && lead ? [lead(first), ...rest] : item.details;
-                    return (
-                        <li key={item.composition ?? index} className="flex flex-col">
-                            <span className="text-sm font-medium">{item.title ?? t.unnamed}</span>
-                            {details.length > 0 ? (
-                                <span className="text-muted-foreground text-sm">{details.join(' · ')}</span>
-                            ) : null}
-                        </li>
-                    );
-                })}
+                {part.value.map((item, index) => (
+                    <li key={item.composition ?? index} className="flex flex-col">
+                        <span className="text-sm font-medium">{item.title ?? t.unnamed}</span>
+                        {item.details.length > 0 ? (
+                            <span className="text-muted-foreground text-sm">{item.details.join(' · ')}</span>
+                        ) : null}
+                    </li>
+                ))}
             </ul>
         );
     return (
@@ -102,10 +81,27 @@ function Rail({
                 <CardTitle>
                     <h2>{title}</h2>
                 </CardTitle>
+                {line ? <CardDescription>{line}</CardDescription> : null}
+                {all ? (
+                    <CardAction>
+                        <Link
+                            href={all.href}
+                            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                            aria-label={all.label}
+                        >
+                            {all.text}
+                        </Link>
+                    </CardAction>
+                ) : null}
             </CardHeader>
             <CardContent>{body}</CardContent>
         </Card>
     );
+}
+
+/** The part `part` with each of its rows mapped by `map`, a failed read kept as it is. */
+function mapPart<T, U>(part: Part<T[]>, map: (rows: T[]) => U[]): Part<U[]> {
+    return part.state === 'failed' ? part : { state: 'read', value: map(part.value) };
 }
 
 /**
@@ -123,6 +119,40 @@ export default function RecordSummary({
     const onset = useOnset();
     const title = record.state === 'read' ? (record.value.name ?? t.unnamedRecord) : t.unnamedRecord;
     const { recent } = summary;
+    const problemRows = summary.problems.state === 'read' ? summary.problems.value : [];
+    const orderRows = summary.medication.state === 'read' ? summary.medication.value : [];
+    const activeProblems = problemRows.filter(isActiveProblem).length;
+    const activeOrders = orderRows.filter((order) => isActiveOrder(order, now)).length;
+    const problemCount = number(problemRows.length);
+    const orderCount = number(orderRows.length);
+    const problemLine =
+        problemRows.length > 0
+            ? fill(t.problemsLine, {
+                  active: number(activeProblems),
+                  resolved: number(problemRows.length - activeProblems),
+              })
+            : undefined;
+    const orderLine = orderRows.length > 0 ? fill(t.medicationLine, { active: number(activeOrders) }) : undefined;
+    const problems = mapPart(summary.problems, (rows) =>
+        rows
+            .filter(isActiveProblem)
+            .slice(0, RAIL)
+            .map((row) => ({
+                composition: row.composition,
+                title: row.name,
+                details: row.onset ? [onset(row.onset)] : [],
+            })),
+    );
+    const medication = mapPart(summary.medication, (rows) =>
+        rows
+            .filter((order) => isActiveOrder(order, now))
+            .slice(0, RAIL)
+            .map((row) => ({
+                composition: row.composition,
+                title: row.medication,
+                details: [row.directions, row.route].filter((detail): detail is string => detail !== null),
+            })),
+    );
     return (
         <>
             <Head title={title} />
@@ -190,8 +220,28 @@ export default function RecordSummary({
                         </CardContent>
                     </Card>
                     <aside className="flex min-w-0 flex-col gap-6">
-                        <Rail title={t.problems} part={summary.problems} none={t.noProblems} lead={onset} />
-                        <Rail title={t.medication} part={summary.medication} none={t.noMedication} />
+                        <Rail
+                            title={t.problems}
+                            part={problems}
+                            none={t.noProblems}
+                            line={problemLine}
+                            all={{
+                                href: recordHref(ehrId, 'problems'),
+                                text: fill(t.all, { count: problemCount }),
+                                label: fill(t.allProblems, { count: problemCount }),
+                            }}
+                        />
+                        <Rail
+                            title={t.medication}
+                            part={medication}
+                            none={t.noMedication}
+                            line={orderLine}
+                            all={{
+                                href: recordHref(ehrId, 'medication'),
+                                text: fill(t.all, { count: orderCount }),
+                                label: fill(t.allMedication, { count: orderCount }),
+                            }}
+                        />
                         <Rail title={t.allergies} part={summary.allergies} none={t.noAllergies} />
                     </aside>
                 </div>

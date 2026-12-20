@@ -56,3 +56,26 @@ export type ShownVersion = {
 
 /** One version of a revision history (`views::composition::Revision`). */
 export type Revision = { uid: string; number: number | null; commit: Commit | null; later: number };
+
+/** A problem or diagnosis of a record (`views::record::Problem`). */
+export type Problem = {
+    composition: string | null;
+    name: string | null;
+    terminology: string | null;
+    code: string | null;
+    onset: string | null;
+    severity: string | null;
+    recorder: string | null;
+    resolved: string | null;
+};
+
+/** A medication order of a record (`views::record::Order`). */
+export type Order = {
+    composition: string | null;
+    medication: string | null;
+    directions: string | null;
+    route: string | null;
+    start: string | null;
+    stop: string | null;
+    prescriber: string | null;
+};
