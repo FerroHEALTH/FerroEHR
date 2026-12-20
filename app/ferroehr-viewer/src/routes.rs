@@ -45,6 +45,7 @@ pub fn web(route: &mut Router) {
         route.delete("/patients/{ehr_id}", record::delete);
         route.get("/patients/{ehr_id}/problems", record::problems);
         route.get("/patients/{ehr_id}/medication", record::medication);
+        route.get("/patients/{ehr_id}/results", record::results);
         route.get("/patients/{ehr_id}/compositions", compositions::index);
         route.post("/patients/{ehr_id}/compositions", compositions::narrow);
         route.get("/patients/{ehr_id}/compositions/{uid}", composition::show);

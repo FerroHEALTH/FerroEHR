@@ -45,3 +45,26 @@ export function isActiveProblem(problem: Problem): boolean {
 export function isActiveOrder(order: Order, now: string): boolean {
     return order.stop === null || Date.parse(order.stop) > Date.parse(now);
 }
+
+/** Which side of its normal range a value lies on, or `null` when it is normal or not said. */
+export type Flag = 'high' | 'low' | null;
+
+/**
+ * The flag of a value from the normal status it carries (the openEHR normal statuses `HHH`, `HH`,
+ * `H`, `N`, `L`, `LL` and `LLL`, RM 1.2.0 `DV_ORDERED.normal_status`), or, when it carries none, from
+ * the normal range it carries (`DV_ORDERED.normal_range`).
+ */
+export function flagOf(
+    reading: Readonly<{ value: string | null; status: string | null; low?: string | null; high?: string | null }>,
+): Flag {
+    if (reading.status !== null) {
+        if (/^H{1,3}$/.test(reading.status)) return 'high';
+        if (/^L{1,3}$/.test(reading.status)) return 'low';
+        return null;
+    }
+    const value = Number(reading.value);
+    if (reading.value === null || !Number.isFinite(value)) return null;
+    if (reading.high != null && value > Number(reading.high)) return 'high';
+    if (reading.low != null && value < Number(reading.low)) return 'low';
+    return null;
+}

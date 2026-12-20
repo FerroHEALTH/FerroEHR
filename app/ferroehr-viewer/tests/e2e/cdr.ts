@@ -32,6 +32,17 @@ const created = new Map<string, string>([
     ['POST extensions/v1/message/import', 'extract-imported.json'],
 ]);
 
+/** The vital sign each archetype of the summary's strip holds, by the fixture it names. */
+const VITALS: [string, string][] = [
+    ['OBSERVATION.blood_pressure.v2', 'blood-pressure'],
+    ['OBSERVATION.pulse.v2', 'pulse'],
+    ['OBSERVATION.body_temperature.v2', 'temperature'],
+    ['OBSERVATION.respiration.v2', 'respiration'],
+    ['OBSERVATION.pulse_oximetry.v1', 'spo2'],
+    ['OBSERVATION.acvpu.v1', 'consciousness'],
+    ['OBSERVATION.news2.v1', 'news2'],
+];
+
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
@@ -39,6 +50,8 @@ function countFixture(aql: string): string {
     if (aql.includes('c/archetype_details/template_id/value, c/composer/name')) return 'record-compositions.json';
     if (aql.startsWith('SELECT COUNT(c/uid/value)') && aql.includes('$ehr_id')) return 'count-record-compositions.json';
     if (aql.includes('problem_diagnosis')) return 'record-problems.json';
+    if (aql.includes('laboratory_test_analyte')) return 'record-results.json';
+    for (const [archetype, vital] of VITALS) if (aql.includes(archetype)) return `vital-${vital}.json`;
     if (aql.includes('medication_order')) return 'record-medication.json';
     if (aql.includes('adverse_reaction_risk')) return 'record-allergies.json';
     if (aql.includes('c/composer/name')) return 'record-recent.json';

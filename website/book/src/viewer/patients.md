@@ -70,8 +70,22 @@ the record at `/patients/{ehr_id}`. Its header repeats the patient's name,
 sex, date of birth with the age, masked subject id with **Reveal**, and the EHR id, with
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
-list, read with the EHR id alone. Its tabs open the record's views: **Summary**
-and **Compositions**.
+list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
+**Compositions**, **Problems**, **Medication** and **Results**. Dates are
+written day first in English ("16 Dec 2026") and in Dutch.
+
+On the **Summary**, **Vital signs** leads with the latest reading of each vital sign the
+record holds, each read by AQL ordered by its event time with `LIMIT 1`:
+blood pressure (`openEHR-EHR-OBSERVATION.blood_pressure.v2`, `at0004` over
+`at0005`), pulse (`pulse.v2`, `at0004`), temperature (`body_temperature.v2`,
+`at0004`), respiration (`respiration.v2`, `at0004`), SpO₂
+(`pulse_oximetry.v1`, `at0006`) and consciousness (`acvpu.v1`, `at0004`),
+with the time of the latest reading and the NEWS2 total score
+(`news2.v1`, `at0028`) when the record holds one. A value is flagged
+*High* or *Low* by the normal status it carries (RM 1.2.0
+`DV_ORDERED.normal_status`); the viewer computes no flag of its own.
+Units are written as the CDR stores them, in UCUM. **Trends** opens the
+Results tab.
 
 The **Summary** shows the record's four latest compositions with their
 composer and start time, beside three lists read by AQL with the EHR id as
@@ -115,6 +129,20 @@ route, period and prescriber; an order whose stop has passed is stopped and
 keeps its row. Each name opens the composition that holds it. On the
 summary, the Problems and Medication cards show the active ones, a count
 line such as "3 active, 5 resolved" and an **All** link to the tab.
+
+## Results
+
+The **Results** tab at `/patients/{ehr_id}/results` reads every analyte of
+the record's laboratory results
+(`openEHR-EHR-CLUSTER.laboratory_test_analyte.v1` inside
+`openEHR-EHR-OBSERVATION.laboratory_test_result.v1`), newest first, with one
+AQL query. The analytes are listed with their latest value and flag; pick one
+to see its results over time with the upper end of its normal range as a
+dashed line, and a table of each result with its time, value, flag and
+receiving laboratory. The flag is the normal status the value carries or,
+when it carries none, its place against the normal range it carries
+(RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
+composition that holds it.
 
 ## A composition
 

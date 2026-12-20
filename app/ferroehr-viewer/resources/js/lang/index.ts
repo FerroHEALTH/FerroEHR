@@ -14,9 +14,9 @@ export const languages = [
     { code: 'nl', name: 'Nederlands' },
 ] as const;
 
-/** The viewer's own words in the page's language. */
+/** The viewer's own words in the page's language, the primary subtag of its BCP 47 tag. */
 export function useViewerMessages(): Messages {
-    return catalogs[useLocale()] ?? en;
+    return catalogs[useLocale().split('-')[0] ?? 'en'] ?? en;
 }
 
 /** A page of the sidebar, by the key of its name in `nav`. */

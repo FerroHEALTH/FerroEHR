@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use app::cdr::patients::PatientQuery;
-use app::cdr::record::PROBLEMS;
+use app::cdr::record::{PROBLEMS, VITALS};
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
 use wiremock::matchers::{body_json, body_partial_json, header, method, path};
@@ -102,7 +102,17 @@ async fn the_summary_reads_the_header_and_each_list_of_the_ehr() {
         .equals("summary.medication.value.0.route", "Oral")
         .equals("summary.medication.value.3.route", Option::<String>::None)
         .equals("summary.medication.value.4.stop", "2026-12-17T09:00:00Z")
-        .has_count("summary.allergies.value", 2);
+        .has_count("summary.allergies.value", 2)
+        .has_count("summary.vitals.value", 7)
+        .equals("summary.vitals.value.0.vital", "bloodPressure")
+        .equals("summary.vitals.value.0.value", "128")
+        .equals("summary.vitals.value.0.second", "82")
+        .equals("summary.vitals.value.0.status", Option::<String>::None)
+        .equals("summary.vitals.value.2.value", "38.6")
+        .equals("summary.vitals.value.2.status", "H")
+        .equals("summary.vitals.value.5.value", "Alert")
+        .equals("summary.vitals.value.6.vital", "news2")
+        .equals("summary.vitals.value.6.value", "5");
 }
 
 #[tokio::test]
@@ -280,4 +290,84 @@ async fn a_list_of_an_ehr_the_cdr_does_not_hold_is_not_found() {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_not_found();
+}
+
+#[tokio::test]
+async fn the_results_page_lists_every_analyte_with_its_range_and_status() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/results"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Record/Results")
+        .equals("record.state", "read")
+        .has_count("results.value", 32)
+        .equals("results.value.0.name", "C-reactive protein")
+        .equals("results.value.0.value", "104")
+        .equals("results.value.0.units", "mg/L")
+        .equals("results.value.0.status", "H")
+        .equals("results.value.0.low", "0")
+        .equals("results.value.0.high", "10")
+        .equals("results.value.0.time", "2026-12-18T09:50:00Z")
+        .equals("results.value.0.laboratory", "City Lab")
+        .equals("results.value.3.value", "4.1")
+        .equals("results.value.3.status", Option::<String>::None);
+}
+
+#[tokio::test]
+async fn a_vital_sign_the_cdr_refuses_fails_the_strip_beside_the_other_lists() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .and(body_partial_json(RecordQuery {
+            q: VITALS[1].1,
+            query_parameters: BTreeMap::from([("ehr_id", EHR)]),
+        }))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("summary.vitals.state", "failed")
+        .equals("summary.vitals.failure.status", 403)
+        .equals("summary.problems.state", "read");
+}
+
+#[tokio::test]
+async fn a_vital_sign_the_record_holds_no_reading_of_is_left_out() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .and(body_partial_json(RecordQuery {
+            q: VITALS[6].1,
+            query_parameters: BTreeMap::from([("ehr_id", EHR)]),
+        }))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(r#"{"rows":[]}"#, "application/json"))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .has_count("summary.vitals.value", 6)
+        .equals("summary.vitals.value.5.vital", "consciousness");
 }

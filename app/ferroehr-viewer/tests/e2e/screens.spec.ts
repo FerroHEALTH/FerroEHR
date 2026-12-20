@@ -114,6 +114,8 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByText('Amoxicillin 500 mg')).toBeVisible();
     await expect(page.getByText('3 active, 5 resolved')).toBeVisible();
     await expect(page.getByText('4 active', { exact: true })).toBeVisible();
+    await expect(page.getByText('NEWS2 score 5', { exact: false })).toBeVisible();
+    await expect(page.getByText('38.6', { exact: true })).toBeVisible();
     await expect(page.getByText('Your view is logged')).toBeVisible();
     await capture(page, 'record-summary');
 });
@@ -135,6 +137,17 @@ test('the medication of a record', async ({ page }) => {
     await expect(page.getByRole('link', { name: 'Enoxaparin 40 mg' })).toBeVisible();
     await expect(page.getByText('Stopped', { exact: true })).toBeVisible();
     await capture(page, 'record-medication');
+});
+
+test('the laboratory results of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
+    await page.getByRole('link', { name: 'Results', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'C-reactive protein' })).toBeVisible();
+    await expect(page.getByText('reference range 0 to 10', { exact: false })).toBeVisible();
+    await capture(page, 'record-results');
+    await page.getByRole('button', { name: /Potassium/ }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Potassium' })).toBeVisible();
+    await capture(page, 'record-results-potassium');
 });
 
 test('the compositions of a record', async ({ page }) => {

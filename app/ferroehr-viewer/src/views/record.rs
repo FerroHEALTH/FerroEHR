@@ -8,7 +8,7 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::cdr::record::Entry;
+use crate::cdr::record::{Entry, Vital};
 use crate::views::part::Part;
 
 /// A composition of the summary's recent list.
@@ -169,4 +169,105 @@ pub struct Summary {
     pub medication: Part<Vec<Order>>,
     /// The allergies and intolerances.
     pub allergies: Part<Vec<Item>>,
+    /// The latest reading of each vital sign the record holds.
+    pub vitals: Part<Vec<Reading>>,
+}
+
+/// The latest reading of a vital sign (`VITALS`).
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reading {
+    /// The vital sign.
+    pub vital: Vital,
+    /// The version id of the composition that holds it.
+    pub composition: Option<String>,
+    /// The time of its event.
+    pub time: Option<String>,
+    /// Its value: a magnitude, or the text of a coded value.
+    pub value: Option<String>,
+    /// The normal status the value carries (`H`, `L` and the rest of the
+    /// openEHR normal statuses).
+    pub status: Option<String>,
+    /// The units of the value.
+    pub units: Option<String>,
+    /// The diastolic value of a blood pressure.
+    pub second: Option<String>,
+}
+
+impl fmt::Debug for Reading {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Reading")
+            .field("vital", &self.vital)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Reading {
+    /// The reading of `vital` in `entry`, a row of its query.
+    #[must_use]
+    pub fn of(vital: Vital, entry: Entry) -> Self {
+        let mut cells = entry.cells.into_iter();
+        Self {
+            vital,
+            composition: entry.composition,
+            time: cells.next().flatten(),
+            value: cells.next().flatten(),
+            status: cells.next().flatten(),
+            units: cells.next().flatten(),
+            second: cells.next().flatten(),
+        }
+    }
+}
+
+/// A laboratory result for one analyte (`RESULTS`).
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Analyte {
+    /// The version id of the composition that holds it.
+    pub composition: Option<String>,
+    /// The test the analyte belongs to.
+    pub test: Option<String>,
+    /// The analyte's name.
+    pub name: Option<String>,
+    /// Its magnitude.
+    pub value: Option<String>,
+    /// The units of the magnitude.
+    pub units: Option<String>,
+    /// The normal status the value carries.
+    pub status: Option<String>,
+    /// The lower end of the normal range the value carries.
+    pub low: Option<String>,
+    /// The upper end of that normal range.
+    pub high: Option<String>,
+    /// The laboratory's reference range text.
+    pub guidance: Option<String>,
+    /// The time of the result's event.
+    pub time: Option<String>,
+    /// The receiving laboratory.
+    pub laboratory: Option<String>,
+}
+
+impl fmt::Debug for Analyte {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Analyte").finish_non_exhaustive()
+    }
+}
+
+impl From<Entry> for Analyte {
+    fn from(entry: Entry) -> Self {
+        let mut cells = entry.cells.into_iter();
+        Self {
+            composition: entry.composition,
+            test: cells.next().flatten(),
+            name: cells.next().flatten(),
+            value: cells.next().flatten(),
+            units: cells.next().flatten(),
+            status: cells.next().flatten(),
+            low: cells.next().flatten(),
+            high: cells.next().flatten(),
+            guidance: cells.next().flatten(),
+            time: cells.next().flatten(),
+            laboratory: cells.next().flatten(),
+        }
+    }
 }
