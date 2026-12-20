@@ -1,0 +1,1 @@
+- The viewer shows a record's laboratory results by analyte on a Results tab, with each analyte's results over time and its flag, and the summary leads with the latest vital signs and the NEWS2 score. English dates are written day first ("16 Dec 2026").

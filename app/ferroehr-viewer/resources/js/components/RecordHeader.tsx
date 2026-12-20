@@ -25,7 +25,7 @@ import { revealSubject } from '@/lib/subject';
 import type { Part, PatientRow } from '@/types/view';
 
 /** The views of a record that are built, each its own page. */
-type RecordView = 'summary' | 'compositions' | 'problems' | 'medication';
+type RecordView = 'summary' | 'compositions' | 'problems' | 'medication' | 'results';
 
 /** The whole years from the calendar day `birthDate` to the day of the instant `now`, in UTC. */
 function age(birthDate: string, now: string): number {
@@ -117,6 +117,7 @@ export function RecordHeader({
                 },
                 { title: t.problems, href: recordHref(ehrId, 'problems'), isActive: active === 'problems' },
                 { title: t.medication, href: recordHref(ehrId, 'medication'), isActive: active === 'medication' },
+                { title: t.results, href: recordHref(ehrId, 'results'), isActive: active === 'results' },
             ]}
         />
     );

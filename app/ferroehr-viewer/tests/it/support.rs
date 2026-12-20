@@ -10,7 +10,7 @@ use std::net::SocketAddr;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
-use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT};
+use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, VITALS, Vital};
 use app::config::{Config, SignInSection};
 use app::sign_in::sign_in;
 use ferrohealth_session::clock::Clock;
@@ -192,7 +192,11 @@ impl Viewer {
             (PROBLEMS, "record-problems.json"),
             (MEDICATION, "record-medication.json"),
             (ALLERGIES, "record-allergies.json"),
-        ] {
+            (RESULTS, "record-results.json"),
+        ]
+        .into_iter()
+        .chain(VITALS.map(|(vital, aql)| (aql, vital_fixture(vital))))
+        {
             Mock::given(method("POST"))
                 .and(path("/ferroehr/rest/openehr/v1/query/aql"))
                 .and(body_partial_json(Query { q: aql }))
@@ -237,4 +241,17 @@ pub(crate) fn carried(response: &TestResponse) -> String {
         headers.join("\n"),
         response.text()
     )
+}
+
+/// The fixture of the latest reading of `vital`.
+fn vital_fixture(vital: Vital) -> &'static str {
+    match vital {
+        Vital::BloodPressure => "vital-blood-pressure.json",
+        Vital::Pulse => "vital-pulse.json",
+        Vital::Temperature => "vital-temperature.json",
+        Vital::Respiration => "vital-respiration.json",
+        Vital::Spo2 => "vital-spo2.json",
+        Vital::Consciousness => "vital-consciousness.json",
+        Vital::News2 => "vital-news2.json",
+    }
 }

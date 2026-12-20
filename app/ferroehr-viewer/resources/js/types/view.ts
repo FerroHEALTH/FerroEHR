@@ -79,3 +79,32 @@ export type Order = {
     stop: string | null;
     prescriber: string | null;
 };
+
+/** A vital sign of the summary's strip (`cdr::record::Vital`). */
+export type Vital = 'bloodPressure' | 'pulse' | 'temperature' | 'respiration' | 'spo2' | 'consciousness' | 'news2';
+
+/** The latest reading of a vital sign (`views::record::Reading`). */
+export type Reading = {
+    vital: Vital;
+    composition: string | null;
+    time: string | null;
+    value: string | null;
+    status: string | null;
+    units: string | null;
+    second: string | null;
+};
+
+/** A laboratory result for one analyte (`views::record::Analyte`). */
+export type Analyte = {
+    composition: string | null;
+    test: string | null;
+    name: string | null;
+    value: string | null;
+    units: string | null;
+    status: string | null;
+    low: string | null;
+    high: string | null;
+    guidance: string | null;
+    time: string | null;
+    laboratory: string | null;
+};

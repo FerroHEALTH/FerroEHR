@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! One record: `GET /patients/{ehr_id}` is its summary, `.../problems` and
-//! `.../medication` its full lists, and `DELETE /patients/{ehr_id}` deletes
+//! One record: `GET /patients/{ehr_id}` is its summary, `.../problems`,
+//! `.../medication` and `.../results` its full lists, and `DELETE /patients/{ehr_id}` deletes
 //! the whole EHR.
 //!
 //! The path holds the EHR id the CDR minted and nothing else. Every read is
@@ -16,12 +16,12 @@ use laravel::validation::invalid;
 use uuid::Uuid;
 
 use crate::cdr::patients::Patient;
-use crate::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT};
+use crate::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS};
 use crate::cdr::{Cdr, CdrError};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
 use crate::views::patients::Row;
-use crate::views::record::{Item, Order, Problem, Recent, Summary};
+use crate::views::record::{Analyte, Item, Order, Problem, Reading, Recent, Summary};
 use crate::views::user::Signed;
 
 /// `GET /patients/{ehr_id}`: the record's header and its summary.
@@ -33,12 +33,13 @@ pub async fn summary(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
-    let (head, recent, problems, medication, allergies) = futures::join!(
+    let (head, recent, problems, medication, allergies, vitals) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.entries(&credential, RECENT, ehr_id),
         cdr.entries(&credential, PROBLEMS, ehr_id),
         cdr.entries(&credential, MEDICATION, ehr_id),
         cdr.entries(&credential, ALLERGIES, ehr_id),
+        cdr.vitals(&credential, ehr_id),
     );
     let record = header(head)?;
     let items = |list: Vec<_>| list.into_iter().map(Item::from).collect::<Vec<_>>();
@@ -51,6 +52,11 @@ pub async fn summary(
         problems: Part::of("problems", problems, problems_of),
         medication: Part::of("medication", medication, orders_of),
         allergies: Part::of("allergies", allergies, items),
+        vitals: Part::of("vital signs", vitals, |list| {
+            list.into_iter()
+                .map(|(vital, entry)| Reading::of(vital, entry))
+                .collect()
+        }),
     };
     Ok(inertia::render(
         "Record/Summary",
@@ -105,6 +111,31 @@ pub async fn medication(
     Ok(inertia::render(
         "Record/Medication",
         props! { ehrId => ehr_id, record => record, orders => orders, now => jiff::Timestamp::now().to_string() },
+    )
+    .into_response())
+}
+
+/// `GET /patients/{ehr_id}/results`: every laboratory result of the record,
+/// one row per analyte, newest first.
+///
+/// # Errors
+/// Fails with a `404` when the CDR holds no EHR `ehr_id`.
+pub async fn results(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path(ehr_id): Path<Uuid>,
+) -> laravel::Result<Response> {
+    let (head, results) = futures::join!(
+        cdr.record(&credential, ehr_id),
+        cdr.entries(&credential, RESULTS, ehr_id),
+    );
+    let record = header(head)?;
+    let results = Part::of("results", results, |list| {
+        list.into_iter().map(Analyte::from).collect::<Vec<_>>()
+    });
+    Ok(inertia::render(
+        "Record/Results",
+        props! { ehrId => ehr_id, record => record, results => results, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
 }
