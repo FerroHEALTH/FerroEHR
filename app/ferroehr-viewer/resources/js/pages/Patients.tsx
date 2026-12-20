@@ -191,6 +191,8 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                             {facet('large', t.compositions, t.overHundred)}
                         </>
                     }
+                    optionalColumns={['born', 'sex', 'subject', 'ehr', 'compositions', 'lastCommit']}
+                    hiddenColumns={[]}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
                     rowActions={(row) => [
