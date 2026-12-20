@@ -387,6 +387,80 @@ pub(super) async fn flushed(pool: &PgPool, to: &str) {
     panic!("the server did not flush its write-ahead log");
 }
 
+/// The length of a row record of `pg_get_wal_block_info`, as `w`, that does
+/// not depend on the page the row lands on (#7757).
+///
+/// A B-tree insert whose heap TID falls inside a posting list of an equal key
+/// writes `INSERT_POST`, the leaf insert's record and the two bytes of its
+/// `postingoff` (PostgreSQL 18 `nbtinsert.c`, `_bt_insertonpg`); whether it
+/// does depends on where the heap had room, so on what vacuum freed. An
+/// update that stays on its page logs only the bytes of the new row that
+/// differ from the old one, with the length of the shared prefix and suffix
+/// in two bytes each (`heapam.c`, `log_heap_update`, flags 0x20 and 0x40);
+/// how many bytes two transaction ids or two instants share differs from run
+/// to run. So a posting insert counts two bytes less and an update counts
+/// its shared bytes back, read little-endian as the CI runners store them.
+const STABLE_LENGTH: &str = "w.record_length + CASE \
+       WHEN w.resource_manager = 'Btree' AND w.record_type = 'INSERT_POST' THEN -2 \
+       WHEN w.resource_manager = 'Heap' AND w.block_id = 0 \
+            AND split_part(w.record_type, '+', 1) IN ('UPDATE', 'HOT_UPDATE') THEN \
+         (SELECT CASE WHEN f & 32 <> 0 \
+                      THEN get_byte(w.block_data, 0) + 256 * get_byte(w.block_data, 1) - 2 \
+                      ELSE 0 END \
+               + CASE WHEN f & 64 <> 0 \
+                      THEN get_byte(w.block_data, (f & 32) / 16) \
+                           + 256 * get_byte(w.block_data, (f & 32) / 16 + 1) - 2 \
+                      ELSE 0 END \
+            FROM (SELECT coalesce(('x' || lpad(substring(w.description \
+                    FROM 'flags: 0x([0-9A-Fa-f]+)'), 8, '0'))::bit(32)::int, 0) AS f) u) \
+       ELSE 0 END";
+
+/// The records of the test's database between `from` and `to`, outside
+/// the system catalogs, by resource manager and kind, with the bytes
+/// [`STABLE_LENGTH`] adds back to its records: where a window's row records
+/// went page by page (#7757).
+pub(super) async fn record_kinds(pool: &PgPool, from: &str, to: &str) -> String {
+    let rows: Vec<(String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT /* statement_budget_own */ w.resource_manager || ' ' \
+                || split_part(w.record_type, '+', 1), count(*), \
+                sum({STABLE_LENGTH} - w.record_length)::bigint \
+           FROM (SELECT DISTINCT ON (start_lsn) * \
+                   FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn) \
+                  ORDER BY start_lsn, block_id) w \
+           JOIN pg_class c ON pg_relation_filenode(c.oid) = w.relfilenode \
+          WHERE w.reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+            AND c.relnamespace NOT IN \
+                ('pg_catalog'::regnamespace, 'information_schema'::regnamespace) \
+          GROUP BY 1 ORDER BY 1"
+    )))
+    .bind(from)
+    .bind(to)
+    .fetch_all(pool)
+    .await
+    .expect("pg_walinspect reads the record kinds");
+    let vacuums: i64 = sqlx::query_scalar(
+        "SELECT /* statement_budget_own */ coalesce(sum(autovacuum_count + vacuum_count), 0)::bigint \
+           FROM pg_stat_user_tables",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("the vacuum counts read");
+    let kinds: Vec<String> = rows
+        .into_iter()
+        .map(|(kind, records, restored)| {
+            if restored == 0 {
+                format!("{kind} {records}")
+            } else {
+                format!("{kind} {records} ({restored:+} B)")
+            }
+        })
+        .collect();
+    format!(
+        "  record kinds ({vacuums} vacuums of the database's tables so far): {}",
+        kinds.join(", ")
+    )
+}
+
 /// The row records between `from` and `to` that touch a relation of the
 /// test's database outside the system catalogs, by relation: name, record
 /// bytes and records.
@@ -397,27 +471,30 @@ pub(super) async fn flushed(pool: &PgPool, to: &str) {
 /// TOAST table is a catalog relation too (#6035). Only the per-row records
 /// count: a heap insert, update, delete or lock, a B-tree leaf insert and a
 /// GIN pending-list insert. Page maintenance falls on whichever row crosses
-/// a page boundary first, which moves between runs.
+/// a page boundary first, which moves between runs. Each row record counts
+/// at its [`STABLE_LENGTH`], whatever the page it lands on (#7757).
 pub(super) async fn by_relation(pool: &PgPool, from: &str, to: &str) -> Vec<(String, u64, u64)> {
-    let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+    let rows: Vec<(String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT /* statement_budget_own */ c.relname, \
                 sum(b.record_length)::bigint, count(*) \
-           FROM (SELECT DISTINCT ON (start_lsn, relfilenode) start_lsn, relfilenode, record_length \
-                   FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn) \
+           FROM (SELECT DISTINCT ON (start_lsn, relfilenode) start_lsn, relfilenode, \
+                        {STABLE_LENGTH} AS record_length \
+                   FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn) w \
                   WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) \
                     AND ((resource_manager = 'Heap' \
                           AND split_part(record_type, '+', 1) \
                               IN ('INSERT', 'UPDATE', 'HOT_UPDATE', 'DELETE', 'LOCK')) \
                       OR (resource_manager = 'Heap2' AND record_type LIKE 'MULTI_INSERT%') \
-                      OR (resource_manager = 'Btree' AND record_type = 'INSERT_LEAF') \
-                      OR (resource_manager = 'Gin' AND record_type = 'UPDATE_META_PAGE'))) b \
+                      OR (resource_manager = 'Btree' AND record_type IN ('INSERT_LEAF', 'INSERT_POST')) \
+                      OR (resource_manager = 'Gin' AND record_type = 'UPDATE_META_PAGE')) \
+                  ORDER BY start_lsn, relfilenode, block_id) b \
            JOIN pg_class c ON pg_relation_filenode(c.oid) = b.relfilenode \
            LEFT JOIN pg_index i ON i.indexrelid = c.oid \
            LEFT JOIN pg_class owner ON owner.reltoastrelid = coalesce(i.indrelid, c.oid) \
           WHERE coalesce(owner.relnamespace, c.relnamespace) NOT IN \
                 ('pg_catalog'::regnamespace, 'information_schema'::regnamespace) \
-          GROUP BY 1 ORDER BY 2 DESC, 1",
-    )
+          GROUP BY 1 ORDER BY 2 DESC, 1"
+    )))
     .bind(from)
     .bind(to)
     .fetch_all(pool)
@@ -713,6 +790,7 @@ pub(super) async fn commit_window(
     let to = insert_lsn(pool).await;
     flushed(pool, &to).await;
     let relations = by_relation(pool, &from, &to).await;
+    eprintln!("{}", record_kinds(pool, &from, &to).await);
     keeper.release().await;
     (relations, evicted)
 }

@@ -2280,6 +2280,7 @@ async fn row_records(
         updates_in_place(pool, from, to).await
     )
     .unwrap();
+    writeln!(ledger, "{}", super::wal::record_kinds(pool, from, to).await).unwrap();
     each.sort_unstable();
     let judged = each.get(each.len().div_euclid(4)).copied().unwrap_or(0);
     (judged, ledger)
