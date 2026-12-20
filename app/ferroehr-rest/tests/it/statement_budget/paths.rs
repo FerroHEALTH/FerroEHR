@@ -360,6 +360,8 @@ struct Budget {
 // their earlier ceilings, at the slimmed system record's figures (#7710).
 // NOTE: our own design (#7721), the access record's token check locks no row, so each path that
 // writes one comes down by the 54 WAL bytes of the lock, the population AQLs and update by 46.
+// NOTE: owner decision of 2026-12-20 (#7757), the paths whose ceilings undercounted posting-list
+// inserts or same-page updates rise to their pg19 measure, with no margin.
 const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitJson,
@@ -547,7 +549,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 1,
-        wal: 3717,
+        wal: 3820,
         wire: 3267,
     },
     Budget {
@@ -652,7 +654,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 3592,
+        wal: 3622,
         wire: 2979,
     },
     Budget {
@@ -678,7 +680,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 2,
         notifies: 0,
-        wal: 3614,
+        wal: 3678,
         wire: 3326,
     },
     Budget {
@@ -691,7 +693,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 2,
         notifies: 0,
-        wal: 3564,
+        wal: 3590,
         wire: 2861,
     },
     Budget {
@@ -704,7 +706,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 4,
         nested: 4,
         notifies: 0,
-        wal: 5097,
+        wal: 5145,
         wire: 6402,
     },
     Budget {
@@ -717,7 +719,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 3,
         nested: 4,
         notifies: 0,
-        wal: 3721,
+        wal: 3731,
         wire: 4969,
     },
     Budget {
@@ -836,7 +838,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 2,
         nested: 1,
         notifies: 0,
-        wal: 1576,
+        wal: 1657,
         wire: 2134,
     },
     Budget {
@@ -953,7 +955,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 141_259,
+        wal: 161_867,
         wire: 85_686,
     },
     Budget {
@@ -2280,6 +2282,7 @@ async fn row_records(
         updates_in_place(pool, from, to).await
     )
     .unwrap();
+    writeln!(ledger, "{}", super::wal::record_kinds(pool, from, to).await).unwrap();
     each.sort_unstable();
     let judged = each.get(each.len().div_euclid(4)).copied().unwrap_or(0);
     (judged, ledger)
