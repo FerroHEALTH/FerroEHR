@@ -4,9 +4,9 @@
 //! EHR-Extract export and import over the MESSAGE extension wire — **our own
 //! extension** (see [`super`] for the whole group's spec-silence flag).
 //!
-//! Both exports return `List<EXTRACT>`, so both answer `200` with a JSON array
-//! of canonical `EXTRACT`s (RM `ehr_extract` `master05` — the array IS the
-//! resource; no spec defines an envelope, so none is invented). `import_ehr`
+//! Both exports answer `200` with one canonical `EXTRACT`, holding one
+//! `EXTRACT_ENTITY_CHAPTER` per exported EHR (RM `ehr_extract` `master04` §The
+//! Manifest), the one form both imports read. `import_ehr`
 //! creates an EHR and answers `201` naming it; `import_ehr_extract` adds
 //! versions to an existing one and answers `204`.
 //!
@@ -57,7 +57,7 @@ pub(crate) fn extract_routes() -> OpenApiRouter<AppState> {
 }
 
 guarded_handler! {
-    /// Export one whole EHR as EXTRACTs (`GET /message/export/{ehr_id}`).
+    /// Export one whole EHR as one EXTRACT (`GET /message/export/{ehr_id}`).
     ///
     /// **Our own extension — no ITS-REST operation governs this** (module
     /// docs).
@@ -65,13 +65,14 @@ guarded_handler! {
         get, path = "/message/export/{ehr_id}", tag = "message",
         params(("ehr_id" = String, Path, description = "The EHR to export.")),
         responses(
-            (status = 200, description = "A list of `EXTRACT`s — one canonical \
-                                          `EXTRACT` carrying every versioned object \
+            (status = 200, description = "One canonical `EXTRACT` whose one \
+                                          `EXTRACT_ENTITY_CHAPTER`, keyed by the \
+                                          EHR id, carries every versioned object \
                                           of the EHR, latest versions only \
                                           (`extract_version_spec.adoc`: \"By \
                                           default, only latest versions are \
                                           included\").",
-             body = Vec<serde_json::Value>),
+             body = serde_json::Value),
             (status = 400, description = "`ehr_id` is not a well-formed UUID. \
                                           Refused before \
                                           any lookup: a malformed identifier is \
@@ -92,7 +93,7 @@ guarded_handler! {
 }
 
 guarded_handler! {
-    /// Export EXTRACTs by `EXTRACT_SPEC` (`POST /message/export`).
+    /// Export one EXTRACT by `EXTRACT_SPEC` (`POST /message/export`).
     ///
     /// **Our own extension — no ITS-REST operation governs this** (module
     /// docs). A read modelled as `POST`
@@ -131,12 +132,14 @@ guarded_handler! {
                          }
                      })),
         responses(
-            (status = 200, description = "A list of `EXTRACT`s — one canonical \
-                                          `EXTRACT` per manifest entity, in \
-                                          manifest order (`EXTRACT_MANIFEST.\
-                                          entities` is `1..*`, so the list is \
-                                          never empty).",
-             body = Vec<serde_json::Value>),
+            (status = 200, description = "One canonical `EXTRACT` holding one \
+                                          `EXTRACT_ENTITY_CHAPTER` per manifest \
+                                          entity, in manifest order, keyed by its \
+                                          `extract_id_key`, and one demographics \
+                                          chapter for the parties the content \
+                                          references (RM `ehr_extract` `master04` \
+                                          §The Manifest).",
+             body = serde_json::Value),
             (status = 400, description = "The body is not a well-formed \
                                           `EXTRACT_SPEC`, an entity names neither \
                                           `ehr_id` nor `subject_id`, an \
@@ -292,9 +295,9 @@ pub(crate) async fn export_ehrs(
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
     let ehr_id = super::path_ehr_id(&parts)?;
-    let extracts = state.backend().extract_ehrs(ehr_id).await?;
-    let mut resp = negotiate::body::respond(h, StatusCode::OK, &extracts);
-    mark_redacted(&state, &mut resp, &extracts, &[ehr_id]).await?;
+    let extract = state.backend().export_ehr(ehr_id).await?;
+    let mut resp = negotiate::body::respond(h, StatusCode::OK, &extract);
+    mark_redacted(&state, &mut resp, &extract, &[ehr_id]).await?;
     Ok(resp)
 }
 
@@ -311,24 +314,25 @@ pub(crate) async fn export_ehr_extracts(
     {
         return Ok(*refusal);
     }
-    let extracts = state.backend().export_ehr_extracts(spec).await?;
-    let mut resp = negotiate::body::respond(h, StatusCode::OK, &extracts);
-    mark_redacted(&state, &mut resp, &extracts, &ehr_ids).await?;
+    let extract = state.backend().export_ehr_extracts(spec).await?;
+    let mut resp = negotiate::body::respond(h, StatusCode::OK, &extract);
+    mark_redacted(&state, &mut resp, &extract, &ehr_ids).await?;
     Ok(resp)
 }
 
-/// Says in a response header that `extracts`, read from `ehr_ids`, carry an
+/// Says in a response header that `extract`, read from `ehr_ids`, carries an
 /// `EHR_ACCESS` version without its marking and signature
 /// (`FerroEhrService::extract_redacts`); our own design (#6165).
 async fn mark_redacted(
     state: &AppState,
     resp: &mut Response,
-    extracts: &[serde_json::Value],
+    extract: &serde_json::Value,
     ehr_ids: &[EhrId],
 ) -> Result<(), RestError> {
-    let carries = extracts
-        .iter()
-        .filter_map(|extract| extract.get("chapters")?.as_array())
+    let carries = extract
+        .get("chapters")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
         .flatten()
         .filter_map(|chapter| chapter.get("items")?.as_array())
         .flatten()

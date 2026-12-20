@@ -957,11 +957,11 @@ async fn only_an_import_grant_admits_an_import() {
         r#type: "PERSON".to_owned(),
     };
     let ehr = crate::fixtures::create_ehr_subject(&source, &subject).await;
-    let extracts = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     let extract: openehr_rm::prelude::Extract =
-        openehr_its::json::from_canonical_value(&extracts[0]).expect("an EXTRACT");
+        openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT");
     let db = testkit::db().await.expect("testkit database");
-    let source_system = crate::committer_binding::source_system_id(&extracts[0]);
+    let source_system = crate::committer_binding::source_system_id(&exported);
     let target = replica(&db.pool(), GrantCeiling::new([Operation::ImportEhr]))
         .await
         .with_import_policy(ImportPolicy::new(vec![ISSUER.to_owned()]));
@@ -1151,32 +1151,28 @@ async fn an_export_grant_carries_the_access_directives_through_an_import() {
         agent: system.then_some(migrator.0),
         external: None,
     };
-    let carries = |extracts: &[Value]| {
-        extracts
-            .iter()
-            .any(|extract| extract.to_string().contains("X_VERSIONED_EHR_ACCESS"))
-    };
+    let carries = |extract: &Value| extract.to_string().contains("X_VERSIONED_EHR_ACCESS");
 
-    let professional = with_committer(Some(identity(false)), Box::pin(source.extract_ehrs(ehr)))
+    let professional = with_committer(Some(identity(false)), Box::pin(source.export_ehr(ehr)))
         .await
         .expect("a professional's export");
     assert!(
         !carries(&professional),
         "a professional who may not read the settings gets no EHR_ACCESS"
     );
-    let extracts = with_capabilities(
+    let exported = with_capabilities(
         granted,
-        with_committer(Some(identity(true)), Box::pin(source.extract_ehrs(ehr))),
+        with_committer(Some(identity(true)), Box::pin(source.export_ehr(ehr))),
     )
     .await
     .expect("the export grant admits the export");
     assert!(
-        carries(&extracts),
+        carries(&exported),
         "the export grant carries the EHR_ACCESS"
     );
 
     let extract: openehr_rm::prelude::Extract =
-        openehr_its::json::from_canonical_value(&extracts[0]).expect("an EXTRACT");
+        openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT");
     let (_target_db, target) = crate::fixtures::service().await;
     let imported = Box::pin(target.import_ehr(None, extract))
         .await

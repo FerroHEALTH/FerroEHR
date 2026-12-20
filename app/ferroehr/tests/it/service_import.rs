@@ -58,12 +58,11 @@ use crate::typed_body::typed;
 use ferroehr::versioning::signature::config::{Mode, SigningConfig, VerifyOnRead};
 use ferroehr::versioning::signature::signer::Signer;
 
-/// The single-`EXTRACT` result of an `export_ehrs`, as a typed [`Extract`]
+/// The `EXTRACT` of an `export_ehr`, as a typed [`Extract`]
 /// (the wire shape the import calls receive).
 async fn export_one(svc: &FerroEhrService, ehr: ferroehr::ids::EhrId) -> Extract {
-    let mut extracts = svc.extract_ehrs(ehr).await.expect("export_ehrs");
-    assert_eq!(extracts.len(), 1, "one EHR id → one EXTRACT");
-    openehr_its::json::from_canonical_value(&extracts.remove(0))
+    let exported = svc.export_ehr(ehr).await.expect("export_ehrs");
+    openehr_its::json::from_canonical_value(&exported)
         .expect("EXTRACT deserializes into the typed RM model")
 }
 
@@ -140,14 +139,14 @@ async fn import_ehr_clone_into_fresh_target_reuses_source_id() {
     );
 
     // The clone also carries the source's EHR_ACCESS and directory FOLDER.
-    let re_export = target.extract_ehrs(ehr).await.expect("re-export clone");
+    let re_export = target.export_ehr(ehr).await.expect("re-export clone");
     for xtype in [
         "X_VERSIONED_EHR_STATUS",
         "X_VERSIONED_EHR_ACCESS",
         "X_VERSIONED_FOLDER",
     ] {
         assert!(
-            find_by_xtype(&re_export[0], xtype).is_some(),
+            find_by_xtype(&re_export, xtype).is_some(),
             "clone must carry {xtype}"
         );
     }
@@ -155,7 +154,7 @@ async fn import_ehr_clone_into_fresh_target_reuses_source_id() {
     // a second, locally bootstrapped one (EHR.ehr_access is 1..1 — RM ehr
     // `ehr.adoc` invariant `Ehr_access_valid`).
     assert_eq!(
-        count_by_xtype(&re_export[0], "X_VERSIONED_EHR_ACCESS"),
+        count_by_xtype(&re_export, "X_VERSIONED_EHR_ACCESS"),
         1,
         "the carried EHR_ACCESS is the only one"
     );
@@ -174,7 +173,7 @@ async fn import_ehr_without_ehr_access_bootstraps_the_mandatory_default() {
     let (_target_db, target) = crate::fixtures::service().await;
 
     let ehr = seed_extract_ehr(&source).await.0;
-    let exported = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     assert_eq!(
         count_by_xtype(&exported[0], "X_VERSIONED_EHR_ACCESS"),
         1,
@@ -198,14 +197,14 @@ async fn import_ehr_without_ehr_access_bootstraps_the_mandatory_default() {
     );
 
     // And the container really exists — one locally created first version.
-    let re_export = target.extract_ehrs(ehr).await.expect("re-export clone");
+    let re_export = target.export_ehr(ehr).await.expect("re-export clone");
     assert_eq!(
-        count_by_xtype(&re_export[0], "X_VERSIONED_EHR_ACCESS"),
+        count_by_xtype(&re_export, "X_VERSIONED_EHR_ACCESS"),
         1,
         "exactly one bootstrapped EHR_ACCESS"
     );
     let access =
-        find_by_xtype(&re_export[0], "X_VERSIONED_EHR_ACCESS").expect("bootstrapped EHR_ACCESS");
+        find_by_xtype(&re_export, "X_VERSIONED_EHR_ACCESS").expect("bootstrapped EHR_ACCESS");
     let versions = access["item"]["versions"]
         .as_array()
         .expect("EHR_ACCESS versions");
@@ -357,7 +356,7 @@ async fn import_ehr_into_fixed_fresh_id() {
     // The source id does not exist in the target; the fixed id does.
     assert!(matches!(
         target
-            .extract_ehrs(ehr)
+            .export_ehr(ehr)
             .await
             .expect_err("source id absent in target"),
         ServiceError::NotFound(r) if r.kind == Missing::Ehr
@@ -590,15 +589,14 @@ async fn import_ehr_extract_adds_a_versioned_object_and_rejects_re_import() {
     // A FOLDER-only extract (item_list restricts to the directory container),
     // so importing it into an existing EHR that has no directory is a clean
     // Case-2 create (no EHR_STATUS/EHR_ACCESS singleton clash).
-    let whole = source.extract_ehrs(src_ehr).await.expect("whole export");
-    let folder_vo = find_by_xtype(&whole[0], "X_VERSIONED_FOLDER").expect("folder in export")
-        ["item"]["uid"]["value"]
+    let whole = source.export_ehr(src_ehr).await.expect("whole export");
+    let folder_vo = find_by_xtype(&whole, "X_VERSIONED_FOLDER").expect("folder in export")["item"]
+        ["uid"]["value"]
         .as_str()
         .expect("folder vo uid")
         .to_owned();
     let source_folder_data =
-        find_by_xtype(&whole[0], "X_VERSIONED_FOLDER").unwrap()["item"]["versions"][0]["data"]
-            .clone();
+        find_by_xtype(&whole, "X_VERSIONED_FOLDER").unwrap()["item"]["versions"][0]["data"].clone();
 
     let spec: ExtractSpec = openehr_its::json::from_canonical_value(&json!({
         "_type": "EXTRACT_SPEC",
@@ -633,13 +631,12 @@ async fn import_ehr_extract_adds_a_versioned_object_and_rejects_re_import() {
     }))
     .expect("EXTRACT_SPEC");
 
-    let mut folder_extracts = source
+    let folder_exported = source
         .export_ehr_extracts(spec)
         .await
         .expect("folder-only export");
     let folder_extract: Extract =
-        openehr_its::json::from_canonical_value(&folder_extracts.remove(0))
-            .expect("folder EXTRACT");
+        openehr_its::json::from_canonical_value(&folder_exported).expect("folder EXTRACT");
 
     // A fresh target EHR (its own EHR_STATUS/EHR_ACCESS, no directory yet).
     let tgt_ehr = crate::fixtures::create_ehr(&target).await;
@@ -649,12 +646,9 @@ async fn import_ehr_extract_adds_a_versioned_object_and_rejects_re_import() {
         .expect("import the FOLDER into the existing EHR");
 
     // The target now carries the imported directory FOLDER with the source's data.
-    let re_export = target
-        .extract_ehrs(tgt_ehr)
-        .await
-        .expect("re-export target");
+    let re_export = target.export_ehr(tgt_ehr).await.expect("re-export target");
     let imported_folder =
-        find_by_xtype(&re_export[0], "X_VERSIONED_FOLDER").expect("folder now present in target");
+        find_by_xtype(&re_export, "X_VERSIONED_FOLDER").expect("folder now present in target");
     assert_eq!(
         imported_folder["item"]["versions"][0]["data"], source_folder_data,
         "imported FOLDER data must match the source"
@@ -679,7 +673,7 @@ async fn an_imported_version_serves_the_wrapper_and_wrapped_split() {
     let (_target_db, target) = crate::fixtures::service().await;
 
     let ehr = seed_extract_ehr(&source).await.0;
-    let exported = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     let source_version = find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS")
         .expect("exported EHR_STATUS")["item"]["versions"][0]
         .clone();
@@ -768,7 +762,7 @@ async fn an_imported_container_reports_the_local_chronology() {
     let (target_db, target) = crate::fixtures::service().await;
 
     let ehr = seed_extract_ehr(&source).await.0;
-    let exported = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     let source_version = find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS")
         .expect("exported EHR_STATUS")["item"]["versions"][0]
         .clone();
@@ -842,12 +836,12 @@ async fn a_re_export_reproduces_the_wrapped_original_verbatim() {
     let (_target_db, target) = crate::fixtures::service().await;
 
     let ehr = seed_extract_ehr(&source).await.0;
-    let exported = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     target
         .import_ehr(None, export_one(&source, ehr).await)
         .await
         .expect("import_ehr");
-    let re_exported = target.extract_ehrs(ehr).await.expect("re-export");
+    let re_exported = target.export_ehr(ehr).await.expect("re-export");
 
     for xtype in ["X_VERSIONED_EHR_STATUS", "X_VERSIONED_FOLDER"] {
         let before =
@@ -888,7 +882,7 @@ async fn a_signed_import_signs_the_wrapper_and_the_read_verifies_it() {
     .with_signer(Arc::new(signer));
 
     let ehr = seed_extract_ehr(&source).await.0;
-    let exported = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     let source_version = find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS")
         .expect("exported EHR_STATUS")["item"]["versions"][0]
         .clone();
@@ -1109,7 +1103,7 @@ async fn a_two_hop_copy_wraps_at_each_system_over_one_unchanged_original() {
 
     let ehr = seed_extract_ehr(&system_a).await.0;
     let original = find_by_xtype(
-        &system_a.extract_ehrs(ehr).await.expect("export A")[0],
+        &system_a.export_ehr(ehr).await.expect("export A")[0],
         "X_VERSIONED_EHR_STATUS",
     )
     .expect("exported EHR_STATUS")["item"]["versions"][0]
@@ -1189,7 +1183,7 @@ async fn attesting_an_imported_version_is_refused() {
     let (_target_db, target) = crate::fixtures::service().await;
 
     let ehr = seed_extract_ehr(&source).await.0;
-    let exported = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     let imported_uid = find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS")
         .expect("exported EHR_STATUS")["item"]["versions"][0]["uid"]["value"]
         .as_str()
@@ -1312,7 +1306,7 @@ async fn import_refuses_a_branch_version_without_its_fork_point_trunk() {
     let (_target_db, target) = crate::fixtures::service().await;
 
     let ehr = seed_extract_ehr(&source).await.0;
-    let exported = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     // Status versions 1 and 2 exist; re-tree 2 → 2.1.1: its fork-point trunk
     // (version 2 itself) is now absent from the set and nothing is stored.
     let mutated = retree_status_version(&exported[0], "2", "2.1.1");
@@ -1339,7 +1333,7 @@ async fn import_refuses_a_branch_version_without_its_branch_predecessor() {
     let (_target_db, target) = crate::fixtures::service().await;
 
     let ehr = seed_extract_ehr(&source).await.0;
-    let exported = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     let ehr_id = target
         .import_ehr(
             None,
@@ -1370,7 +1364,7 @@ async fn import_accepts_a_branch_version_whose_closure_is_already_stored() {
     let (_target_db, target) = crate::fixtures::service().await;
 
     let ehr = seed_extract_ehr(&source).await.0;
-    let exported = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     let vo_id = crate::fixtures::object(
         find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS").expect("exported EHR_STATUS")["item"]
             ["versions"][0]["uid"]["value"]
@@ -1411,7 +1405,7 @@ async fn import_advances_an_open_branch_lineage_and_rejects_a_stale_branch_versi
     let (_target_db, target) = crate::fixtures::service().await;
 
     let ehr = seed_extract_ehr(&source).await.0;
-    let exported = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     let vo_id = crate::fixtures::object(
         find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS").expect("exported EHR_STATUS")["item"]
             ["versions"][0]["uid"]["value"]
@@ -1511,9 +1505,8 @@ async fn an_extract_carries_its_parties_into_the_receivers_demographic_domain() 
         .map(|m| m.uid)
         .expect("status update");
 
-    let exported = source.extract_ehrs(ehr).await.expect("export_ehrs");
-    assert_eq!(exported.len(), 1, "one EHR id → one EXTRACT");
-    let carried = exported[0]["chapters"]
+    let exported = source.export_ehr(ehr).await.expect("export_ehrs");
+    let carried = exported["chapters"]
         .as_array()
         .expect("chapters")
         .iter()

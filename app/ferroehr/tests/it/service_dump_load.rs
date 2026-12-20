@@ -1044,8 +1044,8 @@ async fn an_imported_version_round_trips_through_the_archive() {
     // Source → extract → import: the middle repository now holds imported rows.
     let ehr = seed_full_ehr(&source).await;
     let extract = {
-        let mut extracts = source.extract_ehrs(ehr).await.expect("export_ehrs");
-        openehr_its::json::from_canonical_value(&extracts.remove(0)).expect("EXTRACT")
+        let exported = source.export_ehr(ehr).await.expect("export_ehrs");
+        openehr_its::json::from_canonical_value(&exported).expect("EXTRACT")
     };
     middle.import_ehr(None, extract).await.expect("import_ehr");
 

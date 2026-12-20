@@ -32,8 +32,8 @@ identifier.
 **Export by specification** takes an `EXTRACT_SPEC`: a manifest naming which
 entities to include (each by EHR id or by subject id, optionally narrowed to
 specific version containers) plus the extract type. It produces one extract
-per manifest entity, in manifest order. Use it for selective or
-policy-controlled export.
+with a chapter per manifest entity, in manifest order, keyed by the entity's
+`extract_id_key`. Use it for selective or policy-controlled export.
 
 > [!TIP]
 > The manifest must name at least one entity: `EXTRACT_MANIFEST.entities` is
