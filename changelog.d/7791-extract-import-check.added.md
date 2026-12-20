@@ -1,0 +1,1 @@
+- `POST {ext}/message/import-check` checks an EHR Extract before it is imported and writes nothing: it answers whether the import would be refused, with the status and message it would answer, and how each composition version fares against its operational template (valid, template not held, or invalid with its violations).

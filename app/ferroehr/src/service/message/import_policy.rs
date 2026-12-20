@@ -36,7 +36,7 @@ use serde_json::Value;
 
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
-use crate::error::refusal::Missing;
+use crate::error::refusal::{Clash, Missing, Refusal};
 use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::caller::FactValue;
 use crate::party_binding::grants::caller::store;
@@ -449,5 +449,27 @@ fn refused_import(operation: Operation) -> ServiceError {
         "importing needs a grant of openehr_access::{operation} whose subject_namespace \
          elements name the subject namespace of the EHR, or hold no_subject_namespace for a \
          subject with none"
+    ))
+}
+/// A whole-EHR clone must carry an `EHR_STATUS` (`EHR.ehr_status` 1..1, RM ehr
+/// §"EHR Creation"): the target could not otherwise be a valid EHR.
+///
+/// # Errors
+/// `precondition_violation` (`400`) when `containers` hold none.
+pub(super) fn require_ehr_status(containers: &[ImportContainer]) -> Result<(), ServiceError> {
+    if containers.iter().any(|c| c.kind == Kind::EhrStatus) {
+        return Ok(());
+    }
+    Err(ServiceError::precondition(
+        "import_ehr requires the extract to carry an EHR_STATUS versioned object",
+    ))
+}
+
+/// The refusal of a clone into `ehr_id`, which already exists:
+/// `ehr_create_fail_duplicate_id`, since `import_ehr` needs an empty target.
+pub(super) fn duplicate_target(ehr_id: EhrId) -> ServiceError {
+    ServiceError::Conflict(Refusal::new(
+        Clash::DuplicateEhrId,
+        format!("EHR {ehr_id} already exists; import_ehr requires an empty target"),
     ))
 }
