@@ -405,12 +405,10 @@ async fn aql_rows(svc: &FerroEhrService, ehr_id: EhrId, caller: &Caller) -> usiz
 
 /// Whether an EHR Extract exported for `caller` carries the `EHR_ACCESS`.
 async fn extract_carries(svc: &FerroEhrService, ehr_id: EhrId, caller: &Caller) -> bool {
-    let extracts = as_caller(caller, svc.extract_ehrs(ehr_id))
+    let exported = as_caller(caller, svc.export_ehr(ehr_id))
         .await
         .expect("the export runs");
-    extracts
-        .iter()
-        .any(|extract| extract.to_string().contains("X_VERSIONED_EHR_ACCESS"))
+    exported.to_string().contains("X_VERSIONED_EHR_ACCESS")
 }
 
 /// Every reader kind: the administrator, the subject and a gate-keeper read

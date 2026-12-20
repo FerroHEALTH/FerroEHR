@@ -424,9 +424,9 @@ async fn an_import_needs_a_grant_and_refuses_a_local_login_from_an_untrusted_sys
     Box::pin(source.create_composition(ehr, stated))
         .await
         .expect("the source commits");
-    let extracts = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     let extract: openehr_rm::prelude::Extract =
-        openehr_its::json::from_canonical_value(&extracts[0]).expect("an EXTRACT");
+        openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT");
 
     let strict = target.with_import_policy(ImportPolicy::new(vec![ISSUER.to_owned()]));
     // A caller holding no import grant is refused, whatever role it names.
@@ -485,7 +485,7 @@ async fn an_import_needs_a_grant_and_refuses_a_local_login_from_an_untrusted_sys
     );
     // A grant that vouches for the source system on another operation, or
     // vouches for this node itself, trusts nothing for an EHR import.
-    let source_system = source_system_id(&extracts[0]);
+    let source_system = source_system_id(&exported);
     assert_eq!(source_system, "legacy.example");
     let extract_only = capability(
         "import_ehr_extract",

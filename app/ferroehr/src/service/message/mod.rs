@@ -3,7 +3,7 @@
 
 //! The Message service.
 //!
-//! - `export` — `export_ehrs` / `export_ehr_extracts`:
+//! - `export` — `export_ehr` / `export_ehr_extracts`:
 //!   the extract-building algorithm over the stored versions (RM EHR-Extract IM
 //!   `master05`/`master09`).
 //! - `extract_type` — the `EXTRACT_SPEC.extract_type` check `export` applies.

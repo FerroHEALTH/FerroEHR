@@ -325,15 +325,16 @@ Four routes under `{ext}/message` that move whole records between systems.
 Unlike the admin extensions above, these are **not** admin-gated; see
 [the gate table](operations-admin-apis.md#where-these-routes-live-and-what-gates-them).
 
-- `GET {ext}/message/export/{ehr_id}`: export one whole EHR. **200** with a
-  JSON array holding one `EXTRACT` that carries every versioned object of the
-  EHR, latest versions only. **400** if `ehr_id` is not a well-formed
+- `GET {ext}/message/export/{ehr_id}`: export one whole EHR. **200** with one
+  `EXTRACT` whose one entity chapter, keyed by the EHR id, carries every
+  versioned object of the EHR, latest versions only. **400** if `ehr_id` is not a well-formed
   identifier, which is refused before any lookup; **404** if the EHR does not
-  exist; **406** if `Accept` cannot be satisfied (the extract list is JSON
+  exist; **406** if `Accept` cannot be satisfied (the extract is JSON
   only).
 - `POST {ext}/message/export` with an `EXTRACT_SPEC` body: export by
-  specification. **200** with one `EXTRACT` per manifest entity, in manifest
-  order. The manifest must name at least one entity, and each entity must
+  specification. **200** with one `EXTRACT` holding an entity chapter per
+  manifest entity, in manifest order, and one demographics chapter for the
+  parties the content references. The manifest must name at least one entity, and each entity must
   name its record by `ehr_id` or `subject_id`, otherwise **400**; an
   identifier that names nothing is **404**. `extract_type` must be one of the
   extract-content-type codes the openEHR Reference Model names
@@ -343,7 +344,9 @@ Unlike the admin extensions above, these are **not** admin-gated; see
   criteria, an unsupported commit-time interval). This route is classified as
   a **read**: it selects over held versions and commits nothing, exactly like
   the ad-hoc AQL `POST`.
-- `POST {ext}/message/import` with an `EXTRACT` body: clone a whole EHR. Add
+- `POST {ext}/message/import` with an `EXTRACT` body: clone a whole EHR. The
+  body is the `EXTRACT` an export answers, unchanged; an extract carrying
+  more than one entity chapter is **400**, since a clone lands in one EHR. Add
   `?ehr_id=<uuid>` to fix the identifier the clone lands under; leave it off
   and the source identifier the extract carries is re-used. **201** with
   `{"uid": "<ehr_id>"}`, so a caller that supplied no id still learns what was

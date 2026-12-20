@@ -154,10 +154,10 @@ async fn a_representative_reads_the_contribution_and_the_extract_without_the_mar
         );
         assert_eq!(read.redacted, !whole, "{who}: the CONTRIBUTION is redacted");
 
-        let extracts = as_caller(&caller, svc.extract_ehrs(ehr_id))
+        let exported = as_caller(&caller, svc.export_ehr(ehr_id))
             .await
             .expect("the export runs");
-        let access = extracts[0]["chapters"][0]["items"]
+        let access = exported["chapters"][0]["items"]
             .as_array()
             .expect("items")
             .iter()

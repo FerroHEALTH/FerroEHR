@@ -1548,3 +1548,15 @@ pub(crate) async fn store_default_access(pool: &PgPool, ehr_id: EhrId, value: &s
             .expect("store settings that do not parse");
     }
 }
+
+/// The `extract_id_key` of each `EXTRACT_ENTITY_CHAPTER` of an exported
+/// EXTRACT, one per entity the export carries (RM `ehr_extract`, Content).
+pub(crate) fn entity_keys(extract: &Value) -> Vec<&Value> {
+    extract["chapters"]
+        .as_array()
+        .expect("chapters")
+        .iter()
+        .filter(|chapter| chapter["_type"] == "EXTRACT_ENTITY_CHAPTER")
+        .map(|chapter| &chapter["extract_id_key"])
+        .collect()
+}

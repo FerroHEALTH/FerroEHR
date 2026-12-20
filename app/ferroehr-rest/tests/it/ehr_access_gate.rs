@@ -781,13 +781,13 @@ async fn a_manifest_export_passes_the_gate_for_every_named_ehr() {
         common::send_json(&app, manifest_export(&[OPEN_EHR_ID, EHR_ID], "bob")).await;
     assert_eq!(code, StatusCode::OK, "{extracts}");
     assert_eq!(
-        extracts.as_array().map(Vec::len),
-        Some(2),
-        "bob is the gate-keeper: one extract per entity"
+        common::entity_keys(&extracts).len(),
+        2,
+        "bob is the gate-keeper: one chapter per entity"
     );
     let (code, extracts) = common::send_json(&app, manifest_export(&[OPEN_EHR_ID], "carol")).await;
     assert_eq!(code, StatusCode::OK, "{extracts}");
-    assert_eq!(extracts.as_array().map(Vec::len), Some(1));
+    assert_eq!(common::entity_keys(&extracts).len(), 1);
 }
 
 /// A manifest naming an EHR held closed by settings that do not parse is
@@ -870,8 +870,8 @@ async fn a_manifest_export_by_subject_id_passes_the_gate() {
     let (code, extracts) = common::send_json(&app, manifest_of(&by_subject(), "bob")).await;
     assert_eq!(code, StatusCode::OK, "{extracts}");
     assert_eq!(
-        extracts.as_array().map(Vec::len),
-        Some(1),
+        common::entity_keys(&extracts).len(),
+        1,
         "bob is the gate-keeper: the subject's EHR is exported"
     );
 }
