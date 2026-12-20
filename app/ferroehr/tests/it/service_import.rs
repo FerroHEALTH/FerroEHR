@@ -175,12 +175,12 @@ async fn import_ehr_without_ehr_access_bootstraps_the_mandatory_default() {
     let ehr = seed_extract_ehr(&source).await.0;
     let exported = source.export_ehr(ehr).await.expect("export");
     assert_eq!(
-        count_by_xtype(&exported[0], "X_VERSIONED_EHR_ACCESS"),
+        count_by_xtype(&exported, "X_VERSIONED_EHR_ACCESS"),
         1,
         "fixture: the source export carries an EHR_ACCESS to strip"
     );
     target
-        .import_ehr(None, without_ehr_access(&exported[0]))
+        .import_ehr(None, without_ehr_access(&exported))
         .await
         .expect("import an extract with no EHR_ACCESS");
 
@@ -674,7 +674,7 @@ async fn an_imported_version_serves_the_wrapper_and_wrapped_split() {
 
     let ehr = seed_extract_ehr(&source).await.0;
     let exported = source.export_ehr(ehr).await.expect("export");
-    let source_version = find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS")
+    let source_version = find_by_xtype(&exported, "X_VERSIONED_EHR_STATUS")
         .expect("exported EHR_STATUS")["item"]["versions"][0]
         .clone();
     assert_eq!(
@@ -763,7 +763,7 @@ async fn an_imported_container_reports_the_local_chronology() {
 
     let ehr = seed_extract_ehr(&source).await.0;
     let exported = source.export_ehr(ehr).await.expect("export");
-    let source_version = find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS")
+    let source_version = find_by_xtype(&exported, "X_VERSIONED_EHR_STATUS")
         .expect("exported EHR_STATUS")["item"]["versions"][0]
         .clone();
     let source_instant = source_version["commit_audit"]["time_committed"]["value"]
@@ -845,9 +845,9 @@ async fn a_re_export_reproduces_the_wrapped_original_verbatim() {
 
     for xtype in ["X_VERSIONED_EHR_STATUS", "X_VERSIONED_FOLDER"] {
         let before =
-            find_by_xtype(&exported[0], xtype).expect("source item")["item"]["versions"].clone();
+            find_by_xtype(&exported, xtype).expect("source item")["item"]["versions"].clone();
         let after =
-            find_by_xtype(&re_exported[0], xtype).expect("re-exported item")["item"]["versions"]
+            find_by_xtype(&re_exported, xtype).expect("re-exported item")["item"]["versions"]
                 .clone();
         assert_eq!(
             after, before,
@@ -883,7 +883,7 @@ async fn a_signed_import_signs_the_wrapper_and_the_read_verifies_it() {
 
     let ehr = seed_extract_ehr(&source).await.0;
     let exported = source.export_ehr(ehr).await.expect("export");
-    let source_version = find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS")
+    let source_version = find_by_xtype(&exported, "X_VERSIONED_EHR_STATUS")
         .expect("exported EHR_STATUS")["item"]["versions"][0]
         .clone();
     let source_uid = source_version["uid"]["value"]
@@ -1103,7 +1103,7 @@ async fn a_two_hop_copy_wraps_at_each_system_over_one_unchanged_original() {
 
     let ehr = seed_extract_ehr(&system_a).await.0;
     let original = find_by_xtype(
-        &system_a.export_ehr(ehr).await.expect("export A")[0],
+        &system_a.export_ehr(ehr).await.expect("export A"),
         "X_VERSIONED_EHR_STATUS",
     )
     .expect("exported EHR_STATUS")["item"]["versions"][0]
@@ -1184,7 +1184,7 @@ async fn attesting_an_imported_version_is_refused() {
 
     let ehr = seed_extract_ehr(&source).await.0;
     let exported = source.export_ehr(ehr).await.expect("export");
-    let imported_uid = find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS")
+    let imported_uid = find_by_xtype(&exported, "X_VERSIONED_EHR_STATUS")
         .expect("exported EHR_STATUS")["item"]["versions"][0]["uid"]["value"]
         .as_str()
         .expect("source version uid")
@@ -1309,7 +1309,7 @@ async fn import_refuses_a_branch_version_without_its_fork_point_trunk() {
     let exported = source.export_ehr(ehr).await.expect("export");
     // Status versions 1 and 2 exist; re-tree 2 → 2.1.1: its fork-point trunk
     // (version 2 itself) is now absent from the set and nothing is stored.
-    let mutated = retree_status_version(&exported[0], "2", "2.1.1");
+    let mutated = retree_status_version(&exported, "2", "2.1.1");
 
     let err = target
         .import_ehr(None, mutated)
@@ -1337,13 +1337,13 @@ async fn import_refuses_a_branch_version_without_its_branch_predecessor() {
     let ehr_id = target
         .import_ehr(
             None,
-            openehr_its::json::from_canonical_value(&exported[0]).expect("EXTRACT decodes"),
+            openehr_its::json::from_canonical_value(&exported).expect("EXTRACT decodes"),
         )
         .await
         .expect("first receipt lands the trunk");
 
     let err = target
-        .import_ehr_extract(ehr_id, retree_status_version(&exported[0], "2", "2.1.2"))
+        .import_ehr_extract(ehr_id, retree_status_version(&exported, "2", "2.1.2"))
         .await
         .expect_err("a branch version without its same-branch predecessor must be refused");
     assert!(matches!(&err, ServiceError::BadRequest(r) if r.kind == Malformed::Precondition));
@@ -1366,7 +1366,7 @@ async fn import_accepts_a_branch_version_whose_closure_is_already_stored() {
     let ehr = seed_extract_ehr(&source).await.0;
     let exported = source.export_ehr(ehr).await.expect("export");
     let vo_id = crate::fixtures::object(
-        find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS").expect("exported EHR_STATUS")["item"]
+        find_by_xtype(&exported, "X_VERSIONED_EHR_STATUS").expect("exported EHR_STATUS")["item"]
             ["versions"][0]["uid"]["value"]
             .as_str()
             .expect("uid"),
@@ -1374,13 +1374,13 @@ async fn import_accepts_a_branch_version_whose_closure_is_already_stored() {
     let ehr_id = target
         .import_ehr(
             None,
-            openehr_its::json::from_canonical_value(&exported[0]).expect("EXTRACT decodes"),
+            openehr_its::json::from_canonical_value(&exported).expect("EXTRACT decodes"),
         )
         .await
         .expect("first receipt lands the trunk");
 
     target
-        .import_ehr_extract(ehr_id, retree_status_version(&exported[0], "2", "2.1.1"))
+        .import_ehr_extract(ehr_id, retree_status_version(&exported, "2", "2.1.1"))
         .await
         .expect("a closure-satisfied branch append lands");
     let served = target
@@ -1407,7 +1407,7 @@ async fn import_advances_an_open_branch_lineage_and_rejects_a_stale_branch_versi
     let ehr = seed_extract_ehr(&source).await.0;
     let exported = source.export_ehr(ehr).await.expect("export");
     let vo_id = crate::fixtures::object(
-        find_by_xtype(&exported[0], "X_VERSIONED_EHR_STATUS").expect("exported EHR_STATUS")["item"]
+        find_by_xtype(&exported, "X_VERSIONED_EHR_STATUS").expect("exported EHR_STATUS")["item"]
             ["versions"][0]["uid"]["value"]
             .as_str()
             .expect("uid"),
@@ -1415,18 +1415,18 @@ async fn import_advances_an_open_branch_lineage_and_rejects_a_stale_branch_versi
     let ehr_id = target
         .import_ehr(
             None,
-            openehr_its::json::from_canonical_value(&exported[0]).expect("EXTRACT decodes"),
+            openehr_its::json::from_canonical_value(&exported).expect("EXTRACT decodes"),
         )
         .await
         .expect("first receipt lands the trunk");
     target
-        .import_ehr_extract(ehr_id, retree_status_version(&exported[0], "2", "2.1.1"))
+        .import_ehr_extract(ehr_id, retree_status_version(&exported, "2", "2.1.1"))
         .await
         .expect("the branch opens");
 
     // The branch advance: `2.1.2` supersedes the open stored `2.1.1`.
     target
-        .import_ehr_extract(ehr_id, retree_status_version(&exported[0], "2", "2.1.2"))
+        .import_ehr_extract(ehr_id, retree_status_version(&exported, "2", "2.1.2"))
         .await
         .expect("a branch advance over an open stored tip lands");
     let served = target
@@ -1438,7 +1438,7 @@ async fn import_advances_an_open_branch_lineage_and_rejects_a_stale_branch_versi
 
     // The stale tip is refused by name, exactly like a stale trunk re-import.
     let err = target
-        .import_ehr_extract(ehr_id, retree_status_version(&exported[0], "2", "2.1.1"))
+        .import_ehr_extract(ehr_id, retree_status_version(&exported, "2", "2.1.1"))
         .await
         .expect_err("a stale branch version must be refused");
     assert!(matches!(&err, ServiceError::Conflict(r) if r.kind == Clash::State));
@@ -1516,11 +1516,10 @@ async fn an_extract_carries_its_parties_into_the_receivers_demographic_domain() 
         .count();
     assert_eq!(
         carried, 1,
-        "the demographics chapter carries the referenced party: {}",
-        exported[0]
+        "the demographics chapter carries the referenced party: {exported}"
     );
 
-    let extract: Extract = openehr_its::json::from_canonical_value(&exported[0])
+    let extract: Extract = openehr_its::json::from_canonical_value(&exported)
         .expect("EXTRACT deserializes into the typed RM model");
     target.import_ehr(None, extract).await.expect("import_ehr");
 

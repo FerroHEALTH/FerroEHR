@@ -132,7 +132,7 @@ async fn a_migration_agent_imports_and_exports_only_its_granted_namespaces() {
     let legacy = create_ehr_subject(&source, &subject("pt-1")).await;
     let first = commit(&source, legacy, "before the cut").await;
     let whole: Extract = openehr_its::json::from_canonical_value(
-        &source.export_ehr(legacy).await.expect("the export")[0],
+        &source.export_ehr(legacy).await.expect("the export"),
     )
     .expect("an EXTRACT");
     let whole = from_legacy(&whole);
@@ -236,7 +236,7 @@ async fn the_no_subject_namespace_code_alone_reaches_an_ehr_with_no_subject_name
     let anonymous = create_ehr(&source).await;
     commit(&source, anonymous, "before the cut").await;
     let whole: Extract = openehr_its::json::from_canonical_value(
-        &source.export_ehr(anonymous).await.expect("the export")[0],
+        &source.export_ehr(anonymous).await.expect("the export"),
     )
     .expect("an EXTRACT");
     let later = commit(&source, anonymous, "after the cut").await;
@@ -325,7 +325,7 @@ async fn a_role_imports_nothing_without_a_grant() {
     let legacy = create_ehr_subject(&source, &subject("pt-1")).await;
     commit(&source, legacy, "a note").await;
     let whole: Extract = openehr_its::json::from_canonical_value(
-        &source.export_ehr(legacy).await.expect("the export")[0],
+        &source.export_ehr(legacy).await.expect("the export"),
     )
     .expect("an EXTRACT");
     let person = system(&target, "nobody").await.identity;

@@ -289,15 +289,8 @@ async fn an_extract_of_two_entities_exports_as_one_and_is_refused_by_the_import(
     .await;
     assert_eq!(status, StatusCode::OK, "export by spec: {body}");
     let extract: Value = serde_json::from_str(&body).expect("extract json");
-    let keys: Vec<&Value> = extract["chapters"]
-        .as_array()
-        .expect("chapters")
-        .iter()
-        .filter(|chapter| chapter["_type"] == "EXTRACT_ENTITY_CHAPTER")
-        .map(|chapter| &chapter["extract_id_key"])
-        .collect();
     assert_eq!(
-        keys,
+        common::entity_keys(&extract),
         [first.as_str(), second.as_str()],
         "one chapter per entity"
     );
