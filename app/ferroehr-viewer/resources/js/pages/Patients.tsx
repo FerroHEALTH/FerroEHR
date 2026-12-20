@@ -166,7 +166,12 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <PageHeader title={t.title} description={t.line} />
-                <form role="search" onSubmit={submit} className="flex flex-wrap items-center gap-2">
+                <form
+                    role="search"
+                    aria-label={t.title}
+                    onSubmit={submit}
+                    className="flex flex-wrap items-center gap-2"
+                >
                     <InputGroup className="h-9 w-full sm:w-96">
                         <InputGroupInput
                             type="search"

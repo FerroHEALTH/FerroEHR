@@ -31,7 +31,7 @@ test('the patient list', async ({ page }) => {
 test('a patient search', async ({ page }) => {
     await page.goto('/patients');
     await page.getByRole('searchbox', { name: 'Name, birth date, subject id or EHR id' }).fill('robin');
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByRole('search', { name: 'Patients' }).getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page.getByText('Robin Example')).toBeVisible();
     await expect(page.getByText('Jordan Sample')).toHaveCount(0);
     await capture(page, 'patients-search');
