@@ -270,7 +270,7 @@ fn addressed(op: &str, parts: &RequestParts) -> Addressed {
                 .and_then(|value| value.to_str().ok())
                 .map(str::to_owned)
         })),
-        "message_import_ehr" => Addressed::Scope(query_scope()),
+        "message_import_ehr" | "message_import_check" => Addressed::Scope(query_scope()),
         "message_export_ehr_extracts" => Addressed::Body,
         "ehr_create" => Addressed::None,
         // NOTE: our own design (#6106), a lookup by subject judges the EHR it finds, which

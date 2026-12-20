@@ -30,11 +30,14 @@ use http::StatusCode;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use serde_json::json;
+
 use openehr_its::rest::runtime::ApiError;
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use openehr_rm::v1_2::ehr_extract::common::extract_spec::ExtractSpec;
 
 use ferroehr::ids::EhrId;
+use ferroehr::service::message::import_check::CompositionOutcome;
 
 use crate::api::{RequestParts, guarded_handler};
 use crate::extensions::access::ehr_access;
@@ -54,6 +57,7 @@ pub(crate) fn extract_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(message_export_ehr_extracts))
         .routes(routes!(message_import_ehr))
         .routes(routes!(message_import_ehr_extract))
+        .routes(routes!(message_import_check))
 }
 
 guarded_handler! {
@@ -286,6 +290,60 @@ guarded_handler! {
     message_import_ehr_extract => import_ehr_extract
 }
 
+guarded_handler! {
+    /// Check an EXTRACT before it is imported (`POST /message/import-check`).
+    ///
+    /// **Our own extension, no ITS-REST operation governs this** (module
+    /// docs). It runs `import_ehr` as far as its admission and validates every
+    /// composition version against its operational template, and writes
+    /// nothing: the import replays each `ORIGINAL_VERSION` unchanged (RM common
+    /// `master06` §Copying) without re-validating it (#2988, #7791).
+    #[utoipa::path(
+        post, path = "/message/import-check", tag = "message",
+        params(("ehr_id" = Option<String>, Query,
+                description = "Optional: the EHR id the import would create, as \
+                               `POST /message/import` takes it.")),
+        request_body(content = serde_json::Value,
+                     description = "The canonical `EXTRACT` the import would read.",
+                     example = json!({ "_type": "EXTRACT" })),
+        responses(
+            (status = 200, description = "What the import would find. `ehr_id` is \
+                                          the EHR it would create, when known; \
+                                          `refusal` is the status and message the \
+                                          import would answer, or null when it \
+                                          would pass; `compositions` holds one \
+                                          entry per composition version, with its \
+                                          `version_uid`, its `template_id` and its \
+                                          `outcome` (`valid`, `template_missing`, \
+                                          `invalid` with its `violations`, or \
+                                          `no_data`).",
+             body = serde_json::Value,
+             example = json!({
+                 "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
+                 "refusal": null,
+                 "compositions": [{
+                     "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::source.example::1",
+                     "template_id": "vital_signs.v1",
+                     "outcome": "valid",
+                     "violations": []
+                 }]
+             })),
+            (status = 400, description = "`ehr_id` is not a well-formed UUID, or \
+                                          the body does not decode as an \
+                                          `EXTRACT`.",
+             body = serde_json::Value),
+            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            (status = 403, description = "The caller may not import, so the check \
+                                          tells it nothing.",
+             body = serde_json::Value),
+            (status = 415, description = "The request `Content-Type` is neither \
+                                          `application/json` nor `application/xml`.",
+             body = serde_json::Value)
+        )
+    )]
+    message_import_check => check_import
+}
+
 // ── operations ────────────────────────────────────────────────────────────────
 
 /// The `message_export_ehrs` operation.
@@ -382,6 +440,54 @@ pub(crate) async fn import_ehr_extract(
     let extract = read_extract(&parts)?;
     state.backend().import_ehr_extract(ehr_id, extract).await?;
     Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
+}
+
+/// The `message_import_check` operation.
+pub(crate) async fn check_import(
+    state: AppState,
+    parts: RequestParts,
+) -> Result<Response, RestError> {
+    let requested = query_ehr_id(&parts)?;
+    let extract = read_extract(&parts)?;
+    let check = state.backend().check_import(requested, extract).await?;
+    let compositions: Vec<serde_json::Value> = check
+        .compositions
+        .iter()
+        .map(|found| {
+            let (outcome, violations) = match &found.outcome {
+                CompositionOutcome::Valid => ("valid", &[][..]),
+                CompositionOutcome::TemplateMissing => ("template_missing", &[][..]),
+                CompositionOutcome::Invalid(violations) => ("invalid", violations.as_slice()),
+                CompositionOutcome::NoData => ("no_data", &[][..]),
+            };
+            json!({
+                "version_uid": found.version_uid,
+                "template_id": found.template_id,
+                "outcome": outcome,
+                "violations": violations
+                    .iter()
+                    .map(|v| json!({ "path": v.path, "message": v.message }))
+                    .collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let refusal = check.refusal.map(|refused| {
+        let refused = RestError::from(refused);
+        json!({
+            "status": refused.status().as_u16(),
+            "message": crate::overview::error::detail_of(refused.error()),
+        })
+    });
+    let body = json!({
+        "ehr_id": check.ehr_id.map(|id| id.to_string()),
+        "refusal": refusal,
+        "compositions": compositions,
+    });
+    Ok(negotiate::body::respond(
+        &parts.headers,
+        StatusCode::OK,
+        &body,
+    ))
 }
 
 /// Decode the request body as a canonical `EXTRACT` (JSON or XML, per the

@@ -73,6 +73,11 @@ function committedOn(from: string): number {
 /** Where the CDR serves its patient list, below the root. */
 const PATIENT_LIST = 'extensions/v1/admin/patient-list';
 
+/** Where the CDR checks an EHR Extract before its import, below the root: a file naming the
+ * invented template `Invented.Absent.v1` is answered with a missing template and an invalid
+ * composition. */
+const IMPORT_CHECK = 'extensions/v1/message/import-check';
+
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
 
@@ -154,6 +159,14 @@ const server = createServer((request, response) => {
                     : below === PATIENT_LIST
                       ? JSON.stringify({ patients: [], total: 0 })
                       : JSON.stringify([]),
+            );
+            return;
+        }
+        if (request.method === 'POST' && below === IMPORT_CHECK) {
+            const missing = (await body(request)).includes('Invented.Absent.v1');
+            response.writeHead(200, headers);
+            response.end(
+                readFileSync(new URL(missing ? 'extract-check-missing.json' : 'extract-checked.json', fixtures)),
             );
             return;
         }

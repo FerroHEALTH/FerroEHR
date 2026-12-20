@@ -359,8 +359,19 @@ Unlike the admin extensions above, these are **not** admin-gated; see
   or `EHR_ACCESS` under a different object id, or the imported status names
   another EHR's subject; **422** if a version in the extract is semantically
   invalid (template, RM-invariant or terminology validation).
+- `POST {ext}/message/import-check` with an `EXTRACT` body, and the same
+  optional `?ehr_id=<uuid>`: the dry run of `message/import`. It writes
+  nothing and answers **200** with what the import would find: `ehr_id`, the
+  EHR the import would create; `refusal`, the `status` and `message` the import
+  would answer, or `null`; and `compositions`, one entry per composition
+  version with its `version_uid`, its `template_id` and its `outcome`
+  (`valid`, `template_missing`, `invalid` with its `violations`, or `no_data`
+  for a deleted version). An import does not validate what it replays, so the
+  check is where a template this CDR does not hold shows. A caller the import
+  would refuse is refused here too (**403**), and the route is a read for the
+  read-only role.
 
-All four accept either `application/json` or `application/xml` bodies; any
+All five accept either `application/json` or `application/xml` bodies; any
 other `Content-Type` is **415**.
 
 > [!NOTE]

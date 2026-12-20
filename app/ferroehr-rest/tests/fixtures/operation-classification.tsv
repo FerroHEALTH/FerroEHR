@@ -153,6 +153,7 @@ management_prometheus	false	-	-	Some((Execute, ApplicationActivity))	-	false	fal
 management_status	false	-	-	Some((Execute, ApplicationActivity))	-	false	false
 message_export_ehr_extracts	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 message_export_ehrs	false	-	-	Some((Read, ApplicationActivity))	-	false	false
+message_import_check	false	-	-	Some((Read, Ehr))	-	false	false
 message_import_ehr	false	-	-	Some((Create, Ehr))	-	false	false
 message_import_ehr_extract	false	-	-	Some((Update, Ehr))	-	false	false
 metrics_detail	false	-	-	None	-	false	false

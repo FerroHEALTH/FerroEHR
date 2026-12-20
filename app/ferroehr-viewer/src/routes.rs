@@ -39,6 +39,8 @@ pub fn web(route: &mut Router) {
         route.post("/patients/new", ehrs::create);
         route.get("/patients/import", ehrs::import_form);
         route.post("/patients/import", ehrs::import);
+        route.get("/patients/import/check", ehrs::import_form);
+        route.post("/patients/import/check", ehrs::check);
         route.get("/patients/{ehr_id}", record::summary);
         route.delete("/patients/{ehr_id}", record::delete);
         route.get("/patients/{ehr_id}/problems", record::problems);

@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A new EHR and an EHR Extract import over a `wiremock` CDR: each write
-//! goes to the CDR with the user's own credential, no subject id reaches a
-//! request line, and a refusal comes back to the form with its status.
+//! A new EHR and an EHR Extract import, with its check, over a `wiremock`
+//! CDR: each call goes to the CDR with the user's own credential, no
+//! subject id reaches a request line, and a refusal comes back to the form
+//! with its status.
 
 use std::collections::BTreeMap;
 
@@ -271,4 +272,89 @@ async fn an_extract_the_cdr_refuses_comes_back_with_its_status() {
         .cookie(SESSION_COOKIE, &session)
         .await;
     answer.assert_invalid_messages(&[("cdr", "refused:400")]);
+}
+
+/// Where the CDR checks an EHR Extract before its import.
+const IMPORT_CHECK: &str = "/ferroehr/rest/extensions/v1/message/import-check";
+
+#[tokio::test]
+async fn a_check_sends_the_file_and_draws_what_failed_by_name_only() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let extract = r#"{"_type":"EXTRACT"}"#;
+    Mock::given(method("POST"))
+        .and(path(IMPORT_CHECK))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .and(header("content-type", "application/json"))
+        .and(body_string(extract))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("extract-check-missing.json").expect("a fixture"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(IMPORT))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .post("/patients/import/check")
+        .header("referer", "http://localhost/patients/import")
+        .attach("extract", Attachment::from_data(extract, "extract.json"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_dont_see("an invented violation");
+    page.assert_dont_see("invented.example");
+    page.assert_inertia()
+        .component("Patients/ImportExtract")
+        .equals("check.compositions", 3)
+        .equals("check.invalid", 1)
+        .has_count("check.missingTemplates", 1)
+        .equals("check.missingTemplates.0", "Invented.Absent.v1");
+}
+
+#[tokio::test]
+async fn a_check_the_cdr_refuses_comes_back_with_its_status() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(IMPORT_CHECK))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    let answer = viewer
+        .app
+        .post("/patients/import/check")
+        .header("referer", "http://localhost/patients/import")
+        .attach(
+            "extract",
+            Attachment::from_data("<extract/>", "extract.xml"),
+        )
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer.assert_invalid_messages(&[("cdr", "forbidden:403")]);
+}
+
+#[tokio::test]
+async fn a_file_that_is_no_extract_is_not_checked() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    let answer = viewer
+        .app
+        .post("/patients/import/check")
+        .header("referer", "http://localhost/patients/import")
+        .attach("extract", Attachment::from_data("EXTRACT", "extract.txt"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer.assert_invalid_messages(&[("extract", "format")]);
 }

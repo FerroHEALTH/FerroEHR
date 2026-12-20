@@ -63,7 +63,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::error::ServiceError;
-use crate::error::refusal::{Clash, Missing, Refusal};
+use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
@@ -115,13 +115,7 @@ impl FerroEhrService {
         let (containers, parties) = self.admitted(&an_extract, Operation::ImportEhr).await?;
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
-        // A whole-EHR clone must carry an EHR_STATUS (EHR.ehr_status 1..1, RM
-        // ehr §"EHR Creation") — the target could not otherwise be a valid EHR.
-        if !containers.iter().any(|c| c.kind == Kind::EhrStatus) {
-            return Err(ServiceError::precondition(
-                "import_ehr requires the extract to carry an EHR_STATUS versioned object",
-            ));
-        }
+        super::import_policy::require_ehr_status(&containers)?;
 
         let ehr_id = match an_ehr_id {
             Some(id) => id,
@@ -144,10 +138,7 @@ impl FerroEhrService {
         // clone-target EHR row is inserted here (master06 §Copying Case-1)
         // rather than through the EHR create, which would mint a fresh EHR_STATUS.
         if !ehr_repo::insert_bare_ehr(&mut tx, ehr_id, &self.effective_system_id()).await? {
-            return Err(ServiceError::Conflict(Refusal::new(
-                Clash::DuplicateEhrId,
-                format!("EHR {ehr_id} already exists; import_ehr requires an empty target"),
-            )));
+            return Err(super::import_policy::duplicate_target(ehr_id));
         }
         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);
         let landed: Vec<VoId> = containers.iter().map(|c| c.vo_id).collect();
@@ -351,7 +342,7 @@ fn kind_from_x_versioned(xtype: &str) -> Option<Kind> {
 /// the `ehr_id` of the manifest entity the extract's entity chapter is keyed
 /// by, or of the manifest's one entity when the content sits in a plain
 /// chapter (master06 §Copying Case 1; `extract_entity_chapter.adoc`).
-fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
+pub(super) fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
     let entities = extract
         .specification
         .as_ref()

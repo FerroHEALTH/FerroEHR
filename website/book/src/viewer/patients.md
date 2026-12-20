@@ -47,11 +47,21 @@ refusal with the CDR's status. The new record opens once the CDR made it.
 ## Import an EHR Extract
 
 **Import EHR Extract** takes one file holding a whole EHR as a canonical
-`EXTRACT`, in JSON or XML, and sends it to the CDR's
-`POST {extensions}/message/import`, which makes a new EHR from it, and opens the new record. A file
-that opens with neither JSON nor XML is refused before the CDR is asked. The
-CDR stores imported compositions as they are, so upload their templates
-first.
+`EXTRACT`, in JSON or XML. A file that opens with neither JSON nor XML is
+refused before the CDR is asked.
+
+**Check** sends the file to the CDR's `POST {extensions}/message/import-check`,
+which writes nothing, and draws what it found: whether the file parses as an
+EHR Extract, whether the CDR already holds the EHR or its subject, whether
+every template the compositions name is uploaded, and whether every
+composition passes its template. A failed check names the missing templates
+and counts the compositions that fail, never their content. The CDR stores
+imported compositions as they are, so the import waits until every check
+passes: upload a missing template, then check again. A different file needs
+its own check.
+
+**Import** sends the checked file to `POST {extensions}/message/import`,
+which makes a new EHR from it, and opens the new record.
 
 ## A record
 

@@ -345,3 +345,34 @@ async fn a_role_imports_nothing_without_a_grant() {
         .await,
     );
 }
+
+/// The dry run of an import refuses a caller the import refuses, so it tells
+/// nothing about this CDR to one who may not import (#7791).
+#[tokio::test]
+async fn a_caller_who_may_not_import_learns_nothing_from_a_check() {
+    let (_source_db, source) = crate::fixtures::service().await;
+    let (_target_db, target) = crate::fixtures::service().await;
+    let target = target.with_import_policy(ImportPolicy::new(Vec::new()));
+    let legacy = create_ehr_subject(&source, &subject("pt-1")).await;
+    commit(&source, legacy, "a note").await;
+    let whole: Extract = openehr_its::json::from_canonical_value(
+        &source.export_ehr(legacy).await.expect("the export"),
+    )
+    .expect("an EXTRACT");
+    let person = system(&target, "nobody").await.identity;
+    let person = ferroehr::versioning::committer::CommitterIdentity {
+        system: false,
+        agent: None,
+        ..person
+    };
+    forbidden(
+        ferroehr::system_log::access_context::with_roles(
+            vec!["IMPORTER".to_owned()],
+            ferroehr::versioning::committer::with_committer(
+                Some(person),
+                Box::pin(target.check_import(None, whole)),
+            ),
+        )
+        .await,
+    );
+}

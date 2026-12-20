@@ -297,6 +297,7 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ),
     ("GET", "/message/export/{ehr_id}"),
     ("POST", "/message/export"),
+    ("POST", "/message/import-check"),
     // One EHR's access log (#5130), an extension spelled at its full path: the
     // clinical class lets the subject and a representative reach it, and its
     // handler admits only them, to the EHR they are confined to, and a

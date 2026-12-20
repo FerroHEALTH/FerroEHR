@@ -178,7 +178,7 @@ impl FerroEhrService {
         reason = "per-pass failure counts widen exactly for the metrics facade: usize \
                   is at most 64 bits on every supported target"
     )]
-    pub(super) async fn validate_composition_for_commit(
+    pub(in crate::service) async fn validate_composition_for_commit(
         &self,
         composition: Submitted<'_>,
         incomplete: bool,

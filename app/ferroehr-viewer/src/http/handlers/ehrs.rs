@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A new EHR and an EHR Extract import: each a form page and the post that
-//! writes to the CDR under the user's own credential.
+//! writes to the CDR under the user's own credential, the import with the
+//! CDR's dry run of it first.
 //!
 //! A refusal from the CDR comes back to the form as the `cdr` error, whose
 //! code is the failure's kind and status (`Failure`'s `Display`), and a
@@ -19,6 +20,7 @@ use uuid::Uuid;
 use crate::cdr::ehrs::{ExtractFormat, NewEhr, Subject};
 use crate::cdr::{Cdr, CdrError};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::views::import::Check;
 use crate::views::user::Signed;
 
 /// A new EHR as its form posts it.
@@ -122,12 +124,7 @@ pub async fn import(
     Signed(credential): Signed,
     Valid(input): Valid<ImportInput>,
 ) -> laravel::Result<Redirect> {
-    let Ok(content) = input.extract.bytes().await else {
-        invalid!(extract => "unread");
-    };
-    let Some(format) = ExtractFormat::of(&content) else {
-        invalid!(extract => "format");
-    };
+    let (content, format) = extract_of(input).await?;
     match cdr.import_extract(&credential, content, format).await {
         Ok(ehr_id) => {
             Ok(Redirect::to(format!("/patients/{ehr_id}")).with(NOTICE, "extractImported"))
@@ -136,9 +133,45 @@ pub async fn import(
     }
 }
 
+/// `POST /patients/import/check`: the CDR's dry run of the import, drawn on
+/// the import page, which keeps the chosen file for the import that follows.
+///
+/// # Errors
+/// Fails validation with `extract` when the file is neither JSON nor XML or
+/// cannot be read, and with `cdr` for a refusal or failure of the CDR.
+pub async fn check(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Valid(input): Valid<ImportInput>,
+) -> laravel::Result<Page> {
+    let (content, format) = extract_of(input).await?;
+    match cdr.check_extract(&credential, content, format).await {
+        Ok(found) => Ok(inertia::render(
+            "Patients/ImportExtract",
+            props! { check => Check::from(found) },
+        )),
+        Err(error) => refused(&error, "check an EHR Extract"),
+    }
+}
+
+/// The content of the posted file and the format it is written in.
+///
+/// # Errors
+/// Fails validation with `extract` when the file cannot be read or is
+/// neither JSON nor XML.
+async fn extract_of(input: ImportInput) -> laravel::Result<(Vec<u8>, ExtractFormat)> {
+    let Ok(content) = input.extract.bytes().await else {
+        invalid!(extract => "unread");
+    };
+    let Some(format) = ExtractFormat::of(&content) else {
+        invalid!(extract => "format");
+    };
+    Ok((content, format))
+}
+
 /// The form error for a write the CDR refused: a `409` is a subject or an
 /// id it already holds, anything else the failure's code.
-fn refused(error: &CdrError, write: &'static str) -> laravel::Result<Redirect> {
+fn refused<T>(error: &CdrError, write: &'static str) -> laravel::Result<T> {
     let failure = error.failure();
     tracing::warn!(write, kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
     if error.refused() == Some(StatusCode::CONFLICT) {

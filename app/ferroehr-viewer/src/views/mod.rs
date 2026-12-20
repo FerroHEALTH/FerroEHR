@@ -10,6 +10,7 @@
 pub mod composition;
 pub mod compositions;
 pub mod dashboard;
+pub mod import;
 pub mod part;
 pub mod patients;
 pub mod record;
