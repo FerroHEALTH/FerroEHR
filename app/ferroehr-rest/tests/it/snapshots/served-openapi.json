@@ -9425,7 +9425,7 @@
         "tags": [
           "message"
         ],
-        "summary": "Export EXTRACTs by `EXTRACT_SPEC` (`POST /message/export`).",
+        "summary": "Export one EXTRACT by `EXTRACT_SPEC` (`POST /message/export`).",
         "description": "**Our own extension — no ITS-REST operation governs this** (module\ndocs). A read modelled as `POST`\nbecause its selector is a whole `EXTRACT_SPEC` structure, exactly as the\nreleased ad-hoc AQL read is (`query_execute_post`).",
         "operationId": "message_export_ehr_extracts",
         "requestBody": {
@@ -9467,13 +9467,10 @@
         },
         "responses": {
           "200": {
-            "description": "A list of `EXTRACT`s — one canonical `EXTRACT` per manifest entity, in manifest order (`EXTRACT_MANIFEST.entities` is `1..*`, so the list is never empty).",
+            "description": "One canonical `EXTRACT` holding one `EXTRACT_ENTITY_CHAPTER` per manifest entity, in manifest order, keyed by its `extract_id_key`, and one demographics chapter for the parties the content references (RM `ehr_extract` `master04` §The Manifest).",
             "content": {
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {}
-                }
+                "schema": {}
               }
             }
           },
@@ -9545,7 +9542,7 @@
         "tags": [
           "message"
         ],
-        "summary": "Export one whole EHR as EXTRACTs (`GET /message/export/{ehr_id}`).",
+        "summary": "Export one whole EHR as one EXTRACT (`GET /message/export/{ehr_id}`).",
         "description": "**Our own extension — no ITS-REST operation governs this** (module\ndocs).",
         "operationId": "message_export_ehrs",
         "parameters": [
@@ -9561,13 +9558,10 @@
         ],
         "responses": {
           "200": {
-            "description": "A list of `EXTRACT`s — one canonical `EXTRACT` carrying every versioned object of the EHR, latest versions only (`extract_version_spec.adoc`: \"By default, only latest versions are included\").",
+            "description": "One canonical `EXTRACT` whose one `EXTRACT_ENTITY_CHAPTER`, keyed by the EHR id, carries every versioned object of the EHR, latest versions only (`extract_version_spec.adoc`: \"By default, only latest versions are included\").",
             "content": {
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {}
-                }
+                "schema": {}
               }
             }
           },

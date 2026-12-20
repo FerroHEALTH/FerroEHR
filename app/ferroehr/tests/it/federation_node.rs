@@ -77,9 +77,6 @@ async fn export_all(node: &FerroEhrService, ehr: EhrId) -> Value {
     )
     .await
     .expect("export every version")
-    .into_iter()
-    .next()
-    .expect("one extract")
 }
 
 /// Every version uid an export carries, across all its versioned objects, as

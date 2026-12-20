@@ -99,10 +99,10 @@ async fn every_version_and_contribution_names_stored_rows() {
 
     let (_source_db, source) = crate::fixtures::service().await;
     let extracted = crate::fixtures::seed_extract_ehr(&source).await.0;
-    let mut extracts = source.extract_ehrs(extracted).await.expect("extract");
+    let exported = source.export_ehr(extracted).await.expect("extract");
     svc.import_ehr(
         None,
-        openehr_its::json::from_canonical_value(&extracts.remove(0)).expect("an EXTRACT"),
+        openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT"),
     )
     .await
     .expect("import the EHR");

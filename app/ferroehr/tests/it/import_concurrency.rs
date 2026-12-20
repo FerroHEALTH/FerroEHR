@@ -56,8 +56,8 @@ async fn folder_only_extract(source: &FerroEhrService) -> Extract {
         )
         .await
         .expect("directory");
-    let whole = source.extract_ehrs(ehr).await.expect("whole export");
-    let folder_vo = folder_item(&whole[0])["item"]["uid"]["value"]
+    let whole = source.export_ehr(ehr).await.expect("whole export");
+    let folder_vo = folder_item(&whole)["item"]["uid"]["value"]
         .as_str()
         .expect("folder vo uid")
         .to_owned();
@@ -93,11 +93,11 @@ async fn folder_only_extract(source: &FerroEhrService) -> Extract {
         "criteria": []
     }))
     .expect("EXTRACT_SPEC");
-    let mut extracts = source
+    let exported = source
         .export_ehr_extracts(spec)
         .await
         .expect("folder-only export");
-    openehr_its::json::from_canonical_value(&extracts.remove(0)).expect("folder EXTRACT")
+    openehr_its::json::from_canonical_value(&exported).expect("folder EXTRACT")
 }
 
 /// Two imports of the same container run at once: exactly one lands it, the
@@ -131,8 +131,8 @@ async fn concurrent_imports_into_one_container_are_serialised() {
         "the loser sees the winner's version, not a unique-index collision: {refused}"
     );
 
-    let export = target.extract_ehrs(ehr).await.expect("re-export target");
-    let versions = folder_item(&export[0])["item"]["versions"]
+    let export = target.export_ehr(ehr).await.expect("re-export target");
+    let versions = folder_item(&export)["item"]["versions"]
         .as_array()
         .expect("folder versions");
     assert_eq!(

@@ -914,7 +914,7 @@ async fn assert_directory_signed(
     ehr: ferroehr::ids::EhrId,
     meta: &ferroehr::service::response::ResourceMeta,
 ) {
-    let extract = svc.extract_ehrs(ehr).await.expect("export").remove(0);
+    let extract = svc.export_ehr(ehr).await.expect("export");
     let entry =
         crate::fixtures::find_by_xtype(&extract, "X_VERSIONED_FOLDER").expect("the directory");
     let ov = entry["item"]["versions"]

@@ -359,9 +359,8 @@ async fn an_import_and_an_archive_load_keep_the_placement() {
         .expect("the parties load");
     assert!(reports.is_empty(), "every party loads: {reports:?}");
     std::fs::remove_dir_all(&parties).expect("remove the archive");
-    let mut extracts = source.extract_ehrs(ehr_id).await.expect("the extract");
-    let extract =
-        openehr_its::json::from_canonical_value(&extracts.remove(0)).expect("the typed extract");
+    let exported = source.export_ehr(ehr_id).await.expect("the extract");
+    let extract = openehr_its::json::from_canonical_value(&exported).expect("the typed extract");
     imported
         .import_ehr(None, extract)
         .await
@@ -395,11 +394,7 @@ async fn an_import_of_a_placed_persistent_composition_is_refused() {
         )
         .await
         .expect("an unplaced persistent commit");
-    let mut extract = source
-        .extract_ehrs(ehr_id)
-        .await
-        .expect("the extract")
-        .remove(0);
+    let mut extract = source.export_ehr(ehr_id).await.expect("the extract");
     let items = extract["chapters"][0]["items"]
         .as_array_mut()
         .expect("the chapter items");

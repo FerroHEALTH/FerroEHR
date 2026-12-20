@@ -650,8 +650,12 @@ async fn a_manifest_export_under_the_override_records_it() {
 
     let (status, body) = export(Some("ETREAT")).await;
     assert_eq!(status, StatusCode::OK, "the override exports it: {body}");
-    let extracts: Value = serde_json::from_str(&body).expect("extract list");
-    assert_eq!(extracts.as_array().map(Vec::len), Some(3));
+    let extract: Value = serde_json::from_str(&body).expect("one EXTRACT");
+    assert_eq!(
+        common::entity_keys(&extract).len(),
+        3,
+        "one chapter per manifest entity"
+    );
     assert_eq!(
         trail(&pool, "access-opt-out-override:ehr-wide", 1).await,
         vec![("E".to_owned(), "service".to_owned(), true)],

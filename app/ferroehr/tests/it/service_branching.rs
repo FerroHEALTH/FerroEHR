@@ -102,8 +102,8 @@ async fn foreign_extract(svc: &FerroEhrService) -> (Value, String) {
     .await
     .expect("composition v2");
 
-    let mut extracts = svc.extract_ehrs(source).await.expect("export");
-    let extract = extracts.remove(0);
+    let exported = svc.export_ehr(source).await.expect("export");
+    let extract = exported;
     let rewritten: Value = serde_json::from_str(
         &serde_json::to_string(&extract)
             .unwrap()
@@ -393,14 +393,14 @@ async fn a_version_tree_with_branches_reexports_and_reimports_whole() {
     // versions) and re-import into a THIRD repository: the mixed-system,
     // branched version tree is preserved verbatim (master06 §Copying — branch
     // import is first-class).
-    let mut extracts = svc
+    let exported = svc
         .export_ehr_extracts(
             openehr_its::json::from_canonical_value(&all_versions_spec(target))
                 .expect("EXTRACT_SPEC"),
         )
         .await
         .expect("re-export (all versions)");
-    let wire = serde_json::to_string(&extracts[0]).unwrap();
+    let wire = serde_json::to_string(&exported).unwrap();
     assert!(
         wire.contains(&format!("::{LOCAL}::2.1.1")),
         "the exported version tree must include the branch version"
@@ -410,7 +410,7 @@ async fn a_version_tree_with_branches_reexports_and_reimports_whole() {
     third_svc
         .import_ehr(
             Some(third),
-            openehr_its::json::from_canonical_value(&extracts.remove(0)).expect("EXTRACT"),
+            openehr_its::json::from_canonical_value(&exported).expect("EXTRACT"),
         )
         .await
         .expect("re-import of a branched, multi-system version tree");

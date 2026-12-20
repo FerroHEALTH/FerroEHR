@@ -82,11 +82,11 @@ async fn composition_extract(
         "include_multimedia": true, "priority": 0, "link_depth": 0, "criteria": []
     }))
     .expect("an EXTRACT_SPEC");
-    let mut extracts = source
+    let exported = source
         .export_ehr_extracts(spec)
         .await
         .expect("the composition export");
-    openehr_its::json::from_canonical_value(&extracts.remove(0)).expect("an EXTRACT")
+    openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT")
 }
 
 /// `extract` as the legacy system sends it: FerroEHR's own export rewrites
@@ -132,7 +132,7 @@ async fn a_migration_agent_imports_and_exports_only_its_granted_namespaces() {
     let legacy = create_ehr_subject(&source, &subject("pt-1")).await;
     let first = commit(&source, legacy, "before the cut").await;
     let whole: Extract = openehr_its::json::from_canonical_value(
-        &source.extract_ehrs(legacy).await.expect("the export")[0],
+        &source.export_ehr(legacy).await.expect("the export"),
     )
     .expect("an EXTRACT");
     let whole = from_legacy(&whole);
@@ -201,12 +201,12 @@ async fn a_migration_agent_imports_and_exports_only_its_granted_namespaces() {
         .expect("the granted migration appends the extract");
 
     // Only an export grant of the namespace exports, for a system caller.
-    forbidden(run(Some(&migration), target.extract_ehrs(into)).await);
-    forbidden(run(Some(&elsewhere), target.extract_ehrs(into)).await);
-    run(Some(&exporter), target.extract_ehrs(into))
+    forbidden(run(Some(&migration), target.export_ehr(into)).await);
+    forbidden(run(Some(&elsewhere), target.export_ehr(into)).await);
+    run(Some(&exporter), target.export_ehr(into))
         .await
         .expect("the granted exporter exports");
-    run(None, target.extract_ehrs(into))
+    run(None, target.export_ehr(into))
         .await
         .expect("an export by no system caller is not a grant's to decide");
 }
@@ -236,7 +236,7 @@ async fn the_no_subject_namespace_code_alone_reaches_an_ehr_with_no_subject_name
     let anonymous = create_ehr(&source).await;
     commit(&source, anonymous, "before the cut").await;
     let whole: Extract = openehr_its::json::from_canonical_value(
-        &source.extract_ehrs(anonymous).await.expect("the export")[0],
+        &source.export_ehr(anonymous).await.expect("the export"),
     )
     .expect("an EXTRACT");
     let later = commit(&source, anonymous, "after the cut").await;
@@ -261,7 +261,7 @@ async fn the_no_subject_namespace_code_alone_reaches_an_ehr_with_no_subject_name
         )
         .await,
     );
-    forbidden(run(Some(&named_only), target.extract_ehrs(into)).await);
+    forbidden(run(Some(&named_only), target.export_ehr(into)).await);
 
     // The coded no_subject_namespace reaches each of them.
     run(Some(&anonymous_only), target.import_ehr(None, whole))
@@ -273,14 +273,14 @@ async fn the_no_subject_namespace_code_alone_reaches_an_ehr_with_no_subject_name
     )
     .await
     .expect("the extract import into an EHR with no subject namespace");
-    run(Some(&anonymous_only), target.extract_ehrs(into))
+    run(Some(&anonymous_only), target.export_ehr(into))
         .await
         .expect("the export of an EHR with no subject namespace");
 
     // And no EHR whose subject names a namespace.
     let legacy = create_ehr_subject(&target, &subject("pt-3")).await;
-    forbidden(run(Some(&anonymous_only), target.extract_ehrs(legacy)).await);
-    run(Some(&named_only), target.extract_ehrs(legacy))
+    forbidden(run(Some(&anonymous_only), target.export_ehr(legacy)).await);
+    run(Some(&named_only), target.export_ehr(legacy))
         .await
         .expect("the named grant exports its namespace");
 }
@@ -312,7 +312,7 @@ async fn only_the_coded_value_of_the_operation_terminology_reaches_an_unnamed_su
     )
     .await;
     let into = create_ehr(&target).await;
-    forbidden(run(Some(&lookalike), target.extract_ehrs(into)).await);
+    forbidden(run(Some(&lookalike), target.export_ehr(into)).await);
 }
 
 /// A role is no grant: a caller whose token names an importer role, with no
@@ -325,7 +325,7 @@ async fn a_role_imports_nothing_without_a_grant() {
     let legacy = create_ehr_subject(&source, &subject("pt-1")).await;
     commit(&source, legacy, "a note").await;
     let whole: Extract = openehr_its::json::from_canonical_value(
-        &source.extract_ehrs(legacy).await.expect("the export")[0],
+        &source.export_ehr(legacy).await.expect("the export"),
     )
     .expect("an EXTRACT");
     let person = system(&target, "nobody").await.identity;
