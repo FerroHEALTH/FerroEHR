@@ -21,12 +21,12 @@ use ferroehr::service::ehr_index::provider::EhrIndexProvider;
 use ferroehr::service::message::import_check::{CompositionOutcome, ImportCheck};
 use ferroehr::service::version_update::WriteRequest;
 
-use crate::fixtures::{composition, seed_extract_ehr, status_for_subject};
+use crate::fixtures::{composition, create_ehr, status_for_subject};
 use crate::typed_body::typed;
 
 /// A source EHR holding one composition, and its whole-EHR export.
 async fn exported_with_a_composition(source: &FerroEhrService) -> (ferroehr::ids::EhrId, Value) {
-    let ehr = seed_extract_ehr(source).await.0;
+    let ehr = create_ehr(source).await;
     Box::pin(source.create_composition(
         ehr,
         WriteRequest::new(typed(&composition("an invented note"))),
