@@ -25,9 +25,9 @@ use crate::views::user::Signed;
 #[serde(default, deny_unknown_fields)]
 pub struct PageQuery {
     /// The zero-based page.
-    page: Option<u32>,
+    pub page: Option<u32>,
     /// The page size.
-    size: Option<u16>,
+    pub size: Option<u16>,
 }
 
 /// A search of the list.

@@ -37,11 +37,11 @@ impl Cdr {
     /// # Errors
     /// Returns [`CdrError::Shape`] when the result set is not one row of one
     /// whole number, and the errors of the call.
-    pub async fn count(
+    pub async fn count<K: serde::Serialize>(
         &self,
         credential: &Credential,
         aql: &str,
-        parameters: &BTreeMap<&str, String>,
+        parameters: &BTreeMap<K, String>,
     ) -> Result<u64, CdrError> {
         let set = self.query(credential, aql, parameters).await?;
         match set.rows.as_slice() {

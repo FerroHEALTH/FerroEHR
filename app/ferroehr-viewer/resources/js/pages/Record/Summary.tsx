@@ -3,8 +3,8 @@
 
 import {
     Card,
+    CardAction,
     CardContent,
-    CardDescription,
     CardHeader,
     CardTitle,
     Table,
@@ -14,14 +14,19 @@ import {
     TableHead,
     TableHeader,
     TableRow,
+    buttonVariants,
+    dateWriter,
     useFormat,
+    useLocale,
+    utcDay,
 } from '@ferrohealth/ui';
-import { Head } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
+import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow } from '@/types/view';
@@ -40,13 +45,36 @@ type Summary = {
     allergies: Part<Item[]>;
 };
 
-/** One list of the summary's rail: its heading, its line and its entries, or how its read failed. */
+/**
+ * The onset of a problem as the summary writes it: a whole day, a month or a year (the partial
+ * dates a `DV_DATE_TIME` admits) after "Since", and any other text as it is.
+ */
+function useOnset(): (value: string) => string {
+    const t = useViewerMessages().summary;
+    const locale = useLocale();
+    const { preferences } = usePage().props;
+    const day = dateWriter(locale, 'UTC', preferences.dateFormat);
+    return (value) => {
+        const whole = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+        if (whole?.[1]) return fill(t.since, { date: day.date(utcDay(whole[1])) });
+        const month = /^(\d{4})-(\d{2})$/.exec(value);
+        if (month?.[1] && month[2]) {
+            const at = new Date(Date.UTC(Number(month[1]), Number(month[2]) - 1, 1));
+            const written = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+            return fill(t.since, { date: written.format(at) });
+        }
+        if (/^\d{4}$/.test(value)) return fill(t.since, { date: value });
+        return value;
+    };
+}
+
+/** One list of the summary's rail as a card: its heading and its entries, or how its read failed. */
 function Rail({
     title,
-    line,
     part,
     none,
-}: Readonly<{ title: string; line: string; part: Part<Item[]>; none: string }>) {
+    lead,
+}: Readonly<{ title: string; part: Part<Item[]>; none: string; lead?: (detail: string) => string }>) {
     const t = useViewerMessages().summary;
     let body: ReactNode;
     if (part.state === 'failed') body = <FailureNote failure={part.failure} />;
@@ -54,26 +82,29 @@ function Rail({
     else
         body = (
             <ul className="flex flex-col gap-3">
-                {part.value.map((item, index) => (
-                    <li key={item.composition ?? index} className="flex flex-col">
-                        <span className="text-sm font-medium">{item.title ?? t.unnamed}</span>
-                        {item.details.length > 0 ? (
-                            <span className="text-muted-foreground text-sm">{item.details.join(' · ')}</span>
-                        ) : null}
-                    </li>
-                ))}
+                {part.value.map((item, index) => {
+                    const [first, ...rest] = item.details;
+                    const details = first !== undefined && lead ? [lead(first), ...rest] : item.details;
+                    return (
+                        <li key={item.composition ?? index} className="flex flex-col">
+                            <span className="text-sm font-medium">{item.title ?? t.unnamed}</span>
+                            {details.length > 0 ? (
+                                <span className="text-muted-foreground text-sm">{details.join(' · ')}</span>
+                            ) : null}
+                        </li>
+                    );
+                })}
             </ul>
         );
     return (
-        <section aria-labelledby={`rail-${title}`} className="flex flex-col gap-3">
-            <div className="flex flex-col">
-                <h2 id={`rail-${title}`} className="text-base font-semibold">
-                    {title}
-                </h2>
-                <span className="text-muted-foreground text-xs">{line}</span>
-            </div>
-            {body}
-        </section>
+        <Card>
+            <CardHeader>
+                <CardTitle>
+                    <h2>{title}</h2>
+                </CardTitle>
+            </CardHeader>
+            <CardContent>{body}</CardContent>
+        </Card>
     );
 }
 
@@ -85,26 +116,34 @@ export default function RecordSummary({
     ehrId,
     record,
     summary,
-}: Readonly<{ ehrId: string; record: Part<PatientRow>; summary: Summary }>) {
+    now,
+}: Readonly<{ ehrId: string; record: Part<PatientRow>; summary: Summary; now: string }>) {
     const t = useViewerMessages().summary;
-    const { moment, number } = useFormat();
+    const { number, recent: written } = useFormat();
+    const onset = useOnset();
     const title = record.state === 'read' ? (record.value.name ?? t.unnamedRecord) : t.unnamedRecord;
     const { recent } = summary;
     return (
         <>
             <Head title={title} />
             <div className="flex flex-col gap-6">
-                <RecordHeader ehrId={ehrId} record={record} active="summary" />
+                <RecordHeader ehrId={ehrId} record={record} active="summary" now={now} />
                 <div className="grid gap-6 lg:grid-cols-3">
-                    <Card className="min-w-0 lg:col-span-2">
+                    <Card className="min-w-0 self-start lg:col-span-2">
                         <CardHeader>
                             <CardTitle>
                                 <h2>{t.recent}</h2>
                             </CardTitle>
                             {record.state === 'read' ? (
-                                <CardDescription>
-                                    {fill(t.all, { count: number(record.value.compositions) })}
-                                </CardDescription>
+                                <CardAction>
+                                    <Link
+                                        href={recordHref(ehrId, 'compositions')}
+                                        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                                        aria-label={fill(t.allLabel, { count: number(record.value.compositions) })}
+                                    >
+                                        {fill(t.all, { count: number(record.value.compositions) })}
+                                    </Link>
+                                </CardAction>
                             ) : null}
                         </CardHeader>
                         <CardContent>
@@ -118,17 +157,21 @@ export default function RecordSummary({
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>{t.composition}</TableHead>
-                                            <TableHead>{t.composer}</TableHead>
-                                            <TableHead>{t.time}</TableHead>
+                                            <TableHead className="hidden sm:table-cell">{t.composer}</TableHead>
+                                            <TableHead className="text-right sm:text-left">{t.time}</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {recent.value.map((row, index) => (
                                             <TableRow key={row.composition ?? index}>
-                                                <TableCell className="font-medium">{row.name ?? t.unnamed}</TableCell>
-                                                <TableCell>{row.composer ?? ''}</TableCell>
-                                                <TableCell className="text-muted-foreground">
-                                                    {row.start ? moment(row.start) : ''}
+                                                <TableCell className="font-medium whitespace-normal">
+                                                    {row.name ?? t.unnamed}
+                                                </TableCell>
+                                                <TableCell className="hidden sm:table-cell">
+                                                    {row.composer ?? ''}
+                                                </TableCell>
+                                                <TableCell className="text-muted-foreground text-right whitespace-nowrap sm:text-left">
+                                                    {row.start ? written(row.start, now) : ''}
                                                 </TableCell>
                                             </TableRow>
                                         ))}
@@ -137,20 +180,10 @@ export default function RecordSummary({
                             )}
                         </CardContent>
                     </Card>
-                    <aside className="flex flex-col gap-6">
-                        <Rail title={t.problems} line={t.problemsLine} part={summary.problems} none={t.noProblems} />
-                        <Rail
-                            title={t.medication}
-                            line={t.medicationLine}
-                            part={summary.medication}
-                            none={t.noMedication}
-                        />
-                        <Rail
-                            title={t.allergies}
-                            line={t.allergiesLine}
-                            part={summary.allergies}
-                            none={t.noAllergies}
-                        />
+                    <aside className="flex min-w-0 flex-col gap-6">
+                        <Rail title={t.problems} part={summary.problems} none={t.noProblems} lead={onset} />
+                        <Rail title={t.medication} part={summary.medication} none={t.noMedication} />
+                        <Rail title={t.allergies} part={summary.allergies} none={t.noAllergies} />
                     </aside>
                 </div>
             </div>

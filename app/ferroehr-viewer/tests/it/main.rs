@@ -12,6 +12,8 @@
 #[cfg(test)]
 mod account;
 #[cfg(test)]
+mod compositions;
+#[cfg(test)]
 mod dashboard;
 #[cfg(test)]
 mod ehrs;

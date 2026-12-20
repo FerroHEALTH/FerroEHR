@@ -1,0 +1,1 @@
+- The viewer's record has a **Compositions** tab: every composition of the record newest first with its template, composer, start time and version, narrowed by a part of its name, its template and its composer. The record header shows the age beside the date of birth, the summary draws its lists as cards with a problem's onset as "Since", and its **All** link opens the list.

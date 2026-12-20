@@ -14,7 +14,8 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use uuid::Uuid;
 
-use crate::cdr::Cdr;
+use crate::cdr::patients::Patient;
+use crate::cdr::{Cdr, CdrError};
 use crate::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
@@ -38,12 +39,7 @@ pub async fn summary(
         cdr.entries(&credential, MEDICATION, ehr_id),
         cdr.entries(&credential, ALLERGIES, ehr_id),
     );
-    let head = match head {
-        Ok(None) => laravel::abort!(404),
-        Ok(Some(patient)) => Ok(patient),
-        Err(error) => Err(error),
-    };
-    let record = Part::of("record", head, Row::from);
+    let record = header(head)?;
     let items = |list: Vec<_>| list.into_iter().map(Item::from).collect::<Vec<_>>();
     let summary = Summary {
         recent: Part::of("recent compositions", recent, |list| {
@@ -55,9 +51,22 @@ pub async fn summary(
     };
     Ok(inertia::render(
         "Record/Summary",
-        props! { ehrId => ehr_id, record => record, summary => summary },
+        props! { ehrId => ehr_id, record => record, summary => summary, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
+}
+
+/// The header of a record from the read of its patient-list row.
+///
+/// # Errors
+/// Fails with a `404` when the CDR holds no such EHR.
+pub fn header(read: Result<Option<Patient>, CdrError>) -> laravel::Result<Part<Row>> {
+    let read = match read {
+        Ok(None) => laravel::abort!(404),
+        Ok(Some(patient)) => Ok(patient),
+        Err(error) => Err(error),
+    };
+    Ok(Part::of("record", read, Row::from))
 }
 
 /// `DELETE /patients/{ehr_id}`: deletes the EHR and goes to the patient

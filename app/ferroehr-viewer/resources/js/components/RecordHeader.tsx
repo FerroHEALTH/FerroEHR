@@ -25,10 +25,21 @@ import { revealSubject } from '@/lib/subject';
 import type { Part, PatientRow } from '@/types/view';
 
 /** The views of a record that are built, each its own page. */
-type RecordView = 'summary';
+type RecordView = 'summary' | 'compositions';
+
+/** The whole years from the calendar day `birthDate` to the day of the instant `now`, in UTC. */
+function age(birthDate: string, now: string): number {
+    const born = utcDay(birthDate);
+    const today = new Date(now);
+    const years = today.getUTCFullYear() - born.getUTCFullYear();
+    const before =
+        today.getUTCMonth() < born.getUTCMonth() ||
+        (today.getUTCMonth() === born.getUTCMonth() && today.getUTCDate() < born.getUTCDate());
+    return before ? years - 1 : years;
+}
 
 /** The facts every page of a record leads with (`views::patients::Row`). */
-function Facts({ record }: Readonly<{ record: PatientRow }>) {
+function Facts({ record, now }: Readonly<{ record: PatientRow; now: string }>) {
     const t = useViewerMessages().record;
     const locale = useLocale();
     const { preferences } = usePage().props;
@@ -41,7 +52,9 @@ function Facts({ record }: Readonly<{ record: PatientRow }>) {
     };
     const facts = [
         record.sex,
-        record.birthDate ? fill(t.born, { date: day.date(utcDay(record.birthDate)) }) : null,
+        record.birthDate
+            ? fill(t.bornAged, { date: day.date(utcDay(record.birthDate)), age: age(record.birthDate, now) })
+            : null,
     ].filter((fact): fact is string => fact !== null);
     return (
         <span className="text-muted-foreground inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -78,7 +91,8 @@ export function RecordHeader({
     ehrId,
     record,
     active,
-}: Readonly<{ ehrId: string; record: Part<PatientRow>; active: RecordView }>) {
+    now,
+}: Readonly<{ ehrId: string; record: Part<PatientRow>; active: RecordView; now: string }>) {
     const t = useViewerMessages().record;
     const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
     const [deleting, setDeleting] = useState(false);
@@ -94,7 +108,14 @@ export function RecordHeader({
     const tabs = (
         <PageTabs
             label={t.views}
-            tabs={[{ title: t.summary, href: recordHref(ehrId), isActive: active === 'summary' }]}
+            tabs={[
+                { title: t.summary, href: recordHref(ehrId), isActive: active === 'summary' },
+                {
+                    title: t.compositions,
+                    href: recordHref(ehrId, 'compositions'),
+                    isActive: active === 'compositions',
+                },
+            ]}
         />
     );
     if (record.state === 'failed') {
@@ -111,7 +132,7 @@ export function RecordHeader({
             <RefusalAlert code={errors?.cdr} />
             <PageHeader
                 title={patient.name ?? t.noCard}
-                description={<Facts record={patient} />}
+                description={<Facts record={patient} now={now} />}
                 more={[
                     { id: 'copy', label: t.copyEhrId, onSelect: () => copyEhrId(ehrId, t.copied) },
                     { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
