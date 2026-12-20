@@ -15,7 +15,7 @@ import {
     useLocale,
     type ChartPoint,
 } from '@ferrohealth/ui';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -57,6 +57,13 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
     const t = useViewerMessages().results;
     const { number, moment, recent, date } = useFormat();
     const locale = useLocale();
+    const { preferences, site } = usePage().props;
+    // The axis writes day and month alone, as the canvas does; the summary line under it names the years.
+    const dayMonth = new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        timeZone: preferences.timeZone ?? site.time_zone,
+    });
     const magnitude = (value: string | null) => {
         const parsed = Number(value);
         return value !== null && Number.isFinite(parsed) ? number(parsed) : (value ?? '');
@@ -105,7 +112,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                     data={data}
                     xKey="when"
                     series={[{ key: 'value', label: t.result }]}
-                    formatX={(value) => date(value)}
+                    formatX={(value) => dayMonth.format(new Date(value))}
                     reference={high !== null && Number.isFinite(high) ? { value: high, label: t.upper } : undefined}
                     summary={fill(t.summary, {
                         count: number(data.length),
@@ -163,7 +170,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
  */
 export default function RecordResults({ ehrId, record, results, now }: Readonly<Props>) {
     const t = useViewerMessages().results;
-    const { number, recent } = useFormat();
+    const { number, date } = useFormat();
     const all = results.state === 'read' ? seriesOf(results.value, t.unnamed) : [];
     const [picked, setPicked] = useState<string | null>(null);
     const shown = all.find((series) => series.name === picked) ?? all[0];
@@ -202,7 +209,7 @@ export default function RecordResults({ ehrId, record, results, now }: Readonly<
                                                         ? fill(t.latest, {
                                                               value: written,
                                                               units: latest.units ?? '',
-                                                              when: recent(latest.time, now),
+                                                              when: date(latest.time),
                                                           })
                                                         : written}
                                                 </span>
