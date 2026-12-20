@@ -89,9 +89,9 @@ async fn an_extract_naming_its_subject_is_refused_on_import() {
     let target = strict(&target_db.pool());
 
     let ehr = seed_ehr_with_named_subject(&source).await;
-    let mut extracts = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     let extract: Extract =
-        openehr_its::json::from_canonical_value(&extracts.remove(0)).expect("EXTRACT deserializes");
+        openehr_its::json::from_canonical_value(&exported).expect("EXTRACT deserializes");
 
     let refused = target
         .import_ehr(None, extract)

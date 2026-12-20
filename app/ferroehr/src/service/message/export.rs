@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! EHR-Extract export (`export_ehrs` / `export_ehr_extracts`) over the
+//! EHR-Extract export (`export_ehr` / `export_ehr_extracts`) over the
 //! greenfield versioned store.
 //!
 //! Spec: the RM EHR-Extract IM in
@@ -84,6 +84,16 @@ impl VersionSelection {
     }
 }
 
+/// One manifest entity's content items, before the namespace rewrite, and the
+/// key of the `EXTRACT_ENTITY_CHAPTER` they fill (`extract_entity_chapter.adoc`).
+#[derive(Debug)]
+struct EntityChapter {
+    /// The manifest entity's `extract_id_key`.
+    extract_id_key: String,
+    /// The entity's `OPENEHR_CONTENT_ITEM`s.
+    items: Vec<Value>,
+}
+
 /// The concrete RM versioned-object class per stored `kind` (RM ehr master04:
 /// `VERSIONED_COMPOSITION` / `VERSIONED_EHR_STATUS` / `VERSIONED_FOLDER`).
 ///
@@ -119,15 +129,16 @@ fn x_versioned_type(kind: &str) -> &'static str {
 }
 
 impl FerroEhrService {
-    /// `export_ehrs(an_ehr_id)` — the whole-EHR, latest-only export as a
-    /// single-element `List<EXTRACT>`. A
-    /// completed export is audited for non-repudiation (an outbound Extract
+    /// The whole-EHR, latest-only export of `an_ehr_id` as one `EXTRACT`
+    /// whose one entity chapter is keyed by the EHR id.
+    ///
+    /// A completed export is audited for non-repudiation (an outbound Extract
     /// communication → `EventActionCode::Read`).
     ///
     /// # Errors
     /// - `ehr_id_does_not_exist` — no EHR with `an_ehr_id`.
     /// - `exception` — a database/codec fault while building the extract.
-    pub async fn extract_ehrs(&self, an_ehr_id: EhrId) -> Result<Vec<Value>, ServiceError> {
+    pub async fn export_ehr(&self, an_ehr_id: EhrId) -> Result<Value, ServiceError> {
         if !self.extract_ehr_exists(an_ehr_id).await? {
             return Err(ServiceError::not_found(
                 Missing::Ehr,
@@ -136,18 +147,22 @@ impl FerroEhrService {
         }
         self.admit_export(an_ehr_id).await?;
         let mut served = Vec::new();
-        let extract = self.export_whole_ehr(an_ehr_id, 1, &mut served).await?;
+        let extract = self.export_whole_ehr(an_ehr_id, &mut served).await?;
         let content = Some(served_content(served, false));
         let recorded = self.emit_extract_audit(an_ehr_id, EventActionCode::Read, content);
         recorded.await?;
-        Ok(vec![extract])
+        Ok(extract)
     }
 
-    /// `export_ehr_extracts(extract_spec)` — one `EXTRACT` per manifest
-    /// entity, honouring `EXTRACT_VERSION_SPEC` + the item-list selector
-    /// (RM `ehr_extract` `master09-semantics.adoc` §Creation
-    /// Semantics). One completed-export audit event is emitted per distinct
-    /// exported EHR (outbound → `EventActionCode::Read`; non-repudiation).
+    /// `export_ehr_extracts(extract_spec)` — one `EXTRACT` holding one
+    /// `EXTRACT_ENTITY_CHAPTER` per manifest entity, in manifest order,
+    /// honouring `EXTRACT_VERSION_SPEC` + the item-list selector.
+    ///
+    /// RM `ehr_extract` `master04-common_package.adoc` §The Manifest: each
+    /// entity "will be allocated a separate chapter in the resulting Extract";
+    /// `master09-semantics.adoc` §Creation Semantics builds the content. One
+    /// completed-export audit event is emitted per distinct exported EHR
+    /// (outbound → `EventActionCode::Read`; non-repudiation).
     ///
     /// # Errors
     /// - `precondition_violation` (`400`) — an unsupported
@@ -164,17 +179,17 @@ impl FerroEhrService {
     pub async fn export_ehr_extracts(
         &self,
         extract_spec: ExtractSpec,
-    ) -> Result<Vec<Value>, ServiceError> {
+    ) -> Result<Value, ServiceError> {
         let sel = version_selection(&extract_spec)?;
         super::extract_type::validate_extract_type(&extract_spec)?;
         let link_depth = extract_spec.link_depth;
         let criteria_present = !extract_spec.criteria.as_ref().is_none_or(Vec::is_empty);
         let spec_value = openehr_its::json::to_canonical_value(&extract_spec);
 
-        let mut out = Vec::with_capacity(extract_spec.manifest.entities.len());
+        let mut entities = Vec::with_capacity(extract_spec.manifest.entities.len());
         let mut exported_ehrs: std::collections::BTreeMap<EhrId, Vec<ContentIds>> =
             std::collections::BTreeMap::new();
-        for (idx, entity) in extract_spec.manifest.entities.iter().enumerate() {
+        for entity in &extract_spec.manifest.entities {
             let ehr_id =
                 resolve_entity_ehr(self, entity.ehr_id.as_deref(), entity.subject_id.as_deref())
                     .await?;
@@ -196,18 +211,18 @@ impl FerroEhrService {
             }
             self.follow_links(ehr_id, &mut items, &mut included, sel, link_depth, served)
                 .await?;
-            let mut demographics = self.demographic_chapter_items(&items, sel).await?;
-            rewrite_content_refs(&mut items);
-            rewrite_content_refs(&mut demographics);
-            let seq = i32::try_from(idx + 1).unwrap_or(i32::MAX);
-            out.push(self.assemble_extract(items, &demographics, spec_value.clone(), seq));
+            entities.push(EntityChapter {
+                extract_id_key: entity.extract_id_key.clone(),
+                items,
+            });
         }
+        let extract = self.assemble_extract(entities, sel, spec_value).await?;
         for (ehr_id, served) in exported_ehrs {
             let content = Some(served_content(served, sel.include_revision_history));
             let recorded = self.emit_extract_audit(ehr_id, EventActionCode::Read, content);
             recorded.await?;
         }
-        Ok(out)
+        Ok(extract)
     }
 
     /// The EHR each manifest entity names, in manifest order, for the access
@@ -631,67 +646,67 @@ impl FerroEhrService {
         Ok(out)
     }
 
-    /// Assemble the top-level `EXTRACT` from its (already namespace-rewritten)
-    /// content items and the `EXTRACT_SPEC` that reflects the actual content
-    /// (`extract.adoc`: the `specification` "might not be identical with the
-    /// specification of the corresponding request").
-    fn assemble_extract(
+    /// Assemble the one `EXTRACT` of a request: an `EXTRACT_ENTITY_CHAPTER`
+    /// per entity, then one demographics `EXTRACT_CHAPTER` holding every
+    /// locally held party the content references, with every reference
+    /// rewritten to the extract-local namespace.
+    ///
+    /// RM `ehr_extract` `master04-common_package.adoc` §The Manifest and
+    /// §Participations ("dedicate a single chapter to all demographic
+    /// entities"); `master09-semantics.adoc` §Creation Semantics resolves the
+    /// references before the rewrite. The `specification` reflects the actual
+    /// content (`extract.adoc`), and `sequence_nr` is 1, the one response.
+    ///
+    /// # Errors
+    /// The demographic reads of [`Self::demographic_chapter_items`].
+    async fn assemble_extract(
         &self,
-        content_items: Vec<Value>,
-        demographic_items: &[Value],
+        mut entities: Vec<EntityChapter>,
+        sel: VersionSelection,
         specification: Value,
-        sequence_nr: i32,
-    ) -> Value {
-        let mut extract = json!({
+    ) -> Result<Value, ServiceError> {
+        let referenced: Vec<Value> = entities
+            .iter()
+            .flat_map(|entity| entity.items.iter().cloned())
+            .collect();
+        let mut demographics = self.demographic_chapter_items(&referenced, sel).await?;
+        rewrite_content_refs(&mut demographics);
+        let mut chapters = Vec::with_capacity(entities.len() + 1);
+        for entity in &mut entities {
+            rewrite_content_refs(&mut entity.items);
+            chapters.push(json!({
+                "_type": "EXTRACT_ENTITY_CHAPTER",
+                "name": { "_type": "DV_TEXT", "value": "openEHR content" },
+                "archetype_node_id": "EXTRACT_ENTITY_CHAPTER",
+                "items": std::mem::take(&mut entity.items),
+                "extract_id_key": entity.extract_id_key,
+            }));
+        }
+        if !demographics.is_empty() {
+            chapters.push(json!({
+                "_type": "EXTRACT_CHAPTER",
+                "name": { "_type": "DV_TEXT", "value": "demographics" },
+                "archetype_node_id": "EXTRACT_CHAPTER",
+                "items": demographics,
+            }));
+        }
+        Ok(json!({
             "_type": "EXTRACT",
             "name": { "_type": "DV_TEXT", "value": "EHR Extract" },
             "archetype_node_id": "EXTRACT",
-            "chapters": [ {
-                "_type": "EXTRACT_CHAPTER",
-                "name": { "_type": "DV_TEXT", "value": "openEHR content" },
-                "archetype_node_id": "EXTRACT_CHAPTER",
-                "items": [],
-            } ],
+            "chapters": chapters,
             "time_created": {
                 "_type": "DV_DATE_TIME",
                 "value": jiff::Timestamp::now().to_string(),
             },
             "system_id": { "_type": "HIER_OBJECT_ID", "value": self.effective_system_id() },
-            "sequence_nr": sequence_nr,
-        });
-        // The literal above created `chapters` with exactly one EXTRACT_CHAPTER
-        // (the openEHR content chapter); fill its `items` through the map rather
-        // than a panicking index-assign.
-        if let Some(chapter) = extract
-            .get_mut("chapters")
-            .and_then(Value::as_array_mut)
-            .and_then(|chapters| chapters.first_mut())
-            .and_then(Value::as_object_mut)
-        {
-            chapter.insert("items".to_owned(), Value::Array(content_items));
-        }
-        // A demographics chapter carries the locally-held PARTYs referenced by
-        // the content (`master09-semantics.adoc` §Creation Semantics: "Create a
-        // demographics `EXTRACT_CHAPTER` and write the `PARTYs` in"); omitted
-        // when nothing local is referenced.
-        if !demographic_items.is_empty()
-            && let Some(chapters) = extract.get_mut("chapters").and_then(Value::as_array_mut)
-        {
-            chapters.push(json!({
-                "_type": "EXTRACT_CHAPTER",
-                "name": { "_type": "DV_TEXT", "value": "demographics" },
-                "archetype_node_id": "EXTRACT_CHAPTER",
-                "items": demographic_items,
-            }));
-        }
-        if let Some(obj) = extract.as_object_mut() {
-            obj.insert("specification".to_owned(), specification);
-        }
-        extract
+            "sequence_nr": 1,
+            "specification": specification,
+        }))
     }
 
     /// A synthetic `EXTRACT_SPEC` describing a whole-EHR, latest-only export (for
-    /// `export_ehrs`, which takes no spec) — one entity keyed by the EHR id.
+    /// [`Self::export_ehr`], which takes no spec): one entity keyed by the EHR id.
     fn whole_ehr_spec(ehr_id: EhrId) -> Value {
         json!({
             "_type": "EXTRACT_SPEC",
@@ -727,14 +742,12 @@ impl FerroEhrService {
         })
     }
 
-    /// Build a single whole-EHR `EXTRACT` (every versioned object of the EHR,
-    /// latest version only) — the body of `export_ehrs`. The Creation-Semantics
-    /// order is preserved: build content, resolve demographic references, then
-    /// rewrite content refs to the extract-local namespace.
+    /// Build the whole-EHR `EXTRACT` of [`Self::export_ehr`]: every versioned
+    /// object of the EHR, latest version only, in one entity chapter keyed by
+    /// the EHR id.
     async fn export_whole_ehr(
         &self,
         ehr_id: EhrId,
-        sequence_nr: i32,
         served: &mut Vec<ContentIds>,
     ) -> Result<Value, ServiceError> {
         let sel = VersionSelection::latest_only();
@@ -746,15 +759,12 @@ impl FerroEhrService {
                     .await?,
             );
         }
-        let mut demographics = self.demographic_chapter_items(&items, sel).await?;
-        rewrite_content_refs(&mut items);
-        rewrite_content_refs(&mut demographics);
-        Ok(self.assemble_extract(
+        let entity = EntityChapter {
+            extract_id_key: ehr_id.to_string(),
             items,
-            &demographics,
-            Self::whole_ehr_spec(ehr_id),
-            sequence_nr,
-        ))
+        };
+        self.assemble_extract(vec![entity], sel, Self::whole_ehr_spec(ehr_id))
+            .await
     }
 }
 

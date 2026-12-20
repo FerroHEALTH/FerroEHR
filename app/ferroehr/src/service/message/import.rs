@@ -82,6 +82,7 @@ use crate::versioning::object_version_id::{
 use openehr_base::prelude::ObjectRef;
 use openehr_rm::v1_2::common::generic::audit_details::AuditDetails;
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
+use openehr_rm::v1_2::ehr_extract::common::extract_chapter::ExtractChapter;
 
 impl FerroEhrService {
     /// `import_ehr(an_ehr_id[0..1], an_extract)` — clone a whole EHR into an
@@ -346,21 +347,34 @@ fn kind_from_x_versioned(xtype: &str) -> Option<Kind> {
     }
 }
 
-/// The source EHR id an `import_ehr` clone reuses when no fixed id is given —
-/// `EXTRACT_SPEC.manifest.entities[0].ehr_id` (a whole-EHR export always names
-/// it). master06 §Copying Case 1.
+/// The source EHR id an `import_ehr` clone reuses when no fixed id is given:
+/// the `ehr_id` of the manifest entity the extract's entity chapter is keyed
+/// by, or of the manifest's one entity when the content sits in a plain
+/// chapter (master06 §Copying Case 1; `extract_entity_chapter.adoc`).
 fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
-    let raw = extract
+    let entities = extract
         .specification
         .as_ref()
-        .and_then(|s| s.manifest.entities.first())
-        .and_then(|e| e.ehr_id.as_deref())
-        .ok_or_else(|| {
-            ServiceError::precondition(
-                "import_ehr without a fixed ehr_id requires the extract's EXTRACT_SPEC to \
-                 name the source EHR id (specification.manifest.entities[0].ehr_id)",
-            )
-        })?;
+        .map_or(&[][..], |s| &*s.manifest.entities);
+    let key = extract
+        .chapters
+        .iter()
+        .flatten()
+        .find_map(|chapter| match chapter {
+            ExtractChapter::ExtractEntityChapter(entity) => Some(&entity.extract_id_key),
+            ExtractChapter::ExtractChapter(_) => None,
+        });
+    let entity = match (key, entities) {
+        (Some(key), _) => entities.iter().find(|e| &e.extract_id_key == key),
+        (None, [only]) => Some(only),
+        (None, _) => None,
+    };
+    let raw = entity.and_then(|e| e.ehr_id.as_deref()).ok_or_else(|| {
+        ServiceError::precondition(
+            "import_ehr without a fixed ehr_id requires the extract's EXTRACT_SPEC manifest \
+             to name the source EHR id of its entity chapter",
+        )
+    })?;
     #[expect(
         clippy::map_err_ignore,
         reason = "the mapped error already echoes the rejected token; the \
@@ -397,9 +411,23 @@ fn reject_duplicate_singleton_containers(
 /// item's `X_VERSIONED_*` wrapper contributes its `ORIGINAL_VERSION`s to one
 /// [`ImportContainer`]; branch / multi-system version trees are first-class
 /// (master06 §Distributed Versioning).
+///
+/// An import lands in one EHR, so an extract carrying the chapters of more
+/// than one entity (`master04-common_package.adoc` §The Manifest) is refused.
 pub(super) fn parse_import_containers(
     extract: &Extract,
 ) -> Result<(Vec<ImportContainer>, Vec<ImportContainer>), ServiceError> {
+    let entity_chapters = extract
+        .chapters
+        .iter()
+        .flatten()
+        .filter(|chapter| matches!(chapter, ExtractChapter::ExtractEntityChapter(_)))
+        .count();
+    if entity_chapters > 1 {
+        return Err(ServiceError::precondition(format!(
+            "an import lands in one EHR; the extract carries {entity_chapters} entity chapters"
+        )));
+    }
     let value = openehr_its::json::to_canonical_value(extract);
     let empty: Vec<Value> = Vec::new();
     let mut by_container: BTreeMap<VoId, ImportContainer> = BTreeMap::new();

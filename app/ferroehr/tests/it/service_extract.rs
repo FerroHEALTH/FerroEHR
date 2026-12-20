@@ -25,18 +25,21 @@ async fn export_ehrs_carries_every_versioned_object_latest_only() {
     let (_db, svc) = crate::fixtures::service().await;
     let (ehr, _status_vo) = seed_extract_ehr(&svc).await;
 
-    let extracts = svc.extract_ehrs(ehr).await.expect("export_ehrs");
-    assert_eq!(
-        extracts.len(),
-        1,
-        "one EHR id → a one-element List<EXTRACT>"
-    );
-    let extract = &extracts[0];
+    let exported = svc.export_ehr(ehr).await.expect("export_ehr");
+    let extract = &exported;
 
     // EXTRACT envelope.
     assert_eq!(extract["_type"], json!("EXTRACT"));
     assert_eq!(extract["sequence_nr"], json!(1));
-    assert_eq!(extract["chapters"][0]["_type"], json!("EXTRACT_CHAPTER"));
+    assert_eq!(
+        extract["chapters"][0]["_type"],
+        json!("EXTRACT_ENTITY_CHAPTER"),
+        "the EHR is one entity chapter (RM ehr_extract master04 §The Manifest)"
+    );
+    assert_eq!(
+        extract["chapters"][0]["extract_id_key"],
+        json!(ehr.to_string())
+    );
     assert!(
         extract["system_id"]["value"].is_string(),
         "EXTRACT.system_id is a HIER_OBJECT_ID"
@@ -135,12 +138,11 @@ async fn export_ehr_extracts_honours_item_list_and_all_versions() {
     }))
     .expect("EXTRACT_SPEC");
 
-    let extracts = svc
+    let exported = svc
         .export_ehr_extracts(spec)
         .await
         .expect("export_ehr_extracts");
-    assert_eq!(extracts.len(), 1, "one entity → one EXTRACT");
-    let extract = &extracts[0];
+    let extract = &exported;
 
     // Only the requested EHR_STATUS container is in the extract.
     let its = items(extract);
@@ -177,7 +179,7 @@ async fn export_ehr_extracts_honours_item_list_and_all_versions() {
 async fn export_ehrs_unknown_ehr_is_ehr_id_does_not_exist() {
     let (_db, svc) = crate::fixtures::service().await;
     let err = svc
-        .extract_ehrs(ferroehr::ids::EhrId(uuid::Uuid::now_v7()))
+        .export_ehr(ferroehr::ids::EhrId(uuid::Uuid::now_v7()))
         .await
         .expect_err("unknown EHR must fail");
     assert!(matches!(&err, ServiceError::NotFound(r) if r.kind == Missing::Ehr));
@@ -267,18 +269,18 @@ async fn extract_spec_flags_are_honoured() {
     // inline DV_MULTIMEDIA data.
     spec["extract_type"]["defining_code"]["code_string"] = json!("openehr-ehr");
     spec["include_multimedia"] = json!(false);
-    let extracts = svc
+    let exported = svc
         .export_ehr_extracts(openehr_its::json::from_canonical_value(&spec).expect("spec"))
         .await
         .expect("export");
-    let wire = serde_json::to_string(&extracts[0]).unwrap();
+    let wire = serde_json::to_string(&exported).unwrap();
     assert!(
         !wire.contains("\"data\":\"") || !wire.contains("DV_MULTIMEDIA"),
         "no inline multimedia data may remain when include_multimedia = false"
     );
 
     // Masked-with-item violates Item_validity on import.
-    let mut extract = extracts.into_iter().next().unwrap();
+    let mut extract = exported;
     extract["chapters"][0]["items"][0]["is_masked"] = json!(true);
     let err = svc
         .import_ehr(
@@ -349,19 +351,18 @@ async fn criteria_select_the_primary_set_ehr_bound() {
             "formalism": "AQL"
         }]),
     );
-    let extracts = svc
+    let exported = svc
         .export_ehr_extracts(spec)
         .await
         .expect("criteria-driven export");
-    assert_eq!(extracts.len(), 1, "one entity → one EXTRACT");
-    let its = items(&extracts[0]);
+    let its = items(&exported);
     assert_eq!(
         its.len(),
         1,
         "the criterion selects exactly the EHR_STATUS container: {its:#?}"
     );
     assert!(
-        find_by_xtype(&extracts[0], "X_VERSIONED_EHR_STATUS").is_some(),
+        find_by_xtype(&exported, "X_VERSIONED_EHR_STATUS").is_some(),
         "the selected container is the EHR_STATUS"
     );
 }
@@ -431,13 +432,12 @@ async fn criteria_select_from_a_non_queryable_ehr() {
             "formalism": "AQL"
         }]),
     );
-    let extracts = svc
+    let exported = svc
         .export_ehr_extracts(spec)
         .await
         .expect("criteria-driven export");
-    assert_eq!(extracts.len(), 1, "one entity, one EXTRACT");
     assert!(
-        find_by_xtype(&extracts[0], "X_VERSIONED_EHR_STATUS").is_some(),
+        find_by_xtype(&exported, "X_VERSIONED_EHR_STATUS").is_some(),
         "the criterion still selects the EHR_STATUS container"
     );
 }

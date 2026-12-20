@@ -196,11 +196,7 @@ async fn an_import_takes_the_ehr_row_lock_before_its_object_locks() {
         )
         .await
         .expect("directory");
-    let mut extract = source
-        .extract_ehrs(source_ehr)
-        .await
-        .expect("export")
-        .remove(0);
+    let mut extract = source.export_ehr(source_ehr).await.expect("export");
     let items = extract["chapters"][0]["items"]
         .as_array_mut()
         .expect("chapter items");

@@ -392,9 +392,9 @@ async fn import_writes_one_phi_free_outbox_row() {
         .map(|m| m.uid)
         .expect("status update");
 
-    let mut extracts = source.extract_ehrs(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr).await.expect("export");
     let extract: openehr_rm::v1_2::ehr_extract::common::extract::Extract =
-        openehr_its::json::from_canonical_value(&extracts.remove(0)).expect("typed extract");
+        openehr_its::json::from_canonical_value(&exported).expect("typed extract");
 
     // Import into the fresh (empty) target: exactly one import CONTRIBUTION.
     target.import_ehr(None, extract).await.expect("import_ehr");

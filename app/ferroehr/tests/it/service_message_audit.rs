@@ -90,8 +90,8 @@ async fn export_and_import_each_record_one_directed_extract_event() {
 
     let ehr = seed_full_ehr(&source).await;
     let extract = {
-        let mut extracts = source.extract_ehrs(ehr).await.expect("extract_ehrs");
-        openehr_its::json::from_canonical_value(&extracts.remove(0)).expect("EXTRACT")
+        let exported = source.export_ehr(ehr).await.expect("extract_ehrs");
+        openehr_its::json::from_canonical_value(&exported).expect("EXTRACT")
     };
     target.import_ehr(None, extract).await.expect("import_ehr");
 
@@ -114,8 +114,11 @@ async fn an_export_without_audit_configured_records_nothing_and_still_succeeds()
     let (_db, pool, svc) = repository().await;
 
     let ehr = seed_full_ehr(&svc).await;
-    let extracts = svc.extract_ehrs(ehr).await.expect("extract_ehrs");
-    assert_eq!(extracts.len(), 1, "the export itself is unaffected");
+    let exported = svc.export_ehr(ehr).await.expect("extract_ehrs");
+    assert_eq!(
+        exported["_type"], "EXTRACT",
+        "the export itself is unaffected"
+    );
 
     let recorded: i64 = sqlx::query_scalar("SELECT count(*) FROM audit.access_trail")
         .fetch_one(&pool)
@@ -145,8 +148,8 @@ async fn the_extract_records_carry_the_categories_of_the_data() {
 
     let ehr = seed_full_ehr(&source).await;
     let extract = {
-        let mut extracts = source.extract_ehrs(ehr).await.expect("extract_ehrs");
-        openehr_its::json::from_canonical_value(&extracts.remove(0)).expect("EXTRACT")
+        let exported = source.export_ehr(ehr).await.expect("extract_ehrs");
+        openehr_its::json::from_canonical_value(&exported).expect("EXTRACT")
     };
     target.import_ehr(None, extract).await.expect("import_ehr");
 

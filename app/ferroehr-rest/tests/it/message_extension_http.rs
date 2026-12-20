@@ -47,21 +47,22 @@ fn post(path: &str, content_type: &str, body: String) -> Request<Body> {
 
 // ── EHR-Extract export and import ────────────────────────────────────────────
 
-/// `export_ehrs(an_ehr_id)` answers `200` with a list of `EXTRACT`s: one
-/// `EXTRACT` carrying the EHR's versioned objects (an EHR fresh off `POST /ehr`
-/// holds its `EHR_STATUS` and `EHR_ACCESS` — RM ehr `master04` §EHR Creation).
+/// `export_ehrs(an_ehr_id)` answers `200` with one `EXTRACT` whose entity
+/// chapter, keyed by the EHR id, carries the EHR's versioned objects (an EHR
+/// fresh off `POST /ehr` holds its `EHR_STATUS` and `EHR_ACCESS`, RM ehr
+/// `master04` §EHR Creation).
 #[tokio::test]
 async fn export_ehrs_returns_one_extract_for_an_existing_ehr() {
     let (_pg, app) = common::test_router().await;
     let ehr_id = create_ehr(&app).await;
 
-    let (status, extracts) =
+    let (status, extract) =
         common::send_json(&app, get(&format!("/message/export/{ehr_id}"))).await;
-    assert_eq!(status, StatusCode::OK, "export: {extracts}");
-    let list = extracts.as_array().expect("a JSON array");
-    assert_eq!(list.len(), 1, "one EXTRACT per exported EHR");
-    assert_eq!(list[0]["_type"], "EXTRACT");
-    let items = list[0]["chapters"][0]["items"]
+    assert_eq!(status, StatusCode::OK, "export: {extract}");
+    assert_eq!(extract["_type"], "EXTRACT", "one EXTRACT, never an array");
+    assert_eq!(extract["chapters"][0]["_type"], "EXTRACT_ENTITY_CHAPTER");
+    assert_eq!(extract["chapters"][0]["extract_id_key"], ehr_id);
+    let items = extract["chapters"][0]["items"]
         .as_array()
         .expect("chapter items");
     assert!(
@@ -78,8 +79,8 @@ async fn export_ehrs_of_an_unknown_ehr_is_not_found() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
-/// `export_ehr_extracts(extract_spec)` answers `200` with one `EXTRACT` per
-/// manifest entity — the manifest naming the EHR by `ehr_id`
+/// `export_ehr_extracts(extract_spec)` answers `200` with one `EXTRACT` holding
+/// one entity chapter per manifest entity — the manifest naming the EHR by `ehr_id`
 /// (`extract_manifest.adoc` / `extract_entity_manifest.adoc`).
 #[tokio::test]
 async fn export_ehr_extracts_honours_the_manifest() {
@@ -115,8 +116,11 @@ async fn export_ehr_extracts_honours_the_manifest() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "export by spec: {body}");
-    let extracts: Value = serde_json::from_str(&body).expect("extract list json");
-    assert_eq!(extracts.as_array().expect("array").len(), 1);
+    let extract: Value = serde_json::from_str(&body).expect("extract json");
+    assert_eq!(extract["_type"], "EXTRACT", "one EXTRACT, never an array");
+    let chapters = extract["chapters"].as_array().expect("chapters");
+    assert_eq!(chapters[0]["_type"], "EXTRACT_ENTITY_CHAPTER");
+    assert_eq!(chapters[0]["extract_id_key"], ehr_id);
 }
 
 /// An entity naming neither `ehr_id` nor `subject_id` cannot be resolved —
@@ -218,6 +222,95 @@ async fn import_ehr_into_an_existing_id_is_a_conflict() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "duplicate id: {body}");
+}
+
+/// The body the export answers, sent unchanged to the import, lands the EHR
+/// in another CDR under the source id: the export writes the one form the
+/// import reads (RM `ehr_extract` `master04` §The Manifest, master06 §Copying
+/// Case 1).
+#[tokio::test]
+async fn an_exported_extract_imports_unchanged() {
+    let (_source_pg, source) = common::test_router().await;
+    let ehr_id = create_ehr(&source).await;
+    let (status, exported) = send_body(&source, get(&format!("/message/export/{ehr_id}"))).await;
+    assert_eq!(status, StatusCode::OK, "export: {exported}");
+
+    let (_target_pg, target) = common::test_router().await;
+    let (status, body) = send_body(
+        &target,
+        post("/message/import", "application/json", exported),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "import of the export: {body}");
+    let created: Value = serde_json::from_str(&body).expect("identifier json");
+    assert_eq!(created["uid"], ehr_id.as_str());
+    let (status, _body) = send_body(&target, get(&format!("/ehr/{ehr_id}"))).await;
+    assert_eq!(status, StatusCode::OK, "the imported EHR is readable");
+}
+
+/// A manifest of two EHRs exports one `EXTRACT` with an entity chapter per
+/// EHR, keyed in manifest order; an import lands in one EHR, so that extract
+/// is refused `400` and nothing is stored.
+#[tokio::test]
+async fn an_extract_of_two_entities_exports_as_one_and_is_refused_by_the_import() {
+    let (_pg, app) = common::test_router().await;
+    let first = create_ehr(&app).await;
+    let second = create_ehr(&app).await;
+    let entity = |key: &str| {
+        serde_json::json!({
+            "_type": "EXTRACT_ENTITY_MANIFEST",
+            "extract_id_key": key,
+            "ehr_id": key
+        })
+    };
+    let spec = serde_json::json!({
+        "_type": "EXTRACT_SPEC",
+        "extract_type": {
+            "_type": "DV_CODED_TEXT",
+            "value": "openehr-ehr",
+            "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
+                "code_string": "openehr-ehr"
+            }
+        },
+        "include_multimedia": false,
+        "priority": 0,
+        "link_depth": 0,
+        "manifest": {
+            "_type": "EXTRACT_MANIFEST",
+            "entities": [ entity(&first), entity(&second) ]
+        }
+    });
+    let (status, body) = send_body(
+        &app,
+        post("/message/export", "application/json", spec.to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "export by spec: {body}");
+    let extract: Value = serde_json::from_str(&body).expect("extract json");
+    assert_eq!(
+        common::entity_keys(&extract),
+        [first.as_str(), second.as_str()],
+        "one chapter per entity"
+    );
+
+    let (status, body) = send_body(
+        &app,
+        post(
+            &format!("/message/import?ehr_id={ABSENT}"),
+            "application/json",
+            body,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "two entities: {body}");
+    let (status, _body) = send_body(&app, get(&format!("/ehr/{ABSENT}"))).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "the refused import stored nothing"
+    );
 }
 
 /// `import_ehr_extract` lands a new versioned object in an EXISTING EHR (RM

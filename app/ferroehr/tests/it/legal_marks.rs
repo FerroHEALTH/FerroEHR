@@ -257,7 +257,7 @@ async fn a_whole_ehr_restriction_reaches_every_object_and_the_event_stream() {
          ehr_id scope too, unlike is_queryable"
     );
     let extract = svc
-        .extract_ehrs(ehr_id)
+        .export_ehr(ehr_id)
         .await
         .expect_err("an Extract of a restricted EHR is refused");
     assert!(matches!(&extract, ServiceError::Restricted(_)));
@@ -379,7 +379,7 @@ async fn a_research_objection_leaves_the_population_and_the_care_record_alone() 
         .map(|r| r.body)
         .expect("the treating clinician's read is untouched");
     let extract = svc
-        .extract_ehrs(ehr_id)
+        .export_ehr(ehr_id)
         .await
         .expect_err("an Extract of an objected EHR is refused");
     assert!(matches!(&extract, ServiceError::Restricted(_)));
@@ -400,7 +400,7 @@ async fn a_research_objection_leaves_the_population_and_the_care_record_alone() 
         .await
         .expect("record the override");
     assert_eq!(population_rows(&svc).await, 1);
-    svc.extract_ehrs(ehr_id)
+    svc.export_ehr(ehr_id)
         .await
         .expect("an overridden objection exports again");
     assert!(feed_rows(&svc, ehr_id).await > 0);
