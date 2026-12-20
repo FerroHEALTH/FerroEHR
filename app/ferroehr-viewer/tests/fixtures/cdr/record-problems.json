@@ -1,0 +1,12 @@
+{
+  "columns": [
+    { "name": "#0", "path": "c/uid/value" },
+    { "name": "#1", "path": "p/data[at0001]/items[at0002]/value/value" },
+    { "name": "#2", "path": "p/data[at0001]/items[at0077]/value/value" }
+  ],
+  "rows": [
+    ["4d5e6f7a-3b4c-4d5e-9f0a-1b2c3d4e5f6a::example.cdr::1", "Community-acquired pneumonia", "2026-12-16"],
+    ["5e6f7a8b-4c5d-4e6f-8a0b-2c3d4e5f6a7b::example.cdr::1", "Type 2 diabetes mellitus", "2019-03"],
+    ["6f7a8b9c-5d6e-4f7a-9b1c-3d4e5f6a7b8c::example.cdr::1", "Essential hypertension", null]
+  ]
+}

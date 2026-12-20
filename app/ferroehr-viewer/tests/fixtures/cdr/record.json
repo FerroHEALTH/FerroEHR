@@ -1,0 +1,18 @@
+{
+  "patients": [
+    {
+      "ehr_id": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+      "time_created": "2026-12-18T09:42:11.204Z",
+      "is_queryable": true,
+      "is_modifiable": true,
+      "subject_id": "****4821",
+      "subject_namespace": "example.mrn",
+      "name": "Jordan Sample",
+      "birth_date": "1980-01-01",
+      "sex": "Female",
+      "compositions": 214,
+      "last_committed": "2026-12-18T10:42:00Z"
+    }
+  ],
+  "total": 1
+}

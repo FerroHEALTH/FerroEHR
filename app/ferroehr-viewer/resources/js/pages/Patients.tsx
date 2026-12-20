@@ -27,41 +27,16 @@ import { useState, type FormEvent } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
-import { csrfToken } from '@/lib/session';
 import type { FrameProps } from '@/types/global';
-import type { Part } from '@/types/view';
-
-/** One EHR of the page (`views::patients::Row`). */
-type Row = {
-    ehrId: string;
-    name: string | null;
-    birthDate: string | null;
-    sex: string | null;
-    subject: string | null;
-    namespace: string | null;
-    compositions: number;
-    lastCommitted: string | null;
-    queryable: boolean;
-    modifiable: boolean;
-};
+import { copyEhrId, recordHref } from '@/lib/ehr';
+import { maskedSubject, revealSubject } from '@/lib/subject';
+import type { Part, PatientRow } from '@/types/view';
 
 /** A page of the list (`views::patients::Listing`). */
-type Listing = { rows: Row[]; total: number; index: number; size: PageSize };
+type Listing = { rows: PatientRow[]; total: number; index: number; size: PageSize };
 
 /** The page's props (`views::patients::Patients`). */
 type Patients = { search: string; listing: Part<Listing> };
-
-/** The whole subject id of `ehrId`, which the viewer reads from the EHR's status and the CDR logs. */
-async function revealed(ehrId: string): Promise<string | null> {
-    const answer = await fetch(`/patients/${ehrId}/subject`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-    });
-    if (!answer.ok) return null;
-    const body = (await answer.json()) as { subject: string | null };
-    return body.subject;
-}
 
 /**
  * The patient list: every EHR of the CDR newest first, each with its subject's name, date of birth
@@ -86,17 +61,21 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         visit(term.trim());
     };
     const reveal = (ehrId: string) => async () => {
-        const subject = await revealed(ehrId);
+        const subject = await revealSubject(ehrId);
         if (subject === null) toast(t.revealRefused);
         return subject;
     };
 
-    const columns: DataTableColumn<Row>[] = [
+    const columns: DataTableColumn<PatientRow>[] = [
         {
             id: 'patient',
             header: t.patient,
             enableSorting: false,
-            cell: ({ row }) => row.original.name ?? <span className="text-muted-foreground">{t.noCard}</span>,
+            cell: ({ row }) => (
+                <Link href={recordHref(row.original.ehrId)} className="font-medium hover:underline">
+                    {row.original.name ?? <span className="text-muted-foreground">{t.noCard}</span>}
+                </Link>
+            ),
         },
         {
             id: 'born',
@@ -116,7 +95,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                             <span className="text-muted-foreground">{row.original.namespace} /</span>
                         ) : null}
                         <MaskedIdentifier
-                            masked={row.original.subject.replace(/^\*+/, '•••• ')}
+                            masked={maskedSubject(row.original.subject)}
                             label={fill(t.subjectLabel, { ehr: row.original.ehrId.slice(0, 8) })}
                             reveal={reveal(row.original.ehrId)}
                         />
@@ -226,6 +205,10 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                         sorting={[]}
                         onSortingChange={() => undefined}
                         onPageChange={({ index, size }) => visit(search, index, size)}
+                        rowActions={(row) => [
+                            { id: 'open', label: t.open, href: recordHref(row.ehrId) },
+                            { id: 'copy', label: t.copyEhrId, onSelect: () => copyEhrId(row.ehrId, t.copied) },
+                        ]}
                         empty={<p className="text-muted-foreground text-sm">{search === '' ? t.none : t.noMatch}</p>}
                     />
                 ) : search !== '' && listing.failure.status === 400 ? (
