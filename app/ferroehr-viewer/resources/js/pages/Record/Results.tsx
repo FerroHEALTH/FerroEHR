@@ -1,0 +1,242 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import {
+    ChartCard,
+    StatusBadge,
+    Table,
+    TableBody,
+    TableCaption,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+    useFormat,
+    useLocale,
+    type ChartPoint,
+} from '@ferrohealth/ui';
+import { Head, Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+
+import { FailureNote } from '@/components/FailureNote';
+import { RecordHeader } from '@/components/RecordHeader';
+import { useViewerMessages } from '@/lang';
+import { flagOf, type Flag } from '@/lib/clinical';
+import { compositionHref, recordHref } from '@/lib/ehr';
+import { counted, fill } from '@/lib/format';
+import type { FrameProps } from '@/types/global';
+import type { Analyte, Part, PatientRow } from '@/types/view';
+
+/** The page's props (`handlers::record::results`). */
+type Props = { ehrId: string; record: Part<PatientRow>; results: Part<Analyte[]>; now: string };
+
+/** The results of one analyte, newest first. */
+type Series = { name: string; rows: Analyte[] };
+
+/** The results grouped by analyte, in the order of each analyte's newest result. */
+function seriesOf(results: readonly Analyte[], unnamed: string): Series[] {
+    const byName = new Map<string, Analyte[]>();
+    for (const row of results) {
+        const name = row.name ?? unnamed;
+        const rows = byName.get(name);
+        if (rows) rows.push(row);
+        else byName.set(name, [row]);
+    }
+    return [...byName].map(([name, rows]) => ({ name, rows }));
+}
+
+/** A flag as a badge, or nothing for a normal value. */
+function FlagBadge({ flag }: Readonly<{ flag: Flag }>) {
+    const t = useViewerMessages().results;
+    if (flag === null) return null;
+    return <StatusBadge tone="warn">{flag === 'high' ? t.high : t.low}</StatusBadge>;
+}
+
+/** The selected analyte: its heading, its results over time with the upper reference limit, and its table. */
+function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series: Series; now: string }>) {
+    const t = useViewerMessages().results;
+    const { number, moment, recent, date } = useFormat();
+    const locale = useLocale();
+    const { preferences, site } = usePage().props;
+    // The axis writes day and month alone, as the canvas does; the summary line under it names the years.
+    const dayMonth = new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        timeZone: preferences.timeZone ?? site.time_zone,
+    });
+    const magnitude = (value: string | null) => {
+        const parsed = Number(value);
+        return value !== null && Number.isFinite(parsed) ? number(parsed) : (value ?? '');
+    };
+    const latest = series.rows[0];
+    const units = latest?.units ?? '';
+    const range =
+        latest?.low != null && latest.high != null
+            ? fill(t.range, { low: magnitude(latest.low), high: magnitude(latest.high) })
+            : (latest?.guidance ?? null);
+    const timed = series.rows.filter((row) => row.time !== null && Number.isFinite(Number(row.value)));
+    const data: ChartPoint[] = timed
+        .slice()
+        .reverse()
+        .map((row) => ({ when: row.time ?? '', value: Number(row.value) }));
+    const high = latest?.high != null ? Number(latest.high) : null;
+    const oldest = timed.at(-1)?.time;
+    const newest = timed[0]?.time;
+    return (
+        <section className="flex min-w-0 flex-col gap-4" aria-labelledby="analyte">
+            <div className="flex flex-wrap items-start gap-3">
+                <div className="mr-auto flex min-w-0 flex-col gap-1">
+                    <h2 id="analyte" className="text-lg font-semibold">
+                        {series.name}
+                    </h2>
+                    <p className="text-muted-foreground text-sm">
+                        {[
+                            units,
+                            range ? fill(t.rangeLine, { range }) : '',
+                            counted(locale, series.rows.length, t.count, number(series.rows.length)),
+                        ]
+                            .filter((part) => part !== '')
+                            .join(' · ')}
+                    </p>
+                </div>
+                {latest ? (
+                    <p className="flex items-baseline gap-1.5">
+                        <span className="text-3xl font-semibold tabular-nums">{magnitude(latest.value)}</span>
+                        <span className="text-muted-foreground text-sm">{units}</span>
+                    </p>
+                ) : null}
+            </div>
+            {data.length > 1 && oldest && newest && latest ? (
+                <ChartCard
+                    title={t.chart}
+                    data={data}
+                    xKey="when"
+                    series={[{ key: 'value', label: t.result }]}
+                    formatX={(value) => dayMonth.format(new Date(value))}
+                    reference={high !== null && Number.isFinite(high) ? { value: high, label: t.upper } : undefined}
+                    summary={fill(t.summary, {
+                        count: number(data.length),
+                        name: series.name,
+                        first: date(oldest),
+                        last: date(newest),
+                        value: magnitude(latest.value),
+                        units,
+                    })}
+                />
+            ) : null}
+            <Table>
+                <TableCaption className="sr-only">{fill(t.caption, { name: series.name })}</TableCaption>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>{t.collected}</TableHead>
+                        <TableHead className="text-right">{t.value}</TableHead>
+                        <TableHead>{t.flag}</TableHead>
+                        <TableHead className="hidden sm:table-cell">{t.laboratory}</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {series.rows.map((row, index) => (
+                        <TableRow key={`${row.composition ?? ''}${row.time ?? ''}${index}`}>
+                            <TableCell className="text-muted-foreground whitespace-nowrap">
+                                {row.time === null ? (
+                                    ''
+                                ) : row.composition ? (
+                                    <Link href={compositionHref(ehrId, row.composition)} className="hover:underline">
+                                        {recent(row.time, now)}
+                                    </Link>
+                                ) : (
+                                    moment(row.time)
+                                )}
+                            </TableCell>
+                            <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">
+                                {`${magnitude(row.value)} ${row.units ?? ''}`.trim()}
+                            </TableCell>
+                            <TableCell>
+                                <FlagBadge flag={flagOf(row)} />
+                            </TableCell>
+                            <TableCell className="hidden sm:table-cell">{row.laboratory ?? ''}</TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </section>
+    );
+}
+
+/**
+ * Every laboratory result of a record by analyte: the analytes with their latest value and flag, and
+ * for the one picked its results over time against the upper reference limit and as a table. Each
+ * result opens the composition that holds it.
+ */
+export default function RecordResults({ ehrId, record, results, now }: Readonly<Props>) {
+    const t = useViewerMessages().results;
+    const { number, date } = useFormat();
+    const all = results.state === 'read' ? seriesOf(results.value, t.unnamed) : [];
+    const [picked, setPicked] = useState<string | null>(null);
+    const shown = all.find((series) => series.name === picked) ?? all[0];
+    return (
+        <>
+            <Head title={t.title} />
+            <div className="flex flex-col gap-6">
+                <RecordHeader ehrId={ehrId} record={record} active="results" now={now} />
+                {results.state === 'failed' ? (
+                    <FailureNote failure={results.failure} />
+                ) : all.length === 0 || !shown ? (
+                    <p className="text-muted-foreground text-sm">{t.none}</p>
+                ) : (
+                    <div className="flex flex-col gap-4">
+                        <div className="flex flex-wrap items-start gap-4">
+                            <nav aria-label={t.analytes} className="flex min-w-0 flex-[1_1_200px] flex-col gap-0.5">
+                                {all.map((series) => {
+                                    const latest = series.rows[0];
+                                    const value = Number(latest?.value);
+                                    const written =
+                                        latest?.value != null && Number.isFinite(value)
+                                            ? number(value)
+                                            : (latest?.value ?? '');
+                                    return (
+                                        <button
+                                            key={series.name}
+                                            type="button"
+                                            aria-current={series === shown ? 'true' : undefined}
+                                            onClick={() => setPicked(series.name)}
+                                            className={`hover:bg-muted flex items-center gap-2 rounded-md px-3 py-2.5 text-left ${series === shown ? 'bg-muted' : ''}`}
+                                        >
+                                            <span className="mr-auto flex min-w-0 flex-col gap-0.5">
+                                                <span className="font-medium">{series.name}</span>
+                                                <span className="text-muted-foreground text-xs">
+                                                    {latest?.time
+                                                        ? fill(t.latest, {
+                                                              value: written,
+                                                              units: latest.units ?? '',
+                                                              when: date(latest.time),
+                                                          })
+                                                        : written}
+                                                </span>
+                                            </span>
+                                            {latest ? <FlagBadge flag={flagOf(latest)} /> : null}
+                                        </button>
+                                    );
+                                })}
+                            </nav>
+                            <div className="min-w-0 flex-[4_1_560px]">
+                                <AnalyteResults ehrId={ehrId} series={shown} now={now} />
+                            </div>
+                        </div>
+                        <p className="text-muted-foreground text-sm">{t.source}</p>
+                    </div>
+                )}
+            </div>
+        </>
+    );
+}
+
+RecordResults.layout = (props: Props): FrameProps => ({
+    crumbs: [
+        { nav: 'patients', href: '/patients' },
+        props.record.state === 'read' && props.record.value.name
+            ? { title: props.record.value.name, href: recordHref(props.ehrId) }
+            : { nav: 'record', href: recordHref(props.ehrId) },
+        { nav: 'results' },
+    ],
+});

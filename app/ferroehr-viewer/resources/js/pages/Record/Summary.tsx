@@ -23,12 +23,13 @@ import type { ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
+import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
 import { isActiveOrder, isActiveProblem, useOnset } from '@/lib/clinical';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Order, Part, PatientRow, Problem } from '@/types/view';
+import type { Order, Part, PatientRow, Problem, Reading } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = { composition: string | null; name: string | null; composer: string | null; start: string | null };
@@ -42,6 +43,7 @@ type Summary = {
     problems: Part<Problem[]>;
     medication: Part<Order[]>;
     allergies: Part<Item[]>;
+    vitals: Part<Reading[]>;
 };
 
 /** The most entries a rail card shows; the rest are a click on its All link away. */
@@ -159,66 +161,69 @@ export default function RecordSummary({
             <div className="flex flex-col gap-6">
                 <RecordHeader ehrId={ehrId} record={record} active="summary" now={now} />
                 <div className="grid gap-6 lg:grid-cols-3">
-                    <Card className="min-w-0 self-start lg:col-span-2">
-                        <CardHeader>
-                            <CardTitle>
-                                <h2>{t.recent}</h2>
-                            </CardTitle>
-                            {record.state === 'read' ? (
-                                <CardAction>
-                                    <Link
-                                        href={recordHref(ehrId, 'compositions')}
-                                        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
-                                        aria-label={fill(t.allLabel, { count: number(record.value.compositions) })}
-                                    >
-                                        {fill(t.all, { count: number(record.value.compositions) })}
-                                    </Link>
-                                </CardAction>
-                            ) : null}
-                        </CardHeader>
-                        <CardContent>
-                            {recent.state === 'failed' ? (
-                                <FailureNote failure={recent.failure} />
-                            ) : recent.value.length === 0 ? (
-                                <p className="text-muted-foreground text-sm">{t.noCompositions}</p>
-                            ) : (
-                                <Table>
-                                    <TableCaption className="sr-only">{t.recent}</TableCaption>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t.composition}</TableHead>
-                                            <TableHead className="hidden sm:table-cell">{t.composer}</TableHead>
-                                            <TableHead className="text-right sm:text-left">{t.time}</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {recent.value.map((row, index) => (
-                                            <TableRow key={row.composition ?? index}>
-                                                <TableCell className="font-medium whitespace-normal">
-                                                    {row.composition ? (
-                                                        <Link
-                                                            href={compositionHref(ehrId, row.composition)}
-                                                            className="hover:underline"
-                                                        >
-                                                            {row.name ?? t.unnamed}
-                                                        </Link>
-                                                    ) : (
-                                                        (row.name ?? t.unnamed)
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="hidden sm:table-cell">
-                                                    {row.composer ?? ''}
-                                                </TableCell>
-                                                <TableCell className="text-muted-foreground text-right whitespace-nowrap sm:text-left">
-                                                    {row.start ? written(row.start, now) : ''}
-                                                </TableCell>
+                    <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+                        <VitalSigns ehrId={ehrId} vitals={summary.vitals} now={now} />
+                        <Card className="min-w-0">
+                            <CardHeader>
+                                <CardTitle>
+                                    <h2>{t.recent}</h2>
+                                </CardTitle>
+                                {record.state === 'read' ? (
+                                    <CardAction>
+                                        <Link
+                                            href={recordHref(ehrId, 'compositions')}
+                                            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                                            aria-label={fill(t.allLabel, { count: number(record.value.compositions) })}
+                                        >
+                                            {fill(t.all, { count: number(record.value.compositions) })}
+                                        </Link>
+                                    </CardAction>
+                                ) : null}
+                            </CardHeader>
+                            <CardContent>
+                                {recent.state === 'failed' ? (
+                                    <FailureNote failure={recent.failure} />
+                                ) : recent.value.length === 0 ? (
+                                    <p className="text-muted-foreground text-sm">{t.noCompositions}</p>
+                                ) : (
+                                    <Table>
+                                        <TableCaption className="sr-only">{t.recent}</TableCaption>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>{t.composition}</TableHead>
+                                                <TableHead className="hidden sm:table-cell">{t.composer}</TableHead>
+                                                <TableHead className="text-right sm:text-left">{t.time}</TableHead>
                                             </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            )}
-                        </CardContent>
-                    </Card>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {recent.value.map((row, index) => (
+                                                <TableRow key={row.composition ?? index}>
+                                                    <TableCell className="font-medium whitespace-normal">
+                                                        {row.composition ? (
+                                                            <Link
+                                                                href={compositionHref(ehrId, row.composition)}
+                                                                className="hover:underline"
+                                                            >
+                                                                {row.name ?? t.unnamed}
+                                                            </Link>
+                                                        ) : (
+                                                            (row.name ?? t.unnamed)
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="hidden sm:table-cell">
+                                                        {row.composer ?? ''}
+                                                    </TableCell>
+                                                    <TableCell className="text-muted-foreground text-right whitespace-nowrap sm:text-left">
+                                                        {row.start ? written(row.start, now) : ''}
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                )}
+                            </CardContent>
+                        </Card>
+                    </div>
                     <aside className="flex min-w-0 flex-col gap-6">
                         <Rail
                             title={t.problems}
