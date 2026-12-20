@@ -383,7 +383,7 @@ impl NameSelector {
 }
 
 /// The values the steps `steps` select in `body`.
-fn select<'a, T: Tree<'a>>(body: T, steps: &[Step]) -> Vec<T> {
+pub(super) fn select<'a, T: Tree<'a>>(body: T, steps: &[Step]) -> Vec<T> {
     let mut current = vec![body];
     for step in steps {
         let mut next = Vec::new();

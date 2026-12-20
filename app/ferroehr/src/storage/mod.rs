@@ -202,6 +202,7 @@ pub mod node_write;
 pub mod party_heads;
 pub mod party_reverse;
 pub mod party_source;
+pub mod patient_list;
 pub mod policy_register;
 pub mod promoted;
 pub mod render;

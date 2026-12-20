@@ -79,7 +79,7 @@ pub mod predicate;
 
 /// Every `OBJECT_REF.type` that names a party: the five concrete demographic
 /// classes and their two abstract ancestors (RM demographic `PARTY`, `ACTOR`).
-const PARTY_TYPES: &[&str] = &[
+pub(crate) const PARTY_TYPES: &[&str] = &[
     "PERSON",
     "ORGANISATION",
     "GROUP",

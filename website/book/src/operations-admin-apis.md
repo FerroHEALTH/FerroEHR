@@ -65,6 +65,7 @@ erasure requests and test-data cleanup.
 | `DELETE {ext}/admin/template/{template_id}` | **204** | **404** unknown template, **409** a committed version still references it |
 | `DELETE {ext}/admin/query/{qualified_query_name}/{version}` | **204** | **400** a name outside `[{namespace}::]{query-name}` or a version that is no exact `major.minor.patch`, **404** unknown name, or a known name with no such version |
 | `GET {ext}/admin/config` | **200**: the effective configuration as a redacted JSON tree | — |
+| `POST {ext}/admin/patient-list` | **200**: a page of EHRs with each subject's name, date of birth and sex ([The patient list](#the-patient-list)) | **400** a malformed body or a search matching more than 1,000 patients, **415** a body that is not JSON |
 
 Every route additionally answers **401** unauthenticated, **403** for an
 authenticated caller outside the admin class, and **405** while the group is
@@ -383,6 +384,57 @@ It needs the `__ferroehr.ehr_existence` scope, which the product scope does
 not reach, and with `[authz.rbac]` on the admin role. Grant the scope only to
 the controller's privacy function. Every call is one access record. A
 malformed id, no id or more than 100 answer **400**.
+
+## The patient list
+
+A viewer or a worklist shows each patient by name, date of birth and sex.
+One call answers a page of EHRs with those three for each subject, and
+searches them by name and date of birth:
+
+```text
+POST {ext}/admin/patient-list
+Content-Type: application/json
+
+{"name": "voorb", "birth_date": "1971-03-04", "limit": 25}
+```
+
+Every member of the body is optional: a part of the name in any case, the
+date of birth as `YYYY-MM-DD`, a whole `subject_id`, an `ehr_id`, the EHRs of
+the list before the page as `offset`, 0 when absent, and `limit`, 1 to 100
+EHRs, 25 when absent. With none of the first four the page lists every EHR that is
+not restricted. The search values travel in the body, so they never appear in
+a URL, a proxy log or a browser history.
+
+```json
+{ "patients": [
+  { "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
+    "time_created": "2026-12-01T09:15:00.123456Z",
+    "is_queryable": true, "is_modifiable": true,
+    "subject_id": "****1398", "subject_namespace": "demographic",
+    "name": "Ada Voorbeeld", "birth_date": "1971-03-04", "sex": "Female",
+    "compositions": 12, "last_committed": "2026-12-18T14:02:11.5Z" }
+],
+  "total": 1 }
+```
+
+The EHRs come newest first, and `total` counts the whole list. The subject's
+`PERSON` is the one its `EHR_STATUS.subject` names by id, or the one that
+declares the subject as a record subject, and `name`, `birth_date` and `sex`
+are read at the paths of the same names in
+[`[authz.party_binding.patient]`](installation/config-authz.md#the-party-mapping).
+An EHR whose subject has no such `PERSON`, as under an IHE patient identity
+source, is listed with none of the three. The subject id shows its last four
+characters only; the whole id is on the EHR's `EHR_STATUS`. `compositions`
+counts the EHR's compositions that are not deleted, and `last_committed` is
+the last commit to one of them.
+
+Each EHR on the page is a member of the call's access record, and each
+`PERSON` shown has an access record of its own, so the access log says whose
+data the list disclosed. The search's values reach no log. A search that
+matches more than 1,000 patients answers **400**: give more of the name or
+the date of birth. The route sits behind the `api.admin` switch and, with
+`[authz.rbac]` on, the admin role. No openEHR specification governs a
+cross-EHR patient listing; it is our own extension.
 
 ## Other routes under `{base}/admin`
 

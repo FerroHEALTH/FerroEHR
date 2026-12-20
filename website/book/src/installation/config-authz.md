@@ -140,7 +140,7 @@ paths.
 | `[authz.party_binding.professional_role]` | `template_id` | The template of the professional `ROLE`, rooted at `ROLE`. A `PERSON` is a professional while it lists a `ROLE` of this template that names it as `performer`, is `complete` or `incomplete`, and whose `time_validity` holds today. |
 | `[authz.party_binding.group]` | `template_id`, `external_id`, `display_name` | The template of a SCIM Group's `GROUP`, its `externalId` selector and the path of its `displayName`. |
 | `[authz.party_binding.membership]` | `archetype_id` | The `PARTY_RELATIONSHIP` archetype of a group membership, as each membership's `archetype_node_id` carries it (the interface form of an ADL 2 id, `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.membership.v1`). SCIM serves `/Groups` when the group table names a `display_name` and this table is set. |
-| `[authz.party_binding.patient]` | `template_id`, `identifier`, `name` | The template of a patient's `PERSON`, the subject of an EHR and the target of a representation: the path of the `ELEMENT` holding its identifiers (each a `DV_IDENTIFIER` of any type and issuer) and the path of its name. A `PERSON` written under this template is validated against it. |
+| `[authz.party_binding.patient]` | `template_id`, `identifier`, `name`, `birth_date`, `sex` | The template of a patient's `PERSON`, the subject of an EHR and the target of a representation: the path of the `ELEMENT` holding its identifiers (each a `DV_IDENTIFIER` of any type and issuer), and the paths of its name (a `DV_TEXT`), date of birth (a `DV_DATE`) and sex (a `DV_CODED_TEXT` or `DV_TEXT`), which the [patient list](../operations-admin-apis.md#the-patient-list) shows. A `PERSON` written under this template is validated against it. |
 
 With no mapping key set, every section maps FerroEHR's [default
 demographic definitions](default-demographic-definitions.md), which the
@@ -193,6 +193,8 @@ archetype_id = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.membership.v1"
 template_id = "openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0"
 identifier = "/details[id2]/items[id3]"
 name = "/identities[id6]/details[id7]/items[id8]"
+birth_date = "/details[id2]/items[id4]"
+sex = "/details[id2]/items[id5]"
 ```
 
 The template ids are the ADL 2 ids of the stored archetypes, and the
