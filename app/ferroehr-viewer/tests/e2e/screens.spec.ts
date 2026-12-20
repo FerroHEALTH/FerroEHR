@@ -80,12 +80,27 @@ test('the EHR Extract import', async ({ page }) => {
     await page.getByRole('link', { name: 'Import EHR Extract' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Import EHR Extract' })).toBeVisible();
     await page.getByLabel('EHR Extract file').setInputFiles({
+        name: 'extract-missing.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from('{"_type":"EXTRACT","template":"Invented.Absent.v1"}'),
+    });
+    await capture(page, 'import-extract');
+    await page.getByRole('button', { name: 'Check', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Checked before import' })).toBeVisible();
+    await expect(page.getByText('2 of 4 passed')).toBeVisible();
+    await expect(page.getByText('Invented.Absent.v1 missing')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Import 3 compositions' })).toBeDisabled();
+    await capture(page, 'import-check-failed');
+    await page.getByLabel('EHR Extract file').setInputFiles({
         name: 'extract.json',
         mimeType: 'application/json',
         buffer: Buffer.from('{"_type":"EXTRACT"}'),
     });
-    await capture(page, 'import-extract');
-    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(page.getByText('The file changed. Check it again before the import.')).toBeVisible();
+    await page.getByRole('button', { name: 'Check', exact: true }).click();
+    await expect(page.getByText('4 of 4 passed')).toBeVisible();
+    await capture(page, 'import-check');
+    await page.getByRole('button', { name: 'Import 3 compositions' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();
     await expect(page.getByText('The CDR imported the EHR Extract.')).toBeVisible();
 });

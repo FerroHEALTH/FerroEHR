@@ -8,6 +8,7 @@
 //! and no error body. No specification governs the shape: our own design.
 
 pub mod dashboard;
+pub mod import;
 pub mod part;
 pub mod patients;
 pub mod record;

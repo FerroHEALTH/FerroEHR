@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The writes that make or load a whole EHR: a new EHR (ITS-REST 1.1.0 EHR
-//! API, `POST /ehr` and `PUT /ehr/{ehr_id}`) and an EHR Extract import (the
-//! CDR's own `POST {extensions}/message/import`).
+//! The writes that make or load a whole EHR, and the check before a load.
+//!
+//! A new EHR is the ITS-REST 1.1.0 EHR API's `POST /ehr` or
+//! `PUT /ehr/{ehr_id}`; an EHR Extract import is the CDR's own
+//! `POST {extensions}/message/import`, with its dry run
+//! `POST {extensions}/message/import-check` first.
 //!
 //! No subject id, name or extract content reaches a request line: the subject
 //! travels in the `EHR_STATUS` body and the extract is the body.
@@ -122,6 +125,49 @@ struct Imported {
     uid: Uuid,
 }
 
+/// The CDR's dry run of an import (`POST {extensions}/message/import-check`):
+/// the refusal the import would answer and a finding per composition version.
+///
+/// The refusal's message and each violation stay unread: they may quote the
+/// extract's content, and the page names only what failed.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ExtractCheck {
+    /// The refusal the import would answer, or `None` when it would pass.
+    pub refusal: Option<CheckRefusal>,
+    /// One finding per composition version, in extract order.
+    pub compositions: Vec<CompositionFinding>,
+}
+
+/// The refusal the import would answer, by its status alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct CheckRefusal {
+    /// The HTTP status the import would answer.
+    pub status: u16,
+}
+
+/// How one composition version fares against its operational template.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CompositionFinding {
+    /// The `archetype_details.template_id` the composition names.
+    pub template_id: Option<String>,
+    /// The finding.
+    pub outcome: Outcome,
+}
+
+/// The finding on one composition version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// It passes the validation a commit runs.
+    Valid,
+    /// The CDR holds no operational template of the name it gives.
+    TemplateMissing,
+    /// It fails the validation a commit runs.
+    Invalid,
+    /// The version carries no data, so nothing is checked.
+    NoData,
+}
+
 /// How an EHR Extract file is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExtractFormat {
@@ -209,6 +255,30 @@ impl Cdr {
             .await?;
         let imported: Imported = super::decode(&answer)?;
         Ok(imported.uid)
+    }
+
+    /// Checks the EHR Extract `content` the way an import would and answers
+    /// what the CDR found, writing nothing
+    /// (`POST {extensions}/message/import-check`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, among them the
+    /// `403` of an account that may not import, and the errors of the call.
+    pub async fn check_extract(
+        &self,
+        credential: &Credential,
+        content: Vec<u8>,
+        format: ExtractFormat,
+    ) -> Result<ExtractCheck, CdrError> {
+        let mut request = Request::new(Method::POST, String::from("/message/import-check"));
+        request.raw_body(
+            content,
+            Some(HeaderValue::from_static(format.content_type())),
+        );
+        let answer = self
+            .answer(&self.extensions, request, credential, StatusCode::OK)
+            .await?;
+        super::decode(&answer)
     }
 }
 
