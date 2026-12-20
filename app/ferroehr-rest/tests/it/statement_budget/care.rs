@@ -72,11 +72,12 @@ const EPISODE_CASELOAD: Ceiling = CASELOAD;
 /// A care relationship's commit (#6074).
 // NOTE: owner approval of 2026-11-30 (#6851), the access fences' drain, fence rows and door raise
 // set these to their measured counts; #7281 left the stored body out and the WAL to its measure.
+// NOTE: owner decision of 2026-12-20 (#7757), the WAL counts its same-page updates whole.
 const COMMIT: Ceiling = Ceiling {
     round_trips: 23,
     nested: 7,
     notifies: 0,
-    wal: 6933,
+    wal: 7076,
 };
 
 /// A care relationship's commit, then the caseload query that reads the copy it kept (#6074).
@@ -326,7 +327,7 @@ async fn measured(kind: Kind) -> (String, bool) {
     let sent_before = round_trips.0.load(Ordering::Relaxed);
     let resolves_before = round_trips.1.load(Ordering::Relaxed);
     let since = super::wal::now(&world.pool).await;
-    let (relations, evicted) = super::wal::commit_window(&world.pool, async {
+    let (relations, evicted, kinds) = super::wal::commit_window(&world.pool, async {
         for _ in 0..REQUESTS {
             kind.send(&world, Some(tracing::info_span!(REQUEST_SPAN)))
                 .await;
@@ -374,6 +375,7 @@ async fn measured(kind: Kind) -> (String, bool) {
         writeln!(report, "  {bytes:>9} B {records:>6} records  {name}")
             .expect("a String takes the line");
     }
+    writeln!(report, "{kinds}").expect("a String takes the kinds");
     report.push_str(&ledger(&statements));
     assert!(sent > 0, "the round trips are counted");
     let kept = cost.round_trips <= ceiling.round_trips
