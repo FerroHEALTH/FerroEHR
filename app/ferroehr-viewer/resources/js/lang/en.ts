@@ -70,7 +70,7 @@ export const en = {
         templates: 'Templates',
         templatesLine: '{adl14} ADL 1.4 and {adl2} ADL 2',
         storedQueries: 'Stored queries',
-        namespacesLine: '{count} namespaces',
+        namespacesLine: { one: '{count} namespace', other: '{count} namespaces' },
         unread: 'Not read',
         committed: 'Compositions committed per day',
         committedLine: 'All EHRs, by commit time',
@@ -125,7 +125,7 @@ export const en = {
         none: 'The CDR holds no EHR yet.',
         noMatch: 'No patient matches this search.',
         tooBroad: 'This search matches too many patients. Give more of the name or the date of birth.',
-        count: '{count} EHRs',
+        count: { one: '{count} EHR', other: '{count} EHRs' },
     },
     preferences: {
         title: 'Preferences',

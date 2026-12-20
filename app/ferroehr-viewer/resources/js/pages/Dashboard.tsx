@@ -19,7 +19,7 @@ import { SearchIcon } from 'lucide-react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
-import { fill } from '@/lib/format';
+import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
@@ -97,7 +97,12 @@ export default function DashboardPage({ dashboard }: Readonly<{ dashboard: Dashb
                   id: 'stored-queries',
                   label: t.storedQueries,
                   value: number(storedQueries.value.total),
-                  line: fill(t.namespacesLine, { count: number(storedQueries.value.namespaces.length) }),
+                  line: counted(
+                      locale,
+                      storedQueries.value.namespaces.length,
+                      t.namespacesLine,
+                      number(storedQueries.value.namespaces.length),
+                  ),
               }
             : unread('stored-queries', t.storedQueries),
     ];

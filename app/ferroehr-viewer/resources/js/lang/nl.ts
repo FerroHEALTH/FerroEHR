@@ -72,7 +72,7 @@ export const nl: Messages = {
         templates: 'Templates',
         templatesLine: '{adl14} ADL 1.4 en {adl2} ADL 2',
         storedQueries: 'Opgeslagen queries',
-        namespacesLine: '{count} namespaces',
+        namespacesLine: { one: '{count} namespace', other: '{count} namespaces' },
         unread: 'Niet gelezen',
         committed: 'Vastgelegde composities per dag',
         committedLine: 'Alle EHR’s, op tijdstip van vastleggen',
@@ -127,7 +127,7 @@ export const nl: Messages = {
         none: 'Het CDR bevat nog geen EHR.',
         noMatch: 'Geen patiënt past bij deze zoekopdracht.',
         tooBroad: 'Deze zoekopdracht vindt te veel patiënten. Geef meer van de naam of de geboortedatum.',
-        count: '{count} EHR’s',
+        count: { one: '{count} EHR', other: '{count} EHR’s' },
     },
     preferences: {
         title: 'Voorkeuren',
