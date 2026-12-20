@@ -288,6 +288,15 @@ async fn the_sampler_records_the_buffer_hits_and_reads() {
             .await
             .expect("a read on the connection");
     }
+    // The sampler skips a pool with no idle connection until its next buffer tick, 30 s on
+    // (#7807), and sqlx gives the connection back in a task of its own.
+    for _ in 0..500 {
+        if pool.num_idle() > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(pool.num_idle() > 0, "the read's connection is idle again");
 
     let exporter = InMemoryMetricExporter::default();
     let provider = SdkMeterProvider::builder()
