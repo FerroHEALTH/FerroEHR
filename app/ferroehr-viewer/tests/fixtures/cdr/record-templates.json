@@ -1,0 +1,12 @@
+{
+  "columns": [{ "name": "#0", "path": "c/archetype_details/template_id/value" }],
+  "rows": [
+    ["example.vital_signs.v2"],
+    ["example.lab_report.v3"],
+    ["example.nursing_note.v1"],
+    ["example.admission.v2"],
+    ["example.medication_order.v4"],
+    ["example.imaging_report.v1"],
+    ["example.medication_list.v1"]
+  ]
+}

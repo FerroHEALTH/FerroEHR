@@ -10,6 +10,8 @@
 //! a typed [`CdrError`] carrying the CDR's status, never an empty answer, and
 //! its body never reaches a log or the browser.
 
+pub mod composition;
+pub mod compositions;
 pub mod dashboard;
 pub mod ehrs;
 pub mod patients;

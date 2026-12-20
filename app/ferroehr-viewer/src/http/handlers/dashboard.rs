@@ -26,7 +26,7 @@ pub async fn show(cdr: Inject<Cdr>, site: Inject<Site>, Signed(credential): Sign
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let now = laravel::now().timestamp();
     let today = now.to_zoned_datetime(zone.clone()).date();
-    let none = BTreeMap::new();
+    let none = BTreeMap::<&str, String>::new();
     let (ehrs, compositions, adl14, adl2, stored, committed, status) = tokio::join!(
         ehrs(&cdr, &credential, now),
         cdr.count(&credential, COMPOSITIONS, &none),
@@ -60,7 +60,7 @@ async fn ehrs(cdr: &Cdr, credential: &Credential, now: Timestamp) -> Result<Ehrs
             .map_err(|_bound| CdrError::Shape)?
             .to_string(),
     )]);
-    let none = BTreeMap::new();
+    let none = BTreeMap::<&str, String>::new();
     let (total, this_week) = tokio::join!(
         cdr.count(credential, EHRS, &none),
         cdr.count(credential, EHRS_SINCE, &since),

@@ -1,0 +1,1 @@
+- The viewer lists a record's problems and medication orders on tabs of their own, and the summary's cards count the active ones and link to them.

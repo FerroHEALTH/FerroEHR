@@ -67,10 +67,11 @@ which makes a new EHR from it, and opens the new record.
 
 A patient's name in the list, or **Open record** in its row's menu, opens
 the record at `/patients/{ehr_id}`. Its header repeats the patient's name,
-sex, date of birth, masked subject id with **Reveal**, and the EHR id, with
+sex, date of birth with the age, masked subject id with **Reveal**, and the EHR id, with
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
-list, read with the EHR id alone.
+list, read with the EHR id alone. Its tabs open the record's views: **Summary**
+and **Compositions**.
 
 The **Summary** shows the record's four latest compositions with their
 composer and start time, beside three lists read by AQL with the EHR id as
@@ -85,7 +86,53 @@ the query's one parameter (ITS-REST 1.1.0, `POST /query/aql`):
   `openEHR-EHR-EVALUATION.adverse_reaction_risk.v1`, the substance
   (`at0002`) and the manifestation of a reaction (`at0011`).
 
-A list the CDR refuses shows its status beside the others.
+A problem's onset reads "Since" with its day, month or year. A list the CDR
+refuses shows its status beside the others. **All** beside the recent
+compositions opens the record's composition list.
+
+## Compositions
+
+The **Compositions** tab at `/patients/{ehr_id}/compositions` lists every
+composition of the record, newest first, with its name, template, composer,
+start time and version, 25, 50 or 100 to a page. Narrow it by a part of the
+name and by the **Template** and **Composer** filters, which offer the values
+the record's compositions hold. A narrowing travels in a `POST` body, so no
+name reaches an address. Each page is three AQL queries with the EHR id and
+every filter value as parameters (ITS-REST 1.1.0, `POST /query/aql`): the
+page, the count of the narrowed list, and the values of each filter. **Copy
+version id** in a row's menu puts the composition's version id on the
+clipboard.
+
+## Problems and medication
+
+The **Problems** tab lists every problem and diagnosis of the record
+(`openEHR-EHR-EVALUATION.problem_diagnosis.v1`), newest first, with its code,
+onset, severity and the composer who recorded it, under **Active**,
+**Resolved** and **All**. A problem with a date of resolution is resolved.
+The **Medication** tab lists every medication order
+(`openEHR-EHR-INSTRUCTION.medication_order.v3`) with its dose and timing,
+route, period and prescriber; an order whose stop has passed is stopped and
+keeps its row. Each name opens the composition that holds it. On the
+summary, the Problems and Medication cards show the active ones, a count
+line such as "3 active, 5 resolved" and an **All** link to the tab.
+
+## A composition
+
+A composition's name in the list opens that version at
+`/patients/{ehr_id}/compositions/{version_uid}`, beside the record's twelve
+latest compositions by month. Its line names the template, the category,
+the start time and "Version 2 of 3". **Reading** shows the context (setting,
+facility, composer, start time, language) and each entry with the values it
+records, labelled by the cluster names that lead to them, then the template
+and archetypes. **Document** shows the composition as canonical JSON, and
+as XML, FLAT or STRUCTURED once you pick one, each read from the CDR in the
+format its `Accept` names. The version is the CDR's `ORIGINAL_VERSION`
+(ITS-REST 1.1.0, `GET /ehr/{ehr_id}/versioned_composition/{uid}/version/{version_uid}`).
+
+**Versions** lists the revision history (`.../revision_history`) with each
+version's commit time, committer and change type. Pick a version to see its
+values beside the version before it, with what was added and removed, and
+its envelope: signature, lifecycle state, change and attestations.
 
 **Delete EHR…** in the header's More menu asks you to type the first eight
 characters of the EHR id, then deletes the EHR and everything it holds for

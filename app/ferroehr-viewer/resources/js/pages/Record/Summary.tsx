@@ -3,6 +3,7 @@
 
 import {
     Card,
+    CardAction,
     CardContent,
     CardDescription,
     CardHeader,
@@ -14,17 +15,20 @@ import {
     TableHead,
     TableHeader,
     TableRow,
+    buttonVariants,
     useFormat,
 } from '@ferrohealth/ui';
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
+import { isActiveOrder, isActiveProblem, useOnset } from '@/lib/clinical';
+import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow } from '@/types/view';
+import type { Order, Part, PatientRow, Problem } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = { composition: string | null; name: string | null; composer: string | null; start: string | null };
@@ -35,18 +39,25 @@ type Item = { composition: string | null; title: string | null; details: string[
 /** The summary's lists (`views::record::Summary`). */
 type Summary = {
     recent: Part<Recent[]>;
-    problems: Part<Item[]>;
-    medication: Part<Item[]>;
+    problems: Part<Problem[]>;
+    medication: Part<Order[]>;
     allergies: Part<Item[]>;
 };
 
-/** One list of the summary's rail: its heading, its line and its entries, or how its read failed. */
+/** The most entries a rail card shows; the rest are a click on its All link away. */
+const RAIL = 5;
+
+/** The link of a rail card to the full list. */
+type All = { href: string; text: string; label: string };
+
+/** One list of the summary's rail as a card: its heading, its count line and its entries, or how its read failed. */
 function Rail({
     title,
-    line,
     part,
     none,
-}: Readonly<{ title: string; line: string; part: Part<Item[]>; none: string }>) {
+    line,
+    all,
+}: Readonly<{ title: string; part: Part<Item[]>; none: string; line?: string; all?: All }>) {
     const t = useViewerMessages().summary;
     let body: ReactNode;
     if (part.state === 'failed') body = <FailureNote failure={part.failure} />;
@@ -65,16 +76,32 @@ function Rail({
             </ul>
         );
     return (
-        <section aria-labelledby={`rail-${title}`} className="flex flex-col gap-3">
-            <div className="flex flex-col">
-                <h2 id={`rail-${title}`} className="text-base font-semibold">
-                    {title}
-                </h2>
-                <span className="text-muted-foreground text-xs">{line}</span>
-            </div>
-            {body}
-        </section>
+        <Card>
+            <CardHeader>
+                <CardTitle>
+                    <h2>{title}</h2>
+                </CardTitle>
+                {line ? <CardDescription>{line}</CardDescription> : null}
+                {all ? (
+                    <CardAction>
+                        <Link
+                            href={all.href}
+                            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                            aria-label={all.label}
+                        >
+                            {all.text}
+                        </Link>
+                    </CardAction>
+                ) : null}
+            </CardHeader>
+            <CardContent>{body}</CardContent>
+        </Card>
     );
+}
+
+/** The part `part` with each of its rows mapped by `map`, a failed read kept as it is. */
+function mapPart<T, U>(part: Part<T[]>, map: (rows: T[]) => U[]): Part<U[]> {
+    return part.state === 'failed' ? part : { state: 'read', value: map(part.value) };
 }
 
 /**
@@ -85,26 +112,68 @@ export default function RecordSummary({
     ehrId,
     record,
     summary,
-}: Readonly<{ ehrId: string; record: Part<PatientRow>; summary: Summary }>) {
+    now,
+}: Readonly<{ ehrId: string; record: Part<PatientRow>; summary: Summary; now: string }>) {
     const t = useViewerMessages().summary;
-    const { moment, number } = useFormat();
+    const { number, recent: written } = useFormat();
+    const onset = useOnset();
     const title = record.state === 'read' ? (record.value.name ?? t.unnamedRecord) : t.unnamedRecord;
     const { recent } = summary;
+    const problemRows = summary.problems.state === 'read' ? summary.problems.value : [];
+    const orderRows = summary.medication.state === 'read' ? summary.medication.value : [];
+    const activeProblems = problemRows.filter(isActiveProblem).length;
+    const activeOrders = orderRows.filter((order) => isActiveOrder(order, now)).length;
+    const problemCount = number(problemRows.length);
+    const orderCount = number(orderRows.length);
+    const problemLine =
+        problemRows.length > 0
+            ? fill(t.problemsLine, {
+                  active: number(activeProblems),
+                  resolved: number(problemRows.length - activeProblems),
+              })
+            : undefined;
+    const orderLine = orderRows.length > 0 ? fill(t.medicationLine, { active: number(activeOrders) }) : undefined;
+    const problems = mapPart(summary.problems, (rows) =>
+        rows
+            .filter(isActiveProblem)
+            .slice(0, RAIL)
+            .map((row) => ({
+                composition: row.composition,
+                title: row.name,
+                details: row.onset ? [onset(row.onset)] : [],
+            })),
+    );
+    const medication = mapPart(summary.medication, (rows) =>
+        rows
+            .filter((order) => isActiveOrder(order, now))
+            .slice(0, RAIL)
+            .map((row) => ({
+                composition: row.composition,
+                title: row.medication,
+                details: [row.directions, row.route].filter((detail): detail is string => detail !== null),
+            })),
+    );
     return (
         <>
             <Head title={title} />
             <div className="flex flex-col gap-6">
-                <RecordHeader ehrId={ehrId} record={record} active="summary" />
+                <RecordHeader ehrId={ehrId} record={record} active="summary" now={now} />
                 <div className="grid gap-6 lg:grid-cols-3">
-                    <Card className="min-w-0 lg:col-span-2">
+                    <Card className="min-w-0 self-start lg:col-span-2">
                         <CardHeader>
                             <CardTitle>
                                 <h2>{t.recent}</h2>
                             </CardTitle>
                             {record.state === 'read' ? (
-                                <CardDescription>
-                                    {fill(t.all, { count: number(record.value.compositions) })}
-                                </CardDescription>
+                                <CardAction>
+                                    <Link
+                                        href={recordHref(ehrId, 'compositions')}
+                                        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                                        aria-label={fill(t.allLabel, { count: number(record.value.compositions) })}
+                                    >
+                                        {fill(t.all, { count: number(record.value.compositions) })}
+                                    </Link>
+                                </CardAction>
                             ) : null}
                         </CardHeader>
                         <CardContent>
@@ -118,17 +187,30 @@ export default function RecordSummary({
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>{t.composition}</TableHead>
-                                            <TableHead>{t.composer}</TableHead>
-                                            <TableHead>{t.time}</TableHead>
+                                            <TableHead className="hidden sm:table-cell">{t.composer}</TableHead>
+                                            <TableHead className="text-right sm:text-left">{t.time}</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {recent.value.map((row, index) => (
                                             <TableRow key={row.composition ?? index}>
-                                                <TableCell className="font-medium">{row.name ?? t.unnamed}</TableCell>
-                                                <TableCell>{row.composer ?? ''}</TableCell>
-                                                <TableCell className="text-muted-foreground">
-                                                    {row.start ? moment(row.start) : ''}
+                                                <TableCell className="font-medium whitespace-normal">
+                                                    {row.composition ? (
+                                                        <Link
+                                                            href={compositionHref(ehrId, row.composition)}
+                                                            className="hover:underline"
+                                                        >
+                                                            {row.name ?? t.unnamed}
+                                                        </Link>
+                                                    ) : (
+                                                        (row.name ?? t.unnamed)
+                                                    )}
+                                                </TableCell>
+                                                <TableCell className="hidden sm:table-cell">
+                                                    {row.composer ?? ''}
+                                                </TableCell>
+                                                <TableCell className="text-muted-foreground text-right whitespace-nowrap sm:text-left">
+                                                    {row.start ? written(row.start, now) : ''}
                                                 </TableCell>
                                             </TableRow>
                                         ))}
@@ -137,20 +219,30 @@ export default function RecordSummary({
                             )}
                         </CardContent>
                     </Card>
-                    <aside className="flex flex-col gap-6">
-                        <Rail title={t.problems} line={t.problemsLine} part={summary.problems} none={t.noProblems} />
+                    <aside className="flex min-w-0 flex-col gap-6">
+                        <Rail
+                            title={t.problems}
+                            part={problems}
+                            none={t.noProblems}
+                            line={problemLine}
+                            all={{
+                                href: recordHref(ehrId, 'problems'),
+                                text: fill(t.all, { count: problemCount }),
+                                label: fill(t.allProblems, { count: problemCount }),
+                            }}
+                        />
                         <Rail
                             title={t.medication}
-                            line={t.medicationLine}
-                            part={summary.medication}
+                            part={medication}
                             none={t.noMedication}
+                            line={orderLine}
+                            all={{
+                                href: recordHref(ehrId, 'medication'),
+                                text: fill(t.all, { count: orderCount }),
+                                label: fill(t.allMedication, { count: orderCount }),
+                            }}
                         />
-                        <Rail
-                            title={t.allergies}
-                            line={t.allergiesLine}
-                            part={summary.allergies}
-                            none={t.noAllergies}
-                        />
+                        <Rail title={t.allergies} part={summary.allergies} none={t.noAllergies} />
                     </aside>
                 </div>
             </div>

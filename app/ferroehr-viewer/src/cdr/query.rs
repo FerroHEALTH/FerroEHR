@@ -17,9 +17,9 @@ use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The body of an ad hoc query: its AQL and the values of its parameters.
 #[derive(serde::Serialize)]
-struct Adhoc<'a> {
+struct Adhoc<'a, K> {
     q: &'a str,
-    query_parameters: &'a BTreeMap<&'a str, String>,
+    query_parameters: &'a BTreeMap<K, String>,
 }
 
 impl Cdr {
@@ -28,11 +28,11 @@ impl Cdr {
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
     /// of the call.
-    pub async fn query(
+    pub async fn query<K: serde::Serialize>(
         &self,
         credential: &Credential,
         aql: &str,
-        parameters: &BTreeMap<&str, String>,
+        parameters: &BTreeMap<K, String>,
     ) -> Result<ResultSet, CdrError> {
         let mut request = Request::new(Method::POST, String::from("/query/aql"));
         request

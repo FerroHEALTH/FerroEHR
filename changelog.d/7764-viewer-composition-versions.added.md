@@ -1,0 +1,1 @@
+- The viewer opens a composition: its content read by template path, its canonical JSON, XML, FLAT and STRUCTURED documents, and its versions with the changes of each against the one before and its envelope.

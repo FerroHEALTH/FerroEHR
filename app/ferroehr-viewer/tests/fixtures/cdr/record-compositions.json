@@ -1,0 +1,19 @@
+{
+  "columns": [
+    { "name": "#0", "path": "c/uid/value" },
+    { "name": "#1", "path": "c/name/value" },
+    { "name": "#2", "path": "c/archetype_details/template_id/value" },
+    { "name": "#3", "path": "c/composer/name" },
+    { "name": "#4", "path": "c/context/start_time/value" }
+  ],
+  "rows": [
+    ["8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1", "Vital signs", "example.vital_signs.v2", "Sam Example", "2026-12-18T10:42:00Z"],
+    ["2b3c4d5e-1f2a-4b3c-9d4e-5f6a7b8c9d0e::example.cdr::2", "Laboratory results", "example.lab_report.v3", "City Lab", "2026-12-18T09:50:00Z"],
+    ["3c4d5e6f-2a3b-4c5d-8e9f-0a1b2c3d4e5f::example.cdr::1", "Nursing note", "example.nursing_note.v1", "Lee Sample", "2026-12-18T08:15:00Z"],
+    ["5e6f7a8b-4c5d-4e6f-8a1b-2c3d4e5f6a7b::example.cdr::1", "Vital signs", "example.vital_signs.v2", "Lee Sample", "2026-12-17T22:10:00Z"],
+    ["4d5e6f7a-3b4c-4d5e-9f0a-1b2c3d4e5f6a::example.cdr::3", "Admission note", "example.admission.v2", null, "2026-12-16T19:32:00Z"],
+    ["6f7a8b9c-5d6e-4f7a-9b2c-3d4e5f6a7b8c::example.cdr::1", "Medication order", "example.medication_order.v4", "Dr Pat Example", "2026-12-16T19:05:00Z"],
+    ["7a8b9c0d-6e7f-4a8b-8c3d-4e5f6a7b8c9d::example.cdr::1", "Chest X-ray report", "example.imaging_report.v1", "Radiology", "2026-12-16T18:40:00Z"],
+    ["9c0d1e2f-8a9b-4c0d-8e5f-6a7b8c9d0e1f::example.cdr::4", "Medication list", "example.medication_list.v1", "Dr Kim Example", "2026-11-27T13:45:00Z"]
+  ]
+}

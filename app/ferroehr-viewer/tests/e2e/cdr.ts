@@ -34,6 +34,10 @@ const created = new Map<string, string>([
 
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
+    if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
+    if (aql.startsWith('SELECT DISTINCT c/composer')) return 'record-composers.json';
+    if (aql.includes('c/archetype_details/template_id/value, c/composer/name')) return 'record-compositions.json';
+    if (aql.startsWith('SELECT COUNT(c/uid/value)') && aql.includes('$ehr_id')) return 'count-record-compositions.json';
     if (aql.includes('problem_diagnosis')) return 'record-problems.json';
     if (aql.includes('medication_order')) return 'record-medication.json';
     if (aql.includes('adverse_reaction_risk')) return 'record-allergies.json';
@@ -79,6 +83,31 @@ const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
 
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
+
+/** A composition's revision history, below the root. */
+const REVISIONS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/[0-9a-f-]+\/revision_history$/;
+
+/** A version of a composition, below the root: version 1 is the invented base, any other the second. */
+const VERSION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/[0-9a-f-]+\/version\/(.+)$/;
+
+/** A composition in the format its `Accept` names, below the root. */
+const COMPOSITION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/composition\/.+$/;
+
+/** An invented composition in each format but canonical JSON, by its media type. */
+const documents = new Map<string, string>([
+    [
+        'application/xml',
+        '<composition archetype_node_id="openEHR-EHR-COMPOSITION.encounter.v1"><name><value>Vital signs</value></name></composition>',
+    ],
+    [
+        'application/openehr.wt.flat+json',
+        '{"vital_signs/pulse/rate|magnitude":104,"vital_signs/pulse/rate|unit":"/min"}',
+    ],
+    [
+        'application/openehr.wt.structured+json',
+        '{"vital_signs":{"pulse":[{"rate":[{"|magnitude":104,"|unit":"/min"}]}]}}',
+    ],
+]);
 
 /** What the viewer asks the patient list for. */
 type PatientQuery = { name?: string; birth_date?: string; ehr_id?: string; offset: number; limit: number };
@@ -149,6 +178,27 @@ const server = createServer((request, response) => {
         if (request.method === 'DELETE' && below !== null && ADMIN_EHR.test(below)) {
             response.writeHead(204, { 'cache-control': 'no-store' });
             response.end();
+            return;
+        }
+        if (request.method === 'GET' && below !== null && REVISIONS.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('revision-history.json', fixtures)));
+            return;
+        }
+        const version = below === null ? null : VERSION.exec(below);
+        if (request.method === 'GET' && version) {
+            const base = decodeURIComponent(version[1] ?? '').endsWith('::1');
+            response.writeHead(200, headers);
+            response.end(
+                readFileSync(new URL(base ? 'composition-version-1.json' : 'composition-version-2.json', fixtures)),
+            );
+            return;
+        }
+        if (request.method === 'GET' && below !== null && COMPOSITION.test(below)) {
+            const accept = request.headers.accept ?? '';
+            const document = documents.get(accept);
+            response.writeHead(document ? 200 : 406, { 'content-type': accept, 'cache-control': 'no-store' });
+            response.end(document ?? '');
             return;
         }
         if (request.method === 'GET' && below !== null && EHR_STATUS.test(below)) {

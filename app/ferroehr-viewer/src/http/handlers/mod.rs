@@ -4,6 +4,8 @@
 //! The viewer's handlers, one module per page.
 
 pub mod auth;
+pub mod composition;
+pub mod compositions;
 pub mod dashboard;
 pub mod ehrs;
 pub mod errors;

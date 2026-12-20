@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! One record: `GET /patients/{ehr_id}` is its summary and
-//! `DELETE /patients/{ehr_id}` deletes the whole EHR.
+//! One record: `GET /patients/{ehr_id}` is its summary, `.../problems` and
+//! `.../medication` its full lists, and `DELETE /patients/{ehr_id}` deletes
+//! the whole EHR.
 //!
 //! The path holds the EHR id the CDR minted and nothing else. Every read is
 //! the user's own request to the CDR, which writes it to its access log; no
@@ -14,12 +15,13 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use uuid::Uuid;
 
-use crate::cdr::Cdr;
+use crate::cdr::patients::Patient;
 use crate::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT};
+use crate::cdr::{Cdr, CdrError};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
 use crate::views::patients::Row;
-use crate::views::record::{Item, Recent, Summary};
+use crate::views::record::{Item, Order, Problem, Recent, Summary};
 use crate::views::user::Signed;
 
 /// `GET /patients/{ehr_id}`: the record's header and its summary.
@@ -38,26 +40,86 @@ pub async fn summary(
         cdr.entries(&credential, MEDICATION, ehr_id),
         cdr.entries(&credential, ALLERGIES, ehr_id),
     );
-    let head = match head {
-        Ok(None) => laravel::abort!(404),
-        Ok(Some(patient)) => Ok(patient),
-        Err(error) => Err(error),
-    };
-    let record = Part::of("record", head, Row::from);
+    let record = header(head)?;
     let items = |list: Vec<_>| list.into_iter().map(Item::from).collect::<Vec<_>>();
+    let problems_of = |list: Vec<_>| list.into_iter().map(Problem::from).collect::<Vec<_>>();
+    let orders_of = |list: Vec<_>| list.into_iter().map(Order::from).collect::<Vec<_>>();
     let summary = Summary {
         recent: Part::of("recent compositions", recent, |list| {
             list.into_iter().map(Recent::from).collect()
         }),
-        problems: Part::of("problems", problems, items),
-        medication: Part::of("medication", medication, items),
+        problems: Part::of("problems", problems, problems_of),
+        medication: Part::of("medication", medication, orders_of),
         allergies: Part::of("allergies", allergies, items),
     };
     Ok(inertia::render(
         "Record/Summary",
-        props! { ehrId => ehr_id, record => record, summary => summary },
+        props! { ehrId => ehr_id, record => record, summary => summary, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
+}
+
+/// `GET /patients/{ehr_id}/problems`: every problem and diagnosis of the
+/// record, newest first.
+///
+/// # Errors
+/// Fails with a `404` when the CDR holds no EHR `ehr_id`.
+pub async fn problems(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path(ehr_id): Path<Uuid>,
+) -> laravel::Result<Response> {
+    let (head, problems) = futures::join!(
+        cdr.record(&credential, ehr_id),
+        cdr.entries(&credential, PROBLEMS, ehr_id),
+    );
+    let record = header(head)?;
+    let problems = Part::of("problems", problems, |list| {
+        list.into_iter().map(Problem::from).collect::<Vec<_>>()
+    });
+    Ok(inertia::render(
+        "Record/Problems",
+        props! { ehrId => ehr_id, record => record, problems => problems, now => jiff::Timestamp::now().to_string() },
+    )
+    .into_response())
+}
+
+/// `GET /patients/{ehr_id}/medication`: every medication order of the
+/// record, newest first.
+///
+/// # Errors
+/// Fails with a `404` when the CDR holds no EHR `ehr_id`.
+pub async fn medication(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path(ehr_id): Path<Uuid>,
+) -> laravel::Result<Response> {
+    let (head, orders) = futures::join!(
+        cdr.record(&credential, ehr_id),
+        cdr.entries(&credential, MEDICATION, ehr_id),
+    );
+    let record = header(head)?;
+    let orders = Part::of("medication", orders, |list| {
+        list.into_iter().map(Order::from).collect::<Vec<_>>()
+    });
+    Ok(inertia::render(
+        "Record/Medication",
+        props! { ehrId => ehr_id, record => record, orders => orders, now => jiff::Timestamp::now().to_string() },
+    )
+    .into_response())
+}
+
+/// The header of a record from the read of its patient-list row.
+///
+/// # Errors
+/// Fails with a `404` when the CDR holds no such EHR.
+pub fn header(read: Result<Option<Patient>, CdrError>) -> laravel::Result<Part<Row>> {
+    let read = match read {
+        Ok(None) => laravel::abort!(404),
+        Ok(Some(patient)) => Ok(patient),
+        Err(error) => Err(error),
+    };
+    Ok(Part::of("record", read, Row::from))
 }
 
 /// `DELETE /patients/{ehr_id}`: deletes the EHR and goes to the patient

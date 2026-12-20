@@ -88,12 +88,20 @@ async fn the_summary_reads_the_header_and_each_list_of_the_ehr() {
         .equals("summary.recent.value.0.name", "Vital signs")
         .equals("summary.recent.value.3.composer", Option::<String>::None)
         .equals(
-            "summary.problems.value.0.title",
+            "summary.problems.value.0.name",
             "Community-acquired pneumonia",
         )
-        .equals("summary.problems.value.0.details.0", "2026-12-16")
-        .has_count("summary.problems.value.2.details", 0)
-        .equals("summary.medication.value.0.details.1", "Oral")
+        .equals("summary.problems.value.0.onset", "2026-12-16")
+        .equals("summary.problems.value.0.code", "J18.9")
+        .equals("summary.problems.value.0.resolved", Option::<String>::None)
+        .equals("summary.problems.value.3.resolved", "2021-08")
+        .equals(
+            "summary.problems.value.7.terminology",
+            Option::<String>::None,
+        )
+        .equals("summary.medication.value.0.route", "Oral")
+        .equals("summary.medication.value.3.route", Option::<String>::None)
+        .equals("summary.medication.value.4.stop", "2026-12-17T09:00:00Z")
         .has_count("summary.allergies.value", 2);
 }
 
@@ -185,4 +193,91 @@ async fn a_delete_the_cdr_refuses_comes_back_with_its_status() {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_invalid_messages(&[("cdr", "refused:405")]);
+}
+
+#[tokio::test]
+async fn the_problems_page_lists_every_problem_with_its_code_and_resolution() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/problems"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Record/Problems")
+        .equals("record.state", "read")
+        .has_count("problems.value", 8)
+        .equals("problems.value.1.name", "Type 2 diabetes mellitus")
+        .equals("problems.value.1.terminology", "ICD-10")
+        .equals("problems.value.1.severity", "Mild")
+        .equals("problems.value.1.recorder", "Dr Kim Example")
+        .equals("problems.value.6.resolved", "2004");
+}
+
+#[tokio::test]
+async fn the_medication_page_lists_every_order_with_its_period() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/medication"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Record/Medication")
+        .has_count("orders.value", 5)
+        .equals("orders.value.0.medication", "Amoxicillin 500 mg")
+        .equals("orders.value.0.directions", "500 mg, 3 times a day")
+        .equals("orders.value.0.start", "2026-12-16T09:00:00Z")
+        .equals("orders.value.0.stop", Option::<String>::None)
+        .equals("orders.value.4.prescriber", "Dr Pat Example");
+}
+
+#[tokio::test]
+async fn a_list_the_cdr_refuses_is_drawn_as_its_failure() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/problems"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("record.state", "read")
+        .equals("problems.state", "failed")
+        .equals("problems.failure.status", 403);
+}
+
+#[tokio::test]
+async fn a_list_of_an_ehr_the_cdr_does_not_hold_is_not_found() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
+        )
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_record().await.expect("the record's reads");
+    viewer
+        .app
+        .get(format!("/patients/{EHR}/medication"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_not_found();
 }

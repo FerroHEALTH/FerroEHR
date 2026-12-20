@@ -27,3 +27,55 @@ export type PatientRow = {
     queryable: boolean;
     modifiable: boolean;
 };
+
+/** One composition of a record's list (`views::compositions::Row`). */
+export type CompositionRow = {
+    uid: string | null;
+    name: string | null;
+    template: string | null;
+    composer: string | null;
+    start: string | null;
+    version: number | null;
+};
+
+/** How a version was committed (`views::composition::Commit`). */
+export type Commit = { committed: string; committer: string | null; change: string; description: string | null };
+
+/** One version of a composition (`views::composition::Shown`). */
+export type ShownVersion = {
+    uid: string;
+    number: number | null;
+    name: string | null;
+    /** The composition as canonical JSON, none for a deleted version. */
+    document: string | null;
+    commit: Commit;
+    lifecycle: string;
+    signed: boolean;
+    attestations: number;
+};
+
+/** One version of a revision history (`views::composition::Revision`). */
+export type Revision = { uid: string; number: number | null; commit: Commit | null; later: number };
+
+/** A problem or diagnosis of a record (`views::record::Problem`). */
+export type Problem = {
+    composition: string | null;
+    name: string | null;
+    terminology: string | null;
+    code: string | null;
+    onset: string | null;
+    severity: string | null;
+    recorder: string | null;
+    resolved: string | null;
+};
+
+/** A medication order of a record (`views::record::Order`). */
+export type Order = {
+    composition: string | null;
+    medication: string | null;
+    directions: string | null;
+    route: string | null;
+    start: string | null;
+    stop: string | null;
+    prescriber: string | null;
+};
