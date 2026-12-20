@@ -7,7 +7,7 @@
 //! names (ITS-REST 1.1.0 EHR API).
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{header, method, path};
+use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
@@ -248,4 +248,126 @@ async fn a_document_the_cdr_refuses_answers_its_failure() {
     answer.assert_ok();
     answer.assert_json_path("failure.status", 406);
     answer.assert_json_path("failure.kind", "refused");
+}
+
+/// The CDR's access-delay register.
+const ACCESS_DELAY: &str = "/ferroehr/rest/openehr/v1/admin/access-delay";
+
+/// A hold as its dialog posts it.
+#[derive(serde::Serialize)]
+struct Posted<'a> {
+    basis: &'a str,
+    until: &'a str,
+}
+
+/// A hold as the CDR's register takes it.
+#[derive(serde::Serialize)]
+struct Held<'a> {
+    ehr_id: &'a str,
+    vo_id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    until: Option<&'a str>,
+    note: &'a str,
+}
+
+/// Posts a hold of the invented version 1 from the composition's page.
+async fn post_hold(viewer: &Viewer, session: &str, posted: &Posted<'_>) -> laravel::testing::TestResponse {
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/compositions/{OBJECT}::example.cdr::1/hold"))
+        .header(
+            "referer",
+            format!("http://localhost/patients/{EHR}/compositions/{OBJECT}::example.cdr::1"),
+        )
+        .form(posted)
+        .cookie(SESSION_COOKIE, session)
+        .await
+}
+
+#[tokio::test]
+async fn a_hold_ends_when_its_last_day_ends_in_the_site_time_zone() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(ACCESS_DELAY))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .and(body_json(Held {
+            ehr_id: EHR,
+            vo_id: OBJECT,
+            until: Some("2026-12-22T00:00:00Z"),
+            note: "Result to be discussed in person",
+        }))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let posted = Posted {
+        basis: "  Result to be discussed in person ",
+        until: "2026-12-21",
+    };
+    post_hold(&viewer, &session, &posted)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{OBJECT}::example.cdr::1"));
+}
+
+#[tokio::test]
+async fn a_hold_without_a_last_day_leaves_the_end_to_the_cdr() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(ACCESS_DELAY))
+        .and(body_json(Held {
+            ehr_id: EHR,
+            vo_id: OBJECT,
+            until: None,
+            note: "Result to be discussed in person",
+        }))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let posted = Posted {
+        basis: "Result to be discussed in person",
+        until: "",
+    };
+    post_hold(&viewer, &session, &posted)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{OBJECT}::example.cdr::1"));
+}
+
+#[tokio::test]
+async fn a_hold_without_a_basis_is_refused_before_the_cdr() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(ACCESS_DELAY))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    for basis in ["", "   "] {
+        let posted = Posted { basis, until: "" };
+        post_hold(&viewer, &session, &posted)
+            .await
+            .assert_invalid_messages(&[("basis", "basis")]);
+    }
+}
+
+#[tokio::test]
+async fn a_hold_the_cdr_refuses_comes_back_with_its_status() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(ACCESS_DELAY))
+        .respond_with(ResponseTemplate::new(400))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let posted = Posted {
+        basis: "Result to be discussed in person",
+        until: "2027-03-01",
+    };
+    post_hold(&viewer, &session, &posted)
+        .await
+        .assert_invalid_messages(&[("cdr", "refused:400")]);
 }

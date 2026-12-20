@@ -191,6 +191,17 @@ test('a composition read by template path', async ({ page }) => {
     await capture(page, 'composition-document');
 });
 
+test('a composition held from the person', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
+    await page.getByRole('link', { name: 'Vital signs' }).first().click();
+    await page.getByRole('button', { name: 'Hold from the person' }).click();
+    await page.getByLabel('Basis').fill('Result to be discussed in person');
+    await page.getByLabel('Until').fill('2026-12-21');
+    await capture(page, 'composition-hold', { fullPage: false });
+    await page.getByRole('button', { name: 'Hold composition' }).click();
+    await expect(page.getByText('The CDR holds the composition from the person.')).toBeVisible();
+});
+
 test('the versions of a composition', async ({ page }) => {
     await page.goto(
         '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1/versions?version=2',

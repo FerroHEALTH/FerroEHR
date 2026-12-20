@@ -168,6 +168,14 @@ version's commit time, committer and change type. Pick a version to see its
 values beside the version before it, with what was added and removed, and
 its envelope: signature, lifecycle state, change and attestations.
 
+**Hold from the person** holds the composition from the person's own
+access under EHDS Art. 3(3) until a professional releases it. You give the
+basis, which the access-delay register shows, and optionally the last day
+of the hold; the hold ends when that day ends in the site's time zone, and
+without one the CDR's limit (`access_delay.hours`) decides. The viewer
+posts it to the CDR's own extension `POST /admin/access-delay`, which needs
+`[privacy.access_delay]` on; a refusal shows the CDR's status on the record.
+
 **Delete EHR…** in the header's More menu asks you to type the first eight
 characters of the EHR id, then deletes the EHR and everything it holds for
 good (ITS-REST 1.1.0 Admin API, `DELETE /admin/ehr/{ehr_id}`). It needs the
