@@ -1726,6 +1726,12 @@ jobs:
           sudo mkswap /ci-swap > /dev/null
           sudo swapon /ci-swap
           free -m
+      # The library and the unit-test build of `ferroehr-rest` each take 6 to 7.5
+      # GiB to compile, and side by side they swap the runner until it hangs
+      # (#7784). The binaries' tests build first: they need every library they
+      # link and no library's unit-test build, so the archive that follows
+      # compiles those with the libraries done. Both are `cargo test` with one
+      # feature set, so the second reuses what the first compiled.
       - name: Build the tests (a verified push writes the cache alone)
         if: needs.changes.outputs.queue_verified == 'true'
         env:
@@ -1733,6 +1739,7 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a packages <<<"$PACKAGES"
+          cargo test --locked "${packages[@]}" --all-features --no-run --bins
           cargo nextest run --locked "${packages[@]}" --all-features --no-run
       - name: Archive the tests
         if: needs.changes.outputs.queue_verified != 'true'
@@ -1744,11 +1751,17 @@ jobs:
           ( while sleep 15; do
               free -m | awk '/^Mem:/ { printf "usage: %s MiB used, %s MiB available", $3, $7 } /^Swap:/ { printf ", swap %s MiB used", $3 }'
               df -BM --output=avail / | tail -1 | awk '{ printf ", disk %s available\n", $1 }'
+              # The three largest processes, a rustc by the crate it compiles.
+              ps -eo rss=,args= --sort=-rss | awk 'NR <= 3 { name = $2; sub(/.*\//, "", name); for (i = 3; i < NF; i++) if ($i == "--crate-name") { name = name " " $(i + 1); break } printf "  %d MiB %s\n", $1 / 1024, name }'
             done ) &
           sampler=$!
           df -h / && free -m
           status=0
-          cargo nextest archive --locked "${packages[@]}" --all-features --archive-file "$RUNNER_TEMP/tests.tar.zst" || status=$?
+          if cargo test --locked "${packages[@]}" --all-features --no-run --bins; then
+            cargo nextest archive --locked "${packages[@]}" --all-features --archive-file "$RUNNER_TEMP/tests.tar.zst" || status=$?
+          else
+            status=$?
+          fi
           kill "$sampler" 2>/dev/null || true
           df -h / && du -sh target "$RUNNER_TEMP/tests.tar.zst" 2>/dev/null || true
           exit "$status"
