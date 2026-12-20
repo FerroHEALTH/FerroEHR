@@ -39,7 +39,10 @@ test('a patient search', async ({ page }) => {
 
 test('a revealed subject id', async ({ page }) => {
     await page.goto('/patients');
-    await page.getByRole('button', { name: /Reveal/ }).first().click();
+    await page
+        .getByRole('button', { name: /Reveal/ })
+        .first()
+        .click();
     await expect(page.getByText('SYN-000-4821')).toBeVisible();
     await capture(page, 'patients-reveal', { fullPage: false });
 });
