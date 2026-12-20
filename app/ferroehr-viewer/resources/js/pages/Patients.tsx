@@ -25,7 +25,7 @@ import { useState, type FormEvent } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
-import { fill } from '@/lib/format';
+import { counted, fill } from '@/lib/format';
 import { csrfToken } from '@/lib/session';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
@@ -221,7 +221,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                 )}
                 {listing.state === 'read' ? (
                     <p className="text-muted-foreground text-sm">
-                        {fill(t.count, { count: number(listing.value.total) })}
+                        {counted(locale, listing.value.total, t.count, number(listing.value.total))}
                     </p>
                 ) : null}
             </div>
