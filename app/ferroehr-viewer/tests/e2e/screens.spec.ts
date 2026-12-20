@@ -99,6 +99,7 @@ test('the EHR Extract import', async ({ page }) => {
     await expect(page.getByText('The file changed. Check it again before the import.')).toBeVisible();
     await page.getByRole('button', { name: 'Check', exact: true }).click();
     await expect(page.getByText('4 of 4 passed')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Import 3 compositions' })).toBeEnabled();
     await capture(page, 'import-check');
     await page.getByRole('button', { name: 'Import 3 compositions' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();

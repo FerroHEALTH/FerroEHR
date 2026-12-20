@@ -208,13 +208,19 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                                         id: 'check',
                                         title: t.steps.check,
                                         detail: t.steps.checkLine,
-                                        state: current ? 'done' : chosen ? 'current' : 'todo',
+                                        state: current
+                                            ? importable
+                                                ? 'done'
+                                                : 'failed'
+                                            : form.processing
+                                              ? 'current'
+                                              : 'todo',
                                     },
                                     {
                                         id: 'import',
                                         title: t.steps.import,
                                         detail: t.steps.importLine,
-                                        state: current ? 'current' : 'todo',
+                                        state: importable && form.processing ? 'current' : 'todo',
                                     },
                                     { id: 'done', title: t.steps.done, detail: t.steps.doneLine, state: 'todo' },
                                 ]}
