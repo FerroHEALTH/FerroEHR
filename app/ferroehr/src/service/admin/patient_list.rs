@@ -116,16 +116,17 @@ impl FerroEhrService {
         };
         let within = within.as_deref();
         let subject_id = request.subject_id.as_deref();
-        let (rows, total) = tokio::try_join!(
-            patient_list::ehr_page(
-                &self.pool,
-                within,
-                subject_id,
-                i64::from(request.offset),
-                i64::from(request.limit),
-            ),
-            patient_list::ehr_count(&self.pool, within, subject_id),
-        )?;
+        // NOTE: FerroEHR #5879; a request holds one connection of a pool at a time,
+        // so the page and its count run one after the other.
+        let rows = patient_list::ehr_page(
+            &self.pool,
+            within,
+            subject_id,
+            i64::from(request.offset),
+            i64::from(request.limit),
+        )
+        .await?;
+        let total = patient_list::ehr_count(&self.pool, within, subject_id).await?;
         let mut persons = self.subject_persons(&rows).await?;
         let entries = rows
             .into_iter()
