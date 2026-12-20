@@ -72,6 +72,13 @@ Each original version in the extract is committed wrapped in an
 `IMPORTED_VERSION`, so the record shows both the original authorship and the
 fact of import: version identity is preserved, not regenerated.
 
+**Checking an extract first.** An import replays each original version as it
+was committed and does not validate it again, so a composition whose template
+this CDR does not hold lands unchecked. `POST {ext}/message/import-check` runs
+the import as far as its admission and validates every composition against its
+template, writing nothing: it answers whether the import would be refused and
+how each composition fares.
+
 **Importing into an existing EHR** merges an extract's versions into an EHR that
 is already there, following the openEHR change-control copying rules. The
 extract's content items become new versions of that EHR's versioned objects.

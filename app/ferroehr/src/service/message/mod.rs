@@ -26,6 +26,7 @@ mod export;
 mod export_objects;
 mod extract_type;
 mod import;
+pub mod import_check;
 pub mod import_policy;
 
 use crate::error::ServiceError;

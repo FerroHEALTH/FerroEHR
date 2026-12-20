@@ -248,6 +248,65 @@ async fn an_exported_extract_imports_unchanged() {
     assert_eq!(status, StatusCode::OK, "the imported EHR is readable");
 }
 
+/// The dry run of an import answers `200` with what the import would find and
+/// stores nothing: the exported EHR is still absent from the target (#7791).
+#[tokio::test]
+async fn an_import_check_reports_the_extract_and_stores_nothing() {
+    let (_source_pg, source) = common::test_router().await;
+    let ehr_id = create_ehr(&source).await;
+    let (status, exported) = send_body(&source, get(&format!("/message/export/{ehr_id}"))).await;
+    assert_eq!(status, StatusCode::OK, "export: {exported}");
+
+    let (_target_pg, target) = common::test_router().await;
+    let (status, body) = send_body(
+        &target,
+        post("/message/import-check", "application/json", exported),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "check: {body}");
+    let check: Value = serde_json::from_str(&body).expect("check json");
+    assert_eq!(check["ehr_id"], ehr_id.as_str());
+    assert_eq!(check["refusal"], Value::Null, "{check}");
+    assert_eq!(check["compositions"], serde_json::json!([]), "{check}");
+    let (status, _body) = send_body(&target, get(&format!("/ehr/{ehr_id}"))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "a check stores nothing");
+}
+
+/// A check whose target EHR id the CDR already holds reports the `409` the
+/// import would answer, inside its `200` (#7791).
+#[tokio::test]
+async fn an_import_check_reports_the_refusal_the_import_would_answer() {
+    let (_pg, app) = common::test_router().await;
+    let ehr_id = create_ehr(&app).await;
+    let (status, exported) = send_body(&app, get(&format!("/message/export/{ehr_id}"))).await;
+    assert_eq!(status, StatusCode::OK, "export: {exported}");
+
+    let (status, body) = send_body(
+        &app,
+        post("/message/import-check", "application/json", exported),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "check: {body}");
+    let check: Value = serde_json::from_str(&body).expect("check json");
+    assert_eq!(check["refusal"]["status"], 409, "{check}");
+}
+
+/// A malformed `ehr_id` on a check is the `400` the import answers.
+#[tokio::test]
+async fn an_import_check_refuses_a_malformed_ehr_id() {
+    let (_pg, app) = common::test_router().await;
+    let (status, body) = send_body(
+        &app,
+        post(
+            "/message/import-check?ehr_id=not-a-uuid",
+            "application/json",
+            r#"{"_type":"EXTRACT"}"#.to_owned(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}
+
 /// A manifest of two EHRs exports one `EXTRACT` with an entity chapter per
 /// EHR, keyed in manifest order; an import lands in one EHR, so that extract
 /// is refused `400` and nothing is stored.

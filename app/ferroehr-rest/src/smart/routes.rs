@@ -251,7 +251,7 @@ impl SmartRoutes {
         if under("/message/export") {
             return ehr_data(Permission::Read);
         }
-        if under("/message/import") {
+        if under("/message/import") || under("/message/import-check") {
             return ehr_data(Permission::Create);
         }
         if under("/query/cohort") {
