@@ -114,6 +114,8 @@ pub(crate) struct RbacGate {
 ///   its checkpoint, which answers findings and moves no record.
 /// - `POST /query/cohort`: AQL over a population the demographic domain
 ///   selects.
+/// - `POST /admin/patient-list`: the patient list, whose search travels in
+///   the body and which writes no record.
 ///
 /// No openEHR spec governs role semantics: our own design.
 const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
@@ -121,6 +123,7 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
     ("POST", "/admin/integrity/verify"),
     ("POST", "/admin/access-log/verify"),
     ("POST", "/query/cohort"),
+    ("POST", "/admin/patient-list"),
 ];
 
 /// Extension routes that are [`OperationClass::Authenticated`]: any caller the
