@@ -236,6 +236,11 @@ pub struct PatientSection {
     pub identifier: String,
     /// The path of the patient's name, a `DV_TEXT` in `identities`.
     pub name: Option<String>,
+    /// The path of the patient's date of birth, a `DV_DATE` in `details`.
+    pub birth_date: Option<String>,
+    /// The path of the patient's administrative sex, a `DV_CODED_TEXT` or
+    /// `DV_TEXT` in `details`.
+    pub sex: Option<String>,
 }
 
 /// The mapping sections of `[authz.party_binding]`.
@@ -475,7 +480,13 @@ impl Sections<'_> {
             mapping = mapping.with_membership(&membership.archetype_id);
         }
         if let Some(patient) = self.patient {
-            mapping = mapping.with_patient(&patient.template_id, &patient.identifier)?;
+            mapping = mapping
+                .with_patient(&patient.template_id, &patient.identifier)?
+                .with_patient_card(
+                    patient.name.as_deref(),
+                    patient.birth_date.as_deref(),
+                    patient.sex.as_deref(),
+                )?;
         }
         Ok(mapping.with_policy())
     }
@@ -570,9 +581,18 @@ fn patient_errors(patient: &PatientSection, errors: &mut Vec<String>) {
             patient.identifier
         ));
     }
-    if let Some(path) = &patient.name
-        && let Err(e) = NameSelector::new(path.clone())
-    {
-        errors.push(format!("authz.party_binding.patient.name: {e}"));
+    for (key, path) in [
+        ("name", &patient.name),
+        ("birth_date", &patient.birth_date),
+        ("sex", &patient.sex),
+    ] {
+        if let Some(path) = path
+            && !crate::party_binding::parses(path)
+        {
+            errors.push(format!(
+                "authz.party_binding.patient.{key} {path:?} is not an absolute path of attribute \
+                 steps with an optional node id predicate each"
+            ));
+        }
     }
 }

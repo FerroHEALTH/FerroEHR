@@ -253,7 +253,7 @@ async fn scoped_to_an_episode(world: &mut World) {
 /// A care-gated read in an episode stays within its ceiling (#6414).
 #[tokio::test]
 async fn a_care_gated_read_in_an_episode_stays_within_its_statement_budget() {
-    let (report, kept) = measured(Kind::EpisodeRead).await;
+    let (report, kept) = Box::pin(measured(Kind::EpisodeRead)).await;
     eprintln!("{report}");
     assert!(
         kept,
@@ -264,7 +264,7 @@ async fn a_care_gated_read_in_an_episode_stays_within_its_statement_budget() {
 /// A care-gated read in a launched episode stays within its ceiling (#6417).
 #[tokio::test]
 async fn a_care_gated_read_in_a_launched_episode_stays_within_its_statement_budget() {
-    let (report, kept) = measured(Kind::LaunchedRead).await;
+    let (report, kept) = Box::pin(measured(Kind::LaunchedRead)).await;
     eprintln!("{report}");
     assert!(
         kept,
@@ -276,7 +276,7 @@ async fn a_care_gated_read_in_a_launched_episode_stays_within_its_statement_budg
 /// (#6415).
 #[tokio::test]
 async fn a_caseload_query_under_an_episode_relationship_stays_within_its_statement_budget() {
-    let (report, kept) = measured(Kind::EpisodeCaseload).await;
+    let (report, kept) = Box::pin(measured(Kind::EpisodeCaseload)).await;
     eprintln!("{report}");
     assert!(
         kept,
@@ -386,7 +386,7 @@ async fn measured(kind: Kind) -> (String, bool) {
 /// A care-gated composition read stays within its ceiling.
 #[tokio::test]
 async fn a_care_gated_read_stays_within_its_statement_budget() {
-    let (report, kept) = measured(Kind::Read).await;
+    let (report, kept) = Box::pin(measured(Kind::Read)).await;
     eprintln!("{report}");
     assert!(kept, "a care-gated read exceeds its budget:\n{report}");
 }
@@ -394,7 +394,7 @@ async fn a_care_gated_read_stays_within_its_statement_budget() {
 /// A query narrowed to the caller's caseload stays within its ceiling.
 #[tokio::test]
 async fn a_caseload_query_stays_within_its_statement_budget() {
-    let (report, kept) = measured(Kind::Caseload).await;
+    let (report, kept) = Box::pin(measured(Kind::Caseload)).await;
     eprintln!("{report}");
     assert!(kept, "a caseload query exceeds its budget:\n{report}");
 }
@@ -402,7 +402,7 @@ async fn a_caseload_query_stays_within_its_statement_budget() {
 /// A care relationship's commit stays within its ceiling.
 #[tokio::test]
 async fn a_care_relationship_commit_stays_within_its_statement_budget() {
-    let (report, kept) = measured(Kind::Commit).await;
+    let (report, kept) = Box::pin(measured(Kind::Commit)).await;
     eprintln!("{report}");
     assert!(
         kept,
@@ -415,7 +415,7 @@ async fn a_care_relationship_commit_stays_within_its_statement_budget() {
 /// team's caseload copy, so the query reads no census of the team.
 #[tokio::test]
 async fn a_care_relationship_commit_keeps_the_teams_caseload_copy() {
-    let (report, kept) = measured(Kind::Recare).await;
+    let (report, kept) = Box::pin(measured(Kind::Recare)).await;
     eprintln!("{report}");
     assert!(
         kept,

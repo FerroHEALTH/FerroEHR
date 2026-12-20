@@ -16,7 +16,7 @@
 #
 # What you must set
 #
-# This file lists 769 keys. A deployment that holds real data sets the 8 below,
+# This file lists 771 keys. A deployment that holds real data sets the 8 below,
 # the only live lines; every other key is optional and runs on the built-in
 # default its `#?` line shows, or stays unset where its note says so.
 #
@@ -888,6 +888,11 @@ profile = "sandbox"
 #? identifier = "/details[id2]/items[id3]"
 # The path of the patient's name, a `DV_TEXT` in `identities`. Optional.
 #? name = "/identities[id6]/details[id7]/items[id8]"
+# The path of the patient's date of birth, a `DV_DATE` in `details`. Optional.
+#? birth_date = "/details[id2]/items[id4]"
+# The path of the patient's administrative sex, a `DV_CODED_TEXT` or `DV_TEXT`
+# in `details`. Optional.
+#? sex = "/details[id2]/items[id5]"
 
 # How FerroEHR reads each bound issuer's tokens when it creates a provisional
 # `PERSON` at a first login (`[authz.party_binding.issuer]`).

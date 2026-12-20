@@ -18,6 +18,7 @@
 //! with no cache. No openEHR spec governs resolving a login to a party: our
 //! own design.
 
+pub mod card;
 pub mod check;
 pub(crate) mod derive;
 pub mod fence;
@@ -417,9 +418,9 @@ pub struct BindingMapping {
     patient: Option<PatientSelector>,
 }
 
-/// The patient's `PERSON` template and the path of the `ELEMENT` holding its
-/// identifiers, each a `DV_IDENTIFIER` of any type and issuer
-/// (`[authz.party_binding.patient]`).
+/// The patient's `PERSON` template, the path of the `ELEMENT` holding its
+/// identifiers, each a `DV_IDENTIFIER` of any type and issuer, and the paths
+/// of its name, date of birth and sex (`[authz.party_binding.patient]`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PatientSelector {
     /// The canonical template id.
@@ -428,6 +429,9 @@ pub(crate) struct PatientSelector {
     path: String,
     /// The parsed identifier path.
     parsed: Vec<Step>,
+    /// The parsed paths of the name, the date of birth and the sex, boxed so
+    /// the service every request future holds stays small.
+    card: Box<card::CardPaths>,
 }
 
 impl BindingMapping {
@@ -522,8 +526,48 @@ impl BindingMapping {
             template: canonical_key(template_id),
             path: path.to_owned(),
             parsed,
+            card: Box::default(),
         });
         Ok(self)
+    }
+
+    /// Returns this mapping reading a patient's name, date of birth and sex at
+    /// the paths given; without a patient template it changes nothing.
+    ///
+    /// # Errors
+    /// [`SelectorError::Path`] naming the first path that does not parse.
+    pub fn with_patient_card(
+        mut self,
+        name: Option<&str>,
+        birth_date: Option<&str>,
+        sex: Option<&str>,
+    ) -> Result<Self, SelectorError> {
+        let card = card::CardPaths::new(name, birth_date, sex)?;
+        if let Some(patient) = &mut self.patient {
+            *patient.card = card;
+        }
+        Ok(self)
+    }
+
+    /// What a search of the patients by name and date of birth matches
+    /// against, when a patient template is mapped.
+    #[must_use]
+    pub fn patient_search(&self) -> Option<card::PatientSearch<'_>> {
+        self.patient
+            .as_ref()
+            .map(|patient| patient.card.search(&patient.template))
+    }
+
+    /// The card of `body`, the stored text of a `PERSON`, when the `PERSON`
+    /// is of the mapped patient template; `None` otherwise.
+    ///
+    /// # Errors
+    /// The parse error when `body` is not JSON.
+    pub fn patient_card(&self, body: &str) -> Result<Option<card::PatientCard>, serde_json::Error> {
+        match &self.patient {
+            Some(patient) => patient.card.read_stored(&patient.template, body),
+            None => Ok(None),
+        }
     }
 
     /// The patient template's canonical id and the path of the `ELEMENT`s

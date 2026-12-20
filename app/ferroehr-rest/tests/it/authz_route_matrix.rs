@@ -461,6 +461,9 @@ const ADMIN_READ: &[(&str, &str)] = &[
     ("GET", "/admin/outbox/{reader}"),
     // The existence check names ids and statuses, never content (#7367).
     ("GET", "/admin/ehr-existence"),
+    // The patient list reads each subject's name, birth date and sex across
+    // EHRs and writes no record, so its POST is a search (#7762).
+    ("POST", "/admin/patient-list"),
     // The refused PMIR feed messages, by ids and counts (#5725).
     ("GET", "/admin/pmir/messages"),
     // The operational-policy registers and their versions (#5442).
