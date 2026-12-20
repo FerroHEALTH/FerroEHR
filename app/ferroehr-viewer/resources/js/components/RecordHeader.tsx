@@ -1,0 +1,146 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import {
+    ConfirmDialog,
+    LoggedNote,
+    MaskedIdentifier,
+    PageHeader,
+    PageTabs,
+    StatusBadge,
+    dateWriter,
+    toast,
+    useLocale,
+    utcDay,
+} from '@ferrohealth/ui';
+import { router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+
+import { FailureNote } from '@/components/FailureNote';
+import { RefusalAlert } from '@/components/RefusalAlert';
+import { useViewerMessages } from '@/lang';
+import { copyEhrId, recordHref } from '@/lib/ehr';
+import { fill } from '@/lib/format';
+import { revealSubject } from '@/lib/subject';
+import type { Part, PatientRow } from '@/types/view';
+
+/** The views of a record that are built, each its own page. */
+type RecordView = 'summary';
+
+/** The facts every page of a record leads with (`views::patients::Row`). */
+function Facts({ record }: Readonly<{ record: PatientRow }>) {
+    const t = useViewerMessages().record;
+    const locale = useLocale();
+    const { preferences } = usePage().props;
+    // A date of birth is a calendar day, so it is written in no time zone of its own.
+    const day = dateWriter(locale, 'UTC', preferences.dateFormat);
+    const reveal = async () => {
+        const subject = await revealSubject(record.ehrId);
+        if (subject === null) toast(t.revealRefused);
+        return subject;
+    };
+    const facts = [
+        record.sex,
+        record.birthDate ? fill(t.born, { date: day.date(utcDay(record.birthDate)) }) : null,
+    ].filter((fact): fact is string => fact !== null);
+    return (
+        <span className="text-muted-foreground inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            {facts.map((fact) => (
+                <span key={fact}>{fact} ·</span>
+            ))}
+            {record.subjectLast !== null ? (
+                <span className="inline-flex flex-wrap items-center gap-1">
+                    {t.subject}
+                    {record.namespace ? <span>{record.namespace} /</span> : null}
+                    <MaskedIdentifier
+                        last={record.subjectLast}
+                        label={fill(t.subjectLabel, { ehr: record.ehrId.slice(0, 8) })}
+                        reveal={reveal}
+                    />
+                    <span>·</span>
+                </span>
+            ) : null}
+            <span>
+                {t.ehr}{' '}
+                <code className="font-mono" title={record.ehrId}>
+                    {record.ehrId.slice(0, 8)}…
+                </code>
+            </span>
+        </span>
+    );
+}
+
+/**
+ * The head every page of a record shares: the patient's name, the status badges, the facts line with
+ * the masked subject and Reveal, the line that the view is logged, the record's actions and its tabs.
+ */
+export function RecordHeader({
+    ehrId,
+    record,
+    active,
+}: Readonly<{ ehrId: string; record: Part<PatientRow>; active: RecordView }>) {
+    const t = useViewerMessages().record;
+    const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
+    const [deleting, setDeleting] = useState(false);
+    const [processing, setProcessing] = useState(false);
+    const remove = () =>
+        router.delete(recordHref(ehrId), {
+            onStart: () => setProcessing(true),
+            onFinish: () => {
+                setProcessing(false);
+                setDeleting(false);
+            },
+        });
+    const tabs = (
+        <PageTabs
+            label={t.views}
+            tabs={[{ title: t.summary, href: recordHref(ehrId), isActive: active === 'summary' }]}
+        />
+    );
+    if (record.state === 'failed') {
+        return (
+            <div className="flex flex-col gap-4">
+                <FailureNote failure={record.failure} />
+                {tabs}
+            </div>
+        );
+    }
+    const patient = record.value;
+    return (
+        <div className="flex flex-col gap-4">
+            <RefusalAlert code={errors?.cdr} />
+            <PageHeader
+                title={patient.name ?? t.noCard}
+                description={<Facts record={patient} />}
+                more={[
+                    { id: 'copy', label: t.copyEhrId, onSelect: () => copyEhrId(ehrId, t.copied) },
+                    { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
+                ]}
+            >
+                <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge tone={patient.queryable ? 'ok' : 'warn'}>
+                        {patient.queryable ? t.queryable : t.notQueryable}
+                    </StatusBadge>
+                    <StatusBadge tone={patient.modifiable ? 'ok' : 'warn'}>
+                        {patient.modifiable ? t.modifiable : t.notModifiable}
+                    </StatusBadge>
+                    <LoggedNote className="sm:ml-auto">{t.logged}</LoggedNote>
+                </div>
+            </PageHeader>
+            {tabs}
+            <ConfirmDialog
+                open={deleting}
+                onOpenChange={setDeleting}
+                title={t.deleteTitle}
+                description={fill(t.deleteLine, { count: patient.compositions })}
+                confirmLabel={t.deleteConfirm}
+                onConfirm={remove}
+                destructive
+                typeToConfirm={ehrId.slice(0, 8)}
+                processing={processing}
+            >
+                <p className="text-muted-foreground text-sm">{t.deleteRole}</p>
+            </ConfirmDialog>
+        </div>
+    );
+}

@@ -31,7 +31,10 @@ test('the patient list', async ({ page }) => {
 test('a patient search', async ({ page }) => {
     await page.goto('/patients');
     await page.getByRole('searchbox', { name: 'Name, birth date, subject id or EHR id' }).fill('robin');
-    await page.getByRole('search', { name: 'Patients' }).getByRole('button', { name: 'Search', exact: true }).click();
+    await page
+        .getByRole('search', { name: 'Name, birth date, subject id or EHR id' })
+        .getByRole('button', { name: 'Search', exact: true })
+        .click();
     await expect(page.getByText('Robin Example')).toBeVisible();
     await expect(page.getByText('Jordan Sample')).toHaveCount(0);
     await capture(page, 'patients-search');
@@ -55,12 +58,12 @@ test('the new EHR form', async ({ page }) => {
     await capture(page, 'new-ehr');
 });
 
-test('a new EHR is created and the list says so', async ({ page }) => {
+test('a new EHR is created and its record opens', async ({ page }) => {
     await page.goto('/patients/new');
     await page.getByRole('textbox', { name: 'Subject namespace' }).fill('example.mrn');
     await page.getByRole('textbox', { name: 'Subject id' }).fill('SYN-000-9001');
     await page.getByRole('button', { name: 'Create EHR' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();
     await expect(page.getByText('The CDR created the EHR.')).toBeVisible();
 });
 
@@ -83,7 +86,30 @@ test('the EHR Extract import', async ({ page }) => {
     });
     await capture(page, 'import-extract');
     await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();
     await expect(page.getByText('The CDR imported the EHR Extract.')).toBeVisible();
+});
+
+test('the summary of a record', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('link', { name: 'Jordan Sample' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();
+    await expect(page.getByText('Community-acquired pneumonia')).toBeVisible();
+    await expect(page.getByText('Amoxicillin 500 mg')).toBeVisible();
+    await expect(page.getByText('Your view is logged')).toBeVisible();
+    await capture(page, 'record-summary');
+});
+
+test('a record is deleted after its id is typed', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete EHR…' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Delete this EHR?' })).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('textbox').fill('7d2f9a1c');
+    await capture(page, 'delete-ehr', { fullPage: false });
+    await page.getByRole('button', { name: 'Delete EHR', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
+    await expect(page.getByText('The CDR deleted the EHR.')).toBeVisible();
 });
 
 test('the preferences page', async ({ page }) => {

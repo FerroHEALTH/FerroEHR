@@ -13,6 +13,8 @@
 pub mod dashboard;
 pub mod ehrs;
 pub mod patients;
+pub mod query;
+pub mod record;
 
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;

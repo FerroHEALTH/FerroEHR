@@ -10,3 +10,4 @@ pub mod errors;
 pub mod help;
 pub mod patients;
 pub mod preferences;
+pub mod record;

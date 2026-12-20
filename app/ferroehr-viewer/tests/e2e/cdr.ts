@@ -32,8 +32,12 @@ const created = new Map<string, string>([
     ['POST extensions/v1/message/import', 'extract-imported.json'],
 ]);
 
-/** The fixture of each count, by the start of its AQL's `WHERE`, or none. */
+/** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
+    if (aql.includes('problem_diagnosis')) return 'record-problems.json';
+    if (aql.includes('medication_order')) return 'record-medication.json';
+    if (aql.includes('adverse_reaction_risk')) return 'record-allergies.json';
+    if (aql.includes('c/composer/name')) return 'record-recent.json';
     if (aql.includes('time_created')) return 'count-ehrs-since.json';
     if (aql.includes('COMPOSITION') && aql.includes('VERSION')) return 'count-committed.json';
     if (aql.includes('COMPOSITION')) return 'count-compositions.json';
@@ -65,14 +69,17 @@ function committedOn(from: string): number {
 /** Where the CDR serves its patient list, below the root. */
 const PATIENT_LIST = 'extensions/v1/admin/patient-list';
 
+/** An EHR the Admin API deletes, below the root. */
+const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
+
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
 
 /** What the viewer asks the patient list for. */
-type PatientQuery = { name?: string; birth_date?: string; offset: number; limit: number };
+type PatientQuery = { name?: string; birth_date?: string; ehr_id?: string; offset: number; limit: number };
 
 /** One invented patient of the fixture. */
-type Patient = { name?: string; birth_date?: string };
+type Patient = { ehr_id: string; name?: string; birth_date?: string };
 
 /** The page of the invented patients `query` finds, as the CDR answers it. */
 function patientPage(query: PatientQuery) {
@@ -81,7 +88,8 @@ function patientPage(query: PatientQuery) {
     ).patients.filter(
         (patient) =>
             (!query.name || (patient.name ?? '').toLowerCase().includes(query.name.toLowerCase())) &&
-            (!query.birth_date || patient.birth_date === query.birth_date),
+            (!query.birth_date || patient.birth_date === query.birth_date) &&
+            (!query.ehr_id || patient.ehr_id === query.ehr_id),
     );
     return { patients: all.slice(query.offset, query.offset + query.limit), total: all.length };
 }
@@ -123,6 +131,11 @@ const server = createServer((request, response) => {
         if (request.method === 'POST' && below === PATIENT_LIST) {
             response.writeHead(200, headers);
             response.end(JSON.stringify(patientPage(JSON.parse(await body(request)) as PatientQuery)));
+            return;
+        }
+        if (request.method === 'DELETE' && below !== null && ADMIN_EHR.test(below)) {
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
             return;
         }
         if (request.method === 'GET' && below !== null && EHR_STATUS.test(below)) {

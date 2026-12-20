@@ -74,7 +74,7 @@ pub async fn new() -> Page {
     inertia::render("Patients/NewEhr", props! {})
 }
 
-/// `POST /patients/new`: creates the EHR and goes to the patient list.
+/// `POST /patients/new`: creates the EHR and opens the new record.
 ///
 /// # Errors
 /// Fails validation with `subject` when only one of the namespace and the
@@ -101,7 +101,7 @@ pub async fn create(
         modifiable: input.modifiable,
     };
     match cdr.create_ehr(&credential, &new).await {
-        Ok(_ehr_id) => Ok(Redirect::to("/patients").with(NOTICE, "ehrCreated")),
+        Ok(ehr_id) => Ok(Redirect::to(format!("/patients/{ehr_id}")).with(NOTICE, "ehrCreated")),
         Err(error) => refused(&error, "create an EHR"),
     }
 }
@@ -111,8 +111,7 @@ pub async fn import_form() -> Page {
     inertia::render("Patients/ImportExtract", props! {})
 }
 
-/// `POST /patients/import`: imports the extract and goes to the patient
-/// list.
+/// `POST /patients/import`: imports the extract and opens the new record.
 ///
 /// # Errors
 /// Fails validation with `extract` when the file is neither JSON nor XML or
@@ -130,7 +129,9 @@ pub async fn import(
         invalid!(extract => "format");
     };
     match cdr.import_extract(&credential, content, format).await {
-        Ok(_ehr_id) => Ok(Redirect::to("/patients").with(NOTICE, "extractImported")),
+        Ok(ehr_id) => {
+            Ok(Redirect::to(format!("/patients/{ehr_id}")).with(NOTICE, "extractImported"))
+        }
         Err(error) => refused(&error, "import an EHR Extract"),
     }
 }

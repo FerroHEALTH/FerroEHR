@@ -12,3 +12,18 @@ export type Part<T> = { state: 'read'; value: T } | { state: 'failed'; failure: 
 
 /** Whether the CDR answers its status document (`CdrState`). */
 export type CdrState = { state: 'up'; version: string } | { state: 'down' };
+
+/** One EHR of the patient list, which is also a record's header (`views::patients::Row`). */
+export type PatientRow = {
+    ehrId: string;
+    name: string | null;
+    birthDate: string | null;
+    sex: string | null;
+    /** The last characters of the subject id; the server sends nothing more. */
+    subjectLast: string | null;
+    namespace: string | null;
+    compositions: number;
+    lastCommitted: string | null;
+    queryable: boolean;
+    modifiable: boolean;
+};

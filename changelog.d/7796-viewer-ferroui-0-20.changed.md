@@ -1,0 +1,1 @@
+- The FerroEHR Viewer draws in `@ferrohealth/ui` 0.20.0: the ferro accent of the canvas, the patient search in the table's own toolbar, run on Enter or Search only since every search is a logged read, a subject id masked as `•••• 4821` from only the last characters the viewer's server sends, and a last commit written as "Today 10:42" against the moment the page was drawn.

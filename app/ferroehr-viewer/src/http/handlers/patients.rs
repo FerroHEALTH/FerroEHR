@@ -119,6 +119,7 @@ fn render(
         listing: Part::of("patients", read, |list| {
             Listing::of(list, window.index, window.size)
         }),
+        now: jiff::Timestamp::now().to_string(),
     };
     inertia::render("Patients", props! { patients => patients })
 }

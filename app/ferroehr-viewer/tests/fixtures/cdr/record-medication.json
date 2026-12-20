@@ -1,0 +1,13 @@
+{
+  "columns": [
+    { "name": "#0", "path": "c/uid/value" },
+    { "name": "#1", "path": "i/activities[at0001]/description[at0002]/items[at0070]/value/value" },
+    { "name": "#2", "path": "i/activities[at0001]/description[at0002]/items[at0009]/value/value" },
+    { "name": "#3", "path": "i/activities[at0001]/description[at0002]/items[at0091]/value/value" }
+  ],
+  "rows": [
+    ["7a8b9c0d-6e7f-4a8b-8c2d-4e5f6a7b8c9d::example.cdr::1", "Amoxicillin 500 mg", "3 times a day for 7 days", "Oral"],
+    ["8b9c0d1e-7f8a-4b9c-9d3e-5f6a7b8c9d0e::example.cdr::1", "Metformin 1000 mg", "Twice a day", "Oral"],
+    ["9c0d1e2f-8a9b-4c0d-8e4f-6a7b8c9d0e1f::example.cdr::1", "Paracetamol 1 g", "As needed, at most 4 a day", null]
+  ]
+}

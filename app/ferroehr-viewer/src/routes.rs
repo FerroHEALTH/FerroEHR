@@ -12,7 +12,7 @@ use ferrohealth_session::routes::{callback, launch, login, logout, watch};
 use http::Method;
 use laravel::routing::Router;
 
-use crate::http::handlers::{auth, dashboard, ehrs, errors, help, patients, preferences};
+use crate::http::handlers::{auth, dashboard, ehrs, errors, help, patients, preferences, record};
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
 
@@ -37,6 +37,8 @@ pub fn web(route: &mut Router) {
         route.post("/patients/new", ehrs::create);
         route.get("/patients/import", ehrs::import_form);
         route.post("/patients/import", ehrs::import);
+        route.get("/patients/{ehr_id}", record::summary);
+        route.delete("/patients/{ehr_id}", record::delete);
         route.post("/patients/{ehr_id}/subject", patients::reveal);
         route.get("/preferences", preferences::show);
         route.put("/preferences", preferences::update);
