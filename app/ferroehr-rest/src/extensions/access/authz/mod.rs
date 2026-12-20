@@ -106,16 +106,11 @@ pub(crate) struct RbacGate {
 ///
 /// Matched by method and path suffix, so the base path is irrelevant:
 ///
-/// - `POST /message/export`: a query over held versions selected by an
-///   `EXTRACT_SPEC` (RM `ehr_extract` `extract_spec.adoc`).
-/// - `POST /admin/integrity/verify`: the storage-parity sweep, which answers
-///   identifiers and defect classes only.
-/// - `POST /admin/access-log/verify`: the access log's verification against
-///   its checkpoint, which answers findings and moves no record.
-/// - `POST /query/cohort`: AQL over a population the demographic domain
-///   selects.
-/// - `POST /admin/patient-list`: the patient list, whose search travels in
-///   the body and which writes no record.
+/// - `POST /message/export`: a query by an `EXTRACT_SPEC` (RM `ehr_extract`).
+/// - `POST /admin/integrity/verify`: the storage-parity sweep.
+/// - `POST /admin/access-log/verify`: the access log against its checkpoint.
+/// - `POST /query/cohort`: AQL over a population the demographic domain selects.
+/// - `POST /admin/patient-list`: the patient list and its search.
 ///
 /// No openEHR spec governs role semantics: our own design.
 const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
