@@ -331,7 +331,10 @@ async fn a_check_the_cdr_refuses_comes_back_with_its_status() {
         .app
         .post("/patients/import/check")
         .header("referer", "http://localhost/patients/import")
-        .attach("extract", Attachment::from_data("<extract/>", "extract.xml"))
+        .attach(
+            "extract",
+            Attachment::from_data("<extract/>", "extract.xml"),
+        )
         .cookie(SESSION_COOKIE, &session)
         .await;
     answer.assert_invalid_messages(&[("cdr", "forbidden:403")]);
