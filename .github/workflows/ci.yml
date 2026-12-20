@@ -1752,7 +1752,7 @@ jobs:
               free -m | awk '/^Mem:/ { printf "usage: %s MiB used, %s MiB available", $3, $7 } /^Swap:/ { printf ", swap %s MiB used", $3 }'
               df -BM --output=avail / | tail -1 | awk '{ printf ", disk %s available\n", $1 }'
               # The three largest processes, a rustc by the crate it compiles.
-              ps -eo rss=,args= --sort=-rss | head -3 | awk '{ name = $2; sub(/.*\//, "", name); for (i = 3; i < NF; i++) if ($i == "--crate-name") { name = name " " $(i + 1); break } printf "  %d MiB %s\n", $1 / 1024, name }'
+              ps -eo rss=,args= --sort=-rss | awk 'NR <= 3 { name = $2; sub(/.*\//, "", name); for (i = 3; i < NF; i++) if ($i == "--crate-name") { name = name " " $(i + 1); break } printf "  %d MiB %s\n", $1 / 1024, name }'
             done ) &
           sampler=$!
           df -h / && free -m
