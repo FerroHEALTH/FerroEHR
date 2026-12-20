@@ -122,8 +122,6 @@ export const nl: Messages = {
         line: 'Zoek een dossier op naam, geboortedatum, subject-id of EHR-id. Elke zoekopdracht en elk dossier dat u opent wordt vastgelegd.',
         find: 'Patiënt zoeken',
         search: 'Naam, geboortedatum, subject-id of EHR-id',
-        searchButton: 'Zoeken',
-        clear: 'Wissen',
         caption: 'De EHR’s van het CDR, nieuwste eerst',
         patient: 'Patiënt',
         born: 'Geboren',

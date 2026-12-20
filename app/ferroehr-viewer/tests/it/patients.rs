@@ -72,7 +72,7 @@ async fn the_list_reads_a_page_of_the_cdr_with_the_users_token() {
         .has_count("patients.listing.value.rows", 5)
         .equals("patients.listing.value.rows.0.name", "Jordan Sample")
         .equals("patients.listing.value.rows.0.birthDate", "1980-01-01")
-        .equals("patients.listing.value.rows.0.subject", "****4821")
+        .equals("patients.listing.value.rows.0.subjectLast", "4821")
         .equals("patients.listing.value.rows.3.queryable", false);
 }
 
