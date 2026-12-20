@@ -1,0 +1,24 @@
+{
+  "ehr_id": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+  "refusal": null,
+  "compositions": [
+    {
+      "version_uid": "0f5c2a8e-3d41-4b7a-9e62-1c8d4f0a7b31::invented.example::1",
+      "template_id": "Invented.Encounter.v1",
+      "outcome": "valid",
+      "violations": []
+    },
+    {
+      "version_uid": "5b9e1d47-8a2c-4f36-b0d5-7e3a9c6f2148::invented.example::1",
+      "template_id": "Invented.Absent.v1",
+      "outcome": "template_missing",
+      "violations": []
+    },
+    {
+      "version_uid": "c3a7f04b-2e95-4d18-8b6c-9f1e5a2d7c60::invented.example::2",
+      "template_id": "Invented.Vitals.v1",
+      "outcome": "invalid",
+      "violations": [{ "path": "/name", "message": "an invented violation" }]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+- The FerroEHR Viewer checks an EHR Extract before it imports it: **Check** shows whether the file parses, whether the CDR already holds the EHR or its subject, whether every template is uploaded and whether every composition passes its template, and the import waits until every check passes.
