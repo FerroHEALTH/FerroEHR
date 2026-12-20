@@ -16,6 +16,8 @@ mod dashboard;
 #[cfg(test)]
 mod help;
 #[cfg(test)]
+mod patients;
+#[cfg(test)]
 mod preferences;
 #[cfg(test)]
 mod privacy;

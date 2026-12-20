@@ -19,6 +19,34 @@ test('the overview reads the CDR', async ({ page }, info) => {
     await capture(page, 'overview');
 });
 
+test('the patient list', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Find a patient' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
+    await expect(page.getByText('Jordan Sample')).toBeVisible();
+    await expect(page.getByText('No demographics')).toBeVisible();
+    await capture(page, 'patients');
+});
+
+test('a patient search', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('searchbox', { name: 'Name, birth date, subject id or EHR id' }).fill('robin');
+    await page.getByRole('search', { name: 'Patients' }).getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('Robin Example')).toBeVisible();
+    await expect(page.getByText('Jordan Sample')).toHaveCount(0);
+    await capture(page, 'patients-search');
+});
+
+test('a revealed subject id', async ({ page }) => {
+    await page.goto('/patients');
+    await page
+        .getByRole('button', { name: /Reveal/ })
+        .first()
+        .click();
+    await expect(page.getByText('SYN-000-4821')).toBeVisible();
+    await capture(page, 'patients-reveal', { fullPage: false });
+});
+
 test('the preferences page', async ({ page }) => {
     await page.goto('/preferences');
     await expect(page.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();

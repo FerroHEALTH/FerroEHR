@@ -12,7 +12,7 @@ use ferrohealth_session::routes::{callback, launch, login, logout, watch};
 use http::Method;
 use laravel::routing::Router;
 
-use crate::http::handlers::{auth, dashboard, errors, help, preferences};
+use crate::http::handlers::{auth, dashboard, errors, help, patients, preferences};
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
 
@@ -31,6 +31,9 @@ pub fn web(route: &mut Router) {
     route.put("/language", preferences::language);
     route.middleware(signed_in).group(|route| {
         route.get("/", dashboard::show);
+        route.get("/patients", patients::index);
+        route.post("/patients", patients::search);
+        route.post("/patients/{ehr_id}/subject", patients::reveal);
         route.get("/preferences", preferences::show);
         route.put("/preferences", preferences::update);
         route.get("/help", help::show);

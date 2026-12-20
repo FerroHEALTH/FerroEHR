@@ -63,6 +63,8 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 tracing.workspace = true
 url.workspace = true
+# The EHR ids the patient list and Reveal carry.
+uuid.workspace = true
 
 [dev-dependencies]
 # Every AQL the viewer sends is parsed by the CDR's own parser in a test.

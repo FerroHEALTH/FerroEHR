@@ -8,12 +8,14 @@ import {
     type AttentionItem,
     type OverviewStat,
     type OverviewStats,
+    buttonVariants,
     dateWriter,
     useFormat,
     useLocale,
     utcDay,
 } from '@ferrohealth/ui';
-import { Head, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
+import { SearchIcon } from 'lucide-react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
@@ -136,8 +138,12 @@ export default function DashboardPage({ dashboard }: Readonly<{ dashboard: Dashb
             <Head title={t.title} />
             <OverviewPage
                 description={t.line}
-                // TODO(#7762): the primary action is Find a patient, which opens the patient list.
-                primary={null}
+                primary={
+                    <Link href="/patients" className={buttonVariants()}>
+                        <SearchIcon aria-hidden="true" />
+                        {messages.patients.find}
+                    </Link>
+                }
                 stats={stats}
                 attention={{ items: attention, empty: t.nothing }}
                 charts={[

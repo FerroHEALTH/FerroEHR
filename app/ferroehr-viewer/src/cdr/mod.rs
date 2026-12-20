@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The viewer's client of the FerroEHR CDR: its public ITS-REST surface over
-//! HTTP, and nothing else.
+//! The viewer's client of the FerroEHR CDR: its public ITS-REST surface and
+//! the CDR's own extensions over HTTP, and nothing else.
 //!
 //! Every call goes through the `openehr-its` client, sent with the signed-in
 //! user's own credential, so the CDR authorizes and logs the viewer's
@@ -11,6 +11,7 @@
 //! its body never reaches a log or the browser.
 
 pub mod dashboard;
+pub mod patients;
 
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;
@@ -166,6 +167,7 @@ pub struct Cdr {
     tls: PresentedTls,
     root: Url,
     api: Url,
+    extensions: Url,
 }
 
 impl Cdr {
@@ -180,19 +182,24 @@ impl Cdr {
             .use_preconfigured_tls(rustls::ClientConfig::clone(settings.tls.config()));
         let transport = ReqwestTransport::with_builder_timeout(builder, settings.timeout)
             .map_err(|source| CdrError::Transport { source })?;
-        let api = settings
-            .root
-            .join("openehr/v1/")
-            .map_err(|_unjoined| CdrError::Call {
-                source: ClientError::BaseUrl {
-                    base: settings.root.clone(),
-                },
-            })?;
+        let below = |path: &str| {
+            settings
+                .root
+                .join(path)
+                .map_err(|_unjoined| CdrError::Call {
+                    source: ClientError::BaseUrl {
+                        base: settings.root.clone(),
+                    },
+                })
+        };
+        let api = below("openehr/v1/")?;
+        let extensions = below("extensions/v1/")?;
         Ok(Self {
             transport,
             tls: settings.tls.clone(),
             root: settings.root.clone(),
             api,
+            extensions,
         })
     }
 
@@ -224,7 +231,7 @@ impl Cdr {
     /// and the errors of any other failed call.
     pub async fn check(&self, credential: &Credential) -> Result<(), CdrError> {
         let request = Request::new(Method::GET, String::from("/definition/template/adl1.4"));
-        self.answer(request, credential).await.map(drop)
+        self.answer(&self.api, request, credential).await.map(drop)
     }
 
     /// Sends `request` below the openEHR API as the user and decodes its
@@ -234,14 +241,19 @@ impl Cdr {
         request: Request,
         credential: &Credential,
     ) -> Result<T, CdrError> {
-        decode(&self.answer(request, credential).await?)
+        decode(&self.answer(&self.api, request, credential).await?)
     }
 
-    /// Sends `request` below the openEHR API as the user and returns its
-    /// `200` answer; any other status is a [`CdrError::Status`].
-    async fn answer(&self, request: Request, credential: &Credential) -> Result<Answer, CdrError> {
+    /// Sends `request` below `base` as the user and returns its `200`
+    /// answer; any other status is a [`CdrError::Status`].
+    async fn answer(
+        &self,
+        base: &Url,
+        request: Request,
+        credential: &Credential,
+    ) -> Result<Answer, CdrError> {
         self.tls.clear(&self.root).await;
-        let client = Client::new(self.transport.clone(), self.api.clone())
+        let client = Client::new(self.transport.clone(), base.clone())
             .map_err(|source| CdrError::Call { source })?
             .with_credentials(credential.credentials());
         let answer = client

@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::net::SocketAddr;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
@@ -16,6 +17,7 @@ use ferrohealth_session::config::session::SessionSection;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
+use tokio::net::TcpSocket;
 use url::Url;
 use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -57,6 +59,9 @@ pub(crate) struct Viewer {
     pub(crate) provider: Provider,
     /// The CDR.
     pub(crate) cdr: MockServer,
+    /// The loopback port of an unreachable CDR, held bound with no listener
+    /// so it refuses every call and no other server is given it.
+    _closed: Option<TcpSocket>,
 }
 
 impl Viewer {
@@ -70,23 +75,32 @@ impl Viewer {
     pub(crate) async fn offering(basic: bool) -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, basic).await
+        Self::over(cdr, root, basic, None).await
     }
 
-    /// A viewer whose CDR address answers nothing: a loopback port bound and
-    /// released again.
+    /// A viewer whose CDR address refuses every call: a loopback port bound
+    /// for the viewer's lifetime with no listener on it.
     pub(crate) async fn unreachable() -> Result<Self, Box<dyn Error>> {
-        let released = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?;
+        let closed = TcpSocket::new_v4()?;
+        closed.bind(SocketAddr::from(([127, 0, 0, 1], 0)))?;
+        let at = closed.local_addr()?;
         Self::over(
             MockServer::start().await,
-            format!("http://{released}/ferroehr/rest/"),
+            format!("http://{at}/ferroehr/rest/"),
             false,
+            Some(closed),
         )
         .await
     }
 
-    /// A viewer whose calls go to `root`, with `cdr` kept beside it.
-    async fn over(cdr: MockServer, root: String, basic: bool) -> Result<Self, Box<dyn Error>> {
+    /// A viewer whose calls go to `root`, with `cdr` and the `closed` port of
+    /// an unreachable CDR kept beside it.
+    async fn over(
+        cdr: MockServer,
+        root: String,
+        basic: bool,
+        closed: Option<TcpSocket>,
+    ) -> Result<Self, Box<dyn Error>> {
         let provider = Provider::start().await?;
         let config = Config {
             cdr: app::config::Cdr {
@@ -110,7 +124,12 @@ impl Viewer {
             Cdr::new(&settings.cdr)?,
         )
         .create();
-        Ok(Self { app, provider, cdr })
+        Ok(Self {
+            app,
+            provider,
+            cdr,
+            _closed: closed,
+        })
     }
 
     /// Mounts every fixture at its path on the CDR.
