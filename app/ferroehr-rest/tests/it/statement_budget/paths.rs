@@ -2327,7 +2327,14 @@ async fn updates_in_place(pool: &PgPool, from: &str, to: &str) -> u64 {
 /// Waits [`SETTLE`], then takes and returns the connection of each domain
 /// pool, so the measured request meets it idle for less than the pool's
 /// idle probe (`ferroehr::db::pool::IDLE_PROBE`) and sends no probe of its
-/// own, and with its read buffer at the start of a fresh region ([`ALIGN`]).
+/// own, with its read buffer at the start of a fresh region ([`ALIGN`]), and
+/// with the thread's bag of deferred frees empty.
+///
+/// The caches' tables (`moka`) free what they replace through
+/// `crossbeam-epoch`, which keeps each thread's deferred frees in a bag of
+/// 64 and allocates a 2072-byte node as it seals a full one. How full the bag
+/// is depends on every task the thread ran before, so without the flush the
+/// seal falls on a request by chance (#7757).
 async fn settle(pools: &DomainPools) {
     tokio::time::sleep(SETTLE).await;
     for domain in Domain::ALL {
@@ -2340,6 +2347,7 @@ async fn settle(pools: &DomainPools) {
             .expect("the aligning read");
         drop(conn);
     }
+    crossbeam_epoch::pin().flush();
 }
 
 /// A row longer than sqlx's 8 KiB read region, which the connection reads
@@ -2691,7 +2699,7 @@ async fn every_hot_path_stays_within_its_budget() {
             .collect();
         writeln!(ledger, "{}: {}", path.name(), ops.join(", ")).unwrap();
         for (n, each) in m.each.iter().enumerate() {
-            let polls: Vec<String> = each
+            let cells: Vec<String> = each
                 .polls
                 .iter()
                 .map(|(c, b, ready)| format!("{c}/{b}{}", if *ready { "R" } else { "" }))
@@ -2702,7 +2710,7 @@ async fn every_hot_path_stays_within_its_budget() {
                 path.name(),
                 each.count,
                 each.polls.len(),
-                polls.join(" ")
+                cells.join(" ")
             )
             .unwrap();
         }
