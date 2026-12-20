@@ -1,0 +1,1 @@
+- The patient list narrows to the EHRs whose status needs attention, to those committed to since an instant, and to those holding more than a number of compositions (`needs_attention`, `committed_since` and `compositions_over` of `POST {ext}/admin/patient-list`), and the viewer offers each as a filter of the patient list, with a View menu of its optional columns.
