@@ -133,7 +133,7 @@ test('the medication of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'Medication', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Enoxaparin 40 mg' })).toBeVisible();
-    await expect(page.getByText('Stopped')).toBeVisible();
+    await expect(page.getByText('Stopped', { exact: true })).toBeVisible();
     await capture(page, 'record-medication');
 });
 
@@ -151,7 +151,7 @@ test('the compositions of a record narrowed by a template', async ({ page }) => 
     await page.getByRole('button', { name: 'Template' }).click();
     await page.getByRole('option', { name: 'example.vital_signs.v2' }).click();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: /Template/ })).toContainText('example.vital_signs.v2');
+    await expect(page.getByRole('button', { name: /Template/ })).toHaveText(/Template\s*1/);
     await capture(page, 'record-compositions-narrowed');
 });
 
