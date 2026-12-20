@@ -1,0 +1,99 @@
+{
+  "_type": "ORIGINAL_VERSION",
+  "uid": { "_type": "OBJECT_VERSION_ID", "value": "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2" },
+  "preceding_version_uid": { "_type": "OBJECT_VERSION_ID", "value": "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1" },
+  "contribution": {
+    "_type": "OBJECT_REF",
+    "id": { "_type": "HIER_OBJECT_ID", "value": "0d7c3a2b-1e4f-4a5b-9c6d-7e8f9a0b91fe" },
+    "namespace": "local",
+    "type": "CONTRIBUTION"
+  },
+  "commit_audit": {
+    "_type": "AUDIT_DETAILS",
+    "system_id": "example.cdr",
+    "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-12-18T11:05:00Z" },
+    "change_type": {
+      "_type": "DV_CODED_TEXT",
+      "value": "modification",
+      "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "251" }
+    },
+    "committer": { "_type": "PARTY_IDENTIFIED", "name": "Sam Example" }
+  },
+  "lifecycle_state": {
+    "_type": "DV_CODED_TEXT",
+    "value": "complete",
+    "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "532" }
+  },
+  "data": {
+    "_type": "COMPOSITION",
+    "name": { "_type": "DV_TEXT", "value": "Vital signs" },
+    "uid": { "_type": "OBJECT_VERSION_ID", "value": "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2" },
+    "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
+    "archetype_details": {
+      "_type": "ARCHETYPED",
+      "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.encounter.v1" },
+      "template_id": { "_type": "TEMPLATE_ID", "value": "example.vital_signs.v2" },
+      "rm_version": "1.1.0"
+    },
+    "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
+    "territory": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_3166-1" }, "code_string": "NL" },
+    "category": {
+      "_type": "DV_CODED_TEXT",
+      "value": "event",
+      "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "433" }
+    },
+    "composer": { "_type": "PARTY_IDENTIFIED", "name": "Sam Example" },
+    "context": {
+      "_type": "EVENT_CONTEXT",
+      "start_time": { "_type": "DV_DATE_TIME", "value": "2026-12-18T10:42:00Z" },
+      "setting": {
+        "_type": "DV_CODED_TEXT",
+        "value": "secondary medical care",
+        "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "232" }
+      },
+      "health_care_facility": { "_type": "PARTY_IDENTIFIED", "name": "Example Hospital, Ward 4" }
+    },
+    "content": [
+      {
+        "_type": "OBSERVATION",
+        "name": { "_type": "DV_TEXT", "value": "Pulse" },
+        "archetype_node_id": "openEHR-EHR-OBSERVATION.pulse.v2",
+        "archetype_details": {
+          "_type": "ARCHETYPED",
+          "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-OBSERVATION.pulse.v2" },
+          "rm_version": "1.1.0"
+        },
+        "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
+        "encoding": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_character-sets" }, "code_string": "UTF-8" },
+        "subject": { "_type": "PARTY_SELF" },
+        "data": {
+          "_type": "HISTORY",
+          "name": { "_type": "DV_TEXT", "value": "History" },
+          "archetype_node_id": "at0002",
+          "origin": { "_type": "DV_DATE_TIME", "value": "2026-12-18T10:42:00Z" },
+          "events": [
+            {
+              "_type": "POINT_EVENT",
+              "name": { "_type": "DV_TEXT", "value": "Any event" },
+              "archetype_node_id": "at0003",
+              "time": { "_type": "DV_DATE_TIME", "value": "2026-12-18T10:42:00Z" },
+              "data": {
+                "_type": "ITEM_TREE",
+                "name": { "_type": "DV_TEXT", "value": "Tree" },
+                "archetype_node_id": "at0001",
+                "items": [
+                  {
+                    "_type": "ELEMENT",
+                    "name": { "_type": "DV_TEXT", "value": "Rate" },
+                    "archetype_node_id": "at0004",
+                    "value": { "_type": "DV_QUANTITY", "magnitude": 104, "units": "/min", "precision": 0 }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

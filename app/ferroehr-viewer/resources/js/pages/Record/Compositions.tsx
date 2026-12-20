@@ -10,26 +10,19 @@ import {
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
-import { recordHref } from '@/lib/ehr';
+import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow } from '@/types/view';
+import type { CompositionRow, Part, PatientRow } from '@/types/view';
 
-/** One composition of the page (`views::compositions::Row`). */
-type Row = {
-    uid: string | null;
-    name: string | null;
-    template: string | null;
-    composer: string | null;
-    start: string | null;
-    version: number | null;
-};
+/** One composition of the page. */
+type Row = CompositionRow;
 
 /** A page of the list (`views::compositions::Listing`). */
 type Listing = { rows: Row[]; total: number; index: number; size: PageSize };
@@ -89,7 +82,14 @@ export default function RecordCompositions({
             id: 'composition',
             header: t.composition,
             enableSorting: false,
-            cell: ({ row }) => <span className="font-medium">{row.original.name ?? t.unnamed}</span>,
+            cell: ({ row }) =>
+                row.original.uid ? (
+                    <Link href={compositionHref(ehrId, row.original.uid)} className="font-medium hover:underline">
+                        {row.original.name ?? t.unnamed}
+                    </Link>
+                ) : (
+                    <span className="font-medium">{row.original.name ?? t.unnamed}</span>
+                ),
         },
         {
             id: 'template',
@@ -168,6 +168,12 @@ export default function RecordCompositions({
                     rowActions={(row) =>
                         row.uid
                             ? [
+                                  { id: 'open', label: t.open, href: compositionHref(ehrId, row.uid) },
+                                  {
+                                      id: 'versions',
+                                      label: t.versions,
+                                      href: `${compositionHref(ehrId, row.uid)}/versions`,
+                                  },
                                   {
                                       id: 'copy',
                                       label: t.copyUid,

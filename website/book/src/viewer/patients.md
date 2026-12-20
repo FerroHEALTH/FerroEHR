@@ -93,6 +93,24 @@ page, the count of the narrowed list, and the values of each filter. **Copy
 version id** in a row's menu puts the composition's version id on the
 clipboard.
 
+## A composition
+
+A composition's name in the list opens that version at
+`/patients/{ehr_id}/compositions/{version_uid}`, beside the record's twelve
+latest compositions by month. Its line names the template, the category,
+the start time and "Version 2 of 3". **Reading** shows the context (setting,
+facility, composer, start time, language) and each entry with the values it
+records, labelled by the cluster names that lead to them, then the template
+and archetypes. **Document** shows the composition as canonical JSON, and
+as XML, FLAT or STRUCTURED once you pick one, each read from the CDR in the
+format its `Accept` names. The version is the CDR's `ORIGINAL_VERSION`
+(ITS-REST 1.1.0, `GET /ehr/{ehr_id}/versioned_composition/{uid}/version/{version_uid}`).
+
+**Versions** lists the revision history (`.../revision_history`) with each
+version's commit time, committer and change type. Pick a version to see its
+values beside the version before it, with what was added and removed, and
+its envelope: signature, lifecycle state, change and attestations.
+
 **Delete EHR…** in the header's More menu asks you to type the first eight
 characters of the EHR id, then deletes the EHR and everything it holds for
 good (ITS-REST 1.1.0 Admin API, `DELETE /admin/ehr/{ehr_id}`). It needs the

@@ -26,7 +26,7 @@ import type { ReactNode } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
-import { recordHref } from '@/lib/ehr';
+import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow } from '@/types/view';
@@ -165,7 +165,16 @@ export default function RecordSummary({
                                         {recent.value.map((row, index) => (
                                             <TableRow key={row.composition ?? index}>
                                                 <TableCell className="font-medium whitespace-normal">
-                                                    {row.name ?? t.unnamed}
+                                                    {row.composition ? (
+                                                        <Link
+                                                            href={compositionHref(ehrId, row.composition)}
+                                                            className="hover:underline"
+                                                        >
+                                                            {row.name ?? t.unnamed}
+                                                        </Link>
+                                                    ) : (
+                                                        (row.name ?? t.unnamed)
+                                                    )}
                                                 </TableCell>
                                                 <TableCell className="hidden sm:table-cell">
                                                     {row.composer ?? ''}

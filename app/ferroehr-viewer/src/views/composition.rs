@@ -1,0 +1,182 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! One composition's props: a version with its commit audit and its content
+//! as canonical JSON, the page draws by template path, and the revision
+//! history of its versioned object.
+
+use std::fmt;
+
+use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
+use openehr_rm::v1_2::common::generic::audit_details::AuditDetails;
+use openehr_rm::v1_2::common::generic::party_identified::PartyIdentified;
+use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
+use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
+use openehr_rm::v1_2::composition::composition::Composition;
+use openehr_rm::v1_2::data_types::text::dv_text::DvText;
+use serde::Serialize;
+
+use crate::cdr::composition::VersionUid;
+
+/// The text of a `DV_TEXT` or a `DV_CODED_TEXT`.
+fn text(value: &DvText) -> &str {
+    match value {
+        DvText::DvCodedText(coded) => &coded.value,
+        DvText::DvText(plain) => &plain.value,
+    }
+}
+
+/// The name of an identified party, `None` for `PARTY_SELF` or no name.
+fn party_name(party: &PartyProxy) -> Option<String> {
+    match party {
+        PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(identified)) => {
+            identified.name.clone()
+        }
+        PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(related)) => related.name.clone(),
+        PartyProxy::PartySelf(_) => None,
+    }
+}
+
+/// How a version was committed (RM 1.2.0 common, `AUDIT_DETAILS`).
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Commit {
+    /// When, an RFC 3339 instant.
+    pub committed: String,
+    /// The committer's name, when the audit names one.
+    pub committer: Option<String>,
+    /// The change type's text: creation, amendment, modification, deleted.
+    pub change: String,
+    /// The audit's own description of the change.
+    pub description: Option<String>,
+}
+
+impl fmt::Debug for Commit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Commit").finish_non_exhaustive()
+    }
+}
+
+impl From<&AuditDetails> for Commit {
+    fn from(audit: &AuditDetails) -> Self {
+        let (at, by, change, description) = match audit {
+            AuditDetails::AuditDetails(data) => (
+                &data.time_committed.value,
+                &data.committer,
+                &data.change_type.value,
+                data.description.as_deref(),
+            ),
+            AuditDetails::Attestation(attestation) => (
+                &attestation.time_committed.value,
+                &attestation.committer,
+                &attestation.change_type.value,
+                attestation.description.as_deref(),
+            ),
+        };
+        Self {
+            committed: at.clone(),
+            committer: party_name(by),
+            change: change.clone(),
+            description: description.map(|text| self::text(text).to_owned()),
+        }
+    }
+}
+
+/// One version of a composition, as its pages draw it.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shown {
+    /// The version id.
+    pub uid: String,
+    /// The version's trunk number.
+    pub number: Option<u32>,
+    /// The composition's name, `None` for a deleted version.
+    pub name: Option<String>,
+    /// The composition as canonical JSON, `None` for a deleted version.
+    pub document: Option<String>,
+    /// How the version was committed.
+    pub commit: Commit,
+    /// The lifecycle state's text: complete, incomplete, deleted.
+    pub lifecycle: String,
+    /// Whether the version carries a signature.
+    pub signed: bool,
+    /// The attestations of the version.
+    pub attestations: usize,
+}
+
+impl fmt::Debug for Shown {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Shown")
+            .field("number", &self.number)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Shown {
+    /// The version `version`, read as `uid`.
+    #[must_use]
+    pub fn of(uid: &VersionUid, version: &OriginalVersion<Composition>) -> Self {
+        Self {
+            uid: uid.to_string(),
+            number: uid.number(),
+            name: version
+                .data
+                .as_ref()
+                .map(|composition| text(&composition.name).to_owned()),
+            document: version
+                .data
+                .as_ref()
+                .map(openehr_its::json::to_canonical_json),
+            commit: Commit::from(version.commit_audit.as_ref()),
+            lifecycle: version.lifecycle_state.value.clone(),
+            signed: version.signature.is_some(),
+            attestations: version.attestations.as_ref().map_or(0, |list| list.len()),
+        }
+    }
+}
+
+/// One version of the revision history.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Revision {
+    /// The version id.
+    pub uid: String,
+    /// The version's trunk number.
+    pub number: Option<u32>,
+    /// How it was committed: the first audit of the revision.
+    pub commit: Option<Commit>,
+    /// The audits after the first, the attestations among them.
+    pub later: usize,
+}
+
+impl fmt::Debug for Revision {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Revision")
+            .field("number", &self.number)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The revisions of `history`, newest first.
+#[must_use]
+pub fn revisions(history: &RevisionHistory) -> Vec<Revision> {
+    let mut revisions: Vec<Revision> = history
+        .items
+        .iter()
+        .map(|item| {
+            let uid = item.version_id.value().to_owned();
+            let number = uid
+                .parse::<VersionUid>()
+                .ok()
+                .and_then(|parsed| parsed.number());
+            Revision {
+                uid,
+                number,
+                commit: item.audits.first().map(Commit::from),
+                later: item.audits.len().saturating_sub(1),
+            }
+        })
+        .collect();
+    revisions.sort_by_key(|revision| std::cmp::Reverse(revision.number));
+    revisions
+}

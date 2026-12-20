@@ -118,6 +118,28 @@ test('the compositions of a record narrowed by a template', async ({ page }) => 
     await capture(page, 'record-compositions-narrowed');
 });
 
+test('a composition read by template path', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
+    await page.getByRole('link', { name: 'Vital signs' }).first().click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Vital signs' })).toBeVisible();
+    await expect(page.getByText('Rate', { exact: true })).toBeVisible();
+    await expect(page.getByText('96 /min')).toBeVisible();
+    await capture(page, 'composition');
+    await page.getByRole('tab', { name: 'Document' }).click();
+    await page.getByRole('radio', { name: 'XML' }).click();
+    await expect(page.getByText('archetype_node_id="openEHR-EHR-COMPOSITION.encounter.v1"')).toBeVisible();
+    await capture(page, 'composition-document');
+});
+
+test('the versions of a composition', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1/versions?version=2',
+    );
+    await expect(page.getByRole('heading', { level: 2, name: 'Changes from v1 to v2' })).toBeVisible();
+    await expect(page.getByText('1 added, 1 removed')).toBeVisible();
+    await capture(page, 'composition-versions');
+});
+
 test('a record is deleted after its id is typed', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('button', { name: 'More actions' }).click();
