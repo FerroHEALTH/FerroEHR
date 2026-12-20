@@ -120,8 +120,6 @@ export const en = {
         line: 'Find a record by name, birth date, subject id or EHR id. Every search and every record you open is logged.',
         find: 'Find a patient',
         search: 'Name, birth date, subject id or EHR id',
-        searchButton: 'Search',
-        clear: 'Clear',
         caption: 'The EHRs of the CDR, newest first',
         patient: 'Patient',
         born: 'Born',

@@ -31,8 +31,8 @@ pub struct Row {
     pub birth_date: Option<String>,
     /// The subject's sex.
     pub sex: Option<String>,
-    /// The subject id, masked to its last characters.
-    pub subject: Option<String>,
+    /// The last characters of the subject id, the part the CDR leaves unmasked.
+    pub subject_last: Option<String>,
     /// The subject's namespace.
     pub namespace: Option<String>,
     /// The compositions the EHR holds.
@@ -60,7 +60,9 @@ impl From<Patient> for Row {
             name: patient.name,
             birth_date: patient.birth_date,
             sex: patient.sex,
-            subject: patient.subject_id,
+            subject_last: patient
+                .subject_id
+                .map(|masked| masked.trim_start_matches('*').to_owned()),
             namespace: patient.subject_namespace,
             compositions: patient.compositions,
             last_committed: patient.last_committed,
@@ -105,6 +107,9 @@ pub struct Patients {
     pub search: String,
     /// The page.
     pub listing: Part<Listing>,
+    /// The moment the page was drawn, an RFC 3339 instant, which a last commit
+    /// is written against ("Today 10:42") so the server and browser renders agree.
+    pub now: String,
 }
 
 /// Which page of which size a request asks for.

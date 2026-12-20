@@ -19,7 +19,8 @@ export type PatientRow = {
     name: string | null;
     birthDate: string | null;
     sex: string | null;
-    subject: string | null;
+    /** The last characters of the subject id; the server sends nothing more. */
+    subjectLast: string | null;
     namespace: string | null;
     compositions: number;
     lastCommitted: string | null;

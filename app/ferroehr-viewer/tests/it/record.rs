@@ -82,7 +82,7 @@ async fn the_summary_reads_the_header_and_each_list_of_the_ehr() {
         .equals("ehrId", EHR)
         .equals("record.state", "read")
         .equals("record.value.name", "Jordan Sample")
-        .equals("record.value.subject", "****4821")
+        .equals("record.value.subjectLast", "4821")
         .equals("summary.recent.state", "read")
         .has_count("summary.recent.value", 4)
         .equals("summary.recent.value.0.name", "Vital signs")

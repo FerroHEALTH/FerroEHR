@@ -21,7 +21,7 @@ import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { copyEhrId, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
-import { maskedSubject, revealSubject } from '@/lib/subject';
+import { revealSubject } from '@/lib/subject';
 import type { Part, PatientRow } from '@/types/view';
 
 /** The views of a record that are built, each its own page. */
@@ -48,12 +48,12 @@ function Facts({ record }: Readonly<{ record: PatientRow }>) {
             {facts.map((fact) => (
                 <span key={fact}>{fact} ·</span>
             ))}
-            {record.subject ? (
+            {record.subjectLast !== null ? (
                 <span className="inline-flex flex-wrap items-center gap-1">
                     {t.subject}
                     {record.namespace ? <span>{record.namespace} /</span> : null}
                     <MaskedIdentifier
-                        masked={maskedSubject(record.subject)}
+                        last={record.subjectLast}
                         label={fill(t.subjectLabel, { ehr: record.ehrId.slice(0, 8) })}
                         reveal={reveal}
                     />
