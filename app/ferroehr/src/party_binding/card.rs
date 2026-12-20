@@ -260,8 +260,11 @@ mod tests {
         let name = search.name.expect("a name path");
         assert!(name.path.ends_with(TEXT), "{}", name.path);
         assert!(name.variables.contains("id8"), "{}", name.variables);
-        let birth_date = search.birth_date.expect("a birth date path");
-        assert!(birth_date.path.ends_with(DATE), "{}", birth_date.path);
+        let date_path = search.birth_date.expect("a birth date path").path;
+        assert!(
+            date_path.ends_with(DATE),
+            "the path ends at the date's value"
+        );
     }
 
     #[test]
