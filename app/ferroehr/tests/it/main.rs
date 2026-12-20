@@ -239,6 +239,7 @@ mod service_ehr_package;
 mod service_events;
 mod service_extract;
 mod service_import;
+mod service_import_check;
 mod service_message_audit;
 mod service_party_template;
 mod service_relationship_index;
