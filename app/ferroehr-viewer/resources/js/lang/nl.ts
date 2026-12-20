@@ -172,6 +172,7 @@ export const nl: Messages = {
         deleteTitle: 'Dit EHR verwijderen?',
         deleteLine: 'Dit verwijdert het EHR en alle {count} composities, hun versies en de directory, voorgoed.',
         deleteConfirm: 'EHR verwijderen',
+        deleteType: 'Typ de eerste 8 tekens van het EHR-id:',
         deleteRole: 'Vraagt de admin-API en de ADMIN-rol van het CDR. De verwijdering staat in het auditspoor.',
     },
     summary: {

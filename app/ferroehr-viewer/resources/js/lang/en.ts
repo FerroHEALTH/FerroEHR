@@ -170,6 +170,7 @@ export const en = {
         deleteTitle: 'Delete this EHR?',
         deleteLine: 'This removes the EHR and all {count} compositions, their versions and the directory, for good.',
         deleteConfirm: 'Delete EHR',
+        deleteType: 'Type the first 8 characters of the EHR id:',
         deleteRole: "Needs the CDR's admin API and ADMIN role. The deletion is recorded in the audit trail.",
     },
     summary: {
