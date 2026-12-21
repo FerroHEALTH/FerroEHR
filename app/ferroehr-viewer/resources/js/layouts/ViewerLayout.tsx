@@ -145,10 +145,12 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                 goTo={goToKeys(t.shortcuts)}
                 singleKeyShortcuts={preferences?.singleKeyShortcuts ?? true}
                 onNavigate={(href) => router.visit(href)}
+                notice={
+                    cdr?.state === 'up' && cdr.sandbox ? (
+                        <SandboxBand sandbox={cdr.sandbox} locale={locale ?? 'en'} />
+                    ) : undefined
+                }
             >
-                {cdr?.state === 'up' && cdr.sandbox ? (
-                    <SandboxBand sandbox={cdr.sandbox} locale={locale ?? 'en'} />
-                ) : null}
                 {children}
             </AppShell>
         </LinkProvider>
