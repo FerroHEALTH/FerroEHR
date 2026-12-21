@@ -229,6 +229,7 @@ test('the contributions of a record', async ({ page }) => {
     await page.getByRole('button', { name: 'Change type' }).click();
     await page.getByRole('option', { name: /Amendment/ }).click();
     await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
     await expect(page.getByRole('cell', { name: 'Dr Pat Example' })).toHaveCount(1);
     await capture(page, 'record-contributions-narrowed');
 });
@@ -452,6 +453,7 @@ test('the party list narrowed to one kind', async ({ page }) => {
     await page.getByRole('button', { name: 'Kind' }).click();
     await page.getByRole('option', { name: 'Group' }).click();
     await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
     await expect(page.getByText('Ward 4')).toBeVisible();
     await expect(page.locator('#main').getByText('Acme Hospital')).toHaveCount(0);
 });
