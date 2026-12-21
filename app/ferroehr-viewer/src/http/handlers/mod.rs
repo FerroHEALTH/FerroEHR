@@ -18,3 +18,4 @@ pub mod patients;
 pub mod preferences;
 pub mod record;
 pub mod status;
+pub mod stored;
