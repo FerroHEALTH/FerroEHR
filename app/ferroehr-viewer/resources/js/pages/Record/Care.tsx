@@ -1,0 +1,170 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import {
+    Badge,
+    DataTable,
+    Input,
+    Label,
+    StatusBadge,
+    Switch,
+    useFormat,
+    type DataTableColumn,
+    type PageSize,
+    type Tone,
+} from '@ferrohealth/ui';
+import { Head, router } from '@inertiajs/react';
+import { useState } from 'react';
+
+import { FailureNote } from '@/components/FailureNote';
+import { RecordHeader } from '@/components/RecordHeader';
+import { useViewerMessages } from '@/lang';
+import { recordHref } from '@/lib/ehr';
+import { fill } from '@/lib/format';
+import type { FrameProps } from '@/types/global';
+import type { CareRow, Part, PatientRow } from '@/types/view';
+
+/** The page's props (`handlers::care::index`). */
+type Props = {
+    ehrId: string;
+    record: Part<PatientRow>;
+    care: Part<CareRow[] | null>;
+    at: string;
+    all: boolean;
+    now: string;
+};
+
+/** The tone each state of a relationship takes. */
+const tones: Record<CareRow['state'], Tone> = { live: 'ok', planned: 'info', ended: 'neutral' };
+
+/**
+ * A record's care relationships: each carer with the care role, the period, the path the carer
+ * holds it by and its state on the day, read for a day or with the ended ones too.
+ */
+export default function RecordCare({ ehrId, record, care, at, all, now }: Readonly<Props>) {
+    const t = useViewerMessages().care;
+    const { date } = useFormat();
+    const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
+    const read = (next: { at: string; all: boolean }) =>
+        router.get(recordHref(ehrId, 'care'), next.all ? next : { at: next.at }, {
+            preserveScroll: true,
+            preserveState: true,
+            only: ['care', 'at', 'all'],
+        });
+    const day = (value: string | null) => (value === null ? t.open : date(value));
+    const columns: DataTableColumn<CareRow>[] = [
+        {
+            id: 'carer',
+            header: t.carer,
+            cell: ({ row }) =>
+                row.original.carer.state === 'read' ? (
+                    <span className="font-medium">{row.original.carer.value}</span>
+                ) : (
+                    <span className="text-muted-foreground">
+                        {row.original.carer.failure.status === null
+                            ? t.unreadPlain
+                            : fill(t.unread, { status: row.original.carer.failure.status })}
+                    </span>
+                ),
+        },
+        {
+            id: 'role',
+            header: t.role,
+            cell: ({ row }) =>
+                row.original.role ? (
+                    <span className="flex items-center gap-2">
+                        {row.original.role.text}
+                        {row.original.role.code ? (
+                            <Badge variant="outline" className="font-mono">
+                                {row.original.role.code}
+                            </Badge>
+                        ) : null}
+                    </span>
+                ) : null,
+        },
+        {
+            id: 'period',
+            header: t.period,
+            cell: ({ row }) =>
+                fill(t.span, {
+                    from: row.original.from === null ? t.open : date(row.original.from),
+                    until: day(row.original.until),
+                }),
+        },
+        { id: 'path', header: t.path, cell: ({ row }) => t.paths[row.original.path] },
+        {
+            id: 'state',
+            header: t.state,
+            cell: ({ row }) => (
+                <StatusBadge tone={tones[row.original.state]}>{t.states[row.original.state] ?? ''}</StatusBadge>
+            ),
+        },
+    ];
+    const rows = care.state === 'read' ? (care.value ?? []) : [];
+    return (
+        <>
+            <Head title={t.title} />
+            <div className="flex flex-col gap-6">
+                <RecordHeader ehrId={ehrId} record={record} active="care" now={now} />
+                {care.state === 'failed' ? (
+                    <FailureNote failure={care.failure} />
+                ) : care.value === null ? (
+                    <p className="text-muted-foreground text-sm">{t.noSubject}</p>
+                ) : (
+                    <div className="flex flex-col gap-3">
+                        <DataTable
+                            caption={t.caption}
+                            columns={columns}
+                            rows={rows.slice(page.index * page.size, (page.index + 1) * page.size)}
+                            rowId={(row) => row.uid ?? `${row.kind} ${row.from ?? ''}`}
+                            page={{ ...page, total: rows.length }}
+                            sorting={[]}
+                            onPageChange={setPage}
+                            onSortingChange={() => undefined}
+                            filters={
+                                <div className="flex flex-wrap items-center gap-4">
+                                    <div className="flex items-center gap-2">
+                                        <Switch
+                                            id="care-ended"
+                                            size="sm"
+                                            aria-label={t.ended}
+                                            checked={all}
+                                            onCheckedChange={(checked) => read({ at, all: checked })}
+                                        />
+                                        <Label htmlFor="care-ended" className="font-normal">
+                                            {t.ended}
+                                        </Label>
+                                    </div>
+                                    <Label className="flex items-center gap-2 font-normal">
+                                        {t.liveOn}
+                                        <Input
+                                            type="date"
+                                            className="h-8 w-auto"
+                                            value={at}
+                                            onChange={(event) => {
+                                                if (event.target.value !== '') read({ at: event.target.value, all });
+                                            }}
+                                        />
+                                    </Label>
+                                    <span className="text-muted-foreground text-sm">{t.line}</span>
+                                </div>
+                            }
+                            empty={<p className="text-muted-foreground text-sm">{all ? t.noneAtAll : t.none}</p>}
+                        />
+                        <p className="text-muted-foreground text-sm">{t.roles}</p>
+                    </div>
+                )}
+            </div>
+        </>
+    );
+}
+
+RecordCare.layout = (props: Props): FrameProps => ({
+    crumbs: [
+        { nav: 'patients', href: '/patients' },
+        props.record.state === 'read' && props.record.value.name
+            ? { title: props.record.value.name, href: recordHref(props.ehrId) }
+            : { nav: 'record', href: recordHref(props.ehrId) },
+        { nav: 'care' },
+    ],
+});

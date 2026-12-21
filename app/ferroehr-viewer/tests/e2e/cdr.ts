@@ -95,6 +95,12 @@ const IMPORT_CHECK = 'extensions/v1/message/import-check';
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
 
+/** The care relationships of a subject, below the root. */
+const CARE = 'extensions/v1/care_relationship';
+
+/** A carer, a person or a group of the Demographic API, below the root. */
+const CARER = /^openehr\/v1\/demographic\/(person|group)\/[0-9a-f-]+$/;
+
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
 
@@ -313,6 +319,21 @@ const server = createServer((request, response) => {
         if (request.method === 'GET' && below !== null && EHR.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('ehr.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below === CARE) {
+            response.writeHead(200, headers);
+            const relationships = JSON.parse(readFileSync(new URL('care-relationships.json', fixtures), 'utf8')) as {
+                time_validity: { upper_unbounded: boolean };
+            }[];
+            const all = url.searchParams.get('all') === 'true';
+            response.end(JSON.stringify(relationships.filter((one) => all || one.time_validity.upper_unbounded)));
+            return;
+        }
+        const carer = below === null ? null : CARER.exec(below);
+        if (request.method === 'GET' && carer !== null) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL(`carer-${carer[1]}.json`, fixtures)));
             return;
         }
         if (request.method === 'GET' && below !== null && EHR_STATUS.test(below)) {

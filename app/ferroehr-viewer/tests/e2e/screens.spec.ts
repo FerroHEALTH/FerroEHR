@@ -233,6 +233,17 @@ test('the contributions of a record', async ({ page }) => {
     await capture(page, 'record-contributions-narrowed');
 });
 
+test('the care relationships of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Care', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'Ward 4 nursing team' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Consultant' })).toHaveCount(0);
+    await capture(page, 'record-care');
+    await page.getByRole('switch', { name: 'Ended ones too' }).click();
+    await expect(page.getByText('Ended', { exact: true })).toBeVisible();
+    await capture(page, 'record-care-ended');
+});
+
 test('a record is deleted after its id is typed', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('button', { name: 'More actions' }).click();

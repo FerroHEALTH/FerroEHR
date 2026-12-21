@@ -147,3 +147,15 @@ export type ContributionWindow = {
     capped: boolean;
     total: number;
 };
+
+/** One care relationship of a record (`views::care::Row`). */
+export type CareRow = {
+    uid: string | null;
+    carer: Part<string>;
+    kind: string;
+    role: { text: string; code: string | null } | null;
+    from: string | null;
+    until: string | null;
+    path: 'direct' | 'team';
+    state: 'live' | 'planned' | 'ended';
+};

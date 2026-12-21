@@ -12,6 +12,8 @@
 #[cfg(test)]
 mod account;
 #[cfg(test)]
+mod care;
+#[cfg(test)]
 mod composition;
 #[cfg(test)]
 mod compositions;
