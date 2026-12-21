@@ -136,6 +136,7 @@ export const nl: Messages = {
         title: 'Sandbox:',
         open: { one: '{count} productiewaarborg staat open.', other: '{count} productiewaarborgen staan open.' },
         rule: 'Deze omgeving mag geen echte patiëntgegevens bevatten.',
+        review: 'Bekijken',
     },
     notices: {
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
