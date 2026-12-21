@@ -427,8 +427,7 @@ test.describe('signed out', () => {
 });
 
 test('the template list', async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('link', { name: 'Templates' }).first().click();
+    await page.goto('/templates');
     await expect(page.getByRole('heading', { level: 1, name: 'Templates' })).toBeVisible();
     await expect(page.getByText('Example vital signs.v1')).toBeVisible();
     await capture(page, 'templates');
