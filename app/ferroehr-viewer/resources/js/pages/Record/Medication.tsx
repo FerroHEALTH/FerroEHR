@@ -52,18 +52,26 @@ export default function RecordMedication({ ehrId, record, orders, now }: Readonl
         {
             id: 'directions',
             header: t.directions,
+            meta: { phone: 'under' },
             cell: ({ row }) => <span className="whitespace-normal">{row.original.directions ?? ''}</span>,
         },
-        { id: 'route', header: t.route, cell: ({ row }) => row.original.route ?? '' },
+        { id: 'route', header: t.route, meta: { phone: 'hide' }, cell: ({ row }) => row.original.route ?? '' },
         {
             id: 'period',
             header: t.period,
+            meta: { phone: 'under' },
             cell: ({ row }) => <span className="whitespace-nowrap">{period(row.original)}</span>,
         },
-        { id: 'prescriber', header: t.prescriber, cell: ({ row }) => row.original.prescriber ?? '' },
+        {
+            id: 'prescriber',
+            header: t.prescriber,
+            meta: { phone: 'hide' },
+            cell: ({ row }) => row.original.prescriber ?? '',
+        },
         {
             id: 'status',
             header: t.status,
+            meta: { phone: 'under' },
             cell: ({ row }) =>
                 isActiveOrder(row.original, now) ? (
                     <StatusBadge tone="ok">{t.active}</StatusBadge>
