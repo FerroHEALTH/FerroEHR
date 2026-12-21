@@ -51,6 +51,9 @@ pub struct TrailQuery {
 }
 
 /// `GET /audit`: a page of the audit trail of a range of days.
+///
+/// # Errors
+/// A `403`, the no-access page, when the CDR refuses the user the trail.
 pub async fn index(
     cdr: Inject<Cdr>,
     site: Inject<Site>,
