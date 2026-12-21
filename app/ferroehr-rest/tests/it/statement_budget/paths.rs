@@ -2261,6 +2261,14 @@ async fn row_records(
         );
     }
     let mut ledger = format!("  each request: {each:?}\n");
+    if each.windows(2).any(|pair| pair.first() != pair.last()) {
+        for (n, pair) in marks.windows(2).enumerate() {
+            if let [before, after] = pair {
+                let kinds = super::wal::record_kinds(pool, before, after).await;
+                writeln!(ledger, "  request {n}:{kinds}").unwrap();
+            }
+        }
+    }
     writeln!(
         ledger,
         "  {bodies} B of bodies stored in their rows, left out"
