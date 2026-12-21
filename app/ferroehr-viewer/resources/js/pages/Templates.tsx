@@ -10,27 +10,15 @@ import {
     useFormat,
     useLocale,
 } from '@ferrohealth/ui';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted } from '@/lib/format';
+import { templateHref } from '@/lib/template';
 import type { FrameProps } from '@/types/global';
-import type { Part } from '@/types/view';
-
-/** An ADL release (`views::templates::Adl`). */
-type Adl = '1.4' | '2';
-
-/** One template (`views::templates::Row`). */
-type TemplateRow = {
-    id: string;
-    concept: string;
-    adl: Adl;
-    archetypes: number | null;
-    compositions: number | null;
-    uploaded: string;
-};
+import type { Adl, Part, TemplateRow } from '@/types/view';
 
 /** A page of the list (`views::templates::Listing`). */
 type Listing = { rows: TemplateRow[]; total: number; index: number; size: PageSize };
@@ -76,7 +64,11 @@ export default function TemplatesPage({ templates }: Readonly<{ templates: Templ
             id: 'id',
             header: t.id,
             enableSorting: false,
-            cell: ({ row }) => <code className="font-mono text-sm font-medium">{row.original.id}</code>,
+            cell: ({ row }) => (
+                <Link href={templateHref(row.original.id)} className="font-mono text-sm font-medium hover:underline">
+                    {row.original.id}
+                </Link>
+            ),
         },
         { id: 'concept', header: t.concept, enableSorting: false, cell: ({ row }) => row.original.concept },
         { id: 'adl', header: t.adl, enableSorting: false, cell: ({ row }) => `ADL ${row.original.adl}` },
@@ -149,6 +141,7 @@ export default function TemplatesPage({ templates }: Readonly<{ templates: Templ
                             />
                         </>
                     }
+                    rowActions={(row) => [{ id: 'open', label: t.open, href: templateHref(row.id) }]}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
                     empty={

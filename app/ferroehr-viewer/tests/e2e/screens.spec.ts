@@ -439,3 +439,26 @@ test('the template list narrowed to ADL 2', async ({ page }) => {
     await expect(page.getByText('openEHR-EHR-COMPOSITION.example_problem_list.v1.0.0')).toBeVisible();
     await expect(page.getByText('Example vital signs.v1')).toHaveCount(0);
 });
+
+test("a template's tree", async ({ page }) => {
+    await page.goto('/templates');
+    await page.getByRole('link', { name: 'Example vital signs.v1' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Example vital signs.v1' })).toBeVisible();
+    await page.getByRole('option', { name: /Systolic/ }).click();
+    await expect(page.getByText('0 to 1000 mm[Hg]')).toBeVisible();
+    await capture(page, 'template');
+});
+
+test("a template's web template", async ({ page }) => {
+    await page.goto('/templates/Example%20vital%20signs.v1/web');
+    await expect(page.getByRole('cell', { name: 'example_vital_signs/blood_pressure/position' })).toBeVisible();
+    await expect(page.getByText('4 codes')).toBeVisible();
+    await capture(page, 'template-web');
+});
+
+test("a template's source", async ({ page }) => {
+    await page.goto('/templates/Example%20vital%20signs.v1/source');
+    await expect(page.getByRole('radio', { name: 'OPT (XML)' })).toBeChecked();
+    await expect(page.getByText('<concept>Vital signs</concept>')).toBeVisible();
+    await capture(page, 'template-source');
+});

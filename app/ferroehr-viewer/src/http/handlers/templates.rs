@@ -45,7 +45,7 @@ pub struct TemplateQuery {
 
 /// The archetypes and compositions of one template, each `None` when the
 /// CDR did not answer.
-async fn counted(cdr: &Cdr, credential: &Credential, template: Held) -> Row {
+pub(crate) async fn counted(cdr: &Cdr, credential: &Credential, template: Held) -> Row {
     let kind = match template.adl {
         Adl::Adl14 => TemplateKind::Adl14,
         Adl::Adl2 => TemplateKind::Adl2,

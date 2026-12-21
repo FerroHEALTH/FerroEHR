@@ -1,0 +1,17 @@
+{
+  "roots": [
+    {
+      "archetype_id": "openEHR-EHR-COMPOSITION.encounter.v1",
+      "adl2": "archetype (adl_version=2.4; rm_release=1.1.0; generated)\n    openEHR-EHR-COMPOSITION.encounter.v1.0.0\n",
+      "log": { "created_codes": {}, "notes": [] },
+      "conversion_details": {}
+    },
+    {
+      "archetype_id": "openEHR-EHR-OBSERVATION.blood_pressure.v2",
+      "adl2": "archetype (adl_version=2.4; rm_release=1.1.0; generated)\n    openEHR-EHR-OBSERVATION.blood_pressure.v2.0.0\n",
+      "log": { "created_codes": {}, "notes": [] },
+      "conversion_details": {}
+    }
+  ],
+  "structure": []
+}

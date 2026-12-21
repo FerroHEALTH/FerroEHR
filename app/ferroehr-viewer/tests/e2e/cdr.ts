@@ -343,14 +343,24 @@ const server = createServer((request, response) => {
             response.end(readFileSync(new URL(write, fixtures)));
             return;
         }
-        // One template: an ADL 1.4 template answers its web template, an ADL 2 one its operational template.
+        // One template, by release and `Accept`: an ADL 1.4 template's web template, OPT or ADL 2
+        // conversion, and an ADL 2 template's source or operational template.
         const template =
-            below === null ? null : /^openehr\/v1\/definition\/template\/(adl1\.4|adl2)\/[^/]+$/.exec(below);
+            below === null ? null : /^openehr\/v1\/definition\/template\/(adl1\.4|adl2)\/[^/]+(\/adl2)?$/.exec(below);
         if (request.method === 'GET' && template) {
-            response.writeHead(200, headers);
-            response.end(
-                readFileSync(new URL(template[1] === 'adl2' ? 'template-opt2.json' : 'web-template.json', fixtures)),
-            );
+            const accept = request.headers.accept ?? '';
+            const [file, media] =
+                template[2] !== undefined
+                    ? ['template-adl2-conversion.json', 'application/json']
+                    : template[1] === 'adl2'
+                      ? accept.startsWith('text/plain')
+                          ? ['template.adlt', 'text/plain']
+                          : ['template-opt2.json', 'application/json']
+                      : accept.startsWith('application/xml')
+                        ? ['template.opt', 'application/xml']
+                        : ['web-template.json', 'application/json'];
+            response.writeHead(200, { ...headers, 'content-type': media });
+            response.end(readFileSync(new URL(file, fixtures)));
             return;
         }
         const fixture = below === null ? undefined : answers.get(`${request.method} ${below}`);

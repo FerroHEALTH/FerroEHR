@@ -25,3 +25,30 @@ composition uses, or those none uses, read with
 `SELECT DISTINCT c/archetype_details/template_id/value`. A template id is no
 patient data, so the filters are in the address and a filtered list can be
 shared as a link.
+
+## A template
+
+A template's id opens its page, at `/templates/{template_id}`. Its header
+names the concept, the release, the archetypes, the compositions and the
+upload day. **Download OPT** saves an ADL 1.4 template's operational
+template as XML; an ADL 2 template offers **Download source**.
+
+- **Tree:** every node of the web template
+  (`GET /definition/template/adl1.4/{template_id}` with
+  `Accept: application/openehr.wt+json`, ITS-REST Simplified Formats, "Web
+  Template Metadata"), indented by depth with its RM type and occurrences.
+  Selecting a node shows its AQL path, its FLAT path and the constraint on
+  its value: a quantity's units and range, or a coded value's codes.
+  **Copy path** copies the AQL path.
+- **Web template:** the FLAT path of every node a composition fills, with
+  its type, occurrences and units or values, beside the web template's
+  version and languages. A FLAT path is the web template ids from the root
+  joined by `/` (Simplified Formats, "FLAT format").
+- **Source:** an ADL 1.4 template as its OPT (`Accept: application/xml`) or
+  as ADL 2, one converted source per archetype root from the CDR's
+  `GET /definition/template/adl1.4/{template_id}/adl2`. An ADL 2 template
+  shows its source (`Accept: text/plain`). The size and the SHA-256 of the
+  text stand above it.
+
+The CDR serves a web template for an ADL 1.4 template only, so an ADL 2
+template's Tree and Web template tabs say so and point to its source.

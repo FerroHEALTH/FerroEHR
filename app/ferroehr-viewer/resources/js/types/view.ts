@@ -147,3 +147,16 @@ export type ContributionWindow = {
     capped: boolean;
     total: number;
 };
+
+/** An ADL release (`views::templates::Adl`). */
+export type Adl = '1.4' | '2';
+
+/** One template of the list, which is also a template's header (`views::templates::Row`). */
+export type TemplateRow = {
+    id: string;
+    concept: string;
+    adl: Adl;
+    archetypes: number | null;
+    compositions: number | null;
+    uploaded: string;
+};
