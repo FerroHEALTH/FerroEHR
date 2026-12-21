@@ -11,7 +11,14 @@ import {
     toast,
 } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { LayoutGridIcon, LifeBuoyIcon, ScrollTextIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react';
+import {
+    ArchiveIcon,
+    LayoutGridIcon,
+    LifeBuoyIcon,
+    ScrollTextIcon,
+    SlidersHorizontalIcon,
+    UsersIcon,
+} from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
 import { languages, useViewerMessages } from '@/lang';
@@ -65,6 +72,12 @@ function useNav(url: string): NavGroup[] {
                     href: '/audit',
                     icon: <ScrollTextIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
+                },
+                {
+                    title: t.retention,
+                    href: '/retention',
+                    icon: <ArchiveIcon aria-hidden="true" />,
+                    isActive: within(url, '/retention'),
                 },
             ],
         },

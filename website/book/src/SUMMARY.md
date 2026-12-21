@@ -66,6 +66,7 @@
   - [Overview](viewer/overview.md)
   - [Patients](viewer/patients.md)
   - [Audit trail](viewer/audit.md)
+  - [Retention](viewer/retention.md)
   - [Preferences](viewer/preferences.md)
 
 # Reference

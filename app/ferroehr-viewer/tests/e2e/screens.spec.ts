@@ -445,3 +445,12 @@ test('the audit trail narrowed to its failures', async ({ page }) => {
     await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
     await capture(page, 'audit-failures');
 });
+
+test('retention', async ({ page }) => {
+    await page.goto('/retention');
+    await expect(page.getByRole('heading', { level: 1, name: 'Retention' })).toBeVisible();
+    await expect(page.getByText('WGBO art. 7:454 lid 3 BW, minors')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Jordan Sample' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Robin Example' })).toBeVisible();
+    await capture(page, 'retention');
+});

@@ -14,7 +14,7 @@ use laravel::routing::Router;
 
 use crate::http::handlers::{
     audit, auth, composition, compositions, contributions, dashboard, ehrs, errors, help, patients,
-    preferences, record, status,
+    preferences, record, retention, status,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -66,6 +66,7 @@ pub fn web(route: &mut Router) {
         route.put("/preferences", preferences::update);
         route.get("/help", help::show);
         route.get("/audit", audit::index);
+        route.get("/retention", retention::index);
     });
     route.fallback(errors::not_found);
 }

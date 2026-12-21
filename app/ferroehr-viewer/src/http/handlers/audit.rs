@@ -26,9 +26,9 @@ use crate::cdr::audit::{Action, AuditBundle, AuditQuery};
 use crate::cdr::patients::PatientQuery;
 use crate::cdr::{Cdr, CdrError, Credential, FailureKind};
 use crate::config::Site;
-use crate::views::audit::{Filters, Listing, Person, Row, Subject, Trail};
+use crate::views::audit::{Filters, Listing, Row, Trail};
 use crate::views::part::Part;
-use crate::views::patients::PAGE_SIZES;
+use crate::views::patients::{PAGE_SIZES, Person, Subject};
 use crate::views::user::Signed;
 
 /// What a page of the trail asks for: a range of days, two filters and a

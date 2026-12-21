@@ -36,6 +36,8 @@ mod provider;
 #[cfg(test)]
 mod record;
 #[cfg(test)]
+mod retention;
+#[cfg(test)]
 mod sign_in;
 #[cfg(test)]
 mod status;

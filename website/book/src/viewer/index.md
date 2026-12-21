@@ -22,6 +22,8 @@ build your own EHR on the CDR.
 - **[Audit trail](audit.md)**, at `/audit`: the CDR's audit records of a
   range of days through IHE ITI-81, each patient by name, sex and date of
   birth.
+- **[Retention](retention.md)**, at `/retention`: the retention register and
+  the EHRs due for disposal.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they
