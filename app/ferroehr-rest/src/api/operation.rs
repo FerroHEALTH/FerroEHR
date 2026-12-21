@@ -362,6 +362,7 @@ static OPERATIONS: &[Operation] = operations! {
     "versioned_composition_revision_history" => Read, Clinical, Composition, Read;
     "versioned_composition_version_get_at_time" => Read, Clinical, Composition, Read;
     "versioned_composition_version_get_by_id" => Read, Clinical, Composition, Read;
+    "versioned_directory_revision_history" => Read, None, Directory, None;
     "versioned_ehr_access_get" => Read, None, Ehr, None;
     "versioned_ehr_access_revision_history" => Read, None, Ehr, None;
     "versioned_ehr_access_version_get_at_time" => Read, None, Ehr, None;
