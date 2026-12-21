@@ -1,0 +1,33 @@
+# Server
+
+The Server pages, under **Console** in the sidebar, show the CDR as its
+management surface reports it. That surface is the CDR's own extension at
+`/management/` on the CDR's origin, and each endpoint answers only when the
+deployment opts it in and the caller holds the ADMIN role. A page part whose
+endpoint the CDR refuses shows the refusal with its status while the rest
+still show.
+
+## Overview
+
+The overview at `/server` reads the full status (`GET /management/status`),
+the readiness with each indicator's detail (`GET /management/health`) and the
+build (`GET /management/info`) at once.
+
+![The Server overview: the production safeguards, the CDR's readiness and profile, its components, and its build and licence](img/server.png)
+
+[The same page in the dark theme](img/server-dark.png)
+
+- **Production safeguards.** Every separation a production deployment is
+  expected to have made. One the CDR reports as not made is **Open**, one the
+  configuration accepts by name is **Accepted**, and the rest are **Closed**.
+  The open ones come first.
+- **Status.** The readiness, up, degraded or down, with the CDR's phase, the
+  deployment profile and the ITS-REST release it serves.
+- **Components.** Each dependency the readiness probe checks, with its state
+  and detail. A CDR that is not ready answers `503` and still names them.
+- **Build and licence.** The release, the commit, when and with which
+  compiler it was built, the openEHR releases it serves, the licence in force
+  and the support period of the release.
+
+The viewer finds the management surface at `cdr.management_path`, the path
+the CDR's own `management.base_path` sets.

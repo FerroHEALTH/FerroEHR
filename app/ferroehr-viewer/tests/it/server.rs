@@ -1,0 +1,109 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The Server overview over a `wiremock` CDR: the full status, the readiness
+//! and the build come from the CDR's management surface on its origin
+//! (`GET /management/status`, `/health` and `/info`, the CDR's own
+//! extension), each read standing alone.
+
+use laravel::testing::MakesHttpRequests as _;
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, ResponseTemplate};
+
+use crate::support::{SESSION_COOKIE, Viewer, fixture};
+
+/// Answers `GET {at}` with the fixture `name` and `status`.
+async fn serve(viewer: &Viewer, at: &str, status: u16, name: &str) {
+    Mock::given(method("GET"))
+        .and(path(at))
+        .respond_with(
+            ResponseTemplate::new(status)
+                .set_body_raw(fixture(name).expect("a fixture"), "application/json"),
+        )
+        .mount(&viewer.cdr)
+        .await;
+}
+
+#[tokio::test]
+async fn the_server_overview_is_behind_the_sign_in() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    viewer
+        .app
+        .get("/server")
+        .await
+        .assert_redirect_to("/sign-in");
+}
+
+#[tokio::test]
+async fn the_overview_lists_the_open_safeguards_first_with_the_components_and_build() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer, "/management/status", 200, "management-status.json").await;
+    serve(&viewer, "/management/health", 200, "management-health.json").await;
+    serve(&viewer, "/management/info", 200, "management-info.json").await;
+    let page = viewer
+        .app
+        .get("/server")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Server/Overview")
+        .equals("status.state", "read")
+        .equals("status.value.deployment.profile", "production")
+        .equals(
+            "status.value.safeguards.0.token",
+            "migrate_on_runtime_credential",
+        )
+        .equals("status.value.safeguards.0.standing", "open")
+        .equals("status.value.safeguards.1.standing", "open")
+        .equals("status.value.safeguards.2.token", "shared_cluster")
+        .equals("status.value.safeguards.2.standing", "accepted")
+        .equals("status.value.safeguards.3.standing", "closed")
+        .equals("status.value.licence.notAfter", "2027-12-31")
+        .equals("status.value.support.ends", "2028-06")
+        .equals("readiness.value.state", "degraded")
+        .has_count("readiness.value.indicators", 5)
+        .equals("build.value.commit", "4f1c2a9")
+        .equals("build.value.spec.rm", "1.1.0");
+}
+
+#[tokio::test]
+async fn a_cdr_that_is_not_ready_still_names_its_components() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer, "/management/health", 503, "management-health.json").await;
+    let page = viewer
+        .app
+        .get("/server")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("readiness.state", "read")
+        .has_count("readiness.value.indicators", 5);
+}
+
+#[tokio::test]
+async fn an_endpoint_the_deployment_has_not_opted_in_is_drawn_as_its_refusal() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer, "/management/info", 200, "management-info.json").await;
+    Mock::given(method("GET"))
+        .and(path("/management/status"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get("/server")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("status.state", "failed")
+        .equals("status.failure.status", 403)
+        .equals("readiness.state", "failed")
+        .equals("readiness.failure.status", 404)
+        .equals("build.state", "read");
+}

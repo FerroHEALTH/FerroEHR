@@ -18,6 +18,7 @@ pub mod ehrs;
 pub mod patients;
 pub mod query;
 pub mod record;
+pub mod server;
 pub mod status;
 
 use ferrohealth_secret::secret::Secret;
@@ -193,6 +194,7 @@ pub struct Cdr {
     root: Url,
     api: Url,
     extensions: Url,
+    management: Url,
 }
 
 impl Cdr {
@@ -225,6 +227,7 @@ impl Cdr {
             root: settings.root.clone(),
             api,
             extensions,
+            management: settings.management.clone(),
         })
     }
 

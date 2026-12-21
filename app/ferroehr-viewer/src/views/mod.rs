@@ -15,5 +15,6 @@ pub mod import;
 pub mod part;
 pub mod patients;
 pub mod record;
+pub mod server;
 pub mod status;
 pub mod user;

@@ -65,6 +65,7 @@
 - [FerroEHR Viewer](viewer/index.md)
   - [Overview](viewer/overview.md)
   - [Patients](viewer/patients.md)
+  - [Server](viewer/server.md)
   - [Preferences](viewer/preferences.md)
 
 # Reference

@@ -14,7 +14,7 @@ use laravel::routing::Router;
 
 use crate::http::handlers::{
     auth, composition, compositions, contributions, dashboard, ehrs, errors, help, patients,
-    preferences, record, status,
+    preferences, record, server, status,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -35,6 +35,7 @@ pub fn web(route: &mut Router) {
     route.middleware(signed_in).group(|route| {
         route.get("/", dashboard::show);
         route.get("/patients", patients::index);
+        route.get("/server", server::show);
         route.post("/patients", patients::search);
         route.get("/patients/new", ehrs::new);
         route.post("/patients/new", ehrs::create);

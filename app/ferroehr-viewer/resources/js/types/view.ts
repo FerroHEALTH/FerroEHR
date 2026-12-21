@@ -147,3 +147,34 @@ export type ContributionWindow = {
     capped: boolean;
     total: number;
 };
+
+/** One production safeguard (`views::server::Safeguard`). */
+export type Safeguard = { token: string; standing: 'open' | 'accepted' | 'closed' };
+
+/** The CDR's full status with its safeguards (`views::server::Standings`). */
+export type ServerStatus = {
+    serverVersion: string;
+    restApiVersion: string;
+    timestamp: string;
+    licence: { state: string; permittedUse: string | null; licensee: string | null; notAfter: string | null };
+    deployment: { profile: string; gaps: string[]; accepted: string[] };
+    support: { releaseDate: string | null; ends: string | null; status: string };
+    safeguards: Safeguard[];
+};
+
+/** The CDR's readiness with each indicator (`ferrohealth_health::document::Readiness`). */
+export type Readiness = {
+    state: 'up' | 'degraded' | 'down';
+    phase: 'booting' | 'serving' | 'draining';
+    indicators: { name: string; state: 'up' | 'degraded' | 'down'; detail?: string | null }[];
+};
+
+/** The CDR's build (`cdr::server::Build`). */
+export type ServerBuild = {
+    version: string;
+    commit: string;
+    built: string;
+    rustc: string;
+    specProfile: string;
+    spec: { itsRest: string; aql: string; rm: string };
+};

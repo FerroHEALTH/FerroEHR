@@ -26,6 +26,13 @@ const answers = new Map<string, string>([
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
 ]);
 
+/** The fixture of each read of the management surface, by its path on the origin. */
+const MANAGEMENT = new Map<string, string>([
+    ['/management/status', 'management-status.json'],
+    ['/management/health', 'management-health.json'],
+    ['/management/info', 'management-info.json'],
+]);
+
 /** The fixture each write is answered with, `201`, by method and path below the root. */
 const created = new Map<string, string>([
     ['POST openehr/v1/ehr', 'ehr-created.json'],
@@ -333,6 +340,12 @@ const server = createServer((request, response) => {
                     ? JSON.stringify({ columns: [{ name: 'count' }], rows: [[committedOn(from)]] })
                     : readFileSync(new URL(fixture, fixtures)),
             );
+            return;
+        }
+        const managed = MANAGEMENT.get(url.pathname);
+        if (request.method === 'GET' && managed) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL(managed, fixtures)));
             return;
         }
         const write = below === null ? undefined : created.get(`${request.method} ${below}`);
