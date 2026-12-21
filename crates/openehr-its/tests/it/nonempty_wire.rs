@@ -21,7 +21,7 @@
 //! | `CONTACT.addresses` | `org.openehr.rm.demographic.contact.adoc` §Attributes |
 
 use openehr_its::json::{JsonParseError, from_canonical_json};
-use openehr_its::xml::from_canonical_xml;
+use openehr_its::xml::runtime::from_xml;
 use openehr_rm::prelude::{
     AddressedMessage, Cluster, Contact, Contribution, DvParagraph, ExtractManifest, Person,
     RevisionHistory, RevisionHistoryItem,
@@ -387,8 +387,7 @@ const CLUSTER_XML_EMPTY: &str = r#"<cluster xmlns="http://schemas.openehr.org/v1
 /// **Valid twin, canonical XML.** A `<cluster>` with one `<items>` child reads.
 #[test]
 fn a_populated_cluster_items_reads_from_canonical_xml() {
-    let cluster: Cluster =
-        from_canonical_xml(CLUSTER_XML_VALID).expect("the valid XML twin must read");
+    let cluster: Cluster = from_xml(CLUSTER_XML_VALID).expect("the valid XML twin must read");
     assert_eq!(
         cluster.items.len(),
         1,
@@ -400,7 +399,7 @@ fn a_populated_cluster_items_reads_from_canonical_xml() {
 /// refused, naming the element.
 #[test]
 fn a_cluster_without_items_is_refused_by_the_canonical_xml_reader() {
-    let error = from_canonical_xml::<Cluster>(CLUSTER_XML_EMPTY)
+    let error = from_xml::<Cluster>(CLUSTER_XML_EMPTY)
         .expect_err("a CLUSTER with no items must be refused at the wire boundary");
     let rendered = error.to_string();
     assert!(

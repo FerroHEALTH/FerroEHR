@@ -4,12 +4,29 @@
 |===
 |Issue|Details|Raiser|Completed
 
+|[[latest_issue]]1.2.2
+|{spec_tickets}/SPECPR-526[SPECPR-526^]. Corrected FLAT types, RM paths and notes in the RM mappings (`DV_QUANTITY`, PARTY `\|id_scheme`, `REFERENCE_RANGE`, `DV_MULTIMEDIA`, `DV_INTERVAL`, `other_reference_ranges`, `\|normal_status`); added the missing `DV_QUANTITY` rows; fixed the `LINK` and `\|raw` examples. The `DV_QUANTITY` suffix is `\|units`, with `\|unit` as a deprecated alias.
+|S Kohler, +
+S Iancu
+|[[latest_issue_date]]18 Dec 2026
+
+|1.2.1
+|{spec_tickets}/SPECPR-392[SPECPR-392^]. Use a reverse domain name (`org.example.ehr1`) as the `creating_system_id` in the version uid examples.
+|J Zeilstra, +
+S Iancu
+|18 Dec 2026
+
+|1.2.0
+|{spec_tickets}/SPECPR-548[SPECPR-548^]. Added FLAT path `/_time_asserted` to `EVALUATION` ({spec_tickets}/SPECRM-121[SPECRM-121^]).
+|S Kohler
+|18 Dec 2026
+
 4+^h|*ITS_REST Release 1.1.0*
 
-|[[latest_issue]]1.1.1
+|1.1.1
 |{spec_tickets}/SPECITS-94[SPECITS-94^]. Clarified Level Removal (attribute elision vs wrapper collapse) and `EVENT` rule; added `\|other` and `\|preferred_term` suffixes on `DV_CODED_TEXT`; fixed `LINK` (`\|target`) and `DV_MULTIMEDIA` (`\|mediatype`) mappings; corrected `EVENT_CONTEXT` table and added `PARTICIPATION` section; corrected PARTY `\|id_namespace` RM path; documented PARTICIPATION `/relationship` for `PARTY_RELATED` performer; expanded `DV_PROPORTION` table (`\|precision`, `\|accuracy`, `\|accuracy_is_percent`; `\|normal_status` RM path); fixed `DV_DATE_TIME` / `DV_TIME` headers and bare-path notes; swept recurring `\|magnitude_status` and `\|normal_status` row corrections across `DV_COUNT` / `DV_DATE` / `DV_DATE_TIME` / `DV_TIME` / `DV_DURATION` / `DV_QUANTITY`; added `\|accuracy` / `\|accuracy_is_percent` to `DV_COUNT`.
 |REST WG
-|[[latest_issue_date]]28 Apr 2026
+|28 Apr 2026
 
 |1.1.0
 |{spec_tickets}/SPECITS-61[SPECITS-61^]. Cleanup and consolidate Simplified Formats specification; Deprecating Simplified Data Template (SDT) specification
