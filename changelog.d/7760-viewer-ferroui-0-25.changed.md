@@ -1,0 +1,1 @@
+- The viewer runs on @ferrohealth/ui 0.25.0, and the patient list has a View menu that hides or shows its columns past the name, all shown at first.

@@ -15,7 +15,7 @@ import {
     useLocale,
     type ChartPoint,
 } from '@ferrohealth/ui';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -55,15 +55,8 @@ function FlagBadge({ flag }: Readonly<{ flag: Flag }>) {
 /** The selected analyte: its heading, its results over time with the upper reference limit, and its table. */
 function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series: Series; now: string }>) {
     const t = useViewerMessages().results;
-    const { number, moment, recent, date } = useFormat();
+    const { number, moment, recent, date, dayMonth } = useFormat();
     const locale = useLocale();
-    const { preferences, site } = usePage().props;
-    // The axis writes day and month alone, as the canvas does; the summary line under it names the years.
-    const dayMonth = new Intl.DateTimeFormat(locale, {
-        day: 'numeric',
-        month: 'short',
-        timeZone: preferences.timeZone ?? site.time_zone,
-    });
     const magnitude = (value: string | null) => {
         const parsed = Number(value);
         return value !== null && Number.isFinite(parsed) ? number(parsed) : (value ?? '');
@@ -112,7 +105,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                     data={data}
                     xKey="when"
                     series={[{ key: 'value', label: t.result }]}
-                    formatX={(value) => dayThenMonth(dayMonth, new Date(value))}
+                    formatX={(value) => dayMonth(String(value))}
                     reference={high !== null && Number.isFinite(high) ? { value: high, label: t.upper } : undefined}
                     summary={fill(t.summary, {
                         count: number(data.length),
@@ -240,10 +233,3 @@ RecordResults.layout = (props: Props): FrameProps => ({
         { nav: 'results' },
     ],
 });
-
-/** An axis label: the day, then the month, as the canvas writes it in every language. */
-function dayThenMonth(written: Intl.DateTimeFormat, value: Date): string {
-    const parts = written.formatToParts(value);
-    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value ?? '';
-    return `${part('day')} ${part('month')}`;
-}
