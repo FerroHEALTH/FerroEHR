@@ -19,8 +19,9 @@ build your own EHR on the CDR.
   namespace and the CDR's status. No patient appears on it.
 - **[Patients](patients.md)**, at `/patients`: every EHR with its
   subject's name, date of birth and sex, and a search of them.
-- **[Queries](queries.md)**, at `/queries/aql` and `/queries/stored`: an
-  AQL editor the CDR's parser checks as you write, and the CDR's stored
+- **[Queries](queries.md)**, at `/queries/build`, `/queries/aql` and
+  `/queries/stored`: a query builder over a template's data points, an AQL
+  editor the CDR's parser checks as you write, and the CDR's stored
   queries, each with its AQL, its runs and its versions.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.

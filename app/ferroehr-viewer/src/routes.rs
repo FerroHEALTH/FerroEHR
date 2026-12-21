@@ -13,8 +13,8 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers::{
-    aql, auth, composition, compositions, contributions, dashboard, ehrs, errors, help, patients,
-    preferences, record, status, stored,
+    aql, auth, build, composition, compositions, contributions, dashboard, ehrs, errors, help,
+    patients, preferences, record, status, stored,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -64,6 +64,8 @@ pub fn web(route: &mut Router) {
         route.post("/patients/{ehr_id}/subject", patients::reveal);
         route.get("/preferences", preferences::show);
         route.put("/preferences", preferences::update);
+        route.get("/queries/build", build::show);
+        route.post("/queries/build", build::run);
         route.get("/queries/aql", aql::show);
         route.post("/queries/aql", aql::run);
         route.post("/queries/aql/check", aql::check_text);

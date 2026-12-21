@@ -1,0 +1,132 @@
+{
+  "templateId": "Example vital signs.v1",
+  "version": "2.3",
+  "defaultLanguage": "en",
+  "languages": ["en"],
+  "tree": {
+    "id": "vital_signs",
+    "name": "Vital signs",
+    "localizedName": "Vital signs",
+    "rmType": "COMPOSITION",
+    "nodeId": "openEHR-EHR-COMPOSITION.encounter.v1",
+    "min": 1,
+    "max": 1,
+    "aqlPath": "",
+    "children": [
+      {
+        "id": "blood_pressure",
+        "name": "Blood pressure",
+        "localizedName": "Blood pressure",
+        "rmType": "OBSERVATION",
+        "nodeId": "openEHR-EHR-OBSERVATION.blood_pressure.v2",
+        "min": 0,
+        "max": -1,
+        "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]",
+        "children": [
+          {
+            "id": "any_event",
+            "name": "Any event",
+            "localizedName": "Any event",
+            "rmType": "EVENT",
+            "nodeId": "at0006",
+            "min": 0,
+            "max": -1,
+            "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]/data[at0001]/events[at0006]",
+            "children": [
+              {
+                "id": "systolic",
+                "name": "Systolic",
+                "localizedName": "Systolic",
+                "rmType": "DV_QUANTITY",
+                "nodeId": "at0004",
+                "min": 0,
+                "max": 1,
+                "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value",
+                "inputs": [
+                  { "suffix": "magnitude", "type": "DECIMAL" },
+                  { "suffix": "unit", "type": "CODED_TEXT", "list": [{ "value": "mm[Hg]", "label": "mm[Hg]" }] }
+                ]
+              },
+              {
+                "id": "diastolic",
+                "name": "Diastolic",
+                "localizedName": "Diastolic",
+                "rmType": "DV_QUANTITY",
+                "nodeId": "at0005",
+                "min": 0,
+                "max": 1,
+                "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value",
+                "inputs": [
+                  { "suffix": "magnitude", "type": "DECIMAL" },
+                  { "suffix": "unit", "type": "CODED_TEXT", "list": [{ "value": "mm[Hg]", "label": "mm[Hg]" }] }
+                ]
+              },
+              {
+                "id": "null_flavour",
+                "name": "null_flavour",
+                "rmType": "DV_CODED_TEXT",
+                "min": 0,
+                "max": 1,
+                "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]/data[at0001]/events[at0006]/data[at0003]/items[at0004]/null_flavour"
+              }
+            ]
+          },
+          {
+            "id": "language",
+            "name": "Language",
+            "rmType": "CODE_PHRASE",
+            "min": 1,
+            "max": 1,
+            "inContext": true,
+            "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]/language"
+          }
+        ]
+      },
+      {
+        "id": "body_weight",
+        "name": "Body weight",
+        "localizedName": "Body weight",
+        "rmType": "OBSERVATION",
+        "nodeId": "openEHR-EHR-OBSERVATION.body_weight.v2",
+        "min": 0,
+        "max": -1,
+        "aqlPath": "/content[openEHR-EHR-OBSERVATION.body_weight.v2]",
+        "children": [
+          {
+            "id": "weight",
+            "name": "Weight",
+            "localizedName": "Weight",
+            "rmType": "DV_QUANTITY",
+            "nodeId": "at0004",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-OBSERVATION.body_weight.v2]/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value",
+            "inputs": [
+              { "suffix": "magnitude", "type": "DECIMAL" },
+              { "suffix": "unit", "type": "CODED_TEXT", "list": [{ "value": "kg", "label": "kg" }, { "value": "[lb_av]", "label": "lb" }] }
+            ]
+          },
+          {
+            "id": "state_of_dress",
+            "name": "State of dress",
+            "localizedName": "State of dress",
+            "rmType": "DV_CODED_TEXT",
+            "nodeId": "at0009",
+            "min": 0,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-OBSERVATION.body_weight.v2]/data[at0002]/events[at0003]/state[at0008]/items[at0009]/value"
+          }
+        ]
+      },
+      {
+        "id": "category",
+        "name": "Category",
+        "rmType": "DV_CODED_TEXT",
+        "min": 1,
+        "max": 1,
+        "inContext": true,
+        "aqlPath": "/category"
+      }
+    ]
+  }
+}

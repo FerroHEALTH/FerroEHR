@@ -43,6 +43,9 @@ const VITALS: [string, string][] = [
     ['OBSERVATION.news2.v1', 'news2'],
 ];
 
+/** One template's web template, below the root (ITS-REST 1.1.0 Definition API). */
+const WEB_TEMPLATE = /^openehr\/v1\/definition\/template\/adl1\.4\/[^/]+$/;
+
 /** A stored query's versions, below the root (ITS-REST 1.1.0 Definition API). */
 const STORED_QUERY = /^openehr\/v1\/definition\/query\/(.+)$/;
 
@@ -55,6 +58,7 @@ const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
+    if (aql.includes('c/archetype_details/template_id/value = $template')) return 'stored-query-run.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
     if (aql.startsWith('SELECT DISTINCT c/composer')) return 'record-composers.json';
@@ -277,6 +281,11 @@ const server = createServer((request, response) => {
             ).filter((query) => query.name.toLowerCase().startsWith(name));
             response.writeHead(200, headers);
             response.end(JSON.stringify(versions));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && WEB_TEMPLATE.test(below)) {
+            response.writeHead(200, { ...headers, 'content-type': 'application/openehr.wt+json' });
+            response.end(readFileSync(new URL('web-template.json', fixtures)));
             return;
         }
         if (request.method === 'PUT' && stored) {

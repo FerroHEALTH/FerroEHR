@@ -188,3 +188,24 @@ export type AqlDiagnostic = {
 
 /** The check of an AQL text with the CDR's own parser (`views::aql::Checked`). */
 export type AqlChecked = { diagnostics: AqlDiagnostic[]; parameters: string[]; windowed: boolean };
+
+/** A template the builder can start from (`views::build::Template`). */
+export type BuildTemplate = { id: string; concept: string };
+
+/** The archetype root a data point lies under (`views::build::Root`). */
+export type BuildRoot = { rmType: string; archetypeId: string; label: string };
+
+/** A data point of a template (`views::build::Point`). */
+export type BuildPoint = {
+    key: string;
+    id: string;
+    label: string;
+    rmType: string;
+    root: BuildRoot;
+    path: string;
+    compared: string;
+    units: string[];
+};
+
+/** The template a query is built from (`views::build::Built`). */
+export type Built = { id: string; composition: string; points: BuildPoint[] };

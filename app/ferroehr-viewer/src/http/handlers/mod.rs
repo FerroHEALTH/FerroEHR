@@ -5,6 +5,7 @@
 
 pub mod aql;
 pub mod auth;
+pub mod build;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
