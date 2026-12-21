@@ -138,9 +138,9 @@ tags:
       | `UUID`                              | A universally unique identifier as described by [RFC 4122](https://tools.ietf.org/html/rfc4122) (e.g. 8849182c-82ad-4088-a07f-48ead4180515)                                                                                                        |
       | `ehr_id`                            | The value for an EHR identifier, stored under EHR.ehr_id.value, in a form of a HIER_OBJECT_ID, usually an `UUID` or a `GUID` (e.g. 7d44b88c-4199-4bad-97dc-d78268e01398)                                                                           |
       | `versioned_object_uid`              | The value of a VERSIONED_OBJECT unique identifier, stored under VERSIONED_OBJECT.uid.value, in a form of a HIER_OBJECT_ID (e.g. 8849182c-82ad-4088-a07f-48ead4180515)                                                                              |
-      | `version_uid`                       | The value of a VERSION unique identifier, stored under VERSION.uid.value, in a form of an OBJECT_VERSION_ID (e.g. 8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2)                                                                 |
+      | `version_uid`                       | The value of a VERSION unique identifier, stored under VERSION.uid.value, in a form of an OBJECT_VERSION_ID (e.g. 8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::2)                                                                       |
       | `uid_based_id`                      | An abstract identifier: it can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_OBJECT.uid.value (i.e. a `versioned_object_uid`). |
-      | `preceding_version_uid`             | The value of a previous VERSION unique identifier, used usually for PUT or DELETE methods (e.g. 8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1)                                                                                   |
+      | `preceding_version_uid`             | The value of a previous VERSION unique identifier, used usually for PUT or DELETE methods (e.g. 8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1)                                                                                         |
       | `version_at_time`                   | Time specifier used to retrieve the VERSION at a given time; the value is in the extended ISO 8601 format (e.g. 2015-01-20T19:30:22.765+01:00)                                                                                                     |
   - name: Specifications
     description: |
@@ -259,12 +259,16 @@ tags:
 
       None of these headers are mandatory, but whatever is provided it MUST be merged with the default VERSION and VERSION.audit_details attributes on commit runtime.
       In particular, when `system_id` is not provided by the client, the server MUST set it to its own configured system identifier.
+      When `change_type` is not provided by the client, the server MUST set it according to the HTTP method of the operation: `creation` (code `249`) for `POST`, `modification` (code `251`) for `PUT`, and `deleted` (code `523`) for `DELETE`.
+      When `lifecycle_state` is not provided by the client, the server MUST set it to `complete` (code `532`).
+      A client MAY override the default `change_type` only with a value that is consistent with the operation, for instance `amendment` (code `250`) instead of `modification` on a `PUT`; a server SHOULD reject a `change_type` that contradicts the method (e.g. `creation` on a `PUT`, or `deleted` on a `POST`) with `400 Bad Request`.
+      The remaining change types (`synthesis`, `attestation`, `restoration`, `format conversion`) are not applicable to these direct methods; VERSIONs with such a `change_type` are committed through the CONTRIBUTION endpoint, where the audit details are supplied explicitly.
 
       The list of `code_string` values and their meaning is specified by the [Audit Change Type](https://specifications.openehr.org/releases/TERM/latest/SupportTerminology.html#_audit_change_type) and [Version Lifecycle State](https://specifications.openehr.org/releases/TERM/latest/SupportTerminology.html#_version_lifecycle_state) openEHR terminology vocabularies.
 
       ## openehr-item-tag and openehr-version-item-tag
 
-      The `openehr-item-tag` and `openehr-version-item-tag` headers provide a lightweight mechanism for associating tags with change-controlled resources (e.g. COMPOSITION, EHR_STATUS, FOLDER, etc.).
+      The `openehr-item-tag` and `openehr-version-item-tag` headers provide a lightweight mechanism for associating tags with change-controlled resources that have dedicated ITEM_TAG operations: COMPOSITION, EHR_STATUS and the demographic PARTY types (PERSON, ORGANISATION, GROUP, AGENT, ROLE). FOLDER has no ITEM_TAG operations in this API, so these headers do not apply to it.
 
       - `openehr-item-tag` applies to *VERSIONED_OBJECT* targets.
       - `openehr-version-item-tag` applies to a specific target *VERSION* within a VERSIONED_OBJECT.
@@ -310,7 +314,7 @@ tags:
 
       ```http
       HTTP/1.1 201 Created
-      Location: https://openEHRSys.example.com/v1/ehr/347a5490-55ee-4da9-b91a-9bba710f730e/composition/8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2
+      Location: https://openEHRSys.example.com/v1/ehr/347a5490-55ee-4da9-b91a-9bba710f730e/composition/8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::2
       Preference-Applied: return=minimal
       ```
 
@@ -346,7 +350,7 @@ tags:
 
       ```http
       HTTP/1.1 200 OK
-      ETag: W/"8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2"
+      ETag: W/"8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::2"
       ```
 
       Servers MAY add additional `ETag` response headers, consisting of an opaque quoted string, possibly prefixed by a weakness indicator.
@@ -371,7 +375,7 @@ tags:
 
       Example:
       ```http
-      If-Match: "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2"
+      If-Match: "8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::2"
       ```
 
       See also details for `If-Match` described by [RFC 9110](https://datatracker.ietf.org/doc/html/rfc9110#name-if-match).
@@ -468,7 +472,7 @@ tags:
       Clients MAY request a minimal response that includes only the identifier (e.g., the `uid`) of the affected resource by specifying:
 
       ```http
-      PUT https://openEHRSys.example.com/v1/ehr/7d44b88c-4199-4bad-97dc-d78268e01398/composition/8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2
+      PUT https://openEHRSys.example.com/v1/ehr/7d44b88c-4199-4bad-97dc-d78268e01398/composition/8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::2
       Prefer: return=identifier
       Accept: application/json
       ```
@@ -482,7 +486,7 @@ tags:
       Preference-Applied: return=identifier
       Content-Type: application/json
       { 
-        "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::3"
+        "uid": "8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::3"
       }
       ```
 
@@ -533,15 +537,15 @@ tags:
       Consider the following request:
 
       ```http
-      GET https://openEHRSys.example.com/v1/ehr/7d44b88c-4199-4bad-97dc-d78268e01398/composition/8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1
+      GET https://openEHRSys.example.com/v1/ehr/7d44b88c-4199-4bad-97dc-d78268e01398/composition/8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1
       ```
 
       - the EHR identifier is `7d44b88c-4199-4bad-97dc-d78268e01398`, taken from EHR.ehr_id.value,
-      - the COMPOSITION identifier `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`, taken from COMPOSITION.uid.value, which also implies that the VERSIONED_OBJECT identifier is `8849182c-82ad-4088-a07f-48ead4180515` and the latest version is `1`,
+      - the COMPOSITION identifier `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`, taken from COMPOSITION.uid.value, which also implies that the VERSIONED_OBJECT identifier is `8849182c-82ad-4088-a07f-48ead4180515` and the latest version is `1`,
       - the request is made to an openEHR API (of version `v1`), located at `https://openEHRSys.example.com`.
 
       > NOTE: Since [RM Release 1.0.4](https://specifications.openehr.org/releases/RM/Release-1.0.4) it is strongly recommended that the inherited `uid` attribute in COMPOSITION objects be populated using the `uid` copied from the enclosing VERSION object.
-        For example, if an ORIGINAL_VERSION.uid is `87284370-2D4B-4e3d-A3F3-F303D2F4F34B::uk.nhs.ehr1::2`, then this value should be copied to the COMPOSITION.uid attribute.
+        For example, if an ORIGINAL_VERSION.uid is `87284370-2D4B-4e3d-A3F3-F303D2F4F34B::org.example.ehr1::2`, then this value should be copied to the COMPOSITION.uid attribute.
         See [Levels of identification](https://specifications.openehr.org/releases/BASE/latest/architecture_overview.html#\_levels_of_identification) section of Architecture Overview for more details.
 
       ## Multiple identifiers for the same resource
@@ -550,7 +554,7 @@ tags:
       For example, if a VERSIONED_COMPOSITION container has the _versioned_object_uid_ identifier `8849182c-82ad-4088-a07f-48ead4180515`, and the latest version is `5` (taken from _version_tree_id_), then the COMPOSITION can be accessed using either:
 
       ```http
-      GET https://openEHRSys.example.com/v1/ehr/7d44b88c-4199-4bad-97dc-d78268e01398/composition/8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com:5
+      GET https://openEHRSys.example.com/v1/ehr/7d44b88c-4199-4bad-97dc-d78268e01398/composition/8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::5
       ```
 
       as **explicit version reference**, using the _version_uid_ identifier,
@@ -697,6 +701,44 @@ tags:
           </tr>
           </thead>
           <tbody>
+          <tr>
+              <th colspan="4"><a href="https://specifications.openehr.org/releases/ITS-REST/latest" target="_blank" rel="noopener">Release-1.2.0</a></th>
+          </tr>
+          <tr>
+              <td>5.14</td>
+              <td><a href="https://specifications.openehr.org/tickets/SPECPR-392" target="_blank" rel="noopener">SPECPR-392</a>:
+                  Use a reverse domain name (<code>org.example.ehr1</code>) as the <code>creating_system_id</code> in the <code>OBJECT_VERSION_ID</code> examples, instead of the server host name; fix a single-colon version uid example and an unterminated <code>ETag</code> example</td>
+              <td>J Zeilstra, S Kohler</td>
+              <td>18 Dec 2026</td>
+          </tr>
+          <tr>
+              <td>5.13</td>
+              <td><a href="https://specifications.openehr.org/tickets/SPECPR-488" target="_blank" rel="noopener">SPECPR-488</a>:
+                  Fix the Simplified Formats links in the CONTRIBUTION create/get descriptions; fix the "PAttern" typo in the <code>concept</code> query parameter; state that the <code>openehr-item-tag</code> headers do not apply to FOLDER</td>
+              <td>A Vidrean, S Kohler</td>
+              <td>18 Dec 2026</td>
+          </tr>
+          <tr>
+              <td>5.12</td>
+              <td><a href="https://specifications.openehr.org/tickets/SPECPR-470" target="_blank" rel="noopener">SPECPR-470</a>:
+                  Add property descriptions to the System API <code>Options</code> response schema (<code>solution</code>, <code>solution_version</code>, <code>vendor</code>, <code>restapi_specs_version</code>, <code>conformance_profile</code>, <code>endpoints</code>); the descriptions contributed in PR #112 had only been applied to the generated file and were lost on rebundling</td>
+              <td>J Holslag, S Kohler</td>
+              <td>18 Dec 2026</td>
+          </tr>
+          <tr>
+              <td>5.11</td>
+              <td><a href="https://specifications.openehr.org/tickets/SPECPR-305" target="_blank" rel="noopener">SPECPR-305</a>:
+                  Specify the default <code>change_type</code> and <code>lifecycle_state</code> applied by the server when a direct <code>POST</code>, <code>PUT</code> or <code>DELETE</code> commit carries no <code>openehr-audit-details</code> / <code>openehr-version</code> header, and which change types are reserved for the CONTRIBUTION endpoint</td>
+              <td>P Pazos, S Kohler</td>
+              <td>16 Oct 2026</td>
+          </tr>
+          <tr>
+              <td>5.10</td>
+              <td><a href="https://specifications.openehr.org/tickets/SPECPR-428" target="_blank" rel="noopener">SPECPR-428</a>:
+                  Rename the summaries of the <code>VERSION</code>-returning operations from "Get versioned X version at time / by id" to "Get X version at time" and "Get X version by version id" (EHR_STATUS, COMPOSITION, PARTY), since these operations return a <code>VERSION</code>, not a <code>VERSIONED_OBJECT</code>; operation ids unchanged</td>
+              <td>P Pazos, S Kohler</td>
+              <td>09 Oct 2026</td>
+          </tr>
           <tr>
               <th colspan="4"><a href="https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0" target="_blank" rel="noopener">Release-1.1.0</a></th>
           </tr>
