@@ -18,4 +18,5 @@ pub mod party;
 pub mod patients;
 pub mod record;
 pub mod status;
+pub mod stored;
 pub mod user;
