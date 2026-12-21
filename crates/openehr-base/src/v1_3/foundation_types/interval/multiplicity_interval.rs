@@ -7,6 +7,8 @@
 //! meta-model.
 
 /// An Interval of Integer, used to represent multiplicity, cardinality and optionality in models.
+///
+/// The lower bound is a count: it is always set and never negative. Only the upper bound may be unbounded, written `*`. A single value such as `1..1` is a valid multiplicity.
 #[doc(alias = "Multiplicity_interval")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct MultiplicityInterval {

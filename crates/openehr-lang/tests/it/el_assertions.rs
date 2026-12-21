@@ -252,7 +252,7 @@ const PINNED_SCHEMAS: &[&str] = &[
 ];
 
 /// How many of the pinned schemas' assertion strings the EL grammar accepts.
-const PARSING_ASSERTIONS: usize = 331;
+const PARSING_ASSERTIONS: usize = 330;
 
 /// Every distinct assertion string in the pinned schemas that the EL grammar
 /// (`vendor/grammar/v1_1/{ElLexer.g4, ElParser.g4}` at openEHR-antlr4

@@ -1,0 +1,1 @@
+- `legacy conversion` (673) is a valid `TERM_MAPPING.purpose` in every shipped language of the openEHR support terminology (SPECPR-274).

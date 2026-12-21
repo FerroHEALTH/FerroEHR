@@ -74,10 +74,23 @@ impl MultiplicityInterval {
     }
 }
 
-// The inherited `Interval` invariants, reported under `INTERVAL`;
-// `proper_interval_impl.rs` says why two are not enforced.
+// The inherited `Interval` invariants, reported under `INTERVAL`, and the class's own
+// `Lower_bounded` and `Lower_valid` (SPECBASE-51), under `MULTIPLICITY_INTERVAL`;
+// `proper_interval_impl.rs` says why `Limits_comparable` is not enforced.
 impl Validate for MultiplicityInterval {
     fn validate_invariants(&self, out: &mut Vec<InvariantViolation>) {
+        // Lower_bounded: a multiplicity has a lower bound.
+        if self.lower_unbounded {
+            out.push(InvariantViolation::here(
+                "Invariant Lower_bounded failed on type MULTIPLICITY_INTERVAL",
+            ));
+        }
+        // Lower_valid: the lower bound is a count, so never negative.
+        if !self.lower_unbounded && self.lower.is_some_and(|l| l < 0) {
+            out.push(InvariantViolation::here(
+                "Invariant Lower_valid failed on type MULTIPLICITY_INTERVAL",
+            ));
+        }
         // Lower_included_valid: an unbounded lower boundary is not included.
         if self.lower_unbounded && self.lower_included {
             out.push(InvariantViolation::here(
@@ -213,6 +226,33 @@ mod tests {
             bad.invariants()
                 .iter()
                 .any(|m| m.message == "Invariant Lower_included_valid failed on type INTERVAL"),
+        );
+    }
+
+    #[test]
+    fn invariant_lower_bounded_flags_an_unbounded_lower() {
+        let mut bad = from(0);
+        bad.lower = None;
+        bad.lower_unbounded = true;
+        bad.lower_included = false;
+        assert_eq!(
+            bad.invariants()
+                .iter()
+                .map(|v| v.message.as_str())
+                .collect::<Vec<_>>(),
+            ["Invariant Lower_bounded failed on type MULTIPLICITY_INTERVAL"],
+        );
+    }
+
+    #[test]
+    fn invariant_lower_valid_flags_a_negative_lower() {
+        let bad = range(-1, 1);
+        assert_eq!(
+            bad.invariants()
+                .iter()
+                .map(|v| v.message.as_str())
+                .collect::<Vec<_>>(),
+            ["Invariant Lower_valid failed on type MULTIPLICITY_INTERVAL"],
         );
     }
 }

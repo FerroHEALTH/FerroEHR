@@ -27,6 +27,10 @@ const MODEL_ONLY: &[&str] = &[
     // RM 1.2.0 addition (RM ehr master04 §EHR: `tags`): the first RM
     // 1.2.0-only attribute; a served EHR carrying tags fails the 1.1.0 oracle.
     "EHR.tags",
+    // RM 1.2.0 addition (RM composition evaluation class table, SPECRM-121,
+    // schema revision 1.2.0.4): an EVALUATION carrying `time_asserted` fails
+    // the 1.1.0 oracle.
+    "EVALUATION.time_asserted",
 ];
 
 /// Properties the 1.1.0 schema declares that the RM 1.2.0 model has dropped —
