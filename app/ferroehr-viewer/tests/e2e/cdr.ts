@@ -38,6 +38,7 @@ const MANAGEMENT = new Map<string, string>([
     ['/management/health', 'management-health.json'],
     ['/management/info', 'management-info.json'],
     ['/management/metrics', 'management-metrics.json'],
+    ['/management/loggers', 'management-loggers.json'],
     ['/management/metrics/db_pool_connections', 'management-metric-pool.json'],
     ['/management/metrics/http_server_active_requests', 'management-metric-active.json'],
     ['/management/metrics/http_server_request_duration_seconds', 'management-metric-duration.json'],
@@ -378,6 +379,12 @@ const server = createServer((request, response) => {
         if (request.method === 'GET' && managed) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL(managed, fixtures)));
+            return;
+        }
+        if ((request.method === 'POST' || request.method === 'DELETE') && url.pathname === '/management/loggers') {
+            await body(request);
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('management-loggers.json', fixtures)));
             return;
         }
         const write = below === null ? undefined : created.get(`${request.method} ${below}`);

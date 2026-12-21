@@ -401,3 +401,64 @@ impl Cdr {
         futures::future::try_join_all(reads).await
     }
 }
+
+/// The CDR's log filter (`GET {management}loggers`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Loggers {
+    /// The filter in force.
+    pub filter: String,
+    /// The filter the CDR started with.
+    #[serde(rename(deserialize = "boot_filter"))]
+    pub boot: String,
+}
+
+/// The body that sets the log filter.
+#[derive(Serialize)]
+struct SetFilter<'a> {
+    /// The directives.
+    filter: &'a str,
+}
+
+impl Cdr {
+    /// Reads the log filter in force and the one the CDR started with.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the call.
+    pub async fn loggers(&self, credential: &Credential) -> Result<Loggers, CdrError> {
+        let request = Request::new(Method::GET, String::from("/loggers"));
+        decode(
+            &self
+                .answer(&self.management, request, credential, StatusCode::OK)
+                .await?,
+        )
+    }
+
+    /// Replaces the log filter with `filter` (`POST {management}loggers`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, a `400` for
+    /// directives the CDR cannot parse, and the errors of the call.
+    pub async fn set_loggers(&self, credential: &Credential, filter: &str) -> Result<(), CdrError> {
+        let mut request = Request::new(Method::POST, String::from("/loggers"));
+        request
+            .json_body(&SetFilter { filter }, None)
+            .map_err(|source| CdrError::Call { source })?;
+        self.answer(&self.management, request, credential, StatusCode::OK)
+            .await
+            .map(drop)
+    }
+
+    /// Puts the boot filter back (`DELETE {management}loggers`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the call.
+    pub async fn reset_loggers(&self, credential: &Credential) -> Result<(), CdrError> {
+        let request = Request::new(Method::DELETE, String::from("/loggers"));
+        self.answer(&self.management, request, credential, StatusCode::OK)
+            .await
+            .map(drop)
+    }
+}

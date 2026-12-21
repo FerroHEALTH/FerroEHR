@@ -13,6 +13,7 @@ pub mod errors;
 pub mod help;
 pub mod identity;
 pub mod integrity;
+pub mod logging;
 pub mod patients;
 pub mod preferences;
 pub mod record;

@@ -7,7 +7,7 @@
 //! extension), each read standing alone.
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{method, path, query_param};
+use wiremock::matchers::{body_json_string, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
@@ -391,4 +391,101 @@ async fn a_metric_the_cdr_refuses_draws_the_page_as_its_refusal() {
     page.assert_inertia()
         .equals("metrics.state", "failed")
         .equals("metrics.failure.status", 404);
+}
+
+#[tokio::test]
+async fn the_logging_page_draws_the_filter_and_the_boot_filter() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(
+        &viewer,
+        "/management/loggers",
+        200,
+        "management-loggers.json",
+    )
+    .await;
+    let page = viewer
+        .app
+        .get("/server/logging")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Server/Logging")
+        .equals(
+            "loggers.value.filter",
+            "info,ferroehr=info,ferroehr::aql=debug",
+        )
+        .equals("loggers.value.boot", "info,ferroehr=info");
+}
+
+#[tokio::test]
+async fn a_new_filter_is_posted_to_the_cdr() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/management/loggers"))
+        .and(body_json_string(r#"{"filter":"info,ferroehr=debug"}"#))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("management-loggers.json").expect("a fixture"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .put("/server/logging")
+        .header("referer", "http://localhost/server/logging")
+        .form(std::collections::BTreeMap::from([(
+            "filter",
+            " info,ferroehr=debug ",
+        )]))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to("/server/logging");
+}
+
+#[tokio::test]
+async fn a_filter_the_cdr_cannot_read_is_refused_on_the_field() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/management/loggers"))
+        .respond_with(ResponseTemplate::new(400))
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .put("/server/logging")
+        .header("referer", "http://localhost/server/logging")
+        .form(std::collections::BTreeMap::from([(
+            "filter",
+            "ferroehr=!!bad",
+        )]))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("filter", "invalid")]);
+}
+
+#[tokio::test]
+async fn a_reset_puts_the_boot_filter_back() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("DELETE"))
+        .and(path("/management/loggers"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("management-loggers.json").expect("a fixture"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .delete("/server/logging")
+        .header("referer", "http://localhost/server/logging")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to("/server/logging");
 }

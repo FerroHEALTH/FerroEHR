@@ -111,3 +111,16 @@ over time.
 ![The metrics page: traffic, the slowest routes and the gauges](img/server-metrics.png)
 
 [The same page in the dark theme](img/server-metrics-dark.png)
+
+## Logging
+
+The logging page at `/server/logging` shows the level the CDR logs at per
+module (`GET /management/loggers`), each marked configured or changed against
+the filter the CDR started with. Apply replaces the filter
+(`POST /management/loggers`) while you look into a problem, and Reset to
+configured puts the boot filter back (`DELETE /management/loggers`). The log
+lines themselves go to your log stack.
+
+![The logging page: the levels per module and the filter](img/server-logging.png)
+
+[The same page in the dark theme](img/server-logging-dark.png)

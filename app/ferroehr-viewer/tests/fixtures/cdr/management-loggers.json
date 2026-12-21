@@ -1,0 +1,1 @@
+{ "filter": "info,ferroehr=info,ferroehr::aql=debug", "boot_filter": "info,ferroehr=info" }

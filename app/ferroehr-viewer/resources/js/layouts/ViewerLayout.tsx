@@ -70,6 +70,7 @@ function useNav(url: string): NavGroup[] {
                         { title: t.serverHealth, href: '/server/health', isActive: within(url, '/server/health') },
                         { title: t.serverApi, href: '/server/api', isActive: within(url, '/server/api') },
                         { title: t.serverMetrics, href: '/server/metrics', isActive: within(url, '/server/metrics') },
+                        { title: t.serverLogging, href: '/server/logging', isActive: within(url, '/server/logging') },
                         {
                             title: t.serverRepository,
                             href: '/server/repository',

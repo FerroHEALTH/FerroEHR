@@ -230,3 +230,6 @@ export type ServerMetrics = {
     } | null;
     gauges: { name: string; help: string | null; labels: string; value: number }[];
 };
+
+/** The CDR's log filter (`cdr::server::Loggers`). */
+export type Loggers = { filter: string; boot: string };
