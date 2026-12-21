@@ -543,6 +543,13 @@ const V1_MEMBER_DIVERGENCES: &[(&str, &str, &str)] = &[
     ),
     (
         "EVALUATION",
+        "time_asserted",
+        "RM UML/classes/org.openehr.rm.composition.evaluation.adoc declares \
+         EVALUATION.time_asserted (DV_DATE_TIME, SPECRM-121, schema revision 1.2.0.4); ALL/Content.xsd \
+         does not declare it",
+    ),
+    (
+        "EVALUATION",
         "workflow_id",
         "ENTRY.workflow_id — as ACTION.workflow_id",
     ),
@@ -642,6 +649,13 @@ const V2_MEMBER_DIVERGENCES: &[(&str, &str, &str)] = &[
         "tags",
         "RM UML/classes/org.openehr.rm.ehr.ehr.adoc declares EHR.tags (List<OBJECT_REF>, \
          \"Optional list of tags associated with this EHR\"); RM/latest/Ehr.xsd does not declare it",
+    ),
+    (
+        "EVALUATION",
+        "time_asserted",
+        "RM UML/classes/org.openehr.rm.composition.evaluation.adoc declares \
+         EVALUATION.time_asserted (DV_DATE_TIME, SPECRM-121, schema revision 1.2.0.4); \
+         RM/latest/Ehr.xsd does not declare it",
     ),
     (
         "EXTRACT_SPEC",
