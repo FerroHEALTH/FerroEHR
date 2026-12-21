@@ -1,0 +1,22 @@
+{
+  "restrictions": [
+    {
+      "id": "0d6b2c1e-6f0a-4c51-9e2b-8a1f0c3d5e01",
+      "ehr_id": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+      "vo_id": "4d5e6f7a-3b4c-4d5e-9f0a-1b2c3d4e5f6a",
+      "ground": "gdpr-18-1-a",
+      "requested_at": "2026-12-17T09:12:00Z",
+      "lifted_at": null,
+      "note": "Invented note for the test"
+    },
+    {
+      "id": "0d6b2c1e-6f0a-4c51-9e2b-8a1f0c3d5e02",
+      "ehr_id": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+      "vo_id": null,
+      "ground": "gdpr-18-1-b",
+      "requested_at": "2025-03-02T10:00:00Z",
+      "lifted_at": "2025-04-09T14:30:00Z",
+      "note": null
+    }
+  ]
+}

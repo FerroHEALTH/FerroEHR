@@ -78,7 +78,7 @@ sex, date of birth with the age, masked subject id with **Reveal**, and the EHR 
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
 list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
-**Compositions**, **Problems**, **Medication**, **Results**, **Status** and **Contributions**. On a phone the
+**Compositions**, **Problems**, **Medication**, **Results**, **Status**, **Contributions** and **Legal marks**. On a phone the
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
@@ -170,14 +170,6 @@ version's commit time, committer and change type. Pick a version to see its
 values beside the version before it, with what was added and removed, and
 its envelope: signature, lifecycle state, change and attestations.
 
-**Hold from the person** holds the composition from the person's own
-access under EHDS Art. 3(3) until a professional releases it. You give the
-basis, which the access-delay register shows, and optionally the last day
-of the hold; the hold ends when that day ends in the site's time zone, and
-without one the CDR's limit (`access_delay.hours`) decides. The viewer
-posts it to the CDR's own extension `POST /admin/access-delay`, which needs
-`[privacy.access_delay]` on; a refusal shows the CDR's status on the record.
-
 ## Status
 
 The **Status** tab at `/patients/{ehr_id}/status` shows the record's current
@@ -220,3 +212,47 @@ good (ITS-REST 1.1.0 Admin API, `DELETE /admin/ehr/{ehr_id}`). It needs the
 CDR's admin API (`api.admin`) and, with `[authz.rbac]` on, the admin role; a
 refusal shows the CDR's status on the record. **Copy EHR id** puts the whole
 id on the clipboard.
+
+## Legal marks
+
+The **Legal marks** tab at `/patients/{ehr_id}/legal-marks` shows the four
+marks the law asks the CDR to keep beside the record's content, each read
+from FerroEHR's own admin extensions and each write behind a confirmation.
+The tab needs the CDR's admin API (`api.admin`) and, with `[authz.rbac]` on,
+the admin role; a register the CDR refuses shows its status in place of its
+content.
+
+![A record's Legal marks: the restriction register, the objection to research processing, the compositions held from the person and the retention facts](img/record-legal-marks.png)
+
+[The same page in the dark theme](img/record-legal-marks-dark.png)
+
+- **Restriction of processing** (GDPR Art. 18) lists every request, newest
+  first, with its ground, what it covers (the whole EHR or one composition),
+  when it was placed and when it was lifted. A lift keeps the request in the
+  register. **Place a restriction** asks for what it covers, the ground (one
+  of the four points of Art. 18(1) or a member-state rule) and an optional
+  note (`POST /admin/restriction`); **Lift** in an open request's row menu
+  ends it (`POST /admin/restriction/lift`).
+- **Objection to research processing** (GDPR Art. 21(6)) says whether an
+  objection stands, when the person objected and any public-interest
+  override. **Record an objection** records it
+  (`POST /admin/research-objection`), and the record leaves population
+  queries, Extracts and the event stream; reads for care are unaffected.
+- **Access delay** (EHDS Art. 3(3)) lists the compositions held from the
+  person's own access, with the basis, the end and **Release…**
+  (`POST /admin/access-delay/release`). **Hold a composition** asks for the
+  composition, the basis the register shows and optionally the last day of
+  the hold; the hold ends when that day ends in the site's time zone, and
+  without one the CDR's limit (`access_delay.hours`) decides
+  (`POST /admin/access-delay`, which needs `[privacy.access_delay]` on).
+- **Retention** shows the jurisdiction and anchor the retention period runs
+  from, any EHR-wide hold and how many objects are held from disposal
+  (`GET /admin/retention/anchor` and `GET /admin/retention/hold`).
+
+![Place a restriction: what it covers, the ground and a note](img/record-legal-marks-restrict.png)
+
+[The same dialog in the dark theme](img/record-legal-marks-restrict-dark.png)
+
+![Hold a composition from the person: the composition, the basis and the last day](img/record-legal-marks-hold.png)
+
+[The same dialog in the dark theme](img/record-legal-marks-hold-dark.png)

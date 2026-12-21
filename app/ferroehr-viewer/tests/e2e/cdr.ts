@@ -45,6 +45,8 @@ const VITALS: [string, string][] = [
 
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
+    if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time/value'))
+        return 'marks-compositions.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
     if (aql.startsWith('SELECT DISTINCT c/composer')) return 'record-composers.json';
@@ -94,6 +96,23 @@ const IMPORT_CHECK = 'extensions/v1/message/import-check';
 
 /** The access-delay register, below the root: a hold is recorded. */
 const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
+
+/** The legal marks' registers below the root, each read from its fixture. */
+const MARKS = new Map([
+    ['openehr/v1/admin/restriction', 'marks-restrictions.json'],
+    ['openehr/v1/admin/research-objection', 'marks-objection.json'],
+    ['openehr/v1/admin/access-delay', 'marks-delays.json'],
+    ['openehr/v1/admin/retention/anchor', 'marks-anchor.json'],
+    ['openehr/v1/admin/retention/hold', 'marks-holds.json'],
+]);
+
+/** The legal marks' writes below the root, each recorded with no body in answer. */
+const MARK_WRITES = new Set([
+    'openehr/v1/admin/restriction',
+    'openehr/v1/admin/restriction/lift',
+    'openehr/v1/admin/research-objection',
+    'openehr/v1/admin/access-delay/release',
+]);
 
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
@@ -260,6 +279,18 @@ const server = createServer((request, response) => {
         if (request.method === 'POST' && below === PATIENT_LIST) {
             response.writeHead(200, headers);
             response.end(JSON.stringify(patientPage(JSON.parse(await body(request)) as PatientQuery)));
+            return;
+        }
+        const register = below === null ? undefined : MARKS.get(below);
+        if (request.method === 'GET' && register) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL(register, fixtures)));
+            return;
+        }
+        if (request.method === 'POST' && below !== null && MARK_WRITES.has(below)) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
             return;
         }
         if (request.method === 'POST' && below === ACCESS_DELAY) {

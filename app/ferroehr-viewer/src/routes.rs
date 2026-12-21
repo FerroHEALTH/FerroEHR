@@ -13,7 +13,7 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers::{
-    auth, composition, compositions, contributions, dashboard, ehrs, errors, help, patients,
+    auth, composition, compositions, contributions, dashboard, ehrs, errors, help, marks, patients,
     preferences, record, status,
 };
 use crate::http::middleware::signed_in::signed_in;
@@ -49,14 +49,22 @@ pub fn web(route: &mut Router) {
         route.get("/patients/{ehr_id}/results", record::results);
         route.get("/patients/{ehr_id}/status", status::show);
         route.get("/patients/{ehr_id}/contributions", contributions::index);
+        route.get("/patients/{ehr_id}/legal-marks", marks::show);
+        route.post(
+            "/patients/{ehr_id}/legal-marks/restriction",
+            marks::restrict,
+        );
+        route.post(
+            "/patients/{ehr_id}/legal-marks/restriction/lift",
+            marks::lift,
+        );
+        route.post("/patients/{ehr_id}/legal-marks/objection", marks::object);
+        route.post("/patients/{ehr_id}/legal-marks/hold", marks::hold);
+        route.post("/patients/{ehr_id}/legal-marks/release", marks::release);
         route.put("/patients/{ehr_id}/status", status::update);
         route.get("/patients/{ehr_id}/compositions", compositions::index);
         route.post("/patients/{ehr_id}/compositions", compositions::narrow);
         route.get("/patients/{ehr_id}/compositions/{uid}", composition::show);
-        route.post(
-            "/patients/{ehr_id}/compositions/{uid}/hold",
-            composition::hold,
-        );
         route.get(
             "/patients/{ehr_id}/compositions/{uid}/versions",
             composition::versions,

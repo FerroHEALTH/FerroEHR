@@ -16,19 +16,16 @@ use axum::extract::{Path, Query};
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::composition::composition::Composition;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::cdr::Cdr;
-use crate::cdr::composition::{Format, Hold, VersionUid};
+use crate::cdr::composition::{Format, VersionUid};
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::{CdrError, Failure};
-use crate::config::Site;
 use crate::http::handlers::record::header;
-use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::composition::{Shown, revisions};
 use crate::views::compositions::Row;
 use crate::views::part::Part;
@@ -213,74 +210,4 @@ pub async fn document(
             }
         },
     ))
-}
-
-/// A hold of a composition as its dialog posts it.
-#[laravel::input]
-#[validate(anyone)]
-pub struct HoldInput {
-    /// Why the composition is held, shown in the access-delay register.
-    #[validate(required.message("basis"))]
-    basis: Option<String>,
-    /// The last day of the hold, empty for the CDR's limit.
-    until: Option<jiff::civil::Date>,
-}
-
-impl std::fmt::Debug for HoldInput {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("HoldInput")
-            .field("until", &self.until)
-            .finish_non_exhaustive()
-    }
-}
-
-/// `POST /patients/{ehr_id}/compositions/{uid}/hold`: holds the composition
-/// from the person's own access, EHDS Art. 3(3), until a professional
-/// releases it or its last day ends in the site's time zone.
-///
-/// # Errors
-/// Fails with a `404` when `uid` is no version id, validation with `basis`
-/// when the basis is empty or longer than 500 characters, and with `cdr`
-/// when the CDR refuses or fails the hold.
-pub async fn hold(
-    cdr: Inject<Cdr>,
-    site: Inject<Site>,
-    Signed(credential): Signed,
-    Path((ehr_id, uid)): Path<(Uuid, String)>,
-    Valid(input): Valid<HoldInput>,
-) -> laravel::Result<Redirect> {
-    let version = version_uid(&uid)?;
-    let Some(note) = input
-        .basis
-        .map(|basis| basis.trim().to_owned())
-        .filter(|basis| !basis.is_empty() && basis.chars().count() <= 500)
-    else {
-        invalid!(basis => "basis");
-    };
-    let until = match input.until {
-        None => None,
-        Some(day) => {
-            let Ok(start) = day.tomorrow().and_then(|next| next.in_tz(&site.time_zone)) else {
-                invalid!(until => "until");
-            };
-            Some(start.timestamp())
-        }
-    };
-    let hold = Hold {
-        ehr_id,
-        vo_id: version.object(),
-        until,
-        note,
-    };
-    match cdr.hold_composition(&credential, &hold).await {
-        Ok(()) => Ok(
-            Redirect::to(format!("/patients/{ehr_id}/compositions/{uid}"))
-                .with(NOTICE, "compositionHeld"),
-        ),
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(write = "hold a composition", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
-            invalid!(cdr => failure.to_string());
-        }
-    }
 }

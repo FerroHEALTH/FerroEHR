@@ -1,0 +1,11 @@
+{
+  "columns": [
+    { "name": "#0", "path": "c/uid/value" },
+    { "name": "#1", "path": "c/name/value" },
+    { "name": "#2", "path": "c/context/start_time/value" }
+  ],
+  "rows": [
+    ["2b3c4d5e-1f2a-4b3c-9d4e-5f6a7b8c9d0e::example.cdr::2", "Laboratory results", "2026-12-18T09:50:00Z"],
+    ["4d5e6f7a-3b4c-4d5e-9f0a-1b2c3d4e5f6a::example.cdr::1", "Admission note", "2026-12-16T19:32:00Z"]
+  ]
+}
