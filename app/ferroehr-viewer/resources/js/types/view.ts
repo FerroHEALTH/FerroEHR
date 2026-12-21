@@ -11,7 +11,10 @@ export type Failure = {
 export type Part<T> = { state: 'read'; value: T } | { state: 'failed'; failure: Failure };
 
 /** Whether the CDR answers its status document (`CdrState`). */
-export type CdrState = { state: 'up'; version: string } | { state: 'down' };
+export type CdrState = { state: 'up'; version: string; sandbox: Sandbox | null } | { state: 'down' };
+
+/** The band a `sandbox` CDR raises: the count of open production safeguards, `null` when the user may not read it (`Sandbox`). */
+export type Sandbox = { open: number | null };
 
 /** One EHR of the patient list, which is also a record's header (`views::patients::Row`). */
 export type PatientRow = {
@@ -39,7 +42,12 @@ export type CompositionRow = {
 };
 
 /** How a version was committed (`views::composition::Commit`). */
-export type Commit = { committed: string; committer: string | null; change: string; description: string | null };
+export type Commit = {
+    committed: string;
+    committer: string | null;
+    change: string;
+    description: string | null;
+};
 
 /** One version of a composition (`views::composition::Shown`). */
 export type ShownVersion = {
@@ -55,7 +63,12 @@ export type ShownVersion = {
 };
 
 /** One version of a revision history (`views::composition::Revision`). */
-export type Revision = { uid: string; number: number | null; commit: Commit | null; later: number };
+export type Revision = {
+    uid: string;
+    number: number | null;
+    commit: Commit | null;
+    later: number;
+};
 
 /** A problem or diagnosis of a record (`views::record::Problem`). */
 export type Problem = {
@@ -146,6 +159,57 @@ export type ContributionWindow = {
     rows: ContributionRow[];
     capped: boolean;
     total: number;
+};
+
+/** One party of the party list (`views::parties::Row`). */
+export type PartyRow = {
+    uid: string;
+    name: string | null;
+    kind: 'PERSON' | 'ORGANISATION' | 'GROUP' | 'AGENT' | 'ROLE' | null;
+    issuer: string | null;
+    /** The whole identifier of a party that is no person. */
+    identifier: string | null;
+    /** The last characters of a person's identifier; the server sends nothing more. */
+    identifierLast: string | null;
+    roles: string[];
+    relationships: number;
+};
+
+/** One stored query of the list, by its latest version (`views::stored::Listed`). */
+export type StoredListed = {
+    qualified: string;
+    namespace: string | null;
+    name: string;
+    version: string;
+    versions: number;
+    parameters: string[];
+    saved: string;
+};
+
+/** One version of a stored query (`views::stored::Revision`). */
+export type StoredRevision = {
+    version: string;
+    saved: string;
+    aql: string;
+    parameters: string[];
+};
+
+/** One stored query with its versions, highest first (`views::stored::Detail`). */
+export type StoredDetail = {
+    qualified: string;
+    name: string;
+    kind: string;
+    versions: StoredRevision[];
+};
+
+/** One page of the rows a run answered (`views::stored::Ran`). */
+export type StoredRan = {
+    columns: string[];
+    rows: unknown[][];
+    page: number;
+    size: number;
+    more: boolean;
+    request: string;
 };
 
 /** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */
