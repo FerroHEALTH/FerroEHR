@@ -30193,6 +30193,9 @@ impl crate::xml::runtime::ToXml
         if let Some(v) = &self.workflow_id {
             v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
         }
+        if let Some(v) = &self.time_asserted {
+            v.write_xml(w, "time_asserted", Some("DV_DATE_TIME"))?;
+        }
         w.write_end(tag)?;
         Ok(())
     }
@@ -30222,6 +30225,7 @@ impl crate::xml::runtime::FromXml
         let mut __protocol = None;
         let mut __guideline_id = None;
         let mut __data = None;
+        let mut __time_asserted = None;
         loop {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
@@ -30270,6 +30274,10 @@ impl crate::xml::runtime::FromXml
                     }
                     "data" => {
                         __data = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "time_asserted" => {
+                        __time_asserted =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "work_flow_id" => reader.skip_element()?,
                     _ => {
@@ -30329,6 +30337,7 @@ impl crate::xml::runtime::FromXml
                 protocol: __protocol,
                 guideline_id: __guideline_id,
                 data: __data.ok_or_else(|| reader.missing_child("EVALUATION", "data"))?,
+                time_asserted: __time_asserted,
             },
         )
     }

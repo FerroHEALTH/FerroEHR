@@ -458,6 +458,7 @@ pub(super) fn attributes(rm_type: &str) -> Option<(&'static str, &'static [&'sta
                 "protocol",
                 "guideline_id",
                 "data",
+                "time_asserted",
             ],
         )),
         "EVENT_CONTEXT" => Some((
@@ -11386,6 +11387,7 @@ impl RmObject for crate::v1_2::composition::content::entry::evaluation::Evaluati
             "protocol",
             "guideline_id",
             "data",
+            "time_asserted",
         ]
     }
     fn clone_box(&self) -> Box<dyn RmObject> {
@@ -11420,6 +11422,7 @@ impl RmObject for crate::v1_2::composition::content::entry::evaluation::Evaluati
             "protocol" => self.protocol.is_some(),
             "guideline_id" => self.guideline_id.is_some(),
             "data" => true,
+            "time_asserted" => self.time_asserted.is_some(),
             _ => false,
         }
     }
@@ -11441,6 +11444,10 @@ impl RmObject for crate::v1_2::composition::content::entry::evaluation::Evaluati
             "protocol" => self.protocol.as_ref().map(|v| RmRef::Object(v.as_rm())),
             "guideline_id" => self.guideline_id.as_ref().map(|v| RmRef::Object(v.as_rm())),
             "data" => Some(RmRef::Object(self.data.as_rm())),
+            "time_asserted" => self
+                .time_asserted
+                .as_ref()
+                .map(|v| RmRef::Object(v.as_rm())),
             _ => None,
         }
     }
@@ -11458,6 +11465,7 @@ impl RmObject for crate::v1_2::composition::content::entry::evaluation::Evaluati
             "protocol" => self.protocol.as_mut().map(AsRm::as_rm_mut),
             "guideline_id" => self.guideline_id.as_mut().map(AsRm::as_rm_mut),
             "data" => Some(self.data.as_rm_mut()),
+            "time_asserted" => self.time_asserted.as_mut().map(AsRm::as_rm_mut),
             _ => None,
         }
     }
@@ -11575,6 +11583,14 @@ impl RmObject for crate::v1_2::composition::content::entry::evaluation::Evaluati
                 }
                 other => Err(super::site("EVALUATION", "data").refuse(&other.kind())),
             },
+            "time_asserted" => match value {
+                RmValue::Object(o) => {
+                    let v = FromRm::from_rm(o, super::site("EVALUATION", "time_asserted"))?;
+                    self.time_asserted = Some(v);
+                    Ok(())
+                }
+                other => Err(super::site("EVALUATION", "time_asserted").refuse(&other.kind())),
+            },
             _ => Err(super::undeclared("EVALUATION", attr)),
         }
     }
@@ -11652,6 +11668,10 @@ impl RmObject for crate::v1_2::composition::content::entry::evaluation::Evaluati
                 rm_type: "EVALUATION",
                 attribute: attr.to_owned(),
             }),
+            "time_asserted" => Err(AccessError::NotMultiple {
+                rm_type: "EVALUATION",
+                attribute: attr.to_owned(),
+            }),
             _ => Err(super::undeclared("EVALUATION", attr)),
         }
     }
@@ -11712,6 +11732,9 @@ impl RmObject for crate::v1_2::composition::content::entry::evaluation::Evaluati
             out.push(("guideline_id", None, v.as_rm()));
         }
         out.push(("data", None, self.data.as_rm()));
+        if let Some(v) = &self.time_asserted {
+            out.push(("time_asserted", None, v.as_rm()));
+        }
         Box::new(out.into_iter())
     }
     fn children_mut(&mut self) -> ChildrenMut<'_> {
@@ -11748,6 +11771,9 @@ impl RmObject for crate::v1_2::composition::content::entry::evaluation::Evaluati
             out.push(("guideline_id", v.as_rm_mut()));
         }
         out.push(("data", self.data.as_rm_mut()));
+        if let Some(v) = &mut self.time_asserted {
+            out.push(("time_asserted", v.as_rm_mut()));
+        }
         Box::new(out.into_iter())
     }
 }
@@ -11787,6 +11813,7 @@ impl FromRm for crate::v1_2::composition::content::entry::evaluation::Evaluation
                     protocol: p.opt_object(12, "protocol")?,
                     guideline_id: p.opt_object(13, "guideline_id")?,
                     data: p.object(14, "data")?,
+                    time_asserted: p.opt_object(15, "time_asserted")?,
                 })
             }
             _ => Err(at.refuse(given)),

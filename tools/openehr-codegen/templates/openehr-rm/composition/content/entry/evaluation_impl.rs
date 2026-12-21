@@ -87,6 +87,7 @@ mod tests {
             protocol: None,
             guideline_id: None,
             data: data(),
+            time_asserted: None,
         }
     }
 

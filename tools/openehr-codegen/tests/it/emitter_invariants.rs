@@ -1275,8 +1275,8 @@ fn rm_base_twin_classes_keep_both_generations() {
 /// version policy).
 #[test]
 fn profile_generation_delta_is_pinned() {
-    // RM 1.2.0 adds `EHR.tags` and the spelling
-    // `TRANSLATION_DETAILS.accreditation`; 1.1.0 keeps `accreditaton`.
+    // RM 1.2.0 adds `EHR.tags`, `EVALUATION.time_asserted` (SPECRM-121) and the
+    // spelling `TRANSLATION_DETAILS.accreditation`; 1.1.0 keeps `accreditaton`.
     let rm =
         testsupport::generation_attribute_delta("rm", "v1_1", "v1_2").expect("rm generations load");
     assert_eq!(rm.classes_added, Vec::<String>::new());
@@ -1284,6 +1284,7 @@ fn profile_generation_delta_is_pinned() {
         rm.attributes_added,
         vec![
             "EHR.tags".to_owned(),
+            "EVALUATION.time_asserted".to_owned(),
             "TRANSLATION_DETAILS.accreditation".to_owned()
         ]
     );

@@ -57,12 +57,12 @@ SETS=(
 
 # destination file | upstream repo | pinned commit | upstream path | provenance record
 OVERLAYS=(
-  "tools/openehr-codegen/vendor/bmm/components/BASE/json/openehr_base_1.3.0.bmm.json|specifications-BASE|8c3b8514af0718c6e64360321cea2f4e95121443|computable/BMM/openehr_base_1.3.0.bmm.json|tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
-  "tools/openehr-codegen/vendor/bmm/components/RM/json/openehr_rm_1.2.0.bmm.json|specifications-RM|86bdc8c0bdf80e840a8a8e67a93c1c2b63680bb3|computable/BMM/openehr_rm_1.2.0.bmm.json|tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
+  "tools/openehr-codegen/vendor/bmm/components/BASE/json/openehr_base_1.3.0.bmm.json|specifications-BASE|25169ab434e7f4de66626a1b5920d7127e7c90cd|computable/BMM/openehr_base_1.3.0.bmm.json|tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
+  "tools/openehr-codegen/vendor/bmm/components/RM/json/openehr_rm_1.2.0.bmm.json|specifications-RM|96efa9292f5c72222f1233872ae56a327757bb65|computable/BMM/openehr_rm_1.2.0.bmm.json|tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
   "tools/openehr-codegen/vendor/bmm/components/AM/json/openehr_am_1.4.0.bmm.json|specifications-AM|522fdc1eed440440516fc41938855d0b670c5927|computable/BMM/openehr_am_1.4.0.bmm.json|tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
   "tools/openehr-codegen/vendor/bmm/components/AM/json/openehr_am_2.4.0.bmm.json|specifications-AM|522fdc1eed440440516fc41938855d0b670c5927|computable/BMM/openehr_am_2.4.0.bmm.json|tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
-  "tools/openehr-codegen/vendor/bmm/components/TERM/json/openehr_term_3.1.0.bmm.json|specifications-TERM|fa5f6e7bd29dc125cb91a3e4734e030ef291f890|computable/BMM/openehr_term_3.1.0.bmm.json|tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
-  "tools/openehr-codegen/vendor/bmm/components/LANG/json/openehr_lang_1.1.0.bmm.json|specifications-LANG|46406fe57c606aba7c0c7a9fd60a31bc7749c175|computable/BMM/openehr_lang_1.1.0.bmm.json|tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
+  "tools/openehr-codegen/vendor/bmm/components/TERM/json/openehr_term_3.1.0.bmm.json|specifications-TERM|cec544c91c1fbe4f0887b591e93aaea97e1a95ef|computable/BMM/openehr_term_3.1.0.bmm.json|tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
+  "tools/openehr-codegen/vendor/bmm/components/LANG/json/openehr_lang_1.1.0.bmm.json|specifications-LANG|71ce92422eb5179ac838c05d261fd3c6234edebc|computable/BMM/openehr_lang_1.1.0.bmm.json|tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
 )
 
 # The provenance records must name every pin before anything is fetched.
