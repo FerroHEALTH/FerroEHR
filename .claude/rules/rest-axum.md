@@ -38,7 +38,7 @@ sections (spec-adherence.md; `/spec-lookup`).
   `tower`/extractor layer (see `auth.md`).
 - **Content negotiation** (canonical JSON + XML) goes through `openehr-its`
   (`to_canonical_json`/`from_canonical_json`, `xml::runtime::to_xml`/
-  `from_canonical_xml`); honour `Accept`/`Content-Type`/`Prefer` exactly as
+  `runtime::from_xml`); honour `Accept`/`Content-Type`/`Prefer` exactly as
   the ITS-REST spec requires.
 - **Errors → responses** via `openehr-its::rest::runtime::ApiError` (it carries
   the ITS-REST status codes). Map service/domain errors into it; return the
