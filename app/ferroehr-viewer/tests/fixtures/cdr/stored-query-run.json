@@ -1,0 +1,13 @@
+{
+  "meta": { "_type": "RESULTSET", "_schema_version": "1.0.0", "_created": "2026-12-18T10:42:00Z", "_executed_aql": "SELECT c/context/start_time/value AS time, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic FROM EHR e[ehr_id/value = $ehr_id] CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] WHERE c/context/start_time/value >= $since ORDER BY c/context/start_time/value DESC" },
+  "name": "org.example.vitals::latest_blood_pressure",
+  "columns": [ { "name": "time", "path": "c/context/start_time/value" }, { "name": "systolic", "path": "o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude" } ],
+  "rows": [
+    ["2026-12-18T10:42:00Z", 128],
+    ["2026-12-16T19:40:00Z", 131],
+    ["2026-12-04T09:00:00Z", 124],
+    ["2026-11-27T13:50:00Z", 135],
+    ["2026-11-15T08:30:00Z", 129],
+    ["2026-11-02T11:15:00Z", 126]
+  ]
+}
