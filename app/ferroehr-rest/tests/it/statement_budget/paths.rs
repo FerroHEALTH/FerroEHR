@@ -2328,15 +2328,15 @@ async fn updates_in_place(pool: &PgPool, from: &str, to: &str) -> u64 {
 /// pool, so the measured request meets it idle for less than the pool's
 /// idle probe (`ferroehr::db::pool::IDLE_PROBE`) and sends no probe of its
 /// own, with its read buffer at the start of a fresh region ([`ALIGN`]), and
-/// with the thread's bag of deferred frees empty.
+/// with the thread's bag of deferred frees at the same fill.
 ///
 /// The caches' tables (`moka`) free what they replace through
 /// `crossbeam-epoch`, which keeps each thread's deferred frees in a bag of
 /// 64 and allocates a 2072-byte node as it seals a full one. How full the bag
-/// is depends on every task the thread ran before, so without the flush the
-/// seal falls on a request by chance (#7757). A flush also collects older
-/// bags, whose frees may defer more, so it repeats until three flushes in a
-/// row seal nothing.
+/// is depends on every task the thread ran before, so without this step the
+/// seal falls on a request by chance (#7757). A flush cannot empty it, as
+/// the collection a flush runs defers the frees of the bags it takes, so
+/// `settle` defers no-ops until one seals the bag, which then holds that one.
 async fn settle(pools: &DomainPools) {
     tokio::time::sleep(SETTLE).await;
     for domain in Domain::ALL {
@@ -2349,21 +2349,14 @@ async fn settle(pools: &DomainPools) {
             .expect("the aligning read");
         drop(conn);
     }
-    let mut quiet = 0;
-    let mut flushes = 0;
-    while quiet < 3 {
-        assert!(
-            flushes < FLUSHES,
-            "the deferred frees still seal a bag after {FLUSHES} flushes"
-        );
-        flushes += 1;
-        let sealed = allocation_counter::measure(|| crossbeam_epoch::pin().flush()).count_total;
-        quiet = if sealed == 0 { quiet + 1 } else { 0 };
-    }
+    let guard = crossbeam_epoch::pin();
+    let sealed =
+        (0..=BAG).any(|_| allocation_counter::measure(|| guard.defer(|| ())).count_total > 0);
+    assert!(sealed, "{} deferred no-ops sealed no bag", BAG + 1);
 }
 
-/// The most flushes [`settle`] makes before it gives up.
-const FLUSHES: usize = 64;
+/// The deferred functions a thread's bag of `crossbeam-epoch` holds.
+const BAG: usize = 64;
 
 /// A row longer than sqlx's 8 KiB read region, which the connection reads
 /// into a region of its own, so the next message starts a fresh one and

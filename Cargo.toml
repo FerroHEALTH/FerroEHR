@@ -470,9 +470,9 @@ tracing-flame = "0.2"              # span-timing flamegraph capture (folded stac
 # The allocations a request makes on the thread that drives it, counted by the
 # hot-path budget tests (`ferroehr-rest` tests, #6007).
 allocation-counter = "0.8.1"
-# The deferred frees of the epoch collector `moka` uses, flushed before each
-# measured request so none seals a full bag inside it (#7757); the version
-# `moka` resolves, so both name one collector.
+# The deferred frees of the epoch collector `moka` uses, brought to one fill
+# before each measured request (#7757); the version `moka` resolves, so both
+# name one collector.
 crossbeam-epoch = "0.9.20"
 opentelemetry = "0.33.0"
 opentelemetry_sdk = { version = "0.33.0", features = ["rt-tokio"] }
