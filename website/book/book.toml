@@ -52,7 +52,6 @@ enable = true
 "/viewer/browsing.html" = "index.html"
 "/viewer/parties.html" = "index.html"
 "/viewer/queries.html" = "index.html"
-"/viewer/server.html" = "index.html"
 "/viewer/terminology.html" = "index.html"
 "/installation/party-binding-breaking-changes.html" = "party-binding-migration.html"
 "/compliance/information-sheet.html" = "https://ferrohealth.eu/docs/ehds/information-sheet.html"
