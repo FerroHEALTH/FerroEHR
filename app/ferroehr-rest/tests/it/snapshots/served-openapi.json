@@ -6212,6 +6212,85 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/definition/archetype/adl1.4/summaries": {
+      "get": {
+        "tags": [
+          "definition-archetype"
+        ],
+        "summary": "List the stored ADL 1.4 archetypes with their facts\n(`GET /definition/archetype/adl1.4/summaries`).",
+        "description": "**Our own extension: no ITS-REST operation governs this** (module docs).",
+        "operationId": "definition_archetype_adl14_summaries",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "0-based offset into the list (absent = from the first item).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "fetch",
+            "in": "query",
+            "description": "Number of archetypes to return from `offset` (absent or `0` = all).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored ADL 1.4 archetypes in id order, each with its concept, lifecycle state, upload time and the templates that use it; `[]` on an empty store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Summary"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`offset` or `fetch` is not a non-negative integer.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "The list is served as `application/json` only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/definition/archetype/adl1.4/{archetype_id}": {
       "get": {
         "tags": [
@@ -6512,6 +6591,85 @@
           },
           "406": {
             "description": "The count is served as `application/json` only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/definition/archetype/adl2/summaries": {
+      "get": {
+        "tags": [
+          "definition-archetype"
+        ],
+        "summary": "List the stored ADL 2 archetypes with their facts\n(`GET /definition/archetype/adl2/summaries`).",
+        "description": "**Our own extension: no ITS-REST operation governs this** (module docs).",
+        "operationId": "definition_archetype_adl2_summaries",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "0-based offset into the list (absent = from the first item).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "fetch",
+            "in": "query",
+            "description": "Number of archetypes to return from `offset` (absent or `0` = all).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored `AUTHORED_ARCHETYPE`s in HRID order, each with its concept, lifecycle state, upload time and the templates that use it; `[]` on an empty store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Summary"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`offset` or `fetch` is not a non-negative integer.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "The list is served as `application/json` only.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29672,6 +29830,47 @@
           "log": {
             "$ref": "#/components/schemas/Log",
             "description": "The codes the converter synthesised and its provenance notes."
+          }
+        }
+      },
+      "Summary": {
+        "type": "object",
+        "description": "One stored archetype on the wire.",
+        "required": [
+          "archetype_id",
+          "created_timestamp",
+          "templates"
+        ],
+        "properties": {
+          "archetype_id": {
+            "type": "string",
+            "description": "The archetype id as stored, case preserved."
+          },
+          "concept": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text of the archetype's concept code in its original language;\nabsent when its terminology defines no such term."
+          },
+          "created_timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the CDR stored the archetype, RFC 3339."
+          },
+          "lifecycle_state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`RESOURCE_DESCRIPTION.lifecycle_state`; absent when the archetype has\nno description."
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the stored templates that use the archetype, ascending;\nempty when none does."
           }
         }
       },
