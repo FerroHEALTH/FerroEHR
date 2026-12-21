@@ -18,6 +18,7 @@ import {
 } from '@ferrohealth/ui';
 import { Head } from '@inertiajs/react';
 
+import { AqlText } from '@/components/AqlText';
 import { StoredQueryHeader, storedCrumbs } from '@/components/StoredQueryHeader';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
@@ -46,9 +47,7 @@ export default function StoredQueryDefinition({ query }: Readonly<Props>) {
                                 <CopyButton text={latest.aql} label={t.copy} />
                             </CardHeader>
                             <CardContent>
-                                <pre className="bg-muted overflow-x-auto rounded-md p-4 font-mono text-sm leading-relaxed">
-                                    {latest.aql}
-                                </pre>
+                                <AqlText label={fill(t.aqlOf, { version: latest.version })}>{latest.aql}</AqlText>
                             </CardContent>
                         </Card>
                         <div className="flex flex-col gap-6">

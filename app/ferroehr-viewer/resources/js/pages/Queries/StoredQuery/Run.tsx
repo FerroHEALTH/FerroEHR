@@ -33,6 +33,7 @@ import { ChevronLeftIcon, ChevronRightIcon, PlayIcon } from 'lucide-react';
 import type { FormEvent } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { AqlText } from '@/components/AqlText';
 import { StoredQueryHeader, storedCrumbs } from '@/components/StoredQueryHeader';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
@@ -199,9 +200,9 @@ export default function StoredQueryRun({ query, run, picked }: Readonly<Props>) 
                                 <CardTitle>{shown ? fill(t.aqlOf, { version: shown.version }) : t.aql}</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <pre className="bg-muted overflow-x-auto rounded-md p-4 font-mono text-sm leading-relaxed">
+                                <AqlText label={shown ? fill(t.aqlOf, { version: shown.version }) : t.aql}>
                                     {shown?.aql ?? ''}
-                                </pre>
+                                </AqlText>
                             </CardContent>
                         </Card>
                     </div>

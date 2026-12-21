@@ -289,7 +289,7 @@ test('a stored query runs with its parameters', async ({ page }) => {
 
 test('the versions of a stored query compared', async ({ page }) => {
     await page.goto('/queries/stored/org.example.vitals::latest_blood_pressure/versions');
-    await expect(page.getByRole('cell', { name: '1.0.0' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '1.0.0', exact: true })).toBeVisible();
     await expect(page.getByText('+ WHERE c/context/start_time/value >= $since')).toBeVisible();
     await capture(page, 'stored-query-versions');
 });

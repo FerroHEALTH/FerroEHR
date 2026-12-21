@@ -132,7 +132,6 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
                             clearLabel={t.clear}
                         />
                     }
-                    optionalColumns={['parameters', 'saved']}
                     onSortingChange={() => undefined}
                     onPageChange={setPage}
                     rowActions={(row) => [
