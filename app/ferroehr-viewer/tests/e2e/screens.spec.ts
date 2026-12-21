@@ -49,7 +49,7 @@ test('the patient list narrowed to the records that need attention', async ({ pa
     await page.getByRole('button', { name: 'Status' }).click();
     await page.getByRole('option', { name: 'Needs attention' }).click();
     await page.keyboard.press('Escape');
-    await expect(page.getByText('Not queryable').first()).toBeVisible();
+    await expect(page.getByText('Not queryable').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('Jordan Sample')).toHaveCount(0);
     await capture(page, 'patients-attention');
 });
@@ -149,7 +149,7 @@ test('the medication of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'Medication', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Enoxaparin 40 mg' })).toBeVisible();
-    await expect(page.getByText('Stopped', { exact: true })).toBeVisible();
+    await expect(page.getByText('Stopped', { exact: true }).filter({ visible: true })).toBeVisible();
     await capture(page, 'record-medication');
 });
 
@@ -168,7 +168,7 @@ test('the compositions of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'All 214 compositions of this record' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();
-    await expect(page.getByText('example.lab_report.v3').first()).toBeVisible();
+    await expect(page.getByText('example.lab_report.v3').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('214 compositions')).toBeVisible();
     await capture(page, 'record-compositions');
 });
@@ -193,6 +193,17 @@ test('a composition read by template path', async ({ page }) => {
     await page.getByRole('radio', { name: 'XML' }).click();
     await expect(page.getByText('archetype_node_id="openEHR-EHR-COMPOSITION.encounter.v1"')).toBeVisible();
     await capture(page, 'composition-document');
+});
+
+test('a composition held from the person', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
+    await page.getByRole('link', { name: 'Vital signs' }).first().click();
+    await page.getByRole('button', { name: 'Hold from the person' }).click();
+    await page.getByLabel('Basis').fill('Result to be discussed in person');
+    await page.getByLabel('Until').fill('2026-12-21');
+    await capture(page, 'composition-hold', { fullPage: false });
+    await page.getByRole('button', { name: 'Hold composition' }).click();
+    await expect(page.getByText('The CDR holds the composition from the person.')).toBeVisible();
 });
 
 test('the versions of a composition', async ({ page }) => {
@@ -221,8 +232,7 @@ test('a new version of the status is saved from the sheet', async ({ page }) => 
     await capture(page, 'record-status-edit', { fullPage: false });
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('The CDR saved the new version of the EHR status.')).toBeVisible();
-    // The sheet fades out after the save; axe reads the page once it is gone.
-    await expect(page.getByRole('dialog', { name: 'Edit EHR status' })).toBeHidden();
+    await expect(page.getByRole('dialog')).toBeHidden();
     await capture(page, 'record-status-saved', { fullPage: false });
 });
 

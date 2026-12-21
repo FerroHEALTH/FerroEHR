@@ -53,6 +53,7 @@ export const nl: Messages = {
         ehrCreated: 'Het CDR heeft het EHR gemaakt.',
         extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
+        compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
         statusSaved: 'Het CDR heeft de nieuwe versie van de EHR-status opgeslagen.',
     } as Record<string, string>,
     shortcuts: {
@@ -298,7 +299,19 @@ export const nl: Messages = {
         unnamed: 'Zonder naam',
         count: { one: '{count} compositie', other: '{count} composities' },
     },
+    hold: {
+        title: 'Een compositie achterhouden voor de persoon',
+        line: 'EHDS art. 3, lid 3. De persoon ziet de compositie zodra u haar vrijgeeft of de termijn afloopt.',
+        confirm: 'Compositie achterhouden',
+        composition: 'Compositie',
+        basis: 'Grond',
+        basisError: 'Geef in hoogstens 500 tekens aan waarom de compositie wordt achtergehouden.',
+        until: 'Tot en met',
+        untilLine: 'De laatste dag van de termijn. Leeg houdt haar achter zo lang als het CDR toestaat.',
+        untilError: 'Deze dag heeft geen begin in de tijdzone van de site.',
+    },
     composition: {
+        hold: 'Achterhouden voor de persoon',
         nearby: 'Composities van dit dossier',
         reading: 'Lezen',
         document: 'Document',

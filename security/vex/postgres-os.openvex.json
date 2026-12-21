@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-17T00:00:00Z",
-  "version": 26,
+  "timestamp": "2026-12-21T00:00:00Z",
+  "version": 27,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -3744,6 +3744,240 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "The bypass is in less's -R filter, which is meant to pass only allow-listed escape sequences to the terminal; an unsafe sequence nested in an allowed one reaches it. No process of the image runs less: the entrypoint, the initdb scripts and the server never start a pager, and psql pipes its output to a pager only for an interactive session on a terminal. less applies the -R filter only when it is started with -R or LESS names it, the image sets no LESS, and without -R less shows escape sequences in caret notation, so the filter the finding bypasses is not in use unless an operator sets LESS=-R in their own session."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-154739"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-154739: SQLite through 3.55.0 built with FTS5 has a heap buffer overflow in fts5ExprNearIsMatch(), reached by SQL that runs a NEAR query over an FTS5 table with pgsz=65536 (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). In the image built from main (sha256:489f7c428d774cbd327bbfbd5bc1890e5b02d58f52d0bef56cb5e81c231d9143, both architectures, read 2026-12-21) the only files naming libsqlite3.so.0 are liblastlog2 and the loader cache, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-154740"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-154740: SQLite through 3.55.0 built with FTS5 has a heap buffer overflow in fts5MergePrefixLists(), reached by a prefix MATCH query over a crafted FTS5 index in a supplied database file or one built through SQL (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). In the image built from main (sha256:489f7c428d774cbd327bbfbd5bc1890e5b02d58f52d0bef56cb5e81c231d9143, both architectures, read 2026-12-21) the only files naming libsqlite3.so.0 are liblastlog2 and the loader cache, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-154741"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-154741: SQLite through 3.55.0 built with FTS5 has a use-after-free in fts5ApiCallback(), reached through a crafted database whose external-content view calls highlight() with the active cursor id (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). In the image built from main (sha256:489f7c428d774cbd327bbfbd5bc1890e5b02d58f52d0bef56cb5e81c231d9143, both architectures, read 2026-12-21) the only files naming libsqlite3.so.0 are liblastlog2 and the loader cache, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-154742"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-154742: SQLite through 3.55.0 built with FTS5 has a heap over-read in fts5FlushOneHash() with secure-delete enabled, reached by SQL that rewrites one rowid within a transaction and reads the %_data blocks (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). In the image built from main (sha256:489f7c428d774cbd327bbfbd5bc1890e5b02d58f52d0bef56cb5e81c231d9143, both architectures, read 2026-12-21) the only files naming libsqlite3.so.0 are liblastlog2 and the loader cache, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-156327"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-156327: SQLite before 3.55.0 has a NULL pointer dereference in sha1_query() of the SHA1 extension, reached by SQL that hashes a large zeroblob under a low PRAGMA hard_heap_limit (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). The SHA1 extension is ext/misc/sha1.c, a loadable extension the library does not compile in. The libsqlite3.so.0.8.6 in the image is the one of Debian's libsqlite3-0 3.46.1-7+deb13u2 packages (sha256 317d80bf5d592f98a71e14d2330591d6a339f631f37c5977835af748a1f26715 on amd64, 203e52aaa9cfa34eab0f4ea46b434e8a69031610a46d72c2f7886389990468a1 on arm64), and the image has no sqlite3 program. On both architectures that library contains neither the sha1 nor the sha1_query function name, so the defective function is not in any file of the image. The rest of the image matches CVE-2026-145577: SQLite is linked only by liblastlog2, which only lslogins names, and nothing in the image runs it."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-156328"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-156328: SQLite before 3.55.0 with the R-Tree extension has an uncontrolled recursion in removeNode() and deleteCell(), reached when R-Tree rows are deleted from a crafted database whose %_parent table holds a long parent chain (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). In the image built from main (sha256:489f7c428d774cbd327bbfbd5bc1890e5b02d58f52d0bef56cb5e81c231d9143, both architectures, read 2026-12-21) the only files naming libsqlite3.so.0 are liblastlog2 and the loader cache, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-156329"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-156329: SQLite 3.35.0 before 3.55.0 has an uncontrolled recursion in execSql() of src/vacuum.c, reached when VACUUM runs on a crafted database whose sqlite_schema holds a self-returning INSERT ... SELECT ... RETURNING statement (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). In the image built from main (sha256:489f7c428d774cbd327bbfbd5bc1890e5b02d58f52d0bef56cb5e81c231d9143, both architectures, read 2026-12-21) the only files naming libsqlite3.so.0 are liblastlog2 and the loader cache, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-156330"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-156330: SQLite before 3.55.0 with FTS5 leaks the parser error message in sqlite3Fts5ExprAnd(), reached by SQL that repeatedly submits rejected full-text queries (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). In the image built from main (sha256:489f7c428d774cbd327bbfbd5bc1890e5b02d58f52d0bef56cb5e81c231d9143, both architectures, read 2026-12-21) the only files naming libsqlite3.so.0 are liblastlog2 and the loader cache, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-156331"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-156331: SQLite 3.53.7 before 3.55.0 leaks duplicated WHERE expressions in sqlite3WhereRightJoinLoop(), reached by SQL with 100 or more nested RIGHT JOINs; the 3.46.1 library predates the affected range (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). In the image built from main (sha256:489f7c428d774cbd327bbfbd5bc1890e5b02d58f52d0bef56cb5e81c231d9143, both architectures, read 2026-12-21) the only files naming libsqlite3.so.0 are liblastlog2 and the loader cache, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-156332"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-156332: SQLite 3.52.0 before 3.55.0 has an integer overflow in qrfEscape() of ext/qrf/qrf.c that overflows a heap buffer in the sqlite3 command-line shell (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). The query result formatter is shell code added in 3.52.0. The libsqlite3.so.0.8.6 in the image is the one of Debian's libsqlite3-0 3.46.1-7+deb13u2 packages (sha256 317d80bf5d592f98a71e14d2330591d6a339f631f37c5977835af748a1f26715 on amd64, 203e52aaa9cfa34eab0f4ea46b434e8a69031610a46d72c2f7886389990468a1 on arm64), and the image has no sqlite3 program. On both architectures the library contains no qrf name, so the defective function is not in any file of the image."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-156333"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-156333: SQLite before 3.55.0 with FTS3 or FTS4 leaks the position list in fts3EvalDeferredPhrase(), reached by full-text queries against a crafted FTS4 index under a restricted heap limit (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). In the image built from main (sha256:489f7c428d774cbd327bbfbd5bc1890e5b02d58f52d0bef56cb5e81c231d9143, both architectures, read 2026-12-21) the only files naming libsqlite3.so.0 are liblastlog2 and the loader cache, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-156334"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-156334: SQLite before 3.55.0 with FTS3 or FTS4 has a divide by zero in fts3EvalAverageDocsize(), reached by a MATCH query over a crafted FTS4 database whose %_stat row holds a negative document count (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). In the image built from main (sha256:489f7c428d774cbd327bbfbd5bc1890e5b02d58f52d0bef56cb5e81c231d9143, both architectures, read 2026-12-21) the only files naming libsqlite3.so.0 are liblastlog2 and the loader cache, and the only program naming liblastlog2 is lslogins. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-156335"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libsqlite3-0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-156335: SQLite before 3.55.0 built with SQLITE_ENABLE_HIDDEN_COLUMNS has a heap over-read in sqlite3Insert(), reached by SQL that inserts without a column list into a table whose hidden columns precede an INTEGER PRIMARY KEY (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). The libsqlite3.so.0.8.6 in the image is the one of Debian's libsqlite3-0 3.46.1-7+deb13u2 packages (sha256 317d80bf5d592f98a71e14d2330591d6a339f631f37c5977835af748a1f26715 on amd64, 203e52aaa9cfa34eab0f4ea46b434e8a69031610a46d72c2f7886389990468a1 on arm64), and the image has no sqlite3 program. On both architectures the compile-option list that library carries names ENABLE_FTS3, ENABLE_FTS5, ENABLE_RTREE and thirteen more, and not ENABLE_HIDDEN_COLUMNS, so the defective branch is not compiled in. The rest of the image matches CVE-2026-145577: SQLite is linked only by liblastlog2, which only lslogins names, and nothing in the image runs it."
     }
   ]
 }
