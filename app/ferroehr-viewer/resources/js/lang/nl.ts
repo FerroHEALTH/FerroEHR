@@ -515,6 +515,7 @@ export const nl: Messages = {
         about: 'Help',
         viewer: 'FerroEHR Viewer',
         version: 'Versie',
+        state: 'Status',
         commit: 'Commit',
         built: 'Gebouwd',
         unnamed: 'Niet genoemd door deze build',

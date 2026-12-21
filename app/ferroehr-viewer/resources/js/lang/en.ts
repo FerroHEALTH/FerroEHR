@@ -512,6 +512,7 @@ export const en = {
         about: 'Help',
         viewer: 'FerroEHR Viewer',
         version: 'Version',
+        state: 'Status',
         commit: 'Commit',
         built: 'Built',
         unnamed: 'Not named by this build',

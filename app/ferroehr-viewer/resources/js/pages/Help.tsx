@@ -86,10 +86,15 @@ export default function Help({
             id: 'cdr',
             title: h.cdr,
             facts: [
+                { id: 'cdr', label: h.version, value: cdrLine },
                 {
-                    id: 'cdr',
-                    label: h.version,
-                    value: <StatusBadge tone={server.state === 'read' ? 'ok' : 'bad'}>{cdrLine}</StatusBadge>,
+                    id: 'state',
+                    label: h.state,
+                    value: (
+                        <StatusBadge tone={server.state === 'read' ? 'ok' : 'bad'}>
+                            {server.state === 'read' ? t.status.up : t.status.down}
+                        </StatusBadge>
+                    ),
                 },
             ],
         },
