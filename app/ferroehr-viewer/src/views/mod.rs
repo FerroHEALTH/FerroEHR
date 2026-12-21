@@ -9,6 +9,7 @@
 
 pub mod composition;
 pub mod compositions;
+pub mod contributions;
 pub mod dashboard;
 pub mod import;
 pub mod part;

@@ -72,7 +72,7 @@ sex, date of birth with the age, masked subject id with **Reveal**, and the EHR 
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
 list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
-**Compositions**, **Problems**, **Medication**, **Results** and **Status**. On a phone the
+**Compositions**, **Problems**, **Medication**, **Results**, **Status** and **Contributions**. On a phone the
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
@@ -184,6 +184,21 @@ travels in that header, so it takes letters without accents, digits and
 punctuation, and no double quote. When someone saved a newer version since
 the sheet opened, the sheet keeps your input and says so; any other refusal
 shows the CDR's status.
+
+## Contributions
+
+The **Contributions** tab at `/patients/{ehr_id}/contributions` lists the
+record's contributions of the last 30 days, newest first: each one's commit
+time, committer, change type and the versions it commits, named by the
+composition they hold or as the EHR status, the access settings or the
+directory, with their count. A chart above the list counts them per day.
+Narrow the list by **Change type** and **Committer**; the narrowing runs in
+your browser, so no name reaches an address. The list is the CDR's own
+extension (`GET /ehr/{ehr_id}/contribution` below the extensions path), each
+contribution's versions are ITS-REST 1.1.0's
+`GET /ehr/{ehr_id}/contribution/{uid}`, and the composition names are one AQL
+query over the record's versions of the window. A window with more than 200
+contributions lists the newest 200 and says so.
 
 **Delete EHR…** in the header's More menu asks you to type the first eight
 characters of the EHR id, then deletes the EHR and everything it holds for

@@ -16,6 +16,8 @@ mod composition;
 #[cfg(test)]
 mod compositions;
 #[cfg(test)]
+mod contributions;
+#[cfg(test)]
 mod dashboard;
 #[cfg(test)]
 mod ehrs;
