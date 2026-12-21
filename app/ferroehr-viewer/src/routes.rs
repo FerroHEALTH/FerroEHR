@@ -55,6 +55,10 @@ pub fn web(route: &mut Router) {
         route.get("/patients/{ehr_id}/compositions/new", compose::new);
         route.post("/patients/{ehr_id}/compositions/new", compose::create);
         route.get("/patients/{ehr_id}/compositions/{uid}", composition::show);
+        route.post(
+            "/patients/{ehr_id}/compositions/{uid}/hold",
+            composition::hold,
+        );
         route.get(
             "/patients/{ehr_id}/compositions/{uid}/versions",
             composition::versions,
