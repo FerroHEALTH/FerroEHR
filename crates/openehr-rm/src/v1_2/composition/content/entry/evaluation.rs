@@ -12,6 +12,7 @@ use crate::v1_2::common::archetyped::link::Link;
 use crate::v1_2::common::generic::participation::Participation;
 use crate::v1_2::common::generic::party_proxy::PartyProxy;
 use crate::v1_2::data_structures::item_structure::item_structure::ItemStructure;
+use crate::v1_2::data_types::quantity::date_time::dv_date_time::DvDateTime;
 use crate::v1_2::data_types::text::code_phrase::CodePhrase;
 use crate::v1_2::data_types::text::dv_text::DvText;
 use openehr_base::v1_3::base_types::identification::object_ref::ObjectRef;
@@ -80,4 +81,10 @@ pub struct Evaluation {
     pub guideline_id: Option<Box<ObjectRef>>,
     /// The data of this evaluation, in the form of a spatial data structure.
     pub data: ItemStructure,
+    /// Time at which the content of this Evaluation was last asserted to be correct, i.e. when it was first recorded, or last updated or re-asserted.
+    ///
+    /// On first recording it is normally the same as the start time of the encounter (`COMPOSITION._context_._start_time_`), where the Composition has a context; it differs when one Evaluation in a Composition is updated or re-asserted and others are not, as in a persistent problem list or allergy list.
+    ///
+    /// This is the time of the statement, not a time in the clinical history of the subject: times such as when a diagnosis was made, time of onset or time of resolution remain archetyped values within `_data_`. It is also distinct from the time at which the Version containing the Evaluation was committed (`VERSION._commit_audit_._time_committed_`).
+    pub time_asserted: Option<Box<DvDateTime>>,
 }

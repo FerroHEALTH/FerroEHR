@@ -2262,6 +2262,7 @@ pub fn declared_fields(ty: &str) -> ::core::option::Option<&'static [&'static st
             "protocol",
             "provider",
             "subject",
+            "time_asserted",
             "uid",
             "workflow_id",
         ]),

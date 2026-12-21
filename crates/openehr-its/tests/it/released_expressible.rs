@@ -186,3 +186,49 @@ fn the_typed_check_answers_as_the_released_reader_for_every_kind() {
     }
     assert!(compared > 20, "compared {compared}");
 }
+
+/// An `EVALUATION` carrying `time_asserted`, which RM 1.2.0 adds (SPECRM-121)
+/// and RM 1.1.0 does not declare, is not expressible in the released model,
+/// and the released strict reader refuses it; without it, both read it.
+#[test]
+fn an_evaluation_with_time_asserted_is_not_released() {
+    use openehr_rm::{v1_1, v1_2};
+    let mut doc = json!({
+        "_type": "EVALUATION",
+        "name": {"_type": "DV_TEXT", "value": "evaluation"},
+        "archetype_node_id": "openEHR-EHR-EVALUATION.adhoc.v1",
+        "language": {
+            "_type": "CODE_PHRASE",
+            "terminology_id": {"_type": "TERMINOLOGY_ID", "value": "ISO_639-1"},
+            "code_string": "en"
+        },
+        "encoding": {
+            "_type": "CODE_PHRASE",
+            "terminology_id": {"_type": "TERMINOLOGY_ID", "value": "IANA_character-sets"},
+            "code_string": "UTF-8"
+        },
+        "subject": {"_type": "PARTY_SELF"},
+        "data": {
+            "_type": "ITEM_TREE",
+            "name": {"_type": "DV_TEXT", "value": "tree"},
+            "archetype_node_id": "at0001",
+            "items": []
+        },
+        "time_asserted": {"_type": "DV_DATE_TIME", "value": "2026-01-02T03:04:05Z"}
+    });
+    type New = v1_2::composition::content::entry::evaluation::Evaluation;
+    type Old = v1_1::composition::content::entry::evaluation::Evaluation;
+    let typed = openehr_its::json::from_canonical_value::<New>(&doc).expect("RM 1.2.0 reads it");
+    assert!(typed.time_asserted.is_some());
+    assert!(!expressible_in_released(&typed));
+    let canonical = openehr_its::json::to_canonical_value(&typed);
+    assert!(openehr_its::json::from_canonical_value::<Old>(&canonical).is_err());
+
+    doc.as_object_mut()
+        .expect("an object")
+        .remove("time_asserted");
+    let typed = openehr_its::json::from_canonical_value::<New>(&doc).expect("RM 1.2.0 reads it");
+    assert!(expressible_in_released(&typed));
+    let canonical = openehr_its::json::to_canonical_value(&typed);
+    assert!(openehr_its::json::from_canonical_value::<Old>(&canonical).is_ok());
+}

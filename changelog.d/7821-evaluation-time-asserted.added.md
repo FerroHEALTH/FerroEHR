@@ -1,0 +1,1 @@
+- The development profile reads, stores and returns `EVALUATION.time_asserted`, the time the evaluation was last asserted (RM 1.2.0 schema revision 1.2.0.4, SPECRM-121), in canonical JSON and XML; the stable profile refuses an evaluation that carries it, as RM 1.1.0 declares no such attribute.
