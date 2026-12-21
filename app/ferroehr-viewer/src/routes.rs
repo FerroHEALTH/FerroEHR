@@ -50,7 +50,9 @@ pub fn web(route: &mut Router) {
         route.get("/patients/{ehr_id}/status", status::show);
         route.get("/patients/{ehr_id}/contributions", contributions::index);
         route.get("/patients/{ehr_id}/access", access::show);
+        route.get("/patients/{ehr_id}/access/edit", access::edit);
         route.put("/patients/{ehr_id}/status", status::update);
+        route.put("/patients/{ehr_id}/access", access::update);
         route.get("/patients/{ehr_id}/compositions", compositions::index);
         route.post("/patients/{ehr_id}/compositions", compositions::narrow);
         route.get("/patients/{ehr_id}/compositions/{uid}", composition::show);

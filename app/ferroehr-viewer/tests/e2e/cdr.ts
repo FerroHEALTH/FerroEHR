@@ -291,7 +291,7 @@ const server = createServer((request, response) => {
             response.end(document ?? '');
             return;
         }
-        if (request.method === 'PUT' && below !== null && EHR_STATUS.test(below)) {
+        if (request.method === 'PUT' && below !== null && (EHR_STATUS.test(below) || EHR_ACCESS.test(below))) {
             await body(request);
             response.writeHead(204, { 'cache-control': 'no-store' });
             response.end();

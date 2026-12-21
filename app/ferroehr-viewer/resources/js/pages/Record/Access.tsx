@@ -3,6 +3,7 @@
 
 import {
     Badge,
+    buttonVariants,
     Card,
     CardContent,
     CardDescription,
@@ -17,16 +18,17 @@ import {
     TableRow,
     useFormat,
 } from '@ferrohealth/ui';
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { VersionsCard } from '@/components/VersionsCard';
 import { useViewerMessages } from '@/lang';
+import { useDirectiveWords } from '@/lib/access';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { AccessDirective, AccessSettings, Part, PatientRow, Revision, ScopeFacet } from '@/types/view';
+import type { AccessDirective, AccessSettings, Part, PatientRow, Revision } from '@/types/view';
 
 /** The page's props (`handlers::access::show`). */
 type Props = {
@@ -46,33 +48,7 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
     const system = useViewerMessages().ehrStatus.system;
     const { moment } = useFormat();
     const latest = revisions.state === 'read' ? revisions.value[0] : undefined;
-    const scopes = (list: ScopeFacet[][], empty: string) =>
-        list.length === 0
-            ? empty
-            : list
-                  .map((facets) =>
-                      facets
-                          .map((facet) =>
-                              facet.kind === 'party'
-                                  ? (t.facets.party ?? '')
-                                  : `${t.facets[facet.kind] ?? facet.kind}: ${facet.values.join(', ')}`,
-                          )
-                          .join(' · '),
-                  )
-                  .join('; ');
-    const names = (directive: AccessDirective) =>
-        [
-            scopes(directive.names, t.everyone),
-            directive.purposes.length > 0 ? fill(t.purposes, { purposes: directive.purposes.join(', ') }) : null,
-        ]
-            .filter((part): part is string => part !== null)
-            .join(' · ');
-    const period = (directive: AccessDirective) => {
-        if (directive.from === null) return directive.until === null ? t.always : moment(directive.until);
-        return directive.until === null
-            ? fill(t.from, { from: moment(directive.from) })
-            : fill(t.span, { from: moment(directive.from), until: moment(directive.until) });
-    };
+    const words = useDirectiveWords();
     const emergency = (directive: AccessDirective) => {
         if (directive.effect !== 'deny') return t.notApplicable;
         return directive.emergency ? t.overrides : t.holds;
@@ -129,17 +105,15 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                                         <TableCell className="font-medium whitespace-normal">
                                             {directive.name}
                                         </TableCell>
-                                        <TableCell>{t.kinds[directive.kind] ?? directive.kind}</TableCell>
+                                        <TableCell>{words.kind(directive.kind)}</TableCell>
                                         <TableCell>
                                             <Badge variant={directive.effect === 'deny' ? 'destructive' : 'outline'}>
-                                                {t.effects[directive.effect] ?? directive.effect}
+                                                {words.effect(directive.effect)}
                                             </Badge>
                                         </TableCell>
-                                        <TableCell className="whitespace-normal">
-                                            {scopes(directive.covers, t.wholeRecord)}
-                                        </TableCell>
-                                        <TableCell className="whitespace-normal">{names(directive)}</TableCell>
-                                        <TableCell className="whitespace-nowrap">{period(directive)}</TableCell>
+                                        <TableCell className="whitespace-normal">{words.covers(directive)}</TableCell>
+                                        <TableCell className="whitespace-normal">{words.names(directive)}</TableCell>
+                                        <TableCell className="whitespace-nowrap">{words.period(directive)}</TableCell>
                                         <TableCell>{emergency(directive)}</TableCell>
                                     </TableRow>
                                 ))}
@@ -155,7 +129,14 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <RecordHeader ehrId={ehrId} record={record} active="access" now={now} />
-                <p className="text-muted-foreground text-sm">{t.line}</p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <p className="text-muted-foreground max-w-prose text-sm">{t.line}</p>
+                    {settings.state === 'read' && settings.value.kind === 'directives' ? (
+                        <Link href={recordHref(ehrId, 'access/edit')} className={buttonVariants()}>
+                            {t.edit}
+                        </Link>
+                    ) : null}
+                </div>
                 {body()}
                 <VersionsCard revisions={revisions} system={system} />
             </div>

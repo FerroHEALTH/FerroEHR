@@ -7,8 +7,10 @@
 //! CDR's extension routes, shaped on the `EHR_STATUS` ones:
 //! `GET {extensions}ehr/{ehr_id}/ehr_access` answers the current
 //! `EHR_ACCESS`, whose `settings` carry the draft access control package's
-//! `ACCESS_DIRECTIVE_SETTINGS`, and
-//! `.../versioned_ehr_access/revision_history` its `REVISION_HISTORY`.
+//! `ACCESS_DIRECTIVE_SETTINGS`,
+//! `.../versioned_ehr_access/revision_history` its `REVISION_HISTORY`, and
+//! `PUT {extensions}ehr/{ehr_id}/ehr_access` commits a new version with
+//! `If-Match` the version it replaces.
 
 use http::{Method, StatusCode};
 use openehr_its::rest::client::Request;
@@ -16,6 +18,7 @@ use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use uuid::Uuid;
 
+use crate::cdr::status::version_put;
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 impl Cdr {
@@ -58,5 +61,28 @@ impl Cdr {
                 .answer(&self.extensions, request, credential, StatusCode::OK)
                 .await?,
         )
+    }
+    /// Commits `access` as the new version of the `EHR_ACCESS` of the EHR
+    /// `ehr_id`, replacing the version `replaces`, with `audit` as its
+    /// `openehr-audit-details` (`PUT {extensions}ehr/{ehr_id}/ehr_access`, the
+    /// CDR's extension shaped on the `EHR_STATUS` update).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `204`: the `412` of a
+    /// version that is no longer the latest, the `403` of a caller who is no
+    /// gate-keeper and the `422` of settings the CDR refuses among them, and
+    /// the errors of the call.
+    pub async fn update_ehr_access(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        replaces: &str,
+        access: &EhrAccess,
+        audit: &str,
+    ) -> Result<(), CdrError> {
+        let request = version_put(format!("/ehr/{ehr_id}/ehr_access"), replaces, access, audit)?;
+        self.answer(&self.extensions, request, credential, StatusCode::NO_CONTENT)
+            .await
+            .map(drop)
     }
 }

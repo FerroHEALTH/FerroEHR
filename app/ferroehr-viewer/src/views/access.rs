@@ -11,6 +11,7 @@
 
 use std::fmt;
 
+use openehr_base::serde_support::OpenSubtype;
 use openehr_rm::draft::access_control::access_control::access_actor_scope::AccessActorScope;
 use openehr_rm::draft::access_control::access_control::access_data_scope::AccessDataScope;
 use openehr_rm::draft::access_control::access_control::access_directive::AccessDirective;
@@ -23,7 +24,7 @@ use crate::cdr::composition::VersionUid;
 
 /// The scheme name of the access directive settings
 /// (`EHR_ACCESS.scheme()`).
-const ACCESS_DIRECTIVES: &str = "ACCESS_DIRECTIVE_SETTINGS";
+pub const ACCESS_DIRECTIVES: &str = "ACCESS_DIRECTIVE_SETTINGS";
 
 /// One attribute of a scope and the values it holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -199,6 +200,17 @@ impl From<&AccessDirective> for Directive {
     }
 }
 
+/// The access directive settings `settings` carries, read as their class.
+///
+/// # Errors
+/// Returns the decoding error when `settings` do not read as
+/// `ACCESS_DIRECTIVE_SETTINGS`.
+pub fn directive_settings(
+    settings: &OpenSubtype,
+) -> Result<AccessDirectiveSettings, serde_json::Error> {
+    serde_json::from_value(serde_json::to_value(settings)?)
+}
+
 impl Settings {
     /// The settings of `access`.
     ///
@@ -214,8 +226,7 @@ impl Settings {
                 scheme: Some(settings.type_name().to_owned()),
             });
         }
-        let read: AccessDirectiveSettings =
-            serde_json::from_value(serde_json::to_value(settings)?)?;
+        let read = directive_settings(settings)?;
         let version = access.uid.as_ref().map(|uid| uid.value().to_owned());
         let number = version
             .as_deref()

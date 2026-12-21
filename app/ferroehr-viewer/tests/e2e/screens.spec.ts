@@ -241,6 +241,21 @@ test('the access settings of a record', async ({ page }) => {
     await capture(page, 'record-access');
 });
 
+test('new access settings are committed with a note', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access');
+    await page.getByRole('link', { name: 'Edit settings' }).click();
+    await expect(page.getByRole('heading', { name: 'Commit new access settings' })).toBeVisible();
+    await page.getByRole('button', { name: 'Remove directive 2' }).click();
+    await page.getByRole('button', { name: 'Add a directive' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a directive' });
+    await dialog.getByLabel('Name').fill('Share everything with the GP');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByLabel('Note').fill('Patient asked on the phone to share everything with the GP.');
+    await capture(page, 'record-access-edit');
+    await page.getByRole('button', { name: 'Commit version 3' }).click();
+    await expect(page.getByText('The CDR saved the new version of the access settings.')).toBeVisible();
+});
+
 test('a record is deleted after its id is typed', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('button', { name: 'More actions' }).click();

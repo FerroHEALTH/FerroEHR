@@ -6,7 +6,11 @@
 //! routes and draws the directives of its `ACCESS_DIRECTIVE_SETTINGS`.
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{header, method, path};
+use openehr_rm::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings;
+use openehr_rm::v1_2::data_types::text::dv_text::DvText;
+use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
+use serde::Serialize;
+use wiremock::matchers::{header, headers, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
@@ -117,12 +121,10 @@ async fn settings_of_another_scheme_are_named_and_not_read() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_access(&viewer).await;
-    let mut access: serde_json::Value =
-        serde_json::from_str(&fixture("ehr-access.json").expect("a fixture")).expect("JSON");
-    access["settings"] = serde_json::json!({ "_type": "EXAMPLE_SCHEME", "rules": [] });
+    let access = access_with(r#"{ "_type": "EXAMPLE_SCHEME", "rules": [] }"#);
     Mock::given(method("GET"))
         .and(path(access_path()))
-        .respond_with(ResponseTemplate::new(200).set_body_json(access))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(access, "application/json"))
         .mount(&viewer.cdr)
         .await;
     let page = viewer
@@ -140,12 +142,10 @@ async fn directive_settings_that_do_not_read_are_drawn_as_unreadable() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_access(&viewer).await;
-    let mut access: serde_json::Value =
-        serde_json::from_str(&fixture("ehr-access.json").expect("a fixture")).expect("JSON");
-    access["settings"] = serde_json::json!({ "_type": "ACCESS_DIRECTIVE_SETTINGS", "directives": "none" });
+    let access = access_with(r#"{ "_type": "ACCESS_DIRECTIVE_SETTINGS", "directives": "none" }"#);
     Mock::given(method("GET"))
         .and(path(access_path()))
-        .respond_with(ResponseTemplate::new(200).set_body_json(access))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(access, "application/json"))
         .mount(&viewer.cdr)
         .await;
     let page = viewer
@@ -156,4 +156,285 @@ async fn directive_settings_that_do_not_read_are_drawn_as_unreadable() {
     page.assert_inertia()
         .equals("settings.state", "failed")
         .equals("settings.failure.kind", "unreadable");
+}
+
+/// The `EHR_ACCESS` of the fixture with `settings` in place of its own.
+fn access_with(settings: &str) -> String {
+    format!(
+        r#"{{ "_type": "EHR_ACCESS", "archetype_node_id": "openEHR-EHR-EHR_ACCESS.generic.v1",
+        "name": {{ "_type": "DV_TEXT", "value": "EHR access" }},
+        "uid": {{ "_type": "OBJECT_VERSION_ID", "value": "5b1e7c40-3d2a-4f68-9e15-7a2c8d4b6f90::example.cdr::2" }},
+        "settings": {settings} }}"#
+    )
+}
+
+/// The version the fixture holds, which a save replaces.
+const VERSION: &str = "5b1e7c40-3d2a-4f68-9e15-7a2c8d4b6f90::example.cdr::2";
+
+/// One directive as the edit form posts it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Row {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kept: Option<usize>,
+    name: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effect: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    until: Option<&'static str>,
+    emergency: bool,
+}
+
+/// The edit form's post.
+#[derive(Serialize)]
+struct Edit {
+    version: &'static str,
+    directives: Vec<Row>,
+    reason: &'static str,
+}
+
+/// A row that keeps the stored directive at `kept`.
+fn kept(kept: usize, name: &'static str, emergency: bool) -> Row {
+    Row {
+        kept: Some(kept),
+        name,
+        kind: None,
+        effect: None,
+        from: None,
+        until: None,
+        emergency,
+    }
+}
+
+/// A row that adds a directive of `kind` and `effect`.
+fn added(kind: &'static str, effect: &'static str) -> Row {
+    Row {
+        kept: None,
+        name: "Added",
+        kind: Some(kind),
+        effect: Some(effect),
+        from: None,
+        until: None,
+        emergency: false,
+    }
+}
+
+/// Mounts the record's reads and its current `EHR_ACCESS`.
+async fn serve_current(viewer: &Viewer) {
+    serve_access(viewer).await;
+    Mock::given(method("GET"))
+        .and(path(access_path()))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(fixture("ehr-access.json").expect("a fixture"), "application/json"),
+        )
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// `edit` put as the signed-in user of `session`.
+async fn put(viewer: &Viewer, session: &str, edit: &Edit) -> laravel::testing::TestResponse {
+    viewer
+        .app
+        .put(format!("/patients/{EHR}/access"))
+        .header("referer", format!("http://localhost/patients/{EHR}/access/edit"))
+        .json(edit)
+        .cookie(SESSION_COOKIE, session)
+        .await
+}
+
+#[tokio::test]
+async fn the_edit_page_draws_the_directives_and_their_version() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/access/edit"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Record/AccessEdit")
+        .equals("settings.value.version", VERSION)
+        .has_count("settings.value.directives", 3);
+}
+
+#[tokio::test]
+async fn a_save_keeps_renames_removes_and_adds_directives() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    Mock::given(method("PUT"))
+        .and(path(access_path()))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .and(header("if-match", format!("\"{VERSION}\"").as_str()))
+        // NOTE: wiremock splits a header value at its commas, so the two pairs are matched apart.
+        .and(headers(
+            "openehr-audit-details",
+            vec![
+                "change_type.code_string=\"251\"",
+                "description.value=\"Patient asked on the phone\"",
+            ],
+        ))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let mut consent = added("consent", "permit");
+    consent.from = Some("2027-01-01");
+    consent.until = Some("2027-01-31");
+    let edit = Edit {
+        version: VERSION,
+        directives: vec![
+            kept(2, "GP Lou may read everything", false),
+            kept(0, "Mental health notes hidden", false),
+            consent,
+        ],
+        reason: "Patient asked on the phone",
+    };
+    put(&viewer, &session, &edit)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/access"));
+
+    let received = viewer.cdr.received_requests().await.unwrap_or_default();
+    let sent = received
+        .iter()
+        .find(|request| request.method.as_str() == "PUT")
+        .expect("the PUT");
+    let access: EhrAccess =
+        openehr_its::json::from_canonical_slice(&sent.body).expect("an EHR_ACCESS");
+    let settings: AccessDirectiveSettings = openehr_its::json::from_canonical_json(
+        &openehr_its::json::to_canonical_json(access.settings.as_ref().expect("settings")),
+    )
+    .expect("access directive settings");
+    let directives = settings.directives.expect("directives").into_vec();
+    let names: Vec<&str> = directives.iter().map(|d| text_of(&d.name)).collect();
+    assert_eq!(
+        names,
+        ["GP Lou may read everything", "Mental health notes hidden", "Added"]
+    );
+    assert!(directives[0].applies_to.is_some(), "the GP's party is kept");
+    assert!(directives[1].data.is_some(), "the restriction's data are kept");
+    assert!(!directives[1].emergency_override, "the override is cleared");
+    let period = directives[2].time_validity.as_ref().expect("a period");
+    assert_eq!(
+        period.lower.as_ref().map(|day| day.value.as_str()),
+        Some("2027-01-01T00:00:00Z")
+    );
+    assert_eq!(
+        period.upper.as_ref().map(|day| day.value.as_str()),
+        Some("2027-02-01T00:00:00Z"),
+        "the period ends with its last day"
+    );
+    assert_eq!(directives[2].kind.defining_code.code_string, "consent");
+    assert_eq!(settings.default_access.defining_code.code_string, "open");
+}
+
+/// The text of a `DV_TEXT`.
+fn text_of(text: &DvText) -> &str {
+    match text {
+        DvText::DvText(plain) => &plain.value,
+        DvText::DvCodedText(coded) => &coded.value,
+    }
+}
+
+#[tokio::test]
+async fn a_directive_the_form_cannot_commit_is_refused_on_the_form() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    let mut backwards = added("consent", "permit");
+    backwards.from = Some("2027-02-01");
+    backwards.until = Some("2027-01-01");
+    for (row, message) in [
+        (added("restriction", "permit"), "effect"),
+        (added("controller_rule", "deny"), "kind"),
+        (backwards, "period"),
+        (kept(7, "Gone", false), "kept"),
+    ] {
+        let edit = Edit {
+            version: VERSION,
+            directives: vec![row],
+            reason: "Patient asked",
+        };
+        put(&viewer, &session, &edit)
+            .await
+            .assert_invalid_messages(&[("directives", message)]);
+    }
+    let blank = Edit {
+        version: VERSION,
+        directives: vec![kept(0, "  ", false)],
+        reason: "Patient asked",
+    };
+    put(&viewer, &session, &blank)
+        .await
+        .assert_invalid_messages(&[("directives.0.name", "name")]);
+}
+
+#[tokio::test]
+async fn a_newer_version_of_the_settings_keeps_the_input_and_says_so() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    Mock::given(method("PUT"))
+        .and(path(access_path()))
+        .respond_with(ResponseTemplate::new(412))
+        .mount(&viewer.cdr)
+        .await;
+    let edit = Edit {
+        version: VERSION,
+        directives: vec![kept(0, "Mental health notes hidden", true)],
+        reason: "Patient asked",
+    };
+    put(&viewer, &session, &edit)
+        .await
+        .assert_invalid_messages(&[("version", "stale")]);
+}
+
+#[tokio::test]
+async fn a_refused_save_of_the_settings_carries_its_status() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    Mock::given(method("PUT"))
+        .and(path(access_path()))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    let edit = Edit {
+        version: VERSION,
+        directives: vec![kept(0, "Mental health notes hidden", true)],
+        reason: "Patient asked",
+    };
+    put(&viewer, &session, &edit)
+        .await
+        .assert_invalid_messages(&[("cdr", "forbidden:403")]);
+}
+
+#[tokio::test]
+async fn settings_of_another_scheme_are_not_edited() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_access(&viewer).await;
+    Mock::given(method("GET"))
+        .and(path(access_path()))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            access_with(r#"{ "_type": "EXAMPLE_SCHEME", "rules": [] }"#),
+            "application/json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
+    let edit = Edit {
+        version: VERSION,
+        directives: Vec::new(),
+        reason: "Patient asked",
+    };
+    put(&viewer, &session, &edit)
+        .await
+        .assert_invalid_messages(&[("scheme", "other")]);
 }
