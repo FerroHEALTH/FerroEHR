@@ -84,6 +84,9 @@ function committedOn(from: string): number {
     return 2100 + ((day.getUTCDate() * 37) % 600) - (weekend ? 900 : 0);
 }
 
+/** The full status document of the CDR's management surface, on the API's origin. */
+const MANAGEMENT_STATUS = '/management/status';
+
 /** Where the CDR serves its patient list, below the root. */
 const PATIENT_LIST = 'extensions/v1/admin/patient-list';
 
@@ -91,6 +94,9 @@ const PATIENT_LIST = 'extensions/v1/admin/patient-list';
  * invented template `Invented.Absent.v1` is answered with a missing template and an invalid
  * composition. */
 const IMPORT_CHECK = 'extensions/v1/message/import-check';
+
+/** The access-delay register, below the root: a hold is recorded. */
+const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
 
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
@@ -229,6 +235,11 @@ const server = createServer((request, response) => {
         }
         const below = url.pathname.startsWith(ROOT) ? url.pathname.slice(ROOT.length) : null;
         const headers = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+        if (request.method === 'GET' && url.pathname === MANAGEMENT_STATUS) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('full-status.json', fixtures)));
+            return;
+        }
         const who = account(request);
         if (who === 'synthetic-refused' && `${request.method} ${below}` !== SIGN_IN_CHECK) {
             response.writeHead(503, headers);
@@ -257,6 +268,12 @@ const server = createServer((request, response) => {
         if (request.method === 'POST' && below === PATIENT_LIST) {
             response.writeHead(200, headers);
             response.end(JSON.stringify(patientPage(JSON.parse(await body(request)) as PatientQuery)));
+            return;
+        }
+        if (request.method === 'POST' && below === ACCESS_DELAY) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
             return;
         }
         if (request.method === 'DELETE' && below !== null && ADMIN_EHR.test(below)) {
