@@ -32,6 +32,37 @@ build your own EHR on the CDR.
   that does not exist, a page the CDR does not grant you, and a CDR that does
   not answer.
 
+The product switcher at the top of the sidebar, the user menu at its foot and
+the command menu (`Ctrl K`) are on every signed-in page.
+
+![The product switcher open at the top of the sidebar](img/switcher.png)
+
+[The same page in the dark theme](img/switcher-dark.png)
+
+![The user menu open at the foot of the sidebar](img/user-menu.png)
+
+[The same page in the dark theme](img/user-menu-dark.png)
+
+![The command menu](img/command-menu.png)
+
+[The same page in the dark theme](img/command-menu-dark.png)
+
+![The help page: the viewer's and the CDR's releases, the standards they implement and the guides](img/help.png)
+
+[The same page in the dark theme](img/help-dark.png)
+
+![The page for an address that does not exist](img/not-found.png)
+
+[The same page in the dark theme](img/not-found-dark.png)
+
+![The page for a page the CDR does not grant you](img/forbidden.png)
+
+[The same page in the dark theme](img/forbidden-dark.png)
+
+![The page for a CDR that does not answer](img/unavailable.png)
+
+[The same page in the dark theme](img/unavailable-dark.png)
+
 ## The sandbox band
 
 A CDR declares its deployment profile on its public status document
@@ -129,6 +160,18 @@ A configuration that offers neither is refused at startup. The browser holds
 only the session cookie, an opaque id; a CDR credential or a token never
 reaches it. The routes are `/sign-in`, `/login` (the start of the OpenID
 Connect sign-in), `/auth/callback` and `/logout`.
+
+![The page shown after you sign out](img/signed-out.png)
+
+[The same page in the dark theme](img/signed-out-dark.png)
+
+![The page shown when your session has expired](img/session-expired.png)
+
+[The same page in the dark theme](img/session-expired-dark.png)
+
+![The page shown when a sign-in was stopped](img/sign-in-stopped.png)
+
+[The same page in the dark theme](img/sign-in-stopped-dark.png)
 
 ## Configuration
 
