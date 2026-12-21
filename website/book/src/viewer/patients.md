@@ -77,7 +77,7 @@ sex, date of birth with the age, masked subject id with **Reveal**, and the EHR 
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
 list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
-**Compositions**, **Problems**, **Medication**, **Results**, **Status** and **Contributions**. On a phone the
+**Compositions**, **Problems**, **Medication**, **Results**, **Status**, **Contributions** and **Tags**. On a phone the
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
@@ -204,6 +204,29 @@ contribution's versions are ITS-REST 1.1.0's
 `GET /ehr/{ehr_id}/contribution/{uid}`, and the composition names are one AQL
 query over the record's versions of the window. A window with more than 200
 contributions lists the newest 200 and says so.
+
+## Tags
+
+The **Tags** tab at `/patients/{ehr_id}/tags` lists every item tag of the
+record: its key, its value and the object it is on, a composition by its name
+or the EHR status, with the version number when the tag is on one version
+rather than on the versioned object. The tag's path inside the object is an
+optional column under **View**. Filter the list by key or value and by
+**Tagged object**; the filtering runs in your browser. A tag names its object
+by uid alone (RM 1.2.0, `ITEM_TAG.target`), so the page reads the EHR's
+references and the names of the record's compositions with one AQL query, and
+when either read fails the list shows that failure instead of a guess.
+
+**Set a tag** opens a dialog: choose the composition or the EHR status, then
+a key of letters, digits, dot and hyphen and an optional value. The tag goes
+on the versioned object, so it stays across versions, and it commits no
+version. Setting a key the object already carries without a path replaces
+that tag. Each row's **Remove tag** removes every tag under its key from its
+object after you confirm. The reads and writes are ITS-REST 1.1.0's item tag
+resources: `GET /ehr/{ehr_id}/tags`, and `GET`, `PUT` and `DELETE` on
+`/ehr/{ehr_id}/composition/{uid_based_id}/tags` and
+`/ehr/{ehr_id}/ehr_status/{uid_based_id}/tags`. A refusal shows the CDR's
+status.
 
 **Delete EHR…** in the header's More menu asks you to type the first eight
 characters of the EHR id, then deletes the EHR and everything it holds for

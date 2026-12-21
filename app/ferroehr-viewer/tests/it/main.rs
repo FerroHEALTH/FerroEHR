@@ -39,3 +39,5 @@ mod sign_in;
 mod status;
 #[cfg(test)]
 mod support;
+#[cfg(test)]
+mod tags;
