@@ -40,6 +40,16 @@ test('a patient search', async ({ page }) => {
     await capture(page, 'patients-search');
 });
 
+test('the patient list narrowed to the records that need attention', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('button', { name: 'Status' }).click();
+    await page.getByRole('option', { name: 'Needs attention' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Not queryable').first()).toBeVisible();
+    await expect(page.getByText('Jordan Sample')).toHaveCount(0);
+    await capture(page, 'patients-attention');
+});
+
 test('a revealed subject id', async ({ page }) => {
     await page.goto('/patients');
     await page

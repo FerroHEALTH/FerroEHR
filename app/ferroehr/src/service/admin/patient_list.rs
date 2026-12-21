@@ -33,7 +33,7 @@ use crate::ids::{EhrId, VoId};
 use crate::party_binding::card::PatientCard;
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::EhrSubject;
-use crate::storage::patient_list::{self, EhrRow, SearchTerms};
+use crate::storage::patient_list::{self, EhrRow, PatientFilter, SearchTerms};
 
 /// The most patients one search matches.
 pub const SEARCH_CAP: usize = 1000;
@@ -49,6 +49,8 @@ pub struct PatientListRequest {
     pub subject_id: Option<String>,
     /// One EHR, by its id.
     pub ehr_id: Option<EhrId>,
+    /// What the page keeps beyond a search.
+    pub filter: PatientFilter,
     /// How many EHRs of the list come before the page.
     pub offset: u32,
     /// The most EHRs the page holds.
@@ -62,6 +64,7 @@ impl fmt::Debug for PatientListRequest {
             .field("birth_date", &self.birth_date.is_some())
             .field("subject_id", &self.subject_id.is_some())
             .field("ehr_id", &self.ehr_id)
+            .field("filter", &self.filter)
             .field("offset", &self.offset)
             .field("limit", &self.limit)
             .finish()
@@ -122,11 +125,12 @@ impl FerroEhrService {
             &self.pool,
             within,
             subject_id,
+            request.filter,
             i64::from(request.offset),
             i64::from(request.limit),
         )
         .await?;
-        let total = patient_list::ehr_count(&self.pool, within, subject_id).await?;
+        let total = patient_list::ehr_count(&self.pool, within, subject_id, request.filter).await?;
         let mut persons = self.subject_persons(&rows).await?;
         let entries = rows
             .into_iter()

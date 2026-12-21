@@ -35,6 +35,15 @@ pub struct PatientQuery {
     /// One EHR.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ehr_id: Option<Uuid>,
+    /// Only EHRs whose status is not queryable or not modifiable.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub needs_attention: bool,
+    /// Only EHRs with a composition committed at or after this instant.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub committed_since: Option<String>,
+    /// Only EHRs holding more than this many compositions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compositions_over: Option<u64>,
     /// The EHRs of the list before the page.
     pub offset: u32,
     /// The most EHRs the page holds.
@@ -48,6 +57,9 @@ impl fmt::Debug for PatientQuery {
             .field("birth_date", &self.birth_date.is_some())
             .field("subject_id", &self.subject_id.is_some())
             .field("ehr_id", &self.ehr_id.is_some())
+            .field("needs_attention", &self.needs_attention)
+            .field("committed_since", &self.committed_since)
+            .field("compositions_over", &self.compositions_over)
             .field("offset", &self.offset)
             .field("limit", &self.limit)
             .finish()

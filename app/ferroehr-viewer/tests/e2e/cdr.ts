@@ -123,10 +123,27 @@ const documents = new Map<string, string>([
 ]);
 
 /** What the viewer asks the patient list for. */
-type PatientQuery = { name?: string; birth_date?: string; ehr_id?: string; offset: number; limit: number };
+type PatientQuery = {
+    name?: string;
+    birth_date?: string;
+    ehr_id?: string;
+    needs_attention?: boolean;
+    committed_since?: string;
+    compositions_over?: number;
+    offset: number;
+    limit: number;
+};
 
 /** One invented patient of the fixture. */
-type Patient = { ehr_id: string; name?: string; birth_date?: string };
+type Patient = {
+    ehr_id: string;
+    name?: string;
+    birth_date?: string;
+    is_queryable: boolean;
+    is_modifiable: boolean;
+    compositions: number;
+    last_committed: string | null;
+};
 
 /** The page of the invented patients `query` finds, as the CDR answers it. */
 function patientPage(query: PatientQuery) {
@@ -136,7 +153,11 @@ function patientPage(query: PatientQuery) {
         (patient) =>
             (!query.name || (patient.name ?? '').toLowerCase().includes(query.name.toLowerCase())) &&
             (!query.birth_date || patient.birth_date === query.birth_date) &&
-            (!query.ehr_id || patient.ehr_id === query.ehr_id),
+            (!query.ehr_id || patient.ehr_id === query.ehr_id) &&
+            (!query.needs_attention || !(patient.is_queryable && patient.is_modifiable)) &&
+            (!query.committed_since ||
+                (patient.last_committed !== null && patient.last_committed >= query.committed_since)) &&
+            (query.compositions_over === undefined || patient.compositions > query.compositions_over),
     );
     return { patients: all.slice(query.offset, query.offset + query.limit), total: all.length };
 }

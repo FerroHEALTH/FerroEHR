@@ -50,13 +50,40 @@ impl fmt::Debug for EhrRow {
     }
 }
 
+/// What a page of the list keeps beyond a search.
+///
+/// EHRs whose status needs attention, EHRs committed to since an instant,
+/// and EHRs holding more than a number of compositions; each is off when it
+/// is `false` or `None`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PatientFilter {
+    /// Only EHRs whose current `EHR_STATUS` is not queryable or not modifiable.
+    pub needs_attention: bool,
+    /// Only EHRs with a composition committed at or after this instant.
+    pub committed_since: Option<jiff::Timestamp>,
+    /// Only EHRs holding more than this many compositions.
+    pub compositions_over: Option<u64>,
+}
+
+impl PatientFilter {
+    /// The filter's values as a statement binds them.
+    fn bound(self) -> (bool, Option<jiff_sqlx::Timestamp>, Option<i64>) {
+        (
+            self.needs_attention,
+            self.committed_since.map(jiff_sqlx::Timestamp::from),
+            self.compositions_over
+                .map(|over| i64::try_from(over).unwrap_or(i64::MAX)),
+        )
+    }
+}
+
 /// Up to `limit` EHRs that are not restricted, newest first, each with its
 /// compositions.
 ///
 /// The page skips the first `offset` EHRs, holds only those of `within` when
-/// it is given, and only the one whose subject id is `subject_id` when that
-/// is. The order is `idx_ehr_time_created`'s, and the compositions of each
-/// EHR are counted on `idx_vo_head_ehr_kind`.
+/// it is given, only the one whose subject id is `subject_id` when that
+/// is, and only those `filter` keeps. The order is `idx_ehr_time_created`'s,
+/// and the compositions of each EHR are counted on `idx_vo_head_ehr_kind`.
 ///
 /// # Errors
 /// [`StorageError`] when no connection is free or the read fails.
@@ -64,9 +91,11 @@ pub async fn ehr_page(
     pool: &PgPool,
     within: Option<&[EhrId]>,
     subject_id: Option<&str>,
+    filter: PatientFilter,
     offset: i64,
     limit: i64,
 ) -> Result<Vec<EhrRow>, StorageError> {
+    let (needs_attention, committed_since, compositions_over) = filter.bound();
     let rows = sqlx::query(
         "SELECT e.id, e.time_created, e.is_queryable, e.is_modifiable, e.subject_id, \
                 e.subject_namespace, c.compositions, c.last_committed \
@@ -80,6 +109,9 @@ pub async fn ehr_page(
          WHERE e.restricted_at IS NULL \
            AND ($1::uuid[] IS NULL OR e.id = ANY($1)) \
            AND ($2::text IS NULL OR e.subject_id = $2) \
+           AND (NOT $5 OR NOT (e.is_queryable AND e.is_modifiable)) \
+           AND ($6::timestamptz IS NULL OR c.last_committed >= $6) \
+           AND ($7::bigint IS NULL OR c.compositions > $7) \
          ORDER BY e.time_created DESC, e.id \
          OFFSET $3 LIMIT $4",
     )
@@ -87,6 +119,9 @@ pub async fn ehr_page(
     .bind(subject_id)
     .bind(offset)
     .bind(limit)
+    .bind(needs_attention)
+    .bind(committed_since)
+    .bind(compositions_over)
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
     rows.iter()
@@ -109,7 +144,9 @@ pub async fn ehr_page(
         .collect()
 }
 
-/// How many EHRs [`ehr_page`] pages through for `within` and `subject_id`.
+/// How many EHRs [`ehr_page`] pages through for `within`, `subject_id` and
+/// `filter`; an EHR's compositions are read only when `filter` asks for a
+/// commit time or a size.
 ///
 /// # Errors
 /// [`StorageError`] when no connection is free or the read fails.
@@ -117,15 +154,30 @@ pub async fn ehr_count(
     pool: &PgPool,
     within: Option<&[EhrId]>,
     subject_id: Option<&str>,
+    filter: PatientFilter,
 ) -> Result<u64, StorageError> {
+    let (needs_attention, committed_since, compositions_over) = filter.bound();
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM ehr e \
          WHERE e.restricted_at IS NULL \
            AND ($1::uuid[] IS NULL OR e.id = ANY($1)) \
-           AND ($2::text IS NULL OR e.subject_id = $2)",
+           AND ($2::text IS NULL OR e.subject_id = $2) \
+           AND (NOT $3 OR NOT (e.is_queryable AND e.is_modifiable)) \
+           AND ($4::timestamptz IS NULL OR EXISTS ( \
+               SELECT FROM vo_head h \
+               WHERE h.ehr_id = e.id AND h.kind = 'COMPOSITION' \
+                 AND h.lifecycle_state <> '523' AND h.restricted_at IS NULL \
+                 AND h.committed_at >= $4)) \
+           AND ($5::bigint IS NULL OR ( \
+               SELECT count(*) FROM vo_head h \
+               WHERE h.ehr_id = e.id AND h.kind = 'COMPOSITION' \
+                 AND h.lifecycle_state <> '523' AND h.restricted_at IS NULL) > $5)",
     )
     .bind(within.map(uuids))
     .bind(subject_id)
+    .bind(needs_attention)
+    .bind(committed_since)
+    .bind(compositions_over)
     .fetch_one(&mut *acquire(pool).await?)
     .await?;
     Ok(count.unsigned_abs())
