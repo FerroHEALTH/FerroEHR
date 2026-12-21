@@ -190,6 +190,25 @@ pub fn emit_flat(doc: &SimDocument) -> Map<String, Value> {
     out
 }
 
+/// The suffix ITS-REST master05 §DV_QUANTITY keeps as a deprecated alias of
+/// `|units`: a server accepts it on input and writes `|units`.
+pub const DEPRECATED_UNITS_SUFFIX: &str = "unit";
+
+/// The FLAT key of every datum of `doc` that sits under the deprecated
+/// `|unit` suffix, in tree order, so a reader can name each one with the
+/// preferred `|units` (ITS-REST master05 §DV_QUANTITY).
+#[must_use]
+pub fn deprecated_suffix_keys(doc: &SimDocument) -> Vec<String> {
+    let mut keys = Vec::new();
+    let Ok(()) = each_datum::<std::convert::Infallible>(doc, &mut |key, _| {
+        if key.rsplit('|').next() == Some(DEPRECATED_UNITS_SUFFIX) {
+            keys.push(key.to_owned());
+        }
+        Ok(())
+    });
+    keys
+}
+
 /// The FLAT JSON text of `doc`, in the order [`emit_flat`] gives its keys.
 ///
 /// # Errors
@@ -291,12 +310,16 @@ fn each_node_datum<E>(
     each_child_node(node, key, f)
 }
 
-/// Whether `value` is an explicitly present empty `DV_QUANTITY` `|unit`, which
-/// survives the parse: an empty `units` is a dimensionless quantity's value
-/// (RM `master06-quantity_package.adoc` §DV_QUANTITY).
+/// Whether `value` is an explicitly present empty `DV_QUANTITY` `|units`, or its
+/// deprecated alias `|unit`, which survives the parse: an empty `units` is a
+/// dimensionless quantity's value (RM `master06-quantity_package.adoc` §DV_QUANTITY).
 fn is_empty_unit_datum(key: &str, value: &Value) -> bool {
     matches!(value, Value::String(s) if s.is_empty())
-        && FlatKey::parse(key).is_ok_and(|k| k.suffixes.last().is_some_and(|s| s.name == "unit"))
+        && FlatKey::parse(key).is_ok_and(|k| {
+            k.suffixes
+                .last()
+                .is_some_and(|s| s.name == "units" || s.name == DEPRECATED_UNITS_SUFFIX)
+        })
 }
 
 #[cfg(test)]
@@ -427,5 +450,32 @@ mod tests {
                 ("ctx/participation_identifiers:1|issuer:0", json!("issuer3")),
             ])
         );
+    }
+
+    // ITS-REST master05 §DV_QUANTITY: each `|unit` key is named, a `|units` key never.
+    #[test]
+    fn deprecated_suffix_keys_name_each_unit_key() {
+        let tree = parse_flat(&doc(&[
+            ("root/o:0/a|magnitude", json!(1)),
+            ("root/o:0/a|unit", json!("mg")),
+            ("root/o:0/b|magnitude", json!(2)),
+            ("root/o:0/b|units", json!("mg")),
+        ]))
+        .unwrap();
+        assert_eq!(
+            deprecated_suffix_keys(&tree),
+            vec!["root/o:0/a|unit".to_owned()]
+        );
+    }
+
+    // RM §DV_QUANTITY: an empty `|units` is a dimensionless quantity's value and survives the parse.
+    #[test]
+    fn empty_units_survives_the_parse() {
+        let tree = parse_flat(&doc(&[
+            ("root/o:0/v|magnitude", json!(1)),
+            ("root/o:0/v|units", json!("")),
+        ]))
+        .unwrap();
+        assert_eq!(emit_flat(&tree).get("root/o:0/v|units"), Some(&json!("")));
     }
 }

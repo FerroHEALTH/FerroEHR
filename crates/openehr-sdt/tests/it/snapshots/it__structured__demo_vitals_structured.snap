@@ -20,7 +20,7 @@ expression: structured
                 "temperature": [
                   {
                     "|magnitude": 37.2,
-                    "|unit": "°C"
+                    "|units": "°C"
                   }
                 ],
                 "symptoms": [

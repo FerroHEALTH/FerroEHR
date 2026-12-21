@@ -179,11 +179,11 @@ const documents = new Map<string, string>([
     ],
     [
         'application/openehr.wt.flat+json',
-        '{"vital_signs/pulse/rate|magnitude":104,"vital_signs/pulse/rate|unit":"/min"}',
+        '{"vital_signs/pulse/rate|magnitude":104,"vital_signs/pulse/rate|units":"/min"}',
     ],
     [
         'application/openehr.wt.structured+json',
-        '{"vital_signs":{"pulse":[{"rate":[{"|magnitude":104,"|unit":"/min"}]}]}}',
+        '{"vital_signs":{"pulse":[{"rate":[{"|magnitude":104,"|units":"/min"}]}]}}',
     ],
 ]);
 

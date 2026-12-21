@@ -420,9 +420,9 @@ to a template:
   ```json
   {
     "vital_signs/blood_pressure/any_event:0/systolic|magnitude": 120,
-    "vital_signs/blood_pressure/any_event:0/systolic|unit": "mm[Hg]",
+    "vital_signs/blood_pressure/any_event:0/systolic|units": "mm[Hg]",
     "vital_signs/blood_pressure/any_event:0/diastolic|magnitude": 80,
-    "vital_signs/blood_pressure/any_event:0/diastolic|unit": "mm[Hg]",
+    "vital_signs/blood_pressure/any_event:0/diastolic|units": "mm[Hg]",
     "vital_signs/language|code": "en",
     "vital_signs/language|terminology": "ISO_639-1"
   }
@@ -435,8 +435,11 @@ to a template:
 Send the matching `Content-Type` when committing, or the matching `Accept` when
 retrieving, and the server converts between the flat/structured form and the
 canonical composition. Both are defined by openEHR's **Simplified Formats**
-sub-specification of ITS-REST 1.1.0. That specification text is the only
-authority the server follows here, and there is no vendor-compatibility mode. The
+sub-specification of ITS-REST, at the development master FerroEHR pins. That
+specification text is the only authority the server follows here, and there is
+no vendor-compatibility mode. A `DV_QUANTITY` carries its unit as `|units`; the
+server still accepts the deprecated `|unit`, as the specification requires, and
+logs a warning naming each key that uses it. The
 canonical JSON and XML remain the full-fidelity wire format. They work against
 both ADL 1.4 and ADL 2 templates: a FLAT or STRUCTURED commit keyed to an
 ADL 2-registered template resolves and is validated against that template's

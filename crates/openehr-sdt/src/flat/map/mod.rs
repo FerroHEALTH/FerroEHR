@@ -31,6 +31,7 @@ use serde_json::Value;
 
 use crate::flat::error::FlatError;
 use crate::flat::instance::Instance;
+use crate::flat::sim::flat::DEPRECATED_UNITS_SUFFIX;
 use crate::flat::sim::{SimChild, SimNode};
 use crate::flat::typed::{self, Build, Obj, o};
 use crate::flat::webtemplate::model::{WebTemplateCodedValue, WebTemplateNode};
@@ -77,6 +78,14 @@ pub(crate) fn build_leaf(
     }
 
     reject_unknown_suffixes(node, base, path)?;
+
+    // NOTE: ITS-REST master05 §DV_QUANTITY: `|unit` aliases `|units`, so a leaf gives one of them.
+    if node.attrs.contains_key("units") && node.attrs.contains_key(DEPRECATED_UNITS_SUFFIX) {
+        return Err(FlatError::InvalidValue {
+            path: path.to_owned(),
+            reason: "|unit is the deprecated alias of |units: give |units alone".to_owned(),
+        });
+    }
 
     // `|other` (master04 §"Open Value-Sets and the `|other` Suffix") is a `DV_TEXT`,
     // exclusive with the coded suffixes and refused on a closed value-set.
@@ -425,12 +434,14 @@ fn is_known_suffix(base: &str, suffix: &str) -> bool {
             "formatting",
         ],
         "CODE_PHRASE" => &["code", "terminology", "preferred_term"],
-        // master05 §DV_QUANTITY table + example block (the example carries
-        // `|precision`, an RM 1.2.0 `DV_QUANTITY.precision` field).
+        // master05 §DV_QUANTITY table, `|unit` its deprecated alias of `|units`.
         "DV_QUANTITY" => &[
             "magnitude",
-            "unit",
+            "units",
+            DEPRECATED_UNITS_SUFFIX,
             "precision",
+            "units_system",
+            "units_display_name",
             "magnitude_status",
             "normal_status",
             "accuracy",
@@ -596,6 +607,30 @@ mod tests {
         let node = leaf(&[("magnitude", json!(1)), ("frobnicate", json!(2))]);
         assert!(matches!(
             build_leaf(&node, "DV_QUANTITY", None, "p"),
+            Err(FlatError::UnknownSuffix { .. })
+        ));
+    }
+
+    // ITS-REST master05 §DV_QUANTITY: `|unit` aliases `|units`, so both on one leaf is refused.
+    #[test]
+    fn units_with_its_deprecated_alias_refused() {
+        let node = leaf(&[
+            ("magnitude", json!(1)),
+            ("units", json!("mg")),
+            ("unit", json!("mg")),
+        ]);
+        assert!(matches!(
+            build_leaf(&node, "DV_QUANTITY", None, "p"),
+            Err(FlatError::InvalidValue { path, .. }) if path == "p"
+        ));
+    }
+
+    // ITS-REST master05 §DV_QUANTITY: `|unit` is not a suffix of any other type.
+    #[test]
+    fn deprecated_unit_alias_on_a_count_rejected() {
+        let node = leaf(&[("", json!(1)), ("unit", json!("mg"))]);
+        assert!(matches!(
+            build_leaf(&node, "DV_COUNT", None, "p"),
             Err(FlatError::UnknownSuffix { .. })
         ));
     }
