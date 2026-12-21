@@ -17,3 +17,11 @@ browser, so another browser or device starts from the defaults.
   for the overview, moves you. The page lists every shortcut.
 
 Press `?` on any page for the list of keyboard shortcuts.
+
+![The confirmation that your preferences are saved in this browser](img/toast.png)
+
+[The same page in the dark theme](img/toast-dark.png)
+
+![The keyboard shortcuts dialog](img/shortcuts.png)
+
+[The same page in the dark theme](img/shortcuts-dark.png)

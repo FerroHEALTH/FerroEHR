@@ -185,6 +185,38 @@ fn whole_valued_reals_round_trip_at_every_emission_site() {
     }
 }
 
+/// The scheduled fuzz artifact of #7783
+/// (`fuzz/regressions/aql_query/crash_7783_whole_sci_real_predicate.aql`): a
+/// whole-valued real of 1e16 or more printed as `2e16`, which reads back as an
+/// `Integer`. The printer keeps a decimal point in the mantissa, at either sign
+/// and in every exponent range.
+#[test]
+fn whole_valued_reals_in_scientific_form_round_trip() {
+    for src in [
+        // The artifact itself.
+        "SELECT c/name/value AS name FROM EHR e[ehr_id/value=2.0e16]\n",
+        // The text the drifting printer wrote, an integer, stays one.
+        "SELECT c/name/value AS name FROM EHR e[ehr_id/value=2e16]",
+        "SELECT o/data[magnitude=-3.0e20]/value FROM OBSERVATION o",
+        "SELECT 1.0e300 FROM EHR e",
+        "SELECT c/uid/value FROM COMPOSITION c WHERE c/x/magnitude >= 2.5e16",
+        "SELECT c/uid/value FROM COMPOSITION c WHERE c/x/magnitude MATCHES {1.0e17, 2.0}",
+    ] {
+        assert_round_trips(src);
+    }
+}
+
+/// A whole-valued real past `f64`'s plain `Debug` range prints with a decimal
+/// point in its mantissa.
+#[test]
+fn a_whole_valued_real_in_scientific_form_prints_its_decimal_point() {
+    use openehr_query::ast::Primitive;
+    assert_eq!(Primitive::Real(2e16).to_string(), "2.0e16");
+    assert_eq!(Primitive::Real(-3e20).to_string(), "-3.0e20");
+    assert_eq!(Primitive::Real(2.5e16).to_string(), "2.5e16");
+    assert_eq!(Primitive::Real(36.0).to_string(), "36.0");
+}
+
 /// The column path a query names keeps a whole-valued real predicate operand
 /// as a real, so the path text reads back as the same predicate.
 #[test]

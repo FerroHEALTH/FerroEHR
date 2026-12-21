@@ -11,7 +11,10 @@ export type Failure = {
 export type Part<T> = { state: 'read'; value: T } | { state: 'failed'; failure: Failure };
 
 /** Whether the CDR answers its status document (`CdrState`). */
-export type CdrState = { state: 'up'; version: string } | { state: 'down' };
+export type CdrState = { state: 'up'; version: string; sandbox: Sandbox | null } | { state: 'down' };
+
+/** The band a `sandbox` CDR raises: the count of open production safeguards, `null` when the user may not read it (`Sandbox`). */
+export type Sandbox = { open: number | null };
 
 /** One EHR of the patient list, which is also a record's header (`views::patients::Row`). */
 export type PatientRow = {
@@ -177,4 +180,31 @@ export type ServerBuild = {
     rustc: string;
     specProfile: string;
     spec: { itsRest: string; aql: string; rm: string };
+};
+
+/** One stored query of the list, by its latest version (`views::stored::Listed`). */
+export type StoredListed = {
+    qualified: string;
+    namespace: string | null;
+    name: string;
+    version: string;
+    versions: number;
+    parameters: string[];
+    saved: string;
+};
+
+/** One version of a stored query (`views::stored::Revision`). */
+export type StoredRevision = { version: string; saved: string; aql: string; parameters: string[] };
+
+/** One stored query with its versions, highest first (`views::stored::Detail`). */
+export type StoredDetail = { qualified: string; name: string; kind: string; versions: StoredRevision[] };
+
+/** One page of the rows a run answered (`views::stored::Ran`). */
+export type StoredRan = {
+    columns: string[];
+    rows: unknown[][];
+    page: number;
+    size: number;
+    more: boolean;
+    request: string;
 };
