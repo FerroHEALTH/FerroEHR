@@ -2571,6 +2571,8 @@ dependencies = [
  "openehr-its",
  "openehr-query",
  "openehr-rm 0.19.0",
+ "openehr-sdt",
+ "openehr-term",
  "reqwest",
  "rustls",
  "serde",
