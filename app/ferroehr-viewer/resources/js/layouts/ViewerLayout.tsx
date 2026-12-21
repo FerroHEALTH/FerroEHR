@@ -11,9 +11,10 @@ import {
     toast,
 } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { LayoutGridIcon, LifeBuoyIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react';
+import { BookmarkIcon, LayoutGridIcon, LifeBuoyIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
+import { SandboxBand } from '@/components/SandboxBand';
 import { languages, useViewerMessages } from '@/lang';
 import { product, siblings } from '@/lib/brand';
 import { changeLanguage, isSignedIn, signOut } from '@/lib/session';
@@ -54,6 +55,17 @@ function useNav(url: string): NavGroup[] {
                     href: '/patients',
                     icon: <UsersIcon aria-hidden="true" />,
                     isActive: within(url, '/patients'),
+                },
+            ],
+        },
+        {
+            label: t.queries,
+            items: [
+                {
+                    title: t.storedQueries,
+                    href: '/queries/stored',
+                    icon: <BookmarkIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/stored'),
                 },
             ],
         },
@@ -165,6 +177,9 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                 singleKeyShortcuts={preferences?.singleKeyShortcuts ?? true}
                 onNavigate={(href) => router.visit(href)}
             >
+                {cdr?.state === 'up' && cdr.sandbox ? (
+                    <SandboxBand sandbox={cdr.sandbox} locale={locale ?? 'en'} />
+                ) : null}
                 {children}
             </AppShell>
         </LinkProvider>

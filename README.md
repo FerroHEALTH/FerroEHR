@@ -74,8 +74,8 @@ clinical applications on a standard back end, and for research groups that
 need structured, queryable clinical data.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/book/src/viewer/img/overview-dark.png">
-  <img src="website/book/src/viewer/img/overview.png" alt="The FerroEHR Viewer overview: the EHRs, compositions, templates and stored queries the CDR holds, what needs attention, the compositions committed per day, the stored queries by namespace and the CDR's status">
+  <source media="(prefers-color-scheme: dark)" srcset="website/book/src/viewer/img/record-summary-dark.png">
+  <img src="website/book/src/viewer/img/record-summary.png" alt="The FerroEHR Viewer record summary of an invented patient: the latest vital signs with their NEWS2 score, the recent compositions, the problems, the medication and the allergies">
 </picture>
 
 ## What it implements
