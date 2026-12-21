@@ -18,4 +18,5 @@ pub mod patients;
 pub mod record;
 pub mod server;
 pub mod status;
+pub mod stored;
 pub mod user;
