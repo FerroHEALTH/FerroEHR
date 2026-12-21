@@ -2,224 +2,215 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
-  AppShell,
-  LinkProvider,
-  useSessionWatch,
-  type CommandSection,
-  type LinkProps,
-  type NavGroup,
-  toast,
-} from "@ferrohealth/ui";
-import { Link, router, usePage } from "@inertiajs/react";
+    AppShell,
+    LinkProvider,
+    useSessionWatch,
+    type CommandSection,
+    type LinkProps,
+    type NavGroup,
+    toast,
+} from '@ferrohealth/ui';
+import { Link, router, usePage } from '@inertiajs/react';
 import {
-  BookmarkIcon,
-  ContactIcon,
-  LayoutGridIcon,
-  LifeBuoyIcon,
-  SlidersHorizontalIcon,
-  UsersIcon,
-} from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+    BookmarkIcon,
+    ContactIcon,
+    LayoutGridIcon,
+    LifeBuoyIcon,
+    SlidersHorizontalIcon,
+    UsersIcon,
+} from 'lucide-react';
+import { useEffect, type ReactNode } from 'react';
 
-import { SandboxBand } from "@/components/SandboxBand";
-import { languages, useViewerMessages } from "@/lang";
-import { product, siblings } from "@/lib/brand";
-import { fill } from "@/lib/format";
-import { changeLanguage, isSignedIn, signOut } from "@/lib/session";
-import { generalShortcuts, goToKeys } from "@/lib/shortcuts";
-import type { FrameCrumb } from "@/types/global";
+import { SandboxBand } from '@/components/SandboxBand';
+import { languages, useViewerMessages } from '@/lang';
+import { product, siblings } from '@/lib/brand';
+import { fill } from '@/lib/format';
+import { changeLanguage, isSignedIn, signOut } from '@/lib/session';
+import { generalShortcuts, goToKeys } from '@/lib/shortcuts';
+import type { FrameCrumb } from '@/types/global';
 
 /** An Inertia visit for every link the shell draws. Prefetch stays off. */
 function InertiaLink(props: Readonly<LinkProps>) {
-  return <Link {...props} />;
+    return <Link {...props} />;
 }
 
 /** Whether `href` is the page `url` shows, or a page under it. */
 export function within(url: string, href: string): boolean {
-  const path = url.split("?")[0] ?? url;
-  return href === "/"
-    ? path === "/"
-    : path === href || path.startsWith(`${href}/`);
+    const path = url.split('?')[0] ?? url;
+    return href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`);
 }
 
 /** The sidebar of the canvas's FerroEHR navigation, each page listed once it is built. */
 function useNav(url: string): NavGroup[] {
-  const t = useViewerMessages().nav;
-  return [
-    {
-      label: t.overview,
-      items: [
+    const t = useViewerMessages().nav;
+    return [
         {
-          title: t.dashboard,
-          href: "/",
-          icon: <LayoutGridIcon aria-hidden="true" />,
-          isActive: within(url, "/"),
-        },
-      ],
-    },
-    {
-      label: t.records,
-      items: [
-        {
-          title: t.patients,
-          href: "/patients",
-          icon: <UsersIcon aria-hidden="true" />,
-          isActive: within(url, "/patients"),
+            label: t.overview,
+            items: [
+                {
+                    title: t.dashboard,
+                    href: '/',
+                    icon: <LayoutGridIcon aria-hidden="true" />,
+                    isActive: within(url, '/'),
+                },
+            ],
         },
         {
-          title: t.parties,
-          href: "/parties",
-          icon: <ContactIcon aria-hidden="true" />,
-          isActive: within(url, "/parties"),
+            label: t.records,
+            items: [
+                {
+                    title: t.patients,
+                    href: '/patients',
+                    icon: <UsersIcon aria-hidden="true" />,
+                    isActive: within(url, '/patients'),
+                },
+                {
+                    title: t.parties,
+                    href: '/parties',
+                    icon: <ContactIcon aria-hidden="true" />,
+                    isActive: within(url, '/parties'),
+                },
+            ],
         },
-      ],
-    },
-    {
-      label: t.queries,
-      items: [
         {
-          title: t.storedQueries,
-          href: "/queries/stored",
-          icon: <BookmarkIcon aria-hidden="true" />,
-          isActive: within(url, "/queries/stored"),
+            label: t.queries,
+            items: [
+                {
+                    title: t.storedQueries,
+                    href: '/queries/stored',
+                    icon: <BookmarkIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/stored'),
+                },
+            ],
         },
-      ],
-    },
-  ];
+    ];
 }
 
 /** The ⌘K menu's pages: every sidebar page, Preferences and Help, by its title. */
 function useCommands(nav: readonly NavGroup[]): CommandSection[] {
-  const t = useViewerMessages().nav;
-  const pages = nav.map((group) => ({
-    heading: group.label ?? "",
-    entries: group.items.flatMap((item) =>
-      item.items
-        ? item.items.map((entry) => ({
-            id: entry.href,
-            title: entry.title,
-            href: entry.href,
-            icon: item.icon,
-          }))
-        : [
-            {
-              id: item.href,
-              title: item.title,
-              href: item.href,
-              icon: item.icon,
-            },
-          ],
-    ),
-  }));
-  return [
-    ...pages,
-    {
-      heading: t.help,
-      entries: [
+    const t = useViewerMessages().nav;
+    const pages = nav.map((group) => ({
+        heading: group.label ?? '',
+        entries: group.items.flatMap((item) =>
+            item.items
+                ? item.items.map((entry) => ({
+                      id: entry.href,
+                      title: entry.title,
+                      href: entry.href,
+                      icon: item.icon,
+                  }))
+                : [
+                      {
+                          id: item.href,
+                          title: item.title,
+                          href: item.href,
+                          icon: item.icon,
+                      },
+                  ],
+        ),
+    }));
+    return [
+        ...pages,
         {
-          id: "/preferences",
-          title: t.preferences,
-          href: "/preferences",
-          icon: <SlidersHorizontalIcon aria-hidden="true" />,
+            heading: t.help,
+            entries: [
+                {
+                    id: '/preferences',
+                    title: t.preferences,
+                    href: '/preferences',
+                    icon: <SlidersHorizontalIcon aria-hidden="true" />,
+                },
+                {
+                    id: '/help',
+                    title: t.help,
+                    href: '/help',
+                    icon: <LifeBuoyIcon aria-hidden="true" />,
+                },
+            ],
         },
-        {
-          id: "/help",
-          title: t.help,
-          href: "/help",
-          icon: <LifeBuoyIcon aria-hidden="true" />,
-        },
-      ],
-    },
-  ];
+    ];
 }
 
 /** The viewer frame around every page of a signed-in user. */
-export function ViewerLayout({
-  crumbs = [],
-  children,
-}: Readonly<{ crumbs?: FrameCrumb[]; children: ReactNode }>) {
-  const page = usePage();
-  const { user, session, locale, site, preferences, notice, cdr, product: build } =
-    page.props;
-  const t = useViewerMessages();
-  const nav = useNav(page.url);
-  useEffect(() => {
-    const words = notice ? t.notices[notice] : undefined;
-    if (words) toast(words);
-  }, [notice, t.notices]);
-  useSessionWatch({
-    session: session ?? null,
-    isSignedIn,
-    onEnded: () => window.location.assign("/session-expired"),
-  });
-  return (
-    <LinkProvider link={InertiaLink}>
-      <AppShell
-        product={product}
-        products={siblings(site?.products ?? [])}
-        organisation={site?.organisation ?? ""}
-        nav={nav}
-        links={{
-          helpHref: "/help",
-          active: within(page.url, "/help") ? "help" : undefined,
-        }}
-        account={{
-          viewer: user
-            ? {
-                kind: "person",
-                user: {
-                  name: user.name ?? t.via[user.via],
-                  role: t.via[user.via],
-                },
-                profileHref: site?.profile_url ?? "/preferences",
-                signOut: signOut(),
-              }
-            : { kind: "visitor", signInHref: "/sign-in" },
-          preferencesHref: "/preferences",
-          languages,
-          language: locale ?? "en",
-          onLanguageChange: changeLanguage,
-        }}
-        status={
-          cdr
-            ? cdr.state === "up"
-              ? { tone: "ok", label: t.status.up }
-              : { tone: "bad", label: t.status.down }
-            : undefined
-        }
-        crumbs={crumbs.map((crumb) => ({
-          href: crumb.href,
-          title: "nav" in crumb ? t.nav[crumb.nav] : crumb.title,
-        }))}
-        commands={useCommands(nav)}
-        shortcuts={[
-          {
-            heading: t.shortcuts.general,
-            shortcuts: generalShortcuts(t.shortcuts),
-          },
-        ]}
-        goTo={goToKeys(t.shortcuts)}
-        singleKeyShortcuts={preferences?.singleKeyShortcuts ?? true}
-        onNavigate={(href) => router.visit(href)}
-      >
-        {cdr?.state === "up" && cdr.sandbox ? (
-          <SandboxBand sandbox={cdr.sandbox} locale={locale ?? "en"} />
-        ) : null}
-        {children}
-        <footer className="mt-auto text-xs text-muted-foreground">
-          {fill(t.foot.line, {
-            version: build.version,
-            manufacturer: build.manufacturer,
-          })}
-          {" · "}
-          <Link
-            href="/help#about"
-            className="underline underline-offset-3 hover:text-foreground"
-          >
-            {t.foot.about}
-          </Link>
-        </footer>
-      </AppShell>
-    </LinkProvider>
-  );
+export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: FrameCrumb[]; children: ReactNode }>) {
+    const page = usePage();
+    const { user, session, locale, site, preferences, notice, cdr, product: build } = page.props;
+    const t = useViewerMessages();
+    const nav = useNav(page.url);
+    useEffect(() => {
+        const words = notice ? t.notices[notice] : undefined;
+        if (words) toast(words);
+    }, [notice, t.notices]);
+    useSessionWatch({
+        session: session ?? null,
+        isSignedIn,
+        onEnded: () => window.location.assign('/session-expired'),
+    });
+    return (
+        <LinkProvider link={InertiaLink}>
+            <AppShell
+                product={product}
+                products={siblings(site?.products ?? [])}
+                organisation={site?.organisation ?? ''}
+                nav={nav}
+                links={{
+                    helpHref: '/help',
+                    active: within(page.url, '/help') ? 'help' : undefined,
+                }}
+                account={{
+                    viewer: user
+                        ? {
+                              kind: 'person',
+                              user: {
+                                  name: user.name ?? t.via[user.via],
+                                  role: t.via[user.via],
+                              },
+                              profileHref: site?.profile_url ?? '/preferences',
+                              signOut: signOut(),
+                          }
+                        : { kind: 'visitor', signInHref: '/sign-in' },
+                    preferencesHref: '/preferences',
+                    languages,
+                    language: locale ?? 'en',
+                    onLanguageChange: changeLanguage,
+                }}
+                status={
+                    cdr
+                        ? cdr.state === 'up'
+                            ? { tone: 'ok', label: t.status.up }
+                            : { tone: 'bad', label: t.status.down }
+                        : undefined
+                }
+                crumbs={crumbs.map((crumb) => ({
+                    href: crumb.href,
+                    title: 'nav' in crumb ? t.nav[crumb.nav] : crumb.title,
+                }))}
+                commands={useCommands(nav)}
+                shortcuts={[
+                    {
+                        heading: t.shortcuts.general,
+                        shortcuts: generalShortcuts(t.shortcuts),
+                    },
+                ]}
+                goTo={goToKeys(t.shortcuts)}
+                singleKeyShortcuts={preferences?.singleKeyShortcuts ?? true}
+                onNavigate={(href) => router.visit(href)}
+            >
+                {cdr?.state === 'up' && cdr.sandbox ? (
+                    <SandboxBand sandbox={cdr.sandbox} locale={locale ?? 'en'} />
+                ) : null}
+                {children}
+                <footer className="mt-auto text-xs text-muted-foreground">
+                    {fill(t.foot.line, {
+                        version: build.version,
+                        manufacturer: build.manufacturer,
+                    })}
+                    {' · '}
+                    <Link href="/help#about" className="underline underline-offset-3 hover:text-foreground">
+                        {t.foot.about}
+                    </Link>
+                </footer>
+            </AppShell>
+        </LinkProvider>
+    );
 }
