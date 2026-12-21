@@ -24,6 +24,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { PlayIcon } from 'lucide-react';
 import type { FormEvent } from 'react';
 
+import { AqlText } from '@/components/AqlText';
 import { QueryResult } from '@/components/QueryResult';
 import { StoredQueryHeader, storedCrumbs } from '@/components/StoredQueryHeader';
 import { useViewerMessages } from '@/lang';
@@ -179,9 +180,9 @@ export default function StoredQueryRun({ query, run, picked }: Readonly<Props>) 
                                 <CardTitle>{shown ? fill(t.aqlOf, { version: shown.version }) : t.aql}</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <pre className="bg-muted overflow-x-auto rounded-md p-4 font-mono text-sm leading-relaxed">
+                                <AqlText label={shown ? fill(t.aqlOf, { version: shown.version }) : t.aql}>
                                     {shown?.aql ?? ''}
-                                </pre>
+                                </AqlText>
                             </CardContent>
                         </Card>
                     </div>

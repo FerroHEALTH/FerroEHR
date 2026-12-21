@@ -30,6 +30,7 @@ import { useState } from 'react';
 
 import { DeleteQueryVersion } from '@/components/DeleteQueryVersion';
 import { RefusalAlert } from '@/components/RefusalAlert';
+import { AqlText } from '@/components/AqlText';
 import { StoredQueryHeader, storedCrumbs } from '@/components/StoredQueryHeader';
 import { useViewerMessages } from '@/lang';
 import { lineDiff, storedHref } from '@/lib/stored';
@@ -165,7 +166,7 @@ export default function StoredQueryVersions({ query }: Readonly<Props>) {
                                 {diff.every((line) => line.kind === 'same') ? (
                                     <p className="text-muted-foreground text-sm">{t.same}</p>
                                 ) : (
-                                    <pre className="bg-muted overflow-x-auto rounded-md p-4 font-mono text-sm leading-relaxed">
+                                    <AqlText label={t.compare}>
                                         {diff.map((line, index) => (
                                             <span
                                                 key={`${String(index)}:${line.kind}`}
@@ -181,7 +182,7 @@ export default function StoredQueryVersions({ query }: Readonly<Props>) {
                                                 {line.text}
                                             </span>
                                         ))}
-                                    </pre>
+                                    </AqlText>
                                 )}
                             </CardContent>
                         </Card>
