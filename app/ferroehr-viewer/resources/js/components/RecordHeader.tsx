@@ -64,13 +64,14 @@ function Facts({ record, now }: Readonly<{ record: PatientRow; now: string }>) {
             ))}
             {record.subjectLast !== null ? (
                 <span className="inline-flex flex-wrap items-center gap-1">
-                    {t.subject}
-                    {record.namespace ? <span>{record.namespace} /</span> : null}
+                    <span className="hidden sm:inline">{t.subject}</span>
+                    {record.namespace ? <span className="hidden sm:inline">{record.namespace} /</span> : null}
                     <SubjectMask record={{ ...record, subjectLast: record.subjectLast }} />
-                    <span>·</span>
+                    <span className="hidden sm:inline">·</span>
                 </span>
             ) : null}
-            <span>
+            {/* A phone writes the facts and the masked subject only, as the canvas EHR-Phone draws them. */}
+            <span className="hidden sm:inline">
                 {t.ehr}{' '}
                 <code className="font-mono" title={record.ehrId}>
                     {record.ehrId.slice(0, 8)}…

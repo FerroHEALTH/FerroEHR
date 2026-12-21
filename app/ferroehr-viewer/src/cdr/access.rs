@@ -81,8 +81,13 @@ impl Cdr {
         audit: &str,
     ) -> Result<(), CdrError> {
         let request = version_put(format!("/ehr/{ehr_id}/ehr_access"), replaces, access, audit)?;
-        self.answer(&self.extensions, request, credential, StatusCode::NO_CONTENT)
-            .await
-            .map(drop)
+        self.answer(
+            &self.extensions,
+            request,
+            credential,
+            StatusCode::NO_CONTENT,
+        )
+        .await
+        .map(drop)
     }
 }

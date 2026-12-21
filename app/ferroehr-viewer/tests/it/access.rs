@@ -30,12 +30,10 @@ async fn serve_access(viewer: &Viewer) {
         .and(path(format!(
             "/ferroehr/rest/extensions/v1/ehr/{EHR}/versioned_ehr_access/revision_history"
         )))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_raw(
-                fixture("ehr-access-history.json").expect("a fixture"),
-                "application/json",
-            ),
-        )
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("ehr-access-history.json").expect("a fixture"),
+            "application/json",
+        ))
         .mount(&viewer.cdr)
         .await;
 }
@@ -58,10 +56,10 @@ async fn the_access_page_draws_each_directive_and_the_versions() {
     Mock::given(method("GET"))
         .and(path(access_path()))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(fixture("ehr-access.json").expect("a fixture"), "application/json"),
-        )
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("ehr-access.json").expect("a fixture"),
+            "application/json",
+        ))
         .expect(1)
         .mount(&viewer.cdr)
         .await;
@@ -78,11 +76,20 @@ async fn the_access_page_draws_each_directive_and_the_versions() {
         .equals("settings.value.number", 2)
         .equals("settings.value.defaultAccess", "open")
         .has_count("settings.value.directives", 3)
-        .equals("settings.value.directives.0.name", "Mental health notes hidden")
+        .equals(
+            "settings.value.directives.0.name",
+            "Mental health notes hidden",
+        )
         .equals("settings.value.directives.0.kind", "restriction")
         .equals("settings.value.directives.0.effect", "deny")
-        .equals("settings.value.directives.0.covers.0.0.kind", "sensitivities")
-        .equals("settings.value.directives.0.covers.0.0.values.0", "mental health")
+        .equals(
+            "settings.value.directives.0.covers.0.0.kind",
+            "sensitivities",
+        )
+        .equals(
+            "settings.value.directives.0.covers.0.0.values.0",
+            "mental health",
+        )
         .equals("settings.value.directives.0.from", "2026-11-30T00:00:00Z")
         .equals("settings.value.directives.0.until", Option::<String>::None)
         .equals("settings.value.directives.0.emergency", true)
@@ -228,10 +235,10 @@ async fn serve_current(viewer: &Viewer) {
     serve_access(viewer).await;
     Mock::given(method("GET"))
         .and(path(access_path()))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(fixture("ehr-access.json").expect("a fixture"), "application/json"),
-        )
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("ehr-access.json").expect("a fixture"),
+            "application/json",
+        ))
         .mount(&viewer.cdr)
         .await;
 }
@@ -241,7 +248,10 @@ async fn put(viewer: &Viewer, session: &str, edit: &Edit) -> laravel::testing::T
     viewer
         .app
         .put(format!("/patients/{EHR}/access"))
-        .header("referer", format!("http://localhost/patients/{EHR}/access/edit"))
+        .header(
+            "referer",
+            format!("http://localhost/patients/{EHR}/access/edit"),
+        )
         .json(edit)
         .cookie(SESSION_COOKIE, session)
         .await
@@ -316,10 +326,17 @@ async fn a_save_keeps_renames_removes_and_adds_directives() {
     let names: Vec<&str> = directives.iter().map(|d| text_of(&d.name)).collect();
     assert_eq!(
         names,
-        ["GP Lou may read everything", "Mental health notes hidden", "Added"]
+        [
+            "GP Lou may read everything",
+            "Mental health notes hidden",
+            "Added"
+        ]
     );
     assert!(directives[0].applies_to.is_some(), "the GP's party is kept");
-    assert!(directives[1].data.is_some(), "the restriction's data are kept");
+    assert!(
+        directives[1].data.is_some(),
+        "the restriction's data are kept"
+    );
     assert!(!directives[1].emergency_override, "the override is cleared");
     let period = directives[2].time_validity.as_ref().expect("a period");
     assert_eq!(

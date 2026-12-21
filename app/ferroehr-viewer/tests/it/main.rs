@@ -25,6 +25,7 @@ mod dashboard;
 mod ehrs;
 #[cfg(test)]
 mod help;
+mod parties;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]
@@ -36,8 +37,12 @@ mod provider;
 #[cfg(test)]
 mod record;
 #[cfg(test)]
+mod sandbox;
+#[cfg(test)]
 mod sign_in;
 #[cfg(test)]
 mod status;
+#[cfg(test)]
+mod stored;
 #[cfg(test)]
 mod support;
