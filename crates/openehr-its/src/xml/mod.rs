@@ -7,7 +7,7 @@
 //! A document is written in either of
 //! the two published wire lineages: `http://schemas.openehr.org/v1`
 //! (Release-1.0.2v2, the STABLE bundle) and `http://schemas.openehr.org/v2`
-//! (Release-2.0.0v2, TRIAL upstream). One generated impl set serves both: the
+//! (upstream master, TRIAL). One generated impl set serves both: the
 //! documents it writes differ only by the root `xmlns`, selected at serialize
 //! time. The two vendored SCHEMA bundles are not equivalent, though — the v1
 //! bundle is frozen at an older RM generation (`schemas/xml/PROVENANCE.md`
@@ -84,7 +84,7 @@ pub fn declared_abstract_root_type(element: &str) -> Option<&'static str> {
 /// The reader dispatches on local element names and `xsi:type`, never on the
 /// root `xmlns`, and both published lineages spell those alike, so both
 /// parse the same. The lineages differ in what their schemas accept
-/// (`docs/specs/openehr/ITS-XML/README.adoc` §"Releases and IM Versions";
+/// (`docs/specs/openehr/ITS-XML/README.md` §"Releases and IM Versions";
 /// `schemas/xml/PROVENANCE.md` §"Two lineages").
 ///
 /// # Errors

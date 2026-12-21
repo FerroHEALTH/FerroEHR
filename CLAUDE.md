@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-A pure-Rust, **openEHR-spec-conformant** CDR (ITS-REST 1.1.0 + AQL 1.1) in a single root Cargo workspace, with greenfield internals on PostgreSQL 18 and 19. The openEHR spec + serialization + REST-contract layer is **generated** from the official machine-readable specs; the application is **modern idiomatic Rust of our own design on top of the generated crates** (own storage, versioning and AQL engine), validated by the openEHR CNF conformance suite. EHRbase is prior art, never an oracle.
+A pure-Rust, **openEHR-spec-conformant** CDR (ITS-REST 1.2.0 + AQL 1.2, the development masters) in a single root Cargo workspace, with greenfield internals on PostgreSQL 18 and 19. The openEHR spec + serialization + REST-contract layer is **generated** from the official machine-readable specs; the application is **modern idiomatic Rust of our own design on top of the generated crates** (own storage, versioning and AQL engine), validated by the openEHR CNF conformance suite. EHRbase is prior art, never an oracle.
 
 **The tracker is GitHub Issues** (Issue workflow below); the public FerroEHR Roadmap board is a view over it (its readme carries the direction themes); deep working plans live in `docs/plans/`. Issues, PRs, `CHANGELOG.md` and git history are the authoritative record. **There is no ADR/design-doc layer:** decisions live in THIS file, `docs/architecture.md` and the code; a plan/design markdown is DELETED in the PR that implements it; the vendored specs are the only doc oracle.
 

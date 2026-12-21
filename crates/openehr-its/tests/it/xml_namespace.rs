@@ -5,7 +5,7 @@
 #![expect(clippy::expect_used, reason = "test assertions/diagnostics/fixtures")]
 //! The two published ITS-XML wire lineages over ONE generated codec.
 //!
-//! `docs/specs/openehr/ITS-XML/README.adoc` §"Releases and IM Versions"
+//! `docs/specs/openehr/ITS-XML/README.md` §"Releases and IM Versions"
 //! describes the `Release-2.0.0` change to the DOCUMENTS: it is "a major
 //! version" in which "the internal namespace used in the schemas is also
 //! changed to `http://schemas.openehr.org/v2`", with the older STABLE bundle
