@@ -1,0 +1,182 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A record's status: `GET /patients/{ehr_id}/status` draws the current
+//! `EHR_STATUS` with its versions, and `PUT /patients/{ehr_id}/status` saves
+//! a new version of it.
+//!
+//! The path holds the EHR id the CDR minted and nothing else; the subject id
+//! travels only in the body of a save. A refusal comes back to the sheet as
+//! the `cdr` error, a version that is no longer the latest as the `version`
+//! error. No subject id or reason reaches a log line.
+
+use axum::extract::Path;
+use http::StatusCode;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::validation::invalid;
+use openehr_base::v1_3::base_types::identification::generic_id::GenericId;
+use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
+use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
+use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
+use uuid::Uuid;
+
+use crate::cdr::status::{MODIFICATION, audit_details};
+use crate::cdr::{Cdr, CdrError};
+use crate::http::handlers::record::header;
+use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::views::composition::revisions;
+use crate::views::part::Part;
+use crate::views::status::{EhrFacts, Status};
+use crate::views::user::Signed;
+
+/// A new version of the status as the sheet posts it.
+#[laravel::input]
+#[serde(rename_all = "camelCase")]
+#[validate(anyone)]
+pub struct StatusInput {
+    /// The version the sheet was drawn from, the one the save replaces.
+    #[validate(required.message("version"))]
+    version: String,
+    /// `is_queryable`.
+    #[serde(default)]
+    queryable: bool,
+    /// `is_modifiable`.
+    #[serde(default)]
+    modifiable: bool,
+    /// The namespace of the subject reference.
+    namespace: Option<String>,
+    /// A new subject id; empty keeps the stored one.
+    subject: Option<String>,
+    /// Why the status changes, the version's audit description.
+    // NOTE: ITS-REST 1.1.0 overview, "openehr-audit-details": the reason travels as a quoted
+    // header value, which ends at a double quote and carries visible ASCII as text.
+    #[validate(
+        required.message("reason"),
+        max_length(500).message("reasonLength"),
+        regex(r"\A[ !#-~]*\z").message("reasonText")
+    )]
+    reason: String,
+}
+
+impl std::fmt::Debug for StatusInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StatusInput")
+            .field("queryable", &self.queryable)
+            .field("modifiable", &self.modifiable)
+            .field("subject", &self.subject.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+/// `GET /patients/{ehr_id}/status`: the record's current `EHR_STATUS`, the
+/// facts of its `EHR` and the versions of the status, newest first.
+///
+/// # Errors
+/// Fails with a `404` when the CDR holds no EHR `ehr_id`.
+pub async fn show(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path(ehr_id): Path<Uuid>,
+) -> laravel::Result<Page> {
+    let (head, status, history, ehr) = futures::join!(
+        cdr.record(&credential, ehr_id),
+        cdr.ehr_status(&credential, ehr_id),
+        cdr.ehr_status_history(&credential, ehr_id),
+        cdr.ehr(&credential, ehr_id),
+    );
+    let record = header(head)?;
+    Ok(inertia::render(
+        "Record/Status",
+        props! {
+            ehrId => ehr_id,
+            record => record,
+            status => Part::of("EHR status", status, |status| Status::from(&status)),
+            ehr => Part::of("EHR", ehr, |ehr| EhrFacts::from(&ehr)),
+            revisions => Part::of("EHR status history", history, |history| revisions(&history)),
+            now => jiff::Timestamp::now().to_string(),
+        },
+    ))
+}
+
+/// The text of `value` with its surrounding white space removed, or `None`
+/// when nothing is left.
+fn given(value: Option<String>) -> Option<String> {
+    value
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
+/// `status` with the switches and the subject `input` posts: an empty
+/// subject id keeps the stored id under the posted namespace.
+///
+/// # Errors
+/// Fails validation with `subject` when a subject id comes without a
+/// namespace, or a namespace for a status with no subject and no new id.
+fn changed(mut status: EhrStatus, input: &StatusInput) -> laravel::Result<EhrStatus> {
+    status.is_queryable = input.queryable;
+    status.is_modifiable = input.modifiable;
+    let namespace = given(input.namespace.clone());
+    let subject = given(input.subject.clone());
+    status.subject.external_ref = match (namespace, subject, status.subject.external_ref.take()) {
+        (Some(namespace), Some(id), _) => Some(Box::new(PartyRef {
+            namespace: namespace.clone(),
+            r#type: String::from("PERSON"),
+            id: ObjectId::GenericId(GenericId {
+                value: id,
+                scheme: namespace,
+            }),
+        })),
+        (Some(namespace), None, Some(mut reference)) => {
+            reference.namespace = namespace;
+            Some(reference)
+        }
+        (None, None, kept) => kept,
+        (None, Some(_), _) | (Some(_), None, None) => invalid!(subject => "both"),
+    };
+    Ok(status)
+}
+
+/// `PUT /patients/{ehr_id}/status`: saves the posted status as the version
+/// after the one the sheet was drawn from.
+///
+/// # Errors
+/// Fails validation with `version` when a newer version was saved since the
+/// sheet was drawn, with `subject` for a subject id without its namespace,
+/// with `reason` for a reason no header carries, and with `cdr` for any other
+/// refusal or failure of the CDR.
+pub async fn update(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path(ehr_id): Path<Uuid>,
+    Valid(input): Valid<StatusInput>,
+) -> laravel::Result<Redirect> {
+    let Ok(audit) = audit_details(MODIFICATION, input.reason.trim()) else {
+        invalid!(reason => "reasonText");
+    };
+    let current = match cdr.ehr_status(&credential, ehr_id).await {
+        Ok(current) => current,
+        Err(error) => return refused(&error),
+    };
+    let status = changed(current, &input)?;
+    match cdr
+        .update_ehr_status(&credential, ehr_id, &input.version, &status, &audit)
+        .await
+    {
+        Ok(()) => {
+            Ok(Redirect::to(format!("/patients/{ehr_id}/status")).with(NOTICE, "statusSaved"))
+        }
+        Err(error) => refused(&error),
+    }
+}
+
+/// The form error for a save the CDR refused: a `412` is a newer version
+/// saved since the sheet was drawn, anything else the failure's code.
+fn refused<T>(error: &CdrError) -> laravel::Result<T> {
+    let failure = error.failure();
+    tracing::warn!(write = "save an EHR status", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
+    if error.refused() == Some(StatusCode::PRECONDITION_FAILED) {
+        invalid!(version => "stale");
+    }
+    invalid!(cdr => failure.to_string());
+}

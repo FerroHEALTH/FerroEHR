@@ -97,6 +97,12 @@ const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
 
+/** An EHR, below the root. */
+const EHR = /^openehr\/v1\/ehr\/[0-9a-f-]+$/;
+
+/** The revision history of an EHR's status, below the root. */
+const STATUS_HISTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history$/;
+
 /** A composition's revision history, below the root. */
 const REVISIONS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/[0-9a-f-]+\/revision_history$/;
 
@@ -233,6 +239,22 @@ const server = createServer((request, response) => {
             const document = documents.get(accept);
             response.writeHead(document ? 200 : 406, { 'content-type': accept, 'cache-control': 'no-store' });
             response.end(document ?? '');
+            return;
+        }
+        if (request.method === 'PUT' && below !== null && EHR_STATUS.test(below)) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
+        if (request.method === 'GET' && below !== null && STATUS_HISTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('ehr-status-history.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && EHR.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('ehr.json', fixtures)));
             return;
         }
         if (request.method === 'GET' && below !== null && EHR_STATUS.test(below)) {

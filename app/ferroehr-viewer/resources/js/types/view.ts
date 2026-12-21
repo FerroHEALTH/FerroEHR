@@ -108,3 +108,17 @@ export type Analyte = {
     time: string | null;
     laboratory: string | null;
 };
+
+/** A record's current `EHR_STATUS` (`views::status::Status`); the subject id itself never arrives. */
+export type EhrStatusView = {
+    version: string | null;
+    number: number | null;
+    queryable: boolean;
+    modifiable: boolean;
+    hasSubject: boolean;
+    namespace: string | null;
+    otherDetails: string | null;
+};
+
+/** The facts of a record's `EHR` (`views::status::EhrFacts`). */
+export type EhrFacts = { created: string; system: string };
