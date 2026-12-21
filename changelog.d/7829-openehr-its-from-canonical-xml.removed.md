@@ -1,0 +1,1 @@
+- **`openehr_its::xml::from_canonical_xml` is gone; call `openehr_its::xml::runtime::from_xml`.** The function only forwarded to it.

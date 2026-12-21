@@ -17,6 +17,44 @@
     </thead>
     <tbody>
     <tr>
+        <th colspan="4"><a href="https://specifications.openehr.org/releases/ITS-REST/latest" target="_blank" rel="noopener">Release-1.2.0</a></th>
+    </tr>
+    <tr>
+        <td>5.14</td>
+        <td><a href="https://specifications.openehr.org/tickets/SPECPR-392" target="_blank" rel="noopener">SPECPR-392</a>:
+            Use a reverse domain name (<code>org.example.ehr1</code>) as the <code>creating_system_id</code> in the <code>OBJECT_VERSION_ID</code> examples, instead of the server host name; fix a single-colon version uid example and an unterminated <code>ETag</code> example</td>
+        <td>J Zeilstra, S Kohler</td>
+        <td>18 Dec 2026</td>
+    </tr>
+    <tr>
+        <td>5.13</td>
+        <td><a href="https://specifications.openehr.org/tickets/SPECPR-488" target="_blank" rel="noopener">SPECPR-488</a>:
+            Fix the Simplified Formats links in the CONTRIBUTION create/get descriptions; fix the "PAttern" typo in the <code>concept</code> query parameter; state that the <code>openehr-item-tag</code> headers do not apply to FOLDER</td>
+        <td>A Vidrean, S Kohler</td>
+        <td>18 Dec 2026</td>
+    </tr>
+    <tr>
+        <td>5.12</td>
+        <td><a href="https://specifications.openehr.org/tickets/SPECPR-470" target="_blank" rel="noopener">SPECPR-470</a>:
+            Add property descriptions to the System API <code>Options</code> response schema (<code>solution</code>, <code>solution_version</code>, <code>vendor</code>, <code>restapi_specs_version</code>, <code>conformance_profile</code>, <code>endpoints</code>); the descriptions contributed in PR #112 had only been applied to the generated file and were lost on rebundling</td>
+        <td>J Holslag, S Kohler</td>
+        <td>18 Dec 2026</td>
+    </tr>
+    <tr>
+        <td>5.11</td>
+        <td><a href="https://specifications.openehr.org/tickets/SPECPR-305" target="_blank" rel="noopener">SPECPR-305</a>:
+            Specify the default <code>change_type</code> and <code>lifecycle_state</code> applied by the server when a direct <code>POST</code>, <code>PUT</code> or <code>DELETE</code> commit carries no <code>openehr-audit-details</code> / <code>openehr-version</code> header, and which change types are reserved for the CONTRIBUTION endpoint</td>
+        <td>P Pazos, S Kohler</td>
+        <td>16 Oct 2026</td>
+    </tr>
+    <tr>
+        <td>5.10</td>
+        <td><a href="https://specifications.openehr.org/tickets/SPECPR-428" target="_blank" rel="noopener">SPECPR-428</a>:
+            Rename the summaries of the <code>VERSION</code>-returning operations from "Get versioned X version at time / by id" to "Get X version at time" and "Get X version by version id" (EHR_STATUS, COMPOSITION, PARTY), since these operations return a <code>VERSION</code>, not a <code>VERSIONED_OBJECT</code>; operation ids unchanged</td>
+        <td>P Pazos, S Kohler</td>
+        <td>09 Oct 2026</td>
+    </tr>
+    <tr>
         <th colspan="4"><a href="https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0" target="_blank" rel="noopener">Release-1.1.0</a></th>
     </tr>
     <tr>

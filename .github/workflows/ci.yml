@@ -112,37 +112,18 @@ env:
   # replaced and every entry outside main (#6388).
 
 jobs:
-  # ── Change detection: cargo jobs run ONLY when build-relevant paths change ──
-  # Allowlist (owner ruling 2026-07-17: no Rust-affecting change → no cargo
-  # jobs, workflow-only and docs-only PRs included): app/, crates/, tools/,
-  # scripts/, .cargo/, .config/, Cargo.toml, Cargo.lock, rust-toolchain.toml,
-  # rustfmt.toml, clippy.toml, deny.toml. Everything else (docs/, website/,
-  # .claude/, .github/, markdown, compose files, assets) skips the cargo
-  # jobs. GitHub treats a skipped required check as satisfied, so branch
-  # protection is unaffected; a workflow-gating bug surfaces on the next
-  # code-touching PR, which is acceptable.
-  #
-  # TWO NARROW EXCEPTIONS to "not build-relevant" (#2373), both instances of
-  # the rule the viewer/helm/chart_boot filters below already state — a
-  # change to a job's own recipe exercises the job it changes:
-  #   * `workflows` — this file. A workflow-only PR skipped EVERY cargo lane,
-  #     including the lane whose recipe it was editing, so a narrowed clippy
-  #     invocation or a dropped feature combination went in unexercised. It
-  #     re-triggers the three RECIPE-BEARING cargo lanes (clippy, deny,
-  #     test) rather than every cargo lane: those three
-  #     encode WHICH surface is verified — which crates, which features, which
-  #     flags, which extra guard scripts — so an edit there can NARROW what CI
-  #     checks while every lane still reports green. The single-command lanes
-  #     (fmt, doc, codegen-drift, unused-deps) run one canonical
-  #     whole-workspace command with no surface to narrow; a broken edit there
-  #     fails that lane outright on the next code-touching PR, which is the
-  #     same trade-off the paragraph above already accepts.
-  #   * `vex` — the VEX gates that run inside the `deny` job
-  #     (`vex-reachability.sh` reads the generated OpenVEX document,
-  #     `advisory-exceptions.sh` reads `deny.toml`) plus the two check scripts
-  #     themselves. `deny.toml` is already in the code allowlist; the VEX
-  #     documents and those scripts are not, so a `security/vex/**`-only PR
-  #     skipped the job that enforces them (#2370).
+  # ── Change detection: each lane runs for what the change reaches (#7929) ──
+  # The package lanes read `affected` (scripts/lib/affected.sh, the cargo
+  # metadata graph): `server` for a package other than the viewer (the test
+  # build and shards, the bin link, the feature combos, codegen drift, the
+  # server binary and the deploy probes), `viewer_crate` for the viewer, the
+  # package list for clippy and rustdoc. The lanes no package feeds read
+  # their paths from scripts/lib/change-lanes.sh, which also names the
+  # recipe each lane runs, so a change to one exercises its lane (#2373,
+  # #2370). A change that reaches every package (the toolchain, .github/,
+  # scripts/lib/, a third-party dependency) runs every lane. The merge group
+  # selects the same way over the whole group. A lane detection skipped
+  # passes `conclusion`; a lane that failed or was cancelled fails it.
   changes:
     name: change detection
     runs-on: ubuntu-latest
@@ -155,7 +136,7 @@ jobs:
     outputs:
       postgres_image: ${{ steps.postgres.outputs.image }}
       code: ${{ steps.filter.outputs.code }}
-      code_runs: ${{ steps.filter.outputs.code_runs }}
+      codegen: ${{ steps.filter.outputs.codegen }}
       viewer: ${{ steps.filter.outputs.viewer }}
       server_dockerfile: ${{ steps.filter.outputs.server_dockerfile }}
       viewer_dockerfile: ${{ steps.filter.outputs.viewer_dockerfile }}
@@ -208,6 +189,38 @@ jobs:
           set -euo pipefail
           bash scripts/checks/binary-consumers.sh --self-test
           bash scripts/checks/binary-consumers.sh
+      # The packages the cargo lanes build, from the cargo metadata graph
+      # (#6519). A pull request measures its own change; a merge group the
+      # whole group, from where it forked from the base branch, since GitHub
+      # merges every entry of a group once its last entry passes (#5741). A
+      # push, a schedule and an unresolvable base select every package. The
+      # runner's stable cargo reads the metadata, so no toolchain downloads.
+      - id: affected
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref }}
+          HEAD_SHA: ${{ github.sha }}
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          set -euo pipefail
+          bash scripts/lib/affected.sh --self-test
+          base=""; head=""
+          if [ "$EVENT_NAME" = pull_request ]; then
+            base="$PR_BASE"; head="$PR_HEAD"
+          elif [ "$EVENT_NAME" = merge_group ]; then
+            base="$(git merge-base "origin/${QUEUE_BASE_REF#refs/heads/}" "$HEAD_SHA" 2>/dev/null || true)"
+            head="$HEAD_SHA"
+          fi
+          if [ -n "$base" ] && git rev-parse --verify --quiet "$base" >/dev/null \
+            && out="$(bash scripts/lib/affected.sh "$base" "$head")"; then
+            :
+          else
+            out="$(bash scripts/lib/affected.sh --all)"
+          fi
+          echo "$out" | tee -a "$GITHUB_OUTPUT"
       - id: filter
         shell: bash
         env:
@@ -217,6 +230,7 @@ jobs:
           QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_SHA: ${{ github.sha }}
+          REACHES_ALL: ${{ steps.affected.outputs.all }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "pull_request" ]; then
@@ -241,12 +255,17 @@ jobs:
           # so omitting one turns "run everything" into "silently gate nothing".
           # The paths are the change's own, read from its merge base with the
           # base (#4129), so a branch behind main is not gated on main's paths.
-          if ! git rev-parse --verify --quiet "$base" >/dev/null \
+          # A pull request or a merge group that touches a build input every
+          # package reads (the toolchain, .github/, the shared scripts, a
+          # third-party dependency: scripts/lib/affected.sh) runs every lane too
+          # (#7929). A push keeps its own diff: it selects every package anyway.
+          if [[ "$REACHES_ALL" = true && ( "$EVENT_NAME" = pull_request || "$EVENT_NAME" = merge_group ) ]] \
+            || ! git rev-parse --verify --quiet "$base" >/dev/null \
             || ! changed=$(bash scripts/lib/changed-paths.sh "$base" "$head"); then
-            echo "Base $base unavailable or unrelated — treating as a change to everything."
+            echo "Base $base unavailable or unrelated, or the change reaches every package: treating as a change to everything."
             {
               echo "code=true"
-              echo "code_runs=true"
+              echo "codegen=true"
               echo "viewer=true"
               echo "server_dockerfile=true"
               echo "viewer_dockerfile=true"
@@ -278,7 +297,6 @@ jobs:
           ran="$(bash scripts/lib/change-lanes.sh ci <<<"$runs")"
           {
             sed -n '/^code=/p' <<<"$full"
-            sed -n 's/^code=/code_runs=/p' <<<"$ran"
             sed '/^code=/d' <<<"$ran"
             # The conformance lane (#4539): the catalogue runs in this workflow
             # on a pull request.
@@ -344,38 +362,6 @@ jobs:
             echo "queue_verified=$verified"
             echo "cache_refresh=$refresh"
           } >> "$GITHUB_OUTPUT"
-      # The packages the cargo lanes build, from the cargo metadata graph
-      # (#6519). A pull request measures its own change; a merge group the
-      # whole group, from where it forked from the base branch, since GitHub
-      # merges every entry of a group once its last entry passes (#5741). A
-      # push, a schedule and an unresolvable base select every package. The
-      # runner's stable cargo reads the metadata, so no toolchain downloads.
-      - id: affected
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref }}
-          HEAD_SHA: ${{ github.sha }}
-          RUSTUP_TOOLCHAIN: stable
-        run: |
-          set -euo pipefail
-          bash scripts/lib/affected.sh --self-test
-          base=""; head=""
-          if [ "$EVENT_NAME" = pull_request ]; then
-            base="$PR_BASE"; head="$PR_HEAD"
-          elif [ "$EVENT_NAME" = merge_group ]; then
-            base="$(git merge-base "origin/${QUEUE_BASE_REF#refs/heads/}" "$HEAD_SHA" 2>/dev/null || true)"
-            head="$HEAD_SHA"
-          fi
-          if [ -n "$base" ] && git rev-parse --verify --quiet "$base" >/dev/null \
-            && out="$(bash scripts/lib/affected.sh "$base" "$head")"; then
-            :
-          else
-            out="$(bash scripts/lib/affected.sh --all)"
-          fi
-          echo "$out" | tee -a "$GITHUB_OUTPUT"
       # Each lane's shard list and its divisor, both from the one constant, so a
       # matrix and its `--partition n/N` can never disagree.
       - id: shards
@@ -1608,7 +1594,7 @@ jobs:
   codegen-drift:
     name: codegen drift
     needs: changes
-    if: github.event_name != 'merge_group' && (needs.changes.outputs.code == 'true' && (needs.changes.outputs.queue_verified != 'true' || contains(fromJSON(needs.changes.outputs.cache_refresh), 'codegen-drift')))
+    if: github.event_name != 'merge_group' && ((needs.changes.outputs.server == 'true' || needs.changes.outputs.codegen == 'true') && (needs.changes.outputs.queue_verified != 'true' || contains(fromJSON(needs.changes.outputs.cache_refresh), 'codegen-drift')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -1856,6 +1842,32 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ needs.changes.outputs.test_shard_count }}
+      # A failed shard may be the served-OpenAPI snapshot check, whose writer is
+      # an ignored test that needs this job's PostgreSQL (#7930). It runs here
+      # on failure, and the regenerated file is uploaded only when it differs,
+      # so the author commits the writer's output, never a hand edit.
+      - name: Regenerate the served OpenAPI snapshot
+        if: failure()
+        id: snapshot
+        run: |
+          set -euo pipefail
+          cargo-nextest nextest run --archive-file "$RUNNER_TEMP/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-tests=pass --profile ci --run-ignored only -E 'test(=served_openapi_snapshot::write_the_served_openapi_snapshot)'
+          snapshot=app/ferroehr-rest/tests/it/snapshots/served-openapi.json
+          if ! git diff --quiet -- "$snapshot"; then
+            mkdir -p "$RUNNER_TEMP/served-openapi"
+            cp "$snapshot" "$RUNNER_TEMP/served-openapi/served-openapi.json"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::The served OpenAPI document differs from its snapshot; commit the artifact served-openapi-${SHARD} as ${snapshot}."
+          fi
+        env:
+          SHARD: ${{ matrix.shard }}
+      - if: failure() && steps.snapshot.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: served-openapi-${{ matrix.shard }}
+          path: ${{ runner.temp }}/served-openapi/served-openapi.json
+          if-no-files-found: error
+          retention-days: 7
 
   # The same suite on PostgreSQL 18, the oldest release FerroEHR supports
   # (#7435). The upstream image runs as a plain container, so it takes the CI
@@ -2291,7 +2303,7 @@ jobs:
   deploy-probe:
     name: deploy-probe
     needs: [changes, ui-e2e-binary]
-    if: github.event_name != 'merge_group' && ((needs.changes.outputs.code_runs == 'true' || needs.changes.outputs.deploy == 'true') && needs.changes.outputs.queue_verified != 'true')
+    if: github.event_name != 'merge_group' && ((needs.changes.outputs.server == 'true' || needs.changes.outputs.deploy == 'true') && needs.changes.outputs.queue_verified != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -2354,7 +2366,7 @@ jobs:
     needs: [changes, ui-e2e-binary]
     if: >-
       github.event_name != 'merge_group' &&
-      (needs.changes.outputs.code_runs == 'true' || needs.changes.outputs.deploy == 'true') &&
+      (needs.changes.outputs.server == 'true' || needs.changes.outputs.deploy == 'true') &&
       needs.changes.outputs.queue_verified != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -2462,7 +2474,7 @@ jobs:
       needs.changes.outputs.chart_boot == 'true' ||
       (needs.changes.outputs.perf == 'true' && github.event_name == 'push') ||
       (needs.changes.outputs.conformance == 'true' && github.event_name != 'push') ||
-      ((needs.changes.outputs.code_runs == 'true' || needs.changes.outputs.deploy == 'true') && needs.changes.outputs.queue_verified != 'true'))
+      ((needs.changes.outputs.server == 'true' || needs.changes.outputs.deploy == 'true') && needs.changes.outputs.queue_verified != 'true'))
     runs-on: ubuntu-latest
     # Generous: a binary-cache miss with a cold sccache is a full release
     # build of the first-party graph.
