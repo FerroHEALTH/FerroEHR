@@ -334,6 +334,7 @@ export const en = {
         saves: 'Saves as version {next}, replacing version {current}.',
         savesNew: 'Saves as a new version.',
         namespace: 'Subject namespace',
+        subjectId: 'Subject id',
         subjectKept: 'Leave empty to keep the stored id',
         subjectLine: 'The CDR keeps it without reading it.',
         reason: 'Reason for the change',
@@ -347,6 +348,14 @@ export const en = {
             reason: 'Say why the status changes.',
             reasonLength: 'Keep the reason under 500 characters.',
             reasonText: 'The reason takes letters without accents, digits and punctuation, and no double quote.',
+        } as Record<string, string>,
+        changes: {
+            creation: 'Created with the EHR',
+            amendment: 'Amendment',
+            modification: 'Modification',
+            synthesis: 'Synthesis',
+            deleted: 'Deleted',
+            attestation: 'Attestation',
         } as Record<string, string>,
     },
     contributions: {

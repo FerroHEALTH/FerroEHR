@@ -336,6 +336,7 @@ export const nl: Messages = {
         saves: 'Wordt opgeslagen als versie {next}, in plaats van versie {current}.',
         savesNew: 'Wordt opgeslagen als nieuwe versie.',
         namespace: 'Naamruimte van de persoon',
+        subjectId: 'Persoonsnummer',
         subjectKept: 'Laat leeg om het opgeslagen nummer te houden',
         subjectLine: 'Het CDR bewaart het zonder het te lezen.',
         reason: 'Reden van de wijziging',
@@ -350,6 +351,14 @@ export const nl: Messages = {
             reasonLength: 'Houd de reden onder 500 tekens.',
             reasonText:
                 'De reden bevat letters zonder accenten, cijfers en leestekens, en geen dubbel aanhalingsteken.',
+        } as Record<string, string>,
+        changes: {
+            creation: 'Aangemaakt met het EHR',
+            amendment: 'Correctie',
+            modification: 'Wijziging',
+            synthesis: 'Samenvoeging',
+            deleted: 'Verwijderd',
+            attestation: 'Bevestiging',
         } as Record<string, string>,
     },
     contributions: {
