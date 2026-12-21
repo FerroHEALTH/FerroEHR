@@ -13,6 +13,7 @@ pub mod contributions;
 pub mod dashboard;
 pub mod import;
 pub mod part;
+pub mod parties;
 pub mod patients;
 pub mod record;
 pub mod status;

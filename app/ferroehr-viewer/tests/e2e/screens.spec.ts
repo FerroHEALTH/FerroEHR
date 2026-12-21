@@ -245,6 +245,7 @@ test('the contributions of a record', async ({ page }) => {
     await page.getByRole('button', { name: 'Change type' }).click();
     await page.getByRole('option', { name: /Amendment/ }).click();
     await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
     await expect(page.getByRole('cell', { name: 'Dr Pat Example' })).toHaveCount(1);
     await capture(page, 'record-contributions-narrowed');
 });
@@ -488,4 +489,45 @@ test.describe('signed out', () => {
         await page.goto('/');
         await expect(page).toHaveURL(/\/sign-in$/);
     });
+});
+
+test('the party list', async ({ page }) => {
+    await page.goto('/parties');
+    await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
+    await expect(page.locator('#main').getByText('Acme Hospital')).toBeVisible();
+    await expect(page.getByText('Healthcare provider')).toBeVisible();
+    await expect(page.getByText('1,206 parties')).toBeVisible();
+    await capture(page, 'parties');
+});
+
+test('a party search', async ({ page }) => {
+    await page.goto('/parties');
+    await page.getByRole('searchbox', { name: 'Search by name or identifier' }).fill('example');
+    await page
+        .getByRole('search', { name: 'Search by name or identifier' })
+        .getByRole('button', { name: 'Search', exact: true })
+        .click();
+    await expect(page.getByText('Dr Pat Example')).toBeVisible();
+    await expect(page.locator('#main').getByText('Acme Hospital')).toHaveCount(0);
+    await capture(page, 'parties-search');
+});
+
+test('the party list narrowed to one kind', async ({ page }) => {
+    await page.goto('/parties');
+    await page.getByRole('button', { name: 'Kind' }).click();
+    await page.getByRole('option', { name: 'Group' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(page.getByText('Ward 4')).toBeVisible();
+    await expect(page.locator('#main').getByText('Acme Hospital')).toHaveCount(0);
+});
+
+test("a person's revealed identifier", async ({ page }) => {
+    await page.goto('/parties');
+    await page
+        .getByRole('button', { name: /Reveal/ })
+        .first()
+        .click();
+    await expect(page.getByText('SYN-BIG-2210')).toBeVisible();
+    await capture(page, 'parties-reveal', { fullPage: false });
 });
