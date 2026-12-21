@@ -11,7 +11,10 @@ export type Failure = {
 export type Part<T> = { state: 'read'; value: T } | { state: 'failed'; failure: Failure };
 
 /** Whether the CDR answers its status document (`CdrState`). */
-export type CdrState = { state: 'up'; version: string } | { state: 'down' };
+export type CdrState = { state: 'up'; version: string; sandbox: Sandbox | null } | { state: 'down' };
+
+/** The band a `sandbox` CDR raises: the count of open production safeguards, `null` when the user may not read it (`Sandbox`). */
+export type Sandbox = { open: number | null };
 
 /** One EHR of the patient list, which is also a record's header (`views::patients::Row`). */
 export type PatientRow = {

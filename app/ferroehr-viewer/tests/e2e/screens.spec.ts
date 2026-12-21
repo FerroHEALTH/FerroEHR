@@ -16,6 +16,10 @@ test('the overview reads the CDR', async ({ page }, info) => {
     await expect(page.getByText('The CDR', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('org.example.vitals').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('Nothing needs attention.')).toBeVisible();
+    await expect(
+        page.getByRole('alert').filter({ hasText: '2 production safeguards are open.' }),
+        'the sandbox band',
+    ).toBeVisible();
     await capture(page, 'overview');
 });
 

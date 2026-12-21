@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
+import { SandboxBand } from '@/components/SandboxBand';
 import { languages, useViewerMessages } from '@/lang';
 import { product, siblings } from '@/lib/brand';
 import { changeLanguage, isSignedIn, signOut } from '@/lib/session';
@@ -183,6 +184,9 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                 singleKeyShortcuts={preferences?.singleKeyShortcuts ?? true}
                 onNavigate={(href) => router.visit(href)}
             >
+                {cdr?.state === 'up' && cdr.sandbox ? (
+                    <SandboxBand sandbox={cdr.sandbox} locale={locale ?? 'en'} />
+                ) : null}
                 {children}
             </AppShell>
         </LinkProvider>

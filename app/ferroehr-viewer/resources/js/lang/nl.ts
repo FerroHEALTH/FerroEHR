@@ -48,6 +48,11 @@ export const nl: Messages = {
         up: 'CDR bereikbaar',
         down: 'CDR antwoordt niet',
     },
+    sandbox: {
+        title: 'Sandbox:',
+        open: { one: '{count} productiewaarborg staat open.', other: '{count} productiewaarborgen staan open.' },
+        rule: 'Deze omgeving mag geen echte patiëntgegevens bevatten.',
+    },
     notices: {
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
         preferencesSaved: 'Uw voorkeuren zijn in deze browser bewaard.',

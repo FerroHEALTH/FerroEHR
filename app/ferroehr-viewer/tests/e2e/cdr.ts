@@ -104,6 +104,9 @@ function committedOn(from: string): number {
     return 2100 + ((day.getUTCDate() * 37) % 600) - (weekend ? 900 : 0);
 }
 
+/** The full status document of the CDR's management surface, on the API's origin. */
+const MANAGEMENT_STATUS = '/management/status';
+
 /** Where the CDR serves its patient list, below the root. */
 const PATIENT_LIST = 'extensions/v1/admin/patient-list';
 
@@ -252,6 +255,11 @@ const server = createServer((request, response) => {
         }
         const below = url.pathname.startsWith(ROOT) ? url.pathname.slice(ROOT.length) : null;
         const headers = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+        if (request.method === 'GET' && url.pathname === MANAGEMENT_STATUS) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('full-status.json', fixtures)));
+            return;
+        }
         const who = account(request);
         if (who === 'synthetic-refused' && `${request.method} ${below}` !== SIGN_IN_CHECK) {
             response.writeHead(503, headers);
