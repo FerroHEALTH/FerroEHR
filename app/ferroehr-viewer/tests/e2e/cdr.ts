@@ -228,6 +228,50 @@ function patientPage(query: PatientQuery) {
     return { patients: all.slice(query.offset, query.offset + query.limit), total: all.length };
 }
 
+/** A party of the demographic store, below the root: a role from `roles.json`, else a party of the list. */
+const DEMOGRAPHIC = /^openehr\/v1\/demographic\/(person|organisation|group|agent|role)\/([0-9a-f-]+)$/;
+
+/** One party of the invented list, as much of it as the stub reads. */
+type Party = {
+    _type: string;
+    uid: { value: string };
+    identities: { details: { items?: { value?: { value?: string } }[] } }[];
+    relationships?: unknown[];
+};
+
+/** The invented parties a party query keeps: its root class, a name part and whether one has a relationship. */
+function partyPage(aql: string, parameters: Record<string, string>) {
+    const set = JSON.parse(readFileSync(new URL('parties.json', fixtures), 'utf8')) as {
+        columns: unknown[];
+        rows: [Party][];
+    };
+    const root = /CONTAINS (\w+) p|FROM (\w+) p/.exec(aql);
+    const kind = root?.[1] ?? root?.[2] ?? 'PARTY';
+    const part = (parameters.name ?? '').replaceAll('*', '').toLowerCase();
+    const rows = set.rows.filter(([party]) => {
+        const words = (party.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');
+        return (
+            (kind === 'PARTY' || party._type === kind) &&
+            (part === '' || words.toLowerCase().includes(part)) &&
+            (!aql.includes('EXISTS p/relationships') || (party.relationships ?? []).length > 0)
+        );
+    });
+    if (aql.startsWith('SELECT COUNT')) {
+        const narrowed = kind !== 'PARTY' || part !== '' || aql.includes('EXISTS');
+        return { columns: [{ name: 'count' }], rows: [[narrowed ? rows.length : 1206]] };
+    }
+    return { columns: set.columns, rows };
+}
+
+/** The invented party `uid` of `kind`, or none. */
+function demographicParty(kind: string, uid: string): unknown {
+    if (kind === 'role') {
+        return (JSON.parse(readFileSync(new URL('roles.json', fixtures), 'utf8')) as Record<string, unknown>)[uid];
+    }
+    const set = JSON.parse(readFileSync(new URL('parties.json', fixtures), 'utf8')) as { rows: [Party][] };
+    return set.rows.map(([party]) => party).find((party) => party.uid.value.startsWith(`${uid}::`));
+}
+
 /** The body of `request`, read whole. */
 async function body(request: IncomingMessage): Promise<string> {
     const chunks: Buffer[] = [];
@@ -375,11 +419,23 @@ const server = createServer((request, response) => {
             response.end(readFileSync(new URL('ehr-status.json', fixtures)));
             return;
         }
+        const demographic = below === null ? null : DEMOGRAPHIC.exec(below);
+        if (request.method === 'GET' && demographic) {
+            const party = demographicParty(demographic[1] ?? '', demographic[2] ?? '');
+            response.writeHead(party ? 200 : 404, headers);
+            response.end(JSON.stringify(party ?? { message: 'the stub CDR holds no such party' }));
+            return;
+        }
         if (request.method === 'POST' && below === 'openehr/v1/query/aql') {
             const query = JSON.parse(await body(request)) as {
                 q: string;
                 query_parameters?: Record<string, string>;
             };
+            if (/ (VERSION v CONTAINS|FROM) (PARTY|PERSON|ORGANISATION|GROUP|AGENT|ROLE) p/.test(query.q)) {
+                response.writeHead(200, headers);
+                response.end(JSON.stringify(partyPage(query.q, query.query_parameters ?? {})));
+                return;
+            }
             const fixture = countFixture(query.q);
             const from = query.query_parameters?.from;
             response.writeHead(200, headers);
