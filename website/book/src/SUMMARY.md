@@ -65,6 +65,7 @@
 - [FerroEHR Viewer](viewer/index.md)
   - [Overview](viewer/overview.md)
   - [Patients](viewer/patients.md)
+  - [Parties](viewer/parties.md)
   - [Queries](viewer/queries.md)
   - [Preferences](viewer/preferences.md)
 

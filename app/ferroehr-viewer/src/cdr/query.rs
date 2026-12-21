@@ -117,11 +117,25 @@ pub fn parameters(fields: &BTreeMap<String, Option<String>>) -> QueryParameters 
         .collect()
 }
 
+/// `text` with the wildcards and the escape of an AQL `LIKE` pattern escaped
+/// (AQL 1.1, the `LIKE` operator: `*` and `?` match, `\` escapes).
+#[must_use]
+pub fn like_literal(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        if matches!(character, '*' | '?' | '\\') {
+            escaped.push('\\');
+        }
+        escaped.push(character);
+    }
+    escaped
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::parameters;
+    use super::{like_literal, parameters};
 
     #[test]
     fn a_number_binds_as_a_number_and_a_quoted_one_as_text() {
@@ -134,5 +148,10 @@ mod tests {
         ]);
         let bound = serde_json::to_string(&parameters(&fields)).expect("a JSON object");
         assert_eq!(bound, r#"{"code":"10","limit":10,"since":"2026-11-01"}"#);
+    }
+
+    #[test]
+    fn a_name_keeps_its_wildcards_literal() {
+        assert_eq!(like_literal(r"a*b?c\"), r"a\*b\?c\\");
     }
 }

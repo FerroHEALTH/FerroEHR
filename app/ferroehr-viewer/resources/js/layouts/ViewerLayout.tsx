@@ -15,6 +15,7 @@ import {
     BlocksIcon,
     BookmarkIcon,
     CodeIcon,
+    ContactIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
     SlidersHorizontalIcon,
@@ -65,6 +66,12 @@ function useNav(url: string): NavGroup[] {
                     icon: <UsersIcon aria-hidden="true" />,
                     isActive: within(url, '/patients'),
                 },
+                {
+                    title: t.parties,
+                    href: '/parties',
+                    icon: <ContactIcon aria-hidden="true" />,
+                    isActive: within(url, '/parties'),
+                },
             ],
         },
         {
@@ -106,8 +113,20 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
         heading: group.label ?? '',
         entries: group.items.flatMap((item) =>
             item.items
-                ? item.items.map((entry) => ({ id: entry.href, title: entry.title, href: entry.href, icon: item.icon }))
-                : [{ id: item.href, title: item.title, href: item.href, icon: item.icon }],
+                ? item.items.map((entry) => ({
+                      id: entry.href,
+                      title: entry.title,
+                      href: entry.href,
+                      icon: item.icon,
+                  }))
+                : [
+                      {
+                          id: item.href,
+                          title: item.title,
+                          href: item.href,
+                          icon: item.icon,
+                      },
+                  ],
         ),
     }));
     return [
@@ -121,7 +140,12 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
                     href: '/preferences',
                     icon: <SlidersHorizontalIcon aria-hidden="true" />,
                 },
-                { id: '/help', title: t.help, href: '/help', icon: <LifeBuoyIcon aria-hidden="true" /> },
+                {
+                    id: '/help',
+                    title: t.help,
+                    href: '/help',
+                    icon: <LifeBuoyIcon aria-hidden="true" />,
+                },
             ],
         },
     ];
@@ -157,7 +181,10 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                     viewer: user
                         ? {
                               kind: 'person',
-                              user: { name: user.name ?? t.via[user.via], role: t.via[user.via] },
+                              user: {
+                                  name: user.name ?? t.via[user.via],
+                                  role: t.via[user.via],
+                              },
                               profileHref: site?.profile_url ?? '/preferences',
                               signOut: signOut(),
                           }
@@ -179,7 +206,12 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                     title: 'nav' in crumb ? t.nav[crumb.nav] : crumb.title,
                 }))}
                 commands={useCommands(nav)}
-                shortcuts={[{ heading: t.shortcuts.general, shortcuts: generalShortcuts(t.shortcuts) }]}
+                shortcuts={[
+                    {
+                        heading: t.shortcuts.general,
+                        shortcuts: generalShortcuts(t.shortcuts),
+                    },
+                ]}
                 goTo={goToKeys(t.shortcuts)}
                 singleKeyShortcuts={preferences?.singleKeyShortcuts ?? true}
                 onNavigate={(href) => router.visit(href)}
