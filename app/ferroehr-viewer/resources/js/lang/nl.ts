@@ -376,6 +376,8 @@ export const nl: Messages = {
         series: 'Bijdragen',
         summary: '{count} bijdragen in de laatste {days} dagen, per dag van vastleggen.',
         caption: 'De bijdragen van de laatste 30 dagen, nieuwste eerst',
+        filter: 'Bijdragen filteren…',
+        changeColumn: 'Wijziging',
         contribution: 'Bijdrage',
         committed: 'Vastgelegd',
         committer: 'Vastgelegd door',

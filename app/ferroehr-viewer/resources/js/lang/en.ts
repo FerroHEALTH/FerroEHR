@@ -373,6 +373,8 @@ export const en = {
         series: 'Contributions',
         summary: '{count} contributions in the last {days} days, by the day they were committed.',
         caption: 'The contributions of the last 30 days, newest first',
+        filter: 'Filter contributions…',
+        changeColumn: 'Change',
         contribution: 'Contribution',
         committed: 'Committed',
         committer: 'Committer',

@@ -179,6 +179,10 @@ newest first, with its commit time, committer and the reason given for the
 change (ITS-REST 1.1.0, `GET /ehr/{ehr_id}/ehr_status`,
 `.../versioned_ehr_status/revision_history` and `GET /ehr/{ehr_id}`).
 
+![A record's Status tab: the current EHR status with its facts, and its versions with commit time, committer and change](img/record-status.png)
+
+[The same page in the dark theme](img/record-status-dark.png)
+
 **Edit status** opens a sheet with the two switches, the subject namespace,
 a new subject id and the reason for the change. The page never receives the
 stored subject id: leave the field empty to keep it. **Save** commits the
@@ -190,6 +194,10 @@ punctuation, and no double quote. When someone saved a newer version since
 the sheet opened, the sheet keeps your input and says so; any other refusal
 shows the CDR's status.
 
+![The Edit EHR status sheet: the Queryable and Modifiable switches, the subject namespace, a new subject id and the reason](img/record-status-edit.png)
+
+[The same sheet in the dark theme](img/record-status-edit-dark.png)
+
 ## Contributions
 
 The **Contributions** tab at `/patients/{ehr_id}/contributions` lists the
@@ -197,13 +205,17 @@ record's contributions of the last 30 days, newest first: each one's commit
 time, committer, change type and the versions it commits, named by the
 composition they hold or as the EHR status, the access settings or the
 directory, with their count. A chart above the list counts them per day.
-Narrow the list by **Change type** and **Committer**; the narrowing runs in
-your browser, so no name reaches an address. The list is the CDR's own
+Filter the list by text, and narrow it by **Change type** and
+**Committer**; the filtering runs in your browser, so no name reaches an address. The list is the CDR's own
 extension (`GET /ehr/{ehr_id}/contribution` below the extensions path), each
 contribution's versions are ITS-REST 1.1.0's
 `GET /ehr/{ehr_id}/contribution/{uid}`, and the composition names are one AQL
 query over the record's versions of the window. A window with more than 200
 contributions lists the newest 200 and says so.
+
+![A record's Contributions tab: the contributions per day over the last 30 days, and each contribution with its commit time, committer, change and versions](img/record-contributions.png)
+
+[The same page in the dark theme](img/record-contributions-dark.png)
 
 ## Tags
 
