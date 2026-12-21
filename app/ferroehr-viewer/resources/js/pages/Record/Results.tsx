@@ -124,7 +124,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                         <TableHead>{t.collected}</TableHead>
                         <TableHead className="text-right">{t.value}</TableHead>
                         <TableHead>{t.flag}</TableHead>
-                        <TableHead className="hidden sm:table-cell">{t.laboratory}</TableHead>
+                        <TableHead phone="hide">{t.laboratory}</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -147,7 +147,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                             <TableCell>
                                 <FlagBadge flag={flagOf(row)} />
                             </TableCell>
-                            <TableCell className="hidden sm:table-cell">{row.laboratory ?? ''}</TableCell>
+                            <TableCell phone="hide">{row.laboratory ?? ''}</TableCell>
                         </TableRow>
                     ))}
                 </TableBody>
