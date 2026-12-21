@@ -11,6 +11,8 @@
 //! The repository's identity and counts come from the CDR's admin API below
 //! its extensions.
 
+use std::collections::BTreeMap;
+
 use ferrohealth_health::document::Readiness;
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{ClientError, Request};
@@ -316,12 +318,13 @@ impl Cdr {
             openehr: self.api.path().trim_end_matches('/').to_owned(),
             extensions: self.extensions.path().trim_end_matches('/').to_owned(),
             management: self.management.path().trim_end_matches('/').to_owned(),
-            // NOTE: a root that cannot take a relative path has no document to link to.
+            // NOTE: a base that cannot take a relative path has nothing to link to.
             openapi: self
                 .root
                 .join("api-docs/openapi.json")
                 .map(String::from)
                 .ok(),
+            prometheus: self.management.join("prometheus").map(String::from).ok(),
         }
     }
 }
@@ -337,4 +340,64 @@ pub struct Bases {
     pub management: String,
     /// The CDR's OpenAPI document.
     pub openapi: Option<String>,
+    /// The management surface's Prometheus scrape endpoint.
+    pub prometheus: Option<String>,
+}
+
+/// The names the management surface exports.
+#[derive(Debug, Deserialize)]
+struct MetricNames {
+    /// Each base name, sorted.
+    names: Vec<String>,
+}
+
+/// One sample of a metric: its labels and value.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Measurement {
+    /// The labels, by name.
+    #[serde(default)]
+    pub labels: BTreeMap<String, String>,
+    /// The value.
+    pub value: f64,
+}
+
+/// One metric with its samples (`GET {management}metrics/{name}`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Metric {
+    /// The base name.
+    pub name: String,
+    /// `counter`, `gauge`, `histogram` or `summary`, when the exposition says.
+    #[serde(default, rename = "metric_type")]
+    pub kind: Option<String>,
+    /// The help text, when the exposition carries one.
+    #[serde(default)]
+    pub help: Option<String>,
+    /// The samples.
+    pub measurements: Vec<Measurement>,
+}
+
+impl Cdr {
+    /// Reads every metric the management surface exports, each with its
+    /// samples (`GET {management}metrics`, then `metrics/{name}` per name).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the calls.
+    pub async fn metrics(&self, credential: &Credential) -> Result<Vec<Metric>, CdrError> {
+        let request = Request::new(Method::GET, String::from("/metrics"));
+        let listed: MetricNames = decode(
+            &self
+                .answer(&self.management, request, credential, StatusCode::OK)
+                .await?,
+        )?;
+        let reads = listed.names.iter().map(|name| async move {
+            let request = Request::new(Method::GET, format!("/metrics/{name}"));
+            decode::<Metric>(
+                &self
+                    .answer(&self.management, request, credential, StatusCode::OK)
+                    .await?,
+            )
+        });
+        futures::future::try_join_all(reads).await
+    }
 }

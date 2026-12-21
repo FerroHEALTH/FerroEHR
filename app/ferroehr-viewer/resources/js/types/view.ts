@@ -204,7 +204,13 @@ export type IntegrityReport = {
 };
 
 /** The base paths of the CDR's interfaces (`cdr::server::Bases`). */
-export type ServerBases = { openehr: string; extensions: string; management: string; openapi: string | null };
+export type ServerBases = {
+    openehr: string;
+    extensions: string;
+    management: string;
+    openapi: string | null;
+    prometheus: string | null;
+};
 
 /** The SMART discovery document's shown parts (`cdr::server::Discovery`). */
 export type SmartDiscovery = {
@@ -213,4 +219,14 @@ export type SmartDiscovery = {
     challengeMethods: string[];
     scopes: string[];
     capabilities: string[];
+};
+
+/** What the Metrics page shows (`views::metrics::Metrics`). */
+export type ServerMetrics = {
+    traffic: {
+        requests: number;
+        errors: number;
+        routes: { method: string; template: string; calls: number; p50: number | null; p95: number | null }[];
+    } | null;
+    gauges: { name: string; help: string | null; labels: string; value: number }[];
 };

@@ -320,3 +320,75 @@ async fn an_api_page_without_smart_draws_its_refusal() {
         .equals("smart.state", "failed")
         .equals("smart.failure.status", 404);
 }
+
+#[tokio::test]
+async fn the_metrics_page_reads_each_exported_metric() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(
+        &viewer,
+        "/management/metrics",
+        200,
+        "management-metrics.json",
+    )
+    .await;
+    serve(
+        &viewer,
+        "/management/metrics/db_pool_connections",
+        200,
+        "management-metric-pool.json",
+    )
+    .await;
+    serve(
+        &viewer,
+        "/management/metrics/http_server_active_requests",
+        200,
+        "management-metric-active.json",
+    )
+    .await;
+    serve(
+        &viewer,
+        "/management/metrics/http_server_request_duration_seconds",
+        200,
+        "management-metric-duration.json",
+    )
+    .await;
+    let page = viewer
+        .app
+        .get("/server/metrics")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Server/Metrics")
+        .equals("metrics.value.traffic.requests", 147_867.0)
+        .equals("metrics.value.traffic.errors", 168.0)
+        .equals("metrics.value.traffic.routes.0.template", "/query/aql")
+        .equals("metrics.value.gauges.0.labels", "state=idle")
+        .has_count("metrics.value.gauges", 3)
+        .satisfies("prometheus", |url: String| {
+            url.ends_with("/management/prometheus")
+        });
+}
+
+#[tokio::test]
+async fn a_metric_the_cdr_refuses_draws_the_page_as_its_refusal() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(
+        &viewer,
+        "/management/metrics",
+        200,
+        "management-metrics.json",
+    )
+    .await;
+    let page = viewer
+        .app
+        .get("/server/metrics")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("metrics.state", "failed")
+        .equals("metrics.failure.status", 404);
+}

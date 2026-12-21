@@ -12,6 +12,7 @@ pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
 pub mod import;
+pub mod metrics;
 pub mod part;
 pub mod patients;
 pub mod record;

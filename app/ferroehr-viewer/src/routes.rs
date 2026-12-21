@@ -38,6 +38,7 @@ pub fn web(route: &mut Router) {
         route.get("/server", server::show);
         route.get("/server/health", server::health);
         route.get("/server/api", server::api);
+        route.get("/server/metrics", server::metrics);
         route.get("/server/repository", server::repository);
         route.get("/server/identity", identity::index);
         route.post("/server/identity/{id}/retry", identity::retry);

@@ -16,6 +16,7 @@ use crate::cdr::Cdr;
 use crate::cdr::dashboard::{COMPOSITIONS, EHRS, TemplateKind};
 use crate::cdr::server::Report;
 use crate::views::dashboard::{StoredQueries, Templates};
+use crate::views::metrics::Metrics;
 use crate::views::part::Part;
 use crate::views::server::Standings;
 use crate::views::user::Signed;
@@ -88,6 +89,18 @@ pub async fn api(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
             bases => cdr.bases(),
             build => Part::of("build", build, std::convert::identity),
             smart => Part::of("SMART configuration", discovery, std::convert::identity),
+        },
+    )
+}
+
+/// `GET /server/metrics`: the values the CDR exports now.
+pub async fn metrics(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
+    let metrics = cdr.metrics(&credential).await;
+    inertia::render(
+        "Server/Metrics",
+        props! {
+            metrics => Part::of("metrics", metrics, Metrics::from),
+            prometheus => cdr.bases().prometheus,
         },
     )
 }

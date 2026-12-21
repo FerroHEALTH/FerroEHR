@@ -1,0 +1,9 @@
+{
+  "name": "db_pool_connections",
+  "metric_type": "gauge",
+  "help": "Database pool connections by state",
+  "measurements": [
+    { "labels": { "otel_scope_name": "ferroehr", "state": "idle" }, "value": 6 },
+    { "labels": { "otel_scope_name": "ferroehr", "state": "used" }, "value": 2 }
+  ]
+}

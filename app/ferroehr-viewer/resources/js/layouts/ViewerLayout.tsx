@@ -69,6 +69,7 @@ function useNav(url: string): NavGroup[] {
                         { title: t.serverOverview, href: '/server', isActive: url.split('?')[0] === '/server' },
                         { title: t.serverHealth, href: '/server/health', isActive: within(url, '/server/health') },
                         { title: t.serverApi, href: '/server/api', isActive: within(url, '/server/api') },
+                        { title: t.serverMetrics, href: '/server/metrics', isActive: within(url, '/server/metrics') },
                         {
                             title: t.serverRepository,
                             href: '/server/repository',

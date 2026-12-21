@@ -96,3 +96,18 @@ the grant types, the PKCE methods, the scopes and the capabilities.
 ![The API and SMART page](img/server-api.png)
 
 [The same page in the dark theme](img/server-api-dark.png)
+
+## Metrics
+
+The metrics page at `/server/metrics` shows the values the CDR exports on its
+management surface now (`GET /management/metrics` and
+`/management/metrics/{name}`). The requests, the server errors and the
+slowest routes come from the request duration histogram since the CDR
+started, each route's p50 and p95 read from its buckets. Every gauge follows
+with its labels and value. The page links the Prometheus endpoint
+(`GET /management/prometheus`), where your metrics stack keeps the series
+over time.
+
+![The metrics page: traffic, the slowest routes and the gauges](img/server-metrics.png)
+
+[The same page in the dark theme](img/server-metrics-dark.png)

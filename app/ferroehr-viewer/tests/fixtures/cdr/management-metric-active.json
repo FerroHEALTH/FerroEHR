@@ -1,0 +1,8 @@
+{
+  "name": "http_server_active_requests",
+  "metric_type": "gauge",
+  "help": "Number of active HTTP server requests.",
+  "measurements": [
+    { "labels": { "http_request_method": "GET", "url_scheme": "https" }, "value": 3 }
+  ]
+}
