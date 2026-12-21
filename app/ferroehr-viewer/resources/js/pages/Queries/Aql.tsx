@@ -8,12 +8,6 @@ import {
     CardDescription,
     CardHeader,
     CardTitle,
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
     Field,
     FieldError,
     FieldGroup,
@@ -21,18 +15,17 @@ import {
     Input,
     LoggedNote,
     PageHeader,
-    plural,
-    useFormat,
-    useLocale,
 } from '@ferrohealth/ui';
 import { Head, useForm } from '@inertiajs/react';
-import { CircleAlertIcon, CircleCheckIcon, PlayIcon, SaveIcon } from 'lucide-react';
+import { PlayIcon, SaveIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
+import { AqlStatus } from '@/components/AqlStatus';
 import { QueryResult } from '@/components/QueryResult';
+import { SaveQueryDialog } from '@/components/SaveQueryDialog';
 import { useViewerMessages } from '@/lang';
 import { checkAql } from '@/lib/aql';
-import { counted, fill } from '@/lib/format';
+import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { AqlChecked, NamedPatient, Part, StoredRan } from '@/types/view';
 
@@ -83,129 +76,6 @@ function Editor({
                 className="placeholder:text-muted-foreground flex-1 resize-none overflow-auto bg-transparent px-3 py-2 whitespace-pre outline-none"
             />
         </div>
-    );
-}
-
-/** The line under the editor: valid with its parameters, or each place the text leaves the grammar. */
-function Status({ aql, checked }: Readonly<{ aql: string; checked: AqlChecked }>) {
-    const t = useViewerMessages().query;
-    const locale = useLocale();
-    const { number } = useFormat();
-    if (aql.trim() === '') return <p className="text-muted-foreground text-sm">{t.empty}</p>;
-    if (checked.diagnostics.length === 0) {
-        const names = checked.parameters.map((name) => `$${name}`).join(', ');
-        return (
-            <p className="flex items-center gap-2 text-sm" role="status">
-                <CircleCheckIcon aria-hidden="true" className="size-4 text-green-600 dark:text-green-500" />
-                <span>
-                    {t.valid}
-                    {checked.parameters.length > 0
-                        ? ` ${fill(plural(locale, checked.parameters.length, t.parametersNamed), { count: number(checked.parameters.length), names })}`
-                        : ''}
-                </span>
-            </p>
-        );
-    }
-    return (
-        <div className="flex flex-col gap-1 text-sm" role="status">
-            <p className="text-destructive flex items-center gap-2 font-medium">
-                <CircleAlertIcon aria-hidden="true" className="size-4" />
-                {counted(locale, checked.diagnostics.length, t.problems, number(checked.diagnostics.length))}
-            </p>
-            <ul className="flex flex-col gap-0.5 pl-6">
-                {checked.diagnostics.map((diagnostic) => (
-                    <li key={`${String(diagnostic.line)}:${String(diagnostic.column)}`}>
-                        <span className="text-muted-foreground tabular-nums">
-                            {fill(t.at, { line: diagnostic.line, column: diagnostic.column })}
-                        </span>{' '}
-                        {fill(t.faults[diagnostic.fault] ?? '', { found: diagnostic.found ?? '' })}
-                    </li>
-                ))}
-            </ul>
-        </div>
-    );
-}
-
-/** The dialog that saves the AQL as a new stored query version on the CDR. */
-function SaveDialog({
-    aql,
-    open,
-    onOpenChange,
-}: Readonly<{ aql: string; open: boolean; onOpenChange: (open: boolean) => void }>) {
-    const t = useViewerMessages().query;
-    const form = useForm({ namespace: '', name: '', version: '1.0.0', aql });
-    const errors: Partial<Record<string, string>> = form.errors;
-    const qualified = form.data.namespace.trim()
-        ? `${form.data.namespace.trim()}::${form.data.name.trim()}`
-        : form.data.name.trim();
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
-        form.transform((data) => ({ ...data, aql }));
-        form.put('/queries/stored', { preserveScroll: true });
-    };
-    const message = (key: string) => {
-        const code = errors[key];
-        return code ? (t.errors[code] ?? code) : undefined;
-    };
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent>
-                <form onSubmit={submit} className="flex flex-col gap-4">
-                    <DialogHeader>
-                        <DialogTitle>{t.saveTitle}</DialogTitle>
-                        <DialogDescription>{t.saveLine}</DialogDescription>
-                    </DialogHeader>
-                    <FieldGroup>
-                        <Field data-invalid={errors.name ? true : undefined}>
-                            <FieldLabel htmlFor="save-namespace">{t.namespace}</FieldLabel>
-                            <Input
-                                id="save-namespace"
-                                placeholder="org.example"
-                                value={form.data.namespace}
-                                onChange={(event) => form.setData('namespace', event.target.value)}
-                            />
-                        </Field>
-                        <Field data-invalid={errors.name ? true : undefined}>
-                            <FieldLabel htmlFor="save-name">{t.name}</FieldLabel>
-                            <Input
-                                id="save-name"
-                                required
-                                aria-invalid={errors.name ? true : undefined}
-                                value={form.data.name}
-                                onChange={(event) => form.setData('name', event.target.value)}
-                            />
-                            <FieldError>{message('name')}</FieldError>
-                        </Field>
-                        <Field data-invalid={errors.version ? true : undefined}>
-                            <FieldLabel htmlFor="save-version">{t.version}</FieldLabel>
-                            <Input
-                                id="save-version"
-                                required
-                                className="font-mono"
-                                aria-invalid={errors.version ? true : undefined}
-                                value={form.data.version}
-                                onChange={(event) => form.setData('version', event.target.value)}
-                            />
-                            <FieldError>{message('version')}</FieldError>
-                        </Field>
-                    </FieldGroup>
-                    {qualified ? (
-                        <p className="text-muted-foreground text-sm">
-                            {fill(t.savesAs, { qualified, version: form.data.version.trim() })}
-                        </p>
-                    ) : null}
-                    <FieldError>{message('aql') ?? message('cdr')}</FieldError>
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                            {t.cancel}
-                        </Button>
-                        <Button type="submit" disabled={form.processing}>
-                            {t.saveConfirm}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
     );
 }
 
@@ -277,7 +147,7 @@ export default function Aql({ aql, checked, run, patients }: Readonly<Props>) {
                                 invalid={!valid && text.trim() !== ''}
                                 onChange={(value) => form.setData('aql', value)}
                             />
-                            <Status aql={text} checked={live} />
+                            <AqlStatus aql={text} checked={live} />
                             {errors.aql ? <FieldError>{t.errors[errors.aql] ?? errors.aql}</FieldError> : null}
                         </CardContent>
                     </Card>
@@ -325,7 +195,7 @@ export default function Aql({ aql, checked, run, patients }: Readonly<Props>) {
                     onPage={send}
                 />
             </form>
-            <SaveDialog aql={text} open={saving} onOpenChange={setSaving} />
+            <SaveQueryDialog aql={text} open={saving} onOpenChange={setSaving} />
         </>
     );
 }
