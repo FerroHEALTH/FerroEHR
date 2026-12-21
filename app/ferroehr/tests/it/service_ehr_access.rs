@@ -19,6 +19,7 @@ use ferroehr::party_binding::policy_mark::TERMINOLOGY;
 use ferroehr::service::ehr::access_projection::Rebuild;
 use ferroehr::service::ehr::access_settings::EhrAccessSettings;
 use ferroehr::service::query::request::AqlQueryRequest;
+use ferroehr::service::version_update::WriteRequest;
 use ferroehr::service::{DEFAULT_SYSTEM_ID, FerroEhrService};
 use ferroehr::versioning::committer::CommitterIdentity;
 use ferroehr::versioning::committer::bound::{BoundDetails, PortalParty};
@@ -681,10 +682,24 @@ pub(crate) fn marked(mut settings: Value, level: &str) -> Value {
     settings
 }
 
-/// Only the controller sets, changes or clears the marking: a gate-keeper's
-/// version that changes it is refused `403` whole, and one that carries it
-/// unchanged commits (draft access control, The Decision Procedure, Reading
-/// and Writing the Settings).
+/// The marking of the current settings of `ehr_id`.
+async fn current_marking(svc: &FerroEhrService, ehr_id: EhrId) -> Option<Confidentiality> {
+    let settings = svc
+        .current_ehr_access_settings(ehr_id)
+        .await
+        .expect("the settings read");
+    (*settings).as_ref().map(EhrAccessSettings::marking)
+}
+
+/// Only the controller sets, changes or clears the marking. The draft access
+/// control, The Decision Procedure, Reading and Writing the Settings, item 2:
+/// "A version committed by anyone else MUST carry them unchanged, and a
+/// version that changes them otherwise is refused whole." A version from
+/// anyone else that sets, changes or clears the marking is refused `403`, and
+/// one that carries it, or sends none and has it carried, commits with it
+/// (#7894). The controller clears it with an explicit `N`, "a deliberate
+/// reset with its reason", or with a void marking, which "also reads as `N`"
+/// (draft access control, Access Control Package).
 #[tokio::test]
 async fn only_the_controller_sets_or_clears_the_marking() {
     let (_db, svc, ehr_id, guardian) = setup().await;
@@ -701,34 +716,134 @@ async fn only_the_controller_sets_or_clears_the_marking() {
     )
     .await
     .expect("the controller sets the marking");
+    write(&svc, ehr_id, &subject(), 2, &kept(guardian))
+        .await
+        .expect("the subject's version without the marking commits");
+    assert_eq!(
+        current_marking(&svc, ehr_id).await,
+        Some(Confidentiality::Restricted),
+        "a version without the marking carries it, so the subject clears nothing"
+    );
     forbidden(
-        &write(&svc, ehr_id, &subject(), 2, &kept(guardian)).await,
-        "the subject clearing the marking",
+        &write(&svc, ehr_id, &subject(), 3, &marked(kept(guardian), "N")).await,
+        "the subject clearing the marking with an explicit N",
     );
     forbidden(
         &write(
             &svc,
             ehr_id,
             &representative(guardian),
-            2,
+            3,
             &marked(kept(guardian), "V"),
         )
         .await,
         "a gate-keeper raising the marking",
     );
-    write(&svc, ehr_id, &subject(), 2, &marked(kept(guardian), "R"))
+    forbidden(
+        &write(
+            &svc,
+            ehr_id,
+            &representative(guardian),
+            3,
+            &marked(kept(guardian), "N"),
+        )
+        .await,
+        "a gate-keeper clearing the marking with an explicit N",
+    );
+    write(&svc, ehr_id, &subject(), 3, &marked(kept(guardian), "R"))
         .await
         .expect("the subject carries the marking unchanged");
-    write(&svc, ehr_id, &administrator(), 3, &kept(guardian))
+    write(&svc, ehr_id, &representative(guardian), 4, &kept(guardian))
         .await
-        .expect("the controller clears the marking");
-    let settings = svc
-        .current_ehr_access_settings(ehr_id)
-        .await
-        .expect("the settings read");
+        .expect("a gate-keeper who reads no marking commits the next version");
     assert_eq!(
-        (*settings).as_ref().map(EhrAccessSettings::marking),
+        current_marking(&svc, ehr_id).await,
+        Some(Confidentiality::Restricted),
+        "the gate-keeper's version carries the marking it was not shown"
+    );
+    write(
+        &svc,
+        ehr_id,
+        &administrator(),
+        5,
+        &marked(kept(guardian), "N"),
+    )
+    .await
+    .expect("the controller clears the marking with an explicit N");
+    assert_eq!(
+        current_marking(&svc, ehr_id).await,
         Some(Confidentiality::Normal),
-        "the cleared settings are current"
+        "the explicit reset is current"
+    );
+    write(
+        &svc,
+        ehr_id,
+        &administrator(),
+        6,
+        &marked(kept(guardian), "R"),
+    )
+    .await
+    .expect("the controller sets the marking again");
+    write(&svc, ehr_id, &administrator(), 7, &kept(guardian))
+        .await
+        .expect("the controller clears the marking with a void one");
+    assert_eq!(
+        current_marking(&svc, ehr_id).await,
+        Some(Confidentiality::Normal),
+        "a void marking from the controller reads as N"
+    );
+}
+
+/// Replaces, as `caller`, the whole `EHR_ACCESS` with one carrying
+/// `settings` over the current version `preceding`, through the PUT write.
+async fn put(
+    svc: &FerroEhrService,
+    ehr_id: EhrId,
+    caller: &Caller,
+    preceding: u32,
+    settings: &Value,
+) -> Result<String, ServiceError> {
+    let contribution = access_contribution(svc, ehr_id, caller, preceding, settings).await;
+    let version = &contribution["versions"][0];
+    let mut request = WriteRequest::new(
+        serde_json::from_value(version["data"].clone()).expect("the EHR_ACCESS body decodes"),
+    );
+    request.preceding = Some(
+        serde_json::from_value(version["preceding_version_uid"].clone())
+            .expect("the preceding version uid decodes"),
+    );
+    let committer = serde_json::from_value(placeholder(caller)).expect("the committer decodes");
+    let meta = as_caller(caller, svc.replace_ehr_access(ehr_id, request, committer)).await?;
+    Ok(meta.uid)
+}
+
+/// The PUT write carries the marking as the contribution path does. The
+/// draft access control, The Decision Procedure, Reading and Writing the
+/// Settings, item 2: a version from anyone but the controller "MUST carry
+/// them unchanged", so a subject's PUT that sends no marking keeps the
+/// stored one, and one that clears it is refused `403` (#7894).
+#[tokio::test]
+async fn a_put_without_the_marking_keeps_the_stored_marking() {
+    let (_db, svc, ehr_id, guardian) = setup().await;
+    write(
+        &svc,
+        ehr_id,
+        &administrator(),
+        1,
+        &marked(kept(guardian), "R"),
+    )
+    .await
+    .expect("the controller sets the marking");
+    put(&svc, ehr_id, &subject(), 2, &kept(guardian))
+        .await
+        .expect("the subject's PUT without the marking commits");
+    assert_eq!(
+        current_marking(&svc, ehr_id).await,
+        Some(Confidentiality::Restricted),
+        "a PUT without the marking carries the stored one"
+    );
+    forbidden(
+        &put(&svc, ehr_id, &subject(), 3, &marked(kept(guardian), "N")).await,
+        "the subject clearing the marking through the PUT",
     );
 }
