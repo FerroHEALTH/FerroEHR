@@ -1,0 +1,23 @@
+{
+  "_type": "CONTRIBUTION",
+  "uid": { "_type": "HIER_OBJECT_ID", "value": "c7e2d1f0-4a5b-4c6d-8e7f-90a1b2c3a4b1" },
+  "versions": [
+    {
+      "_type": "OBJECT_REF",
+      "namespace": "local",
+      "type": "VERSIONED_COMPOSITION",
+      "id": { "_type": "OBJECT_VERSION_ID", "value": "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1" }
+    }
+  ],
+  "audit": {
+    "_type": "AUDIT_DETAILS",
+    "system_id": "example.cdr",
+    "time_committed": { "_type": "DV_DATE_TIME", "value": "2099-12-18T10:42:00Z" },
+    "change_type": {
+      "_type": "DV_CODED_TEXT",
+      "value": "creation",
+      "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "249" }
+    },
+    "committer": { "_type": "PARTY_IDENTIFIED", "name": "Sam Example" }
+  }
+}

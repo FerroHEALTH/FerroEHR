@@ -45,6 +45,7 @@ const VITALS: [string, string][] = [
 
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
+    if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
     if (aql.startsWith('SELECT DISTINCT c/composer')) return 'record-composers.json';
     if (aql.includes('c/archetype_details/template_id/value, c/composer/name')) return 'record-compositions.json';
@@ -96,6 +97,49 @@ const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
 
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
+
+/** A record's contribution list, below the root: the CDR's own extension. */
+const CONTRIBUTIONS = /^extensions\/v1\/ehr\/[0-9a-f-]+\/contribution$/;
+
+/** One contribution, below the root: the status change, else a composition. */
+const CONTRIBUTION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/contribution\/(.+)$/;
+
+/** The invented status change, the one contribution that commits no composition. */
+const STATUS_CHANGE = 'f4d8a0b1-2c3d-4e5f-8a9b-0c1d2e3f02ac';
+
+/** The invented contributions, newest first: hours before now, committer and change type. */
+const CONTRIBUTED: [number, string, string][] = [
+    [2, 'Sam Example', 'creation'],
+    [3, 'City Lab', 'modification'],
+    [5, 'Lee Sample', 'creation'],
+    [16, 'Lee Sample', 'creation'],
+    [27, 'Dr Pat Example', 'amendment'],
+    [40, 'Dr Pat Example', 'modification'],
+    [42, 'Dr Pat Example', 'creation'],
+    [44, 'Radiology', 'creation'],
+    [45, 'City Lab', 'creation'],
+    [400, 'Sam Example', 'modification'],
+];
+
+/** The change type codes of the openEHR terminology, by rubric. */
+const CHANGE_CODES: Record<string, string> = { creation: '249', amendment: '250', modification: '251' };
+
+/** The list page of the invented contributions, dated back from now so the window always holds them. */
+function contributionPage() {
+    const now = Date.now();
+    const rows = CONTRIBUTED.map(([hours, committer, rubric], index) => ({
+        uid:
+            index === CONTRIBUTED.length - 1
+                ? STATUS_CHANGE
+                : `${String(index).padStart(8, '0')}-4a5b-4c6d-8e7f-90a1b2c3a4b1`,
+        time_committed: new Date(now - hours * 3_600_000).toISOString(),
+        committer,
+        inserted_by_person: false,
+        change_type: CHANGE_CODES[rubric] ?? '253',
+        change_type_rubric: rubric,
+    }));
+    return { rows, total: rows.length };
+}
 
 /** An EHR, below the root. */
 const EHR = /^openehr\/v1\/ehr\/[0-9a-f-]+$/;
@@ -245,6 +289,20 @@ const server = createServer((request, response) => {
             await body(request);
             response.writeHead(204, { 'cache-control': 'no-store' });
             response.end();
+            return;
+        }
+        if (request.method === 'GET' && below !== null && CONTRIBUTIONS.test(below)) {
+            response.writeHead(200, headers);
+            response.end(JSON.stringify(contributionPage()));
+            return;
+        }
+        const contribution = below === null ? null : CONTRIBUTION.exec(below);
+        if (request.method === 'GET' && contribution) {
+            const status = contribution[1] === STATUS_CHANGE;
+            response.writeHead(200, headers);
+            response.end(
+                readFileSync(new URL(status ? 'contribution-status.json' : 'contribution-composition.json', fixtures)),
+            );
             return;
         }
         if (request.method === 'GET' && below !== null && STATUS_HISTORY.test(below)) {

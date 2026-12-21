@@ -120,7 +120,7 @@ function EditStatus({
                             />
                         </Field>
                         <Field data-invalid={subjectError ? true : undefined}>
-                            <FieldLabel htmlFor="subject">{t.subject}</FieldLabel>
+                            <FieldLabel htmlFor="subject">{t.subjectId}</FieldLabel>
                             <Input
                                 id="subject"
                                 className="font-mono"
@@ -179,6 +179,8 @@ export default function RecordStatus({ ehrId, record, status, ehr, revisions, no
         ) : (
             t.none
         );
+    // A version the CDR committed itself names no committer, so the page names the system it ran on.
+    const systemName = ehr.state === 'read' ? ehr.value.system : t.system;
     const yesNo = (value: boolean) => (value ? t.yes : t.no);
     return (
         <>
@@ -208,7 +210,7 @@ export default function RecordStatus({ ehrId, record, status, ehr, revisions, no
                                     {fill(t.versionLine, {
                                         number: latest.number ?? '',
                                         date: moment(latest.commit.committed),
-                                        committer: latest.commit.committer ?? t.system,
+                                        committer: latest.commit.committer ?? systemName,
                                     })}
                                 </CardDescription>
                             ) : null}
@@ -267,9 +269,13 @@ export default function RecordStatus({ ehrId, record, status, ehr, revisions, no
                                             <TableCell className="whitespace-nowrap">
                                                 {revision.commit ? moment(revision.commit.committed) : ''}
                                             </TableCell>
-                                            <TableCell>{revision.commit?.committer ?? t.system}</TableCell>
+                                            <TableCell>{revision.commit?.committer ?? systemName}</TableCell>
                                             <TableCell className="whitespace-normal">
-                                                {revision.commit?.description ?? revision.commit?.change ?? ''}
+                                                {revision.commit
+                                                    ? (revision.commit.description ??
+                                                      t.changes[revision.commit.change] ??
+                                                      revision.commit.change)
+                                                    : ''}
                                             </TableCell>
                                         </TableRow>
                                     ))}

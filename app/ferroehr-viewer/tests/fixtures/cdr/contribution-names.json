@@ -1,0 +1,4 @@
+{
+  "columns": [{ "name": "#0", "path": "v/uid/value" }, { "name": "#1", "path": "c/name/value" }],
+  "rows": [["8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1", "Vital signs"]]
+}
