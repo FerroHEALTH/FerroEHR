@@ -34,3 +34,6 @@ The CDR logs each read in its access log as it logs any client's.
 
 [The same page in the dark theme](img/attention-dark.png)
 
+![The overview of an empty CDR: no EHR, no composition and no stored query](img/empty.png)
+
+[The same page in the dark theme](img/empty-dark.png)
