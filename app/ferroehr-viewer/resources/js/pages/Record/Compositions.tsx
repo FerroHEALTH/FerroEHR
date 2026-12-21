@@ -94,7 +94,7 @@ export default function RecordCompositions({
         {
             id: 'template',
             header: t.template,
-            meta: { phone: 'hide' },
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (
                 <span className="text-muted-foreground font-mono text-[13px]">{row.original.template ?? ''}</span>
