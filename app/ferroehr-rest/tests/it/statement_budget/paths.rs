@@ -2334,7 +2334,9 @@ async fn updates_in_place(pool: &PgPool, from: &str, to: &str) -> u64 {
 /// `crossbeam-epoch`, which keeps each thread's deferred frees in a bag of
 /// 64 and allocates a 2072-byte node as it seals a full one. How full the bag
 /// is depends on every task the thread ran before, so without the flush the
-/// seal falls on a request by chance (#7757).
+/// seal falls on a request by chance (#7757). A flush also collects older
+/// bags, whose frees may defer more, so it repeats until three flushes in a
+/// row seal nothing.
 async fn settle(pools: &DomainPools) {
     tokio::time::sleep(SETTLE).await;
     for domain in Domain::ALL {
@@ -2347,8 +2349,21 @@ async fn settle(pools: &DomainPools) {
             .expect("the aligning read");
         drop(conn);
     }
-    crossbeam_epoch::pin().flush();
+    let mut quiet = 0;
+    let mut flushes = 0;
+    while quiet < 3 {
+        assert!(
+            flushes < FLUSHES,
+            "the deferred frees still seal a bag after {FLUSHES} flushes"
+        );
+        flushes += 1;
+        let sealed = allocation_counter::measure(|| crossbeam_epoch::pin().flush()).count_total;
+        quiet = if sealed == 0 { quiet + 1 } else { 0 };
+    }
 }
+
+/// The most flushes [`settle`] makes before it gives up.
+const FLUSHES: usize = 64;
 
 /// A row longer than sqlx's 8 KiB read region, which the connection reads
 /// into a region of its own, so the next message starts a fresh one and
