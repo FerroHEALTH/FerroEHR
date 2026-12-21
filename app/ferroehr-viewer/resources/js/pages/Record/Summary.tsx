@@ -191,14 +191,23 @@ export default function RecordSummary({
                                         <TableHeader>
                                             <TableRow>
                                                 <TableHead>{t.composition}</TableHead>
-                                                <TableHead className="hidden sm:table-cell">{t.composer}</TableHead>
-                                                <TableHead className="text-right sm:text-left">{t.time}</TableHead>
+                                                <TableHead phone="under">{t.composer}</TableHead>
+                                                <TableHead phone="under">{t.time}</TableHead>
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
                                             {recent.value.map((row, index) => (
                                                 <TableRow key={row.composition ?? index}>
-                                                    <TableCell className="font-medium whitespace-normal">
+                                                    <TableCell
+                                                        className="font-medium whitespace-normal"
+                                                        under={[
+                                                            {
+                                                                label: t.time,
+                                                                value: row.start ? written(row.start, now) : '',
+                                                            },
+                                                            { label: t.composer, value: row.composer ?? '' },
+                                                        ]}
+                                                    >
                                                         {row.composition ? (
                                                             <Link
                                                                 href={compositionHref(ehrId, row.composition)}
@@ -210,10 +219,11 @@ export default function RecordSummary({
                                                             (row.name ?? t.unnamed)
                                                         )}
                                                     </TableCell>
-                                                    <TableCell className="hidden sm:table-cell">
-                                                        {row.composer ?? ''}
-                                                    </TableCell>
-                                                    <TableCell className="text-muted-foreground text-right whitespace-nowrap sm:text-left">
+                                                    <TableCell phone="under">{row.composer ?? ''}</TableCell>
+                                                    <TableCell
+                                                        phone="under"
+                                                        className="text-muted-foreground whitespace-nowrap"
+                                                    >
                                                         {row.start ? written(row.start, now) : ''}
                                                     </TableCell>
                                                 </TableRow>
