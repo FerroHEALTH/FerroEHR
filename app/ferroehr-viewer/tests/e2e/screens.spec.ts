@@ -537,6 +537,7 @@ test("a party's relationships", async ({ page }) => {
     await page.getByRole('link', { name: 'Ward 4' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ward 4' })).toBeVisible();
     await expect(page.getByText('7, of which 6 live')).toBeVisible();
+    await expect(page.getByRole('cell', { name: /\d{4} to open/ }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'Dr Pat Example' })).toBeVisible();
     await capture(page, 'party');
 });

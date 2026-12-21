@@ -216,6 +216,7 @@ export const en = {
         relationship: 'Relationship',
         direction: 'Direction',
         period: 'Period',
+        periodRange: '{from} to {to}',
         outgoing: 'Outgoing',
         incoming: 'Incoming',
         open: 'open',
