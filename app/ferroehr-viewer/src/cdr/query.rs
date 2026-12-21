@@ -104,7 +104,8 @@ fn bound(text: &str) -> serde_json::Value {
 }
 
 /// The `query_parameters` of the fields of a form: each field's text bound
-/// as [`bound`] reads it; an empty field binds nothing.
+/// as a number when it reads as one and as text otherwise; an empty field
+/// binds nothing.
 #[must_use]
 pub fn parameters(fields: &BTreeMap<String, Option<String>>) -> QueryParameters {
     fields
