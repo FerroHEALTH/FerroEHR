@@ -99,30 +99,12 @@ impl Default for LogQuery {
     }
 }
 
-impl AccessLogStore {
-    /// The records `query` selects, newest first, entries and tombstones,
-    /// each with its link.
-    ///
-    /// A tombstone keeps no `ehr_id` and no accessor, so a filter on either
-    /// leaves it out. Each filter reads the stored part that keeps its member:
-    /// the accessor and the authorisations the shared part, the channel, the
-    /// items and an EHR id no uuid column keeps the row part (#6005).
-    ///
-    /// # Errors
-    /// The store errors when the statement fails, and
-    /// [`AccessLogError::Unreadable`] when a stored record does not read.
-    pub async fn search(&self, query: &LogQuery) -> Result<Vec<AccessLogRecord>, AccessLogError> {
-        // NOTE: our own design (#5784), an EHR id the uuid column keeps is matched on the column
-        // and its index, any other as the entry wrote it.
-        let column_ehr = query
-            .ehr_id
-            .as_deref()
-            .and_then(crate::access_log::stored_form::column_uuid);
-        let written_ehr = query.ehr_id.as_deref().filter(|_| column_ehr.is_none());
-        let rows = sqlx::query(concat!(
-            records!(),
+/// The `WHERE` clause of a read of the log, its parameters `$1` to `$21` as
+/// [`bound`] binds them.
+macro_rules! filter {
+    () => {
             " WHERE ($1::uuid IS NULL OR r.ehr_id = $1) \
-             AND ($23::text IS NULL OR (r.ehr_id IS NULL AND r.content::jsonb #>> '{ehr_id,value}' = $23)) \
+             AND ($21::text IS NULL OR (r.ehr_id IS NULL AND r.content::jsonb #>> '{ehr_id,value}' = $21)) \
              AND ($2::text IS NULL OR r.time_recorded >= $2::text::timestamptz) \
              AND ($3::text IS NULL OR r.time_recorded <= $3::text::timestamptz) \
              AND ($4::text IS NULL OR (r.action_terminology = $4 AND r.action_code = $5)) \
@@ -147,35 +129,53 @@ impl AccessLogStore {
                       IS NOT DISTINCT FROM $18 \
                   AND r.shared_content::jsonb #>> '{accessor,kind,defining_code,code_string}' IS NOT DISTINCT FROM $19 \
                   AND r.content::jsonb @> jsonb_build_object('items', jsonb_build_array( \
-                      jsonb_build_object('rm_type', $20::text)))) \
-             ORDER BY r.time_recorded DESC, r.chain_seq DESC OFFSET $21 LIMIT $22"
-        ))
-        .bind(column_ehr)
-        .bind(query.from.map(|from| from.to_string()))
-        .bind(query.to.map(|to| to.to_string()))
-        .bind(query.action.map(Term::terminology))
-        .bind(query.action.map(Term::code))
-        .bind(query.outcome.map(Term::terminology))
-        .bind(query.outcome.map(Term::code))
-        .bind(query.accessor_kind.map(Term::terminology))
-        .bind(query.accessor_kind.map(Term::code))
-        .bind(query.justification.map(Term::code))
-        .bind(query.party.namespace.as_deref())
-        .bind(query.party.class.as_deref())
-        .bind(query.party.id.as_deref())
-        .bind(query.issuer.as_deref())
-        .bind(query.subject.as_deref())
-        .bind(query.request_id.as_deref())
-        .bind(query.without_own_log_reads)
-        .bind(AccessorKind::SubjectOfCare.terminology())
-        .bind(AccessorKind::SubjectOfCare.code())
-        .bind(LOG_RECORD)
+                      jsonb_build_object('rm_type', $20::text))))"
+    };
+}
+impl AccessLogStore {
+    /// The records `query` selects, newest first, entries and tombstones,
+    /// each with its link.
+    ///
+    /// A tombstone keeps no `ehr_id` and no accessor, so a filter on either
+    /// leaves it out. Each filter reads the stored part that keeps its member:
+    /// the accessor and the authorisations the shared part, the channel, the
+    /// items and an EHR id no uuid column keeps the row part (#6005).
+    ///
+    /// # Errors
+    /// The store errors when the statement fails, and
+    /// [`AccessLogError::Unreadable`] when a stored record does not read.
+    pub async fn search(&self, query: &LogQuery) -> Result<Vec<AccessLogRecord>, AccessLogError> {
+        let rows = bound(
+            concat!(
+                records!(),
+                filter!(),
+                " ORDER BY r.time_recorded DESC, r.chain_seq DESC OFFSET $22 LIMIT $23"
+            ),
+            query,
+        )
         .bind(query.offset)
         .bind(query.fetch)
-        .bind(written_ehr)
         .fetch_all(&mut *acquire(self.pool()).await?)
         .await?;
         rows.iter().map(stored).collect()
+    }
+
+    /// How many records `query` selects, its paging left aside: the total a
+    /// review counts its pages against.
+    ///
+    /// # Errors
+    /// The store errors when the statement fails.
+    pub async fn count(&self, query: &LogQuery) -> Result<i64, AccessLogError> {
+        let row = bound(
+            concat!(
+                "SELECT count(*) AS selected FROM audit.access_log_record r",
+                filter!()
+            ),
+            query,
+        )
+        .fetch_one(&mut *acquire(self.pool()).await?)
+        .await?;
+        Ok(sqlx::Row::try_get(&row, "selected")?)
     }
 
     /// The records the statement `sql`, bound to `values`, selects with the
@@ -196,4 +196,40 @@ impl AccessLogStore {
             .await?;
         rows.iter().map(stored).collect()
     }
+}
+
+/// The statement `sql` with the filter of `query` bound to `$1` to `$21`.
+fn bound<'q>(
+    sql: &'static str,
+    query: &'q LogQuery,
+) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+    // NOTE: our own design (#5784), an EHR id the uuid column keeps is matched on the column
+    // and its index, any other as the entry wrote it.
+    let column_ehr = query
+        .ehr_id
+        .as_deref()
+        .and_then(crate::access_log::stored_form::column_uuid);
+    let written_ehr = query.ehr_id.as_deref().filter(|_| column_ehr.is_none());
+    sqlx::query(sql)
+        .bind(column_ehr)
+        .bind(query.from.map(|from| from.to_string()))
+        .bind(query.to.map(|to| to.to_string()))
+        .bind(query.action.map(Term::terminology))
+        .bind(query.action.map(Term::code))
+        .bind(query.outcome.map(Term::terminology))
+        .bind(query.outcome.map(Term::code))
+        .bind(query.accessor_kind.map(Term::terminology))
+        .bind(query.accessor_kind.map(Term::code))
+        .bind(query.justification.map(Term::code))
+        .bind(query.party.namespace.as_deref())
+        .bind(query.party.class.as_deref())
+        .bind(query.party.id.as_deref())
+        .bind(query.issuer.as_deref())
+        .bind(query.subject.as_deref())
+        .bind(query.request_id.as_deref())
+        .bind(query.without_own_log_reads)
+        .bind(AccessorKind::SubjectOfCare.terminology())
+        .bind(AccessorKind::SubjectOfCare.code())
+        .bind(LOG_RECORD)
+        .bind(written_ehr)
 }

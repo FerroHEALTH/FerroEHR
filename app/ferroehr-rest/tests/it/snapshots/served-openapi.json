@@ -509,7 +509,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`offset`, `fetch` and `entries`, each record, entry or tombstone, in its ITS-JSON form with its link. No total count.",
+            "description": "`offset`, `fetch` and `entries`, each record, entry or tombstone, in its ITS-JSON form with its link; `total`, the records the filter selects, and `counts`, those of them an emergency admitted (`emergency`) and those refused (`refused`).",
             "content": {
               "application/json": {
                 "schema": {}
