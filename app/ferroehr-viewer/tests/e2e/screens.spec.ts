@@ -311,7 +311,13 @@ test('the versions of a stored query compared', async ({ page }) => {
 });
 
 test('the server overview reads the management surface', async ({ page }) => {
-    await page.goto('/server');
+    await page.goto('/');
+    await page
+        .getByRole('alert')
+        .filter({ hasText: 'production safeguards are open.' })
+        .getByRole('link', { name: 'Review' })
+        .click();
+    await expect(page).toHaveURL(/\/server$/);
     await expect(page.getByRole('heading', { name: 'Production safeguards' })).toBeVisible();
     await expect(page.getByText('2 open')).toBeVisible();
     await expect(
