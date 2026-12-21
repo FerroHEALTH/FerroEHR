@@ -46,6 +46,7 @@ export const en = {
         ehrCreated: 'The CDR created the EHR.',
         extractImported: 'The CDR imported the EHR Extract.',
         ehrDeleted: 'The CDR deleted the EHR.',
+        compositionHeld: 'The CDR holds the composition from the person.',
         statusSaved: 'The CDR saved the new version of the EHR status.',
     } as Record<string, string>,
     shortcuts: {
@@ -291,8 +292,20 @@ export const en = {
         unnamed: 'Unnamed',
         count: { one: '{count} composition', other: '{count} compositions' },
     },
+    hold: {
+        title: 'Hold a composition from the person',
+        line: 'EHDS Art. 3(3). The person sees the composition once you release it or the hold ends.',
+        confirm: 'Hold composition',
+        composition: 'Composition',
+        basis: 'Basis',
+        basisError: 'Say why the composition is held, in at most 500 characters.',
+        until: 'Until',
+        untilLine: 'The last day of the hold. Empty holds it as long as the CDR allows.',
+        untilError: "This day has no start in the site's time zone.",
+    },
     composition: {
         nearby: 'Compositions of this record',
+        hold: 'Hold from the person',
         reading: 'Reading',
         document: 'Document',
         views: 'Views of this composition',
