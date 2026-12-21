@@ -19,6 +19,7 @@ use openehr_its::rest::generated::query::ResultSet;
 use uuid::Uuid;
 
 use crate::cdr::CdrError;
+use crate::cdr::query::like_literal;
 
 /// What every query of the list reads from.
 const FROM: &str = "FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr_id";
@@ -130,19 +131,6 @@ impl Narrowing {
     }
 }
 
-/// `text` with the wildcards and the escape of an AQL `LIKE` pattern escaped
-/// (AQL 1.1, the `LIKE` operator: `*` and `?` match, `\` escapes).
-fn like_literal(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for character in text.chars() {
-        if matches!(character, '*' | '?' | '\\') {
-            escaped.push('\\');
-        }
-        escaped.push(character);
-    }
-    escaped
-}
-
 /// One composition of the page.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Listed {
@@ -229,7 +217,7 @@ mod tests {
     use openehr_query::parser::parse_str;
     use uuid::Uuid;
 
-    use super::{COMPOSERS, Narrowing, TEMPLATES, like_literal};
+    use super::{COMPOSERS, Narrowing, TEMPLATES};
 
     #[test]
     fn every_composition_query_parses() {
@@ -269,11 +257,6 @@ mod tests {
             Some("City Lab")
         );
         assert!(aql.contains("(c/composer/name = $composer0 OR c/composer/name = $composer1)"));
-    }
-
-    #[test]
-    fn a_name_keeps_its_wildcards_literal() {
-        assert_eq!(like_literal(r"a*b?c\"), r"a\*b\?c\\");
     }
 
     #[test]
