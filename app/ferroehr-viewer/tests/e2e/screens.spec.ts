@@ -314,7 +314,7 @@ test('the API page names the interfaces and the SMART configuration', async ({ p
 test('the metrics page reads the slowest routes from the histogram', async ({ page }) => {
     await page.goto('/server/metrics');
     await expect(page.getByText('POST /query/aql')).toBeVisible();
-    await expect(page.getByText('state=idle')).toBeVisible();
+    await expect(page.getByText('pool=runtime, state=idle')).toBeVisible();
     await capture(page, 'server-metrics');
 });
 
