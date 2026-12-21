@@ -11,7 +11,15 @@ import {
     toast,
 } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { BookmarkIcon, LayoutGridIcon, LifeBuoyIcon, ServerIcon, SettingsIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react';
+import {
+    BookmarkIcon,
+    LayoutGridIcon,
+    LifeBuoyIcon,
+    ServerIcon,
+    SettingsIcon,
+    SlidersHorizontalIcon,
+    UsersIcon,
+} from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
 import { SandboxBand } from '@/components/SandboxBand';
