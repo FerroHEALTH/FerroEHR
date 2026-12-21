@@ -2241,6 +2241,7 @@ async fn row_records(
     };
     super::wal::flushed(pool, to).await;
     let mut each = Vec::new();
+    let mut written = Vec::new();
     let mut bodies = 0;
     for (pair, span) in marks.windows(2).zip(times.windows(2)) {
         let ([before, after], [start, end]) = (pair, span) else {
@@ -2248,17 +2249,22 @@ async fn row_records(
         };
         let body = super::wal::inline_bodies(pool, *start, Some(*end)).await;
         bodies += body;
+        let relations: BTreeMap<String, (u64, u64)> = super::wal::by_relation(pool, before, after)
+            .await
+            .into_iter()
+            .filter(|(relation, _, _)| {
+                !head_relation(relation) && !super::wal::toast_relation(relation)
+            })
+            .map(|(relation, bytes, records)| (relation, (bytes, records)))
+            .collect();
         each.push(
-            super::wal::by_relation(pool, before, after)
-                .await
-                .into_iter()
-                .filter(|(relation, _, _)| {
-                    !head_relation(relation) && !super::wal::toast_relation(relation)
-                })
-                .map(|(_, bytes, _)| bytes)
+            relations
+                .values()
+                .map(|(bytes, _)| bytes)
                 .sum::<u64>()
                 .saturating_sub(body),
         );
+        written.push(relations);
     }
     let mut ledger = format!("  each request: {each:?}\n");
     if each.windows(2).any(|pair| pair.first() != pair.last()) {
@@ -2266,6 +2272,7 @@ async fn row_records(
             if let [before, after] = pair {
                 let kinds = super::wal::record_kinds(pool, before, after).await;
                 writeln!(ledger, "  request {n}:{kinds}").unwrap();
+                writeln!(ledger, "    against request 0: {}", moved(&written, n)).unwrap();
             }
         }
     }
@@ -2294,6 +2301,28 @@ async fn row_records(
     each.sort_unstable();
     let judged = each.get(each.len().div_euclid(4)).copied().unwrap_or(0);
     (judged, ledger)
+}
+
+/// The relations whose row records request `n` of `written` wrote other
+/// than the first request did, with the bytes and records of each.
+fn moved(written: &[BTreeMap<String, (u64, u64)>], n: usize) -> String {
+    let (Some(first), Some(this)) = (written.first(), written.get(n)) else {
+        return String::new();
+    };
+    let none = (0, 0);
+    let mut relations: Vec<&String> = first.keys().chain(this.keys()).collect();
+    relations.sort_unstable();
+    relations.dedup();
+    relations
+        .into_iter()
+        .filter_map(|relation| {
+            let (was, records_was) = first.get(relation).unwrap_or(&none);
+            let (is, records_is) = this.get(relation).unwrap_or(&none);
+            (was != is || records_was != records_is)
+                .then(|| format!("{relation} {was} B {records_was} to {is} B {records_is}"))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The rows the window updated in place, outside the chain heads and the
