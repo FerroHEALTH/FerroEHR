@@ -16,6 +16,7 @@ pub mod contributions;
 pub mod dashboard;
 pub mod ehrs;
 pub mod identity;
+pub mod integrity;
 pub mod patients;
 pub mod query;
 pub mod record;

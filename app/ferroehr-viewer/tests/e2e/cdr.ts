@@ -28,6 +28,7 @@ const answers = new Map<string, string>([
     ['GET extensions/v1/admin/report/contribution/count', 'report-contributions.json'],
     ['GET extensions/v1/admin/report/composition_version/count', 'report-composition-versions.json'],
     ['GET extensions/v1/admin/pmir/messages', 'pmir-messages.json'],
+    ['POST extensions/v1/admin/integrity/verify', 'integrity-verify.json'],
 ]);
 
 /** The fixture of each read of the management surface, by its path on the origin. */

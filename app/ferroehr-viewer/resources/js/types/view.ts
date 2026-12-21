@@ -192,3 +192,13 @@ export type RefusedMessage = {
     identities: number;
     splits: { identifiers: number; subjects: number }[];
 };
+
+/** The CDR's integrity sweep report (`cdr::integrity::Report`). */
+export type IntegrityReport = {
+    checked: number;
+    withBody: number;
+    mismatchCount: number;
+    mismatches: { object: string; version: number; kind: string; defect: string }[];
+    truncated: boolean;
+    elapsedMs: number;
+};

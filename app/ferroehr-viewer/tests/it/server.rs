@@ -7,7 +7,7 @@
 //! extension), each read standing alone.
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
@@ -190,4 +190,89 @@ async fn the_repository_names_its_identity_and_counts_what_it_holds() {
         .equals("versions.value", 1_204_880)
         .equals("contributions.state", "failed")
         .equals("contributions.failure.status", 403);
+}
+
+#[tokio::test]
+async fn the_integrity_page_runs_no_sweep_until_asked() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let page = viewer
+        .app
+        .get("/server/integrity")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Server/Integrity")
+        .equals("report", None::<u8>);
+}
+
+#[tokio::test]
+async fn a_sweep_over_one_ehr_names_each_mismatch() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/integrity/verify"))
+        .and(query_param(
+            "ehr_id",
+            "7d2f9a1c-0b1e-4c2d-9f3a-5e6b7c8d9e0f",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("integrity-verify.json").expect("a fixture"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .post("/server/integrity")
+        .header("referer", "http://localhost/server/integrity")
+        .form(std::collections::BTreeMap::from([(
+            "ehr",
+            "7d2f9a1c-0b1e-4c2d-9f3a-5e6b7c8d9e0f",
+        )]))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("report.value.checked", 1_203_962)
+        .equals("report.value.mismatchCount", 1)
+        .equals("report.value.mismatches.0.defect", "content_differs");
+}
+
+#[tokio::test]
+async fn a_sweep_scope_that_is_not_an_ehr_id_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer
+        .app
+        .post("/server/integrity")
+        .header("referer", "http://localhost/server/integrity")
+        .form(std::collections::BTreeMap::from([("ehr", "not-an-id")]))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("ehr", "uuid")]);
+}
+
+#[tokio::test]
+async fn a_sweep_the_cdr_refuses_is_drawn_as_its_refusal() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/integrity/verify"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .post("/server/integrity")
+        .header("referer", "http://localhost/server/integrity")
+        .form(std::collections::BTreeMap::from([("ehr", "")]))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("report.state", "failed")
+        .equals("report.failure.status", 404);
 }

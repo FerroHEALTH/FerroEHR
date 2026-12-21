@@ -71,3 +71,15 @@ them, with your reason.
 ![The identity feed: the refused messages with Retry and Settle](img/server-identity.png)
 
 [The same page in the dark theme](img/server-identity-dark.png)
+
+## Integrity
+
+The integrity page at `/server/integrity` runs the CDR's storage sweep
+(`POST /admin/integrity/verify`) when you choose Verify now, over every stored
+version or one EHR's. The sweep compares each version's stored body with the
+rows the query engine reads, and the page shows the result, the counts, the
+time it took and each version whose two copies disagree.
+
+![The integrity page: a sweep with one mismatch](img/server-integrity.png)
+
+[The same page in the dark theme](img/server-integrity-dark.png)

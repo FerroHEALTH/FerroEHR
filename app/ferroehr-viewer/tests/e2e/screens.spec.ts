@@ -296,6 +296,14 @@ test('a refused identity message is settled with a reason', async ({ page }) => 
     await expect(page.getByText('The message is settled.')).toBeVisible();
 });
 
+test('the integrity check names each version whose copies disagree', async ({ page }) => {
+    await page.goto('/server/integrity');
+    await page.getByRole('button', { name: 'Verify now' }).click();
+    await expect(page.getByText('Mismatches found')).toBeVisible();
+    await expect(page.getByText('content_differs')).toBeVisible();
+    await capture(page, 'server-integrity');
+});
+
 test('the preferences page', async ({ page }) => {
     await page.goto('/preferences');
     await expect(page.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();
