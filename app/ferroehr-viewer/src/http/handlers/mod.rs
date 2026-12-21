@@ -11,6 +11,7 @@ pub mod dashboard;
 pub mod ehrs;
 pub mod errors;
 pub mod help;
+pub mod identity;
 pub mod patients;
 pub mod preferences;
 pub mod record;

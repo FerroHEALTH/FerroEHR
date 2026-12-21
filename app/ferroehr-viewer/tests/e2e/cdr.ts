@@ -27,6 +27,7 @@ const answers = new Map<string, string>([
     ['GET extensions/v1/admin/config', 'admin-config.json'],
     ['GET extensions/v1/admin/report/contribution/count', 'report-contributions.json'],
     ['GET extensions/v1/admin/report/composition_version/count', 'report-composition-versions.json'],
+    ['GET extensions/v1/admin/pmir/messages', 'pmir-messages.json'],
 ]);
 
 /** The fixture of each read of the management surface, by its path on the origin. */
@@ -104,6 +105,9 @@ const IMPORT_CHECK = 'extensions/v1/message/import-check';
 
 /** The access-delay register, below the root: a hold is recorded. */
 const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
+
+/** A retry or a settlement of a refused identity message, below the root. */
+const PMIR_ACTION = /^extensions\/v1\/admin\/pmir\/messages\/[0-9a-f-]+\/(retry|settle)$/;
 
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
@@ -270,6 +274,16 @@ const server = createServer((request, response) => {
         if (request.method === 'POST' && below === PATIENT_LIST) {
             response.writeHead(200, headers);
             response.end(JSON.stringify(patientPage(JSON.parse(await body(request)) as PatientQuery)));
+            return;
+        }
+        if (request.method === 'POST' && below !== null && PMIR_ACTION.test(below)) {
+            await body(request);
+            const retried = below.endsWith('/retry');
+            response.writeHead(retried ? 202 : 200, {
+                'content-type': 'application/json',
+                'cache-control': 'no-store',
+            });
+            response.end(JSON.stringify(retried ? { state: 'received' } : { decision: 'discard', lifted: 0 }));
             return;
         }
         if (request.method === 'POST' && below === ACCESS_DELAY) {

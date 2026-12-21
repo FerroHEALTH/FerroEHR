@@ -24,6 +24,8 @@ mod ehrs;
 #[cfg(test)]
 mod help;
 #[cfg(test)]
+mod identity;
+#[cfg(test)]
 mod patients;
 #[cfg(test)]
 mod preferences;

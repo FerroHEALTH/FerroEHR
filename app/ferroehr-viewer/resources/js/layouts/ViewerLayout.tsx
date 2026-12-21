@@ -73,6 +73,11 @@ function useNav(url: string): NavGroup[] {
                             href: '/server/repository',
                             isActive: within(url, '/server/repository'),
                         },
+                        {
+                            title: t.serverIdentity,
+                            href: '/server/identity',
+                            isActive: within(url, '/server/identity'),
+                        },
                     ],
                 },
             ],

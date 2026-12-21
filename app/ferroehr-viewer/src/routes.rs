@@ -13,8 +13,8 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers::{
-    auth, composition, compositions, contributions, dashboard, ehrs, errors, help, patients,
-    preferences, record, server, status,
+    auth, composition, compositions, contributions, dashboard, ehrs, errors, help, identity,
+    patients, preferences, record, server, status,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -38,6 +38,9 @@ pub fn web(route: &mut Router) {
         route.get("/server", server::show);
         route.get("/server/health", server::health);
         route.get("/server/repository", server::repository);
+        route.get("/server/identity", identity::index);
+        route.post("/server/identity/{id}/retry", identity::retry);
+        route.post("/server/identity/{id}/settle", identity::settle);
         route.post("/patients", patients::search);
         route.get("/patients/new", ehrs::new);
         route.post("/patients/new", ehrs::create);

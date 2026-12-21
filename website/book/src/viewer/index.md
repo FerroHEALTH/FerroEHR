@@ -20,9 +20,10 @@ build your own EHR on the CDR.
 - **[Patients](patients.md)**, at `/patients`: every EHR with its
   subject's name, date of birth and sex, and a search of them.
 - **[Server](server.md)**, at `/server`, `/server/health` and
-  `/server/repository`: the CDR's production safeguards, readiness,
-  components, build and licence, each check of its readiness probe, and the
-  repository's identity and contents.
+  `/server/repository` and `/server/identity`: the CDR's production
+  safeguards, readiness, components, build and licence, each check of its
+  readiness probe, the repository's identity and contents, and the refused
+  patient identity messages with Retry and Settle.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they

@@ -181,3 +181,14 @@ export type ServerBuild = {
 
 /** The repository's identity (`cdr::server::Identity`). */
 export type RepositoryIdentity = { systemId: string | null; profile: string | null };
+
+/** One identity message the CDR refused (`cdr::identity::Refused`). */
+export type RefusedMessage = {
+    messageId: string;
+    reason: string;
+    receivedAt: string;
+    at: string;
+    attempts: number;
+    identities: number;
+    splits: { identifiers: number; subjects: number }[];
+};
