@@ -320,9 +320,9 @@ impl FerroEhrService {
     /// write a `marking` other than the current one: the marking is the
     /// controller's alone, and a version committed by anyone else carries it
     /// unchanged (draft access control, The Decision Procedure, Reading and
-    /// Writing the Settings). The controller's current exclusions are carried
-    /// into each `EHR_ACCESS` version of `changes` such a caller commits
-    /// ([`crate::service::ehr::access_exclusions::carry`]).
+    /// Writing the Settings). The controller's current exclusions and marking
+    /// are carried into each `EHR_ACCESS` version of `changes` such a caller
+    /// commits without them ([`crate::service::ehr::access_exclusions::carry`]).
     ///
     /// # Errors
     /// [`ServiceError::Forbidden`] (`403`) for a caller who is neither an
@@ -350,7 +350,12 @@ impl FerroEhrService {
         let marking = stored
             .as_ref()
             .and_then(|value| value.get("settings"))
-            .and_then(|settings| settings.get("marking"));
+            .and_then(|settings| settings.get(crate::service::ehr::access_view::MARKING))
+            .filter(|marking| !marking.is_null());
+        let held = stored
+            .as_ref()
+            .and_then(crate::service::ehr::access_exclusions::held);
+        crate::service::ehr::access_exclusions::carry(held, marking, changes)?;
         if changes
             .iter()
             .filter(|(_, c)| c.kind() == Kind::EhrAccess)
@@ -361,10 +366,7 @@ impl FerroEhrService {
                  committed by anyone else carries it unchanged",
             ));
         }
-        let held = stored
-            .as_ref()
-            .and_then(crate::service::ehr::access_exclusions::held);
-        crate::service::ehr::access_exclusions::carry(held, changes)
+        Ok(())
     }
 
     /// Who the running request's caller is to the `EHR_ACCESS` settings.

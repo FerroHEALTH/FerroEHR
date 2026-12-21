@@ -681,10 +681,20 @@ pub(crate) fn marked(mut settings: Value, level: &str) -> Value {
     settings
 }
 
+/// The marking of the current settings of `ehr_id`.
+async fn current_marking(svc: &FerroEhrService, ehr_id: EhrId) -> Option<Confidentiality> {
+    let settings = svc
+        .current_ehr_access_settings(ehr_id)
+        .await
+        .expect("the settings read");
+    (*settings).as_ref().map(EhrAccessSettings::marking)
+}
+
 /// Only the controller sets, changes or clears the marking: a gate-keeper's
-/// version that changes it is refused `403` whole, and one that carries it
-/// unchanged commits (draft access control, The Decision Procedure, Reading
-/// and Writing the Settings).
+/// version that sets or changes it is refused `403` whole, and one that
+/// carries it unchanged, or sends none and has it carried, commits with it
+/// (draft access control, The Decision Procedure, Reading and Writing the
+/// Settings; #7894).
 #[tokio::test]
 async fn only_the_controller_sets_or_clears_the_marking() {
     let (_db, svc, ehr_id, guardian) = setup().await;
@@ -701,33 +711,41 @@ async fn only_the_controller_sets_or_clears_the_marking() {
     )
     .await
     .expect("the controller sets the marking");
-    forbidden(
-        &write(&svc, ehr_id, &subject(), 2, &kept(guardian)).await,
-        "the subject clearing the marking",
+    write(&svc, ehr_id, &subject(), 2, &kept(guardian))
+        .await
+        .expect("the subject's version without the marking commits");
+    assert_eq!(
+        current_marking(&svc, ehr_id).await,
+        Some(Confidentiality::Restricted),
+        "a version without the marking carries it, so the subject clears nothing"
     );
     forbidden(
         &write(
             &svc,
             ehr_id,
             &representative(guardian),
-            2,
+            3,
             &marked(kept(guardian), "V"),
         )
         .await,
         "a gate-keeper raising the marking",
     );
-    write(&svc, ehr_id, &subject(), 2, &marked(kept(guardian), "R"))
+    write(&svc, ehr_id, &subject(), 3, &marked(kept(guardian), "R"))
         .await
         .expect("the subject carries the marking unchanged");
-    write(&svc, ehr_id, &administrator(), 3, &kept(guardian))
+    write(&svc, ehr_id, &representative(guardian), 4, &kept(guardian))
+        .await
+        .expect("a gate-keeper who reads no marking commits the next version");
+    assert_eq!(
+        current_marking(&svc, ehr_id).await,
+        Some(Confidentiality::Restricted),
+        "the gate-keeper's version carries the marking it was not shown"
+    );
+    write(&svc, ehr_id, &administrator(), 5, &kept(guardian))
         .await
         .expect("the controller clears the marking");
-    let settings = svc
-        .current_ehr_access_settings(ehr_id)
-        .await
-        .expect("the settings read");
     assert_eq!(
-        (*settings).as_ref().map(EhrAccessSettings::marking),
+        current_marking(&svc, ehr_id).await,
         Some(Confidentiality::Normal),
         "the cleared settings are current"
     );
