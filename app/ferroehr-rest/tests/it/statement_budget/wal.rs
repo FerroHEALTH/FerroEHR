@@ -387,22 +387,69 @@ pub(super) async fn flushed(pool: &PgPool, to: &str) {
     panic!("the server did not flush its write-ahead log");
 }
 
-/// The length of a row record of `pg_get_wal_block_info`, as `w`, that does
-/// not depend on the page the row lands on (#7757).
+/// The blocks of `pg_get_wal_block_info` between `$1` and `$2`, each with
+/// the data of its record's next block (`next_data`) and its record's count
+/// of blocks (`blocks`), which [`LEAF_SPLIT`] reads a split by.
+const BLOCKS: &str = "(SELECT *, lead(block_data) OVER (PARTITION BY start_lsn ORDER BY block_id) \
+                              AS next_data, \
+                              count(*) OVER (PARTITION BY start_lsn) AS blocks \
+                         FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn))";
+
+/// A B-tree insert into a posting list counts two bytes less (#7757).
 ///
-/// A B-tree insert whose heap TID falls inside a posting list of an equal key
+/// An insert whose heap TID falls inside a posting list of an equal key
 /// writes `INSERT_POST`, the leaf insert's record and the two bytes of its
 /// `postingoff` (PostgreSQL 18 `nbtinsert.c`, `_bt_insertonpg`); whether it
-/// does depends on where the heap had room, so on what vacuum freed. An
-/// update that stays on its page logs only the bytes of the new row that
-/// differ from the old one, with the length of the shared prefix and suffix
-/// in two bytes each (`heapam.c`, `log_heap_update`, flags 0x20 and 0x40);
-/// how many bytes two transaction ids or two instants share differs from run
-/// to run. So a posting insert counts two bytes less and an update counts
-/// its shared bytes back, read little-endian as the CI runners store them.
-const STABLE_LENGTH: &str = "w.record_length + CASE \
-       WHEN w.resource_manager = 'Btree' AND w.record_type = 'INSERT_POST' THEN -2 \
-       WHEN w.resource_manager = 'Heap' AND w.block_id = 0 \
+/// does depends on where the heap had room, so on what vacuum freed.
+const POSTING_INSERT: &str =
+    "WHEN w.resource_manager = 'Btree' AND w.record_type = 'INSERT_POST' THEN -2";
+
+/// A leaf split counts as the leaf insert of its new item (#7757).
+///
+/// An insert into a full leaf page writes no leaf insert: the split that
+/// makes room carries the new item (`nbtinsert.c`, `_bt_split`), and which
+/// insert meets a full page depends on where the earlier keys fell. A leaf
+/// insert writes 48 bytes around its item: the record header, the block
+/// reference, the main data's header and the item's offset. The item is
+/// logged on the left page for `SPLIT_L` or with a posting split; else it is
+/// among the right page's items, which the record holds last added first,
+/// behind the right page's high key unless the page was the rightmost (the
+/// record then names no third block).
+const LEAF_SPLIT: &str = "WHEN w.resource_manager = 'Btree' AND w.block_id = 0 \
+            AND w.record_type IN ('SPLIT_L', 'SPLIT_R') AND w.description LIKE 'level: 0,%' THEN \
+         (SELECT 48 - w.record_length + CASE \
+                   WHEN w.record_type = 'SPLIT_L' OR s.posting <> 0 \
+                   THEN (get_byte(w.block_data, 6) + 256 * get_byte(w.block_data, 7)) & 8191 \
+                   ELSE (WITH RECURSIVE item (pos, n) AS ( \
+                             SELECT 0, 0 \
+                           UNION ALL \
+                             SELECT pos + ((((get_byte(w.next_data, pos + 6) \
+                                              + 256 * get_byte(w.next_data, pos + 7)) & 8191) \
+                                            + 7) / 8) * 8, n + 1 \
+                               FROM item \
+                              WHERE pos < length(w.next_data) \
+                                AND ((get_byte(w.next_data, pos + 6) \
+                                      + 256 * get_byte(w.next_data, pos + 7)) & 8191) > 0) \
+                         SELECT (get_byte(w.next_data, pos + 6) \
+                                 + 256 * get_byte(w.next_data, pos + 7)) & 8191 \
+                           FROM item \
+                          WHERE n = (SELECT max(n) FROM item) - 1 \
+                                    - (CASE WHEN w.blocks > 2 THEN 1 ELSE 0 END \
+                                       + s.newitem - s.firstright)) \
+                   END \
+            FROM (SELECT substring(w.description FROM 'firstrightoff: ([0-9]+)')::int \
+                           AS firstright, \
+                         substring(w.description FROM 'newitemoff: ([0-9]+)')::int AS newitem, \
+                         substring(w.description FROM 'postingoff: ([0-9]+)')::int AS posting) s)";
+
+/// An update that stays on its page counts its shared bytes back (#7757).
+///
+/// Such an update logs only the bytes of the new row that differ from the
+/// old one, with the length of the shared prefix and suffix in two bytes
+/// each (`heapam.c`, `log_heap_update`, flags 0x20 and 0x40); how many bytes
+/// two transaction ids or two instants share differs from run to run. The
+/// lengths read little-endian, as the CI runners store them.
+const SAME_PAGE_UPDATE: &str = "WHEN w.resource_manager = 'Heap' AND w.block_id = 0 \
             AND split_part(w.record_type, '+', 1) IN ('UPDATE', 'HOT_UPDATE') THEN \
          (SELECT CASE WHEN f & 32 <> 0 \
                       THEN get_byte(w.block_data, 0) + 256 * get_byte(w.block_data, 1) - 2 \
@@ -412,26 +459,33 @@ const STABLE_LENGTH: &str = "w.record_length + CASE \
                            + 256 * get_byte(w.block_data, (f & 32) / 16 + 1) - 2 \
                       ELSE 0 END \
             FROM (SELECT coalesce(('x' || lpad(substring(w.description \
-                    FROM 'flags: 0x([0-9A-Fa-f]+)'), 8, '0'))::bit(32)::int, 0) AS f) u) \
-       ELSE 0 END";
+                    FROM 'flags: 0x([0-9A-Fa-f]+)'), 8, '0'))::bit(32)::int, 0) AS f) u)";
+
+/// The length of a row record of [`BLOCKS`], as `w`, that does not depend
+/// on the page the row lands on (#7757): [`POSTING_INSERT`], [`LEAF_SPLIT`]
+/// and [`SAME_PAGE_UPDATE`].
+fn stable_length() -> String {
+    format!("w.record_length + CASE {POSTING_INSERT} {LEAF_SPLIT} {SAME_PAGE_UPDATE} ELSE 0 END")
+}
 
 /// The records of the test's database between `from` and `to`, outside
-/// the system catalogs, by resource manager and kind, with the bytes
-/// [`STABLE_LENGTH`] adds back to its records: where a window's row records
+/// the system catalogs, by resource manager and kind, with the difference
+/// [`stable_length`] makes to their bytes: where a window's row records
 /// went page by page (#7757).
 pub(super) async fn record_kinds(pool: &PgPool, from: &str, to: &str) -> String {
     let rows: Vec<(String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT /* statement_budget_own */ w.resource_manager || ' ' \
                 || split_part(w.record_type, '+', 1), count(*), \
-                sum({STABLE_LENGTH} - w.record_length)::bigint \
+                sum({stable} - w.record_length)::bigint \
            FROM (SELECT DISTINCT ON (start_lsn) * \
-                   FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn) \
+                   FROM {BLOCKS} b \
                   ORDER BY start_lsn, block_id) w \
            JOIN pg_class c ON pg_relation_filenode(c.oid) = w.relfilenode \
           WHERE w.reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) \
             AND c.relnamespace NOT IN \
                 ('pg_catalog'::regnamespace, 'information_schema'::regnamespace) \
-          GROUP BY 1 ORDER BY 1"
+          GROUP BY 1 ORDER BY 1",
+        stable = stable_length(),
     )))
     .bind(from)
     .bind(to)
@@ -469,23 +523,25 @@ pub(super) async fn record_kinds(pool: &PgPool, from: &str, to: &str) -> String 
 /// of the server's in this database, so autovacuum's catalog rows, the shared
 /// catalogs and other databases are left out; the index of `pg_statistic`'s
 /// TOAST table is a catalog relation too (#6035). Only the per-row records
-/// count: a heap insert, update, delete or lock, a B-tree leaf insert and a
-/// GIN pending-list insert. Page maintenance falls on whichever row crosses
-/// a page boundary first, which moves between runs. Each row record counts
-/// at its [`STABLE_LENGTH`], whatever the page it lands on (#7757).
+/// count: a heap insert, update, delete or lock, a B-tree leaf insert or
+/// split and a GIN pending-list insert, each at its [`stable_length`],
+/// whatever the page it lands on (#7757); other page maintenance falls on
+/// whichever row crosses a page boundary first, which moves between runs.
 pub(super) async fn by_relation(pool: &PgPool, from: &str, to: &str) -> Vec<(String, u64, u64)> {
     let rows: Vec<(String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT /* statement_budget_own */ c.relname, \
                 sum(b.record_length)::bigint, count(*) \
            FROM (SELECT DISTINCT ON (start_lsn, relfilenode) start_lsn, relfilenode, \
-                        {STABLE_LENGTH} AS record_length \
-                   FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn) w \
+                        {stable} AS record_length \
+                   FROM {BLOCKS} w \
                   WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) \
                     AND ((resource_manager = 'Heap' \
                           AND split_part(record_type, '+', 1) \
                               IN ('INSERT', 'UPDATE', 'HOT_UPDATE', 'DELETE', 'LOCK')) \
                       OR (resource_manager = 'Heap2' AND record_type LIKE 'MULTI_INSERT%') \
                       OR (resource_manager = 'Btree' AND record_type IN ('INSERT_LEAF', 'INSERT_POST')) \
+                      OR (resource_manager = 'Btree' AND record_type IN ('SPLIT_L', 'SPLIT_R') \
+                          AND description LIKE 'level: 0,%') \
                       OR (resource_manager = 'Gin' AND record_type = 'UPDATE_META_PAGE')) \
                   ORDER BY start_lsn, relfilenode, block_id) b \
            JOIN pg_class c ON pg_relation_filenode(c.oid) = b.relfilenode \
@@ -493,7 +549,8 @@ pub(super) async fn by_relation(pool: &PgPool, from: &str, to: &str) -> Vec<(Str
            LEFT JOIN pg_class owner ON owner.reltoastrelid = coalesce(i.indrelid, c.oid) \
           WHERE coalesce(owner.relnamespace, c.relnamespace) NOT IN \
                 ('pg_catalog'::regnamespace, 'information_schema'::regnamespace) \
-          GROUP BY 1 ORDER BY 2 DESC, 1"
+          GROUP BY 1 ORDER BY 2 DESC, 1",
+        stable = stable_length(),
     )))
     .bind(from)
     .bind(to)
