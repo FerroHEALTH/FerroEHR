@@ -34,6 +34,11 @@
 #      under docs/specs/openehr/ (paths mirror the upstream repos 1:1; pins
 #      live in scripts/vendor/spec-docs.sh).
 #
+# Run order: C reads every delta, B checks the amendment records, C files the
+# rolling issues, and only then A polls Jira and D files the per-key issues, so
+# a Jira outage leaves the rolling issues written and still ends the run red
+# (#7826).
+#
 # Routing: a key from A or B whose change lands in a MASTER-pinned
 # component's repository files no issue of its own, because that component's
 # rolling issue is the work item (the pin follows master) and lists the key.
@@ -494,10 +499,16 @@ FIXTURE
   check "body carries block" "$(grep -c -xF "$BLOCK_END" "$dir/full")" "1"
   replace_block "$dir/block" < "$dir/full" > "$dir/again"
   check "replace is idempotent" "$(cmp -s "$dir/full" "$dir/again" && echo same)" "same"
+  # The rolling issues are written before the Jira poll starts, so a Jira
+  # failure, which ends the run there, leaves them written (#7826).
+  local filed polled
+  filed=$(grep -n '^# ── C, second half' "${BASH_SOURCE[0]}" | cut -d: -f1)
+  polled=$(grep -n '^# ── A. Jira poll' "${BASH_SOURCE[0]}" | cut -d: -f1)
+  check "rolling issues before the Jira poll" "$([[ -n "$filed" && -n "$polled" && "$filed" -lt "$polled" ]] && echo before)" "before"
   if [[ "$fail" -ne 0 ]]; then
     exit 1
   fi
-  echo "spec-update-watcher: self-test OK (pin rows incl. ITS-BMM and adl-antlr, pin kinds, labels, titles, count lines, commit classes, amendment-row keys, the marked block)."
+  echo "spec-update-watcher: self-test OK (pin rows incl. ITS-BMM and adl-antlr, pin kinds, labels, titles, count lines, commit classes, amendment-row keys, the marked block, the rolling issues before the Jira poll)."
 }
 
 case "${1:-}" in
@@ -662,6 +673,99 @@ kind_of() {
   fi
 }
 
+# ── B. Amendment-record cross-check ─────────────────────────────────────────
+echo "spec-update-watcher: amendment-record cross-check against the vendored mirror"
+amendment_files=$(find docs/specs/openehr -name "master00-amendment_record.adoc" | sort)
+amendment_files="$amendment_files
+docs/specs/openehr/ITS-REST/specifications/docs/overview/Amendment_record.md"
+
+while IFS= read -r local_path; do
+  [[ -f "$local_path" ]] || { echo "spec-update-watcher: vendored amendment file missing: $local_path" >&2; exit 1; }
+  comp=${local_path#docs/specs/openehr/}; comp=${comp%%/*}
+  rel=${local_path#docs/specs/openehr/"$comp"/}
+  repo=$(repo_for_component "$comp") ||
+    { echo "spec-update-watcher: no upstream repo mapping for component $comp" >&2; exit 1; }
+  # Default-branch content via the contents API (gh handles auth + rate limits);
+  # a 404 here means the upstream moved the file — that must be a RED run.
+  if ! gh api "repos/openEHR/$repo/contents/$rel" --jq '.content' 2>"$tmp/gh-err" | base64 -d > "$tmp/upstream" 2>/dev/null; then
+    echo "spec-update-watcher: failed to fetch openEHR/$repo/$rel (moved upstream?):" >&2
+    cat "$tmp/gh-err" >&2
+    exit 1
+  fi
+  new_keys=$(comm -23 \
+    <(amendment_rows < "$tmp/upstream" | row_own_keys | sort -u) \
+    <(grep -oE 'SPEC[A-Z]*-[0-9]+' "$local_path" | sort -u) || true)
+  [[ -n "$new_keys" ]] || continue
+  route="file"
+  [[ "$(kind_of "$comp")" = "$BRANCH_KIND" ]] && route="rolling:$comp"
+  while IFS= read -r key; do
+    if [[ "$route" != file ]]; then
+      printf "%s${US}amendment row\n" "$key" >> "$tmp/delta/$comp.keys"
+    fi
+    printf "%s${US}%s${US}%s${US}amendment${US}%s${US}%s${US}%s${US}%s${US}%s${US}%s${US}%s${US}%s${US}%s${US}%s\n" \
+      "$key" "$comp" "new amendment-record row in openEHR/$repo/$rel" \
+      "see amendment record" "—" "—" \
+      "(amendment)" "(amendment)" "amendment row" "—" "—" "$route" \
+      "New row headed by $key in the upstream amendment record openEHR/$repo/$rel — not present in our vendored copy." >> "$CANDIDATES"
+  done <<< "$new_keys"
+done <<< "$amendment_files"
+
+# ── C, second half: one rolling issue per component and pin kind ────────────
+# Created when the delta carries a machine-readable or normative commit,
+# its marked block replaced in place as the delta grows, auto-closed when a
+# re-vendor catches the pin up.
+ahead_created=0 ahead_updated=0 ahead_closed=0
+while IFS='|' read -r comp repo ref sha record; do
+  [[ -n "$comp" ]] || continue
+  kind=$(kind_of "$comp")
+  IFS='|' read -r ahead default head_sha < "$tmp/delta/$comp.head"
+  title=$(rolling_title "$kind" "$comp")
+  num=$("$FILE_ISSUE" find --title "$title")
+  if [[ "$ahead" -gt 0 ]]; then
+    count_line=$(rolling_count_line "$kind" "$ahead" "$ref" "$sha" "$default" "$head_sha")
+    rolling_block "$count_line" "$tmp/delta/$comp.commits" "$tmp/delta/$comp.keys" > "$tmp/block.md"
+    if [[ -n "$num" ]]; then
+      gh issue view "$num" --json body --jq '.body' > "$tmp/old-body.md"
+      replace_block "$tmp/block.md" < "$tmp/old-body.md" > "$tmp/ahead-body.md"
+      if [[ "$(cat "$tmp/old-body.md")" == "$(cat "$tmp/ahead-body.md")" ]]; then
+        continue # unchanged since the last run
+      fi
+    else
+      if ! awk -F"$US" '$2 != "other" { found = 1 } END { exit !found }' "$tmp/delta/$comp.commits"; then
+        echo "  $comp is $ahead commit(s) ahead ($kind pin), none machine-readable or normative — nothing filed"
+        continue
+      fi
+      rolling_body "$kind" "$comp" "$repo" "$sha" "$default" "$record" "$tmp/block.md" > "$tmp/ahead-body.md"
+    fi
+    labels="spec-update,chore,$(version_label "$kind")"
+    lbl=$(label_for_component "$comp" || true)
+    [[ -n "${lbl:-}" ]] && labels="$labels,$lbl"
+    if [[ "$DRY_RUN" = "1" ]]; then
+      sed 's/^/    │ /' "$tmp/ahead-body.md"
+    fi
+    # One engine call covers both branches: create the rolling issue when it
+    # does not exist, write the body with only its block replaced when it does.
+    "$FILE_ISSUE" file --title "$title" --body-file "$tmp/ahead-body.md" \
+      --type Task --labels "$labels" --on-existing update "${engine_dry[@]+"${engine_dry[@]}"}"
+    echo "  $comp is $ahead commit(s) ahead ($kind pin)"
+    if [[ -n "$num" ]]; then
+      ahead_updated=$((ahead_updated + 1))
+    else
+      ahead_created=$((ahead_created + 1))
+    fi
+  elif [[ -n "$num" ]]; then
+    if [[ "$DRY_RUN" = "1" ]]; then
+      echo "DRY-RUN would close #$num: $title (pin caught up)"
+    else
+      gh issue comment "$num" --body "Auto-close (spec-update watcher): the vendored pin has caught up with upstream \`openEHR/$repo\` $default — 0 commits ahead." >/dev/null
+      gh issue close "$num" >/dev/null
+      echo "closed #$num: $comp pin caught up"
+    fi
+    ahead_closed=$((ahead_closed + 1))
+  fi
+done < "$tmp/rows"
+echo "spec-update-watcher: commits-ahead — $ahead_created created, $ahead_updated updated, $ahead_closed closed"
+
 # ── A. Jira poll ─────────────────────────────────────────────────────────────
 jira_fetch() { # $1 = full URL; body on stdout; one bounded retry on 429
   local url="$1" code attempt
@@ -767,99 +871,6 @@ while IFS= read -r issue; do
     "$key" "$component" "$summary" "$resolved" "$fixv" "$comps" \
     "$status" "$resolution" "$itype" "$created" "$fixv_plain" "$route" "$descr" >> "$CANDIDATES"
 done < "$tmp/jira.jsonl"
-
-# ── B. Amendment-record cross-check ─────────────────────────────────────────
-echo "spec-update-watcher: amendment-record cross-check against the vendored mirror"
-amendment_files=$(find docs/specs/openehr -name "master00-amendment_record.adoc" | sort)
-amendment_files="$amendment_files
-docs/specs/openehr/ITS-REST/specifications/docs/overview/Amendment_record.md"
-
-while IFS= read -r local_path; do
-  [[ -f "$local_path" ]] || { echo "spec-update-watcher: vendored amendment file missing: $local_path" >&2; exit 1; }
-  comp=${local_path#docs/specs/openehr/}; comp=${comp%%/*}
-  rel=${local_path#docs/specs/openehr/"$comp"/}
-  repo=$(repo_for_component "$comp") ||
-    { echo "spec-update-watcher: no upstream repo mapping for component $comp" >&2; exit 1; }
-  # Default-branch content via the contents API (gh handles auth + rate limits);
-  # a 404 here means the upstream moved the file — that must be a RED run.
-  if ! gh api "repos/openEHR/$repo/contents/$rel" --jq '.content' 2>"$tmp/gh-err" | base64 -d > "$tmp/upstream" 2>/dev/null; then
-    echo "spec-update-watcher: failed to fetch openEHR/$repo/$rel (moved upstream?):" >&2
-    cat "$tmp/gh-err" >&2
-    exit 1
-  fi
-  new_keys=$(comm -23 \
-    <(amendment_rows < "$tmp/upstream" | row_own_keys | sort -u) \
-    <(grep -oE 'SPEC[A-Z]*-[0-9]+' "$local_path" | sort -u) || true)
-  [[ -n "$new_keys" ]] || continue
-  route="file"
-  [[ "$(kind_of "$comp")" = "$BRANCH_KIND" ]] && route="rolling:$comp"
-  while IFS= read -r key; do
-    if [[ "$route" != file ]]; then
-      printf "%s${US}amendment row\n" "$key" >> "$tmp/delta/$comp.keys"
-    fi
-    printf "%s${US}%s${US}%s${US}amendment${US}%s${US}%s${US}%s${US}%s${US}%s${US}%s${US}%s${US}%s${US}%s${US}%s\n" \
-      "$key" "$comp" "new amendment-record row in openEHR/$repo/$rel" \
-      "see amendment record" "—" "—" \
-      "(amendment)" "(amendment)" "amendment row" "—" "—" "$route" \
-      "New row headed by $key in the upstream amendment record openEHR/$repo/$rel — not present in our vendored copy." >> "$CANDIDATES"
-  done <<< "$new_keys"
-done <<< "$amendment_files"
-
-# ── C, second half: one rolling issue per component and pin kind ────────────
-# Created when the delta carries a machine-readable or normative commit,
-# its marked block replaced in place as the delta grows, auto-closed when a
-# re-vendor catches the pin up.
-ahead_created=0 ahead_updated=0 ahead_closed=0
-while IFS='|' read -r comp repo ref sha record; do
-  [[ -n "$comp" ]] || continue
-  kind=$(kind_of "$comp")
-  IFS='|' read -r ahead default head_sha < "$tmp/delta/$comp.head"
-  title=$(rolling_title "$kind" "$comp")
-  num=$("$FILE_ISSUE" find --title "$title")
-  if [[ "$ahead" -gt 0 ]]; then
-    count_line=$(rolling_count_line "$kind" "$ahead" "$ref" "$sha" "$default" "$head_sha")
-    rolling_block "$count_line" "$tmp/delta/$comp.commits" "$tmp/delta/$comp.keys" > "$tmp/block.md"
-    if [[ -n "$num" ]]; then
-      gh issue view "$num" --json body --jq '.body' > "$tmp/old-body.md"
-      replace_block "$tmp/block.md" < "$tmp/old-body.md" > "$tmp/ahead-body.md"
-      if [[ "$(cat "$tmp/old-body.md")" == "$(cat "$tmp/ahead-body.md")" ]]; then
-        continue # unchanged since the last run
-      fi
-    else
-      if ! awk -F"$US" '$2 != "other" { found = 1 } END { exit !found }' "$tmp/delta/$comp.commits"; then
-        echo "  $comp is $ahead commit(s) ahead ($kind pin), none machine-readable or normative — nothing filed"
-        continue
-      fi
-      rolling_body "$kind" "$comp" "$repo" "$sha" "$default" "$record" "$tmp/block.md" > "$tmp/ahead-body.md"
-    fi
-    labels="spec-update,chore,$(version_label "$kind")"
-    lbl=$(label_for_component "$comp" || true)
-    [[ -n "${lbl:-}" ]] && labels="$labels,$lbl"
-    if [[ "$DRY_RUN" = "1" ]]; then
-      sed 's/^/    │ /' "$tmp/ahead-body.md"
-    fi
-    # One engine call covers both branches: create the rolling issue when it
-    # does not exist, write the body with only its block replaced when it does.
-    "$FILE_ISSUE" file --title "$title" --body-file "$tmp/ahead-body.md" \
-      --type Task --labels "$labels" --on-existing update "${engine_dry[@]+"${engine_dry[@]}"}"
-    echo "  $comp is $ahead commit(s) ahead ($kind pin)"
-    if [[ -n "$num" ]]; then
-      ahead_updated=$((ahead_updated + 1))
-    else
-      ahead_created=$((ahead_created + 1))
-    fi
-  elif [[ -n "$num" ]]; then
-    if [[ "$DRY_RUN" = "1" ]]; then
-      echo "DRY-RUN would close #$num: $title (pin caught up)"
-    else
-      gh issue comment "$num" --body "Auto-close (spec-update watcher): the vendored pin has caught up with upstream \`openEHR/$repo\` $default — 0 commits ahead." >/dev/null
-      gh issue close "$num" >/dev/null
-      echo "closed #$num: $comp pin caught up"
-    fi
-    ahead_closed=$((ahead_closed + 1))
-  fi
-done < "$tmp/rows"
-echo "spec-update-watcher: commits-ahead — $ahead_created created, $ahead_updated updated, $ahead_closed closed"
 
 # ── D. Dedup by key against the issue board (open AND closed), create ───────
 # Sort so the richer Jira-sourced row wins over an amendment duplicate.
