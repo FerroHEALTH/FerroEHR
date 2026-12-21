@@ -364,6 +364,8 @@ struct Budget {
 // inserts or same-page updates rise to their pg19 measure, with no margin.
 // NOTE: owner decision of 2026-12-21 (#7757), the 26 least allocations the one-fill epoch bag puts
 // one above their ceilings rise to that measure, with no margin.
+// NOTE: owner decision of 2026-12-21 (#7757), the IPS commit and EHR_STATUS commit WAL ceilings
+// take their measure once a leaf split counts as the leaf insert it carries, with no margin.
 const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitJson,
@@ -376,7 +378,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_540,
+        wal: 162_308,
         wire: 85_258,
     },
     Budget {
@@ -389,7 +391,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_564,
+        wal: 162_308,
         wire: 85_258,
     },
     Budget {
@@ -402,7 +404,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_738,
+        wal: 162_306,
         wire: 85_247,
     },
     Budget {
@@ -523,7 +525,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_915,
+        wal: 162_667,
         // NOTE: our own design (#6989), 15 bytes above the 201,007 every request measures once the
         // fence copier's round counts apart, the guarded writes' margin of the owner approval above.
         wire: 85_686,
@@ -551,7 +553,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 1,
-        wal: 3820,
+        wal: 3828,
         wire: 3267,
     },
     Budget {
@@ -643,7 +645,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 160_916,
+        wal: 162_269,
         wire: 85_837,
     },
     Budget {
@@ -892,7 +894,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_066,
+        wal: 162_306,
         wire: 85_247,
     },
     Budget {
@@ -957,7 +959,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_867,
+        wal: 162_739,
         wire: 85_686,
     },
     Budget {
