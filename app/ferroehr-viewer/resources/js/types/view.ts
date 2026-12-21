@@ -3,121 +3,143 @@
 
 /** How a read of the CDR failed (`cdr::Failure`): a kind and the status, never a body. */
 export type Failure = {
-    kind: 'forbidden' | 'refused' | 'unreachable' | 'unreadable';
-    status: number | null;
+  kind: "forbidden" | "refused" | "unreachable" | "unreadable";
+  status: number | null;
 };
 
 /** One part of a page, read on its own (`views::part::Part`). */
-export type Part<T> = { state: 'read'; value: T } | { state: 'failed'; failure: Failure };
+export type Part<T> =
+  { state: "read"; value: T } | { state: "failed"; failure: Failure };
 
 /** Whether the CDR answers its status document (`CdrState`). */
-export type CdrState = { state: 'up'; version: string } | { state: 'down' };
+export type CdrState =
+  { state: "up"; version: string; sandbox: Sandbox | null } | { state: "down" };
+
+/** The band a `sandbox` CDR raises: the count of open production safeguards, `null` when the user may not read it (`Sandbox`). */
+export type Sandbox = { open: number | null };
 
 /** One EHR of the patient list, which is also a record's header (`views::patients::Row`). */
 export type PatientRow = {
-    ehrId: string;
-    name: string | null;
-    birthDate: string | null;
-    sex: string | null;
-    /** The last characters of the subject id; the server sends nothing more. */
-    subjectLast: string | null;
-    namespace: string | null;
-    compositions: number;
-    lastCommitted: string | null;
-    queryable: boolean;
-    modifiable: boolean;
+  ehrId: string;
+  name: string | null;
+  birthDate: string | null;
+  sex: string | null;
+  /** The last characters of the subject id; the server sends nothing more. */
+  subjectLast: string | null;
+  namespace: string | null;
+  compositions: number;
+  lastCommitted: string | null;
+  queryable: boolean;
+  modifiable: boolean;
 };
 
 /** One composition of a record's list (`views::compositions::Row`). */
 export type CompositionRow = {
-    uid: string | null;
-    name: string | null;
-    template: string | null;
-    composer: string | null;
-    start: string | null;
-    version: number | null;
+  uid: string | null;
+  name: string | null;
+  template: string | null;
+  composer: string | null;
+  start: string | null;
+  version: number | null;
 };
 
 /** How a version was committed (`views::composition::Commit`). */
-export type Commit = { committed: string; committer: string | null; change: string; description: string | null };
+export type Commit = {
+  committed: string;
+  committer: string | null;
+  change: string;
+  description: string | null;
+};
 
 /** One version of a composition (`views::composition::Shown`). */
 export type ShownVersion = {
-    uid: string;
-    number: number | null;
-    name: string | null;
-    /** The composition as canonical JSON, none for a deleted version. */
-    document: string | null;
-    commit: Commit;
-    lifecycle: string;
-    signed: boolean;
-    attestations: number;
+  uid: string;
+  number: number | null;
+  name: string | null;
+  /** The composition as canonical JSON, none for a deleted version. */
+  document: string | null;
+  commit: Commit;
+  lifecycle: string;
+  signed: boolean;
+  attestations: number;
 };
 
 /** One version of a revision history (`views::composition::Revision`). */
-export type Revision = { uid: string; number: number | null; commit: Commit | null; later: number };
+export type Revision = {
+  uid: string;
+  number: number | null;
+  commit: Commit | null;
+  later: number;
+};
 
 /** A problem or diagnosis of a record (`views::record::Problem`). */
 export type Problem = {
-    composition: string | null;
-    name: string | null;
-    terminology: string | null;
-    code: string | null;
-    onset: string | null;
-    severity: string | null;
-    recorder: string | null;
-    resolved: string | null;
+  composition: string | null;
+  name: string | null;
+  terminology: string | null;
+  code: string | null;
+  onset: string | null;
+  severity: string | null;
+  recorder: string | null;
+  resolved: string | null;
 };
 
 /** A medication order of a record (`views::record::Order`). */
 export type Order = {
-    composition: string | null;
-    medication: string | null;
-    directions: string | null;
-    route: string | null;
-    start: string | null;
-    stop: string | null;
-    prescriber: string | null;
+  composition: string | null;
+  medication: string | null;
+  directions: string | null;
+  route: string | null;
+  start: string | null;
+  stop: string | null;
+  prescriber: string | null;
 };
 
 /** A vital sign of the summary's strip (`cdr::record::Vital`). */
-export type Vital = 'bloodPressure' | 'pulse' | 'temperature' | 'respiration' | 'spo2' | 'consciousness' | 'news2';
+export type Vital =
+  | "bloodPressure"
+  | "pulse"
+  | "temperature"
+  | "respiration"
+  | "spo2"
+  | "consciousness"
+  | "news2";
 
 /** The latest reading of a vital sign (`views::record::Reading`). */
 export type Reading = {
-    vital: Vital;
-    composition: string | null;
-    time: string | null;
-    value: string | null;
-    status: string | null;
-    units: string | null;
-    second: string | null;
+  vital: Vital;
+  composition: string | null;
+  time: string | null;
+  value: string | null;
+  status: string | null;
+  units: string | null;
+  second: string | null;
 };
 
 /** A laboratory result for one analyte (`views::record::Analyte`). */
 export type Analyte = {
-    composition: string | null;
-    test: string | null;
-    name: string | null;
-    value: string | null;
-    units: string | null;
-    status: string | null;
-    low: string | null;
-    high: string | null;
-    guidance: string | null;
-    time: string | null;
-    laboratory: string | null;
+  composition: string | null;
+  test: string | null;
+  name: string | null;
+  value: string | null;
+  units: string | null;
+  status: string | null;
+  low: string | null;
+  high: string | null;
+  guidance: string | null;
+  time: string | null;
+  laboratory: string | null;
 };
 
 /** A record's current `EHR_STATUS` (`views::status::Status`); the subject id itself never arrives. */
 export type EhrStatusView = {
-    version: string | null;
-    number: number | null;
-    queryable: boolean;
-    modifiable: boolean;
-    hasSubject: boolean;
-    namespace: string | null;
-    otherDetails: string | null;
+  version: string | null;
+  number: number | null;
+  queryable: boolean;
+  modifiable: boolean;
+  hasSubject: boolean;
+  namespace: string | null;
+  otherDetails: string | null;
 };
 
 /** The facts of a record's `EHR` (`views::status::EhrFacts`). */
@@ -125,25 +147,76 @@ export type EhrFacts = { created: string; system: string };
 
 /** What one committed version is (`views::contributions::Committing`). */
 export type Committing =
-    | { kind: 'composition'; name: string | null }
-    | { kind: 'ehrStatus' | 'ehrAccess' | 'directory' }
-    | { kind: 'other'; name: string };
+  | { kind: "composition"; name: string | null }
+  | { kind: "ehrStatus" | "ehrAccess" | "directory" }
+  | { kind: "other"; name: string };
 
 /** One contribution of a record (`views::contributions::Row`). */
 export type ContributionRow = {
-    uid: string;
-    committed: string;
-    committer: string | null;
-    byPerson: boolean;
-    change: string;
-    versions: Part<Committing[]>;
+  uid: string;
+  committed: string;
+  committer: string | null;
+  byPerson: boolean;
+  change: string;
+  versions: Part<Committing[]>;
 };
 
 /** The contributions of a window of days (`views::contributions::Window`). */
 export type ContributionWindow = {
-    days: number;
-    from: string;
-    rows: ContributionRow[];
-    capped: boolean;
-    total: number;
+  days: number;
+  from: string;
+  rows: ContributionRow[];
+  capped: boolean;
+  total: number;
+};
+
+/** One party of the party list (`views::parties::Row`). */
+export type PartyRow = {
+  uid: string;
+  name: string | null;
+  kind: "PERSON" | "ORGANISATION" | "GROUP" | "AGENT" | "ROLE" | null;
+  issuer: string | null;
+  /** The whole identifier of a party that is no person. */
+  identifier: string | null;
+  /** The last characters of a person's identifier; the server sends nothing more. */
+  identifierLast: string | null;
+  roles: string[];
+  relationships: number;
+};
+
+/** One stored query of the list, by its latest version (`views::stored::Listed`). */
+export type StoredListed = {
+  qualified: string;
+  namespace: string | null;
+  name: string;
+  version: string;
+  versions: number;
+  parameters: string[];
+  saved: string;
+};
+
+/** One version of a stored query (`views::stored::Revision`). */
+export type StoredRevision = {
+  version: string;
+  saved: string;
+  aql: string;
+  parameters: string[];
+};
+
+/** One stored query with its versions, highest first (`views::stored::Detail`). */
+export type StoredDetail = {
+  qualified: string;
+  name: string;
+  kind: string;
+  versions: StoredRevision[];
+};
+
+/** One page of the rows a run answered (`views::stored::Ran`). */
+export type StoredRan = {
+  columns: string[];
+  rows: unknown[][];
+  page: number;
+  size: number;
+  more: boolean;
+  request: string;
 };

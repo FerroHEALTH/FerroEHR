@@ -47,3 +47,27 @@ impl Cdr {
         self.send(request, credential).await
     }
 }
+
+/// `text` with the wildcards and the escape of an AQL `LIKE` pattern escaped
+/// (AQL 1.1, the `LIKE` operator: `*` and `?` match, `\` escapes).
+#[must_use]
+pub fn like_literal(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        if matches!(character, '*' | '?' | '\\') {
+            escaped.push('\\');
+        }
+        escaped.push(character);
+    }
+    escaped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::like_literal;
+
+    #[test]
+    fn a_name_keeps_its_wildcards_literal() {
+        assert_eq!(like_literal(r"a*b?c\"), r"a\*b\?c\\");
+    }
+}

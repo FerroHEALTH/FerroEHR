@@ -75,7 +75,7 @@ fn xml_text(depth: u32) -> String {
 
 fn xml_read(xml: String) -> Result<Composition, String> {
     on_smallest_stack(move || {
-        openehr_its::xml::from_canonical_xml::<Composition>(&xml).map_err(|e| e.to_string())
+        openehr_its::xml::runtime::from_xml::<Composition>(&xml).map_err(|e| e.to_string())
     })
 }
 

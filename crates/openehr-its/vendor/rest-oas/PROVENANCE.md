@@ -3,8 +3,8 @@
 Reproduced by: `scripts/vendor/codegen-inputs.sh` (`--check` verifies the committed files against the pin).
 
 Source repo: https://github.com/openEHR/specifications-ITS-REST
-Pinned commit: `24058992d5fa96e8dfbd855d9c133f328387fc09` (tag Release-1.1.0, released 19-Jul-2026)
-Upstream path: `computable/OAS/` · Fetched: 2026-07-20.
+Pinned commit: `72a5750489aa65e9fae609f32859c446db2d1ae0` (master, ITS-REST 1.2.0 development; 34 commits past tag Release-1.1.0)
+Upstream path: `computable/OAS/` · Fetched: 2026-12-21.
 License: Apache-2.0 (the upstream repo's `LICENSE`; root reference copy
 `LICENSE-APACHE-2.0`). Each bundle's own `info.license` stanza contradicts
 that grant — all 21 declare CC-BY-ND-3.0 (name and URL agreeing) — and the
