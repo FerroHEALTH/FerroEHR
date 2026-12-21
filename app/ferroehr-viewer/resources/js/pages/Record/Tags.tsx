@@ -192,13 +192,15 @@ export default function RecordTags({ ehrId, record, tags, choices, now }: Readon
         {
             id: 'value',
             header: t.value,
+            meta: { phone: 'under' },
             cell: ({ row }) => <span className="font-mono text-xs">{row.original.value ?? ''}</span>,
         },
-        { id: 'on', header: t.on, cell: ({ row }) => t.kinds[row.original.on] },
-        { id: 'object', header: t.object, cell: ({ row }) => objectOf(row.original) },
+        { id: 'on', header: t.on, meta: { phone: 'under' }, cell: ({ row }) => t.kinds[row.original.on] },
+        { id: 'object', header: t.object, meta: { phone: 'under' }, cell: ({ row }) => objectOf(row.original) },
         {
             id: 'path',
             header: t.path,
+            meta: { phone: 'hide' },
             cell: ({ row }) => <code className="font-mono text-xs">{row.original.path ?? ''}</code>,
         },
     ];
