@@ -7,6 +7,7 @@
 //! its page shows and nothing the CDR sent beside it: no token, no password
 //! and no error body. No specification governs the shape: our own design.
 
+pub mod access;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
