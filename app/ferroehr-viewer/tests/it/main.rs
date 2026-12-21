@@ -38,6 +38,8 @@ mod provider;
 #[cfg(test)]
 mod record;
 #[cfg(test)]
+mod sandbox;
+#[cfg(test)]
 mod sign_in;
 #[cfg(test)]
 mod status;
