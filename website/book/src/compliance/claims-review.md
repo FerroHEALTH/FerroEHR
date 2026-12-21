@@ -1884,13 +1884,13 @@ The facts added since 6.0.0-rc10, checked in every text in scope:
 Read on the release branch of the FerroEHR release candidate 6.0.0-rc12.
 The facts added since 6.0.0-rc11, checked in every text in scope:
 
-- **The viewer as a Laravel for Rust app** (#7774) with its pages for the patients, a record, a composition, the parties and the stored queries (#7787 to #7875); [the viewer](../viewer/index.md) shows each screen from CI's captures and names `APP_KEY`, `viewer.url` and `viewer.appKey` as the chart and the quickstart read them, the [integrations on Kubernetes](../installation/kubernetes-integrations.md) name the Secret, the image label describes the app, and the README shows the record summary (#7927).
-- **The patient list, the dry run of an import, the one-`EXTRACT` export and the `EHR_ACCESS` update** (#7781, #7798, #7795, #7892); no text in scope claims an export answers more than one `EXTRACT`.
-- **The development masters of ITS-REST, ITS-XML, QUERY, BASE, RM, TERM and LANG** (#7830, #7839, #7928) and **`/_time_asserted` in FLAT and STRUCTURED** (#7928); two pages still named ITS-REST Release-1.1.0 as what the API serves, changed below.
-- **The commit answers built from the commit, the head-row EHR read and the once-per-page ITI-81 reads** (#7748, #7750, #7737, #7730); no text in scope states a figure these change.
-- **The `ferroehr-postgres` image on the re-pointed `postgres:19.0`** with the SQLite and shadow findings judged (#7863, #7756), **FerroSMART 0.13.0** in the overlays (#7728) and **FerroAUDIT 0.50.0** (#7729).
+- **The viewer as a Laravel for Rust app** (#7761) with its pages for the patients, a record, a composition, the parties and the stored queries (#7788 to #7860); [the viewer](../viewer/index.md) shows each screen from CI's captures and names `APP_KEY`, `viewer.url` and `viewer.appKey` as the chart and the quickstart read them, the [integrations on Kubernetes](../installation/kubernetes-integrations.md) name the Secret, the image label describes the app, and the README shows the record summary.
+- **The patient list, the dry run of an import, the one-`EXTRACT` export and the `EHR_ACCESS` update** (#7762, #7791, #7794, #7891); no text in scope claims an export answers more than one `EXTRACT`.
+- **The development masters of ITS-REST, ITS-XML, QUERY, BASE, RM, TERM and LANG** (#7825, #7821, #7829) and **`/_time_asserted` in FLAT and STRUCTURED** (#7829); two pages still named ITS-REST Release-1.1.0 as what the API serves, changed below.
+- **The commit answers built from the commit, the head-row EHR read and the once-per-page ITI-81 reads** (#7743, #7749, #7721, #7722); no text in scope states a figure these change.
+- **The `ferroehr-postgres` image on the re-pointed `postgres:19.0`** with the SQLite and shadow findings judged (#7813, #6611), **FerroSMART 0.13.0** in the overlays (#7727) and **FerroAUDIT 0.50.0**.
 - **The `openehr-*` crates at 0.20.0**, a break since 0.19.0, since `openehr_its::xml::from_canonical_xml` and `ProposalKind::DecisionMove` are removed; the crate READMEs name no removed item.
-- **Chart 45.0.0-rc12** carries `appVersion` 6.0.0-rc12; the major version follows the viewer's values, which replace `publicBaseUrl` and `telemetry` with `url`, `appKey`, `signIn` and `log` (#7774).
+- **Chart 45.0.0-rc12** carries `appVersion` 6.0.0-rc12; the major version follows the viewer's values, which replace `publicBaseUrl` and `telemetry` with `url`, `appKey`, `signIn` and `log` (#7761).
 
 ### Changed on 2026-12-21, for 6.0.0-rc12
 
