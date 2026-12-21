@@ -210,6 +210,7 @@ export const en = {
         title: 'Sandbox:',
         open: { one: '{count} production safeguard is open.', other: '{count} production safeguards are open.' },
         rule: 'This deployment must not hold real patient data.',
+        review: 'Review',
     },
     notices: {
         messageRetried: 'The CDR applies the message again.',
