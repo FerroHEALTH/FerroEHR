@@ -38,6 +38,22 @@ own credential, so it needs the CDR's admin API (`api.admin`) and, with
 reveal to its access log, with each EHR listed and each `PERSON` shown; see
 [the patient list](../operations-admin-apis.md#the-patient-list).
 
+![The patient list: each EHR with its patient, date of birth, sex, masked subject, EHR id, compositions, last commit and status](img/patients.png)
+
+[The same page in the dark theme](img/patients-dark.png)
+
+![The patient list narrowed by a search for a name](img/patients-search.png)
+
+[The same page in the dark theme](img/patients-search-dark.png)
+
+![The patient list filtered to the records that need attention, each not queryable or not modifiable](img/patients-attention.png)
+
+[The same page in the dark theme](img/patients-attention-dark.png)
+
+![A row's subject id revealed in full, to be masked again after 15 seconds](img/patients-reveal.png)
+
+[The same page in the dark theme](img/patients-reveal-dark.png)
+
 ## A new EHR
 
 **New EHR** above the list opens a form for the subject's namespace and id,
@@ -49,6 +65,14 @@ id (ITS-REST 1.1.0 EHR API). Leave both subject fields empty for an EHR with
 no subject; give one without the other and the form asks for both. A subject
 or an EHR id the CDR already holds comes back as its `409`, and any other
 refusal with the CDR's status. The new record opens once the CDR made it.
+
+![The new EHR form, with the subject namespace and subject id, and the confirmation that the CDR created the EHR](img/new-ehr.png)
+
+[The same page in the dark theme](img/new-ehr-dark.png)
+
+![The new EHR form refusing a subject id given without its namespace](img/new-ehr-refused.png)
+
+[The same page in the dark theme](img/new-ehr-refused-dark.png)
 
 ## Import an EHR Extract
 
@@ -68,6 +92,18 @@ its own check.
 
 **Import** sends the checked file to `POST {extensions}/message/import`,
 which makes a new EHR from it, and opens the new record.
+
+![The Import EHR Extract page with a file chosen](img/import-extract.png)
+
+[The same page in the dark theme](img/import-extract-dark.png)
+
+![The check before an import: what passed, and the compositions it would import](img/import-check.png)
+
+[The same page in the dark theme](img/import-check-dark.png)
+
+![A check before an import that failed: 2 of 4 checks passed, a template is missing, and the import button is disabled](img/import-check-failed.png)
+
+[The same page in the dark theme](img/import-check-failed-dark.png)
 
 ## A record
 
@@ -112,6 +148,10 @@ A problem's onset reads "Since" with its day, month or year. A list the CDR
 refuses shows its status beside the others. **All** beside the recent
 compositions opens the record's composition list.
 
+![A record's summary: the latest vital signs with their NEWS2 score, the recent compositions, the problems, the medication and the allergies of an invented patient](img/record-summary.png)
+
+[The same page in the dark theme](img/record-summary-dark.png)
+
 ## Compositions
 
 The **Compositions** tab at `/patients/{ehr_id}/compositions` lists every
@@ -124,6 +164,14 @@ every filter value as parameters (ITS-REST 1.1.0, `POST /query/aql`): the
 page, the count of the narrowed list, and the values of each filter. **Copy
 version id** in a row's menu puts the composition's version id on the
 clipboard.
+
+![A record's compositions, newest first, with their template, composer and time](img/record-compositions.png)
+
+[The same page in the dark theme](img/record-compositions-dark.png)
+
+![A record's compositions narrowed by template](img/record-compositions-narrowed.png)
+
+[The same page in the dark theme](img/record-compositions-narrowed-dark.png)
 
 ## Problems and medication
 
@@ -138,6 +186,18 @@ keeps its row. Each name opens the composition that holds it. On the
 summary, the Problems and Medication cards show the active ones, a count
 line such as "3 active, 5 resolved" and an **All** link to the tab.
 
+![A record's active problems](img/record-problems.png)
+
+[The same page in the dark theme](img/record-problems-dark.png)
+
+![A record's resolved problems](img/record-problems-resolved.png)
+
+[The same page in the dark theme](img/record-problems-resolved-dark.png)
+
+![A record's medication](img/record-medication.png)
+
+[The same page in the dark theme](img/record-medication-dark.png)
+
 ## Results
 
 The **Results** tab at `/patients/{ehr_id}/results` reads every analyte of
@@ -151,6 +211,14 @@ receiving laboratory. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
 (RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
 composition that holds it.
+
+![A record's laboratory results, with C-reactive protein over time against its reference range](img/record-results.png)
+
+[The same page in the dark theme](img/record-results-dark.png)
+
+![A record's potassium results](img/record-results-potassium.png)
+
+[The same page in the dark theme](img/record-results-potassium-dark.png)
 
 ## A composition
 
@@ -178,6 +246,22 @@ without one the CDR's limit (`access_delay.hours`) decides. The viewer
 posts it to the CDR's own extension `POST /admin/access-delay`, which needs
 `[privacy.access_delay]` on; a refusal shows the CDR's status on the record.
 
+![A composition drawn as its sections and values](img/composition.png)
+
+[The same page in the dark theme](img/composition-dark.png)
+
+![A composition's canonical XML document](img/composition-document.png)
+
+[The same page in the dark theme](img/composition-document-dark.png)
+
+![The changes from version 1 to version 2 of a composition](img/composition-versions.png)
+
+[The same page in the dark theme](img/composition-versions-dark.png)
+
+![The dialog that holds a composition, with its reason](img/composition-hold.png)
+
+[The same page in the dark theme](img/composition-hold-dark.png)
+
 ## Status
 
 The **Status** tab at `/patients/{ehr_id}/status` shows the record's current
@@ -199,6 +283,18 @@ punctuation, and no double quote. When someone saved a newer version since
 the sheet opened, the sheet keeps your input and says so; any other refusal
 shows the CDR's status.
 
+![A record's status: queryable, modifiable and its subject](img/record-status.png)
+
+[The same page in the dark theme](img/record-status-dark.png)
+
+![The form that changes a record's status](img/record-status-edit.png)
+
+[The same page in the dark theme](img/record-status-edit-dark.png)
+
+![The confirmation that the record's status is saved](img/record-status-saved.png)
+
+[The same page in the dark theme](img/record-status-saved-dark.png)
+
 ## Contributions
 
 The **Contributions** tab at `/patients/{ehr_id}/contributions` lists the
@@ -214,9 +310,21 @@ contribution's versions are ITS-REST 1.1.0's
 query over the record's versions of the window. A window with more than 200
 contributions lists the newest 200 and says so.
 
+![A record's contributions of the last 30 days](img/record-contributions.png)
+
+[The same page in the dark theme](img/record-contributions-dark.png)
+
+![A record's contributions narrowed to one change type](img/record-contributions-narrowed.png)
+
+[The same page in the dark theme](img/record-contributions-narrowed-dark.png)
+
 **Delete EHR…** in the header's More menu asks you to type the first eight
 characters of the EHR id, then deletes the EHR and everything it holds for
 good (ITS-REST 1.1.0 Admin API, `DELETE /admin/ehr/{ehr_id}`). It needs the
 CDR's admin API (`api.admin`) and, with `[authz.rbac]` on, the admin role; a
 refusal shows the CDR's status on the record. **Copy EHR id** puts the whole
 id on the clipboard.
+
+![The dialog that deletes an EHR once you type the first eight characters of its id](img/delete-ehr.png)
+
+[The same page in the dark theme](img/delete-ehr-dark.png)
