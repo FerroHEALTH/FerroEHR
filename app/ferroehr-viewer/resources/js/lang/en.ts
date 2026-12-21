@@ -322,6 +322,7 @@ export const en = {
         no: 'No',
         between: '{min} to {max}',
         atLeast: 'At least {min}',
+        unitOf: 'Unit of {field}',
         atMost: 'At most {max}',
         valueErrors: {
             decimal: 'Enter a number.',

@@ -324,6 +324,7 @@ export const nl: Messages = {
         no: 'Nee',
         between: '{min} tot {max}',
         atLeast: 'Ten minste {min}',
+        unitOf: 'Eenheid van {field}',
         atMost: 'Ten hoogste {max}',
         valueErrors: {
             decimal: 'Vul een getal in.',

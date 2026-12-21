@@ -317,7 +317,11 @@ impl Form {
         let mut document = context;
         for (key, text) in values {
             let input = inputs.get(key.as_str()).ok_or(Unwritten::Unknown)?;
-            let Some(text) = text.as_deref().map(str::trim).filter(|text| !text.is_empty()) else {
+            let Some(text) = text
+                .as_deref()
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+            else {
                 continue;
             };
             let value = input.value(text).map_err(|refusal| Unwritten::Value {

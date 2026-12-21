@@ -177,7 +177,9 @@ impl CdrError {
             Self::Call {
                 source: ClientError::Forbidden { .. },
             } => Some(StatusCode::FORBIDDEN),
-            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => None,
+            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
+                None
+            }
         }
     }
 }

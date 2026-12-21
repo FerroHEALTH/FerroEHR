@@ -81,12 +81,15 @@ function useBoundsLine(bounds: Bounds | undefined): string | undefined {
 /** A select over `choices`, with "none" first so a value can be taken back. */
 function ChoiceSelect({
     id,
+    label,
     value,
     choices,
     invalid,
     onChange,
 }: Readonly<{
     id: string;
+    /** The name of a select no label of its own names. */
+    label?: string;
     value: string;
     choices: { value: string; label: string }[];
     invalid: boolean;
@@ -100,7 +103,7 @@ function ChoiceSelect({
             value={value || NONE}
             onValueChange={(next: string | null) => next !== null && onChange(next === NONE ? '' : next)}
         >
-            <SelectTrigger id={id} className="w-full" aria-invalid={invalid ? true : undefined}>
+            <SelectTrigger id={id} aria-label={label} className="w-full" aria-invalid={invalid ? true : undefined}>
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -200,6 +203,7 @@ function TemplateField({
                     ) : (
                         <ChoiceSelect
                             id={`${id}-unit`}
+                            label={fill(t.unitOf, { field: field.label })}
                             value={unitValue}
                             choices={pair.unit.choices}
                             invalid={false}
