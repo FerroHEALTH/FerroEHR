@@ -364,8 +364,8 @@ async fn the_metrics_page_reads_each_exported_metric() {
         .equals("metrics.value.traffic.requests", 147_867.0)
         .equals("metrics.value.traffic.errors", 168.0)
         .equals("metrics.value.traffic.routes.0.template", "/query/aql")
-        .equals("metrics.value.gauges.0.labels", "state=idle")
-        .has_count("metrics.value.gauges", 3)
+        .equals("metrics.value.gauges.0.labels", "pool=runtime, state=idle")
+        .has_count("metrics.value.gauges", 5)
         .satisfies("prometheus", |url: String| {
             url.ends_with("/management/prometheus")
         });
