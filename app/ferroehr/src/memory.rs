@@ -29,6 +29,13 @@ pub(crate) const MAP_ENTRY: usize = 8;
 /// time-to-live.
 pub(crate) const CACHE_ENTRY: usize = 256;
 
+/// The initial capacity that has a `moka` cache build the table of each of
+/// its 64 segments with the cache, 16 slots each, where moka otherwise builds
+/// one as the first key lands in it. A cache that takes a new key on a
+/// request (a just-created EHR) then gives no request that allocation, which
+/// otherwise falls on whichever request first hashes into a segment (#7757).
+pub(crate) const TABLES_AT_BUILD: usize = 1;
+
 /// What an `Arc` allocation holds beside its value: the two reference
 /// counts.
 pub(crate) const ARC_COUNTS: usize = 2 * size_of::<usize>();
