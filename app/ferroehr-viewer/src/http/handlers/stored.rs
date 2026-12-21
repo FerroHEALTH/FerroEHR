@@ -23,7 +23,8 @@ use openehr_its::rest::stored_query::{QualifiedQueryName, QueryVersion, VersionP
 use crate::cdr::Cdr;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
-use crate::views::stored::{Detail, Ran, listed};
+use crate::views::result::Ran;
+use crate::views::stored::{Detail, listed};
 use crate::views::user::Signed;
 
 /// The rows a page of a run holds.
@@ -182,22 +183,6 @@ pub async fn run_form(
     ))
 }
 
-/// The value a parameter's text binds: a JSON number when the text is
-/// one, else the text.
-// NOTE: ITS-REST 1.1.0 docs/query/Request.md, Query parameters: `query_parameters` maps each name
-// to a JSON value, so a number such as a LIMIT is sent as a number.
-#[expect(
-    clippy::disallowed_types,
-    reason = "an AQL parameter's value is ITS-REST-open JSON (QueryParameters)"
-)]
-fn bound(text: &str) -> serde_json::Value {
-    let trimmed = text.trim();
-    match serde_json::from_str::<serde_json::Number>(trimmed) {
-        Ok(number) => serde_json::Value::Number(number),
-        Err(_) => serde_json::Value::String(trimmed.to_owned()),
-    }
-}
-
 /// `POST /queries/stored/{name}/run`: runs the query at the posted version
 /// with the posted parameters and draws one page of its rows.
 ///
@@ -233,14 +218,7 @@ pub async fn run(
             Some(VersionPattern::Exact(version))
         }
     };
-    let parameters = input
-        .parameters
-        .iter()
-        .filter_map(|(key, value)| {
-            let value = value.as_deref()?.trim();
-            (!value.is_empty()).then(|| (key.clone(), bound(value)))
-        })
-        .collect();
+    let parameters = crate::cdr::query::parameters(&input.parameters);
     let size = i64::from(PAGE_ROWS);
     let offset = i64::from(input.page).saturating_mul(size);
     let (query, ran) = futures::join!(

@@ -54,6 +54,7 @@ const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
 
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
+    if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
     if (aql.startsWith('SELECT DISTINCT c/composer')) return 'record-composers.json';
@@ -276,6 +277,12 @@ const server = createServer((request, response) => {
             ).filter((query) => query.name.toLowerCase().startsWith(name));
             response.writeHead(200, headers);
             response.end(JSON.stringify(versions));
+            return;
+        }
+        if (request.method === 'PUT' && stored) {
+            await body(request);
+            response.writeHead(200, { 'cache-control': 'no-store' });
+            response.end();
             return;
         }
         if (request.method === 'POST' && below !== null && STORED_RUN.test(below)) {

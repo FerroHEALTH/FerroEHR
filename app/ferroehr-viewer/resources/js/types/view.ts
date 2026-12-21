@@ -174,3 +174,17 @@ export type StoredRan = {
     more: boolean;
     request: string;
 };
+
+/** A patient a result names by EHR id (`views::aql::Named`). */
+export type NamedPatient = { ehrId: string; name: string | null; birthDate: string | null; sex: string | null };
+
+/** Where an AQL text leaves its grammar (`views::aql::Diagnostic`). */
+export type AqlDiagnostic = {
+    fault: 'token' | 'unexpected' | 'ended' | 'tooDeep';
+    line: number;
+    column: number;
+    found: string | null;
+};
+
+/** The check of an AQL text with the CDR's own parser (`views::aql::Checked`). */
+export type AqlChecked = { diagnostics: AqlDiagnostic[]; parameters: string[]; windowed: boolean };

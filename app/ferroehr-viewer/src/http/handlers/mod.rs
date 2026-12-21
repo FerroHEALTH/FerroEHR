@@ -3,6 +3,7 @@
 
 //! The viewer's handlers, one module per page.
 
+pub mod aql;
 pub mod auth;
 pub mod composition;
 pub mod compositions;
