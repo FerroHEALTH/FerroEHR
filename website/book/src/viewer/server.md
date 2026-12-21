@@ -44,3 +44,16 @@ page still draws. **Check again** reads both once more.
 ![The health page: whether the CDR answers, its readiness and phase, and each check with its state and detail](img/server-health.png)
 
 [The same page in the dark theme](img/server-health-dark.png)
+
+## Repository
+
+The repository page at `/server/repository` names the repository's system id,
+the version id scheme it gives every version and the deployment profile, from
+the redacted effective configuration (`GET /admin/config`), and counts what it
+holds: EHRs and compositions with AQL counts, composition versions and
+contributions with the admin reports (`GET /admin/report/{report}/count`),
+and the templates and stored queries the CDR lists.
+
+![The repository page: its identity and what it holds](img/server-repository.png)
+
+[The same page in the dark theme](img/server-repository-dark.png)

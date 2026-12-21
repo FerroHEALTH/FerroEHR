@@ -24,6 +24,9 @@ const answers = new Map<string, string>([
     ['GET openehr/v1/definition/template/adl1.4', 'templates-adl1.4.json'],
     ['GET openehr/v1/definition/template/adl2', 'templates-adl2.json'],
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
+    ['GET extensions/v1/admin/config', 'admin-config.json'],
+    ['GET extensions/v1/admin/report/contribution/count', 'report-contributions.json'],
+    ['GET extensions/v1/admin/report/composition_version/count', 'report-composition-versions.json'],
 ]);
 
 /** The fixture of each read of the management surface, by its path on the origin. */

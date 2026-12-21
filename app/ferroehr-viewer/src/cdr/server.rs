@@ -3,11 +3,13 @@
 
 //! The CDR's management surface, the CDR's own extension.
 //!
-//! It serves the full status (`GET {management}status`), the readiness with each indicator's detail
-//! (`GET {management}health`) and the build (`GET {management}info`).
+//! It serves the full status (`GET {management}status`), the readiness with
+//! each indicator's detail (`GET {management}health`) and the build
+//! (`GET {management}info`). Each endpoint answers `404` until the deployment
+//! opts it in, which the page draws as the refusal it is.
 //!
-//! Each endpoint answers `404` until the deployment opts it in, which the
-//! page draws as the refusal it is.
+//! The repository's identity and counts come from the CDR's admin API below
+//! its extensions.
 
 use ferrohealth_health::document::Readiness;
 use http::{Method, StatusCode};
@@ -163,6 +165,106 @@ impl Cdr {
                 serde_json::from_slice(body.raw()).map_err(|_unread| CdrError::Shape)
             }
             Err(error) => Err(error),
+        }
+    }
+}
+
+/// The `[api]` section of the CDR's configuration, read for the system id.
+#[derive(Debug, Clone, Default, Deserialize)]
+struct ApiSection {
+    /// The system identifier, when set.
+    #[serde(default)]
+    system_id: Option<String>,
+}
+
+/// The `[deployment]` section of the CDR's configuration.
+#[derive(Debug, Clone, Default, Deserialize)]
+struct DeploymentSection {
+    /// `sandbox` or `production`.
+    #[serde(default)]
+    profile: Option<String>,
+}
+
+/// The redacted effective configuration, read for the repository's identity.
+#[derive(Debug, Clone, Default, Deserialize)]
+struct Configuration {
+    /// `[api]`.
+    #[serde(default)]
+    api: ApiSection,
+    /// `[deployment]`.
+    #[serde(default)]
+    deployment: DeploymentSection,
+}
+
+/// The repository's identity as its configuration names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Identity {
+    /// The system identifier every version id carries, when set.
+    pub system_id: Option<String>,
+    /// The deployment profile, when the configuration names one.
+    pub profile: Option<String>,
+}
+
+impl Cdr {
+    /// Reads the repository's identity from the redacted effective
+    /// configuration (`GET {ext}admin/config`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the call.
+    pub async fn identity(&self, credential: &Credential) -> Result<Identity, CdrError> {
+        let request = Request::new(Method::GET, String::from("/admin/config"));
+        let configuration: Configuration = decode(
+            &self
+                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .await?,
+        )?;
+        Ok(Identity {
+            system_id: configuration.api.system_id,
+            profile: configuration.deployment.profile,
+        })
+    }
+
+    /// Counts what the EHR service's `report` names, `contribution` or
+    /// `composition_version` (`GET {ext}admin/report/{report}/count`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the call.
+    pub async fn report_count(
+        &self,
+        credential: &Credential,
+        report: Report,
+    ) -> Result<u64, CdrError> {
+        let mut request = Request::new(
+            Method::GET,
+            format!("/admin/report/{}/count", report.segment()),
+        );
+        request.query("a_service", "Ehr");
+        decode(
+            &self
+                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .await?,
+        )
+    }
+}
+
+/// An admin count report over the EHR service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Report {
+    /// The contributions.
+    Contribution,
+    /// The composition versions.
+    CompositionVersion,
+}
+
+impl Report {
+    /// The report's path segment.
+    const fn segment(self) -> &'static str {
+        match self {
+            Self::Contribution => "contribution",
+            Self::CompositionVersion => "composition_version",
         }
     }
 }

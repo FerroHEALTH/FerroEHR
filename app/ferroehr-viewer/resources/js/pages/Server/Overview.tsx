@@ -19,8 +19,8 @@ import {
     type Tone,
 } from '@ferrohealth/ui';
 import { Head } from '@inertiajs/react';
-import type { ReactNode } from 'react';
 
+import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
@@ -37,16 +37,6 @@ type Props = {
 
 /** The tone of a safeguard's standing. */
 const standingTone: Record<string, Tone> = { open: 'bad', accepted: 'warn', closed: 'ok' };
-
-/** A term and its value, one row of a card's list. */
-function Row({ term, children }: Readonly<{ term: string; children: ReactNode }>) {
-    return (
-        <div className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-3 border-b py-2 text-sm last:border-b-0">
-            <dt className="text-muted-foreground">{term}</dt>
-            <dd className="min-w-0 break-words">{children}</dd>
-        </div>
-    );
-}
 
 /** The production safeguards, each with its standing. */
 function Safeguards({ status }: Readonly<{ status: ServerStatus }>) {
@@ -98,7 +88,7 @@ function Status({ status, readiness }: Readonly<Pick<Props, 'status' | 'readines
             </CardHeader>
             <CardContent>
                 <dl>
-                    <Row term={t.readiness}>
+                    <Fact term={t.readiness}>
                         {readiness.state === 'read' ? (
                             <span className="flex flex-wrap items-center gap-2">
                                 <StatusBadge tone={stateTone[readiness.value.state]}>
@@ -109,15 +99,15 @@ function Status({ status, readiness }: Readonly<Pick<Props, 'status' | 'readines
                         ) : (
                             <FailureNote failure={readiness.failure} />
                         )}
-                    </Row>
+                    </Fact>
                     {status.state === 'read' ? (
                         <>
-                            <Row term={t.profile}>
+                            <Fact term={t.profile}>
                                 <Badge variant="outline">
                                     {t.profiles[status.value.deployment.profile] ?? status.value.deployment.profile}
                                 </Badge>
-                            </Row>
-                            <Row term={t.restApi}>ITS-REST {status.value.restApiVersion}</Row>
+                            </Fact>
+                            <Fact term={t.restApi}>ITS-REST {status.value.restApiVersion}</Fact>
                         </>
                     ) : null}
                 </dl>
@@ -180,29 +170,29 @@ function Build({ status, build }: Readonly<Pick<Props, 'status' | 'build'>>) {
                 <dl>
                     {build.state === 'read' ? (
                         <>
-                            <Row term={t.version}>{build.value.version}</Row>
-                            <Row term={t.commit}>
+                            <Fact term={t.version}>{build.value.version}</Fact>
+                            <Fact term={t.commit}>
                                 <code className="font-mono text-xs">{build.value.commit}</code>
-                            </Row>
-                            <Row term={t.built}>
+                            </Fact>
+                            <Fact term={t.built}>
                                 {fill(t.builtWith, {
                                     date: /^\d{4}-\d{2}-\d{2}/.test(build.value.built)
                                         ? date(build.value.built)
                                         : build.value.built,
                                     rustc: build.value.rustc,
                                 })}
-                            </Row>
-                            <Row term={t.specProfile}>
+                            </Fact>
+                            <Fact term={t.specProfile}>
                                 {fill(t.specs, {
                                     rm: build.value.spec.rm,
                                     rest: build.value.spec.itsRest,
                                     aql: build.value.spec.aql,
                                 })}
-                            </Row>
+                            </Fact>
                         </>
                     ) : null}
                     {licence ? (
-                        <Row term={t.licence}>
+                        <Fact term={t.licence}>
                             {licence.state === 'licensed'
                                 ? fill(t.licensed, {
                                       use: licence.permittedUse ?? '',
@@ -210,12 +200,12 @@ function Build({ status, build }: Readonly<Pick<Props, 'status' | 'build'>>) {
                                       date: licence.notAfter ? date(licence.notAfter) : '',
                                   })
                                 : t.noLicence}
-                        </Row>
+                        </Fact>
                     ) : null}
                     {support ? (
-                        <Row term={t.support}>
+                        <Fact term={t.support}>
                             {fill(t.supports[support.status] ?? support.status, { date: support.ends ?? '' })}
-                        </Row>
+                        </Fact>
                     ) : null}
                 </dl>
             </CardContent>

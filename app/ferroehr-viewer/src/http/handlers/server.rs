@@ -10,7 +10,12 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
+use std::collections::BTreeMap;
+
 use crate::cdr::Cdr;
+use crate::cdr::dashboard::{COMPOSITIONS, EHRS, TemplateKind};
+use crate::cdr::server::Report;
+use crate::views::dashboard::{StoredQueries, Templates};
 use crate::views::part::Part;
 use crate::views::server::Standings;
 use crate::views::user::Signed;
@@ -42,6 +47,34 @@ pub async fn health(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
             live => Part::of("status", status, |status| status.status == "UP"),
             readiness => Part::of("server health", readiness, std::convert::identity),
             checked => laravel::now().timestamp().to_string(),
+        },
+    )
+}
+
+/// `GET /server/repository`: the repository's identity and what it holds.
+pub async fn repository(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
+    let none = BTreeMap::<&str, String>::new();
+    let (identity, ehrs, compositions, versions, contributions, adl14, adl2, stored) = tokio::join!(
+        cdr.identity(&credential),
+        cdr.count(&credential, EHRS, &none),
+        cdr.count(&credential, COMPOSITIONS, &none),
+        cdr.report_count(&credential, Report::CompositionVersion),
+        cdr.report_count(&credential, Report::Contribution),
+        cdr.templates(&credential, TemplateKind::Adl14),
+        cdr.templates(&credential, TemplateKind::Adl2),
+        cdr.stored_queries(&credential),
+    );
+    let templates = adl14.and_then(|adl14| adl2.map(|adl2| Templates::of(&adl14, &adl2)));
+    inertia::render(
+        "Server/Repository",
+        props! {
+            identity => Part::of("repository identity", identity, std::convert::identity),
+            ehrs => Part::of("ehrs", ehrs, std::convert::identity),
+            compositions => Part::of("compositions", compositions, std::convert::identity),
+            versions => Part::of("composition versions", versions, std::convert::identity),
+            contributions => Part::of("contributions", contributions, std::convert::identity),
+            templates => Part::of("templates", templates, |templates| templates.adl14 + templates.adl2),
+            storedQueries => Part::of("stored queries", stored, |list| StoredQueries::of(&list).total),
         },
     )
 }

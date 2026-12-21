@@ -151,3 +151,43 @@ async fn a_cdr_that_does_not_answer_is_drawn_as_down_beside_its_failed_health() 
         .equals("live.state", "failed")
         .equals("readiness.state", "failed");
 }
+
+#[tokio::test]
+async fn the_repository_names_its_identity_and_counts_what_it_holds() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(
+        &viewer,
+        "/ferroehr/rest/extensions/v1/admin/config",
+        200,
+        "admin-config.json",
+    )
+    .await;
+    serve(
+        &viewer,
+        "/ferroehr/rest/extensions/v1/admin/report/composition_version/count",
+        200,
+        "report-composition-versions.json",
+    )
+    .await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/ferroehr/rest/extensions/v1/admin/report/contribution/count",
+        ))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get("/server/repository")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Server/Repository")
+        .equals("identity.value.systemId", "cdr.example.org")
+        .equals("identity.value.profile", "sandbox")
+        .equals("versions.value", 1_204_880)
+        .equals("contributions.state", "failed")
+        .equals("contributions.failure.status", 403);
+}

@@ -178,3 +178,6 @@ export type ServerBuild = {
     specProfile: string;
     spec: { itsRest: string; aql: string; rm: string };
 };
+
+/** The repository's identity (`cdr::server::Identity`). */
+export type RepositoryIdentity = { systemId: string | null; profile: string | null };
