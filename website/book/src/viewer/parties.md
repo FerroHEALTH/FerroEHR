@@ -4,6 +4,10 @@ The party list, at `/parties`, shows every party of the CDR's demographic
 store, newest first: persons, organisations, groups, roles and agents.
 **Parties** under Records in the sidebar opens it.
 
+![The party list: each party with its kind, identifier, roles and relationships, a search box and the Kind and Has relationships filters](img/parties.png)
+
+[The same page in the dark theme](img/parties-dark.png)
+
 Each row shows:
 
 - **Party:** the text its first identity holds, such as a person's given
