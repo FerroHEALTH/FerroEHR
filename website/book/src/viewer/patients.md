@@ -240,6 +240,14 @@ resources: `GET /ehr/{ehr_id}/tags`, and `GET`, `PUT` and `DELETE` on
 `/ehr/{ehr_id}/ehr_status/{uid_based_id}/tags`. A refusal shows the CDR's
 status.
 
+![A record's Tags tab: each tag's key and value, what it is on and the object, with the filter by key or value and by tagged object](img/record-tags.png)
+
+[The same page in the dark theme](img/record-tags-dark.png)
+
+![The confirmation before a tag is removed](img/record-tags-remove.png)
+
+[The same dialog in the dark theme](img/record-tags-remove-dark.png)
+
 **Delete EHR…** in the header's More menu asks you to type the first eight
 characters of the EHR id, then deletes the EHR and everything it holds for
 good (ITS-REST 1.1.0 Admin API, `DELETE /admin/ehr/{ehr_id}`). It needs the

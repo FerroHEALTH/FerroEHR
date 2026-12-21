@@ -248,9 +248,10 @@ test('the tags of a record', async ({ page }) => {
 test('a tag is set on a composition from the dialog', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/tags');
     await page.getByRole('button', { name: 'Set a tag' }).click();
-    await expect(page.getByRole('dialog', { name: 'Set a tag' })).toBeVisible();
-    await page.getByLabel('Key').fill('follow-up');
-    await page.getByLabel('Value').fill('cardiology');
+    const dialog = page.getByRole('dialog', { name: 'Set a tag' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel('Key', { exact: true }).fill('follow-up');
+    await dialog.getByLabel('Value', { exact: true }).fill('cardiology');
     await capture(page, 'record-tags-set', { fullPage: false });
     await page.getByRole('button', { name: 'Set tag', exact: true }).click();
     await expect(page.getByText('The CDR set the tag.')).toBeVisible();
