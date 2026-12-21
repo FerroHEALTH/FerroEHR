@@ -2967,17 +2967,20 @@ OPT itself stays literal: it still names the overlay.
 
 ## Spec version policy
 
-One pin per openEHR component, always the newest generation we have
-vendored (`docs/VERSIONS.md` is the ladder). openEHR's own release strategy
-guarantees within-major compatibility (minor releases are additive), so the
-newer-generation pin accepts every valid older-minor instance — no version
-negotiation and no parallel generations, with exactly one exception: **AM
-ships both extant majors** (`v1_4` + `v2_4`), because the spec itself keeps
-ADL 1.4 and ADL 2 side by side. A future major release triggers a
-per-component decision (dual generation via the version-module codegen
+FerroEHR follows the development line of the openEHR specifications (owner
+decision 2026-12-21, #7825): every component is pinned to a commit on the
+master branch of its specifications repository, and `docs/VERSIONS.md` is the
+ladder. openEHR's own release strategy guarantees within-major compatibility
+(minor releases are additive), so the development pin accepts every valid
+older-minor instance, with no version negotiation. BASE, RM and LANG also
+emit their latest released generation beside the development one, and the
+`spec_profile` setting selects the coupled RM and BASE pair the server
+accepts. **AM ships both extant majors** (`v1_4` + `v2_4`), because the spec
+itself keeps ADL 1.4 and ADL 2 side by side. A future major release triggers
+a per-component decision (dual generation via the version-module codegen
 pattern only if the ecosystem runs both; otherwise cutover). ITS-REST is
-single-version by owner ruling: the CDR implements the latest released REST
-API, nothing else. **ITS-XML is not a second generation either**: its 2.0.0
+single-version by owner ruling: the CDR implements the REST API on the
+master of `specifications-ITS-REST`, nothing else. **ITS-XML is not a second generation either**: its 2.0.0
 restructure changed the schemas' target namespace while leaving every element
 name and `xsi:type` spelled identically, so one generated codec serves both
 published lineages and the wire namespace is a serialize-time choice — v2 by default

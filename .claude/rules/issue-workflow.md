@@ -130,7 +130,7 @@ and `scripts/gh/labels.sh` deletes them. **Domain/area** labels:
 (dark red — an OUTBOUND report of a defect/contradiction/silence in the
 released openEHR specs; owner ruling 2026-08-01, replacing the deleted
 `docs/conformance/upstream-reports.md` ledger). An `upstream-report` issue IS
-the report: it opens with a plain summary, then `## What the released spec
+the report: it opens with a plain summary, then `## What the pinned spec
 says` (citations), `## What this implementation does`, `## Resolution sought
 upstream` — never ticket-draft framing. Unverified reports sit in the
 verification milestone with an acceptance checklist; **verification is
@@ -145,10 +145,11 @@ a native edge); a refuted one is closed and every citation of it removed or
 re-grounded (the workflow made gating). The machine layer is the conformance
 instrument's catalogue: an option in `catalogue/capabilities.yaml` or a
 `report:` on a citation points at the issue, never the other way only. **Spec-version
-triage** (on `spec-update` issues): `spec-version:current` = fix inside a
-pinned line, act immediately; `spec-version:next` = lands in a different
-upstream release, collected under an on-demand `upstream:<comp>-<ver>` label
-(adoption per the `docs/VERSIONS.md` §Spec version policy). **PR-flow
+triage** (on `spec-update` issues): `spec-version:current` = the change is
+on the master we pin or follow, act immediately; `spec-version:next` = lands
+only in a newer major line than the pinned master carries, collected under an
+on-demand `upstream:<comp>-<ver>` label (a per-component generation decision,
+`docs/VERSIONS.md` §Spec version policy). **PR-flow
 labels** (CI escape hatches, on PRs not issues): `no-changelog`
 (changelog-guard; genuinely invisible changes only), `no-crate-bump` (crate-version-guard; a
 PR that sets the `openehr-*` lockstep version by hand, which the publish step
