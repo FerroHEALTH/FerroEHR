@@ -221,8 +221,8 @@ label spec-update           b60205 "Upstream openEHR specification change awaiti
 label spec-impact:behaviour d93f0b "Triaged: requires implementation/regeneration to stay conformant"
 label spec-impact:docs-only fbca04 "Triaged: editorial/typo upstream change, no behaviour impact"
 label spec-impact:none      c2e0c6 "Triaged: no impact on our surface (adjudicated, with citation)"
-label spec-version:current  0e8a16 "Upstream fix within the release line we pin: act now (re-vendor, regenerate, implement)"
-label spec-version:next     5319e7 "Lands in a newer upstream release than our pin: collect for the version-adoption track"
+label spec-version:current  0e8a16 "Upstream change on the master we follow: act now (re-vendor, regenerate, implement)"
+label spec-version:next     5319e7 "Lands only in a newer major line than our master pin: a generation decision"
 label blocked-upstream      999999 "Waiting on upstream publication (resolved in Jira, normative text not yet in the public spec repos)"
 
 echo "== outbound reports =="

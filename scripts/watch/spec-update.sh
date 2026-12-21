@@ -13,9 +13,10 @@
 #      commits on the default branch past the vendored pin. Each commit is
 #      classified by the paths it touches (commit_class): machine-readable,
 #      normative text or other. A master pin reports "ahead of the vendored
-#      pin" (re-vendor triage, `spec-version:current`); a Release-* pin reports
-#      "unreleased commits past the vendored release" (look-ahead triage,
-#      `spec-version:next`). The rolling issue lists the delta's commits by
+#      pin"; a Release-* pin, which the next re-vendor moves to master
+#      (docs/VERSIONS.md, spec version policy), reports "unreleased commits
+#      past the vendored release". Both are re-vendor triage,
+#      `spec-version:current`. The rolling issue lists the delta's commits by
 #      class and the Jira keys the delta carries, inside a marked block that a
 #      re-run replaces; the rest of the body is the triager's. A delta of
 #      "other" commits alone opens no issue.
@@ -38,7 +39,7 @@
 # component's repository files no issue of its own, because that component's
 # rolling issue is the work item (the pin follows master) and lists the key.
 # A key that lands only in a release-pinned repository gets its own issue,
-# labelled `spec-version:next`.
+# labelled `spec-version:current`, since that pin moves to master too.
 #
 # Dedup / watermark: the issue board itself — a key already present in ANY
 # issue title (open or closed, searched with `--state all`) is never
@@ -112,7 +113,7 @@ pin_kind() {
 version_label() {
   case "$1" in
     branch) echo "spec-version:current" ;;
-    release) echo "spec-version:next" ;;
+    release) echo "spec-version:current" ;;
     *) return 1 ;;
   esac
 }
@@ -295,7 +296,7 @@ rolling_body() {
   local kind=$1 comp=$2 repo=$3 sha=$4 default=$5 record=$6 block=$7
   if [[ "$kind" = "release" ]]; then
     cat <<BODY
-Upstream \`openEHR/$repo\` ($comp) has commits on $default past the release we vendor. They are unreleased and the pin moves only to a released tag (\`docs/VERSIONS.md\`, spec version policy), so this is look-ahead triage, not a re-vendor.
+Upstream \`openEHR/$repo\` ($comp) has commits on $default past the release we vendor. FerroEHR follows the master of every openEHR specifications repository (\`docs/VERSIONS.md\`, spec version policy), so the next re-vendor moves this pin to master and this delta is its triage.
 
 - **Compare:** https://github.com/openEHR/$repo/compare/${sha}...${default}
 - **Vendored pin:** \`$record\`
@@ -305,8 +306,8 @@ $(cat "$block")
 ### Triage checklist
 
 - [ ] Triage every commit in the delta: wire-visible / prose / machine-readable codegen input
-- [ ] File a tracker issue for each change the implementation will need once a release carries it
-- [ ] Re-vendor when a release tag carries the delta (the spec-release watcher reports new tags)
+- [ ] File a tracker issue for each behaviour change the delta brings, blocked by the re-vendor
+- [ ] Re-vendor at master (\`scripts/vendor/spec-docs.sh\`, and \`scripts/vendor/codegen-inputs.sh\` where this component feeds codegen)
 
 _The spec-update watcher replaces only the block between its markers as the delta grows, and closes the issue when a re-vendor catches the pin up; the rest of this body is the triager's._
 BODY
@@ -395,7 +396,7 @@ ADL-ANTLR|adl-antlr|master (AM and LANG grammars)|555555555555555555555555555555
     fail=1
   fi
   check "branch label" "$(version_label branch)" "spec-version:current"
-  check "release label" "$(version_label release)" "spec-version:next"
+  check "release label" "$(version_label release)" "spec-version:current"
   check "branch title" "$(rolling_title branch ITS-BMM)" "[spec-update] ITS-BMM spec repo is ahead of the vendored pin"
   check "release title" "$(rolling_title release ITS-REST)" "[spec-update] ITS-REST has unreleased commits past the vendored release"
   check "release count" \
@@ -868,13 +869,9 @@ sort -t"$US" -k1,1 -k4,4r "$CANDIDATES" | awk -F"$US" '!seen[$1]++' > "$tmp/uniq
 # Keys the AMENDMENT cross-check detected — the text-has-landed evidence for
 # the auto-unblock below. Collected independently of the dedup's source
 # priority (a Jira-window hit for the same key must not mask the landing).
-# Only a branch-pinned component counts: a release-pinned one moves only to a
-# release tag (docs/VERSIONS.md, spec version policy), so text on its master
-# leaves the issue blocked until that tag exists.
-amendment_keys=$(awk -F"$US" '$4 == "amendment" { print $1 "\t" $2 }' "$CANDIDATES" |
-  while IFS=$'\t' read -r akey acomp; do
-    if [[ "$(kind_of "$acomp")" = "$BRANCH_KIND" ]]; then echo "$akey"; fi
-  done | sort -u)
+# Every pin kind counts: the pins follow master (docs/VERSIONS.md, spec version
+# policy), so text that lands on master unblocks the issue.
+amendment_keys=$(awk -F"$US" '$4 == "amendment" { print $1 }' "$CANDIDATES" | sort -u)
 
 created=0 skipped=0 unblocked=0 routed=0
 while IFS="$US" read -r key component summary source resolved fixv comps status resolution itype jcreated fixv_plain route descr; do
@@ -926,7 +923,7 @@ while IFS="$US" read -r key component summary source resolved fixv comps status 
     short_summary="${short_summary:0:87}..."
   fi
   title="[spec-update] $key — $short_summary"
-  # A per-key issue is a change past a release pin: look-ahead triage.
+  # A per-key issue is a change past a release pin, which moves to master.
   labels="spec-update,chore,$(version_label release)"
   lbl=$([[ -n "$component" ]] && label_for_component "$component" || true)
   [[ -n "${lbl:-}" ]] && labels="$labels,$lbl"

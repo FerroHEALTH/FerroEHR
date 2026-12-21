@@ -7,7 +7,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{DetailLevel, child_groups, seg_for, tail_attribute, walk};
+use super::{DetailLevel, child_groups, tail_attribute, walk};
 use crate::flat::error::FlatError;
 use crate::flat::webtemplate::model::WebTemplateNode;
 
@@ -56,7 +56,7 @@ pub(super) fn satisfy_party_identities(
         .ok_or_else(|| FlatError::NoExampleIdentity {
             class: class.to_owned(),
         })?;
-    let prefix = format!("{root}/{}", seg_for(identity));
+    let prefix = format!("{root}/{}", identity.flat_segment());
     walk(identity, &prefix, 0, level, true, out);
     Ok(())
 }

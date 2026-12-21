@@ -24,6 +24,7 @@ use std::collections::BTreeMap;
 use axum::response::Response;
 use ferroehr::ids::EhrId;
 use ferroehr::service::admin::patient_list::{PatientListRequest, PatientPage};
+use ferroehr::storage::patient_list::PatientFilter;
 use http::StatusCode;
 use openehr_its::rest::runtime::ApiError;
 use utoipa_axum::router::OpenApiRouter;
@@ -66,6 +67,12 @@ struct Body {
     subject_id: Option<String>,
     /// An EHR id.
     ehr_id: Option<String>,
+    /// Only EHRs whose status is not queryable or not modifiable.
+    needs_attention: Option<bool>,
+    /// Only EHRs with a composition committed at or after this RFC 3339 instant.
+    committed_since: Option<String>,
+    /// Only EHRs holding more than this many compositions.
+    compositions_over: Option<u64>,
     /// How many EHRs of the list come before the page.
     offset: Option<u32>,
     /// The most EHRs the page holds.
@@ -123,10 +130,15 @@ guarded_handler! {
         post, path = "/admin/patient-list", tag = "admin-patients",
         request_body(content = serde_json::Value,
                      description = "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \
-                                    \"ehr_id\": …, \"offset\": …, \"limit\": … }`, every \
-                                    member optional: \
+                                    \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \
+                                    \"compositions_over\": …, \"offset\": …, \"limit\": … }`, \
+                                    every member optional: \
                                     a part of the name in any case, the date of birth as \
                                     `YYYY-MM-DD`, a whole subject id, an EHR id, \
+                                    `true` for only the EHRs whose `EHR_STATUS` is not \
+                                    queryable or not modifiable, an RFC 3339 instant for \
+                                    only the EHRs with a composition committed since, a \
+                                    count for only the EHRs holding more compositions, \
                                     how many EHRs of the list come before the page, 0 \
                                     when absent, and the most EHRs the page holds, 1 \
                                     to 100, 25 when absent. With \
@@ -212,6 +224,14 @@ fn request(body: Body) -> Result<PatientListRequest, RestError> {
                 .map_err(|_unparsed| bad("`ehr_id` must be a UUID"))
         })
         .transpose()?;
+    let committed_since = body
+        .committed_since
+        .map(|instant| {
+            instant
+                .parse::<jiff::Timestamp>()
+                .map_err(|_unparsed| bad("`committed_since` must be an RFC 3339 instant"))
+        })
+        .transpose()?;
     let given = |value: Option<String>| {
         value
             .map(|value| value.trim().to_owned())
@@ -222,6 +242,11 @@ fn request(body: Body) -> Result<PatientListRequest, RestError> {
         birth_date,
         subject_id: given(body.subject_id),
         ehr_id,
+        filter: PatientFilter {
+            needs_attention: body.needs_attention.unwrap_or(false),
+            committed_since,
+            compositions_over: body.compositions_over,
+        },
         offset: body.offset.unwrap_or(0),
         limit,
     })
@@ -291,6 +316,24 @@ mod tests {
     }
 
     #[test]
+    fn the_filters_reach_the_request() {
+        let request = request(body(
+            r#"{ "needs_attention": true, "committed_since": "2026-12-18T00:00:00Z", "compositions_over": 100 }"#,
+        ))
+        .expect("a request");
+        assert!(request.filter.needs_attention);
+        assert_eq!(
+            request.filter.committed_since,
+            Some("2026-12-18T00:00:00Z".parse().expect("an instant"))
+        );
+        assert_eq!(request.filter.compositions_over, Some(100));
+        assert_eq!(
+            super::request(body("{}")).expect("a request").filter,
+            PatientFilter::default()
+        );
+    }
+
+    #[test]
     fn a_blank_name_searches_nothing() {
         let request = request(body(r#"{ "name": "  " }"#)).expect("a request");
         assert!(request.name.is_none());
@@ -303,6 +346,7 @@ mod tests {
             r#"{ "limit": 101 }"#,
             r#"{ "birth_date": "04-03-1971" }"#,
             r#"{ "ehr_id": "not-an-id" }"#,
+            r#"{ "committed_since": "yesterday" }"#,
         ] {
             let refusal = request(body(json)).expect_err("a refusal");
             let shown = format!("{refusal:?}");

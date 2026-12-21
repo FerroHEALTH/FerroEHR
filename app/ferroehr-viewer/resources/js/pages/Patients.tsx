@@ -4,6 +4,7 @@
 import {
     buttonVariants,
     DataTable,
+    DataTableFacet,
     MaskedIdentifier,
     PageHeader,
     StatusBadge,
@@ -33,8 +34,11 @@ type Listing = { rows: PatientRow[]; total: number; index: number; size: PageSiz
 /** The page a failed read draws its table at. */
 const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
 
+/** The filters the list keeps (`views::patients::Narrowing`). */
+type Narrowing = { attention: boolean; recent: boolean; large: boolean };
+
 /** The page's props (`views::patients::Patients`). */
-type Patients = { search: string; listing: Part<Listing>; now: string };
+type Patients = { search: string; narrowing: Narrowing; listing: Part<Listing>; now: string };
 
 /**
  * The patient list: every EHR of the CDR newest first, each with its subject's name, date of birth
@@ -48,13 +52,23 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
     // A date of birth is a calendar day, so it is written in no time zone of its own.
     const day = dateWriter(locale, 'UTC', preferences.dateFormat);
     const [term, setTerm] = useState(patients.search);
-    const { listing, search } = patients;
+    const { listing, search, narrowing } = patients;
     const read = listing.state === 'read' ? listing.value : null;
 
-    const visit = (q: string, page = 0, size?: PageSize) => {
-        if (q === '') router.get('/patients', size ? { page, size } : {});
-        else router.post('/patients', { q, page, size });
+    const visit = (q: string, page = 0, size?: PageSize, kept: Narrowing = narrowing) => {
+        const narrowed = kept.attention || kept.recent || kept.large;
+        if (q === '' && !narrowed) router.get('/patients', size ? { page, size } : {});
+        else router.post('/patients', { q, page, size, ...kept });
     };
+    const facet = (key: keyof Narrowing, title: string, label: string) => (
+        <DataTableFacet
+            title={title}
+            options={[{ value: key, label }]}
+            selected={narrowing[key] ? [key] : []}
+            onChange={(selected) => visit(search, 0, read?.size, { ...narrowing, [key]: selected.includes(key) })}
+            clearLabel={t.clearFilter}
+        />
+    );
     const reveal = (ehrId: string) => async () => {
         const subject = await revealSubject(ehrId);
         if (subject === null) toast(t.revealRefused);
@@ -170,6 +184,13 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                         onSubmit: (value) => visit(value.trim()),
                         placeholder: t.search,
                     }}
+                    filters={
+                        <>
+                            {facet('attention', t.status, t.needsAttention)}
+                            {facet('recent', t.lastCommit, t.lastTwoDays)}
+                            {facet('large', t.compositions, t.overHundred)}
+                        </>
+                    }
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
                     rowActions={(row) => [

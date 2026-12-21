@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use app::cdr::patients::PatientQuery;
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{body_json, header, method, path};
+use wiremock::matchers::{body_json, body_partial_json, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
@@ -176,4 +176,73 @@ async fn a_refused_reveal_answers_no_subject_and_the_failure() {
     answer.assert_ok();
     answer.assert_json_path("subject", Option::<String>::None);
     answer.assert_json_path("failure.status", 403);
+}
+
+#[tokio::test]
+async fn the_filters_travel_in_the_body_to_the_cdr() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(LIST))
+        .and(body_partial_json(Kept {
+            needs_attention: true,
+            compositions_over: 100,
+            limit: 25,
+        }))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("patients.json").expect("a fixture"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .post("/patients")
+        .json(Filtered {
+            q: "",
+            attention: true,
+            recent: true,
+            large: true,
+        })
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("patients.narrowing.attention", true)
+        .equals("patients.narrowing.recent", true)
+        .equals("patients.listing.state", "read");
+    let received = viewer.cdr.received_requests().await.unwrap_or_default();
+    let sent: Since = received
+        .iter()
+        .find(|request| request.url.path() == LIST)
+        .map(|request| serde_json::from_slice(&request.body).expect("a JSON body"))
+        .expect("the list was read");
+    assert!(
+        sent.committed_since.is_some(),
+        "a recent commit is asked for"
+    );
+}
+
+/// The filters a search posts.
+#[derive(serde::Serialize)]
+struct Filtered<'a> {
+    q: &'a str,
+    attention: bool,
+    recent: bool,
+    large: bool,
+}
+
+/// The members of the CDR's body a filtered page holds beside the instant.
+#[derive(serde::Serialize)]
+struct Kept {
+    needs_attention: bool,
+    compositions_over: u64,
+    limit: u16,
+}
+
+/// The instant a filtered page asks the CDR for.
+#[derive(serde::Deserialize)]
+struct Since {
+    committed_since: Option<String>,
 }

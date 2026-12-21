@@ -30,6 +30,7 @@ mod example_roots;
 mod example_stub;
 mod flat;
 mod flat_context_and_flags;
+mod form_fields;
 mod format_parity;
 mod master05_tables;
 mod model_walkgen;
