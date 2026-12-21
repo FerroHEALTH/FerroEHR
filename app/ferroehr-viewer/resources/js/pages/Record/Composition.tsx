@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     Card,
     CardContent,
     CardDescription,
@@ -22,6 +23,7 @@ import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { HoldComposition } from '@/components/HoldComposition';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
@@ -193,6 +195,7 @@ export default function RecordComposition({
     const t = useViewerMessages().composition;
     const { moment } = useFormat();
     const shown = composition.state === 'read' ? composition.value : null;
+    const [holding, setHolding] = useState(false);
     const reading = shown?.document ? readComposition(shown.document) : null;
     const latest = revisions.state === 'read' ? revisions.value[0]?.number : undefined;
     const line = [
@@ -224,12 +227,26 @@ export default function RecordComposition({
                                     <CardDescription>{line.join(' · ')}</CardDescription>
                                 </CardHeader>
                                 <CardContent className="flex flex-col gap-4">
-                                    <Link
-                                        href={`${compositionHref(ehrId, composition.value.uid)}/versions`}
-                                        className={`${buttonVariants({ variant: 'outline', size: 'sm' })} self-start`}
-                                    >
-                                        {t.versions}
-                                    </Link>
+                                    <div className="flex flex-wrap gap-2">
+                                        <Link
+                                            href={`${compositionHref(ehrId, composition.value.uid)}/versions`}
+                                            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                                        >
+                                            {t.versions}
+                                        </Link>
+                                        {composition.value.document ? (
+                                            <Button variant="outline" size="sm" onClick={() => setHolding(true)}>
+                                                {t.hold}
+                                            </Button>
+                                        ) : null}
+                                    </div>
+                                    <HoldComposition
+                                        ehrId={ehrId}
+                                        uid={composition.value.uid}
+                                        name={composition.value.name ?? t.unnamed}
+                                        open={holding}
+                                        onOpenChange={setHolding}
+                                    />
                                     {composition.value.document && reading ? (
                                         <Tabs defaultValue="reading">
                                             <TabsList aria-label={t.views}>

@@ -94,15 +94,23 @@ export default function RecordCompositions({
         {
             id: 'template',
             header: t.template,
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (
                 <span className="text-muted-foreground font-mono text-[13px]">{row.original.template ?? ''}</span>
             ),
         },
-        { id: 'composer', header: t.composer, enableSorting: false, cell: ({ row }) => row.original.composer ?? '' },
+        {
+            id: 'composer',
+            header: t.composer,
+            meta: { phone: 'hide' },
+            enableSorting: false,
+            cell: ({ row }) => row.original.composer ?? '',
+        },
         {
             id: 'start',
             header: t.start,
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (
                 <span className="text-muted-foreground whitespace-nowrap">
@@ -113,6 +121,7 @@ export default function RecordCompositions({
         {
             id: 'version',
             header: t.version,
+            meta: { phone: 'hide' },
             enableSorting: false,
             cell: ({ row }) =>
                 row.original.version !== null ? (

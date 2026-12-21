@@ -95,18 +95,24 @@ components:
       properties:
         solution:
           type: string
+          description: The name of the solution, as chosen by the vendor.
         solution_version:
           type: string
+          description: The deployed version of the solution. This is a vendor-specific version number, ideally a semantic version.
         vendor:
           type: string
+          description: The name of the vendor of the solution.
         restapi_specs_version:
           type: string
+          description: The release of the openEHR REST API specifications that the solution conforms to, as a release number without prefix, e.g. `1.1.0`.
         conformance_profile:
           type: string
+          description: The name of the conformance profile that the solution claims, as stated by the vendor.
         endpoints:
           type: array
           items:
             type: string
+          description: The base paths, relative to the API root, of the openEHR REST APIs that the solution supports, e.g. `/ehr`, `/query`.
       example:
         solution: openEHRSys
         solution_version: v1.0

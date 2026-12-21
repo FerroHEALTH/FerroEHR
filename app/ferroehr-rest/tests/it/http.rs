@@ -429,7 +429,7 @@ async fn malformed_xml_composition_body_is_400() {
 /// End-to-end ITS-XML lineage negotiation on a real resource read.
 ///
 /// openEHR publishes canonical XML in two lineages differing only by the root
-/// namespace (`docs/specs/openehr/ITS-XML/README.adoc` §"Releases and IM
+/// namespace (`docs/specs/openehr/ITS-XML/README.md` §"Releases and IM
 /// Versions"); a client picks one with the `version` media-type parameter.
 /// NOTE: no openEHR spec governs the parameter — our own design/extension —
 /// but its refusal branch is the released MUST (ITS-REST overview
