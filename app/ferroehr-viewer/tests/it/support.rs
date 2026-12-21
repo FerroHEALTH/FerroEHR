@@ -11,7 +11,7 @@ use std::net::SocketAddr;
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
 use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, VITALS, Vital};
-use app::config::{Config, SignInSection};
+use app::config::{Config, SignInSection, Site};
 use app::sign_in::sign_in;
 use ferrohealth_session::clock::Clock;
 use ferrohealth_session::config::session::SessionSection;
@@ -76,7 +76,14 @@ impl Viewer {
     pub(crate) async fn offering(basic: bool) -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, basic, None).await
+        Self::over(cdr, root, basic, None, Some("NL")).await
+    }
+
+    /// A viewer whose site names no territory, so it writes no composition.
+    pub(crate) async fn without_territory() -> Result<Self, Box<dyn Error>> {
+        let cdr = MockServer::start().await;
+        let root = format!("{}/ferroehr/rest/", cdr.uri());
+        Self::over(cdr, root, false, None, None).await
     }
 
     /// A viewer whose CDR address refuses every call: a loopback port bound
@@ -90,20 +97,27 @@ impl Viewer {
             format!("http://{at}/ferroehr/rest/"),
             false,
             Some(closed),
+            Some("NL"),
         )
         .await
     }
 
     /// A viewer whose calls go to `root`, with `cdr` and the `closed` port of
-    /// an unreachable CDR kept beside it.
+    /// an unreachable CDR kept beside it, at a site in `territory`.
     async fn over(
         cdr: MockServer,
         root: String,
         basic: bool,
         closed: Option<TcpSocket>,
+        territory: Option<&str>,
     ) -> Result<Self, Box<dyn Error>> {
         let provider = Provider::start().await?;
         let config = Config {
+            site: Site {
+                organisation: String::from("Example Hospital"),
+                territory: territory.map(str::to_owned),
+                ..Site::default()
+            },
             cdr: app::config::Cdr {
                 base_url: root,
                 ..app::config::Cdr::default()

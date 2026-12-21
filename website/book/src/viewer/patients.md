@@ -124,6 +124,31 @@ page, the count of the narrowed list, and the values of each filter. **Copy
 version id** in a row's menu puts the composition's version id on the
 clipboard.
 
+## A new composition
+
+**New composition** above the list opens a form at
+`/patients/{ehr_id}/compositions/new`. Pick one of the CDR's ADL 1.4
+templates and the viewer builds the form from its operational template
+(ITS-REST 1.1.0, `GET /definition/template/adl1.4/{template_id}`): one card
+per item of the composition, with the item's archetype beside its name, and
+one field per element the template gives a value. A field is named as the
+template names it, with its unit, the range the template allows and its
+coded list. Fields the template marks as required say so.
+
+The context block names the composer (you), the facility (`site.organisation`)
+and the language (the template's). **Start time** defaults to now and
+**Setting** to *Other care*. **Commit composition** sends the form as a FLAT
+document of the template, with the composer, the facility, the language, the
+site's territory (`site.territory`), the setting and the start time as its
+context (`POST /ehr/{ehr_id}/composition` with
+`application/openehr.wt.flat+json` and `openehr-template-id`), and opens the
+new composition. The viewer refuses a value of the wrong kind, a value outside
+a coded list and a field the template does not have before the CDR is asked,
+and writes no composition at a site without a territory. A refusal from the
+CDR keeps your input and shows its status: `400` for a document it cannot
+read, `403` for an account that may not write to the record, `409` for a
+conflict and `422` for a composition the template refuses.
+
 ## Problems and medication
 
 The **Problems** tab lists every problem and diagnosis of the record

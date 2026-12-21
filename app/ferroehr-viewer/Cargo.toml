@@ -36,10 +36,15 @@ serde_json.workspace = true
 laravel-rust.workspace = true
 # Every call to the CDR goes through the ITS-REST client, and its answers
 # are read as the contract's own types.
-openehr-its = { path = "../../crates/openehr-its", default-features = false, features = ["rest-client"] }
+openehr-its = { path = "../../crates/openehr-its", default-features = false, features = ["rest-client", "opt14"] }
 # A new EHR's `EHR_STATUS` is written as the RM's own type.
 openehr-base = { path = "../../crates/openehr-base" }
 openehr-rm = { path = "../../crates/openehr-rm" }
+# A composition is written from a form its operational template builds:
+# the OPT 1.4 reader, the Web Template and its FLAT keys, and the openEHR
+# terminology's setting and audit change type groups.
+openehr-sdt = { path = "../../crates/openehr-sdt", default-features = false, features = ["flat"] }
+openehr-term = { path = "../../crates/openehr-term" }
 # The sign-in and the session: the code flow with PKCE, the server-side
 # store that keeps every token in this process, and its handlers and layer.
 ferrohealth-session = { workspace = true, features = ["axum"] }
