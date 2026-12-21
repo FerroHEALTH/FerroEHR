@@ -103,7 +103,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         {
             id: 'subject',
             header: t.subject,
-            meta: { phone: 'hide' },
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) =>
                 row.original.subjectLast !== null ? (
@@ -149,7 +149,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         {
             id: 'status',
             header: t.status,
-            meta: { phone: 'hide' },
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) =>
                 !row.original.queryable ? (
