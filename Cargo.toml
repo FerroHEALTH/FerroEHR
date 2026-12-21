@@ -417,7 +417,7 @@ flate2 = { version = "1.1.9", default-features = false, features = ["rust_backen
 # (0.21.3, actively maintained).
 # default features off: the bzip2/aes side-codecs drag deps we neither need
 # nor allow (bzip2-1.0.6 license); 7z's native LZMA2 rides `compress` alone.
-sevenz-rust2 = { version = "0.27", default-features = false, features = ["compress"] }
+sevenz-rust2 = { version = "0.28", default-features = false, features = ["compress"] }
 rust_decimal = { version = "1", features = ["serde-with-str"] }   # BigDecimal replacement (DV_QUANTITY)
 # canonical JSON (RFC 8785 JCS): openehr-rm writes it itself for
 # VERSION.canonical_form() (#5220); serde_json_canonicalizer is its test
@@ -512,7 +512,7 @@ quote = { version = "1", default-features = false }
 
 # ── HTTP client & external integration ───────────────────────────────────────
 reqwest = { version = "0.13.4", default-features = false, features = ["rustls", "json", "gzip", "brotli"] }
-jsonschema = "0.65.0"               # validate against openEHR ITS-JSON schemas (verify latest)
+jsonschema = "0.66.1"               # validate against openEHR ITS-JSON schemas (verify latest)
 
 # ── Dev / test (dev-dependencies at the crate level) ─────────────────────────
 insta = { version = "1", features = ["json", "redactions", "filters"] }
