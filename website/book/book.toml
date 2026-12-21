@@ -31,7 +31,7 @@ enable = true
 # The party-binding breaking-changes page lands on the migration page.
 [output.html.redirect]
 "/admin-ui/index.html" = "../viewer/index.html"
-"/admin-ui/queries.html" = "../viewer/index.html"
+"/admin-ui/queries.html" = "../viewer/queries.html"
 "/admin-ui/browsing.html" = "../viewer/index.html"
 "/admin-ui/demographics.html" = "../viewer/index.html"
 "/admin-ui/terminology.html" = "../viewer/index.html"
@@ -51,7 +51,6 @@ enable = true
 "/viewer/archetypes.html" = "index.html"
 "/viewer/browsing.html" = "index.html"
 "/viewer/parties.html" = "index.html"
-"/viewer/queries.html" = "index.html"
 "/viewer/server.html" = "index.html"
 "/viewer/terminology.html" = "index.html"
 "/installation/party-binding-breaking-changes.html" = "party-binding-migration.html"

@@ -266,6 +266,7 @@ static OPERATIONS: &[Operation] = operations! {
     "ehr_access_get_by_version_id" => Read, None, Ehr, None;
     "ehr_access_log_get" => Read, None, ApplicationActivity, None;
     "ehr_access_log_list" => Read, None, ApplicationActivity, None;
+    "ehr_access_update" => Update, None, Ehr, None;
     "ehr_create" => Create, Clinical, Ehr, None;
     "ehr_create_with_id" => Create, Clinical, Ehr, None;
     "ehr_get_by_id" => Read, Clinical, Ehr, None;

@@ -19,6 +19,8 @@ build your own EHR on the CDR.
   namespace and the CDR's status. No patient appears on it.
 - **[Patients](patients.md)**, at `/patients`: every EHR with its
   subject's name, date of birth and sex, and a search of them.
+- **[Stored queries](queries.md)**, at `/queries/stored`: the CDR's
+  stored queries, each with its AQL, its runs and its versions.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they
@@ -26,6 +28,18 @@ build your own EHR on the CDR.
 - **Sign-in, sign-out and an expired session**, and the pages for a page
   that does not exist, a page the CDR does not grant you, and a CDR that does
   not answer.
+
+## The sandbox band
+
+A CDR declares its deployment profile on its public status document
+(`deployment.profile` on `GET /ferroehr/rest/status`). When the profile is
+`sandbox`, every signed-in page opens with a band that says the deployment
+must not hold real patient data. Where your account may read the CDR's full
+status document (`GET /management/status`, on the CDR's origin), the band
+also counts the production safeguards the deployment has not put in place.
+A management surface that is off, or that refuses your account, leaves the
+count out. A CDR of the `production` profile raises no band. The hosted
+sandbox and the quickstart run as `sandbox`.
 
 ## Running it
 
