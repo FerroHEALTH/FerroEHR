@@ -23,10 +23,10 @@ intuition.
   `docs/specs/openehr/CNF/docs/platform_test_schedule/` and
   `CNF/tests/platform/robot/` tell you WHICH behaviours to cover — they are NOT
   authority for the correct answer. Derive every enforceable expectation from
-  the RELEASED spec component (RM / BASE / AM / QUERY / TERM / ITS-XML /
-  ITS-REST docs text); where the schedule or a Robot data set conflicts with a
-  released spec, the RELEASED SPEC WINS, and an expectation with no
-  released-spec ground is not enforceable.
+  the VENDORED spec component (RM / BASE / AM / QUERY / TERM / ITS-XML /
+  ITS-REST docs text, at the pins of `docs/VERSIONS.md`); where the schedule or
+  a Robot data set conflicts with the vendored spec, the VENDORED SPEC WINS, and
+  an expectation with no vendored-spec ground is not enforceable.
 - **The openEHR Service Model is never cited and not vendored (owner ruling
   2026-12-01: it is being deprecated).** The oracles are what goes in and
   comes out: BASE, RM, AM, TERM, QUERY/AQL, ITS-REST, ITS-JSON, ITS-XML and
@@ -34,15 +34,15 @@ intuition.
   never justify, add or keep a feature because the Service Model names it, and
   never mark something "not realised" against it as if that were a
   conformance gap.
-- **The ITS-REST wire-oracle order: docs text first; the released OAS fills
+- **The ITS-REST wire-oracle order: docs text first; the vendored OAS fills
   docs-text SILENCE; the register only when BOTH are silent (owner rulings
   2026-07-24 + 2026-07-28).** Read `docs/specs/openehr/ITS-REST/` prose (esp.
   overview `Requests_and_responses`) for required wire behaviour; **where the
   OAS and the docs text disagree, the docs text wins** (the 2026-07-24
   conflict rule stands — real conflicts exist and were adjudicated). Where
-  the docs text is SILENT — not in conflict — the vendored released OAS
+  the docs text is SILENT — not in conflict — the vendored OAS
   (`crates/openehr-its/vendor/rest-oas/`) grounds the expectation: the
-  release's own docs text presents the OAS files as its computable
+  docs text itself presents the OAS files as its computable
   specification artifacts (overview `Specifications.md`: "Specifications can
   be downloaded as YAML files in OpenAPI Specification 3.0 format"; each API
   Preface repeats it). Only a behaviour BOTH sources withhold is spec
@@ -80,7 +80,7 @@ intuition.
   own design/extension". Scrub any ADR or internal-doc citation from a file you
   touch.
 - **NEVER LAX. Strictness is a hard rule (owner directive, 2026-08-01):**
-  the CDR accepts EXACTLY what the released spec admits — nothing more,
+  the CDR accepts EXACTLY what the pinned spec admits — nothing more,
   nothing less.
   - Everything the spec REFUSES, we refuse — and every refusal is an
     ASSERTED NEGATIVE TEST pinning its error code (the corpus/CNF gates fail
@@ -91,7 +91,7 @@ intuition.
     strength: accepted + a Warning-severity finding naming the preferred
     form (e.g. #1470) — never silently absorbed.
   - A spec-SILENT form is accepted only with a first-hand citation chain
-    grounded in the released docs text (including a chapter's own embedded
+    grounded in the pinned docs text (including a chapter's own embedded
     normative grammar) — NEVER on stalled reference material alone (.g4
     grammars, regression fixtures, Robot suites: corroboration at most,
     decision never). Each such acceptance is recorded on a tracker issue,

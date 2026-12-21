@@ -1,0 +1,1 @@
+- **FerroEHR follows the development line of every openEHR specification.** ITS-REST, ITS-XML (its v2 namespace), QUERY and TERM are pinned to the master of their specifications repository, as RM, BASE, AM and LANG already were, so a change merged upstream is adopted at the next re-vendor without waiting for a release; `docs/VERSIONS.md` names the pins.

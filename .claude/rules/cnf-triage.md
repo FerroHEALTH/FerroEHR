@@ -72,7 +72,7 @@ the Conformance workflow.
    section, quote, and a `report:` where the text is reported upstream). For
    an option row, the option and its arms in `catalogue/capabilities.yaml`
    and the arm the statement selects.
-3. Read the governing RELEASED specification text FIRST-HAND
+3. Read the governing PINNED specification text FIRST-HAND
    (`/spec-lookup`; the ITS-REST docs text + overview
    `Requests_and_responses`, RM/QUERY/BASE/AM/TERM/ITS-XML). Under the
    `development` profile, the pinned master text the profile names. The CNF
@@ -95,11 +95,11 @@ the Conformance workflow.
 - **Never edit `docs/specs/openehr/**` or ask Veredictum to adjust an
   expectation to match observed server behaviour**: expectations trace to
   specification text only.
-- **Only the RELEASED spec components are the oracle (owner rulings
-  2026-07-24 + 2026-07-28).** Adjudicate against the released components
+- **Only the PINNED spec components are the oracle (owner rulings
+  2026-07-24, 2026-07-28 and 2026-12-21).** Adjudicate against the pinned components
   (RM / BASE / AM / QUERY / TERM / ITS-XML / ITS-REST **docs text**),
-  with one ordered supplement: **the vendored released OAS**
-  (`crates/openehr-its/vendor/rest-oas/`) is part of the release's own
+  with one ordered supplement: **the vendored OAS**
+  (`crates/openehr-its/vendor/rest-oas/`) is part of the pinned text's own
   specification artifacts (ITS-REST overview `Specifications.md`) and grounds
   an expectation **where the docs text is SILENT** — but it **loses to the
   docs text on any conflict**, and an OAS-only ground is always cited AS the
@@ -139,11 +139,11 @@ carries the divergence, its `report:` citation point at it; the narrative
 lives ONLY on the issue.
 
 - **Shape** (never ticket-draft framing — no Channel/Status/Ask fields): a
-  plain opening summary, `## What the released spec says` (citations +
+  plain opening summary, `## What the pinned spec says` (citations +
   quotes), `## What this implementation does` (our behaviour and the
   statement arm it selects, where the release leaves an option),
   `## Resolution sought upstream`.
-- **Grounding**: docs text first; the released OAS is citable only where the
+- **Grounding**: docs text first; the vendored OAS is citable only where the
   docs text is silent, always cited AS the OAS, and loses every conflict. A
   behaviour the OAS DEFINES is not a reportable silence; a "defect" that
   exists only because a stalled guide source (CNF schedule, Robot data) is

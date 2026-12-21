@@ -34,4 +34,6 @@ mod record;
 #[cfg(test)]
 mod sign_in;
 #[cfg(test)]
+mod status;
+#[cfg(test)]
 mod support;

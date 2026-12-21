@@ -362,51 +362,57 @@ struct Budget {
 // writes one comes down by the 54 WAL bytes of the lock, the population AQLs and update by 46.
 // NOTE: owner decision of 2026-12-20 (#7757), the paths whose ceilings undercounted posting-list
 // inserts or same-page updates rise to their pg19 measure, with no margin.
+// NOTE: owner decision of 2026-12-21 (#7757), the 26 least allocations the one-fill epoch bag puts
+// one above their ceilings rise to that measure, with no margin.
+// NOTE: owner decision of 2026-12-21 (#7757), the IPS commit and EHR_STATUS commit WAL ceilings
+// take their measure once a leaf split counts as the leaf insert it carries, with no margin.
+// NOTE: owner decision of 2026-12-21 (#7828 comment 7908764968), the EHR delete (admin) and
+// EHR_STATUS read at time least allocations rise to 650 and 716 while #7828 makes them steady.
 const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitJson,
         conversions: 5,
         // NOTE: our own design (#6074), binding the held facts snapshot adds an allocation.
-        least: 13_866,
+        least: 13_867,
         allocations: 13_926,
         peak_bytes: 1_189_921,
         round_trips: 1,
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_540,
+        wal: 162_308,
         wire: 85_258,
     },
     Budget {
         path: Path::CommitXml,
         conversions: 5,
-        least: 34_660,
+        least: 34_661,
         allocations: 34_720,
         peak_bytes: 1_192_223,
         round_trips: 1,
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_564,
+        wal: 162_308,
         wire: 85_258,
     },
     Budget {
         path: Path::CommitFlat,
         conversions: 5,
-        least: 26_558,
+        least: 26_559,
         allocations: 26_618,
         peak_bytes: 1_255_562,
         round_trips: 1,
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_738,
+        wal: 162_306,
         wire: 85_247,
     },
     Budget {
         path: Path::ReadJson,
         conversions: 0,
-        least: 777,
+        least: 778,
         allocations: 840,
         // NOTE: our own design (#6736), the aligned read buffer holds 64 KiB regions.
         peak_bytes: 196_779,
@@ -420,7 +426,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadXml,
         conversions: 0,
-        least: 777,
+        least: 778,
         allocations: 1_802,
         // NOTE: our own design (#6736), the aligned read buffer holds 64 KiB regions.
         peak_bytes: 197_847,
@@ -434,7 +440,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadFlat,
         conversions: 0,
-        least: 778,
+        least: 779,
         allocations: 2_050,
         // NOTE: our own design (#6736), the aligned read buffer holds 64 KiB regions.
         peak_bytes: 173_807,
@@ -448,7 +454,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::EhrRead,
         conversions: 1,
-        least: 632,
+        least: 633,
         allocations: 692,
         peak_bytes: 79_269,
         round_trips: 1,
@@ -462,7 +468,7 @@ const BUDGETS: [Budget; 46] = [
         path: Path::AqlSingle,
         conversions: 2,
         // NOTE: owner ruling of 2026-11-30 on #6839, the served-facts wrapper adds six allocations.
-        least: 1_623,
+        least: 1_624,
         allocations: 1708,
         peak_bytes: 118_273,
         round_trips: 1,
@@ -475,7 +481,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::AqlPopulation,
         conversions: 2,
-        least: 1_137,
+        least: 1_138,
         allocations: 1_197,
         peak_bytes: 146_256,
         round_trips: 1,
@@ -488,7 +494,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::Iti81,
         conversions: 0,
-        least: 6_548,
+        least: 6_549,
         allocations: 6_586,
         peak_bytes: 573_422,
         round_trips: 1,
@@ -514,14 +520,14 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitContribution,
         conversions: 6,
-        least: 14_051,
+        least: 14_052,
         allocations: 14_111,
         peak_bytes: 1_309_850,
         round_trips: 2,
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_915,
+        wal: 162_667,
         // NOTE: our own design (#6989), 15 bytes above the 201,007 every request measures once the
         // fence copier's round counts apart, the guarded writes' margin of the owner approval above.
         wire: 85_686,
@@ -529,7 +535,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadAtTime,
         conversions: 0,
-        least: 790,
+        least: 791,
         allocations: 851,
         peak_bytes: 196_735,
         round_trips: 1,
@@ -542,20 +548,20 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitStatus,
         conversions: 4,
-        least: 1_008,
+        least: 1_009,
         allocations: 1_068,
         peak_bytes: 147_242,
         round_trips: 2,
         pings: 1,
         nested: 1,
         notifies: 1,
-        wal: 3820,
+        wal: 3828,
         wire: 3267,
     },
     Budget {
         path: Path::ReadStatus,
         conversions: 0,
-        least: 697,
+        least: 698,
         allocations: 757,
         peak_bytes: 80_973,
         round_trips: 1,
@@ -582,7 +588,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::AqlMatches,
         conversions: 2,
-        least: 2_305,
+        least: 2_306,
         allocations: 2_365,
         peak_bytes: 192_267,
         round_trips: 1,
@@ -621,7 +627,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadVersion,
         conversions: 0,
-        least: 809,
+        least: 810,
         allocations: 869,
         peak_bytes: 162_800,
         round_trips: 1,
@@ -634,20 +640,20 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitUpdate,
         conversions: 5,
-        least: 13_911,
+        least: 13_912,
         allocations: 13_971,
         peak_bytes: 1_186_417,
         round_trips: 2,
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 160_916,
+        wal: 162_269,
         wire: 85_837,
     },
     Budget {
         path: Path::CommitDelete,
         conversions: 2,
-        least: 988,
+        least: 989,
         allocations: 1_048,
         peak_bytes: 135_002,
         round_trips: 2,
@@ -660,7 +666,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::DirectoryCreate,
         conversions: 5,
-        least: 1_081,
+        least: 1_082,
         allocations: 1_141,
         peak_bytes: 150_606,
         round_trips: 2,
@@ -673,7 +679,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::DirectoryUpdate,
         conversions: 4,
-        least: 1_034,
+        least: 1_035,
         allocations: 1_094,
         peak_bytes: 152_696,
         round_trips: 2,
@@ -686,7 +692,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::DirectoryDelete,
         conversions: 2,
-        least: 918,
+        least: 919,
         allocations: 978,
         peak_bytes: 144_129,
         round_trips: 2,
@@ -790,7 +796,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::EhrDelete,
         conversions: 0,
-        least: 649,
+        least: 650,
         allocations: 709,
         peak_bytes: 103_000,
         round_trips: 8,
@@ -870,7 +876,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::QueryRun,
         conversions: 1,
-        least: 1_713,
+        least: 1_714,
         allocations: 1_802,
         peak_bytes: 107_000,
         round_trips: 3,
@@ -883,20 +889,20 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitStructured,
         conversions: 5,
-        least: 31_968,
+        least: 31_969,
         allocations: 32_028,
         peak_bytes: 1_255_568,
         round_trips: 1,
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_066,
+        wal: 162_306,
         wire: 85_247,
     },
     Budget {
         path: Path::ReadStructured,
         conversions: 0,
-        least: 779,
+        least: 780,
         allocations: 2_276,
         peak_bytes: 149_878,
         round_trips: 1,
@@ -922,7 +928,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadStatusAtTime,
         conversions: 0,
-        least: 715,
+        least: 716,
         allocations: 775,
         peak_bytes: 122_708,
         round_trips: 1,
@@ -935,7 +941,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::DirectoryRead,
         conversions: 0,
-        least: 679,
+        least: 680,
         allocations: 739,
         peak_bytes: 122_620,
         round_trips: 1,
@@ -948,14 +954,14 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitContributionRepresentation,
         conversions: 10,
-        least: 14_280,
+        least: 14_281,
         allocations: 14_340,
         peak_bytes: 1_309_850,
         round_trips: 2,
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 161_867,
+        wal: 162_739,
         wire: 85_686,
     },
     Budget {
@@ -1158,6 +1164,8 @@ struct Allocated {
     bytes: u64,
     held: i64,
     peak: i64,
+    /// Each poll: its allocations, its bytes and whether it was ready.
+    polls: Vec<(u64, u64, bool)>,
 }
 
 /// A future whose every poll is measured into an [`Allocated`].
@@ -1180,6 +1188,9 @@ impl<F: Future> Future for Measured<'_, F> {
             .peak
             .max(this.into.held + i64::try_from(info.bytes_max).unwrap());
         this.into.held += info.bytes_current;
+        this.into
+            .polls
+            .push((info.count_total, info.bytes_total, out.is_ready()));
         out
     }
 }
@@ -2241,6 +2252,7 @@ async fn row_records(
     };
     super::wal::flushed(pool, to).await;
     let mut each = Vec::new();
+    let mut written = Vec::new();
     let mut bodies = 0;
     for (pair, span) in marks.windows(2).zip(times.windows(2)) {
         let ([before, after], [start, end]) = (pair, span) else {
@@ -2248,19 +2260,33 @@ async fn row_records(
         };
         let body = super::wal::inline_bodies(pool, *start, Some(*end)).await;
         bodies += body;
+        let relations: BTreeMap<String, (u64, u64)> = super::wal::by_relation(pool, before, after)
+            .await
+            .into_iter()
+            .filter(|(relation, _, _)| {
+                !head_relation(relation) && !super::wal::toast_relation(relation)
+            })
+            .map(|(relation, bytes, records)| (relation, (bytes, records)))
+            .collect();
         each.push(
-            super::wal::by_relation(pool, before, after)
-                .await
-                .into_iter()
-                .filter(|(relation, _, _)| {
-                    !head_relation(relation) && !super::wal::toast_relation(relation)
-                })
-                .map(|(_, bytes, _)| bytes)
+            relations
+                .values()
+                .map(|(bytes, _)| bytes)
                 .sum::<u64>()
                 .saturating_sub(body),
         );
+        written.push(relations);
     }
     let mut ledger = format!("  each request: {each:?}\n");
+    if each.windows(2).any(|pair| pair.first() != pair.last()) {
+        for (n, pair) in marks.windows(2).enumerate() {
+            if let [before, after] = pair {
+                let kinds = super::wal::record_kinds(pool, before, after).await;
+                writeln!(ledger, "  request {n}:{kinds}").unwrap();
+                writeln!(ledger, "    against request 0: {}", moved(&written, n)).unwrap();
+            }
+        }
+    }
     writeln!(
         ledger,
         "  {bodies} B of bodies stored in their rows, left out"
@@ -2286,6 +2312,28 @@ async fn row_records(
     each.sort_unstable();
     let judged = each.get(each.len().div_euclid(4)).copied().unwrap_or(0);
     (judged, ledger)
+}
+
+/// The relations whose row records request `n` of `written` wrote other
+/// than the first request did, with the bytes and records of each.
+fn moved(written: &[BTreeMap<String, (u64, u64)>], n: usize) -> String {
+    let (Some(first), Some(this)) = (written.first(), written.get(n)) else {
+        return String::new();
+    };
+    let none = (0, 0);
+    let mut relations: Vec<&String> = first.keys().chain(this.keys()).collect();
+    relations.sort_unstable();
+    relations.dedup();
+    relations
+        .into_iter()
+        .filter_map(|relation| {
+            let (was, records_was) = first.get(relation).unwrap_or(&none);
+            let (is, records_is) = this.get(relation).unwrap_or(&none);
+            (was != is || records_was != records_is)
+                .then(|| format!("{relation} {was} B {records_was} to {is} B {records_is}"))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The rows the window updated in place, outside the chain heads and the
@@ -2322,7 +2370,16 @@ async fn updates_in_place(pool: &PgPool, from: &str, to: &str) -> u64 {
 /// Waits [`SETTLE`], then takes and returns the connection of each domain
 /// pool, so the measured request meets it idle for less than the pool's
 /// idle probe (`ferroehr::db::pool::IDLE_PROBE`) and sends no probe of its
-/// own, and with its read buffer at the start of a fresh region ([`ALIGN`]).
+/// own, with its read buffer at the start of a fresh region ([`ALIGN`]), and
+/// with the thread's bag of deferred frees at the same fill.
+///
+/// The caches' tables (`moka`) free what they replace through
+/// `crossbeam-epoch`, which keeps each thread's deferred frees in a bag of
+/// 64 and allocates a 2072-byte node as it seals a full one. How full the bag
+/// is depends on every task the thread ran before, so without this step the
+/// seal falls on a request by chance (#7757). A flush cannot empty it, as
+/// the collection a flush runs defers the frees of the bags it takes, so
+/// `settle` defers no-ops until one seals the bag, which then holds that one.
 async fn settle(pools: &DomainPools) {
     tokio::time::sleep(SETTLE).await;
     for domain in Domain::ALL {
@@ -2335,7 +2392,14 @@ async fn settle(pools: &DomainPools) {
             .expect("the aligning read");
         drop(conn);
     }
+    let guard = crossbeam_epoch::pin();
+    let sealed =
+        (0..=BAG).any(|_| allocation_counter::measure(|| guard.defer(|| ())).count_total > 0);
+    assert!(sealed, "{} deferred no-ops sealed no bag", BAG + 1);
 }
+
+/// The deferred functions a thread's bag of `crossbeam-epoch` holds.
+const BAG: usize = 64;
 
 /// A row longer than sqlx's 8 KiB read region, which the connection reads
 /// into a region of its own, so the next message starts a fresh one and
@@ -2377,7 +2441,10 @@ async fn measure(
         if let Some(wire) = wire {
             drop(wire.take());
         }
-        let mut allocated = Allocated::default();
+        let mut allocated = Allocated {
+            polls: Vec::with_capacity(4096),
+            ..Allocated::default()
+        };
         let (status, headers, body) = Measured {
             inner: Box::pin(
                 exchange(app, call.request()).instrument(tracing::info_span!(PATH_SPAN)),
@@ -2682,6 +2749,22 @@ async fn every_hot_path_stays_within_its_budget() {
             .map(|(op, n)| format!("{op}={}", n.div_euclid(m.requests)))
             .collect();
         writeln!(ledger, "{}: {}", path.name(), ops.join(", ")).unwrap();
+        for (n, each) in m.each.iter().enumerate() {
+            let cells: Vec<String> = each
+                .polls
+                .iter()
+                .map(|(c, b, ready)| format!("{c}/{b}{}", if *ready { "R" } else { "" }))
+                .collect();
+            writeln!(
+                statements,
+                "POLLS {} #{n} {} {}: {}",
+                path.name(),
+                each.count,
+                each.polls.len(),
+                cells.join(" ")
+            )
+            .unwrap();
+        }
         writeln!(
             statements,
             "{}: allocations, peak and bytes of each request {:?}\n{}row records by relation:\n{}",

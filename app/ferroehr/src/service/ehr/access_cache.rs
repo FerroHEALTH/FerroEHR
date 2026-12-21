@@ -56,7 +56,10 @@ impl EhrAccessCache {
     /// A copy holding up to `capacity` EHRs' settings.
     fn new(capacity: u64) -> Self {
         Self {
-            inner: Cache::builder().max_capacity(capacity).build(),
+            inner: Cache::builder()
+                .max_capacity(capacity)
+                .initial_capacity(memory::TABLES_AT_BUILD)
+                .build(),
             classes: Cache::builder().max_capacity(1).build(),
             drops: AtomicU64::new(0),
             stale: Arc::default(),

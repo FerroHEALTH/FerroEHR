@@ -28,6 +28,7 @@ pub(crate) type CreatedEhrs = Cache<EhrId, Ehr>;
 pub(crate) fn created_ehrs(capacity: u64) -> CreatedEhrs {
     Cache::builder()
         .max_capacity(capacity)
+        .initial_capacity(crate::memory::TABLES_AT_BUILD)
         .time_to_live(KEPT)
         .build()
 }
