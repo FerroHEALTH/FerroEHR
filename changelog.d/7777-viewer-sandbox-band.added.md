@@ -1,0 +1,1 @@
+- The viewer raises a band above every signed-in page of a CDR that declares the `sandbox` deployment profile: the deployment must not hold real patient data, and where the user may read the CDR's full status document, the band counts the production safeguards still open. A `production` CDR raises none.
