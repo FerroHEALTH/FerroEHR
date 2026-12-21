@@ -162,9 +162,9 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>{t.version}</TableHead>
-                                        <TableHead>{t.committed}</TableHead>
-                                        <TableHead>{t.committer}</TableHead>
-                                        <TableHead>{t.change}</TableHead>
+                                        <TableHead phone="under">{t.committed}</TableHead>
+                                        <TableHead phone="hide">{t.committer}</TableHead>
+                                        <TableHead phone="hide">{t.change}</TableHead>
                                         <TableHead>{t.compare}</TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -174,7 +174,19 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                         const current = shown?.number === n;
                                         return (
                                             <TableRow key={revision.uid} data-state={current ? 'selected' : undefined}>
-                                                <TableCell className="font-medium tabular-nums">
+                                                <TableCell
+                                                    className="font-medium tabular-nums"
+                                                    under={
+                                                        revision.commit
+                                                            ? [
+                                                                  {
+                                                                      label: t.committed,
+                                                                      value: moment(revision.commit.committed),
+                                                                  },
+                                                              ]
+                                                            : []
+                                                    }
+                                                >
                                                     <Link
                                                         href={compositionHref(ehrId, revision.uid)}
                                                         className="hover:underline"
@@ -182,11 +194,11 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                                         v{n}
                                                     </Link>
                                                 </TableCell>
-                                                <TableCell className="whitespace-nowrap">
+                                                <TableCell phone="under" className="whitespace-nowrap">
                                                     {revision.commit ? moment(revision.commit.committed) : ''}
                                                 </TableCell>
-                                                <TableCell>{revision.commit?.committer ?? ''}</TableCell>
-                                                <TableCell>{revision.commit?.change ?? ''}</TableCell>
+                                                <TableCell phone="hide">{revision.commit?.committer ?? ''}</TableCell>
+                                                <TableCell phone="hide">{revision.commit?.change ?? ''}</TableCell>
                                                 <TableCell>
                                                     {n <= 1 ? (
                                                         <span className="text-muted-foreground">{t.base}</span>

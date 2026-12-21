@@ -799,9 +799,18 @@ impl fmt::Display for Primitive {
         match self {
             Primitive::String(s) => write!(f, "'{}'", crate::printer::escape_string(s)),
             Primitive::Integer(i) => write!(f, "{i}"),
-            // A whole-valued real keeps its decimal point (`36.0`), since `36` reads back
-            // as an `Integer`; `f64`'s `Debug` writes that form.
-            Primitive::Real(r) if r.fract() == 0.0 && r.is_finite() => write!(f, "{r:?}"),
+            // A whole-valued real keeps a decimal point (`36.0`, `2.0e16`), since `36`
+            // and `2e16` read back as an `Integer`; `f64`'s `Debug` writes the first
+            // form and drops the point from a mantissa in the second.
+            Primitive::Real(r) if r.fract() == 0.0 && r.is_finite() => {
+                let text = format!("{r:?}");
+                match text.split_once('e') {
+                    Some((mantissa, exponent)) if !mantissa.contains('.') => {
+                        write!(f, "{mantissa}.0e{exponent}")
+                    }
+                    _ => f.write_str(&text),
+                }
+            }
             Primitive::Real(r) => write!(f, "{r}"),
             Primitive::Boolean(b) => write!(f, "{b}"),
             Primitive::Null => f.write_str("NULL"),
