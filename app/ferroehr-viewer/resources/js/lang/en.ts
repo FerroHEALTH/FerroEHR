@@ -44,6 +44,11 @@ export const en = {
         up: 'CDR up',
         down: 'CDR not answering',
     },
+    sandbox: {
+        title: 'Sandbox:',
+        open: { one: '{count} production safeguard is open.', other: '{count} production safeguards are open.' },
+        rule: 'This deployment must not hold real patient data.',
+    },
     notices: {
         pageExpired: 'The page expired. Please try again.',
         preferencesSaved: 'Your preferences are saved in this browser.',
