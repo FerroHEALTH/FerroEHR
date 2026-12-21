@@ -73,7 +73,9 @@ A CDR declares its deployment profile on its public status document
 `sandbox`, every signed-in page opens with a band that says the deployment
 must not hold real patient data. Where your account may read the CDR's full
 status document (`GET /management/status`, on the CDR's origin), the band
-also counts the production safeguards the deployment has not put in place.
+also counts the production safeguards the deployment has not put in place,
+and its Review button opens the [Server overview](server.md) that names
+them.
 A management surface that is off, or that refuses your account, leaves the
 count out. A CDR of the `production` profile raises no band. The hosted
 sandbox and the quickstart run as `sandbox`.
