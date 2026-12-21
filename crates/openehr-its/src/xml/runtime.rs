@@ -1036,6 +1036,11 @@ fn to_start_tag(e: &BytesStart<'_>) -> Result<StartTag, XmlError> {
 
 /// Deserialize a value from an openEHR canonical-XML document.
 ///
+/// The reader dispatches on local element names and `xsi:type`, never on the
+/// root `xmlns`, and both published lineages spell those alike, so both
+/// parse the same. The lineages differ in what their schemas accept
+/// (`schemas/xml/PROVENANCE.md` §"Two lineages").
+///
 /// # Errors
 /// Propagates parse errors.
 pub fn from_xml<T: FromXml>(xml: &str) -> Result<T, XmlError> {

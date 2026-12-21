@@ -78,17 +78,3 @@ pub fn declared_abstract_root_type(element: &str) -> Option<&'static str> {
         .find(|r| r.element == element && r.type_is_abstract)
         .map(|r| r.declared_type)
 }
-
-/// Deserializes an RM value from a canonical openEHR XML document.
-///
-/// The reader dispatches on local element names and `xsi:type`, never on the
-/// root `xmlns`, and both published lineages spell those alike, so both
-/// parse the same. The lineages differ in what their schemas accept
-/// (`docs/specs/openehr/ITS-XML/README.md` §"Releases and IM Versions";
-/// `schemas/xml/PROVENANCE.md` §"Two lineages").
-///
-/// # Errors
-/// Propagates parse errors.
-pub fn from_canonical_xml<T: runtime::FromXml>(xml: &str) -> Result<T, runtime::XmlError> {
-    runtime::from_xml(xml)
-}
