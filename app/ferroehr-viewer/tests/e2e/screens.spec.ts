@@ -304,6 +304,13 @@ test('the integrity check names each version whose copies disagree', async ({ pa
     await capture(page, 'server-integrity');
 });
 
+test('the API page names the interfaces and the SMART configuration', async ({ page }) => {
+    await page.goto('/server/api');
+    await expect(page.getByRole('cell', { name: 'openEHR ITS-REST' })).toBeVisible();
+    await expect(page.getByText('https://auth.example.org', { exact: true })).toBeVisible();
+    await capture(page, 'server-api');
+});
+
 test('the preferences page', async ({ page }) => {
     await page.goto('/preferences');
     await expect(page.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();

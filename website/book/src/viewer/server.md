@@ -83,3 +83,16 @@ time it took and each version whose two copies disagree.
 ![The integrity page: a sweep with one mismatch](img/server-integrity.png)
 
 [The same page in the dark theme](img/server-integrity-dark.png)
+
+## API and SMART
+
+The API and SMART page at `/server/api` lists the interfaces the CDR serves,
+with the openEHR releases its build names (`GET /management/info`) and the
+base paths the viewer reaches them at, and links the CDR's OpenAPI document.
+Below them it shows the SMART discovery document
+(`GET /.well-known/smart-configuration`, SMART App Launch 2.2.0): the issuer,
+the grant types, the PKCE methods, the scopes and the capabilities.
+
+![The API and SMART page](img/server-api.png)
+
+[The same page in the dark theme](img/server-api-dark.png)

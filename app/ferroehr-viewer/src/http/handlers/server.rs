@@ -78,3 +78,16 @@ pub async fn repository(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
         },
     )
 }
+
+/// `GET /server/api`: the interfaces the CDR serves and how clients sign in.
+pub async fn api(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
+    let (build, discovery) = tokio::join!(cdr.build(&credential), cdr.discovery(&credential));
+    inertia::render(
+        "Server/Api",
+        props! {
+            bases => cdr.bases(),
+            build => Part::of("build", build, std::convert::identity),
+            smart => Part::of("SMART configuration", discovery, std::convert::identity),
+        },
+    )
+}

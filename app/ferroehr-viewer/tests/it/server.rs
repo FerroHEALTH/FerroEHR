@@ -276,3 +276,47 @@ async fn a_sweep_the_cdr_refuses_is_drawn_as_its_refusal() {
         .equals("report.state", "failed")
         .equals("report.failure.status", 404);
 }
+
+#[tokio::test]
+async fn the_api_page_names_the_interfaces_and_the_smart_configuration() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer, "/management/info", 200, "management-info.json").await;
+    serve(
+        &viewer,
+        "/ferroehr/rest/.well-known/smart-configuration",
+        200,
+        "smart-configuration.json",
+    )
+    .await;
+    let page = viewer
+        .app
+        .get("/server/api")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Server/Api")
+        .equals("bases.openehr", "/ferroehr/rest/openehr/v1")
+        .equals("bases.management", "/management")
+        .equals("smart.value.issuer", "https://auth.example.org")
+        .equals("smart.value.challengeMethods.0", "S256")
+        .has("build.value.spec.itsRest")
+        .missing("smart.value.tokenEndpoint");
+}
+
+#[tokio::test]
+async fn an_api_page_without_smart_draws_its_refusal() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer, "/management/info", 200, "management-info.json").await;
+    let page = viewer
+        .app
+        .get("/server/api")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("smart.state", "failed")
+        .equals("smart.failure.status", 404);
+}

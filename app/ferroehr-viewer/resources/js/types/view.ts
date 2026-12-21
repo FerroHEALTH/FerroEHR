@@ -202,3 +202,15 @@ export type IntegrityReport = {
     truncated: boolean;
     elapsedMs: number;
 };
+
+/** The base paths of the CDR's interfaces (`cdr::server::Bases`). */
+export type ServerBases = { openehr: string; extensions: string; management: string; openapi: string | null };
+
+/** The SMART discovery document's shown parts (`cdr::server::Discovery`). */
+export type SmartDiscovery = {
+    issuer: string;
+    grantTypes: string[];
+    challengeMethods: string[];
+    scopes: string[];
+    capabilities: string[];
+};

@@ -268,3 +268,73 @@ impl Report {
         }
     }
 }
+
+/// The SMART service-discovery document the CDR serves, the parts the API
+/// page shows (SMART App Launch 2.2.0, Conformance, Metadata).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Discovery {
+    /// The authorization server that issues the CDR's tokens.
+    pub issuer: String,
+    /// The grant types it supports.
+    #[serde(default, rename(deserialize = "grant_types_supported"))]
+    pub grant_types: Vec<String>,
+    /// The PKCE challenge methods it supports.
+    #[serde(default, rename(deserialize = "code_challenge_methods_supported"))]
+    pub challenge_methods: Vec<String>,
+    /// The scopes it supports.
+    #[serde(default, rename(deserialize = "scopes_supported"))]
+    pub scopes: Vec<String>,
+    /// The SMART capabilities.
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+}
+
+impl Cdr {
+    /// Reads the SMART service-discovery document
+    /// (`GET {root}.well-known/smart-configuration`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the call.
+    pub async fn discovery(&self, credential: &Credential) -> Result<Discovery, CdrError> {
+        let request = Request::new(
+            Method::GET,
+            String::from("/.well-known/smart-configuration"),
+        );
+        decode(
+            &self
+                .answer(&self.root, request, credential, StatusCode::OK)
+                .await?,
+        )
+    }
+
+    /// The base paths the viewer reaches the CDR's interfaces at.
+    #[must_use]
+    pub fn bases(&self) -> Bases {
+        Bases {
+            openehr: self.api.path().trim_end_matches('/').to_owned(),
+            extensions: self.extensions.path().trim_end_matches('/').to_owned(),
+            management: self.management.path().trim_end_matches('/').to_owned(),
+            // NOTE: a root that cannot take a relative path has no document to link to.
+            openapi: self
+                .root
+                .join("api-docs/openapi.json")
+                .map(String::from)
+                .ok(),
+        }
+    }
+}
+
+/// The base paths of the CDR's interfaces, as the viewer is configured.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Bases {
+    /// The openEHR REST API.
+    pub openehr: String,
+    /// The CDR's extensions, its admin API among them.
+    pub extensions: String,
+    /// The management surface.
+    pub management: String,
+    /// The CDR's OpenAPI document.
+    pub openapi: Option<String>,
+}
