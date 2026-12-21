@@ -1,0 +1,18 @@
+{
+  "_type": "EHR",
+  "system_id": { "_type": "HIER_OBJECT_ID", "value": "example.cdr" },
+  "ehr_id": { "_type": "HIER_OBJECT_ID", "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821" },
+  "ehr_status": {
+    "_type": "OBJECT_REF",
+    "id": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::example.cdr::3" },
+    "namespace": "local",
+    "type": "EHR_STATUS"
+  },
+  "ehr_access": {
+    "_type": "OBJECT_REF",
+    "id": { "_type": "OBJECT_VERSION_ID", "value": "59a8d0ac-140e-4feb-b2d6-af99f8e68af8::example.cdr::1" },
+    "namespace": "local",
+    "type": "EHR_ACCESS"
+  },
+  "time_created": { "_type": "DV_DATE_TIME", "value": "2019-03-03T08:12:00Z" }
+}

@@ -60,7 +60,7 @@ the **codegen input** for the generated `openehr-its` contract (`emit-rest`)
 ONLY — and a **subordinate wire source** (owner rulings 2026-07-24 +
 2026-07-28): the ITS-REST **docs text**, `docs/specs/openehr/ITS-REST/`, is
 the conformance oracle and WINS wherever the two disagree; where the docs
-text is SILENT, the released OAS grounds the expectation (the release's own
+text is SILENT, the vendored OAS grounds the expectation (the docs text's own
 overview `Specifications.md` presents the OAS files as its computable
 artifacts); only both-silent is a spec silence, an `upstream-report` issue
 (`.claude/rules/cnf-triage.md`). It is NEVER

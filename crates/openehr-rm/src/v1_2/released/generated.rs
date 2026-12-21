@@ -1354,6 +1354,7 @@ impl Expressible for crate::v1_2::composition::content::entry::evaluation::Evalu
                 .as_ref()
                 .is_none_or(|v| super::conforms(v, "OBJECT_REF"))
             && super::conforms(&self.data, "ITEM_STRUCTURE")
+            && !self.time_asserted.is_some()
     }
 }
 

@@ -9,6 +9,8 @@
 use crate::v1_3::foundation_types::interval::multiplicity_interval::MultiplicityInterval;
 
 /// Type representing a 'proper' Interval, i.e. any two-sided or one-sided interval.
+///
+/// Its limits may be equal, so a single value such as `1..1` is also a valid `Proper_interval`; `Point_interval` is the compact form of a single value.
 #[doc(alias = "Proper_interval")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProperIntervalData<T> {
@@ -30,6 +32,8 @@ pub struct ProperIntervalData<T> {
 /// Polymorphic slot of `Proper_interval`, dispatched on each payload's `_type`.
 ///
 /// Type representing a 'proper' Interval, i.e. any two-sided or one-sided interval.
+///
+/// Its limits may be equal, so a single value such as `1..1` is also a valid `Proper_interval`; `Point_interval` is the compact form of a single value.
 #[doc(alias = "Proper_interval")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProperInterval<T> {

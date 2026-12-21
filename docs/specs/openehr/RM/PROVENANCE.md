@@ -2,7 +2,7 @@
 
 - Source: https://github.com/openEHR/specifications-RM
 - Ref: master (RM 1.2.0)
-- Commit: `86bdc8c0bdf80e840a8a8e67a93c1c2b63680bb3`
+- Commit: `96efa9292f5c72222f1233872ae56a327757bb65`
 - License: CC-BY-SA 3.0 Unported — the upstream `LICENSE` is vendored verbatim alongside
   this file, from the same pinned commit. Root reference copies:
   `LICENSE-CC-BY-SA-3.0` / `LICENSE-APACHE-2.0`.

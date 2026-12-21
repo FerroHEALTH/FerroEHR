@@ -9,7 +9,9 @@
 
 use serde_json::{Value, json};
 
-use crate::fixtures::{create_ehr, create_ehr_for_party, create_ehr_subject};
+use crate::fixtures::{
+    composition, create_ehr, create_ehr_for_party, create_ehr_subject, set_not_queryable, uv,
+};
 use crate::patient_index::PATIENT;
 use crate::policy_fixtures::{create, granting};
 use ferroehr::error::ServiceError;
@@ -18,6 +20,7 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::patient_list::{PatientListRequest, PatientPage};
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::ehr_index::types::SubjectRef;
+use ferroehr::storage::patient_list::PatientFilter;
 
 fn text(value: &str) -> Value {
     json!({ "_type": "DV_TEXT", "value": value })
@@ -77,6 +80,7 @@ fn request(name: Option<&str>, birth_date: Option<&str>, limit: u16) -> PatientL
         birth_date: birth_date.map(|date| date.parse().expect("a date")),
         subject_id: None,
         ehr_id: None,
+        filter: PatientFilter::default(),
         offset: 0,
         limit,
     }
@@ -234,4 +238,75 @@ async fn a_subject_id_finds_its_ehr() {
         page(&svc, &by_subject).await.entries.is_empty(),
         "the id is matched whole"
     );
+}
+
+/// The EHR ids of `page`, in its order.
+fn ehrs(page: &PatientPage) -> Vec<ferroehr::ids::EhrId> {
+    page.entries.iter().map(|entry| entry.ehr.id).collect()
+}
+
+/// Commits `count` compositions to `ehr`.
+async fn commit(svc: &FerroEhrService, ehr: ferroehr::ids::EhrId, count: usize) {
+    for _ in 0..count {
+        svc.create_composition(ehr, uv(&composition("synthetic note"), "249", None))
+            .await
+            .expect("the composition commits");
+    }
+}
+
+#[tokio::test]
+async fn needs_attention_keeps_the_ehrs_whose_status_is_not_queryable_or_not_modifiable() {
+    let (_db, svc) = service().await;
+    let quiet = create_ehr(&svc).await;
+    let hidden = create_ehr(&svc).await;
+    set_not_queryable(&svc, hidden).await;
+
+    let mut filtered = request(None, None, 25);
+    filtered.filter.needs_attention = true;
+    let found = page(&svc, &filtered).await;
+    assert_eq!(ehrs(&found), vec![hidden]);
+    assert_eq!(found.total, 1);
+    let all = page(&svc, &request(None, None, 25)).await;
+    assert!(ehrs(&all).contains(&quiet) && all.total == 2);
+}
+
+#[tokio::test]
+async fn compositions_over_keeps_the_ehrs_holding_more() {
+    let (_db, svc) = service().await;
+    let large = create_ehr(&svc).await;
+    let small = create_ehr(&svc).await;
+    commit(&svc, large, 2).await;
+    commit(&svc, small, 1).await;
+
+    let mut filtered = request(None, None, 25);
+    filtered.filter.compositions_over = Some(1);
+    let found = page(&svc, &filtered).await;
+    assert_eq!(ehrs(&found), vec![large]);
+    assert_eq!(found.total, 1);
+    filtered.filter.compositions_over = Some(2);
+    let none = page(&svc, &filtered).await;
+    assert!(
+        none.entries.is_empty() && none.total == 0,
+        "more than, not at least"
+    );
+}
+
+#[tokio::test]
+async fn committed_since_keeps_the_ehrs_with_a_commit_at_or_after_the_instant() {
+    let (_db, svc) = service().await;
+    let before = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    let active = create_ehr(&svc).await;
+    let idle = create_ehr(&svc).await;
+    commit(&svc, active, 1).await;
+
+    let mut filtered = request(None, None, 25);
+    filtered.filter.committed_since = Some(before);
+    let found = page(&svc, &filtered).await;
+    assert_eq!(ehrs(&found), vec![active]);
+    assert_eq!(found.total, 1);
+    assert!(!ehrs(&found).contains(&idle));
+    filtered.filter.committed_since =
+        Some(jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1));
+    let none = page(&svc, &filtered).await;
+    assert!(none.entries.is_empty() && none.total == 0);
 }

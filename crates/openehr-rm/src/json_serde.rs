@@ -49576,6 +49576,9 @@ impl ::serde::Serialize for crate::v1_2::composition::content::entry::evaluation
         if self.guideline_id.is_some() {
             __n += 1;
         }
+        if self.time_asserted.is_some() {
+            __n += 1;
+        }
         let mut __st = ::serde::Serializer::serialize_struct(__serializer, "EVALUATION", __n)?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "_type", "EVALUATION")?;
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "name", &self.name)?;
@@ -49619,6 +49622,9 @@ impl ::serde::Serialize for crate::v1_2::composition::content::entry::evaluation
             ::serde::ser::SerializeStruct::serialize_field(&mut __st, "guideline_id", __v)?;
         }
         ::serde::ser::SerializeStruct::serialize_field(&mut __st, "data", &self.data)?;
+        if let Some(__v) = &self.time_asserted {
+            ::serde::ser::SerializeStruct::serialize_field(&mut __st, "time_asserted", __v)?;
+        }
         ::serde::ser::SerializeStruct::end(__st)
     }
 }
@@ -49638,6 +49644,7 @@ const _: () = {
         "protocol",
         "provider",
         "subject",
+        "time_asserted",
         "uid",
         "workflow_id",
     ];
@@ -49658,6 +49665,7 @@ const _: () = {
         __F12,
         __F13,
         __F14,
+        __F15,
     }
     impl<'de> ::serde::Deserialize<'de> for __Field {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
@@ -49690,6 +49698,7 @@ const _: () = {
                         "protocol" => ::core::result::Result::Ok(__Field::__F12),
                         "guideline_id" => ::core::result::Result::Ok(__Field::__F13),
                         "data" => ::core::result::Result::Ok(__Field::__F14),
+                        "time_asserted" => ::core::result::Result::Ok(__Field::__F15),
                         _ => ::core::result::Result::Err(
                             ::openehr_base::serde_support::unknown_field(
                                 __v,
@@ -49733,6 +49742,7 @@ const _: () = {
             let mut __s12: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s13: ::core::option::Option<::core::option::Option<_>> = None;
             let mut __s14: ::core::option::Option<::core::option::Option<_>> = None;
+            let mut __s15: ::core::option::Option<::core::option::Option<_>> = None;
             while let Some(__key) = ::serde::de::MapAccess::next_key::<__Field>(&mut __map)? {
                 match __key {
                     __Field::__Type => {
@@ -49867,6 +49877,14 @@ const _: () = {
                         }
                         __s14 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
                     }
+                    __Field::__F15 => {
+                        if __s15.is_some() {
+                            return ::core::result::Result::Err(
+                                ::serde::de::Error::duplicate_field("time_asserted"),
+                            );
+                        }
+                        __s15 = Some(::serde::de::MapAccess::next_value(&mut __map)?);
+                    }
                 }
             }
             ::core::result::Result::Ok(
@@ -49898,6 +49916,7 @@ const _: () = {
                     data: __s14
                         .flatten()
                         .ok_or_else(|| ::serde::de::Error::missing_field("data"))?,
+                    time_asserted: __s15.flatten(),
                 },
             )
         }

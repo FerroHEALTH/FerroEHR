@@ -60,9 +60,9 @@ applies to every crate — generated and hand-written alike.
   COVERAGE derives from — NOT the correctness oracle** (owner ruling
   2026-07-24; openEHR CNF never released a stable version):
   `docs/specs/openehr/CNF/docs/platform_test_schedule/` names WHICH behaviours
-  to exercise, but the CORRECT behaviour is derived from the RELEASED spec
+  to exercise, but the CORRECT behaviour is derived from the PINNED spec
   components (RM / BASE / AM / QUERY / TERM / ITS-XML / ITS-REST docs text) —
-  where the schedule and a released spec conflict, the released spec wins. The
+  where the schedule and the pinned spec conflict, the pinned spec wins. The
   upstream Robot suites under `CNF/tests/platform/robot/` are stalled reference
   material; their official DATA fixtures are adopted into the runner corpus only
   as provenance-stamped re-adjudications (never blind imports, never as an

@@ -18,7 +18,7 @@ export function LocaleLayout({ children }: Readonly<{ children: ReactNode }>) {
     return (
         <ThemeProvider density={preferences?.density}>
             <I18nProvider
-                locale={writingTag(locale ?? 'en')}
+                locale={locale ?? 'en'}
                 timeZone={preferences?.timeZone ?? site?.time_zone ?? 'UTC'}
                 dateFormat={preferences?.dateFormat ?? 'medium'}
             >
@@ -26,13 +26,4 @@ export function LocaleLayout({ children }: Readonly<{ children: ReactNode }>) {
             </I18nProvider>
         </ThemeProvider>
     );
-}
-
-/**
- * The BCP 47 tag the page's numbers and dates follow for a language: English pages write the day
- * before the month ("16 Dec 2026", `en-GB`), as the design of record does, and every other language
- * its own order. No specification governs this: our own design.
- */
-export function writingTag(language: string): string {
-    return language === 'en' ? 'en-GB' : language;
 }

@@ -139,6 +139,12 @@ pub(crate) const XML_BMM_ONLY_ALLOWLIST: &[XmlBmmOnlyField] = &[
         reason: "RM 1.2.0 ENTRY.work_flow_id → workflow_id rename vs ITS-XML 1.0.2.",
     },
     XmlBmmOnlyField {
+        spec: "EVALUATION",
+        wire_name: "time_asserted",
+        citation: "RM 1.2.0 (SPECRM-121, schema revision 1.2.0.4) added EVALUATION.time_asserted; absent from ITS-XML 1.0.2 Content.xsd.",
+        reason: "RM 1.2.0 field addition vs ITS-XML 1.0.2.",
+    },
+    XmlBmmOnlyField {
         spec: "INSTRUCTION",
         wire_name: "workflow_id",
         citation: "RM 1.2.0 renamed ENTRY.work_flow_id → workflow_id; ITS-XML 1.0.2 Content.xsd still declares work_flow_id.",

@@ -1,0 +1,1 @@
+- `openehr-sdt` lists the fields a data-entry form of a template offers, each with the FLAT key of its first occurrence (`flat::form::form_fields`), and a Web Template node says whether it repeats and its FLAT key segment (`WebTemplateNode::is_repeating`, `WebTemplateNode::flat_segment`).

@@ -384,7 +384,7 @@ fn walk(
         && !emitted
         && let Some(child) = groups.first()
     {
-        let child_prefix = format!("{prefix}/{}", seg_for(child));
+        let child_prefix = format!("{prefix}/{}", child.flat_segment());
         emitted |= walk(child, &child_prefix, opt_depth, level, true, out);
     }
 
@@ -507,7 +507,7 @@ fn walk_child(
 ) -> bool {
     let ci = cardinality_index(node, child);
     let child_opt = cx.opt_depth + usize::from(is_optional(child));
-    let child_prefix = format!("{}/{}", cx.prefix, seg_for(child));
+    let child_prefix = format!("{}/{}", cx.prefix, child.flat_segment());
     // A mandatory child must materialise even when all of *its* children are
     // optional (else the mandatory node would go missing).
     let child_force = !is_optional(child);
@@ -519,7 +519,7 @@ fn walk_child(
     }
     if cx.level == DetailLevel::Complete
         && emitted
-        && is_repeating(child)
+        && child.is_repeating()
         && !cardinality_full(node, ci, card_counts)
     {
         let second_prefix = format!("{}/{}:1", cx.prefix, child.id);
@@ -554,7 +554,7 @@ fn satisfy_cardinalities<'a>(
             if included.contains(&child.aql_path.as_str()) {
                 continue;
             }
-            let child_prefix = format!("{}/{}", cx.prefix, seg_for(child));
+            let child_prefix = format!("{}/{}", cx.prefix, child.flat_segment());
             included.push(child.aql_path.as_str());
             emitted |= walk(child, &child_prefix, cx.opt_depth, cx.level, true, out);
             count += 1;
@@ -582,7 +582,7 @@ fn satisfy_existence<'a>(
                 && rm_declares(&c.aql_path)
                 && !skips_optional(c, cx.level)
         }) {
-            let child_prefix = format!("{}/{}", cx.prefix, seg_for(child));
+            let child_prefix = format!("{}/{}", cx.prefix, child.flat_segment());
             included.push(child.aql_path.as_str());
             emitted |= walk(child, &child_prefix, cx.opt_depth, cx.level, true, out);
         }
@@ -609,7 +609,7 @@ fn value_emitted(groups: &[&WebTemplateNode], prefix: &str, out: &Map<String, Va
         if tail_attribute(&c.aql_path) != "value" {
             return false;
         }
-        party::emitted_under(&format!("{prefix}/{}", seg_for(c)), out)
+        party::emitted_under(&format!("{prefix}/{}", c.flat_segment()), out)
     })
 }
 
@@ -624,7 +624,7 @@ fn walk_null_flavour(
         .iter()
         .find(|c| c.id == "_null_flavour")
         .is_some_and(|child| {
-            let child_prefix = format!("{}/{}", cx.prefix, seg_for(child));
+            let child_prefix = format!("{}/{}", cx.prefix, child.flat_segment());
             walk(child, &child_prefix, cx.opt_depth, cx.level, true, out)
         })
 }
@@ -849,11 +849,6 @@ fn is_optional(node: &WebTemplateNode) -> bool {
     node.min.unwrap_or(0) < 1
 }
 
-/// Whether a node may occur more than once (Better's `isRepeating`).
-fn is_repeating(node: &WebTemplateNode) -> bool {
-    node.max == -1 || node.max > 1
-}
-
 /// Whether some RM class declares the attribute `aql_path` ends in, by name,
 /// since a template child may sit several RM levels down.
 fn rm_declares(aql_path: &str) -> bool {
@@ -864,16 +859,6 @@ fn rm_declares(aql_path: &str) -> bool {
     });
     let attr = tail_attribute(aql_path);
     attr.is_empty() || DECLARED.contains(attr)
-}
-
-/// The flat segment for a node: `id:0` when it repeats, else `id`, as
-/// [`composition_to_flat`](crate::flat::convert::composition_to_flat) writes.
-fn seg_for(node: &WebTemplateNode) -> String {
-    if is_repeating(node) {
-        format!("{}:0", node.id)
-    } else {
-        node.id.clone()
-    }
 }
 
 // ── leaf value emission ─────────────────────────────────────────────────────────

@@ -80,7 +80,8 @@ The `OBJECT_ID` type and its hierarchy of subtypes defines all identifier types 
 |===
 |openEHR-defined identifiers    |Externally defined identifiers
 |`OBJECT_VERSION_ID`            |`TERMINOLOGY_ID`
-|`ARCHEYTPE_ID`                 |`GENERIC_ID`
+|`ARCHETYPE_ID`                 |`GENERIC_ID`
+|`TEMPLATE_ID`                  |
 |`HIER_OBJECT_ID`               |`HIER_OBJECT_ID`
 |===
 

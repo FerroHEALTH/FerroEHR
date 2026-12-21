@@ -343,6 +343,24 @@ impl WebTemplateNode {
         !self.inputs.is_empty()
     }
 
+    /// Whether the node may occur more than once (master04 §"Instance
+    /// Indexing": `max > 1` or `max = -1`).
+    #[must_use]
+    pub fn is_repeating(&self) -> bool {
+        self.max == -1 || self.max > 1
+    }
+
+    /// The node's segment of a FLAT key at its first occurrence: its id, and
+    /// `:0` after it when it repeats (master04 §"Instance Indexing").
+    #[must_use]
+    pub fn flat_segment(&self) -> String {
+        if self.is_repeating() {
+            format!("{}:0", self.id)
+        } else {
+            self.id.clone()
+        }
+    }
+
     /// The first input's type, if any.
     pub(crate) fn first_input_type(&self) -> Option<WebTemplateInputType> {
         self.inputs.first().map(|i| i.input_type)

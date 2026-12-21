@@ -2,7 +2,7 @@
 
 - Source: https://github.com/openEHR/specifications-TERM
 - Ref: master (TERM 3.1.0)
-- Commit: `fa5f6e7bd29dc125cb91a3e4734e030ef291f890`
+- Commit: `cec544c91c1fbe4f0887b591e93aaea97e1a95ef`
 - License: CC-BY-SA 3.0 Unported — the upstream `LICENSE` is vendored verbatim alongside
   this file, from the same pinned commit. Root reference copies:
   `LICENSE-CC-BY-SA-3.0` / `LICENSE-APACHE-2.0`.

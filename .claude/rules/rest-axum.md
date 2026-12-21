@@ -22,9 +22,9 @@ CNF chapters
 admin) + the Robot suites under `CNF/tests/platform/robot/<API_GROUP>/` are a
 STALLED structural GUIDE to which request/response behaviours to cover (openEHR
 CNF never released a stable version; the Robot suites are stalled/broken) — NOT
-the oracle. The correct wire behaviour comes from the RELEASED ITS-REST docs
-text + RM; where the CNF schedule or a Robot data set conflicts with a released
-spec, the released spec wins (owner ruling 2026-07-24). Cite the released
+the oracle. The correct wire behaviour comes from the PINNED ITS-REST docs
+text + RM (`docs/VERSIONS.md`); where the CNF schedule or a Robot data set conflicts with the pinned
+spec, the pinned spec wins (owner ruling 2026-07-24). Cite the pinned
 sections (spec-adherence.md; `/spec-lookup`).
 
 ## Rules

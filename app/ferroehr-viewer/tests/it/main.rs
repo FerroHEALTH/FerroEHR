@@ -16,6 +16,8 @@ mod composition;
 #[cfg(test)]
 mod compositions;
 #[cfg(test)]
+mod contributions;
+#[cfg(test)]
 mod dashboard;
 #[cfg(test)]
 mod ehrs;
@@ -33,5 +35,7 @@ mod provider;
 mod record;
 #[cfg(test)]
 mod sign_in;
+#[cfg(test)]
+mod status;
 #[cfg(test)]
 mod support;

@@ -213,7 +213,7 @@ fn walk_child<'a, I: Instance<'a>>(
     if occurrences.is_empty() {
         return;
     }
-    let indexed = child.max == -1 || child.max > 1;
+    let indexed = child.is_repeating();
     for (i, occurrence) in occurrences.iter().enumerate() {
         if occurrence
             .value

@@ -1429,6 +1429,9 @@ impl Walk for crate::v1_2::composition::content::entry::evaluation::Evaluation {
             w.attr("guideline_id", &**v);
         }
         w.attr("data", &self.data);
+        if let Some(v) = &self.time_asserted {
+            w.attr("time_asserted", &**v);
+        }
     }
 }
 

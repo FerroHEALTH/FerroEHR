@@ -40,6 +40,16 @@ test('a patient search', async ({ page }) => {
     await capture(page, 'patients-search');
 });
 
+test('the patient list narrowed to the records that need attention', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('button', { name: 'Status' }).click();
+    await page.getByRole('option', { name: 'Needs attention' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Not queryable').first()).toBeVisible();
+    await expect(page.getByText('Jordan Sample')).toHaveCount(0);
+    await capture(page, 'patients-attention');
+});
+
 test('a revealed subject id', async ({ page }) => {
     await page.goto('/patients');
     await page
@@ -188,6 +198,39 @@ test('the versions of a composition', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 2, name: 'Changes from v1 to v2' })).toBeVisible();
     await expect(page.getByText('1 added, 1 removed')).toBeVisible();
     await capture(page, 'composition-versions');
+});
+
+test('the status of a record and its versions', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
+    await page.getByRole('link', { name: 'Status', exact: true }).click();
+    await expect(page.getByText('Queryable set to yes')).toBeVisible();
+    await expect(page.getByText('example.cdr', { exact: true }).first()).toBeVisible();
+    await capture(page, 'record-status');
+});
+
+test('a new version of the status is saved from the sheet', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('button', { name: 'Edit status' }).click();
+    await expect(page.getByRole('dialog', { name: 'Edit EHR status' })).toBeVisible();
+    await expect(page.getByText('Saves as version 4, replacing version 3.')).toBeVisible();
+    await page.getByLabel('Reason for the change').fill('Data repair finished, record back in queries.');
+    await capture(page, 'record-status-edit', { fullPage: false });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('The CDR saved the new version of the EHR status.')).toBeVisible();
+    await capture(page, 'record-status-saved', { fullPage: false });
+});
+
+test('the contributions of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Contributions', exact: true }).click();
+    await expect(page.getByText('Last 30 days: 10 contributions')).toBeVisible();
+    await expect(page.getByText('EHR status', { exact: true })).toBeVisible();
+    await capture(page, 'record-contributions');
+    await page.getByRole('button', { name: 'Change type' }).click();
+    await page.getByRole('option', { name: /Amendment/ }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('cell', { name: 'Dr Pat Example' })).toHaveCount(1);
+    await capture(page, 'record-contributions-narrowed');
 });
 
 test('a record is deleted after its id is typed', async ({ page }) => {

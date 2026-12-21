@@ -4,28 +4,26 @@
 import {
     ConfirmDialog,
     LoggedNote,
-    MaskedIdentifier,
     PageHeader,
     PageTabs,
     StatusBadge,
     dateWriter,
-    toast,
     useLocale,
     utcDay,
 } from '@ferrohealth/ui';
 import { router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { RefusalAlert } from '@/components/RefusalAlert';
+import { SubjectMask } from '@/components/SubjectMask';
 import { useViewerMessages } from '@/lang';
 import { copyEhrId, recordHref } from '@/lib/ehr';
 import { fill, initials } from '@/lib/format';
-import { revealSubject } from '@/lib/subject';
 import type { Part, PatientRow } from '@/types/view';
 
 /** The views of a record that are built, each its own page. */
-type RecordView = 'summary' | 'compositions' | 'problems' | 'medication' | 'results';
+type RecordView = 'summary' | 'compositions' | 'problems' | 'medication' | 'results' | 'status' | 'contributions';
 
 /** The whole years from the calendar day `birthDate` to the day of the instant `now`, in UTC. */
 function age(birthDate: string, now: string): number {
@@ -45,11 +43,6 @@ function Facts({ record, now }: Readonly<{ record: PatientRow; now: string }>) {
     const { preferences } = usePage().props;
     // A date of birth is a calendar day, so it is written in no time zone of its own.
     const day = dateWriter(locale, 'UTC', preferences.dateFormat);
-    const reveal = async () => {
-        const subject = await revealSubject(record.ehrId);
-        if (subject === null) toast(t.revealRefused);
-        return subject;
-    };
     const facts = [
         record.sex,
         record.birthDate
@@ -65,11 +58,7 @@ function Facts({ record, now }: Readonly<{ record: PatientRow; now: string }>) {
                 <span className="inline-flex flex-wrap items-center gap-1">
                     {t.subject}
                     {record.namespace ? <span>{record.namespace} /</span> : null}
-                    <MaskedIdentifier
-                        last={record.subjectLast}
-                        label={fill(t.subjectLabel, { ehr: record.ehrId.slice(0, 8) })}
-                        reveal={reveal}
-                    />
+                    <SubjectMask record={{ ...record, subjectLast: record.subjectLast }} />
                     <span>·</span>
                 </span>
             ) : null}
@@ -92,7 +81,15 @@ export function RecordHeader({
     record,
     active,
     now,
-}: Readonly<{ ehrId: string; record: Part<PatientRow>; active: RecordView; now: string }>) {
+    primary,
+}: Readonly<{
+    ehrId: string;
+    record: Part<PatientRow>;
+    active: RecordView;
+    now: string;
+    /** The one primary action of the view, drawn in the header. */
+    primary?: ReactNode;
+}>) {
     const t = useViewerMessages().record;
     const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
     const [deleting, setDeleting] = useState(false);
@@ -118,6 +115,12 @@ export function RecordHeader({
                 { title: t.problems, href: recordHref(ehrId, 'problems'), isActive: active === 'problems' },
                 { title: t.medication, href: recordHref(ehrId, 'medication'), isActive: active === 'medication' },
                 { title: t.results, href: recordHref(ehrId, 'results'), isActive: active === 'results' },
+                { title: t.status, href: recordHref(ehrId, 'status'), isActive: active === 'status' },
+                {
+                    title: t.contributions,
+                    href: recordHref(ehrId, 'contributions'),
+                    isActive: active === 'contributions',
+                },
             ]}
         />
     );
@@ -137,6 +140,7 @@ export function RecordHeader({
                 title={patient.name ?? t.noCard}
                 avatar={initials(patient.name)}
                 description={<Facts record={patient} now={now} />}
+                primary={primary}
                 more={[
                     { id: 'copy', label: t.copyEhrId, onSelect: () => copyEhrId(ehrId, t.copied) },
                     { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },

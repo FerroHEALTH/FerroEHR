@@ -19578,6 +19578,18 @@ pub(super) static CLASSES: &[RmClass] = &[
                 keyed_by: None,
                 ref_target: None,
             },
+            RmAttribute {
+                name: "time_asserted",
+                declared_type: "DV_DATE_TIME",
+                formal: None,
+                container: Container::None,
+                is_mandatory: false,
+                type_params: &[],
+                cardinality: None,
+                nonempty: false,
+                keyed_by: None,
+                ref_target: None,
+            },
         ],
         computed_attributes: &[
             RmAttribute {

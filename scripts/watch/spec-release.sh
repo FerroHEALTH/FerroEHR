@@ -11,10 +11,10 @@
 # occasional `Release-X.Y.ZvN` re-cut suffixes — same release, normalized
 # away; SM/CNF/ITS-JSON have never tagged and are skipped). Per component:
 # take the HIGHEST Release-* version, and file ONE issue when it is newer
-# than our vendored pin — routed per the version policy
-# (docs/VERSIONS.md §Spec version policy): minor of a pinned line →
-# re-vendor checklist; MAJOR → per-component generation decision; ITS-REST →
-# always-latest adoption umbrella.
+# than the version our pin names, routed per the version policy
+# (docs/VERSIONS.md §Spec version policy): every pin follows master, so a
+# minor or patch release is a re-vendor at the master commit that carries it,
+# and a MAJOR one a per-component generation decision.
 #
 # Backfill guard + watermark: a release is filed only when NEWER than the
 # pin (comparable pins), and the issue board is the dedup — the component and
@@ -182,12 +182,10 @@ while IFS='|' read -r comp repo ref sha; do
   # Routing per the version policy.
   pin_major="${pin_ver%%.*}"
   rel_major="${latest%%.*}"
-  if [[ "$comp" = "ITS-REST" ]]; then
-    routing="ITS-REST is single-version (always the latest RELEASED API): open an adoption umbrella like #178 — re-vendor the released tag, regenerate, implement the delta, sweep the served identity."
-  elif [[ -n "$pin_ver" ]] && [[ "$rel_major" != "$pin_major" ]]; then
+  if [[ -n "$pin_ver" ]] && [[ "$rel_major" != "$pin_major" ]]; then
     routing="**MAJOR release** — incompatible by openEHR's release strategy: a per-component generation decision is required (dual generation via the am14/am24 codegen pattern only if the ecosystem runs both; otherwise cutover). See docs/VERSIONS.md §Spec version policy."
   else
-    routing="Minor/patch of the pinned line (compatible superset): re-vendor at the release tag, regenerate, implement any behaviour delta, update docs/VERSIONS.md."
+    routing="Minor/patch of the pinned line (compatible superset): the pin follows master, so re-vendor at a master commit that carries the release, regenerate, implement any behaviour delta, and record the release in docs/VERSIONS.md."
   fi
 
   title="[spec-release] $comp Release-$latest published"
@@ -201,7 +199,7 @@ Upstream published a new **$comp** release: **Release-$latest**
 ### Checklist
 
 - [ ] Read the release notes / amendment records for the delta vs our pin
-- [ ] Re-vendor at the release tag (\`scripts/vendor/spec-docs.sh\` + codegen inputs where applicable) — or record the generation decision if this is a major
+- [ ] Re-vendor at a master commit that carries the release (\`scripts/vendor/spec-docs.sh\` + codegen inputs where applicable), or record the generation decision if this is a major
 - [ ] Regenerate + implement behaviour deltas; update \`docs/VERSIONS.md\` (pin + release ladder)
 - [ ] ECC zero-drift run at close
 

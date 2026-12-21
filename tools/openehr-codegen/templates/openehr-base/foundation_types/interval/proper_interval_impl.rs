@@ -6,9 +6,9 @@
 //! `Upper_included_valid` and `Limits_consistent`, under `INTERVAL`
 //! (`org.openehr.base.foundation_types.interval.adoc` §Invariants).
 //!
-//! `Inv_not_point` is not enforced: `Multiplicity_interval` inherits this class
-//! and defines `is_mandatory()` as `{1..1}`. `Limits_comparable` is not
-//! enforced: no BASE class declares `strictly_comparable_to`.
+//! BASE 1.3.0 has no `Inv_not_point` (SPECBASE-51): a `Proper_interval` may have
+//! equal limits, as `Multiplicity_interval`'s `{1..1}` does. `Limits_comparable` is
+//! not enforced: no BASE class declares `strictly_comparable_to`.
 
 use super::proper_interval::ProperIntervalData;
 use crate::validate::{InvariantViolation, Validate};

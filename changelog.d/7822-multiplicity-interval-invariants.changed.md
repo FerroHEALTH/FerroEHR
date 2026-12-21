@@ -1,0 +1,1 @@
+- On the BASE 1.3.0 generation a multiplicity interval with an unbounded or negative lower limit is refused (`Lower_bounded` and `Lower_valid`, BASE schema revision 1.3.0.4, SPECBASE-51), and a proper interval may have equal limits.

@@ -1,0 +1,29 @@
+{
+  "rows": [
+    {
+      "uid": "c7e2d1f0-4a5b-4c6d-8e7f-90a1b2c3a4b1",
+      "time_committed": "2099-12-18T10:42:00Z",
+      "committer": "Sam Example",
+      "inserted_by_person": false,
+      "change_type": "249",
+      "change_type_rubric": "creation"
+    },
+    {
+      "uid": "f4d8a0b1-2c3d-4e5f-8a9b-0c1d2e3f02ac",
+      "time_committed": "2099-12-02T14:20:00Z",
+      "committer": "Sam Example",
+      "inserted_by_person": false,
+      "change_type": "251",
+      "change_type_rubric": "modification"
+    },
+    {
+      "uid": "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d",
+      "time_committed": "2001-03-03T08:12:00Z",
+      "committer": null,
+      "inserted_by_person": true,
+      "change_type": "249",
+      "change_type_rubric": "creation"
+    }
+  ],
+  "total": 3
+}
