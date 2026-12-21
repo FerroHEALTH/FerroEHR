@@ -45,7 +45,19 @@ export const en = {
         serverRepository: 'Repository',
         serverIdentity: 'Identity feed',
         serverIntegrity: 'Integrity',
+        settings: 'Settings',
         help: 'Help',
+    },
+    settings: {
+        title: 'Settings',
+        line: 'The settings the CDR runs with, by section. Secrets are redacted.',
+        fromFile: 'From file',
+        fromFileLine:
+            'Every value comes from ferroehr.toml or its environment and is read-only here. Change the file and restart the CDR to change one.',
+        sections: 'Sections',
+        key: 'Setting',
+        value: 'Value',
+        unset: 'Not set',
     },
     server: {
         title: 'Server',

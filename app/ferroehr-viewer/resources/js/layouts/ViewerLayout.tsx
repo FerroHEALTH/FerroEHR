@@ -11,7 +11,7 @@ import {
     toast,
 } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { LayoutGridIcon, LifeBuoyIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react';
+import { LayoutGridIcon, LifeBuoyIcon, ServerIcon, SettingsIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
 import { languages, useViewerMessages } from '@/lang';
@@ -92,6 +92,12 @@ function useNav(url: string): NavGroup[] {
                             isActive: within(url, '/server/integrity'),
                         },
                     ],
+                },
+                {
+                    title: t.settings,
+                    href: '/settings',
+                    icon: <SettingsIcon aria-hidden="true" />,
+                    isActive: within(url, '/settings'),
                 },
             ],
         },

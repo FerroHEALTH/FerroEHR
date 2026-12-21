@@ -21,6 +21,7 @@ pub mod patients;
 pub mod query;
 pub mod record;
 pub mod server;
+pub mod settings;
 pub mod status;
 
 use ferrohealth_secret::secret::Secret;

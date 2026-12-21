@@ -14,7 +14,7 @@ use laravel::routing::Router;
 
 use crate::http::handlers::{
     auth, composition, compositions, contributions, dashboard, ehrs, errors, help, identity,
-    integrity, logging, patients, preferences, record, server, status,
+    integrity, logging, patients, preferences, record, server, settings, status,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -48,6 +48,7 @@ pub fn web(route: &mut Router) {
         route.post("/server/identity/{id}/retry", identity::retry);
         route.post("/server/identity/{id}/settle", identity::settle);
         route.get("/server/integrity", integrity::show);
+        route.get("/settings", settings::show);
         route.post("/server/integrity", integrity::verify);
         route.post("/patients", patients::search);
         route.get("/patients/new", ehrs::new);

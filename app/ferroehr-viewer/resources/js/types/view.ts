@@ -236,3 +236,6 @@ export type Loggers = { filter: string; boot: string };
 
 /** One database pool's connections (`views::activity::Pool`). */
 export type DatabasePool = { name: string; inUse: number; idle: number };
+
+/** One section of the CDR's configuration (`views::settings::Section`). */
+export type SettingsSection = { name: string; entries: { key: string; value: string | null }[] };

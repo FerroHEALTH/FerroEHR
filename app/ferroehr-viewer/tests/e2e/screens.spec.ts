@@ -325,6 +325,13 @@ test('the activity page reads what the CDR does now from its gauges', async ({ p
     await capture(page, 'server-activity');
 });
 
+test('the settings page lists the configuration by section, read-only', async ({ page }) => {
+    await page.goto('/settings');
+    await expect(page.getByText('[db]')).toBeVisible();
+    await expect(page.getByText('postgres://***@db:5432/ferroehr')).toBeVisible();
+    await capture(page, 'settings');
+});
+
 test('the logging page changes the filter and resets it', async ({ page }) => {
     await page.goto('/server/logging');
     await expect(page.getByRole('cell', { name: 'ferroehr::aql' })).toBeVisible();

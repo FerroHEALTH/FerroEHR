@@ -137,3 +137,15 @@ the CDR keeps no record of them.
 ![The activity page: the figures and the database pools](img/server-activity.png)
 
 [The same page in the dark theme](img/server-activity-dark.png)
+
+## Settings
+
+The Settings page at `/settings` lists the configuration the CDR runs with,
+redacted, one card per section (`GET /admin/config`), each setting under its
+dotted key. Every value carries the From file badge: it comes from
+`ferroehr.toml` or the CDR's environment, so the page shows it read-only, and
+you change one in the file and restart the CDR.
+
+![The Settings page: the configuration by section](img/settings.png)
+
+[The same page in the dark theme](img/settings-dark.png)

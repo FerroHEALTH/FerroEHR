@@ -545,3 +545,50 @@ async fn the_activity_page_reads_each_gauge_on_its_own() {
         .equals("queue.state", "failed")
         .equals("queue.failure.status", 404);
 }
+
+#[tokio::test]
+async fn the_settings_page_lists_each_section_of_the_configuration() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(
+        &viewer,
+        "/ferroehr/rest/extensions/v1/admin/config",
+        200,
+        "admin-config.json",
+    )
+    .await;
+    let page = viewer
+        .app
+        .get("/settings")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Settings")
+        .equals("sections.value.0.name", "api")
+        .equals("sections.value.0.entries.0.key", "basic_issuer")
+        .equals("sections.value.0.entries.0.value", None::<u8>)
+        .equals("sections.value.1.entries.0.key", "arr.url")
+        .equals("sections.value.2.entries.0.value", "20")
+        .has_count("sections.value", 5);
+}
+
+#[tokio::test]
+async fn a_configuration_the_cdr_refuses_is_drawn_as_its_refusal() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/config"))
+        .respond_with(ResponseTemplate::new(405))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get("/settings")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("sections.state", "failed")
+        .equals("sections.failure.status", 405);
+}
