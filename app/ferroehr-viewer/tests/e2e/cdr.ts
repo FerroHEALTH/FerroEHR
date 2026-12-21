@@ -55,6 +55,12 @@ const STORED_RUN = /^openehr\/v1\/query\/(?!aql$)[^/]+(\/[^/]+)?$/;
 /** The deletion of one stored query version, below the root: the CDR's own admin route. */
 const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
 
+/** The cohort count of each step: the problem alone, then with a result over it. */
+const COHORT_COUNT = 'SELECT COUNT(DISTINCT e/ehr_id/value) AS n FROM EHR e';
+
+/** The cohort query below the root: the CDR's own extension. */
+const COHORT_QUERY = 'extensions/v1/query/cohort';
+
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
@@ -371,6 +377,12 @@ const server = createServer((request, response) => {
                 q: string;
                 query_parameters?: Record<string, string>;
             };
+            if (query.q.startsWith(COHORT_COUNT)) {
+                const n = query.q.includes('laboratory_test_analyte') ? 38 : 412;
+                response.writeHead(200, headers);
+                response.end(JSON.stringify({ q: query.q, columns: [{ name: 'n', path: 'n' }], rows: [[n]] }));
+                return;
+            }
             const fixture = countFixture(query.q);
             const from = query.query_parameters?.from;
             response.writeHead(200, headers);
@@ -378,6 +390,19 @@ const server = createServer((request, response) => {
                 fixture === 'count-committed.json' && from
                     ? JSON.stringify({ columns: [{ name: 'count' }], rows: [[committedOn(from)]] })
                     : readFileSync(new URL(fixture, fixtures)),
+            );
+            return;
+        }
+        if (request.method === 'POST' && below === COHORT_QUERY) {
+            const query = JSON.parse(await body(request)) as { q: string };
+            response.writeHead(200, headers);
+            response.end(
+                JSON.stringify({
+                    meta: { cohort: { size: 4, served_ehrs: 0, suppressed: false, definition: 'e2e' } },
+                    q: query.q,
+                    columns: [{ name: 'n', path: 'n' }],
+                    rows: [[4]],
+                }),
             );
             return;
         }

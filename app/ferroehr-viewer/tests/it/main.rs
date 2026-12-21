@@ -16,6 +16,8 @@ mod aql;
 #[cfg(test)]
 mod build;
 #[cfg(test)]
+mod cohort;
+#[cfg(test)]
 mod composition;
 #[cfg(test)]
 mod compositions;

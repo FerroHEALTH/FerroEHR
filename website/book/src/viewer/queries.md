@@ -57,6 +57,28 @@ version; the name `aql` is reserved.
 
 [The same dialog in the dark theme](img/save-query-dark.png)
 
+## Cohort
+
+The cohort page at `/queries/cohort` counts the records that match a list
+of criteria without opening any of them. A criterion is a problem by its
+SNOMED CT concept, with or without its subtypes, a laboratory result above
+a value within a number of days, or an age of at least a number of years.
+The page counts the EHRs after each criterion, so you see how far each one
+narrows the cohort, against every EHR the CDR holds. A count below 10
+shows as "fewer than 10", and so does a count the CDR withholds under its
+own small-cell threshold.
+
+A problem and a result are counted with one AQL count over the EHRs, which
+**Show the AQL** shows and **Save as stored query** saves. An EHR holds no
+date of birth, so an age is counted through the CDR's cohort query over its
+`age_band` predicate (`POST /query/cohort`). That query answers only on a
+deployment that binds the predicate, and a cohort with an age is not saved
+as AQL.
+
+![The cohort page with three criteria and the count after each](img/cohort.png)
+
+[The same page in the dark theme](img/cohort-dark.png)
+
 ## Stored queries
 
 **Stored queries** under Queries in the sidebar, at `/queries/stored`, lists

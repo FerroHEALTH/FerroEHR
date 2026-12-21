@@ -209,3 +209,12 @@ export type BuildPoint = {
 
 /** The template a query is built from (`views::build::Built`). */
 export type Built = { id: string; composition: string; points: BuildPoint[] };
+
+/** One criterion of a cohort (`views::cohort::Criterion`). */
+export type CohortCriterion =
+    | { kind: 'problem'; code: string; subtypes: boolean }
+    | { kind: 'result'; analyte: string; above: string; unit: string; days: number }
+    | { kind: 'age'; years: number };
+
+/** What one step of a cohort counted (`views::cohort::Counted`). */
+export type CohortCounted = { kind: 'exactly'; n: number } | { kind: 'fewerThan'; n: number };

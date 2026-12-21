@@ -9,6 +9,7 @@
 
 pub mod aql;
 pub mod build;
+pub mod cohort;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
