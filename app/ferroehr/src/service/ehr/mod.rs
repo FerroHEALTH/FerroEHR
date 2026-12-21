@@ -38,6 +38,7 @@
 //! spec governs the schema — our own design.
 
 mod accept;
+mod access_write;
 pub(in crate::service) mod access;
 pub(in crate::service) mod access_cache;
 pub mod access_exclusions;
