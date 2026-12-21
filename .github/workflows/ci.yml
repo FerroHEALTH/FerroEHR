@@ -1856,6 +1856,32 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ needs.changes.outputs.test_shard_count }}
+      # A failed shard may be the served-OpenAPI snapshot check, whose writer is
+      # an ignored test that needs this job's PostgreSQL (#7930). It runs here
+      # on failure, and the regenerated file is uploaded only when it differs,
+      # so the author commits the writer's output, never a hand edit.
+      - name: Regenerate the served OpenAPI snapshot
+        if: failure()
+        id: snapshot
+        run: |
+          set -euo pipefail
+          cargo-nextest nextest run --archive-file "$RUNNER_TEMP/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-tests=pass --profile ci --run-ignored only -E 'test(=served_openapi_snapshot::write_the_served_openapi_snapshot)'
+          snapshot=app/ferroehr-rest/tests/it/snapshots/served-openapi.json
+          if ! git diff --quiet -- "$snapshot"; then
+            mkdir -p "$RUNNER_TEMP/served-openapi"
+            cp "$snapshot" "$RUNNER_TEMP/served-openapi/served-openapi.json"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::The served OpenAPI document differs from its snapshot; commit the artifact served-openapi-${SHARD} as ${snapshot}."
+          fi
+        env:
+          SHARD: ${{ matrix.shard }}
+      - if: failure() && steps.snapshot.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: served-openapi-${{ matrix.shard }}
+          path: ${{ runner.temp }}/served-openapi/served-openapi.json
+          if-no-files-found: error
+          retention-days: 7
 
   # The same suite on PostgreSQL 18, the oldest release FerroEHR supports
   # (#7435). The upstream image runs as a plain container, so it takes the CI
