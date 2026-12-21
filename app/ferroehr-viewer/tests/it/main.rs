@@ -40,4 +40,5 @@ mod status;
 #[cfg(test)]
 mod support;
 mod template;
+mod template_upload;
 mod templates;

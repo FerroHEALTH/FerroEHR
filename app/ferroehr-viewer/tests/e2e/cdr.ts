@@ -23,12 +23,15 @@ const answers = new Map<string, string>([
     ['GET status', 'status.json'],
     ['GET openehr/v1/definition/template/adl1.4', 'templates-adl1.4.json'],
     ['GET openehr/v1/definition/template/adl2', 'templates-adl2.json'],
+    ['GET openehr/v1/definition/archetype/adl1.4', 'archetypes-adl1.4.json'],
+    ['GET openehr/v1/definition/archetype/adl2', 'archetypes-adl2.json'],
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
 ]);
 
 /** The fixture each write is answered with, `201`, by method and path below the root. */
 const created = new Map<string, string>([
     ['POST openehr/v1/ehr', 'ehr-created.json'],
+    ['POST openehr/v1/definition/template/adl1.4', 'template-uploaded.json'],
     ['POST extensions/v1/message/import', 'extract-imported.json'],
 ]);
 

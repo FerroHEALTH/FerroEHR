@@ -11,7 +11,7 @@ use jiff::{SignedDuration, Timestamp, ToSpan as _};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE, TemplateKind};
+use crate::cdr::dashboard::{Adl, COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::views::dashboard::{Dashboard, Day, Ehrs, Server, StoredQueries, Templates};
@@ -30,8 +30,8 @@ pub async fn show(cdr: Inject<Cdr>, site: Inject<Site>, Signed(credential): Sign
     let (ehrs, compositions, adl14, adl2, stored, committed, status) = tokio::join!(
         ehrs(&cdr, &credential, now),
         cdr.count(&credential, COMPOSITIONS, &none),
-        cdr.templates(&credential, TemplateKind::Adl14),
-        cdr.templates(&credential, TemplateKind::Adl2),
+        cdr.templates(&credential, Adl::Adl14),
+        cdr.templates(&credential, Adl::Adl2),
         cdr.stored_queries(&credential),
         committed(&cdr, &credential, today, &zone),
         cdr.status(),

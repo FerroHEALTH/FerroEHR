@@ -15,13 +15,13 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Deserialize;
 
-use crate::cdr::dashboard::TemplateKind;
+use crate::cdr::dashboard::Adl;
 use crate::cdr::template::SourceFormat;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::templates::counted;
 use crate::views::part::Part;
 use crate::views::template::{Node, Source, Tab, TemplatePage, WebFacts, nodes};
-use crate::views::templates::{Adl, Held, Row};
+use crate::views::templates::{Held, Row};
 use crate::views::user::Signed;
 
 /// The source format a `GET` of the Source tab asks for.
@@ -33,14 +33,6 @@ pub struct SourceQuery {
     pub format: Option<String>,
 }
 
-/// The Definition API's kind of a template of `adl`.
-fn kind(adl: Adl) -> TemplateKind {
-    match adl {
-        Adl::Adl14 => TemplateKind::Adl14,
-        Adl::Adl2 => TemplateKind::Adl2,
-    }
-}
-
 /// The template `template_id` among both lists of the CDR: `Ok(None)` when
 /// neither holds it.
 async fn held(
@@ -49,8 +41,8 @@ async fn held(
     template_id: &str,
 ) -> Result<Option<Held>, CdrError> {
     let (adl14, adl2) = try_join(
-        cdr.templates(credential, TemplateKind::Adl14),
-        cdr.templates(credential, TemplateKind::Adl2),
+        cdr.templates(credential, Adl::Adl14),
+        cdr.templates(credential, Adl::Adl2),
     )
     .await?;
     Ok(Held::of(adl14, adl2)
@@ -139,7 +131,7 @@ async fn body(
                 SourceFormat::Adl2 => "adl2",
             };
             let read = cdr
-                .template_source(credential, kind(adl), template_id, format)
+                .template_source(credential, adl, template_id, format)
                 .await;
             Body {
                 source: Some(Part::of("template source", read, |text| {
@@ -194,7 +186,7 @@ pub async fn download(
         Adl::Adl2 => (SourceFormat::Adl2, "text/plain; charset=utf-8", "adl"),
     };
     let text = match cdr
-        .template_source(&credential, kind(template.adl), &template_id, format)
+        .template_source(&credential, template.adl, &template_id, format)
         .await
     {
         Ok(text) => text,

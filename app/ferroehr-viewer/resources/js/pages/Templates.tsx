@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    buttonVariants,
     DataTable,
     DataTableFacet,
     PageHeader,
@@ -11,6 +12,7 @@ import {
     useLocale,
 } from '@ferrohealth/ui';
 import { Head, Link, router } from '@inertiajs/react';
+import { UploadIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -91,7 +93,16 @@ export default function TemplatesPage({ templates }: Readonly<{ templates: Templ
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <PageHeader title={t.title} description={t.line} />
+                <PageHeader
+                    title={t.title}
+                    description={t.line}
+                    primary={
+                        <Link href="/templates/upload" className={buttonVariants()}>
+                            <UploadIcon aria-hidden="true" />
+                            {t.upload}
+                        </Link>
+                    }
+                />
                 <DataTable
                     caption={t.caption}
                     columns={columns}

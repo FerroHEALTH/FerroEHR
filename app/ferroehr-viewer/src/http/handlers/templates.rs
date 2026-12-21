@@ -17,11 +17,11 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Deserialize;
 
-use crate::cdr::dashboard::TemplateKind;
+use crate::cdr::dashboard::Adl;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::views::part::Part;
 use crate::views::patients::Window;
-use crate::views::templates::{Adl, Held, Listing, Narrowing, Row, Templates, page};
+use crate::views::templates::{Held, Listing, Narrowing, Row, Templates, page};
 use crate::views::user::Signed;
 
 /// The templates of a page whose counts are read at once.
@@ -46,12 +46,8 @@ pub struct TemplateQuery {
 /// The archetypes and compositions of one template, each `None` when the
 /// CDR did not answer.
 pub(crate) async fn counted(cdr: &Cdr, credential: &Credential, template: Held) -> Row {
-    let kind = match template.adl {
-        Adl::Adl14 => TemplateKind::Adl14,
-        Adl::Adl2 => TemplateKind::Adl2,
-    };
     let (archetypes, compositions) = futures::future::join(
-        cdr.template_archetypes(credential, kind, &template.id),
+        cdr.template_archetypes(credential, template.adl, &template.id),
         cdr.template_uses(credential, &template.id),
     )
     .await;
@@ -81,8 +77,8 @@ async fn listing(
     window: Window,
 ) -> Result<Listing, CdrError> {
     let (adl14, adl2, in_use) = try_join3(
-        cdr.templates(credential, TemplateKind::Adl14),
-        cdr.templates(credential, TemplateKind::Adl2),
+        cdr.templates(credential, Adl::Adl14),
+        cdr.templates(credential, Adl::Adl2),
         async {
             if narrowing.in_use.is_some() {
                 cdr.templates_in_use(credential).await

@@ -13,12 +13,13 @@
 //! `GET {api}definition/template/adl1.4/{id}/adl2`, one converted source
 //! per archetype root.
 
-use http::Method;
+use http::{HeaderValue, Method};
 use openehr_its::rest::client::{ClientError, Request, path_segment};
+use openehr_its::rest::generated::definition::TemplateIdentifier;
 use serde::Deserialize;
 
-use crate::cdr::dashboard::TemplateKind;
-use crate::cdr::{Cdr, CdrError, Credential, text};
+use crate::cdr::dashboard::Adl;
+use crate::cdr::{Cdr, CdrError, Credential, decode, text};
 
 /// A web template, as far as the page reads it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -140,14 +141,11 @@ struct Conversion {
     roots: Vec<Root>,
 }
 
-/// The Definition API's path of the template `template_id` of `kind`.
-fn template_path(kind: TemplateKind, template_id: &str) -> String {
-    let release = match kind {
-        TemplateKind::Adl14 => "adl1.4",
-        TemplateKind::Adl2 => "adl2",
-    };
+/// The Definition API's path of the template `template_id` of `adl`.
+fn template_path(adl: Adl, template_id: &str) -> String {
     format!(
-        "/definition/template/{release}/{}",
+        "/definition/template/{}/{}",
+        adl.segment(),
         path_segment(&template_id)
     )
 }
@@ -174,7 +172,7 @@ impl Cdr {
     ) -> Result<WebTemplate, CdrError> {
         self.send(
             accepting(
-                template_path(TemplateKind::Adl14, template_id),
+                template_path(Adl::Adl14, template_id),
                 "application/openehr.wt+json",
             )?,
             credential,
@@ -182,7 +180,7 @@ impl Cdr {
         .await
     }
 
-    /// Reads the source of the template `template_id` of `kind` in
+    /// Reads the source of the template `template_id` of `adl` in
     /// `format`: an ADL 1.4 template's OPT or its ADL 2 conversion, the
     /// converted roots one after the other, or an ADL 2 template's source.
     ///
@@ -193,14 +191,14 @@ impl Cdr {
     pub async fn template_source(
         &self,
         credential: &Credential,
-        kind: TemplateKind,
+        adl: Adl,
         template_id: &str,
         format: SourceFormat,
     ) -> Result<String, CdrError> {
-        let path = template_path(kind, template_id);
-        let request = match (kind, format) {
-            (TemplateKind::Adl14, SourceFormat::Opt) => accepting(path, "application/xml")?,
-            (TemplateKind::Adl14, SourceFormat::Adl2) => {
+        let path = template_path(adl, template_id);
+        let request = match (adl, format) {
+            (Adl::Adl14, SourceFormat::Opt) => accepting(path, "application/xml")?,
+            (Adl::Adl14, SourceFormat::Adl2) => {
                 let conversion: Conversion = self
                     .send(
                         accepting(format!("{path}/adl2"), "application/json")?,
@@ -214,14 +212,52 @@ impl Cdr {
                     .collect::<Vec<_>>()
                     .join("\n"));
             }
-            (TemplateKind::Adl2, SourceFormat::Adl2) => accepting(path, "text/plain")?,
-            (TemplateKind::Adl2, SourceFormat::Opt) => return Err(CdrError::Shape),
+            (Adl::Adl2, SourceFormat::Adl2) => accepting(path, "text/plain")?,
+            (Adl::Adl2, SourceFormat::Opt) => return Err(CdrError::Shape),
         };
         text(
             &self
                 .answer(&self.api, request, credential, http::StatusCode::OK)
                 .await?,
         )
+    }
+
+    /// Uploads the operational template `content` of `adl` and answers the
+    /// id the CDR stored it under: an ADL 1.4 OPT as `application/xml`, an
+    /// ADL 2 source as `text/plain`, under `Prefer: return=identifier`
+    /// (ITS-REST 1.1.0 Definition API, `201_Template_adl1_4_upload.yaml`
+    /// and `201_Template_adl2_upload.yaml`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `201`, among them the
+    /// `409` of an id the CDR holds and the `400` or `422` of a file it
+    /// refuses, and the errors of the call.
+    pub async fn upload_template(
+        &self,
+        credential: &Credential,
+        adl: Adl,
+        content: Vec<u8>,
+    ) -> Result<String, CdrError> {
+        let media = match adl {
+            Adl::Adl14 => "application/xml",
+            Adl::Adl2 => "text/plain",
+        };
+        let mut request = Request::new(
+            Method::POST,
+            format!("/definition/template/{}", adl.segment()),
+        );
+        request.raw_body(content, Some(HeaderValue::from_static(media)));
+        request
+            .header("Prefer", "return=identifier")
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        request
+            .header("Accept", "application/json")
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        let answer = self
+            .answer(&self.api, request, credential, http::StatusCode::CREATED)
+            .await?;
+        let stored: TemplateIdentifier = decode(&answer)?;
+        Ok(stored.template_id)
     }
 }
 

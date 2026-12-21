@@ -21,7 +21,7 @@ use openehr_its::rest::client::{ClientError, Request, path_segment};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
-use crate::cdr::dashboard::TemplateKind;
+use crate::cdr::dashboard::Adl;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The ids of the templates a composition uses.
@@ -114,7 +114,7 @@ impl Cdr {
         self.count(credential, USES, &parameters).await
     }
 
-    /// The archetypes the template `template_id` of `kind` uses: the
+    /// The archetypes the template `template_id` of `adl` uses: the
     /// archetype roots of an ADL 1.4 template's web template
     /// (`GET {api}definition/template/adl1.4/{template_id}`, `Accept:
     /// application/openehr.wt+json`), and an ADL 2 template's root with its
@@ -127,28 +127,32 @@ impl Cdr {
     pub async fn template_archetypes(
         &self,
         credential: &Credential,
-        kind: TemplateKind,
+        adl: Adl,
         template_id: &str,
     ) -> Result<usize, CdrError> {
-        let (path, accept) = match kind {
-            TemplateKind::Adl14 => ("adl1.4", "application/openehr.wt+json"),
-            TemplateKind::Adl2 => ("adl2", "application/json"),
+        let accept = match adl {
+            Adl::Adl14 => "application/openehr.wt+json",
+            Adl::Adl2 => "application/json",
         };
         let mut request = Request::new(
             Method::GET,
-            format!("/definition/template/{path}/{}", path_segment(&template_id)),
+            format!(
+                "/definition/template/{}/{}",
+                adl.segment(),
+                path_segment(&template_id)
+            ),
         );
         request
             .header("Accept", accept)
             .map_err(|source: ClientError| CdrError::Call { source })?;
-        Ok(match kind {
-            TemplateKind::Adl14 => {
+        Ok(match adl {
+            Adl::Adl14 => {
                 let template: WebTemplate = self.send(request, credential).await?;
                 let mut found = BTreeSet::new();
                 roots(&template.tree, &mut found);
                 found.len()
             }
-            TemplateKind::Adl2 => {
+            Adl::Adl2 => {
                 let template: Opt2 = self.send(request, credential).await?;
                 template.component_terminologies.len().saturating_add(1)
             }

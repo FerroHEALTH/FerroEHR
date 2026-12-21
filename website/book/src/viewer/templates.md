@@ -52,3 +52,19 @@ template as XML; an ADL 2 template offers **Download source**.
 
 The CDR serves a web template for an ADL 1.4 template only, so an ADL 2
 template's Tree and Web template tabs say so and point to its source.
+
+## Uploading a template
+
+**Upload a template** on the list opens `/templates/upload`. Choose ADL 1.4
+or ADL 2 and one file: an OPT (`.opt`) or an ADL 2 operational template
+(`.adlt`). The release follows the file's extension when it names one.
+Before anything is sent, the page reads the file in the browser and shows
+the template id and the archetypes it names, each marked *Yes* when the
+CDR stores that archetype (`GET /definition/archetype/adl1.4` and
+`…/adl2`, the CDR's extension).
+
+**Upload the template** posts the file to `POST /definition/template/adl1.4`
+as `application/xml` or to `POST /definition/template/adl2` as
+`text/plain` (ITS-REST 1.1.0 Definition API) and opens the new template's
+page. The CDR validates the file: an id it already holds (`409`) or a file
+it refuses (`400`, `422`) is drawn on the file field, and nothing is stored.
