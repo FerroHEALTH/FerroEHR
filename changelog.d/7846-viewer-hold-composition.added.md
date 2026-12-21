@@ -1,0 +1,1 @@
+- The viewer's composition page holds a composition from the person's own access under EHDS Art. 3(3), with its basis and an optional last day, through the CDR's access-delay register.

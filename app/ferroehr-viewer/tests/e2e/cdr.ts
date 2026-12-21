@@ -92,6 +92,9 @@ const PATIENT_LIST = 'extensions/v1/admin/patient-list';
  * composition. */
 const IMPORT_CHECK = 'extensions/v1/message/import-check';
 
+/** The access-delay register, below the root: a hold is recorded. */
+const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
+
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
 
@@ -346,6 +349,12 @@ const server = createServer((request, response) => {
         if (request.method === 'POST' && below === PATIENT_LIST) {
             response.writeHead(200, headers);
             response.end(JSON.stringify(patientPage(JSON.parse(await body(request)) as PatientQuery)));
+            return;
+        }
+        if (request.method === 'POST' && below === ACCESS_DELAY) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
             return;
         }
         if (request.method === 'DELETE' && below !== null && ADMIN_EHR.test(below)) {

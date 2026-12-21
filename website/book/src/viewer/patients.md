@@ -29,7 +29,8 @@ than 1,000 patients asks for more of the name or the date of birth.
 Three filters above the list narrow it: **Status** to *Needs attention*
 (an EHR that is not queryable or not modifiable), **Last commit** to the
 *Last 2 days* and **Compositions** to *Over 100*. They travel in the same
-`POST` body as a search and combine with it.
+`POST` body as a search and combine with it. **View** hides or shows the
+columns past the name, all shown at first.
 
 The list is the CDR's `POST {extensions}/admin/patient-list`, read with your
 own credential, so it needs the CDR's admin API (`api.admin`) and, with
@@ -168,6 +169,14 @@ format its `Accept` names. The version is the CDR's `ORIGINAL_VERSION`
 version's commit time, committer and change type. Pick a version to see its
 values beside the version before it, with what was added and removed, and
 its envelope: signature, lifecycle state, change and attestations.
+
+**Hold from the person** holds the composition from the person's own
+access under EHDS Art. 3(3) until a professional releases it. You give the
+basis, which the access-delay register shows, and optionally the last day
+of the hold; the hold ends when that day ends in the site's time zone, and
+without one the CDR's limit (`access_delay.hours`) decides. The viewer
+posts it to the CDR's own extension `POST /admin/access-delay`, which needs
+`[privacy.access_delay]` on; a refusal shows the CDR's status on the record.
 
 ## Status
 

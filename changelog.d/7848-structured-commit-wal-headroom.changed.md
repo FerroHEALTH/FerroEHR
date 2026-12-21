@@ -1,0 +1,1 @@
+- **The STRUCTURED commit WAL-bytes ceiling of the statement budget rises 16 bytes, to 162,322.** The commit's WAL count varies by one or two MAXALIGN steps between runs; the ceiling returns to the deterministic measured value once #7848 makes the count deterministic.
