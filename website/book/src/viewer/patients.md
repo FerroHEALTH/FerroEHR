@@ -150,6 +150,14 @@ CDR keeps your input and shows its status: `400` for a document it cannot
 read, `403` for an account that may not write to the record, `409` for a
 conflict and `422` for a composition the template refuses.
 
+![The new composition form, built from the vital signs template](img/composition-new.png)
+
+[The same page in the dark theme](img/composition-new-dark.png)
+
+![A composition the template refuses, with the input kept](img/composition-new-refused.png)
+
+[The same page in the dark theme](img/composition-new-refused-dark.png)
+
 ## Problems and medication
 
 The **Problems** tab lists every problem and diagnosis of the record
