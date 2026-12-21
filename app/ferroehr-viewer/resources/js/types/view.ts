@@ -147,3 +147,17 @@ export type ContributionWindow = {
     capped: boolean;
     total: number;
 };
+
+/** One party of the party list (`views::parties::Row`). */
+export type PartyRow = {
+    uid: string;
+    name: string | null;
+    kind: 'PERSON' | 'ORGANISATION' | 'GROUP' | 'AGENT' | 'ROLE' | null;
+    issuer: string | null;
+    /** The whole identifier of a party that is no person. */
+    identifier: string | null;
+    /** The last characters of a person's identifier; the server sends nothing more. */
+    identifierLast: string | null;
+    roles: string[];
+    relationships: number;
+};
