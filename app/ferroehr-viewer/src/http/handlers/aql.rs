@@ -237,6 +237,52 @@ async fn named(cdr: &Cdr, credential: &Credential, ids: Vec<Uuid>) -> Part<Vec<N
     Part::Read { value: people }
 }
 
+/// The run of a query and the patients its rows name.
+pub(crate) struct Answered {
+    /// One page of the rows, or the failure of the run.
+    pub(crate) run: Part<Ran>,
+    /// The patients the rows name by EHR id, when they name any.
+    pub(crate) patients: Option<Part<Vec<Named>>>,
+}
+
+/// Runs `aql`, checked as `checked`, with the values of `fields` and reads
+/// page `page` of its rows with the patients they name; a query that
+/// carries its own window answers one page.
+pub(crate) async fn answer(
+    cdr: &Cdr,
+    credential: &Credential,
+    aql: &str,
+    checked: &Checked,
+    fields: &BTreeMap<String, Option<String>>,
+    page: u32,
+) -> Answered {
+    let size = i64::from(PAGE_ROWS);
+    let (page, window, rows) = if checked.windowed {
+        (0, None, u16::MAX)
+    } else {
+        let offset = i64::from(page).saturating_mul(size);
+        (page, Some((offset, size + 1)), PAGE_ROWS)
+    };
+    let ran = cdr
+        .run_aql(credential, aql, parameters(fields), window)
+        .await;
+    let patients = match &ran {
+        Ok(set) => {
+            let ids = ehr_ids(set);
+            if ids.is_empty() {
+                None
+            } else {
+                Some(named(cdr, credential, ids).await)
+            }
+        }
+        Err(_) => None,
+    };
+    let run = Part::of("AQL run", ran, |set| {
+        Ran::of(set, page, rows, String::from("POST /query/aql"))
+    });
+    Answered { run, patients }
+}
+
 /// `POST /queries/aql`: checks the posted AQL and, when it is valid, runs it
 /// with the posted parameters and draws one page of its rows with the
 /// patients they name.
@@ -249,41 +295,16 @@ pub async fn run(
     if !checked.diagnostics.is_empty() {
         return editor(input.aql, None, None);
     }
-    let size = i64::from(PAGE_ROWS);
-    let (page, window) = if checked.windowed {
-        (0, None)
-    } else {
-        let offset = i64::from(input.page).saturating_mul(size);
-        (input.page, Some((offset, size + 1)))
-    };
-    let ran = cdr
-        .run_aql(
-            &credential,
-            &input.aql,
-            parameters(&input.parameters),
-            window,
-        )
-        .await;
-    let patients = match &ran {
-        Ok(set) => {
-            let ids = ehr_ids(set);
-            if ids.is_empty() {
-                None
-            } else {
-                Some(named(&cdr, &credential, ids).await)
-            }
-        }
-        Err(_) => None,
-    };
-    let rows = if checked.windowed {
-        u16::MAX
-    } else {
-        PAGE_ROWS
-    };
-    let run = Part::of("AQL run", ran, |set| {
-        Ran::of(set, page, rows, String::from("POST /query/aql"))
-    });
-    editor(input.aql, Some(run), patients)
+    let answered = answer(
+        &cdr,
+        &credential,
+        &input.aql,
+        &checked,
+        &input.parameters,
+        input.page,
+    )
+    .await;
+    editor(input.aql, Some(answered.run), answered.patients)
 }
 
 /// `PUT /queries/stored`: saves the posted AQL as a new version of a stored
