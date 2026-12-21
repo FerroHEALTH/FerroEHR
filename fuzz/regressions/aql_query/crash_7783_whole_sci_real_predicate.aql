@@ -1,0 +1,1 @@
+SELECT c/name/value AS name FROM EHR e[ehr_id/value=2.0e16]

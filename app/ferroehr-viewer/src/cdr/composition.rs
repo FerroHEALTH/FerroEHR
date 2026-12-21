@@ -200,6 +200,51 @@ impl Cdr {
                 .await?,
         )
     }
+
+    /// Holds the composition `hold` names from the person's own access until a
+    /// professional releases it or its end passes (`POST {api}admin/access-delay`,
+    /// FerroEHR's own extension of the EHDS Art. 3(3) delay).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `204`, among them the
+    /// `400` of a CDR whose access delay is off or an end past its limit, and
+    /// the errors of the call.
+    pub async fn hold_composition(
+        &self,
+        credential: &Credential,
+        hold: &Hold,
+    ) -> Result<(), CdrError> {
+        let mut request = Request::new(Method::POST, String::from("/admin/access-delay"));
+        request
+            .json_body(hold, None)
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        self.answer(&self.api, request, credential, StatusCode::NO_CONTENT)
+            .await
+            .map(drop)
+    }
+}
+
+/// A hold of one composition from the person's own access, as the CDR's
+/// access-delay register takes it.
+#[derive(Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Hold {
+    /// The EHR that holds the composition.
+    pub ehr_id: Uuid,
+    /// The composition's versioned object.
+    pub vo_id: Uuid,
+    /// When the hold ends, or `None` for the CDR's limit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub until: Option<jiff::Timestamp>,
+    /// Why the composition is held.
+    pub note: String,
+}
+
+impl fmt::Debug for Hold {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Hold")
+            .field("until", &self.until)
+            .finish_non_exhaustive()
+    }
 }
 
 #[cfg(test)]
