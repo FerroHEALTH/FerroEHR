@@ -144,7 +144,7 @@ async fn the_filters_reach_the_search_as_its_parameters() {
 }
 
 #[tokio::test]
-async fn a_trail_the_cdr_refuses_is_drawn_as_its_failure() {
+async fn a_trail_the_cdr_refuses_is_the_no_access_page() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_fixtures().await.expect("the fixtures mount");
@@ -158,9 +158,29 @@ async fn a_trail_the_cdr_refuses_is_drawn_as_its_failure() {
         .get("/audit")
         .cookie(SESSION_COOKIE, &session)
         .await;
+    page.assert_forbidden();
+    page.assert_inertia()
+        .component("Error")
+        .equals("error.status", 403);
+}
+
+#[tokio::test]
+async fn a_trail_the_cdr_cannot_read_is_drawn_as_its_failure() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    Mock::given(method("GET"))
+        .and(path(AUDIT_EVENTS))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get("/audit")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
     page.assert_ok();
     page.assert_inertia()
         .equals("trail.listing.state", "failed")
-        .equals("trail.listing.failure.kind", "forbidden")
-        .equals("trail.listing.failure.status", 403);
+        .equals("trail.listing.failure.status", 503);
 }

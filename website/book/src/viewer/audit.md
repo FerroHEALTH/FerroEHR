@@ -3,9 +3,9 @@
 **Audit trail**, under Console at `/audit`, lists the CDR's audit records of
 a range of days, today by default. The viewer reads them through the IHE
 RESTful ATNA retrieval, ITI-81 (`GET /ferroehr/rest/fhir/r4/AuditEvent`),
-with your credential, so the page needs the CDR's admin role and the CDR's
-local Audit Record Repository (`[audit.store]`); without either it shows the
-CDR's refusal with its status.
+with your credential. Without the CDR's admin role you meet the no-access
+page; a CDR whose local Audit Record Repository (`[audit.store]`) is off
+answers a refusal the page shows with its status.
 
 ![The audit trail: each record's time, principal, operation, action, patient and outcome](img/audit.png)
 

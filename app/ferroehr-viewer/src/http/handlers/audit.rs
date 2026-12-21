@@ -24,7 +24,7 @@ use serde::Deserialize;
 
 use crate::cdr::audit::{Action, AuditBundle, AuditQuery};
 use crate::cdr::patients::PatientQuery;
-use crate::cdr::{Cdr, CdrError, Credential};
+use crate::cdr::{Cdr, CdrError, Credential, FailureKind};
 use crate::config::Site;
 use crate::views::audit::{Filters, Listing, Person, Row, Subject, Trail};
 use crate::views::part::Part;
@@ -56,7 +56,7 @@ pub async fn index(
     site: Inject<Site>,
     Signed(credential): Signed,
     Query(query): Query<TrailQuery>,
-) -> Page {
+) -> laravel::Result<Page> {
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let today = laravel::now()
         .timestamp()
@@ -76,11 +76,18 @@ pub async fn index(
         size: page_size,
     };
     let read = page(&cdr, &credential, &filters, &zone).await;
+    // NOTE: ITI-81 is the CDR's admin role's; a refusal of it is the no-access page.
+    if read
+        .as_ref()
+        .is_err_and(|error| error.failure().kind == FailureKind::Forbidden)
+    {
+        laravel::abort!(403);
+    }
     let trail = Trail {
         filters,
         listing: Part::of("audit", read, |listing| listing),
     };
-    inertia::render("Audit/Trail", props! { trail => trail })
+    Ok(inertia::render("Audit/Trail", props! { trail => trail }))
 }
 
 /// The page `filters` choose, with each patient it names read from the
