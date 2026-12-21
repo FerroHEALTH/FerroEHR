@@ -13,8 +13,8 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers::{
-    auth, composition, compositions, contributions, dashboard, ehrs, errors, help, parties, patients,
-    preferences, record, status,
+    auth, composition, compositions, contributions, dashboard, ehrs, errors, help, parties,
+    patients, preferences, record, status,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};

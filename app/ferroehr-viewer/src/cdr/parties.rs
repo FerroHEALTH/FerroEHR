@@ -16,11 +16,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use http::Method;
-use openehr_its::rest::client::Request;
-use openehr_its::rest::generated::query::ResultSet;
 use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
 use openehr_base::v1_3::base_types::identification::uid_based_id::UidBasedId;
+use openehr_its::rest::client::Request;
+use openehr_its::rest::generated::query::ResultSet;
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
 use openehr_rm::v1_2::data_structures::representation::element::Element;
 use openehr_rm::v1_2::data_structures::representation::item::Item;
