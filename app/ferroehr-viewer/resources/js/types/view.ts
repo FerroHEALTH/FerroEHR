@@ -147,3 +147,30 @@ export type ContributionWindow = {
     capped: boolean;
     total: number;
 };
+
+/** One attribute of a scope with its values (`views::access::Facet`). */
+export type ScopeFacet = { kind: string; values: string[] };
+
+/** One directive of a record's access settings (`views::access::Directive`). */
+export type AccessDirective = {
+    name: string;
+    kind: string;
+    effect: string;
+    covers: ScopeFacet[][];
+    names: ScopeFacet[][];
+    purposes: string[];
+    from: string | null;
+    until: string | null;
+    emergency: boolean;
+};
+
+/** A record's access settings (`views::access::Settings`). */
+export type AccessSettings =
+    | {
+          kind: 'directives';
+          version: string | null;
+          number: number | null;
+          defaultAccess: string;
+          directives: AccessDirective[];
+      }
+    | { kind: 'other'; scheme: string | null };
