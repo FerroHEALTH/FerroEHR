@@ -31,3 +31,16 @@ build (`GET /management/info`) at once.
 
 The viewer finds the management surface at `cdr.management_path`, the path
 the CDR's own `management.base_path` sets.
+
+## Health
+
+The health page at `/server/health` shows whether the CDR answers its public
+status, whether it is ready and in which phase, and each dependency its
+readiness probe checks (`GET /management/health`) with its state and detail.
+A degraded dependency still passes; a dependency that is down makes the CDR
+not ready, and the CDR then answers `503` with the same document, which the
+page still draws. **Check again** reads both once more.
+
+![The health page: whether the CDR answers, its readiness and phase, and each check with its state and detail](img/server-health.png)
+
+[The same page in the dark theme](img/server-health-dark.png)

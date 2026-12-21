@@ -107,3 +107,47 @@ async fn an_endpoint_the_deployment_has_not_opted_in_is_drawn_as_its_refusal() {
         .equals("readiness.failure.status", 404)
         .equals("build.state", "read");
 }
+
+#[tokio::test]
+async fn the_health_page_is_behind_the_sign_in() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    viewer
+        .app
+        .get("/server/health")
+        .await
+        .assert_redirect_to("/sign-in");
+}
+
+#[tokio::test]
+async fn the_health_page_names_each_check_and_whether_the_cdr_answers() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer, "/ferroehr/rest/status", 200, "status.json").await;
+    serve(&viewer, "/management/health", 503, "management-health.json").await;
+    let page = viewer
+        .app
+        .get("/server/health")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Server/Health")
+        .equals("live.value", true)
+        .equals("readiness.value.phase", "serving")
+        .equals("readiness.value.indicators.1.detail", "380 ms, queue 12");
+}
+
+#[tokio::test]
+async fn a_cdr_that_does_not_answer_is_drawn_as_down_beside_its_failed_health() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let page = viewer
+        .app
+        .get("/server/health")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("live.state", "failed")
+        .equals("readiness.state", "failed");
+}

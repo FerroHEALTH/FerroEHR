@@ -36,6 +36,7 @@ pub fn web(route: &mut Router) {
         route.get("/", dashboard::show);
         route.get("/patients", patients::index);
         route.get("/server", server::show);
+        route.get("/server/health", server::health);
         route.post("/patients", patients::search);
         route.get("/patients/new", ehrs::new);
         route.post("/patients/new", ehrs::create);

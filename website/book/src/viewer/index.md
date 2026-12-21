@@ -19,8 +19,9 @@ build your own EHR on the CDR.
   namespace and the CDR's status. No patient appears on it.
 - **[Patients](patients.md)**, at `/patients`: every EHR with its
   subject's name, date of birth and sex, and a search of them.
-- **[Server](server.md)**, at `/server`: the CDR's production safeguards,
-  readiness, components, build and licence from its management surface.
+- **[Server](server.md)**, at `/server` and `/server/health`: the CDR's
+  production safeguards, readiness, components, build and licence, and each
+  check of its readiness probe, from its management surface.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they

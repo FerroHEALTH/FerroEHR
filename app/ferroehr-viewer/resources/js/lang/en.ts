@@ -37,6 +37,7 @@ export const en = {
         console: 'Console',
         server: 'Server',
         serverOverview: 'Overview',
+        serverHealth: 'Health',
         help: 'Help',
     },
     server: {
@@ -90,6 +91,21 @@ export const en = {
             ended: 'Fixes ended {date}',
             unreleased: 'Not a release',
         } as Record<string, string>,
+        health: {
+            title: 'Health',
+            line: 'Each dependency the CDR needs, as its readiness probe saw it at {time}.',
+            checkAgain: 'Check again',
+            liveness: 'Liveness',
+            answers: 'The CDR answers',
+            silent: 'The CDR does not answer',
+            ready: 'Ready',
+            notReady: 'Not ready',
+            passing: (n: number, of: number) =>
+                n === of ? `All ${String(of)} checks pass` : `${String(n)} of ${String(of)} checks pass`,
+            phase: 'Phase',
+            check: 'Check',
+            detail: 'Detail',
+        },
     },
     status: {
         up: 'CDR up',

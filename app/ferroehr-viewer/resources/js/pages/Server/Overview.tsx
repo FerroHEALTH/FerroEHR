@@ -24,6 +24,7 @@ import type { ReactNode } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
+import { stateTone } from '@/lib/server';
 import type { FrameProps } from '@/types/global';
 import type { Part, Readiness, ServerBuild, ServerStatus } from '@/types/view';
 
@@ -33,9 +34,6 @@ type Props = {
     readiness: Part<Readiness>;
     build: Part<ServerBuild>;
 };
-
-/** The tone of a readiness state. */
-const stateTone: Record<Readiness['state'], Tone> = { up: 'ok', degraded: 'warn', down: 'bad' };
 
 /** The tone of a safeguard's standing. */
 const standingTone: Record<string, Tone> = { open: 'bad', accepted: 'warn', closed: 'ok' };

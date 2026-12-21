@@ -256,6 +256,14 @@ test('the server overview reads the management surface', async ({ page }) => {
     await capture(page, 'server');
 });
 
+test('the server health names each check', async ({ page }) => {
+    await page.goto('/server/health');
+    await expect(page.getByText('The CDR answers')).toBeVisible();
+    await expect(page.getByText('4 of 5 checks pass').or(page.getByText('All 5 checks pass'))).toBeVisible();
+    await expect(page.getByRole('cell', { name: '380 ms, queue 12' })).toBeVisible();
+    await capture(page, 'server-health');
+});
+
 test('the preferences page', async ({ page }) => {
     await page.goto('/preferences');
     await expect(page.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();

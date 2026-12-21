@@ -39,6 +39,7 @@ export const nl: Messages = {
         console: 'Console',
         server: 'Server',
         serverOverview: 'Overzicht',
+        serverHealth: 'Gezondheid',
         help: 'Help',
     },
     server: {
@@ -92,6 +93,21 @@ export const nl: Messages = {
             ended: 'Fixes gestopt {date}',
             unreleased: 'Geen release',
         } as Record<string, string>,
+        health: {
+            title: 'Gezondheid',
+            line: 'Elke afhankelijkheid van het CDR, zoals de gereedheidscontrole die om {time} zag.',
+            checkAgain: 'Opnieuw controleren',
+            liveness: 'Bereikbaarheid',
+            answers: 'Het CDR antwoordt',
+            silent: 'Het CDR antwoordt niet',
+            ready: 'Gereed',
+            notReady: 'Niet gereed',
+            passing: (n: number, of: number) =>
+                n === of ? `Alle ${String(of)} controles slagen` : `${String(n)} van ${String(of)} controles slagen`,
+            phase: 'Fase',
+            check: 'Controle',
+            detail: 'Detail',
+        },
     },
     status: {
         up: 'CDR bereikbaar',

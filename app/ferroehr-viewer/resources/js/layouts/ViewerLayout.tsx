@@ -65,7 +65,10 @@ function useNav(url: string): NavGroup[] {
                     icon: <ServerIcon aria-hidden="true" />,
                     isActive: within(url, '/server'),
                     defaultOpen: within(url, '/server'),
-                    items: [{ title: t.serverOverview, href: '/server', isActive: url.split('?')[0] === '/server' }],
+                    items: [
+                        { title: t.serverOverview, href: '/server', isActive: url.split('?')[0] === '/server' },
+                        { title: t.serverHealth, href: '/server/health', isActive: within(url, '/server/health') },
+                    ],
                 },
             ],
         },
