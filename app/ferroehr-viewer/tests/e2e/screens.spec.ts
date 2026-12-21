@@ -262,7 +262,9 @@ test('the server overview reads the management surface', async ({ page }) => {
     await page.goto('/server');
     await expect(page.getByRole('heading', { name: 'Production safeguards' })).toBeVisible();
     await expect(page.getByText('2 open')).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'A separate database credential for schema preparation' })).toBeVisible();
+    await expect(
+        page.getByRole('cell', { name: 'A separate database credential for schema preparation' }),
+    ).toBeVisible();
     await expect(page.getByText('Audit sink: ATNA syslog')).toBeVisible();
     await expect(page.getByText('4f1c2a9')).toBeVisible();
     await capture(page, 'server');
