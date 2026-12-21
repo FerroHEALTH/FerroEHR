@@ -10,6 +10,7 @@
 //! a typed [`CdrError`] carrying the CDR's status, never an empty answer, and
 //! its body never reaches a log or the browser.
 
+pub mod access_log;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;

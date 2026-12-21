@@ -39,7 +39,8 @@ laravel-rust.workspace = true
 openehr-its = { path = "../../crates/openehr-its", default-features = false, features = ["rest-client"] }
 # A new EHR's `EHR_STATUS` is written as the RM's own type.
 openehr-base = { path = "../../crates/openehr-base" }
-openehr-rm = { path = "../../crates/openehr-rm" }
+# The access log page reads the draft access log package's own records.
+openehr-rm = { path = "../../crates/openehr-rm", features = ["draft"] }
 # The sign-in and the session: the code flow with PKCE, the server-side
 # store that keeps every token in this process, and its handlers and layer.
 ferrohealth-session = { workspace = true, features = ["axum"] }
