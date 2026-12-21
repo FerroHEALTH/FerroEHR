@@ -15,6 +15,7 @@ pub mod patients;
 pub mod preferences;
 pub mod record;
 pub mod status;
+pub mod stored;
 pub mod template;
 pub mod template_upload;
 pub mod templates;
