@@ -187,7 +187,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
         Err(e @ ServiceError::VersionConflict(_)) => {
             let meta = state
                 .backend()
-                .ehr_status_latest_meta(ehr_id)
+                .ehr_object_latest_meta(ehr_id, EhrObject::Status)
                 .await
                 .ok()
                 .flatten();

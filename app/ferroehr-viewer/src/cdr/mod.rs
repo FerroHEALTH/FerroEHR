@@ -22,6 +22,7 @@ pub mod query;
 pub mod record;
 pub mod server;
 pub mod status;
+pub mod stored;
 
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;
@@ -186,6 +187,25 @@ pub struct PublicStatus {
     pub server_version: String,
     /// The ITS-REST release it implements.
     pub openehr_rest_api_version: String,
+    /// The deployment the CDR declares.
+    pub deployment: Deployment,
+}
+
+/// The `deployment` block of the public status document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Deployment {
+    /// The profile the CDR was configured with.
+    pub profile: Profile,
+}
+
+/// A CDR's deployment profile, as its status document names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Profile {
+    /// A deployment that must not hold real patient data.
+    Sandbox,
+    /// A deployment that refuses to start with a production safeguard open.
+    Production,
 }
 
 /// The CDR the viewer is a client of.
