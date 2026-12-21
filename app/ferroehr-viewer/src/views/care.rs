@@ -24,6 +24,7 @@ use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::Serialize;
 
+use crate::views::composition::text;
 use crate::views::part::Part;
 
 /// How the carer holds the relationship.
@@ -102,14 +103,6 @@ pub fn object_of(reference: &PartyRef) -> Option<String> {
     value.split("::").next().map(str::to_owned)
 }
 
-/// The text of a text, coded or not.
-fn text_of(text: &DvText) -> &str {
-    match text {
-        DvText::DvText(plain) => &plain.value,
-        DvText::DvCodedText(coded) => &coded.value,
-    }
-}
-
 /// The code of a coded text, `None` for plain text.
 fn code_of(text: &DvText) -> Option<&str> {
     match text {
@@ -141,9 +134,9 @@ impl Row {
     pub fn of(relationship: &PartyRelationship, carer: Part<String>, on: Date) -> Self {
         let role = element(relationship.details.as_ref(), "care_role").and_then(|element| {
             match element.value.as_deref()? {
-                DataValue::DvText(text) => Some(Role {
-                    text: text_of(text).to_owned(),
-                    code: code_of(text).map(str::to_owned),
+                DataValue::DvText(value) => Some(Role {
+                    text: text(value).to_owned(),
+                    code: code_of(value).map(str::to_owned),
                 }),
                 _ => None,
             }
@@ -201,7 +194,7 @@ pub fn carer_name(party: &Party) -> String {
             .flatten()
             .filter_map(|item| match item {
                 Item::Element(element) => match element.value.as_deref()? {
-                    DataValue::DvText(text) => Some(text_of(text)),
+                    DataValue::DvText(value) => Some(text(value)),
                     _ => None,
                 },
                 Item::Cluster(_) => None,
@@ -210,7 +203,7 @@ pub fn carer_name(party: &Party) -> String {
         _ => Vec::new(),
     };
     if words.is_empty() {
-        text_of(name).to_owned()
+        text(name).to_owned()
     } else {
         words.join(" ")
     }
