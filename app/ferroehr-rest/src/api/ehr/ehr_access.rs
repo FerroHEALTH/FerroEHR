@@ -45,8 +45,8 @@ use crate::api::guarded_handler;
 use crate::api::refusals::{ResponseMap, SpecProfileConflict, json_responses};
 use crate::negotiate;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::{WireFormat, content_type_format};
 use crate::overview::negotiate::resource::Tree;
+use crate::overview::negotiate::{WireFormat, content_type_format};
 use crate::overview::version_id::{parse_ehr_id, require_if_match};
 use crate::state::AppState;
 

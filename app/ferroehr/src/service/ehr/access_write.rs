@@ -11,8 +11,8 @@
 //! Writing the Settings) and the same refusals: no specification governs
 //! the route, our own design.
 
-use openehr_its::rest::generated::common::{UpdateAudit, UpdateAuditData, UpdateVersion};
 use openehr_base::prelude::TerminologyId;
+use openehr_its::rest::generated::common::{UpdateAudit, UpdateAuditData, UpdateVersion};
 use openehr_rm::prelude::{CodePhrase, DvCodedText, EhrAccess, PartyProxy};
 
 use crate::error::ServiceError;
@@ -22,8 +22,8 @@ use crate::service::contribution::commit_version_set;
 use crate::service::response::ResourceMeta;
 use crate::service::version_update::WriteRequest;
 use crate::versioning::audit::change_type;
-use crate::versioning::lifecycle::state;
 use crate::versioning::envelope::MemberData;
+use crate::versioning::lifecycle::state;
 
 /// The `openehr` coded text of `code` named `value`.
 fn openehr_code(code: &str, value: &str) -> DvCodedText {
@@ -84,7 +84,10 @@ impl FerroEhrService {
         if data.change_type.defining_code.code_string.is_empty() {
             data.change_type = openehr_code(change_type::MODIFICATION, "modification");
         }
-        let lifecycle = request.lifecycle_state.as_deref().unwrap_or(state::COMPLETE);
+        let lifecycle = request
+            .lifecycle_state
+            .as_deref()
+            .unwrap_or(state::COMPLETE);
         let body = serde_json::to_value(&request.data)
             .map_err(|e| ServiceError::internal("render an EHR_ACCESS body", e))?;
         let version = UpdateVersion {
