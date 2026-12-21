@@ -1,7 +1,7 @@
 [
-  { "name": "org.example.vitals::latest_blood_pressure", "type": "AQL", "version": "1.0.0", "saved": "2026-11-02T10:00:00Z", "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c" },
-  { "name": "org.example.vitals::latest_blood_pressure", "type": "AQL", "version": "1.1.0", "saved": "2026-11-09T10:00:00Z", "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c" },
-  { "name": "org.example.vitals::latest_pulse", "type": "AQL", "version": "1.0.0", "saved": "2026-11-12T10:00:00Z", "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c" },
+  { "name": "org.example.vitals::latest_blood_pressure", "type": "AQL", "version": "1.0.0", "saved": "2026-11-02T10:00:00Z", "q": "SELECT c/context/start_time/value AS time, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic FROM EHR e[ehr_id/value = $ehr_id] CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] ORDER BY c/context/start_time/value DESC" },
+  { "name": "org.example.vitals::latest_blood_pressure", "type": "AQL", "version": "1.1.0", "saved": "2026-11-09T10:00:00Z", "q": "SELECT c/context/start_time/value AS time, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic FROM EHR e[ehr_id/value = $ehr_id] CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] WHERE c/context/start_time/value >= $since ORDER BY c/context/start_time/value DESC" },
+  { "name": "org.example.vitals::latest_pulse", "type": "AQL", "version": "1.0.0", "saved": "2026-11-12T10:00:00Z", "q": "SELECT c/uid/value FROM EHR e[ehr_id/value = $ehr_id] CONTAINS COMPOSITION c" },
   { "name": "org.example.lab::recent_results", "type": "AQL", "version": "1.0.0", "saved": "2026-11-20T10:00:00Z", "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c" },
   { "name": "org.example.census::ehrs_created", "type": "AQL", "version": "1.0.0", "saved": "2026-12-01T10:00:00Z", "q": "SELECT e/ehr_id/value FROM EHR e" }
 ]

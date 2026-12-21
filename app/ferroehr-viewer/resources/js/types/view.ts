@@ -147,3 +147,30 @@ export type ContributionWindow = {
     capped: boolean;
     total: number;
 };
+
+/** One stored query of the list, by its latest version (`views::stored::Listed`). */
+export type StoredListed = {
+    qualified: string;
+    namespace: string | null;
+    name: string;
+    version: string;
+    versions: number;
+    parameters: string[];
+    saved: string;
+};
+
+/** One version of a stored query (`views::stored::Revision`). */
+export type StoredRevision = { version: string; saved: string; aql: string; parameters: string[] };
+
+/** One stored query with its versions, highest first (`views::stored::Detail`). */
+export type StoredDetail = { qualified: string; name: string; kind: string; versions: StoredRevision[] };
+
+/** One page of the rows a run answered (`views::stored::Ran`). */
+export type StoredRan = {
+    columns: string[];
+    rows: unknown[][];
+    page: number;
+    size: number;
+    more: boolean;
+    request: string;
+};
