@@ -84,3 +84,9 @@ FerroEHR Viewer.
   machine's.
 - **Every page is checked on its CI screenshots against the canvas**
   before its pull request merges, and improved where it differs.
+- **A pull request that adds or changes a page refreshes the book's
+  screenshots in the same change.** `scripts/site/console-screens.sh RUN_ID`
+  copies that pull request's own `console-screens` captures, light and dark,
+  into `website/book/src/viewer/img/`, and the book's viewer page that
+  describes the screen shows it there. A screen that no longer exists loses
+  its image.
