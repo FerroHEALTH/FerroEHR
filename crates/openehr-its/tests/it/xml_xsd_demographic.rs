@@ -20,10 +20,10 @@
 //!
 //! - **nsv2:** `its-xml-2.0.0-nsv2/RM/latest/Demographic.xsd` for the
 //!   development profile and `RM/Release-1.1.0/Demographic.xsd` for the stable
-//!   one, each with the `BASE/latest/BaseTypes.xsd` its `DataTypes.xsd`
-//!   includes. ITS-XML publishes no RM 1.2.0 folder; `RM/latest/README.adoc`
-//!   names its schemas "openEHR Release-1.1.0", and the two folders are byte
-//!   identical.
+//!   one, each with the `BaseTypes.xsd` its `DataTypes.xsd` includes
+//!   (`BASE/latest` and `BASE/Release-1.2.0`). ITS-XML publishes no RM 1.2.0
+//!   folder; `RM/latest/README.adoc` names its schemas "openEHR
+//!   Release-1.1.0", and the two folders differ only in that include.
 //! - **nsv1:** none. The released v1 lineage, upstream tags `Release-1.0.2`
 //!   (`780d522e`) and `Release-1.0.2v2` (`f7a93777`), publishes no
 //!   `Demographic.xsd`: a v1 `Demographic.xsd` existed only on untagged
@@ -33,16 +33,9 @@
 //!   pins, so the nsv2 verdict is the only schema verdict a v1 demographic
 //!   document can have.
 //!
-//! The verbatim nsv2 bundle cannot be compiled (the pinned
-//! `nsv2_lineage_is_uncompilable_by_a_conformant_xsd_processor`): its
-//! `archetypeNodeId` facet is a Perl expression (its comment links regex101),
-//! with `(?:…)` groups XML Schema Part 2 Appendix F does not define and `\w`,
-//! which Appendix F defines without `_` (§F.1.1, `\w` excludes `\p{P}`).
-//! This gate copies the schema files into a scratch tree and rewrites that one
-//! facet for XSD 1.0, `(?:` to `(`, `\w` to `[A-Za-z0-9_]` and `\d` to `[0-9]`,
-//! and asserts the result is the facet upstream's XSD 1.0 rewrite carries
-//! (`specifications-ITS-XML` commit `1edd3ad`, SPECPR-492, on master and in no
-//! release yet, #5034). The vendored files are never modified.
+//! The gate validates against the vendored files as they are: the nsv2
+//! bundle compiles since its `archetypeNodeId` facet is written for XSD 1.0
+//! (`specifications-ITS-XML` `1edd3ad`, SPECPR-492).
 
 use openehr_its::json::{from_canonical_value, to_canonical_json};
 use openehr_its::xml::LOCATABLE_ROOT;
@@ -57,87 +50,18 @@ use crate::xml_xsd_validity::{Outcome, schemas_root, scratch, xmllint};
 /// The nsv2 target namespace.
 const NSV2: &str = "http://schemas.openehr.org/v2";
 
-/// The `xs:simpleType` whose pattern facet is rewritten for XSD 1.0.
-const FACET_OPEN: &str = "<xs:simpleType name=\"archetypeNodeId\">";
-
 // ---------------------------------------------------------------------------
-// The derived nsv2 tree and its driver schema
+// The driver schema
 // ---------------------------------------------------------------------------
 
-/// Copies the `*.xsd` files of `from` into `to`, rewriting `BaseTypes.xsd`'s
-/// `archetypeNodeId` facet through [`xsd10_facet`].
-fn copy_schemas(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).expect("create derived schema dir");
-    let mut names: Vec<PathBuf> = std::fs::read_dir(from)
-        .expect("read vendored schema dir")
-        .map(|e| e.expect("dir entry").path())
-        .filter(|p| p.extension().is_some_and(|x| x == "xsd"))
-        .collect();
-    names.sort();
-    for path in names {
-        let name = path.file_name().expect("file name");
-        let text = std::fs::read_to_string(&path).expect("read vendored XSD");
-        let text = if name == "BaseTypes.xsd" {
-            xsd10_facet(&text)
-        } else {
-            assert!(
-                !text.contains("(?:"),
-                "{}: a Perl group outside BaseTypes.xsd needs its own adjudication",
-                path.display()
-            );
-            text
-        };
-        std::fs::write(to.join(name), text).expect("write derived XSD");
-    }
-}
-
-/// The `archetypeNodeId` pattern of upstream's XSD 1.0 rewrite
-/// (`specifications-ITS-XML` `1edd3ad`, `components/BASE/latest/BaseTypes.xsd`).
-const XSD10_PATTERN: &str = "((([A-Za-z0-9_]+(\\.[A-Za-z0-9_-]+)+::)?([a-zA-Z][A-Za-z0-9_]+)-\
-     ([a-zA-Z][A-Za-z0-9_]+)-([a-zA-Z][A-Za-z0-9_]+)\\.([a-zA-Z][A-Za-z0-9_]+(-[A-Za-z0-9_]+)?)\\.\
-     v[0-9]+(\\.[0-9]+\\.[0-9]+)?(-(rc|alpha)(\\.[0-9]+)?)?)|((at|id)[0-9]+(\\.[0-9]+)*))";
-
-/// Rewrites the Perl `archetypeNodeId` facet for XSD 1.0, refusing a schema
-/// that carries a Perl group anywhere else or a facet the rewrite does not
-/// turn into [`XSD10_PATTERN`].
-fn xsd10_facet(text: &str) -> String {
-    let start = text
-        .find(FACET_OPEN)
-        .expect("the archetypeNodeId simpleType");
-    let end = start
-        + text
-            .get(start..)
-            .and_then(|t| t.find("</xs:simpleType>"))
-            .expect("the end of the archetypeNodeId simpleType");
-    let (head, rest) = text.split_at(start);
-    let (facet, tail) = rest.split_at(end - start);
-    assert!(
-        !head.contains("(?:") && !tail.contains("(?:"),
-        "BaseTypes.xsd carries a Perl group outside the archetypeNodeId facet"
-    );
-    let rewritten = facet
-        .replace("(?:", "(")
-        .replace("[\\w-]", "[A-Za-z0-9_-]")
-        .replace("\\w", "[A-Za-z0-9_]")
-        .replace("\\d", "[0-9]");
-    assert!(
-        rewritten.contains(&format!("value=\"{XSD10_PATTERN}\"")),
-        "the vendored archetypeNodeId facet no longer rewrites to upstream's XSD 1.0 facet: \
-         re-adjudicate this gate against it (#5034)\n{rewritten}"
-    );
-    format!("{head}{rewritten}{tail}")
-}
-
-/// Builds the derived nsv2 tree for RM folder `rm` under the scratch name
-/// `tag` (one per test, so no two tests write the same file) and writes a
-/// driver schema that includes its `Demographic.xsd` and declares the
-/// published `items` root.
+/// Writes a driver schema, named for `tag` (one per test, so no two tests
+/// write the same file), that includes the vendored nsv2 `Demographic.xsd` of
+/// RM folder `rm` and declares the published `items` root.
 fn demographic_driver(rm: &str, tag: &str) -> PathBuf {
-    let vendored = schemas_root().join("its-xml-2.0.0-nsv2");
-    let derived = scratch().join(format!("nsv2-xsd10-{tag}"));
-    copy_schemas(&vendored.join("BASE/latest"), &derived.join("BASE/latest"));
-    copy_schemas(&vendored.join("RM").join(rm), &derived.join("RM").join(rm));
-    let include = derived.join("RM").join(rm).join("Demographic.xsd");
+    let include = schemas_root()
+        .join("its-xml-2.0.0-nsv2/RM")
+        .join(rm)
+        .join("Demographic.xsd");
     let xsd = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xmlns=\"{NSV2}\" \
@@ -374,10 +298,10 @@ fn stable_documents_validate_against_the_release_1_1_0_demographic_schema() {
     }
 }
 
-/// The derived facet still refuses what the upstream expression refuses, so
-/// the rewrite cannot have widened it to accept any node id.
+/// The vendored `archetypeNodeId` facet judges a demographic document's node
+/// ids.
 #[test]
-fn the_rewritten_facet_still_judges_archetype_node_ids() {
+fn the_facet_judges_archetype_node_ids() {
     use openehr_rm::v1_2::demographic::person::Person;
     let driver = demographic_driver("latest", "facet");
     let mut value = actor("PERSON");
@@ -389,7 +313,7 @@ fn the_rewritten_facet_still_judges_archetype_node_ids() {
             diagnostics.contains("'not a node id' is not accepted by the pattern"),
             "rejected for another reason than the facet: {diagnostics}"
         ),
-        other => panic!("the rewritten facet accepted a malformed node id: {other:?}"),
+        other => panic!("the facet accepted a malformed node id: {other:?}"),
     }
 }
 

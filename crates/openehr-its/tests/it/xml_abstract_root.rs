@@ -16,8 +16,8 @@
 //! `openehr_its::xml::runtime::to_xml` entry point (declared type `None` at the root) cannot
 //! emit.
 
-use openehr_its::xml::from_canonical_xml;
 use openehr_its::xml::runtime::Namespace;
+use openehr_its::xml::runtime::from_xml;
 use openehr_its::xml::runtime::to_xml;
 use openehr_rm::prelude::{Composition, OriginalVersion};
 use serde_json::json;
@@ -114,7 +114,7 @@ fn the_abstract_root_document_round_trips() {
     let xml =
         openehr_its::xml::runtime::to_xml_declared(&fixture(), "version", "VERSION", Namespace::V1)
             .expect("serialize");
-    let back: OriginalVersion<Composition> = from_canonical_xml(&xml).expect("re-read");
+    let back: OriginalVersion<Composition> = from_xml(&xml).expect("re-read");
     assert_eq!(
         to_xml(&back, "original_version", Namespace::V2).expect("re-serialize"),
         to_xml(&fixture(), "original_version", Namespace::V2).expect("serialize the fixture"),
