@@ -217,6 +217,7 @@ test('a new version of the status is saved from the sheet', async ({ page }) => 
     await capture(page, 'record-status-edit', { fullPage: false });
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('The CDR saved the new version of the EHR status.')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Edit EHR status' })).toBeHidden();
     await capture(page, 'record-status-saved', { fullPage: false });
 });
 
