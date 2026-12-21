@@ -13,8 +13,8 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers::{
-    auth, composition, compositions, contributions, dashboard, ehrs, errors, help, patients,
-    preferences, record, status,
+    auth, composition, compositions, contributions, dashboard, ehrs, errors, help, parties,
+    patients, preferences, record, status, stored,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -66,8 +66,17 @@ pub fn web(route: &mut Router) {
             composition::document,
         );
         route.post("/patients/{ehr_id}/subject", patients::reveal);
+        route.get("/parties", parties::index);
+        route.post("/parties", parties::search);
+        route.post("/parties/{uid}/identifier", parties::reveal);
         route.get("/preferences", preferences::show);
         route.put("/preferences", preferences::update);
+        route.get("/queries/stored", stored::index);
+        route.get("/queries/stored/{name}", stored::definition);
+        route.get("/queries/stored/{name}/run", stored::run_form);
+        route.post("/queries/stored/{name}/run", stored::run);
+        route.get("/queries/stored/{name}/versions", stored::versions);
+        route.delete("/queries/stored/{name}/versions/{version}", stored::delete);
         route.get("/help", help::show);
     });
     route.fallback(errors::not_found);

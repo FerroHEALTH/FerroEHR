@@ -1,0 +1,426 @@
+{
+  "2a00bb00-0000-4000-8000-000000000001": {
+    "_type": "ROLE",
+    "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.generic_role.v1",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "role"
+    },
+    "uid": {
+      "_type": "OBJECT_VERSION_ID",
+      "value": "2a00bb00-0000-4000-8000-000000000001::example.cdr::1"
+    },
+    "identities": [
+      {
+        "_type": "PARTY_IDENTITY",
+        "archetype_node_id": "at0001",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "identity"
+        },
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "at0003",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "role name"
+              },
+              "value": {
+                "_type": "DV_TEXT",
+                "value": "Healthcare provider"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "performer": {
+      "_type": "PARTY_REF",
+      "namespace": "demographic",
+      "type": "PARTY",
+      "id": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "1f00aa00-0000-4000-8000-000000000001"
+      }
+    }
+  },
+  "2a00bb00-0000-4000-8000-000000000002": {
+    "_type": "ROLE",
+    "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.generic_role.v1",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "role"
+    },
+    "uid": {
+      "_type": "OBJECT_VERSION_ID",
+      "value": "2a00bb00-0000-4000-8000-000000000002::example.cdr::1"
+    },
+    "identities": [
+      {
+        "_type": "PARTY_IDENTITY",
+        "archetype_node_id": "at0001",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "identity"
+        },
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "at0003",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "role name"
+              },
+              "value": {
+                "_type": "DV_TEXT",
+                "value": "Care unit"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "performer": {
+      "_type": "PARTY_REF",
+      "namespace": "demographic",
+      "type": "PARTY",
+      "id": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "1f00aa00-0000-4000-8000-000000000002"
+      }
+    }
+  },
+  "2a00bb00-0000-4000-8000-000000000003": {
+    "_type": "ROLE",
+    "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.generic_role.v1",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "role"
+    },
+    "uid": {
+      "_type": "OBJECT_VERSION_ID",
+      "value": "2a00bb00-0000-4000-8000-000000000003::example.cdr::1"
+    },
+    "identities": [
+      {
+        "_type": "PARTY_IDENTITY",
+        "archetype_node_id": "at0001",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "identity"
+        },
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "at0003",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "role name"
+              },
+              "value": {
+                "_type": "DV_TEXT",
+                "value": "Physician"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "performer": {
+      "_type": "PARTY_REF",
+      "namespace": "demographic",
+      "type": "PARTY",
+      "id": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "1f00aa00-0000-4000-8000-000000000003"
+      }
+    }
+  },
+  "2a00bb00-0000-4000-8000-000000000004": {
+    "_type": "ROLE",
+    "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.generic_role.v1",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "role"
+    },
+    "uid": {
+      "_type": "OBJECT_VERSION_ID",
+      "value": "2a00bb00-0000-4000-8000-000000000004::example.cdr::1"
+    },
+    "identities": [
+      {
+        "_type": "PARTY_IDENTITY",
+        "archetype_node_id": "at0001",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "identity"
+        },
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "at0003",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "role name"
+              },
+              "value": {
+                "_type": "DV_TEXT",
+                "value": "Nurse"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "performer": {
+      "_type": "PARTY_REF",
+      "namespace": "demographic",
+      "type": "PARTY",
+      "id": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "1f00aa00-0000-4000-8000-000000000004"
+      }
+    }
+  },
+  "2a00bb00-0000-4000-8000-000000000005": {
+    "_type": "ROLE",
+    "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.generic_role.v1",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "role"
+    },
+    "uid": {
+      "_type": "OBJECT_VERSION_ID",
+      "value": "2a00bb00-0000-4000-8000-000000000005::example.cdr::1"
+    },
+    "identities": [
+      {
+        "_type": "PARTY_IDENTITY",
+        "archetype_node_id": "at0001",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "identity"
+        },
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "at0003",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "role name"
+              },
+              "value": {
+                "_type": "DV_TEXT",
+                "value": "Care team"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "performer": {
+      "_type": "PARTY_REF",
+      "namespace": "demographic",
+      "type": "PARTY",
+      "id": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "1f00aa00-0000-4000-8000-000000000005"
+      }
+    }
+  },
+  "2a00bb00-0000-4000-8000-000000000006": {
+    "_type": "ROLE",
+    "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.generic_role.v1",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "role"
+    },
+    "uid": {
+      "_type": "OBJECT_VERSION_ID",
+      "value": "2a00bb00-0000-4000-8000-000000000006::example.cdr::1"
+    },
+    "identities": [
+      {
+        "_type": "PARTY_IDENTITY",
+        "archetype_node_id": "at0001",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "identity"
+        },
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "at0003",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "role name"
+              },
+              "value": {
+                "_type": "DV_TEXT",
+                "value": "Laboratory"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "performer": {
+      "_type": "PARTY_REF",
+      "namespace": "demographic",
+      "type": "PARTY",
+      "id": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "1f00aa00-0000-4000-8000-000000000006"
+      }
+    }
+  },
+  "2a00bb00-0000-4000-8000-000000000007": {
+    "_type": "ROLE",
+    "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.generic_role.v1",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "role"
+    },
+    "uid": {
+      "_type": "OBJECT_VERSION_ID",
+      "value": "2a00bb00-0000-4000-8000-000000000007::example.cdr::1"
+    },
+    "identities": [
+      {
+        "_type": "PARTY_IDENTITY",
+        "archetype_node_id": "at0001",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "identity"
+        },
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "at0003",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "role name"
+              },
+              "value": {
+                "_type": "DV_TEXT",
+                "value": "General practitioner"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "performer": {
+      "_type": "PARTY_REF",
+      "namespace": "demographic",
+      "type": "PARTY",
+      "id": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "1f00aa00-0000-4000-8000-000000000009"
+      }
+    }
+  },
+  "2a00bb00-0000-4000-8000-000000000008": {
+    "_type": "ROLE",
+    "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.generic_role.v1",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "role"
+    },
+    "uid": {
+      "_type": "OBJECT_VERSION_ID",
+      "value": "2a00bb00-0000-4000-8000-000000000008::example.cdr::1"
+    },
+    "identities": [
+      {
+        "_type": "PARTY_IDENTITY",
+        "archetype_node_id": "at0001",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "identity"
+        },
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "at0003",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "role name"
+              },
+              "value": {
+                "_type": "DV_TEXT",
+                "value": "Interface"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "performer": {
+      "_type": "PARTY_REF",
+      "namespace": "demographic",
+      "type": "PARTY",
+      "id": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "1f00aa00-0000-4000-8000-000000000010"
+      }
+    }
+  }
+}
