@@ -42,6 +42,10 @@ const MANAGEMENT = new Map<string, string>([
     ['/management/metrics/db_pool_connections', 'management-metric-pool.json'],
     ['/management/metrics/http_server_active_requests', 'management-metric-active.json'],
     ['/management/metrics/http_server_request_duration_seconds', 'management-metric-duration.json'],
+    ['/management/metrics/tokio_alive_tasks', 'management-metric-tasks.json'],
+    ['/management/metrics/tokio_global_queue_depth', 'management-metric-queue.json'],
+    ['/management/metrics/tokio_workers', 'management-metric-workers.json'],
+    ['/management/metrics/process_resident_memory_bytes', 'management-metric-memory.json'],
 ]);
 
 /** The fixture each write is answered with, `201`, by method and path below the root. */

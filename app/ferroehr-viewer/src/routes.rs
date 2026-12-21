@@ -39,6 +39,7 @@ pub fn web(route: &mut Router) {
         route.get("/server/health", server::health);
         route.get("/server/api", server::api);
         route.get("/server/metrics", server::metrics);
+        route.get("/server/activity", server::activity);
         route.get("/server/logging", logging::show);
         route.put("/server/logging", logging::update);
         route.delete("/server/logging", logging::reset);

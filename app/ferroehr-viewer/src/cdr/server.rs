@@ -390,15 +390,25 @@ impl Cdr {
                 .answer(&self.management, request, credential, StatusCode::OK)
                 .await?,
         )?;
-        let reads = listed.names.iter().map(|name| async move {
-            let request = Request::new(Method::GET, format!("/metrics/{name}"));
-            decode::<Metric>(
-                &self
-                    .answer(&self.management, request, credential, StatusCode::OK)
-                    .await?,
-            )
-        });
+        let reads = listed
+            .names
+            .iter()
+            .map(|name| self.metric(credential, name));
         futures::future::try_join_all(reads).await
+    }
+
+    /// Reads one metric with its samples (`GET {management}metrics/{name}`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, a `404` for a
+    /// name the CDR does not export, and the errors of the call.
+    pub async fn metric(&self, credential: &Credential, name: &str) -> Result<Metric, CdrError> {
+        let request = Request::new(Method::GET, format!("/metrics/{name}"));
+        decode(
+            &self
+                .answer(&self.management, request, credential, StatusCode::OK)
+                .await?,
+        )
     }
 }
 

@@ -124,3 +124,16 @@ lines themselves go to your log stack.
 ![The logging page: the levels per module and the filter](img/server-logging.png)
 
 [The same page in the dark theme](img/server-logging-dark.png)
+
+## Activity
+
+The activity page at `/server/activity` shows what the CDR does now, from the
+gauges it samples (`GET /management/metrics/{name}`): the requests in flight,
+the database connections in use of each pool, the runtime's tasks, queue and
+workers, and the resident memory. A gauge the CDR does not export shows its
+refusal in its place. Sessions and running queries are not listed, because
+the CDR keeps no record of them.
+
+![The activity page: the figures and the database pools](img/server-activity.png)
+
+[The same page in the dark theme](img/server-activity-dark.png)

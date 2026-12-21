@@ -14,7 +14,9 @@ use std::collections::BTreeMap;
 
 use crate::cdr::Cdr;
 use crate::cdr::dashboard::{COMPOSITIONS, EHRS, TemplateKind};
+use crate::cdr::server::Metric;
 use crate::cdr::server::Report;
+use crate::views::activity;
 use crate::views::dashboard::{StoredQueries, Templates};
 use crate::views::metrics::Metrics;
 use crate::views::part::Part;
@@ -101,6 +103,30 @@ pub async fn metrics(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
         props! {
             metrics => Part::of("metrics", metrics, Metrics::from),
             prometheus => cdr.bases().prometheus,
+        },
+    )
+}
+
+/// `GET /server/activity`: what the CDR does now, from its gauges.
+pub async fn activity(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
+    let (in_flight, pools, tasks, queue, workers, memory) = tokio::join!(
+        cdr.metric(&credential, activity::IN_FLIGHT),
+        cdr.metric(&credential, activity::POOLS),
+        cdr.metric(&credential, activity::TASKS),
+        cdr.metric(&credential, activity::QUEUE),
+        cdr.metric(&credential, activity::WORKERS),
+        cdr.metric(&credential, activity::MEMORY),
+    );
+    let total = |metric: Metric| activity::total(&metric);
+    inertia::render(
+        "Server/Activity",
+        props! {
+            inFlight => Part::of("requests in flight", in_flight, total),
+            pools => Part::of("database connections", pools, |metric| activity::pools(&metric)),
+            tasks => Part::of("runtime tasks", tasks, total),
+            queue => Part::of("runtime queue", queue, total),
+            workers => Part::of("runtime workers", workers, total),
+            memory => Part::of("resident memory", memory, total),
         },
     )
 }

@@ -489,3 +489,59 @@ async fn a_reset_puts_the_boot_filter_back() {
         .await
         .assert_redirect_to("/server/logging");
 }
+
+#[tokio::test]
+async fn the_activity_page_reads_each_gauge_on_its_own() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(
+        &viewer,
+        "/management/metrics/http_server_active_requests",
+        200,
+        "management-metric-active.json",
+    )
+    .await;
+    serve(
+        &viewer,
+        "/management/metrics/db_pool_connections",
+        200,
+        "management-metric-pool.json",
+    )
+    .await;
+    serve(
+        &viewer,
+        "/management/metrics/tokio_alive_tasks",
+        200,
+        "management-metric-tasks.json",
+    )
+    .await;
+    serve(
+        &viewer,
+        "/management/metrics/tokio_workers",
+        200,
+        "management-metric-workers.json",
+    )
+    .await;
+    serve(
+        &viewer,
+        "/management/metrics/process_resident_memory_bytes",
+        200,
+        "management-metric-memory.json",
+    )
+    .await;
+    let page = viewer
+        .app
+        .get("/server/activity")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Server/Activity")
+        .equals("inFlight.value", 3.0)
+        .equals("pools.value.1.name", "runtime")
+        .equals("pools.value.1.inUse", 4.0)
+        .equals("tasks.value", 412.0)
+        .equals("memory.value", 734_003_200.0)
+        .equals("queue.state", "failed")
+        .equals("queue.failure.status", 404);
+}

@@ -233,3 +233,6 @@ export type ServerMetrics = {
 
 /** The CDR's log filter (`cdr::server::Loggers`). */
 export type Loggers = { filter: string; boot: string };
+
+/** One database pool's connections (`views::activity::Pool`). */
+export type DatabasePool = { name: string; inUse: number; idle: number };
