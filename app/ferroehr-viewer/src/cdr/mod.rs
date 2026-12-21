@@ -10,6 +10,7 @@
 //! a typed [`CdrError`] carrying the CDR's status, never an empty answer, and
 //! its body never reaches a log or the browser.
 
+pub mod audit;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
@@ -193,6 +194,7 @@ pub struct Cdr {
     root: Url,
     api: Url,
     extensions: Url,
+    fhir: Url,
 }
 
 impl Cdr {
@@ -219,12 +221,14 @@ impl Cdr {
         };
         let api = below("openehr/v1/")?;
         let extensions = below("extensions/v1/")?;
+        let fhir = below("fhir/r4/")?;
         Ok(Self {
             transport,
             tls: settings.tls.clone(),
             root: settings.root.clone(),
             api,
             extensions,
+            fhir,
         })
     }
 

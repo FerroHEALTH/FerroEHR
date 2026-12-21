@@ -425,3 +425,23 @@ test.describe('signed out', () => {
         await expect(page).toHaveURL(/\/sign-in$/);
     });
 });
+
+test('the audit trail', async ({ page }) => {
+    await page.goto('/audit');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+    await expect(page.getByText('Jordan Sample').first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('SYN-000-4821')).toHaveCount(0);
+    await expect(page.getByText('Reading the audit trail is itself logged.')).toBeVisible();
+    await capture(page, 'audit');
+});
+
+test('the audit trail narrowed to its failures', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByRole('button', { name: 'Outcome' }).click();
+    await page.getByRole('option', { name: 'Failures' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Minor failure').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    await capture(page, 'audit-failures');
+});

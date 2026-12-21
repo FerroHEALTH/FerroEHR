@@ -1,0 +1,32 @@
+# Audit trail
+
+**Audit trail**, under Console at `/audit`, lists the CDR's audit records of
+a range of days, today by default. The viewer reads them through the IHE
+RESTful ATNA retrieval, ITI-81 (`GET /ferroehr/rest/fhir/r4/AuditEvent`),
+with your credential, so the page needs the CDR's admin role and the CDR's
+local Audit Record Repository (`[audit.store]`); without either it shows the
+CDR's refusal with its status.
+
+![The audit trail: each record's time, principal, operation, action, patient and outcome](img/audit.png)
+
+[The same page in the dark theme](img/audit-dark.png)
+
+- **Each record** shows its time, the principal that asked, the ITS-REST
+  operation, the action (create, read, update, delete or execute), the
+  patient and the outcome.
+- **The patient** is shown by name, sex, date of birth and the last
+  characters of the subject id. A record names its patient by the subject's
+  identifier; the viewer reads the patient list with it in the search's
+  body, so the identifier never reaches your browser. A subject the patient
+  list does not hold is shown as such.
+- **Days, Outcome and Action** narrow the trail: a range of days, the
+  records that did not succeed, and one action. They travel in the page's
+  address; no patient ever does. The CDR pages the trail, 25, 50 or 100
+  records at a time.
+
+Reading the trail is itself logged: the CDR records the search, and the
+patient list records each patient a page names.
+
+![The audit trail narrowed to the records that did not succeed](img/audit-failures.png)
+
+[The same page in the dark theme](img/audit-failures-dark.png)
