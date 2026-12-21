@@ -128,7 +128,6 @@ impl Viewer {
                 secure_cookie: false,
                 ..SessionSection::default()
             },
-            ..Config::default()
         };
         let settings = config.resolve()?;
         let sign_in = sign_in(&settings, Clock::system()).await?;

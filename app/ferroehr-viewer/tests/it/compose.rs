@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 
+use app::cdr::compose::{FlatDocument, FlatValue};
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
 use wiremock::matchers::{body_json, header, method, path, path_regex};
@@ -109,16 +110,17 @@ async fn refuse_commits(viewer: &Viewer, status: u16) {
 }
 
 /// The `ctx/` keys of a commit by the test user at the test site.
-fn context() -> serde_json::Map<String, serde_json::Value> {
-    serde_json::Map::from_iter([
-        (String::from("ctx/language"), "en".into()),
-        (String::from("ctx/territory"), "NL".into()),
-        (String::from("ctx/composer_name"), "Synthetic User".into()),
-        (String::from("ctx/setting"), "232".into()),
-        (String::from("ctx/time"), "2026-12-18T10:10:00Z".into()),
+fn context() -> FlatDocument {
+    let text = |value: &str| FlatValue::Text(value.to_owned());
+    FlatDocument::from([
+        (String::from("ctx/language"), text("en")),
+        (String::from("ctx/territory"), text("NL")),
+        (String::from("ctx/composer_name"), text("Synthetic User")),
+        (String::from("ctx/setting"), text("232")),
+        (String::from("ctx/time"), text("2026-12-18T10:10:00Z")),
         (
             String::from("ctx/health_care_facility|name"),
-            "Example Hospital".into(),
+            text("Example Hospital"),
         ),
     ])
 }
@@ -214,8 +216,8 @@ async fn a_commit_posts_the_flat_document_with_its_template_and_opens_it() {
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_form(&viewer).await;
     let mut expected = context();
-    expected.insert(String::from(TEMPERATURE), 37.5.into());
-    expected.insert(String::from(UNIT), "Cel".into());
+    expected.insert(String::from(TEMPERATURE), FlatValue::Decimal(37.5));
+    expected.insert(String::from(UNIT), FlatValue::Text(String::from("Cel")));
     Mock::given(method("POST"))
         .and(path(format!(
             "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition"
