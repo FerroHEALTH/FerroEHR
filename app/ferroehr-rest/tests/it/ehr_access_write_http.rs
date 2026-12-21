@@ -16,9 +16,23 @@ use ferroehr::service::DEFAULT_SYSTEM_ID;
 use http::{HeaderMap, Request, StatusCode, header};
 use serde_json::{Value, json};
 
-use crate::access_evaluator_http::{app, credential, directive, naming, send};
+use crate::access_evaluator_http::{app_with, credential, directive, naming, send};
 use crate::common;
 use crate::common::{BASE, EXT};
+
+/// The server over the binding mapping whose administrator role is `ADMIN`,
+/// so `root` is the controller and `nurse` is not.
+async fn app() -> (
+    testkit::TestDb,
+    sqlx::PgPool,
+    std::sync::Arc<ferroehr::service::FerroEhrService>,
+    Router,
+) {
+    Box::pin(app_with(
+        crate::party_binding_http::mapping().with_admin_role("ADMIN"),
+    ))
+    .await
+}
 
 /// A UUID no EHR or party of the store carries.
 const NOBODY: &str = "0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f98";
@@ -89,12 +103,12 @@ async fn versions(app: &Router, ehr: &str) -> usize {
         .map_or(0, Vec::len)
 }
 
-/// A gate-keeper replaces the settings: the answer names the new version in
+/// The controller replaces the settings: the answer names the new version in
 /// its `ETag` and its `Location` under the extensions root, the read returns
 /// the settings unchanged, and the version's committer is the caller the
 /// server knows. `return=representation` answers the `EHR_ACCESS`.
 #[tokio::test]
-async fn a_gate_keeper_replaces_the_settings() {
+async fn the_controller_replaces_the_settings() {
     let (_db, pool, _svc, app) = Box::pin(app()).await;
     let (ehr, vo) = new_ehr(&app).await;
     let root = common::basic_person(&pool, "root").await;
@@ -165,6 +179,50 @@ async fn a_gate_keeper_replaces_the_settings() {
     let answer: Value = serde_json::from_str(&answer).expect("JSON");
     assert_eq!(answer["_type"], json!("EHR_ACCESS"), "{answer}");
     assert_eq!(answer["settings"], settings);
+}
+
+/// A gate-keeper the current settings name replaces them, keeping itself
+/// named, and the version's committer is that caller (draft access control,
+/// The Decision Procedure, Reading and Writing the Settings, item 1).
+#[tokio::test]
+async fn a_gate_keeper_replaces_the_settings() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let (ehr, vo) = new_ehr(&app).await;
+    let nurse = common::basic_person(&pool, "nurse").await;
+    common::commit_access_settings(
+        &svc,
+        ehr.parse().expect("an EHR id"),
+        common::access_settings("open", &[nurse]),
+    )
+    .await;
+    let settings = common::access_settings("restricted", &[nurse]);
+    let (status, headers, answer) = put(
+        &app,
+        &ehr,
+        "nurse",
+        Some(&version(&vo, 2)),
+        "return=minimal",
+        ("application/json", ehr_access(&settings).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    let third = version(&vo, 3);
+    assert_eq!(
+        headers.get(header::ETAG).and_then(|v| v.to_str().ok()),
+        Some(format!("W/\"{third}\"").as_str())
+    );
+    let uri = format!("{EXT}/ehr/{ehr}/versioned_ehr_access/version/{third}");
+    let (status, body) = send(&app, "GET", &uri, "root", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let written: Value = serde_json::from_str(&body).expect("JSON");
+    assert!(
+        written["commit_audit"]["committer"]
+            .to_string()
+            .contains("nurse"),
+        "the server's committer for the nurse: {}",
+        written["commit_audit"]
+    );
+    assert_eq!(written["data"]["settings"], settings);
 }
 
 /// An `If-Match` that names a version other than the current one is `412`
