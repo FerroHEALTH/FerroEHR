@@ -97,6 +97,12 @@ const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
 
+/** An EHR, below the root. */
+const EHR = /^openehr\/v1\/ehr\/[0-9a-f-]+$/;
+
+/** The revision history of an EHR's status, below the root. */
+const STATUS_HISTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history$/;
+
 /** A composition's revision history, below the root. */
 const REVISIONS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/[0-9a-f-]+\/revision_history$/;
 
@@ -123,10 +129,27 @@ const documents = new Map<string, string>([
 ]);
 
 /** What the viewer asks the patient list for. */
-type PatientQuery = { name?: string; birth_date?: string; ehr_id?: string; offset: number; limit: number };
+type PatientQuery = {
+    name?: string;
+    birth_date?: string;
+    ehr_id?: string;
+    needs_attention?: boolean;
+    committed_since?: string;
+    compositions_over?: number;
+    offset: number;
+    limit: number;
+};
 
 /** One invented patient of the fixture. */
-type Patient = { ehr_id: string; name?: string; birth_date?: string };
+type Patient = {
+    ehr_id: string;
+    name?: string;
+    birth_date?: string;
+    is_queryable: boolean;
+    is_modifiable: boolean;
+    compositions: number;
+    last_committed: string | null;
+};
 
 /** The page of the invented patients `query` finds, as the CDR answers it. */
 function patientPage(query: PatientQuery) {
@@ -136,7 +159,11 @@ function patientPage(query: PatientQuery) {
         (patient) =>
             (!query.name || (patient.name ?? '').toLowerCase().includes(query.name.toLowerCase())) &&
             (!query.birth_date || patient.birth_date === query.birth_date) &&
-            (!query.ehr_id || patient.ehr_id === query.ehr_id),
+            (!query.ehr_id || patient.ehr_id === query.ehr_id) &&
+            (!query.needs_attention || !(patient.is_queryable && patient.is_modifiable)) &&
+            (!query.committed_since ||
+                (patient.last_committed !== null && patient.last_committed >= query.committed_since)) &&
+            (query.compositions_over === undefined || patient.compositions > query.compositions_over),
     );
     return { patients: all.slice(query.offset, query.offset + query.limit), total: all.length };
 }
@@ -212,6 +239,22 @@ const server = createServer((request, response) => {
             const document = documents.get(accept);
             response.writeHead(document ? 200 : 406, { 'content-type': accept, 'cache-control': 'no-store' });
             response.end(document ?? '');
+            return;
+        }
+        if (request.method === 'PUT' && below !== null && EHR_STATUS.test(below)) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
+        if (request.method === 'GET' && below !== null && STATUS_HISTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('ehr-status-history.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && EHR.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('ehr.json', fixtures)));
             return;
         }
         if (request.method === 'GET' && below !== null && EHR_STATUS.test(below)) {

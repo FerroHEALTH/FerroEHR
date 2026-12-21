@@ -105,11 +105,40 @@ impl Listing {
 pub struct Patients {
     /// The search the page shows, empty for the whole list.
     pub search: String,
+    /// The filters the page keeps.
+    pub narrowing: Narrowing,
     /// The page.
     pub listing: Part<Listing>,
     /// The moment the page was drawn, an RFC 3339 instant, which a last commit
     /// is written against ("Today 10:42") so the server and browser renders agree.
     pub now: String,
+}
+
+/// The filters of the list the canvas draws (`EHR-FindPatient`): a status that
+/// needs attention, a commit in the last two days and more than 100
+/// compositions. No specification governs them: our own design.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Narrowing {
+    /// Only EHRs whose status is not queryable or not modifiable.
+    pub attention: bool,
+    /// Only EHRs committed to in the last two days.
+    pub recent: bool,
+    /// Only EHRs holding more than 100 compositions.
+    pub large: bool,
+}
+
+impl Narrowing {
+    /// `query` kept to these filters, a recent commit counted back from `now`.
+    #[must_use]
+    pub fn apply(self, mut query: PatientQuery, now: jiff::Timestamp) -> PatientQuery {
+        query.needs_attention = self.attention;
+        query.committed_since = self
+            .recent
+            .then(|| (now - jiff::SignedDuration::from_hours(48)).to_string());
+        query.compositions_over = self.large.then_some(100);
+        query
+    }
 }
 
 /// Which page of which size a request asks for.
@@ -180,6 +209,25 @@ fn birth_date(word: &str) -> Option<Date> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_filter_sets_what_the_cdr_keeps() {
+        let now: jiff::Timestamp = "2026-12-18T10:00:00Z".parse().expect("an instant");
+        let query = Narrowing {
+            attention: true,
+            recent: true,
+            large: true,
+        }
+        .apply(PatientQuery::default(), now);
+        assert!(query.needs_attention);
+        assert_eq!(
+            query.committed_since.as_deref(),
+            Some("2026-12-16T10:00:00Z")
+        );
+        assert_eq!(query.compositions_over, Some(100));
+        let none = Narrowing::default().apply(PatientQuery::default(), now);
+        assert_eq!(none, PatientQuery::default());
+    }
 
     #[test]
     fn a_term_is_read_as_what_the_cdr_searches_by() {

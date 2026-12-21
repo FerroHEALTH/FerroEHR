@@ -19,7 +19,8 @@ use serde::Serialize;
 use crate::cdr::composition::VersionUid;
 
 /// The text of a `DV_TEXT` or a `DV_CODED_TEXT`.
-fn text(value: &DvText) -> &str {
+#[must_use]
+pub fn text(value: &DvText) -> &str {
     match value {
         DvText::DvCodedText(coded) => &coded.value,
         DvText::DvText(plain) => &plain.value,

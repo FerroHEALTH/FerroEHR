@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::cdr::{Cdr, Failure};
 use crate::views::part::Part;
-use crate::views::patients::{Listing, Patients, Window};
+use crate::views::patients::{Listing, Narrowing, Patients, Window};
 use crate::views::user::Signed;
 
 /// The page a `GET` asks for: numbers only, never a search.
@@ -40,6 +40,12 @@ pub struct SearchInput {
     page: Option<u32>,
     /// The page size.
     size: Option<u16>,
+    /// Only EHRs whose status needs attention.
+    attention: Option<bool>,
+    /// Only EHRs committed to in the last two days.
+    recent: Option<bool>,
+    /// Only EHRs holding more than 100 compositions.
+    large: Option<bool>,
 }
 
 impl std::fmt::Debug for SearchInput {
@@ -48,6 +54,9 @@ impl std::fmt::Debug for SearchInput {
             .field("q", &self.q.is_some())
             .field("page", &self.page)
             .field("size", &self.size)
+            .field("attention", &self.attention)
+            .field("recent", &self.recent)
+            .field("large", &self.large)
             .finish()
     }
 }
@@ -70,7 +79,7 @@ pub async fn index(
 ) -> Page {
     let window = Window::new(query.page, query.size);
     let read = cdr.patients(&credential, &window.query("")).await;
-    render(String::new(), window, read)
+    render(String::new(), Narrowing::default(), window, read)
 }
 
 /// `POST /patients`: a page of the patients the term finds.
@@ -81,8 +90,14 @@ pub async fn search(
 ) -> Page {
     let window = Window::new(input.page, input.size);
     let term = input.q.unwrap_or_default().trim().to_owned();
-    let read = cdr.patients(&credential, &window.query(&term)).await;
-    render(term, window, read)
+    let narrowing = Narrowing {
+        attention: input.attention.unwrap_or(false),
+        recent: input.recent.unwrap_or(false),
+        large: input.large.unwrap_or(false),
+    };
+    let query = narrowing.apply(window.query(&term), jiff::Timestamp::now());
+    let read = cdr.patients(&credential, &query).await;
+    render(term, narrowing, window, read)
 }
 
 /// `POST /patients/{ehr_id}/subject`: the whole subject id of one EHR, read
@@ -108,14 +123,16 @@ pub async fn reveal(
     })
 }
 
-/// The page of `read` for `term` in `window`.
+/// The page of `read` for `term` and `narrowing` in `window`.
 fn render(
     term: String,
+    narrowing: Narrowing,
     window: Window,
     read: Result<crate::cdr::patients::PatientList, crate::cdr::CdrError>,
 ) -> Page {
     let patients = Patients {
         search: term,
+        narrowing,
         listing: Part::of("patients", read, |list| {
             Listing::of(list, window.index, window.size)
         }),

@@ -1,0 +1,1 @@
+- The viewer runs on @ferrohealth/ui 0.23.0, which writes English dates day, month, year on a 24-hour clock everywhere, and a chart's period toggle wraps under its title on a phone.
