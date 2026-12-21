@@ -273,12 +273,12 @@ async fn review(state: AppState, parts: RequestParts) -> Result<Response, RestEr
             outcome: Some(Outcome::Refused),
             ..filter.clone()
         };
-        let (records, total, emergency, refused) = tokio::try_join!(
-            backend.access_log_search(&filter),
-            backend.access_log_count(&filter),
-            backend.access_log_count(&emergency),
-            backend.access_log_count(&refused),
-        )?;
+        // NOTE: our own design (#5879), a request holds one connection of a pool at a time, so
+        // the four reads run in turn.
+        let records = backend.access_log_search(&filter).await?;
+        let total = backend.access_log_count(&filter).await?;
+        let emergency = backend.access_log_count(&emergency).await?;
+        let refused = backend.access_log_count(&refused).await?;
         let mut answer = page(
             &records,
             &filter,
