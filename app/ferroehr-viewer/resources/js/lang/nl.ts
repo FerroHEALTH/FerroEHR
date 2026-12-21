@@ -208,6 +208,7 @@ export const nl: Messages = {
         relationship: 'Relatie',
         direction: 'Richting',
         period: 'Periode',
+        periodRange: '{from} tot {to}',
         outgoing: 'Uitgaand',
         incoming: 'Inkomend',
         open: 'open',

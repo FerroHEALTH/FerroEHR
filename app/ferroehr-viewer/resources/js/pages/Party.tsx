@@ -120,7 +120,7 @@ function usePeriod() {
     const day = dateWriter(locale, 'UTC', preferences.dateFormat);
     const written = (date: string) => (date.length <= 7 ? date : day.date(utcDay(date)));
     return (from: string | null, to: string | null) =>
-        fill(t.period, { from: from ? written(from) : t.unknown, to: to ? written(to) : t.open });
+        fill(t.periodRange, { from: from ? written(from) : t.unknown, to: to ? written(to) : t.open });
 }
 
 /** The Relationships tab: the party's own relationships and those of others that point to it. */
@@ -146,7 +146,11 @@ function Relationships({ part }: Readonly<{ part: Part<Relationship[]> }>) {
                         caption={t.relationships}
                         head={[t.otherParty, t.relationship, t.direction, t.period]}
                         rows={rows.map((row) => [
-                            <Link key="other" href={partyHref(row.other)} className="font-medium hover:underline">
+                            <Link
+                                key="other"
+                                href={partyHref(row.other)}
+                                className="decoration-border font-medium underline underline-offset-3 hover:decoration-current"
+                            >
                                 {row.otherName ?? t.unnamed}
                             </Link>,
                             row.name,
