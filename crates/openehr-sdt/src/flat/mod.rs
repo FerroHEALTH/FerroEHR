@@ -26,6 +26,7 @@ mod defaults;
 pub mod error;
 pub mod example;
 pub mod flatten;
+pub mod form;
 pub(crate) mod identity;
 pub(crate) mod instance;
 mod instant;
