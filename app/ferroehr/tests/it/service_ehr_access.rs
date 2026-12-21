@@ -690,11 +690,15 @@ async fn current_marking(svc: &FerroEhrService, ehr_id: EhrId) -> Option<Confide
     (*settings).as_ref().map(EhrAccessSettings::marking)
 }
 
-/// Only the controller sets, changes or clears the marking: a gate-keeper's
-/// version that sets or changes it is refused `403` whole, and one that
-/// carries it unchanged, or sends none and has it carried, commits with it
-/// (draft access control, The Decision Procedure, Reading and Writing the
-/// Settings; #7894).
+/// Only the controller sets, changes or clears the marking. The draft access
+/// control, The Decision Procedure, Reading and Writing the Settings, item 2:
+/// "A version committed by anyone else MUST carry them unchanged, and a
+/// version that changes them otherwise is refused whole." A version from
+/// anyone else that sets, changes or clears the marking is refused `403`, and
+/// one that carries it, or sends none and has it carried, commits with it
+/// (#7894). The controller clears it with an explicit `N`, "a deliberate
+/// reset with its reason", or with a void marking, which "also reads as `N`"
+/// (draft access control, Access Control Package).
 #[tokio::test]
 async fn only_the_controller_sets_or_clears_the_marking() {
     let (_db, svc, ehr_id, guardian) = setup().await;
@@ -720,6 +724,10 @@ async fn only_the_controller_sets_or_clears_the_marking() {
         "a version without the marking carries it, so the subject clears nothing"
     );
     forbidden(
+        &write(&svc, ehr_id, &subject(), 3, &marked(kept(guardian), "N")).await,
+        "the subject clearing the marking with an explicit N",
+    );
+    forbidden(
         &write(
             &svc,
             ehr_id,
@@ -729,6 +737,17 @@ async fn only_the_controller_sets_or_clears_the_marking() {
         )
         .await,
         "a gate-keeper raising the marking",
+    );
+    forbidden(
+        &write(
+            &svc,
+            ehr_id,
+            &representative(guardian),
+            3,
+            &marked(kept(guardian), "N"),
+        )
+        .await,
+        "a gate-keeper clearing the marking with an explicit N",
     );
     write(&svc, ehr_id, &subject(), 3, &marked(kept(guardian), "R"))
         .await
@@ -741,12 +760,35 @@ async fn only_the_controller_sets_or_clears_the_marking() {
         Some(Confidentiality::Restricted),
         "the gate-keeper's version carries the marking it was not shown"
     );
-    write(&svc, ehr_id, &administrator(), 5, &kept(guardian))
-        .await
-        .expect("the controller clears the marking");
+    write(
+        &svc,
+        ehr_id,
+        &administrator(),
+        5,
+        &marked(kept(guardian), "N"),
+    )
+    .await
+    .expect("the controller clears the marking with an explicit N");
     assert_eq!(
         current_marking(&svc, ehr_id).await,
         Some(Confidentiality::Normal),
-        "the cleared settings are current"
+        "the explicit reset is current"
+    );
+    write(
+        &svc,
+        ehr_id,
+        &administrator(),
+        6,
+        &marked(kept(guardian), "R"),
+    )
+    .await
+    .expect("the controller sets the marking again");
+    write(&svc, ehr_id, &administrator(), 7, &kept(guardian))
+        .await
+        .expect("the controller clears the marking with a void one");
+    assert_eq!(
+        current_marking(&svc, ehr_id).await,
+        Some(Confidentiality::Normal),
+        "a void marking from the controller reads as N"
     );
 }

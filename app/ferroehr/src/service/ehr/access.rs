@@ -590,9 +590,9 @@ fn same_marking(written: Option<&Value>, stored: Option<&Value>) -> bool {
 }
 
 /// The `settings.marking` an `EHR_ACCESS` change writes: `None` for a
-/// deletion, or a version that carries no marking.
+/// deletion, or a version that carries no marking or a `null` one.
 pub(in crate::service) fn written_marking(change: &Change) -> Option<&Value> {
-    match change {
+    let written = match change {
         Change::Create { body, .. } | Change::Modify { body, .. } => match body {
             Body::EhrAccess(rm) => rm
                 .settings
@@ -604,5 +604,6 @@ pub(in crate::service) fn written_marking(change: &Change) -> Option<&Value> {
                 .and_then(|settings| settings.get("marking")),
         },
         Change::Delete { .. } => None,
-    }
+    };
+    written.filter(|marking| !marking.is_null())
 }
