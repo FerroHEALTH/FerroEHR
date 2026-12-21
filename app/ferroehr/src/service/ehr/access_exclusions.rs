@@ -214,8 +214,15 @@ mod tests {
     fn a_version_with_no_marking_carries_the_current_one_and_a_sent_one_stays() {
         let marking = json!({ "_type": "CONFIDENTIALITY_MARKING" });
         let mut body = Body::Canonical(access(None));
-        let filled = fill(super::super::access_view::MARKING, Some(&marking), &mut body);
-        assert!(matches!(filled, Ok(Sent::Filled)), "the marking is filled in");
+        let filled = fill(
+            super::super::access_view::MARKING,
+            Some(&marking),
+            &mut body,
+        );
+        assert!(
+            matches!(filled, Ok(Sent::Filled)),
+            "the marking is filled in"
+        );
         let Body::Canonical(carried) = &body else {
             panic!("canonical")
         };
