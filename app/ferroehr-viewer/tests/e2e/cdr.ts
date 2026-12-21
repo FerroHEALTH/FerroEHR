@@ -43,6 +43,15 @@ const VITALS: [string, string][] = [
     ['OBSERVATION.news2.v1', 'news2'],
 ];
 
+/** A stored query's versions, below the root (ITS-REST 1.1.0 Definition API). */
+const STORED_QUERY = /^openehr\/v1\/definition\/query\/(.+)$/;
+
+/** A run of a stored query, below the root (ITS-REST 1.1.0 Query API); `aql` is the ad hoc run. */
+const STORED_RUN = /^openehr\/v1\/query\/(?!aql$)[^/]+(\/[^/]+)?$/;
+
+/** The deletion of one stored query version, below the root: the CDR's own admin route. */
+const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
+
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
@@ -312,6 +321,28 @@ const server = createServer((request, response) => {
         if (request.method === 'POST' && below === PATIENT_LIST) {
             response.writeHead(200, headers);
             response.end(JSON.stringify(patientPage(JSON.parse(await body(request)) as PatientQuery)));
+            return;
+        }
+
+        const stored = below === null ? null : STORED_QUERY.exec(below);
+        if (request.method === 'GET' && stored) {
+            const name = decodeURIComponent(stored[1] ?? '').toLowerCase();
+            const versions = (
+                JSON.parse(readFileSync(new URL('stored-query.json', fixtures), 'utf8')) as { name: string }[]
+            ).filter((query) => query.name.toLowerCase().startsWith(name));
+            response.writeHead(200, headers);
+            response.end(JSON.stringify(versions));
+            return;
+        }
+        if (request.method === 'POST' && below !== null && STORED_RUN.test(below)) {
+            await body(request);
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('stored-query-run.json', fixtures)));
+            return;
+        }
+        if (request.method === 'DELETE' && below !== null && STORED_DELETE.test(below)) {
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
             return;
         }
         if (request.method === 'POST' && below === ACCESS_DELAY) {

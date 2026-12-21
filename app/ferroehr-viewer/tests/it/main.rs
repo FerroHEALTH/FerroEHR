@@ -41,4 +41,6 @@ mod sign_in;
 #[cfg(test)]
 mod status;
 #[cfg(test)]
+mod stored;
+#[cfg(test)]
 mod support;

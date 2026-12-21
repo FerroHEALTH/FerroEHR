@@ -22,6 +22,8 @@ build your own EHR on the CDR.
 - **[Parties](parties.md)**, at `/parties`: every party of the demographic
   store with its kind, identifier, roles and relationships, and a search of
   them.
+- **[Stored queries](queries.md)**, at `/queries/stored`: the CDR's
+  stored queries, each with its AQL, its runs and its versions.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they
