@@ -55,3 +55,28 @@ last day.
 languages; its identifiers with their type and issuer, a person's masked;
 and its versions with when and by whom each was saved
 (`GET /demographic/versioned_party/{uid}/revision_history`).
+
+## A new party and editing one
+
+**New party** above the list opens `/parties/new`. Choose the kind, then
+give the name, a type (*Care unit*, *Laboratory*), an identifier with its
+namespace, an address, and the organisation the party is part of; for a role,
+the person who performs it. **Create party** sends the party to the CDR with
+`POST /demographic/{kind}` and opens its page. The CDR refuses a new party
+that already carries a relationship, so the viewer writes *Part of* with a
+`PUT` once the party exists. If the CDR refuses that second write, the edit
+form opens with a note to choose it again.
+
+**Edit** on a party's page opens `/parties/{uid}/edit` with what the party
+holds, and **Save version n** commits the next version with
+`PUT /demographic/{kind}/{uid}` and `If-Match` naming the version the form
+was drawn from. Everything the form does not show (other relationships,
+contacts, languages, roles) stays as it was. A person's identifier is shown
+masked; leave the field empty to keep it. If someone saved a newer version
+since you opened the form, the CDR answers `412` and the form says to reload.
+
+The CDR keeps no demographic archetypes, so it checks a party against the
+openEHR Reference Model alone. Where the form places each value in the
+party (an identity holding the name, a `Type` element and an identifier
+cluster in the details, an address in the first contact) is the viewer's own
+design.

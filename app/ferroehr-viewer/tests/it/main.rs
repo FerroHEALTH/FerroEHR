@@ -25,6 +25,7 @@ mod ehrs;
 mod help;
 mod parties;
 mod party;
+mod party_form;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]
