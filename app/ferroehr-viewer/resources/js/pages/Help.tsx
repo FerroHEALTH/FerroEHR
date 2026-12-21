@@ -25,8 +25,15 @@ type Build = { commit: string; built: string; notes: string; components: { name:
 /** The CDR as About states it (`handlers::help::Server`). */
 type Server = { version: string; restApi: string };
 
+/** The manufacturer, as the running system names it (`manufacturer::Manufacturer`). */
+type Manufacturer = { name: string; postal_address: string; email: string; website: string };
+
 /** The book, what is new, the diagnostic and About, read from this build and from the CDR. */
-export default function Help({ build, server }: Readonly<{ build: Build; server: Part<Server> }>) {
+export default function Help({
+    build,
+    server,
+    manufacturer,
+}: Readonly<{ build: Build; server: Part<Server>; manufacturer: Manufacturer }>) {
     const t = useViewerMessages();
     const h = t.help;
     const { product, site, requestId } = usePage().props;
@@ -38,6 +45,7 @@ export default function Help({ build, server }: Readonly<{ build: Build; server:
     const diagnostic = [
         `FerroEHR Viewer ${product.version}${build.commit ? ` (${build.commit.slice(0, 10)})` : ''}`,
         `${h.cdr}: ${cdrLine}`,
+        `${h.manufacturer}: ${manufacturer.name}, ${manufacturer.postal_address}, ${manufacturer.email}`,
     ].join('\n');
     const sections: AboutSection[] = [
         {
@@ -54,6 +62,24 @@ export default function Help({ build, server }: Readonly<{ build: Build; server:
                 { id: 'licence', label: h.licence, value: 'Business Source License 1.1' },
                 { id: 'organisation', label: h.organisation, value: site.organisation || '–' },
                 { id: 'specifications', label: h.specifications, value: h.specificationList },
+            ],
+        },
+        {
+            id: 'manufacturer',
+            title: h.manufacturer,
+            facts: [
+                { id: 'name', label: h.name, value: manufacturer.name },
+                { id: 'address', label: h.address, value: manufacturer.postal_address },
+                {
+                    id: 'contact',
+                    label: h.contact,
+                    value: <a href={`mailto:${manufacturer.email}`}>{manufacturer.email}</a>,
+                },
+                {
+                    id: 'website',
+                    label: h.website,
+                    value: <a href={manufacturer.website}>{manufacturer.website}</a>,
+                },
             ],
         },
         {

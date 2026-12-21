@@ -16,6 +16,7 @@ import { useEffect, type ReactNode } from 'react';
 
 import { languages, useViewerMessages } from '@/lang';
 import { product, siblings } from '@/lib/brand';
+import { fill } from '@/lib/format';
 import { changeLanguage, isSignedIn, signOut } from '@/lib/session';
 import { generalShortcuts, goToKeys } from '@/lib/shortcuts';
 import type { FrameCrumb } from '@/types/global';
@@ -91,7 +92,7 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
 /** The viewer frame around every page of a signed-in user. */
 export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: FrameCrumb[]; children: ReactNode }>) {
     const page = usePage();
-    const { user, session, locale, site, preferences, notice, cdr } = page.props;
+    const { user, session, locale, site, preferences, notice, cdr, product: build } = page.props;
     const t = useViewerMessages();
     const nav = useNav(page.url);
     useEffect(() => {
@@ -146,6 +147,13 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                 onNavigate={(href) => router.visit(href)}
             >
                 {children}
+                <footer className="mt-auto text-xs text-muted-foreground">
+                    {fill(t.foot.line, { version: build.version, manufacturer: build.manufacturer })}
+                    {' · '}
+                    <Link href="/help#about" className="underline underline-offset-3 hover:text-foreground">
+                        {t.foot.about}
+                    </Link>
+                </footer>
             </AppShell>
         </LinkProvider>
     );

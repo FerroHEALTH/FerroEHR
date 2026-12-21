@@ -38,6 +38,10 @@ export const nl: Messages = {
         preferences: 'Voorkeuren',
         help: 'Help',
     },
+    foot: {
+        line: 'FerroEHR Viewer {version}, gemaakt door {manufacturer}',
+        about: 'Over',
+    },
     status: {
         up: 'CDR bereikbaar',
         down: 'CDR antwoordt niet',
@@ -510,6 +514,11 @@ export const nl: Messages = {
         cdrVersion: 'FerroEHR {version}, ITS-REST {rest}',
         unreachable: 'Niet bereikbaar',
         components: 'Componenten',
+        manufacturer: 'Fabrikant',
+        name: 'Naam',
+        address: 'Postadres',
+        contact: 'Contact',
+        website: 'Website',
         noNotes: 'De changelog heeft nog geen samenvatting van deze release.',
         tasks: {
             dashboard: {
