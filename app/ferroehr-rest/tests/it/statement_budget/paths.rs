@@ -362,12 +362,14 @@ struct Budget {
 // writes one comes down by the 54 WAL bytes of the lock, the population AQLs and update by 46.
 // NOTE: owner decision of 2026-12-20 (#7757), the paths whose ceilings undercounted posting-list
 // inserts or same-page updates rise to their pg19 measure, with no margin.
+// NOTE: owner decision of 2026-12-21 (#7757), the 26 least allocations the one-fill epoch bag puts
+// one above their ceilings rise to that measure, with no margin.
 const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitJson,
         conversions: 5,
         // NOTE: our own design (#6074), binding the held facts snapshot adds an allocation.
-        least: 13_866,
+        least: 13_867,
         allocations: 13_926,
         peak_bytes: 1_189_921,
         round_trips: 1,
@@ -380,7 +382,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitXml,
         conversions: 5,
-        least: 34_660,
+        least: 34_661,
         allocations: 34_720,
         peak_bytes: 1_192_223,
         round_trips: 1,
@@ -393,7 +395,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitFlat,
         conversions: 5,
-        least: 26_558,
+        least: 26_559,
         allocations: 26_618,
         peak_bytes: 1_255_562,
         round_trips: 1,
@@ -406,7 +408,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadJson,
         conversions: 0,
-        least: 777,
+        least: 778,
         allocations: 840,
         // NOTE: our own design (#6736), the aligned read buffer holds 64 KiB regions.
         peak_bytes: 196_779,
@@ -420,7 +422,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadXml,
         conversions: 0,
-        least: 777,
+        least: 778,
         allocations: 1_802,
         // NOTE: our own design (#6736), the aligned read buffer holds 64 KiB regions.
         peak_bytes: 197_847,
@@ -434,7 +436,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadFlat,
         conversions: 0,
-        least: 778,
+        least: 779,
         allocations: 2_050,
         // NOTE: our own design (#6736), the aligned read buffer holds 64 KiB regions.
         peak_bytes: 173_807,
@@ -448,7 +450,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::EhrRead,
         conversions: 1,
-        least: 632,
+        least: 633,
         allocations: 692,
         peak_bytes: 79_269,
         round_trips: 1,
@@ -462,7 +464,7 @@ const BUDGETS: [Budget; 46] = [
         path: Path::AqlSingle,
         conversions: 2,
         // NOTE: owner ruling of 2026-11-30 on #6839, the served-facts wrapper adds six allocations.
-        least: 1_623,
+        least: 1_624,
         allocations: 1708,
         peak_bytes: 118_273,
         round_trips: 1,
@@ -475,7 +477,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::AqlPopulation,
         conversions: 2,
-        least: 1_137,
+        least: 1_138,
         allocations: 1_197,
         peak_bytes: 146_256,
         round_trips: 1,
@@ -488,7 +490,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::Iti81,
         conversions: 0,
-        least: 6_548,
+        least: 6_549,
         allocations: 6_586,
         peak_bytes: 573_422,
         round_trips: 1,
@@ -514,7 +516,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitContribution,
         conversions: 6,
-        least: 14_051,
+        least: 14_052,
         allocations: 14_111,
         peak_bytes: 1_309_850,
         round_trips: 2,
@@ -529,7 +531,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadAtTime,
         conversions: 0,
-        least: 790,
+        least: 791,
         allocations: 851,
         peak_bytes: 196_735,
         round_trips: 1,
@@ -542,7 +544,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitStatus,
         conversions: 4,
-        least: 1_008,
+        least: 1_009,
         allocations: 1_068,
         peak_bytes: 147_242,
         round_trips: 2,
@@ -555,7 +557,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadStatus,
         conversions: 0,
-        least: 697,
+        least: 698,
         allocations: 757,
         peak_bytes: 80_973,
         round_trips: 1,
@@ -582,7 +584,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::AqlMatches,
         conversions: 2,
-        least: 2_305,
+        least: 2_306,
         allocations: 2_365,
         peak_bytes: 192_267,
         round_trips: 1,
@@ -621,7 +623,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadVersion,
         conversions: 0,
-        least: 809,
+        least: 810,
         allocations: 869,
         peak_bytes: 162_800,
         round_trips: 1,
@@ -634,7 +636,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitUpdate,
         conversions: 5,
-        least: 13_911,
+        least: 13_912,
         allocations: 13_971,
         peak_bytes: 1_186_417,
         round_trips: 2,
@@ -647,7 +649,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitDelete,
         conversions: 2,
-        least: 988,
+        least: 989,
         allocations: 1_048,
         peak_bytes: 135_002,
         round_trips: 2,
@@ -660,7 +662,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::DirectoryCreate,
         conversions: 5,
-        least: 1_081,
+        least: 1_082,
         allocations: 1_141,
         peak_bytes: 150_606,
         round_trips: 2,
@@ -673,7 +675,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::DirectoryUpdate,
         conversions: 4,
-        least: 1_034,
+        least: 1_035,
         allocations: 1_094,
         peak_bytes: 152_696,
         round_trips: 2,
@@ -686,7 +688,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::DirectoryDelete,
         conversions: 2,
-        least: 918,
+        least: 919,
         allocations: 978,
         peak_bytes: 144_129,
         round_trips: 2,
@@ -870,7 +872,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::QueryRun,
         conversions: 1,
-        least: 1_713,
+        least: 1_714,
         allocations: 1_802,
         peak_bytes: 107_000,
         round_trips: 3,
@@ -883,7 +885,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitStructured,
         conversions: 5,
-        least: 31_968,
+        least: 31_969,
         allocations: 32_028,
         peak_bytes: 1_255_568,
         round_trips: 1,
@@ -896,7 +898,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadStructured,
         conversions: 0,
-        least: 779,
+        least: 780,
         allocations: 2_276,
         peak_bytes: 149_878,
         round_trips: 1,
@@ -935,7 +937,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::DirectoryRead,
         conversions: 0,
-        least: 679,
+        least: 680,
         allocations: 739,
         peak_bytes: 122_620,
         round_trips: 1,
@@ -948,7 +950,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitContributionRepresentation,
         conversions: 10,
-        least: 14_280,
+        least: 14_281,
         allocations: 14_340,
         peak_bytes: 1_309_850,
         round_trips: 2,
