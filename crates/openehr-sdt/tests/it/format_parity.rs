@@ -29,7 +29,7 @@ fn xml_route(doc: &Value) -> Option<Vec<String>> {
         openehr_its::xml::runtime::Namespace::V2,
     )
     .expect("gate-proven ToXml serializes a decoded COMPOSITION");
-    let back: Composition = openehr_its::xml::from_canonical_xml(&xml)
+    let back: Composition = openehr_its::xml::runtime::from_xml(&xml)
         .expect("gate-proven FromXml parses its own ToXml output");
     let value = openehr_its::json::to_canonical_value(&back);
     Some(render(validate_rm_and_terminology(&value, "COMPOSITION")))

@@ -431,6 +431,16 @@ fn emit_entry_attrs<'a, I: Instance<'a>>(rm: I, ty: &str, out: &mut SimNode) {
             );
         }
     }
+    if ty == "EVALUATION"
+        && let Some(ta) = rm.attr("time_asserted")
+    {
+        emit_leaf(
+            ta,
+            "DV_DATE_TIME",
+            None,
+            out.occurrence_mut("_time_asserted", None),
+        );
+    }
     if ty == "INSTRUCTION" {
         if let Some(et) = rm.attr("expiry_time") {
             emit_leaf(

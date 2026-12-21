@@ -293,16 +293,17 @@ impl FerroEhrService {
         ))
     }
 
-    /// The current `EHR_STATUS` version metadata of an EHR, or `None` when the
-    /// EHR has no current `EHR_STATUS`.
+    /// The current version metadata of the EHR's `object`, or `None` when the
+    /// EHR has no current version of it.
     ///
     /// # Errors
     /// [`ServiceError`] if the metadata read fails.
-    pub async fn ehr_status_latest_meta(
+    pub async fn ehr_object_latest_meta(
         &self,
         ehr_id: EhrId,
+        object: crate::service::ehr::object::EhrObject,
     ) -> Result<Option<ResourceMeta>, ServiceError> {
-        let kind = Kind::EhrStatus;
+        let kind = object.kind();
         Ok(self
             .latest_version_meta_with_vo(ehr_id, kind)
             .await?
@@ -311,7 +312,7 @@ impl FerroEhrService {
 
     /// The current version's `vo_id` **and** its [`ResourceMeta`] for an
     /// EHR-owned object of `kind`, resolved and read in the same ONE
-    /// metadata-only `version`⋈`audit` statement [`Self::ehr_status_latest_meta`]
+    /// metadata-only `version`⋈`audit` statement [`Self::ehr_object_latest_meta`]
     /// uses. Threading the `vo_id` back to the caller lets a following write
     /// skip re-resolving `(ehr_id, kind) → vo_id`, so the `If-Match` pre-read
     /// and the write share one `current_vo` resolution. The
