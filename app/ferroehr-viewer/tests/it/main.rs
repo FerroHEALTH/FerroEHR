@@ -39,3 +39,4 @@ mod sign_in;
 mod status;
 #[cfg(test)]
 mod support;
+mod templates;

@@ -425,3 +425,17 @@ test.describe('signed out', () => {
         await expect(page).toHaveURL(/\/sign-in$/);
     });
 });
+
+test('the template list', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Templates' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Templates' })).toBeVisible();
+    await expect(page.getByText('Example vital signs.v1')).toBeVisible();
+    await capture(page, 'templates');
+});
+
+test('the template list narrowed to ADL 2', async ({ page }) => {
+    await page.goto('/templates?adl=2');
+    await expect(page.getByText('openEHR-EHR-COMPOSITION.example_problem_list.v1.0.0')).toBeVisible();
+    await expect(page.getByText('Example vital signs.v1')).toHaveCount(0);
+});

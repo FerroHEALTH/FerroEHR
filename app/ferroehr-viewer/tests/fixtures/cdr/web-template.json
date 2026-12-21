@@ -1,0 +1,34 @@
+{
+  "templateId": "Example vital signs.v1",
+  "version": "2.3",
+  "defaultLanguage": "en",
+  "languages": ["en", "nl"],
+  "tree": {
+    "id": "example_vital_signs", "name": "Example vital signs", "localizedName": "Example vital signs", "rmType": "COMPOSITION",
+    "nodeId": "openEHR-EHR-COMPOSITION.encounter.v1", "min": 1, "max": 1, "aqlPath": "",
+    "children": [
+      {
+        "id": "blood_pressure", "name": "Blood pressure", "localizedName": "Blood pressure", "rmType": "OBSERVATION",
+        "nodeId": "openEHR-EHR-OBSERVATION.blood_pressure.v2", "min": 0, "max": 1,
+        "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]",
+        "children": [
+          {
+            "id": "systolic", "name": "Systolic", "localizedName": "Systolic", "rmType": "DV_QUANTITY", "nodeId": "at0004",
+            "min": 0, "max": 1, "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value",
+            "inputs": [{ "suffix": "magnitude", "type": "DECIMAL" }, { "suffix": "unit", "type": "CODED_TEXT", "list": [{ "value": "mm[Hg]", "label": "mm[Hg]" }] }]
+          }
+        ]
+      },
+      {
+        "id": "pulse", "name": "Pulse", "localizedName": "Pulse", "rmType": "OBSERVATION",
+        "nodeId": "openEHR-EHR-OBSERVATION.pulse.v2", "min": 0, "max": 1,
+        "aqlPath": "/content[openEHR-EHR-OBSERVATION.pulse.v2]"
+      },
+      {
+        "id": "pulse_at_rest", "name": "Pulse at rest", "localizedName": "Pulse at rest", "rmType": "OBSERVATION",
+        "nodeId": "openEHR-EHR-OBSERVATION.pulse.v2", "min": 0, "max": 1,
+        "aqlPath": "/content[openEHR-EHR-OBSERVATION.pulse.v2,'Pulse at rest']"
+      }
+    ]
+  }
+}

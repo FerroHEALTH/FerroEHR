@@ -50,6 +50,7 @@ function countFixture(aql: string): string {
     if (aql.startsWith('SELECT DISTINCT c/composer')) return 'record-composers.json';
     if (aql.includes('c/archetype_details/template_id/value, c/composer/name')) return 'record-compositions.json';
     if (aql.startsWith('SELECT COUNT(c/uid/value)') && aql.includes('$ehr_id')) return 'count-record-compositions.json';
+    if (aql.includes('$template')) return 'count-template-compositions.json';
     if (aql.includes('problem_diagnosis')) return 'record-problems.json';
     if (aql.includes('laboratory_test_analyte')) return 'record-results.json';
     for (const [archetype, vital] of VITALS) if (aql.includes(archetype)) return `vital-${vital}.json`;
@@ -340,6 +341,16 @@ const server = createServer((request, response) => {
             await body(request);
             response.writeHead(201, headers);
             response.end(readFileSync(new URL(write, fixtures)));
+            return;
+        }
+        // One template: an ADL 1.4 template answers its web template, an ADL 2 one its operational template.
+        const template =
+            below === null ? null : /^openehr\/v1\/definition\/template\/(adl1\.4|adl2)\/[^/]+$/.exec(below);
+        if (request.method === 'GET' && template) {
+            response.writeHead(200, headers);
+            response.end(
+                readFileSync(new URL(template[1] === 'adl2' ? 'template-opt2.json' : 'web-template.json', fixtures)),
+            );
             return;
         }
         const fixture = below === null ? undefined : answers.get(`${request.method} ${below}`);
