@@ -71,7 +71,7 @@ impl fmt::Debug for Directive {
 
 /// The record's access settings as the page draws them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "kind")]
 pub enum Settings {
     /// The access directive scheme.
     Directives {
