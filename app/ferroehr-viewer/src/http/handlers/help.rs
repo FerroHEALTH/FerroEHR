@@ -35,5 +35,8 @@ pub async fn show(cdr: Inject<Cdr>) -> Page {
         version: status.server_version,
         rest_api: status.openehr_rest_api_version,
     });
-    inertia::render("Help", props! { build => BUILD, server => server, manufacturer => MANUFACTURER })
+    inertia::render(
+        "Help",
+        props! { build => BUILD, server => server, manufacturer => MANUFACTURER },
+    )
 }
