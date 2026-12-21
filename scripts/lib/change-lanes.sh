@@ -27,10 +27,11 @@ readonly ROOT
 #
 # ci deploy: the deployment harness, the compose files and the server image. The
 # hosted sandbox's files and the guard that reads them (#5396).
-# ci code: the Rust trees and manifests, the shared corpus (#2811), and the
-# only script a code-gated job runs (the drift check); any other script
-# costs no Rust run. The sandbox viewer posture is read by a
-# viewer test (#4985).
+# ci code: the Rust trees and manifests and the shared corpus (#2811), for the
+# whole-tree lanes (rustfmt, cargo-deny, cargo-machete); a script costs no
+# Rust run. The sandbox viewer posture is read by a viewer test (#4985).
+# ci codegen (#7929): the scripts the drift lane runs, beside the server
+# packages affected.sh reaches.
 # ci viewer (#5396, #7761): what shipped-viewer-configs reads beside the
 # deploy and helm lanes: the viewer, the lockfile, the guard and the recipe.
 # ci server_dockerfile: the Dockerfile and the build-context ignore list.
@@ -59,8 +60,9 @@ readonly ROOT
 # deployment's compose files and what it mounts, the pipeline scripts and
 # the recipe, conformance.yml, which ci.yml calls.
 readonly LANES='ci|deploy|^(scripts/deploy-probe|docker-compose|docker/|deploy/hosted/|scripts/checks/shipped-configs\.sh$)
-ci|code|^scripts/checks/codegen-drift\.sh$|^deploy/hosted/ferroehr-viewer\.sandbox\.toml$|^(app/|crates/|tools/|corpus/|\.cargo/|\.config/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|rustfmt\.toml$|clippy\.toml$|deny\.toml$)
+ci|code|^deploy/hosted/ferroehr-viewer\.sandbox\.toml$|^(app/|crates/|tools/|corpus/|\.cargo/|\.config/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|rustfmt\.toml$|clippy\.toml$|deny\.toml$)
 ci|viewer|^(app/ferroehr-viewer/|Cargo\.lock$|scripts/checks/shipped-configs\.sh$|\.github/workflows/ci\.yml$)
+ci|codegen|^scripts/(checks/(codegen-drift|config-reference)|vendor/codegen-inputs)\.sh$
 ci|server_dockerfile|^(docker/Dockerfile|\.dockerignore)$
 ci|viewer_dockerfile|^(docker/viewer/Dockerfile|\.dockerignore)$
 ci|helm|^(deploy/helm/|\.github/workflows/ci\.yml$)
@@ -213,6 +215,8 @@ the callgrind ceilings run the instruction count|ci|perf/instructions.ceilings|p
 the access seed runs the gate alone|ci|scripts/perf/access-seed.sh|perf
 the pin table runs the gate and the SemVer judge|ci|docs/VERSIONS.md|perf,semver
 the SemVer judge runs its lane alone|ci|scripts/checks/semver.sh|semver
+the drift check runs the drift lane alone|ci|scripts/checks/codegen-drift.sh|codegen
+the codegen inputs run the drift lane alone|ci|scripts/vendor/codegen-inputs.sh|codegen
 the viewer runs no gate|ci|app/ferroehr-viewer/src/lib.rs|code,viewer
 a book page builds the site|docs|website/book/src/index.md|docs
 a benchmark record builds the site|docs|docs/benchmarks/access-path/record.json|docs

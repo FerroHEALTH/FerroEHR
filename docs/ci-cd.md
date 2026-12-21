@@ -40,12 +40,24 @@ through the `cargo metadata` graph
 (<https://doc.rust-lang.org/cargo/commands/cargo-metadata.html>), and
 clippy, the test build and its shards, and rustdoc run for those packages
 alone. A path under a member reaches that member; any other path reaches the
-members whose Rust sources name its top-level directory or file in a string
-literal; a reached package reaches its dependants, transitively, and their
+members whose Rust sources name that path, or a directory above it, in a
+string literal, so a book page reaches only the tests that read it; a
+reached package reaches its dependants, transitively, and their
 dev-dependants. The toolchain, `.cargo/`, `.config/`, the lint, format and
-cargo-deny configurations, `ci.yml`, an orphan under `app/`, `crates/` or
-`tools/`, and a third-party line of `Cargo.toml` or `Cargo.lock` reach every
-package.
+cargo-deny configurations, anything under `.github/` or `scripts/lib/`, an
+orphan under `app/`, `crates/` or `tools/`, and a third-party line of
+`Cargo.toml` or `Cargo.lock` reach every package, and then every lane runs.
+
+The lanes follow the packages (#7929). The test build and its shards, the
+bin link, the slim feature combos, codegen drift, the server binary and the
+deploy probes run when a package other than the viewer is reached; the
+viewer's build and browser lanes when the viewer is; the callgrind count and
+the release nesting limit when `openehr-its` is. The lanes that read no
+Rust package (the chart, the images, the VEX documents, the site) take
+their paths from `scripts/lib/change-lanes.sh`. A viewer-only change runs
+the viewer's lanes and the whole-tree checks (rustfmt, lint and guards,
+cargo-deny, cargo-machete), and no PostgreSQL shard. `conclusion` passes a
+lane that detection skipped and fails one that failed or was cancelled.
 
 A pull request measures its own change. A merge group measures the whole
 group, from where it forked from the base branch to its head: a group's
