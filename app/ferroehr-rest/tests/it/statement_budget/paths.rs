@@ -366,6 +366,8 @@ struct Budget {
 // one above their ceilings rise to that measure, with no margin.
 // NOTE: owner decision of 2026-12-21 (#7757), the IPS commit and EHR_STATUS commit WAL ceilings
 // take their measure once a leaf split counts as the leaf insert it carries, with no margin.
+// NOTE: owner approval of 2026-12-21 (#7828), the EHR delete (admin) and EHR_STATUS read at time
+// least allocations rise to 650 and 716 while #7828 makes their count the same on every run.
 const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitJson,
@@ -794,7 +796,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::EhrDelete,
         conversions: 0,
-        least: 649,
+        least: 650,
         allocations: 709,
         peak_bytes: 103_000,
         round_trips: 8,
@@ -926,7 +928,7 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::ReadStatusAtTime,
         conversions: 0,
-        least: 715,
+        least: 716,
         allocations: 775,
         peak_bytes: 122_708,
         round_trips: 1,
