@@ -1,8 +1,8 @@
 # Vendored openEHR spec docs: QUERY
 
 - Source: https://github.com/openEHR/specifications-QUERY
-- Ref: Release-1.1.0
-- Commit: `b03c48000d17eeae1e4f8868bfba3dfb59df8b3f`
+- Ref: master (QUERY 1.2.0)
+- Commit: `28575a39d6cda11b588892cc8d3376724e645b2e`
 - License: CC-BY-SA 3.0 Unported — the upstream `LICENSE` is vendored verbatim alongside
   this file, from the same pinned commit. Root reference copies:
   `LICENSE-CC-BY-SA-3.0` / `LICENSE-APACHE-2.0`.
