@@ -34,7 +34,7 @@ const BASE: &str = "/ferroehr/rest/openehr/v1";
 
 /// A date window around every seeded record: ITI-81 requires at least one
 /// `date` parameter (`RESTful` ATNA §3.81.4.1.2.1).
-const WINDOW: &str = "date=ge2026-07-01";
+pub(super) const WINDOW: &str = "date=ge2026-07-01";
 
 fn rest_config() -> AppConfig {
     let mut config = AppConfig {
@@ -59,7 +59,7 @@ fn authz(enabled: bool) -> Option<Arc<AuthzHandle>> {
     AuthzHandle::build(&cfg, &rest_config().api.base_path).map(Arc::new)
 }
 
-fn basic(name: &str) -> String {
+pub(super) fn basic(name: &str) -> String {
     use base64::Engine;
     format!(
         "Basic {}",
@@ -80,7 +80,7 @@ fn policy() -> RenderPolicy {
 
 /// Seed one stored audit record directly through the store (the drain's
 /// write path, minus the queue).
-async fn seed(
+pub(super) async fn seed(
     store: &AuditStore,
     at: &str,
     action: EventActionCode,
@@ -96,7 +96,7 @@ async fn seed(
 }
 
 /// The app + store over a fresh DB; `with_store` controls the ITI-81 gate.
-async fn app(with_store: bool, rbac: bool) -> (testkit::TestDb, Router, AuditStore) {
+pub(super) async fn app(with_store: bool, rbac: bool) -> (testkit::TestDb, Router, AuditStore) {
     let (pg, pool) = common::migrated_pool().await;
     let store = AuditStore::new(pool.clone()).with_render_policy(policy());
     let mut svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
@@ -117,11 +117,11 @@ async fn app(with_store: bool, rbac: bool) -> (testkit::TestDb, Router, AuditSto
     (pg, app, store)
 }
 
-fn get(path: &str, auth: &str) -> Request<Body> {
+pub(super) fn get(path: &str, auth: &str) -> Request<Body> {
     common::req("GET", common::full(path)).auth(auth).build()
 }
 
-async fn body_json(resp: axum::response::Response) -> Value {
+pub(super) async fn body_json(resp: axum::response::Response) -> Value {
     let bytes = axum::body::to_bytes(resp.into_body(), 1_048_576)
         .await
         .expect("body");
