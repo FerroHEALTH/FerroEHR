@@ -1,0 +1,74 @@
+{
+  "_type": "REVISION_HISTORY",
+  "items": [
+    {
+      "_type": "REVISION_HISTORY_ITEM",
+      "version_id": {
+        "_type": "OBJECT_VERSION_ID",
+        "value": "5b1e7c40-3d2a-4f68-9e15-7a2c8d4b6f90::example.cdr::1"
+      },
+      "audits": [
+        {
+          "_type": "AUDIT_DETAILS",
+          "system_id": "example.cdr",
+          "time_committed": {
+            "_type": "DV_DATE_TIME",
+            "value": "2019-03-03T08:12:00Z"
+          },
+          "change_type": {
+            "_type": "DV_CODED_TEXT",
+            "value": "creation",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "openehr"
+              },
+              "code_string": "249"
+            }
+          },
+          "committer": {
+            "_type": "PARTY_SELF"
+          }
+        }
+      ]
+    },
+    {
+      "_type": "REVISION_HISTORY_ITEM",
+      "version_id": {
+        "_type": "OBJECT_VERSION_ID",
+        "value": "5b1e7c40-3d2a-4f68-9e15-7a2c8d4b6f90::example.cdr::2"
+      },
+      "audits": [
+        {
+          "_type": "AUDIT_DETAILS",
+          "system_id": "example.cdr",
+          "time_committed": {
+            "_type": "DV_DATE_TIME",
+            "value": "2026-11-30T11:02:00Z"
+          },
+          "change_type": {
+            "_type": "DV_CODED_TEXT",
+            "value": "modification",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "openehr"
+              },
+              "code_string": "251"
+            }
+          },
+          "description": {
+            "_type": "DV_TEXT",
+            "value": "Restriction on mental health notes"
+          },
+          "committer": {
+            "_type": "PARTY_IDENTIFIED",
+            "name": "Sam Example"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+- The viewer's audit trail, at `/audit` under Console: the CDR's audit records of a range of days read through IHE ITI-81, filtered by outcome and action and paged by the CDR, each patient by name, sex, date of birth and masked subject id read from the patient list, never by the identifier the record holds.

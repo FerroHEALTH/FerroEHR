@@ -29,6 +29,7 @@ use crate::system_log::render::classified;
 use crate::system_log::search::condition::search_condition;
 use crate::system_log::search::{TokenMatch, resolve_criteria};
 use crate::system_log::store::page_shapes::Kind;
+use crate::system_log::store::record_read::RecordId;
 use crate::system_log::store::{AuditPage, AuditSearchFilter, AuditStore, newest_first};
 
 impl AuditStore {
@@ -85,9 +86,10 @@ impl AuditStore {
                 continue;
             }
             if shown >= skip && documents.len() < take {
-                documents.push(
-                    to_resource(&event, &policy.context, subject.as_deref())?.into_resource(),
-                );
+                let mut document =
+                    to_resource(&event, &policy.context, subject.as_deref())?.into_resource();
+                document.id = Some(RecordId::of_row(row)?.into());
+                documents.push(document);
             }
             shown = shown.saturating_add(1);
         }

@@ -20,7 +20,7 @@
 
 use crate::load::xsd::{XsdEnumFacet, XsdModel, XsdSimpleType};
 use crate::plan::{XmlField, XmlType, XmlVariant};
-use crate::render::emit_xml::{emit_from_xml, emit_to_xml};
+use crate::render::emit_xml::{XmlShapes, emit_from_xml, emit_to_xml};
 use crate::render::naming;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -771,7 +771,16 @@ impl<'a> OptModel<'a> {
         }
         for spec in &self.generate {
             if let Some(ty) = self.xml_type(spec) {
-                emit_to_xml(&mut b, &ty, self.target.prelude, self.xsd, unmatched);
+                emit_to_xml(
+                    &mut b,
+                    &ty,
+                    self.target.prelude,
+                    XmlShapes {
+                        xsd: self.xsd,
+                        order: None,
+                    },
+                    unmatched,
+                );
                 emit_from_xml(
                     &mut b,
                     &ty,

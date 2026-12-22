@@ -19,12 +19,6 @@ import {
     SheetFooter,
     SheetHeader,
     SheetTitle,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
     Textarea,
     useFormat,
 } from '@ferrohealth/ui';
@@ -36,6 +30,7 @@ import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { StatusFields } from '@/components/StatusFields';
 import { SubjectMask } from '@/components/SubjectMask';
+import { VersionsCard } from '@/components/VersionsCard';
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
@@ -208,47 +203,7 @@ export default function RecordStatus({ ehrId, record, status, ehr, revisions, no
                         </CardContent>
                     </Card>
                 )}
-                <Card className="min-w-0">
-                    <CardHeader>
-                        <CardTitle>{t.versions}</CardTitle>
-                    </CardHeader>
-                    <CardContent className="overflow-x-auto">
-                        {revisions.state === 'failed' ? (
-                            <FailureNote failure={revisions.failure} />
-                        ) : (
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>{t.version}</TableHead>
-                                        <TableHead>{t.committed}</TableHead>
-                                        <TableHead>{t.committer}</TableHead>
-                                        <TableHead>{t.change}</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {revisions.value.map((revision) => (
-                                        <TableRow key={revision.uid}>
-                                            <TableCell className="font-medium tabular-nums">
-                                                {revision.number === null ? '' : `v${revision.number}`}
-                                            </TableCell>
-                                            <TableCell className="whitespace-nowrap">
-                                                {revision.commit ? moment(revision.commit.committed) : ''}
-                                            </TableCell>
-                                            <TableCell>{revision.commit?.committer ?? systemName}</TableCell>
-                                            <TableCell className="whitespace-normal">
-                                                {revision.commit
-                                                    ? (revision.commit.description ??
-                                                      t.changes[revision.commit.change] ??
-                                                      revision.commit.change)
-                                                    : ''}
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        )}
-                    </CardContent>
-                </Card>
+                <VersionsCard revisions={revisions} system={systemName} />
             </div>
             {shown ? (
                 <EditStatus

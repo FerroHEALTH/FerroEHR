@@ -21,6 +21,7 @@ use crate::config::{Config, SignInSection, Site};
 use crate::http::middleware::content_security_policy::ContentSecurityPolicy;
 use crate::http::middleware::handle_inertia_requests::{HandleInertiaRequests, NOTICE};
 use crate::http::middleware::privacy_headers::privacy_headers;
+use crate::http::middleware::viewer_page::viewer_page;
 use crate::routes;
 use crate::sign_in::{self, Offer, ViewerPages};
 
@@ -108,6 +109,7 @@ pub fn configure(
             move |middleware, config| {
                 middleware.append(policy.for_debug(config.app.debug));
                 middleware.append(privacy_headers);
+                middleware.append(viewer_page);
                 middleware.web(move |web| {
                     web.append(layer(SessionLayer::new(sign_in)))
                         .append(inertia::middleware(shared));
