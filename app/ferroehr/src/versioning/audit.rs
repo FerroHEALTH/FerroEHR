@@ -96,18 +96,18 @@ pub(crate) fn change_type_code(token: &str) -> Option<String> {
 /// ITS-REST overview §"openehr-version and openehr-audit-details" lists
 /// `change_type` among the attributes clients may supply and requires that
 /// "whatever is provided it MUST be merged", so a legal divergent value such as
-/// `250|amendment|` on an update is honoured. Operation compatibility mirrors
-/// the CONTRIBUTION path (RM common master06 §Contributions): a direct create
-/// commits a first version (`249` only), a direct delete a logical deletion
-/// (`523` only), and a direct update any group code except `249`, `523` and
-/// `666`.
+/// `250|amendment|` on an update is honoured. A direct create commits a first
+/// version (`249` only), a direct delete a logical deletion (`523` only), and a
+/// direct update `250`, `251` or `253`. The same section keeps `252`, `666`,
+/// `816` and `817` for the CONTRIBUTION endpoint.
 ///
 /// # Errors
 /// [`ServiceError::Unprocessable`] — the token is not a member of the
 /// `audit_change_type` group (`AUDIT_DETAILS.Change_type_valid`);
 /// [`ServiceError::BadRequest`] — a group code that does not match the
-/// operation (a change-control mismatch, not content validation — the same
-/// split the CONTRIBUTION path draws).
+/// operation or belongs to the CONTRIBUTION endpoint (a change-control
+/// mismatch, not content validation — the same split the CONTRIBUTION path
+/// draws).
 fn merged_change_type(supplied: &str, operation: &str) -> Result<String, ServiceError> {
     let token = supplied.trim();
     if token.is_empty() || token == operation {
@@ -122,20 +122,28 @@ fn merged_change_type(supplied: &str, operation: &str) -> Result<String, Service
             .with_invariant("AUDIT_DETAILS.Change_type_valid"),
         )
     })?;
+    if matches!(
+        code.as_str(),
+        change_type::SYNTHESIS
+            | change_type::ATTESTATION
+            | change_type::RESTORATION
+            | change_type::FORMAT_CONVERSION
+    ) {
+        return Err(ServiceError::precondition(format!(
+            "change_type {code} is not applicable to a direct POST, PUT or DELETE: \
+             commit the version through the CONTRIBUTION endpoint (ITS-REST \
+             overview §\"openehr-version and openehr-audit-details\")"
+        )));
+    }
     let compatible = match operation {
         change_type::CREATION => code == change_type::CREATION,
         change_type::DELETED => code == change_type::DELETED,
-        // A direct update: a content-carrying new version of an existing
-        // object — the full modification family, never
-        // creation/deleted/attestation.
+        // NOTE: ITS-REST overview §"openehr-version and openehr-audit-details"
+        // names `unknown` neither among the inapplicable codes nor as a
+        // contradiction of the method, so an update may state it.
         _ => matches!(
             code.as_str(),
-            change_type::AMENDMENT
-                | change_type::MODIFICATION
-                | change_type::SYNTHESIS
-                | change_type::UNKNOWN
-                | change_type::RESTORATION
-                | change_type::FORMAT_CONVERSION
+            change_type::AMENDMENT | change_type::MODIFICATION | change_type::UNKNOWN
         ),
     };
     if compatible {

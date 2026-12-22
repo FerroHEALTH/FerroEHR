@@ -113,15 +113,25 @@ const AUDITED: [number, string, string, string, string, string | null][] = [
     [40, 'unknown-client', 'ehr_get', 'R', '8', null],
     [52, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-9034'],
     [64, 'casey@acme.example', 'directory_get', 'R', '0', 'SYN-000-5520'],
+    [
+        75,
+        'svc-regional-laboratory-results-interface-production@integration.acme-hospital.example',
+        'composition_create',
+        'C',
+        '0',
+        'SYN-000-1177',
+    ],
 ];
 
-/** A searchset of the invented audit records the search's `outcome` and `action` keep. */
+/** A searchset of the invented audit records the search's `outcome`, `action` and `agent` keep. */
 function auditBundle(search: URLSearchParams) {
     const outcomes = search.get('outcome')?.split(',');
     const action = search.get('action');
+    const agent = search.get('agent');
     const now = Date.now();
     const entry = AUDITED.filter(
-        ([, , , act, outcome]) => (!outcomes || outcomes.includes(outcome)) && (!action || act === action),
+        ([, who, , act, outcome]) =>
+            (!outcomes || outcomes.includes(outcome)) && (!action || act === action) && (!agent || who === agent),
     ).map(([minutes, who, operation, act, outcome, subject], index) => ({
         resource: {
             resourceType: 'AuditEvent',
@@ -161,6 +171,13 @@ const PATIENT_LIST = 'extensions/v1/admin/patient-list';
  * invented template `Invented.Absent.v1` is answered with a missing template and an invalid
  * composition. */
 const IMPORT_CHECK = 'extensions/v1/message/import-check';
+
+/** A UCUM unit's term, below the root, read with the attributes it names. */
+const UCUM_TERM = /^extensions\/v1\/terminology\/http:%2F%2Funitsofmeasure\.org\/term\/(.+)$/;
+
+/** The print symbols the stub's terminology answers, as FerroTERM answers UCUM `$lookup`; any other
+ * unit is unknown to it, so the page keeps its code. */
+const PRINT_SYMBOLS: Record<string, string> = { 'mm[Hg]': 'mm\u00a0Hg', Cel: '°C' };
 
 /** The access-delay register, below the root: a hold is recorded. */
 const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
@@ -545,6 +562,24 @@ const server = createServer((request, response) => {
             );
             return;
         }
+        const ucum = request.method === 'GET' ? UCUM_TERM.exec(below ?? '') : null;
+        if (ucum?.[1]) {
+            const code = decodeURIComponent(ucum[1]);
+            const symbol = PRINT_SYMBOLS[code];
+            if (symbol === undefined || !url.searchParams.getAll('attribute').includes('printSymbol')) {
+                response.writeHead(404, headers);
+                response.end(JSON.stringify({ message: 'unknown term' }));
+                return;
+            }
+            response.writeHead(200, headers);
+            response.end(
+                JSON.stringify({
+                    terminology_id: 'http://unitsofmeasure.org',
+                    terms: { [code]: { code, text: code, attributes: { printSymbol: symbol } } },
+                }),
+            );
+            return;
+        }
         if (request.method === 'POST' && below === IMPORT_CHECK) {
             const missing = (await body(request)).includes('Invented.Absent.v1');
             response.writeHead(200, headers);
@@ -741,6 +776,17 @@ const server = createServer((request, response) => {
             const party = demographicParty(demographic[1] ?? '', demographic[2] ?? '');
             response.writeHead(party ? 200 : 404, headers);
             response.end(JSON.stringify(party ?? { message: 'the stub CDR holds no such party' }));
+            return;
+        }
+        // A write of a party answers the invented ward, which the party page then reads.
+        const written =
+            below === null
+                ? null
+                : /^openehr\/v1\/demographic\/(person|organisation|group|agent|role)(\/[0-9a-f-]+)?$/.exec(below);
+        if (written && ((request.method === 'POST' && !written[2]) || (request.method === 'PUT' && written[2]))) {
+            await body(request);
+            response.writeHead(request.method === 'POST' ? 201 : 200, headers);
+            response.end(JSON.stringify(demographicParty('group', '1f00aa00-0000-4000-8000-000000000002')));
             return;
         }
         if (request.method === 'POST' && below === 'openehr/v1/query/aql') {

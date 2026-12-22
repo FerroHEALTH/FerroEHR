@@ -310,7 +310,7 @@ pub(crate) fn elements(structure: &ItemStructure) -> Vec<&Element> {
 }
 
 /// The first identifier `structure` holds.
-fn identifier(structure: &ItemStructure) -> Option<Identifier> {
+pub(crate) fn identifier(structure: &ItemStructure) -> Option<Identifier> {
     elements(structure).into_iter().find_map(|element| {
         let DataValue::DvIdentifier(identifier) = element.value.as_deref()? else {
             return None;

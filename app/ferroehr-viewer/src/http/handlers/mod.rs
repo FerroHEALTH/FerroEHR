@@ -20,6 +20,7 @@ pub mod help;
 pub mod launch;
 pub mod parties;
 pub mod party;
+pub mod party_form;
 pub mod patients;
 pub mod preferences;
 pub mod record;

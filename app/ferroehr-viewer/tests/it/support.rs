@@ -61,6 +61,15 @@ struct Query<'a> {
     q: &'a str,
 }
 
+/// `[sign_in]` with the account form when `basic` says so, and no demo
+/// account.
+fn form(basic: bool) -> SignInSection {
+    SignInSection {
+        basic,
+        ..SignInSection::default()
+    }
+}
+
 /// A viewer signed in at a test provider, over a `wiremock` CDR.
 pub(crate) struct Viewer {
     /// The app.
@@ -85,10 +94,16 @@ impl Viewer {
     pub(crate) async fn offering(basic: bool) -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, basic, None, Some("NL"), None).await
+        Self::over(cdr, root, form(basic), None, Some("NL"), None).await
     }
 
-    /// A viewer whose site names no territory, so it writes no composition.
+    /// A viewer whose sign-in page shows the demo account of `sign_in`.
+    pub(crate) async fn signing_in(sign_in: SignInSection) -> Result<Self, Box<dyn Error>> {
+        let cdr = MockServer::start().await;
+        let root = format!("{}/ferroehr/rest/", cdr.uri());
+        Self::over(cdr, root, sign_in, None, Some("NL"), None).await
+    }
+
     /// A viewer that launches one app, Growth chart, through the provider,
     /// signing as its `[oidc]` client with a P-384 key made for the run, and
     /// sending a subject of `namespaces` as the FHIR `patient`.
@@ -112,7 +127,7 @@ impl Viewer {
         Self::over(
             cdr,
             root,
-            false,
+            form(false),
             None,
             Some("NL"),
             Some((section, Secret::new(key))),
@@ -123,7 +138,7 @@ impl Viewer {
     pub(crate) async fn without_territory() -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, false, None, None, None).await
+        Self::over(cdr, root, form(false), None, None, None).await
     }
 
     /// A viewer whose CDR address refuses every call: a loopback port bound
@@ -135,7 +150,7 @@ impl Viewer {
         Self::over(
             MockServer::start().await,
             format!("http://{at}/ferroehr/rest/"),
-            false,
+            form(false),
             Some(closed),
             Some("NL"),
             None,
@@ -148,7 +163,7 @@ impl Viewer {
     async fn over(
         cdr: MockServer,
         root: String,
-        basic: bool,
+        offer: SignInSection,
         closed: Option<TcpSocket>,
         territory: Option<&str>,
         launch: Option<(LaunchSection, Secret)>,
@@ -168,7 +183,7 @@ impl Viewer {
                 base_url: root,
                 ..app::config::Cdr::default()
             },
-            sign_in: SignInSection { basic },
+            sign_in: offer,
             oidc: Some(OidcSection {
                 private_key: key,
                 ..provider.section()
