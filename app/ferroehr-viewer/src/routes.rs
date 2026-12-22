@@ -13,8 +13,8 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers::{
-    access_log, auth, composition, compositions, contributions, dashboard, ehrs, errors, help,
-    parties, patients, preferences, record, status, stored,
+    access_log, auth, compose, composition, compositions, contributions, dashboard, ehrs, errors,
+    help, parties, patients, preferences, record, status, stored,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -54,6 +54,8 @@ pub fn web(route: &mut Router) {
         route.put("/patients/{ehr_id}/status", status::update);
         route.get("/patients/{ehr_id}/compositions", compositions::index);
         route.post("/patients/{ehr_id}/compositions", compositions::narrow);
+        route.get("/patients/{ehr_id}/compositions/new", compose::new);
+        route.post("/patients/{ehr_id}/compositions/new", compose::create);
         route.get("/patients/{ehr_id}/compositions/{uid}", composition::show);
         route.post(
             "/patients/{ehr_id}/compositions/{uid}/hold",
