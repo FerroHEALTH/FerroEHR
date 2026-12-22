@@ -743,6 +743,17 @@ const server = createServer((request, response) => {
             response.end(JSON.stringify(party ?? { message: 'the stub CDR holds no such party' }));
             return;
         }
+        // A write of a party answers the invented ward, which the party page then reads.
+        const written =
+            below === null
+                ? null
+                : /^openehr\/v1\/demographic\/(person|organisation|group|agent|role)(\/[0-9a-f-]+)?$/.exec(below);
+        if (written && ((request.method === 'POST' && !written[2]) || (request.method === 'PUT' && written[2]))) {
+            await body(request);
+            response.writeHead(request.method === 'POST' ? 201 : 200, headers);
+            response.end(JSON.stringify(demographicParty('group', '1f00aa00-0000-4000-8000-000000000002')));
+            return;
+        }
         if (request.method === 'POST' && below === 'openehr/v1/query/aql') {
             const query = JSON.parse(await body(request)) as {
                 q: string;
