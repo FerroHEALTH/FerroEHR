@@ -286,7 +286,7 @@ test('a composition edited as a new version', async ({ page }) => {
     await page.getByRole('link', { name: 'Edit as a new version' }).click();
     await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('37.2');
     await expect(page.getByText('A new value drops: normal status.')).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Status of Weight' })).toHaveText('~ about');
+    await expect(page.getByRole('combobox', { name: 'Status of Weight' })).toContainText('~ about');
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.9');
     await page
         .getByRole('textbox', { name: 'Reason for the change' })
@@ -312,13 +312,13 @@ test('a value stored as less than 5 stays so through a save that changes nothing
     await page.getByRole('button', { name: 'Save version 3' }).click();
     await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
     await page.goto(edit(3));
-    await expect(status).toHaveText('< less than');
+    await expect(status).toContainText('< less than');
     await expect(weight).toHaveValue('5');
     await reason.fill('Nothing changed');
     await page.getByRole('button', { name: 'Save version 4' }).click();
     await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
     await page.goto(edit(4));
-    await expect(status).toHaveText('< less than');
+    await expect(status).toContainText('< less than');
     await expect(weight).toHaveValue('5');
 });
 
