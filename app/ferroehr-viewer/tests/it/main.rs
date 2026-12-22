@@ -14,9 +14,15 @@ mod access;
 #[cfg(test)]
 mod access_log;
 #[cfg(test)]
+mod access_settings;
+#[cfg(test)]
 mod account;
 #[cfg(test)]
 mod amend;
+#[cfg(test)]
+mod aql;
+#[cfg(test)]
+mod audit;
 #[cfg(test)]
 mod compose;
 #[cfg(test)]
@@ -33,7 +39,9 @@ mod ehrs;
 mod help;
 #[cfg(test)]
 mod launch;
+#[cfg(test)]
 mod parties;
+#[cfg(test)]
 mod party;
 #[cfg(test)]
 mod patients;

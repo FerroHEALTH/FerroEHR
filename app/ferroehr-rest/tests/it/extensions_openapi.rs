@@ -100,6 +100,7 @@ fn extensions_doc_is_non_empty() {
         "/ferroehr/rest/extensions/v1/demographic/party_relationship",
         "/ferroehr/rest/extensions/v1/admin/outbox/{reader}",
         "/ferroehr/rest/fhir/r4/AuditEvent",
+        "/ferroehr/rest/fhir/r4/AuditEvent/{id}",
     ] {
         assert!(
             paths.contains_key(expected),

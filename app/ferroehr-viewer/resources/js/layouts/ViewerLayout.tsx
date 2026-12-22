@@ -13,10 +13,12 @@ import {
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     BookmarkIcon,
+    CodeIcon,
     ContactIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
     LockIcon,
+    ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
 } from 'lucide-react';
@@ -82,11 +84,23 @@ function useNav(url: string): NavGroup[] {
                     icon: <BookmarkIcon aria-hidden="true" />,
                     isActive: within(url, '/queries/stored'),
                 },
+                {
+                    title: t.aql,
+                    href: '/queries/aql',
+                    icon: <CodeIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/aql'),
+                },
             ],
         },
         {
             label: t.console,
             items: [
+                {
+                    title: t.audit,
+                    href: '/audit',
+                    icon: <ShieldCheckIcon aria-hidden="true" />,
+                    isActive: within(url, '/audit'),
+                },
                 {
                     title: t.accessPolicy,
                     icon: <LockIcon aria-hidden="true" />,

@@ -4,6 +4,7 @@
 import { grants } from '@/pages/Access/Grants.nl';
 import { registers } from '@/pages/Access/Registers.nl';
 import { role } from '@/pages/Access/Role.nl';
+import { audit } from '@/pages/Audit/Trail.nl';
 import { dashboard } from '@/pages/Dashboard.nl';
 import { error } from '@/pages/Error.nl';
 import { help } from '@/pages/Help.nl';
@@ -13,7 +14,9 @@ import { patients } from '@/pages/Patients.nl';
 import { importExtract } from '@/pages/Patients/ImportExtract.nl';
 import { newEhr } from '@/pages/Patients/NewEhr.nl';
 import { preferences } from '@/pages/Preferences.nl';
+import { query } from '@/pages/Queries/Aql.nl';
 import { stored } from '@/pages/Queries/Stored.nl';
+import { access } from '@/pages/Record/Access.nl';
 import { accessLog } from '@/pages/Record/AccessLog.nl';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.nl';
 import { composition } from '@/pages/Record/Composition.nl';
@@ -48,9 +51,13 @@ export const nl: Messages = {
         password: 'Vul het wachtwoord van uw CDR-account in.',
     } as Record<string, string>,
     nav: {
+        access: 'Toegang',
+        accessEdit: 'Toegangsinstellingen wijzigen',
         accessLog: 'Toegangslog',
         accessLogEntry: 'Vermelding',
         accessPolicy: 'Toegangsbeleid',
+        aql: 'AQL',
+        audit: 'Audittrail',
         compositions: 'Composities',
         console: 'Console',
         contributions: 'Bijdragen',
@@ -69,6 +76,7 @@ export const nl: Messages = {
         preferences: 'Voorkeuren',
         problems: 'Problemen',
         queries: 'Queries',
+        query: 'Query',
         record: 'Dossier',
         records: 'Dossiers',
         registers: 'Registers',
@@ -92,6 +100,7 @@ export const nl: Messages = {
         rule: 'Deze omgeving mag geen echte patiëntgegevens bevatten.',
     },
     notices: {
+        accessSaved: 'Het CDR heeft de nieuwe versie van de toegangsinstellingen opgeslagen.',
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
         compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
         compositionSaved: 'Het CDR heeft de nieuwe versie van de compositie opgeslagen.',
@@ -100,6 +109,7 @@ export const nl: Messages = {
         extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
         preferencesSaved: 'Uw voorkeuren zijn in deze browser bewaard.',
+        querySaved: 'Het CDR heeft de opgeslagen query opgeslagen.',
         queryVersionDeleted: 'Het CDR heeft de versie van de opgeslagen query verwijderd.',
         statusSaved: 'Het CDR heeft de nieuwe versie van de EHR-status opgeslagen.',
         tagRemoved: 'Het CDR heeft de tag verwijderd.',
@@ -179,8 +189,10 @@ export const nl: Messages = {
         } as Record<string, string>,
     },
     // The words of each page, from the page's own file, in name order.
+    access,
     accessLog,
     accessLogEntry,
+    audit,
     composition,
     compositionEdit,
     compositions,
@@ -199,6 +211,7 @@ export const nl: Messages = {
     patients,
     preferences,
     problems,
+    query,
     registers,
     results,
     role,
