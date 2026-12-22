@@ -115,6 +115,7 @@ ehr_access_get_at_time	false	-	-	Some((Read, Ehr))	-	false	false
 ehr_access_get_by_version_id	false	-	-	Some((Read, Ehr))	-	false	false
 ehr_access_log_get	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 ehr_access_log_list	false	-	-	Some((Read, ApplicationActivity))	-	false	false
+ehr_access_update	false	-	-	Some((Update, Ehr))	-	false	false
 ehr_create	true	Some(Clinical)	true	Some((Create, Ehr))	Create	false	false
 ehr_create_with_id	true	Some(Clinical)	true	Some((Create, Ehr))	Create	false	false
 ehr_get_by_id	true	Some(Clinical)	false	Some((Read, Ehr))	Read	false	false
@@ -229,6 +230,7 @@ versioned_composition_get	true	Some(Clinical)	false	Some((Read, Composition))	Re
 versioned_composition_revision_history	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
 versioned_composition_version_get_at_time	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
 versioned_composition_version_get_by_id	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
+versioned_directory_revision_history	false	-	-	Some((Read, Directory))	-	false	false
 versioned_ehr_access_get	false	-	-	Some((Read, Ehr))	-	false	false
 versioned_ehr_access_revision_history	false	-	-	Some((Read, Ehr))	-	false	false
 versioned_ehr_access_version_get_at_time	false	-	-	Some((Read, Ehr))	-	false	false

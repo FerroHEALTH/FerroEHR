@@ -232,7 +232,7 @@ async fn probe_and_record(pool: &PgPool, claim: ProbeClaim<'_>) -> Result<Reach,
 /// The error for a pool that failed: a connect the database refused or reset
 /// ([`is_unreachable`]) records the outage, as a probe would, so the next
 /// acquire answers at once instead of connecting again.
-fn pool_failed(key: &str, error: sqlx::Error) -> AcquireError {
+pub(super) fn pool_failed(key: &str, error: sqlx::Error) -> AcquireError {
     if !is_unreachable(&error) {
         return AcquireError(Cause::Pool(error));
     }

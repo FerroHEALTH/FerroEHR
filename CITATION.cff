@@ -9,7 +9,7 @@ type: software
 title: "FerroEHR"
 abstract: >-
   A pure-Rust, openEHR-specification-conformant clinical data repository
-  (CDR): ITS-REST 1.1.0 REST API, AQL 1.1 query language, and the openEHR
+  (CDR): ITS-REST 1.2.0 (development) REST API, AQL 1.2 (development) query language, and the openEHR
   RM 1.2.0 reference model on PostgreSQL-19-native storage. The openEHR
   specification layer is generated from the official machine-readable
   specifications. Its openEHR conformance is measured with Veredictum, a
@@ -38,5 +38,5 @@ keywords:
   - ITS-REST
   - Rust
   - PostgreSQL
-version: 6.0.0-rc11
-date-released: 2026-12-17
+version: 6.0.0-rc12
+date-released: 2026-12-21

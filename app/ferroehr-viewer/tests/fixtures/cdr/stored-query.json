@@ -1,0 +1,5 @@
+[
+  { "name": "org.example.vitals::latest_blood_pressure", "type": "AQL", "version": "1.0.0", "saved": "2026-11-02T10:00:00Z", "q": "SELECT c/context/start_time/value AS time,\n       o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic\nFROM EHR e[ehr_id/value = $ehr_id]\n  CONTAINS COMPOSITION c\n  CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]\nORDER BY c/context/start_time/value DESC" },
+  { "name": "org.example.vitals::latest_blood_pressure", "type": "AQL", "version": "1.1.0", "saved": "2026-11-09T10:00:00Z", "q": "SELECT c/context/start_time/value AS time,\n       o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic\nFROM EHR e[ehr_id/value = $ehr_id]\n  CONTAINS COMPOSITION c\n  CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]\nWHERE c/context/start_time/value >= $since\nORDER BY c/context/start_time/value DESC" },
+  { "name": "org.example.vitals::latest_blood_pressure_archive", "type": "AQL", "version": "2.0.0", "saved": "2026-10-01T10:00:00Z", "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c" }
+]

@@ -158,11 +158,12 @@ mod tests {
         );
     }
 
-    /// The group the repository connection agreed on with `peer`, whose
-    /// certificate no root trusts, so the connection ends after the key exchange.
-    async fn agreed_by_the_repository(
+    /// The groups the repository connection offered `peer` and the group it
+    /// agreed on; no root trusts the peer's certificate, so the connection
+    /// ends after the key exchange.
+    async fn seen_by_the_repository(
         peer: &ferrohealth_server::test_peer::KxPeer,
-    ) -> Option<rustls::NamedGroup> {
+    ) -> (Vec<rustls::NamedGroup>, Option<rustls::NamedGroup>) {
         let config = SyslogConfig {
             url: ferrohealth_secret::secret_url::SecretUrl::new(format!(
                 "tls://{}",
@@ -176,11 +177,15 @@ mod tests {
             repository.connect().await.is_err(),
             "the peer's certificate is trusted by no root"
         );
-        peer.agreed(0).expect("the connection is recorded")
+        (
+            peer.offered(0).expect("the connection is recorded"),
+            peer.agreed(0).expect("the connection is recorded"),
+        )
     }
 
-    /// The ARR connection prefers X25519MLKEM768 (RFC 10024) and agrees on
-    /// X25519 with a repository that lacks it.
+    /// The ARR connection offers X25519MLKEM768 (RFC 10024) first, then
+    /// X25519, P-256 and P-384, and agrees on X25519 with a repository that
+    /// offers only X25519.
     #[tokio::test]
     async fn the_repository_connection_prefers_x25519mlkem768_and_falls_back_to_x25519() {
         use rustls::crypto::aws_lc_rs::kx_group;
@@ -189,15 +194,21 @@ mod tests {
             kx_group::X25519MLKEM768,
         ])
         .expect("the peer starts");
+        let offered = vec![
+            rustls::NamedGroup::X25519MLKEM768,
+            rustls::NamedGroup::X25519,
+            rustls::NamedGroup::secp256r1,
+            rustls::NamedGroup::secp384r1,
+        ];
         assert_eq!(
-            Some(rustls::NamedGroup::X25519MLKEM768),
-            agreed_by_the_repository(&hybrid).await
+            (offered.clone(), Some(rustls::NamedGroup::X25519MLKEM768)),
+            seen_by_the_repository(&hybrid).await
         );
         let classical = ferrohealth_server::test_peer::KxPeer::start(vec![kx_group::X25519])
             .expect("the peer starts");
         assert_eq!(
-            Some(rustls::NamedGroup::X25519),
-            agreed_by_the_repository(&classical).await
+            (offered, Some(rustls::NamedGroup::X25519)),
+            seen_by_the_repository(&classical).await
         );
     }
 

@@ -10,7 +10,17 @@
 //! the test-scoped relaxations of `clippy.toml` reach their helpers too.
 
 #[cfg(test)]
+mod access;
+#[cfg(test)]
+mod access_log;
+#[cfg(test)]
 mod account;
+#[cfg(test)]
+mod amend;
+#[cfg(test)]
+mod aql;
+#[cfg(test)]
+mod compose;
 #[cfg(test)]
 mod composition;
 #[cfg(test)]
@@ -24,6 +34,10 @@ mod ehrs;
 #[cfg(test)]
 mod help;
 #[cfg(test)]
+mod parties;
+#[cfg(test)]
+mod party;
+#[cfg(test)]
 mod patients;
 #[cfg(test)]
 mod preferences;
@@ -34,8 +48,14 @@ mod provider;
 #[cfg(test)]
 mod record;
 #[cfg(test)]
+mod sandbox;
+#[cfg(test)]
 mod sign_in;
 #[cfg(test)]
 mod status;
 #[cfg(test)]
+mod stored;
+#[cfg(test)]
 mod support;
+#[cfg(test)]
+mod tags;

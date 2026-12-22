@@ -1,0 +1,13 @@
+{
+  "status": "UP",
+  "server_version": "6.0.0",
+  "openehr_rest_api_version": "1.1.0",
+  "timestamp": "2026-12-18T09:00:00Z",
+  "licence": { "state": "none", "configured_token": "absent" },
+  "deployment": {
+    "profile": "sandbox",
+    "gaps": ["shared_cluster", "open_subject_namespace"],
+    "accepted": []
+  },
+  "support": { "release_date": "2026-12-18", "support_ends": "2031-12", "status": "supported" }
+}
