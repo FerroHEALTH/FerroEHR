@@ -8,6 +8,7 @@ import {
     LoggedNote,
     PageHeader,
     StatusBadge,
+    buttonVariants,
     dateWriter,
     useFormat,
     useLocale,
@@ -17,6 +18,7 @@ import {
     type Tone,
 } from '@ferrohealth/ui';
 import { Head, router, usePage } from '@inertiajs/react';
+import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -87,18 +89,21 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
     const read = listing.state === 'read' ? listing.value : null;
     const [principal, setPrincipal] = useState(filters.principal ?? '');
 
+    // The days and filters a search narrows by, the same for the page and its export.
+    const narrowed = (next: Filters): Record<string, string> => ({
+        from: next.from,
+        to: next.to,
+        ...(next.failures ? { failures: 'true' } : {}),
+        ...(next.action ? { action: next.action } : {}),
+        ...(next.principal ? { principal: next.principal } : {}),
+    });
+
     const visit = (changed: Partial<Filters>) => {
         const next = { ...filters, page: 0, ...changed };
-        router.get('/audit', {
-            from: next.from,
-            to: next.to,
-            ...(next.failures ? { failures: true } : {}),
-            ...(next.action ? { action: next.action } : {}),
-            ...(next.principal ? { principal: next.principal } : {}),
-            page: next.page,
-            size: next.size,
-        });
+        router.get('/audit', { ...narrowed(next), page: next.page, size: next.size });
     };
+
+    const exported = `/audit/export?${new URLSearchParams(narrowed(filters)).toString()}`;
 
     const patient = (subject: Subject) => {
         switch (subject.state) {
@@ -166,7 +171,19 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <PageHeader title={t.title} description={t.line} />
+                <PageHeader
+                    title={t.title}
+                    description={t.line}
+                    secondary={
+                        // A user the CDR lets read the trail may export it; any other read shows no button.
+                        read ? (
+                            <a href={exported} download className={buttonVariants({ variant: 'outline' })}>
+                                <DownloadIcon aria-hidden="true" />
+                                {t.export}
+                            </a>
+                        ) : undefined
+                    }
+                />
                 <DataTable
                     caption={t.caption}
                     columns={columns}

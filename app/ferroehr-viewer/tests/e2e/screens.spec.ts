@@ -646,6 +646,20 @@ test('the audit trail narrowed to one principal', async ({ page }) => {
     await capture(page, 'audit-principal');
 });
 
+test('the audit trail exported as the FHIR Bundle of the CDR', async ({ page }) => {
+    await page.goto('/audit?failures=true');
+    const link = page.getByRole('link', { name: 'Export' });
+    const href = await link.getAttribute('href');
+    expect(href).toMatch(/^\/audit\/export\?.*failures=true/);
+    const answer = await page.request.get(href ?? '');
+    expect(answer.headers()['content-type']).toBe('application/fhir+json');
+    expect(answer.headers()['cache-control']).toBe('no-store');
+    expect((await answer.json()).resourceType).toBe('Bundle');
+    const downloaded = page.waitForEvent('download');
+    await link.click();
+    expect((await downloaded).suggestedFilename()).toMatch(/^audit-trail-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.json$/);
+});
+
 test('the party list', async ({ page }) => {
     await page.goto('/parties');
     await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();

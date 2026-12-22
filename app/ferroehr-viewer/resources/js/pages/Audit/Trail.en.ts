@@ -9,6 +9,7 @@ export const audit = {
     time: 'Time',
     principal: 'Principal',
     principalSearch: 'Principal…',
+    export: 'Export',
     event: 'Event',
     action: 'Action',
     patient: 'Patient',

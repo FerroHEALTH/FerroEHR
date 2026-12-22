@@ -17,14 +17,14 @@ use std::fmt;
 use ferrohealth_secret::secret::Secret;
 use http::{Method, StatusCode};
 use jiff::Timestamp;
-use openehr_its::rest::client::{ClientError, Request};
+use openehr_its::rest::client::{Answer, ClientError, Request};
 use serde::Deserialize;
 
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The media type of a FHIR R4 JSON document (FHIR R4 `http.html`, "Content
 /// Types and encodings").
-const FHIR_JSON: &str = "application/fhir+json";
+pub const FHIR_JSON: &str = "application/fhir+json";
 
 /// An `AuditEvent.outcome` (FHIR R4 `valueset-audit-event-outcome`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
@@ -289,15 +289,36 @@ impl Cdr {
         credential: &Credential,
         query: &AuditQuery,
     ) -> Result<AuditBundle, CdrError> {
+        let answer = self.audit_search(credential, query).await?;
+        answer.json().map_err(|source| CdrError::Call { source })
+    }
+
+    /// The searchset Bundle `query` selects, as the bytes the CDR answered,
+    /// for a download that adds nothing to them.
+    ///
+    /// # Errors
+    /// The errors of [`Cdr::audit_events`] but the decoding.
+    pub async fn audit_export(
+        &self,
+        credential: &Credential,
+        query: &AuditQuery,
+    ) -> Result<Vec<u8>, CdrError> {
+        Ok(self.audit_search(credential, query).await?.body().to_vec())
+    }
+
+    /// The ITI-81 search `query` asks for (`GET {root}fhir/r4/AuditEvent`).
+    async fn audit_search(
+        &self,
+        credential: &Credential,
+        query: &AuditQuery,
+    ) -> Result<Answer, CdrError> {
         let mut request = Request::new(Method::GET, String::from("/AuditEvent"));
         request.raw_query(&query.query_string());
         request
             .header("Accept", FHIR_JSON)
             .map_err(|source: ClientError| CdrError::Call { source })?;
-        let answer = self
-            .answer(&self.fhir, request, credential, StatusCode::OK)
-            .await?;
-        answer.json().map_err(|source| CdrError::Call { source })
+        self.answer(&self.fhir, request, credential, StatusCode::OK)
+            .await
     }
 }
 

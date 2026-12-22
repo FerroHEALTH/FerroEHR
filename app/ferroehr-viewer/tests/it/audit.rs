@@ -210,3 +210,122 @@ async fn a_trail_the_cdr_cannot_read_is_drawn_as_its_failure() {
         .equals("trail.listing.state", "failed")
         .equals("trail.listing.failure.status", 503);
 }
+
+#[tokio::test]
+async fn the_export_is_the_cdrs_bundle_unchanged_and_never_cached() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_trail(&viewer).await;
+    let answer = viewer
+        .app
+        .get("/audit/export?from=2026-12-17&to=2026-12-18&failures=true")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer.assert_ok();
+    answer.assert_header("content-type", "application/fhir+json");
+    answer.assert_header(
+        "content-disposition",
+        "attachment; filename=\"audit-trail-2026-12-17-2026-12-18.json\"",
+    );
+    answer.assert_header("cache-control", "no-store");
+    let sent = fixture("audit-events.json").expect("a fixture");
+    assert_eq!(
+        answer.text(),
+        sent,
+        "the download is the CDR's Bundle, byte for byte"
+    );
+}
+
+#[tokio::test]
+async fn the_export_adds_no_patient_name_or_birth_date() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_trail(&viewer).await;
+    let answer = viewer
+        .app
+        .get("/audit/export?from=2026-12-18")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer.assert_ok();
+    let body = answer.text();
+    assert!(
+        !body.contains("Jordan Sample"),
+        "the export names no patient"
+    );
+    assert!(
+        !body.contains("1980-01-01"),
+        "the export carries no birth date"
+    );
+}
+
+#[tokio::test]
+async fn the_export_asks_for_the_trails_filters_from_the_first_record() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    Mock::given(method("GET"))
+        .and(path(AUDIT_EVENTS))
+        .and(query_param("action", "R"))
+        .and(query_param("agent", "svc-lab-interface"))
+        .and(query_param("_count", "1000"))
+        .and(query_param("_offset", "0"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r#"{"resourceType":"Bundle","type":"searchset","total":0}"#,
+            "application/fhir+json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .get("/audit/export?from=2026-12-18&action=R&principal=svc-lab-interface&page=3&size=50")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_ok();
+}
+
+#[tokio::test]
+async fn an_export_the_cdr_refuses_is_a_403() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    Mock::given(method("GET"))
+        .and(path(AUDIT_EVENTS))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .get("/audit/export?from=2026-12-18")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_forbidden();
+}
+
+#[tokio::test]
+async fn an_export_the_cdr_cannot_read_answers_its_status() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    Mock::given(method("GET"))
+        .and(path(AUDIT_EVENTS))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .get("/audit/export?from=2026-12-18")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_not_found();
+}
+
+#[tokio::test]
+async fn the_export_is_behind_the_sign_in() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    viewer
+        .app
+        .get("/audit/export")
+        .await
+        .assert_redirect_to("/sign-in");
+}

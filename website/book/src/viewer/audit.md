@@ -35,3 +35,11 @@ patient list records each patient a page names.
 ![The audit trail narrowed to the records of one principal](img/audit-principal.png)
 
 [The same page in the dark theme](img/audit-principal-dark.png)
+
+**Export** downloads the records the filters select as the FHIR R4
+searchset Bundle the CDR's ITI-81 search answers (`application/fhir+json`),
+up to 1000 records, the format any ATNA tool reads. The viewer passes the
+Bundle through unchanged, so the CDR's masking and access rules hold, and
+adds no patient name or birth date. The file is named by its days only,
+and the browser keeps no copy of it. The button shows when the CDR lets you
+read the trail.

@@ -22,7 +22,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Deserialize;
 
-use crate::cdr::audit::{Action, AuditBundle, AuditQuery};
+use crate::cdr::audit::{Action, AuditBundle, AuditQuery, FHIR_JSON};
 use crate::cdr::patients::PatientQuery;
 use crate::cdr::{Cdr, CdrError, Credential, FailureKind};
 use crate::config::Site;
@@ -34,6 +34,7 @@ use crate::views::user::Signed;
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/audit", index);
+    route.get("/audit/export", export);
 }
 
 /// What a page of the trail asks for: a range of days, two filters and a
@@ -68,27 +69,7 @@ pub async fn index(
     Query(query): Query<TrailQuery>,
 ) -> laravel::Result<Page> {
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
-    let today = laravel::now()
-        .timestamp()
-        .to_zoned_datetime(zone.clone())
-        .date();
-    let from = query.from.unwrap_or(today);
-    let page_size = query
-        .size
-        .filter(|size| PAGE_SIZES.contains(size))
-        .unwrap_or(PAGE_SIZES[0]);
-    let filters = Filters {
-        from,
-        to: query.to.filter(|to| *to >= from).unwrap_or(from),
-        failures: query.failures.unwrap_or(false),
-        action: query.action,
-        principal: query
-            .principal
-            .map(|principal| principal.trim().to_owned())
-            .filter(|principal| !principal.is_empty()),
-        page: query.page.unwrap_or(0),
-        size: page_size,
-    };
+    let filters = filters(query, &zone);
     let read = page(&cdr, &credential, &filters, &zone).await;
     // NOTE: ITI-81 is the CDR's admin role's; a refusal of it is the no-access page.
     if read
@@ -104,14 +85,85 @@ pub async fn index(
     Ok(inertia::render("Audit/Trail", props! { trail => trail }))
 }
 
-/// The page `filters` choose, with each patient it names read from the
-/// patient list.
-async fn page(
-    cdr: &Cdr,
-    credential: &Credential,
-    filters: &Filters,
-    zone: &TimeZone,
-) -> Result<Listing, CdrError> {
+/// `GET /audit/export`: the records the trail's filters select, as the FHIR
+/// R4 searchset Bundle the CDR answers, for any ATNA tool to read.
+///
+/// # Errors
+/// A `403` when the CDR refuses the user the trail, and the CDR's own status,
+/// or a `502` when it gave none, when the read fails otherwise.
+pub async fn export(
+    cdr: Inject<Cdr>,
+    site: Inject<Site>,
+    Signed(credential): Signed,
+    Query(query): Query<TrailQuery>,
+) -> laravel::Result<Response> {
+    let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
+    let filters = filters(query, &zone);
+    // NOTE: a day the site's zone cannot place is no search to send.
+    let Ok(mut search) = search(&filters, &zone) else {
+        laravel::abort!(StatusCode::BAD_REQUEST);
+    };
+    // NOTE: IHE ITI-81 §3.81.4.1.3, the CDR's Bundle is the download, its masking and access rules with it.
+    search.offset = 0;
+    // NOTE: the CDR's ITI-81 search pages at most 1000 records; a longer trail carries its `next` link.
+    search.count = 1000;
+    let bundle = match cdr.audit_export(&credential, &search).await {
+        Ok(bundle) => bundle,
+        Err(error) => {
+            let failure = error.failure();
+            tracing::warn!(read = "audit export", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+            let status = match failure.kind {
+                FailureKind::Forbidden => StatusCode::FORBIDDEN,
+                _ => failure
+                    .status
+                    .and_then(|status| StatusCode::from_u16(status).ok())
+                    .unwrap_or(StatusCode::BAD_GATEWAY),
+            };
+            laravel::abort!(status);
+        }
+    };
+    let disposition = format!(
+        "attachment; filename=\"audit-trail-{}-{}.json\"",
+        filters.from, filters.to
+    );
+    Ok((
+        [
+            (http::header::CONTENT_TYPE, FHIR_JSON.to_owned()),
+            (http::header::CONTENT_DISPOSITION, disposition),
+        ],
+        bundle,
+    )
+        .into_response())
+}
+
+/// What the query asks for, with the default of each missing or invalid
+/// part: today in `zone`, one day, no filter, the first page of the first size.
+fn filters(query: TrailQuery, zone: &TimeZone) -> Filters {
+    let today = laravel::now()
+        .timestamp()
+        .to_zoned_datetime(zone.clone())
+        .date();
+    let from = query.from.unwrap_or(today);
+    Filters {
+        from,
+        to: query.to.filter(|to| *to >= from).unwrap_or(from),
+        failures: query.failures.unwrap_or(false),
+        action: query.action,
+        principal: query
+            .principal
+            .map(|principal| principal.trim().to_owned())
+            .filter(|principal| !principal.is_empty()),
+        page: query.page.unwrap_or(0),
+        size: query
+            .size
+            .filter(|size| PAGE_SIZES.contains(size))
+            .unwrap_or(PAGE_SIZES[0]),
+    }
+}
+
+/// The ITI-81 search for the page `filters` choose, its days as instants of
+/// `zone`.
+fn search(filters: &Filters, zone: &TimeZone) -> Result<AuditQuery, CdrError> {
     let from = filters
         .from
         .to_zoned_datetime(zone.clone())
@@ -121,7 +173,7 @@ async fn page(
         .saturating_add(1.day())
         .to_zoned_datetime(zone.clone())
         .map_err(|_bound| CdrError::Shape)?;
-    let query = AuditQuery {
+    Ok(AuditQuery {
         from: from.timestamp(),
         to: to.timestamp(),
         failures: filters.failures,
@@ -129,7 +181,18 @@ async fn page(
         principal: filters.principal.clone(),
         offset: filters.page.saturating_mul(u32::from(filters.size)),
         count: filters.size,
-    };
+    })
+}
+
+/// The page `filters` choose, with each patient it names read from the
+/// patient list.
+async fn page(
+    cdr: &Cdr,
+    credential: &Credential,
+    filters: &Filters,
+    zone: &TimeZone,
+) -> Result<Listing, CdrError> {
+    let query = search(filters, zone)?;
     let bundle = cdr.audit_events(credential, &query).await?;
     let people = people(cdr, credential, &bundle).await;
     let rows = bundle
