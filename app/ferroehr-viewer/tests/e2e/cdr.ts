@@ -165,6 +165,21 @@ function contributionPage() {
 /** An EHR, below the root. */
 const EHR = /^openehr\/v1\/ehr\/[0-9a-f-]+$/;
 
+/** An ADL 1.4 operational template, below the root: every one is answered with the corpus's CKM vital signs. */
+const TEMPLATE = /^openehr\/v1\/definition\/template\/adl1\.4\/.+$/;
+
+/** The CKM vital signs operational template of the corpus. */
+const VITAL_SIGNS = new URL('../../../../corpus/templates/ckm/vital-signs.opt', import.meta.url);
+
+/** A new composition of an EHR, below the root. */
+const NEW_COMPOSITION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/composition$/;
+
+/** The magnitude that makes the stub refuse a new composition as the template would, `422`. */
+const REFUSED_MAGNITUDE = 999;
+
+/** The version id the stub gives a new composition: the invented base version. */
+const CREATED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1';
+
 /** The revision history of an EHR's status, below the root. */
 const STATUS_HISTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history$/;
 
@@ -381,6 +396,22 @@ const server = createServer((request, response) => {
             const document = documents.get(accept);
             response.writeHead(document ? 200 : 406, { 'content-type': accept, 'cache-control': 'no-store' });
             response.end(document ?? '');
+            return;
+        }
+        if (request.method === 'GET' && below !== null && TEMPLATE.test(below)) {
+            response.writeHead(200, { 'content-type': 'application/xml', 'cache-control': 'no-store' });
+            response.end(readFileSync(VITAL_SIGNS));
+            return;
+        }
+        if (request.method === 'POST' && below !== null && NEW_COMPOSITION.test(below)) {
+            const document = JSON.parse(await body(request)) as Record<string, unknown>;
+            if (Object.values(document).includes(REFUSED_MAGNITUDE)) {
+                response.writeHead(422, headers);
+                response.end(JSON.stringify({ message: 'the template refuses the composition' }));
+                return;
+            }
+            response.writeHead(201, { etag: `W/"${CREATED}"`, 'cache-control': 'no-store' });
+            response.end();
             return;
         }
         if (request.method === 'PUT' && below !== null && (EHR_STATUS.test(below) || EHR_ACCESS.test(below))) {

@@ -14,6 +14,8 @@ mod access;
 #[cfg(test)]
 mod account;
 #[cfg(test)]
+mod compose;
+#[cfg(test)]
 mod composition;
 #[cfg(test)]
 mod compositions;

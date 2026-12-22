@@ -5,6 +5,7 @@
 
 pub mod access;
 pub mod auth;
+pub mod compose;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;

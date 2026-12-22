@@ -238,3 +238,39 @@ export type AccessSettings =
           directives: AccessDirective[];
       }
     | { kind: 'other'; scheme: string | null };
+
+/** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */
+export type Bounds = { min: number | null; max: number | null };
+
+/** The kind of an input's value (Simplified Formats `master04`, "Web Template Metadata"). */
+export type InputKind =
+    | 'TEXT'
+    | 'CODED_TEXT'
+    | 'DATE'
+    | 'TIME'
+    | 'DATETIME'
+    | 'BOOLEAN'
+    | 'INTEGER'
+    | 'DECIMAL'
+    | 'DURATION'
+    | 'QUANTITY'
+    | 'COUNT'
+    | 'PROPORTION';
+
+/** One input of a form's field, by the FLAT key it writes (`views::form::Input`). */
+export type FormInput = {
+    key: string;
+    suffix: string | null;
+    kind: InputKind;
+    choices: { value: string; label: string; bounds?: Bounds }[];
+    bounds?: Bounds;
+};
+
+/** One field of a form (`views::form::Field`). */
+export type FormField = { key: string; label: string; required: boolean; rmType: string; inputs: FormInput[] };
+
+/** The fields under one item of the composition (`views::form::Group`). */
+export type FormGroup = { name: string; archetype: string | null; fields: FormField[] };
+
+/** The form a template builds (`views::form::Form`). */
+export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
