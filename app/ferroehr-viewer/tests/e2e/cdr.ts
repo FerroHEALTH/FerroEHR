@@ -263,7 +263,7 @@ function contributionPage() {
 /** An EHR, below the root. */
 const EHR = /^openehr\/v1\/ehr\/[0-9a-f-]+$/;
 
-/** An ADL 1.4 operational template, below the root: every one is answered with the corpus's CKM vital signs. */
+/** An ADL 1.4 operational template, below the root: the corpus's CKM vital signs answer the OPT of every one. */
 const TEMPLATE = /^openehr\/v1\/definition\/template\/adl1\.4\/.+$/;
 
 /** The CKM vital signs operational template of the corpus. */
@@ -582,7 +582,12 @@ const server = createServer((request, response) => {
             response.end(document ?? '');
             return;
         }
-        if (request.method === 'GET' && below !== null && TEMPLATE.test(below)) {
+        if (
+            request.method === 'GET' &&
+            below !== null &&
+            TEMPLATE.test(below) &&
+            request.headers.accept?.startsWith('application/xml')
+        ) {
             response.writeHead(200, { 'content-type': 'application/xml', 'cache-control': 'no-store' });
             response.end(readFileSync(VITAL_SIGNS));
             return;
