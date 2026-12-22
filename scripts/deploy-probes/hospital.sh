@@ -90,10 +90,10 @@ services:
   # FerroSMART's EHR launch under its own client.
   ferroehr-viewer:
     environment:
-      FERROEHR_VIEWER__LAUNCH__RESOURCE: 
+      FERROEHR_VIEWER__LAUNCH__RESOURCE: $HS_BASE
       FERROEHR_VIEWER__LAUNCH__APP__0__NAME: Hospital app
-      FERROEHR_VIEWER__LAUNCH__APP__0__CLIENT_ID: 
-      FERROEHR_VIEWER__LAUNCH__APP__0__LAUNCH_URL: 
+      FERROEHR_VIEWER__LAUNCH__APP__0__CLIENT_ID: $HS_APP
+      FERROEHR_VIEWER__LAUNCH__APP__0__LAUNCH_URL: $HS_LAUNCH_URL
   # Grants the SCIM client \`hospital-scim\` scim_provision in the CDR for
   # FerroSMART's binding issuer, on the operator's authority, as the
   # quickstart's ferroehr-grant does for its own client.

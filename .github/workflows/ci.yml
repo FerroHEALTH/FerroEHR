@@ -2380,13 +2380,6 @@ jobs:
           path: docs/conformance/deployment/compose.json
           if-no-files-found: warn
 
-  # ── The hospital scenario behind FerroSMART (#5832, #5833) ───────────────────
-  # The hospital family of the deployment harness, once per upstream identity
-  # provider of FerroSMART, the SMART authorization server that issues every
-  # token the scenario presents: Keycloak and ZITADEL, each pinned by digest in
-  # the overlays docs/VERSIONS.md names. It packages the server binary the
-  # ui-e2e-binary lane builds. The merge queue skips it: the pull request's
-  # run of the same tree proved it.
   # The viewer binary of the tree, which the hospital scenario packages to
   # launch its app from a record (#7779); the image build adds the bundle.
   hospital-viewer-binary:
@@ -2427,6 +2420,13 @@ jobs:
           path: hospital-viewer-build/ferroehr-viewer
           if-no-files-found: error
 
+  # ── The hospital scenario behind FerroSMART (#5832, #5833) ───────────────────
+  # The hospital family of the deployment harness, once per upstream identity
+  # provider of FerroSMART, the SMART authorization server that issues every
+  # token the scenario presents: Keycloak and ZITADEL, each pinned by digest in
+  # the overlays docs/VERSIONS.md names. It packages the server binary the
+  # ui-e2e-binary lane builds and the viewer of hospital-viewer-binary. The merge
+  # queue skips it: the pull request's run of the same tree proved it.
   deploy-probe-hospital:
     name: deploy-probe hospital (${{ matrix.upstream }})
     needs: [changes, ui-e2e-binary, hospital-viewer-binary]
