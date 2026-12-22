@@ -43,7 +43,7 @@ use crate::config::Site;
 use crate::http::handlers::record::header;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
-use crate::views::access::{ACCESS_DIRECTIVES, Settings, directive_settings};
+use crate::views::access_settings::{ACCESS_DIRECTIVES, Settings, directive_settings};
 use crate::views::composition::revisions;
 use crate::views::part::Part;
 use crate::views::user::Signed;

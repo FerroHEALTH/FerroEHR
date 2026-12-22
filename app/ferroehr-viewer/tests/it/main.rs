@@ -10,9 +10,9 @@
 //! the test-scoped relaxations of `clippy.toml` reach their helpers too.
 
 #[cfg(test)]
-mod access;
-#[cfg(test)]
 mod access_log;
+#[cfg(test)]
+mod access_settings;
 #[cfg(test)]
 mod account;
 #[cfg(test)]
