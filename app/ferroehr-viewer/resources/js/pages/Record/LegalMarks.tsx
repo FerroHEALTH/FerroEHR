@@ -278,26 +278,21 @@ export default function RecordLegalMarks({
         {
             id: 'ground',
             header: t.ground,
-            cell: ({ row }) => (
-                <span className="whitespace-normal">{t.grounds[row.original.ground] ?? row.original.ground}</span>
-            ),
+            cell: ({ row }) => t.grounds[row.original.ground] ?? row.original.ground,
         },
         { id: 'covers', header: t.covers, cell: ({ row }) => coverage(row.original.covers) },
         {
             id: 'placed',
             header: t.placed,
-            cell: ({ row }) => <span className="whitespace-nowrap">{date(row.original.placed)}</span>,
-            meta: { phone: 'under' },
+            cell: ({ row }) => date(row.original.placed),
+            meta: { oneLine: true, phone: 'under' },
         },
         {
             id: 'lifted',
             header: t.lifted,
             cell: ({ row }) =>
-                row.original.lifted ? (
-                    <span className="whitespace-nowrap">{date(row.original.lifted)}</span>
-                ) : (
-                    <Badge variant="outline">{t.open}</Badge>
-                ),
+                row.original.lifted ? date(row.original.lifted) : <Badge variant="outline">{t.open}</Badge>,
+            meta: { oneLine: true },
         },
     ];
     const delayColumns: DataTableColumn<DelayRow>[] = [
@@ -321,25 +316,22 @@ export default function RecordLegalMarks({
         {
             id: 'basis',
             header: t.basis,
-            cell: ({ row }) => (
-                <span className="whitespace-normal">
-                    {row.original.basis === 'category' ? t.byCategory : (row.original.note ?? '')}
-                </span>
-            ),
+            cell: ({ row }) => (row.original.basis === 'category' ? t.byCategory : (row.original.note ?? '')),
             meta: { phone: 'hide' },
         },
         {
             id: 'ends',
             header: t.ends,
-            cell: ({ row }) => <span className="whitespace-nowrap">{date(row.original.ends)}</span>,
-            meta: { phone: 'under' },
+            cell: ({ row }) => date(row.original.ends),
+            meta: { oneLine: true, phone: 'under' },
         },
         {
             id: 'release',
             header: t.release,
+            meta: { oneLine: true },
             cell: ({ row }) =>
                 row.original.released ? (
-                    <span className="text-muted-foreground whitespace-nowrap">
+                    <span className="text-muted-foreground">
                         {fill(t.released, { date: date(row.original.released) })}
                     </span>
                 ) : (

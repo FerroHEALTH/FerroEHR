@@ -10,15 +10,18 @@ import { error } from '@/pages/Error.en';
 import { help } from '@/pages/Help.en';
 import { parties } from '@/pages/Parties.en';
 import { party } from '@/pages/Party.en';
+import { partyForm } from '@/pages/PartyForm.en';
 import { patients } from '@/pages/Patients.en';
 import { importExtract } from '@/pages/Patients/ImportExtract.en';
 import { newEhr } from '@/pages/Patients/NewEhr.en';
 import { preferences } from '@/pages/Preferences.en';
 import { query } from '@/pages/Queries/Aql.en';
+import { build } from '@/pages/Queries/Build.en';
 import { stored } from '@/pages/Queries/Stored.en';
 import { access } from '@/pages/Record/Access.en';
 import { accessLog } from '@/pages/Record/AccessLog.en';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.en';
+import { care } from '@/pages/Record/Care.en';
 import { composition } from '@/pages/Record/Composition.en';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.en';
 import { compositions } from '@/pages/Record/Compositions.en';
@@ -57,11 +60,14 @@ export const en = {
         accessPolicy: 'Access policy',
         aql: 'AQL',
         audit: 'Audit trail',
+        build: 'Build',
+        care: 'Care',
         compositions: 'Compositions',
         console: 'Console',
         contributions: 'Contributions',
         dashboard: 'Overview',
         editComposition: 'Edit as a new version',
+        editParty: 'Edit',
         grants: 'Roles and grants',
         help: 'Help',
         importExtract: 'Import EHR Extract',
@@ -69,6 +75,7 @@ export const en = {
         medication: 'Medication',
         newComposition: 'New composition',
         newEhr: 'New EHR',
+        newParty: 'New party',
         overview: 'Overview',
         parties: 'Parties',
         party: 'Party',
@@ -101,6 +108,7 @@ export const en = {
     },
     notices: {
         accessSaved: 'The CDR saved the new version of the access settings.',
+        careAdded: 'The CDR added the care relationship.',
         compositionCreated: 'The CDR committed the composition.',
         compositionHeld: 'The CDR holds the composition from the person.',
         compositionReleased: 'The CDR released the composition to the person.',
@@ -110,6 +118,9 @@ export const en = {
         extractImported: 'The CDR imported the EHR Extract.',
         objectionRecorded: 'The CDR recorded the objection.',
         pageExpired: 'The page expired. Please try again.',
+        partOfRefused: 'The CDR created the party but refused its part of. Choose it again here.',
+        partyCreated: 'The CDR created the party.',
+        partySaved: 'The CDR saved the new version of the party.',
         preferencesSaved: 'Your preferences are saved in this browser.',
         querySaved: 'The CDR saved the stored query.',
         queryVersionDeleted: 'The CDR deleted the stored query version.',
@@ -195,6 +206,8 @@ export const en = {
     accessLog,
     accessLogEntry,
     audit,
+    build,
+    care,
     composition,
     compositionEdit,
     compositions,
@@ -211,6 +224,7 @@ export const en = {
     newEhr,
     parties,
     party,
+    partyForm,
     patients,
     preferences,
     problems,

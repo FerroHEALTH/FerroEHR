@@ -10,15 +10,18 @@ import { error } from '@/pages/Error.nl';
 import { help } from '@/pages/Help.nl';
 import { parties } from '@/pages/Parties.nl';
 import { party } from '@/pages/Party.nl';
+import { partyForm } from '@/pages/PartyForm.nl';
 import { patients } from '@/pages/Patients.nl';
 import { importExtract } from '@/pages/Patients/ImportExtract.nl';
 import { newEhr } from '@/pages/Patients/NewEhr.nl';
 import { preferences } from '@/pages/Preferences.nl';
 import { query } from '@/pages/Queries/Aql.nl';
+import { build } from '@/pages/Queries/Build.nl';
 import { stored } from '@/pages/Queries/Stored.nl';
 import { access } from '@/pages/Record/Access.nl';
 import { accessLog } from '@/pages/Record/AccessLog.nl';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.nl';
+import { care } from '@/pages/Record/Care.nl';
 import { composition } from '@/pages/Record/Composition.nl';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.nl';
 import { compositions } from '@/pages/Record/Compositions.nl';
@@ -59,11 +62,14 @@ export const nl: Messages = {
         accessPolicy: 'Toegangsbeleid',
         aql: 'AQL',
         audit: 'Audittrail',
+        build: 'Bouwen',
+        care: 'Zorg',
         compositions: 'Composities',
         console: 'Console',
         contributions: 'Bijdragen',
         dashboard: 'Overzicht',
         editComposition: 'Bewerken als nieuwe versie',
+        editParty: 'Bewerken',
         grants: 'Rollen en machtigingen',
         help: 'Help',
         importExtract: 'EHR Extract importeren',
@@ -71,6 +77,7 @@ export const nl: Messages = {
         medication: 'Medicatie',
         newComposition: 'Nieuwe compositie',
         newEhr: 'Nieuw EHR',
+        newParty: 'Nieuwe partij',
         overview: 'Overzicht',
         parties: 'Partijen',
         party: 'Partij',
@@ -103,6 +110,7 @@ export const nl: Messages = {
     },
     notices: {
         accessSaved: 'Het CDR heeft de nieuwe versie van de toegangsinstellingen opgeslagen.',
+        careAdded: 'Het CDR heeft de zorgrelatie toegevoegd.',
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
         compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
         compositionReleased: 'Het CDR heeft de compositie vrijgegeven aan de persoon.',
@@ -112,6 +120,9 @@ export const nl: Messages = {
         extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
         objectionRecorded: 'Het CDR heeft het bezwaar vastgelegd.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
+        partOfRefused: 'Het CDR heeft de partij aangemaakt maar weigerde het onderdeel van. Kies het hier opnieuw.',
+        partyCreated: 'Het CDR heeft de partij aangemaakt.',
+        partySaved: 'Het CDR heeft de nieuwe versie van de partij opgeslagen.',
         preferencesSaved: 'Uw voorkeuren zijn in deze browser bewaard.',
         querySaved: 'Het CDR heeft de opgeslagen query opgeslagen.',
         queryVersionDeleted: 'Het CDR heeft de versie van de opgeslagen query verwijderd.',
@@ -197,6 +208,8 @@ export const nl: Messages = {
     accessLog,
     accessLogEntry,
     audit,
+    build,
+    care,
     composition,
     compositionEdit,
     compositions,
@@ -213,6 +226,7 @@ export const nl: Messages = {
     newEhr,
     parties,
     party,
+    partyForm,
     patients,
     preferences,
     problems,

@@ -191,6 +191,18 @@ export type RetentionFacts = {
 /** A composition a legal mark's dialog offers (`views::marks::Choice`). */
 export type MarkChoice = { voId: string; name: string; start: string | null };
 
+/** One care relationship of a record (`views::care::Row`). */
+export type CareRow = {
+    uid: string | null;
+    carer: Part<string>;
+    kind: string;
+    role: { text: string; code: string | null } | null;
+    from: string | null;
+    until: string | null;
+    path: 'direct' | 'team';
+    state: 'live' | 'planned' | 'ended';
+};
+
 /** One party of the party list (`views::parties::Row`). */
 export type PartyRow = {
     uid: string;
@@ -204,6 +216,9 @@ export type PartyRow = {
     roles: string[];
     relationships: number;
 };
+
+/** A care role: its text, its code and the code's terminology (`cdr::care_write::CareRole`). */
+export type CareRole = { text: string; code: string; terminology: string };
 
 /** What an item tag is on (`views::tags::Kind`). */
 export type TagKind = 'composition' | 'ehrStatus' | 'directory' | 'unknown';
@@ -394,6 +409,27 @@ export type AqlDiagnostic = {
 
 /** The check of an AQL text with the CDR's own parser (`views::aql::Checked`). */
 export type AqlChecked = { diagnostics: AqlDiagnostic[]; parameters: string[]; windowed: boolean };
+
+/** A template the builder can start from (`views::build::Template`). */
+export type BuildTemplate = { id: string; concept: string };
+
+/** The archetype root a data point lies under (`views::build::Root`). */
+export type BuildRoot = { rmType: string; archetypeId: string; label: string };
+
+/** A data point of a template (`views::build::Point`). */
+export type BuildPoint = {
+    key: string;
+    id: string;
+    label: string;
+    rmType: string;
+    root: BuildRoot;
+    path: string;
+    compared: string;
+    units: string[];
+};
+
+/** The template a query is built from (`views::build::Built`). */
+export type Built = { id: string; composition: string; points: BuildPoint[] };
 
 /** A register of the access policy (`cdr::registers::Register`). */
 export type RegisterKey = 'professionals' | 'careUnits' | 'agents';

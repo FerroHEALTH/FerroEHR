@@ -24,12 +24,17 @@ const answers = new Map<string, string>([
     ['GET openehr/v1/definition/template/adl1.4', 'templates-adl1.4.json'],
     ['GET openehr/v1/definition/template/adl2', 'templates-adl2.json'],
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
+    [
+        'GET extensions/v1/terminology/HL7_ParticipationType/value_set/http:%2F%2Fterminology.hl7.org%2FValueSet%2Fv3-ParticipationType',
+        'care-roles.json',
+    ],
 ]);
 
 /** The fixture each write is answered with, `201`, by method and path below the root. */
 const created = new Map<string, string>([
     ['POST openehr/v1/ehr', 'ehr-created.json'],
     ['POST extensions/v1/message/import', 'extract-imported.json'],
+    ['POST extensions/v1/care_relationship', 'care-relationships.json'],
 ]);
 
 /** The vital sign each archetype of the summary's strip holds, by the fixture it names. */
@@ -57,6 +62,7 @@ function countFixture(aql: string): string {
     if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time/value') && aql.endsWith('LIMIT 200'))
         return 'marks-compositions.json';
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
+    if (aql.includes('c/archetype_details/template_id/value = $template')) return 'stored-query-run.json';
     if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time')) return 'tag-compositions.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
@@ -110,20 +116,37 @@ const AUDITED: [number, string, string, string, string, string | null][] = [
     [9, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-1177'],
     [16, 'casey@acme.example', 'ehr_get', 'R', '4', 'SYN-000-9034'],
     [22, 'svc-ferrotask', 'query_aql_post', 'E', '0', null],
-    [25, 'lee@acme.example', 'composition_update', 'U', '0', 'SYN-000-5520'],
+    [
+        25,
+        'maximiliane.vandenbergh-oosterhuis@regional-hospital-group.acme.example',
+        'composition_update',
+        'U',
+        '0',
+        'SYN-000-5520',
+    ],
     [31, 'sam@acme.example', 'ehr_status_get', 'R', '0', 'SYN-000-1177'],
     [40, 'unknown-client', 'ehr_get', 'R', '8', null],
     [52, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-9034'],
     [64, 'casey@acme.example', 'directory_get', 'R', '0', 'SYN-000-5520'],
+    [
+        75,
+        'svc-regional-laboratory-results-interface-production@integration.acme-hospital.example',
+        'composition_create',
+        'C',
+        '0',
+        'SYN-000-1177',
+    ],
 ];
 
-/** A searchset of the invented audit records the search's `outcome` and `action` keep. */
+/** A searchset of the invented audit records the search's `outcome`, `action` and `agent` keep. */
 function auditBundle(search: URLSearchParams) {
     const outcomes = search.get('outcome')?.split(',');
     const action = search.get('action');
+    const agent = search.get('agent');
     const now = Date.now();
     const entry = AUDITED.filter(
-        ([, , , act, outcome]) => (!outcomes || outcomes.includes(outcome)) && (!action || act === action),
+        ([, who, , act, outcome]) =>
+            (!outcomes || outcomes.includes(outcome)) && (!action || act === action) && (!agent || who === agent),
     ).map(([minutes, who, operation, act, outcome, subject], index) => ({
         resource: {
             resourceType: 'AuditEvent',
@@ -164,6 +187,13 @@ const PATIENT_LIST = 'extensions/v1/admin/patient-list';
  * composition. */
 const IMPORT_CHECK = 'extensions/v1/message/import-check';
 
+/** A UCUM unit's term, below the root, read with the attributes it names. */
+const UCUM_TERM = /^extensions\/v1\/terminology\/http:%2F%2Funitsofmeasure\.org\/term\/(.+)$/;
+
+/** The print symbols the stub's terminology answers, as FerroTERM answers UCUM `$lookup`; any other
+ * unit is unknown to it, so the page keeps its code. */
+const PRINT_SYMBOLS: Record<string, string> = { 'mm[Hg]': 'mm\u00a0Hg', Cel: '°C' };
+
 /** The access-delay register, below the root: a hold is recorded. */
 const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
 
@@ -201,6 +231,9 @@ const TARGET_TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^
 
 /** The item tags under one key of a composition or the status, below the root. */
 const TAG_KEY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^/]+\/tags\/[^/]+$/;
+
+/** The care relationships of a subject, below the root. */
+const CARE = 'extensions/v1/care_relationship';
 
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
@@ -481,7 +514,7 @@ function partyPage(aql: string, parameters: Record<string, string>) {
     return { columns: set.columns, rows };
 }
 
-/** The invented party `uid` of `kind`, or none. */
+/** The invented party `uid` of `kind`: a role, a party of the list or a carer, or none. */
 function demographicParty(kind: string, uid: string): unknown {
     if (kind === 'role' && uid.startsWith(POLICY_ROLE)) {
         const roles = JSON.parse(readFileSync(new URL('grant-roles.json', fixtures), 'utf8')) as { rows: [Party][] };
@@ -491,7 +524,11 @@ function demographicParty(kind: string, uid: string): unknown {
         return (JSON.parse(readFileSync(new URL('roles.json', fixtures), 'utf8')) as Record<string, unknown>)[uid];
     }
     const set = JSON.parse(readFileSync(new URL('parties.json', fixtures), 'utf8')) as { rows: [Party][] };
-    return set.rows.map(([party]) => party).find((party) => party.uid.value.startsWith(`${uid}::`));
+    const party = set.rows.map(([row]) => row).find((one) => one.uid.value.startsWith(`${uid}::`));
+    if (party || !['person', 'group', 'organisation'].includes(kind)) return party;
+    // The carers of `care-relationships.json` stand outside the party list.
+    const carer = JSON.parse(readFileSync(new URL(`carer-${kind}.json`, fixtures), 'utf8')) as Party;
+    return carer.uid.value.startsWith(`${uid}::`) ? carer : undefined;
 }
 
 /** The versions of a party, below the root (ITS-REST 1.1.0 Demographic API). */
@@ -561,6 +598,24 @@ const server = createServer((request, response) => {
                     : below === PATIENT_LIST
                       ? JSON.stringify({ patients: [], total: 0 })
                       : JSON.stringify([]),
+            );
+            return;
+        }
+        const ucum = request.method === 'GET' ? UCUM_TERM.exec(below ?? '') : null;
+        if (ucum?.[1]) {
+            const code = decodeURIComponent(ucum[1]);
+            const symbol = PRINT_SYMBOLS[code];
+            if (symbol === undefined || !url.searchParams.getAll('attribute').includes('printSymbol')) {
+                response.writeHead(404, headers);
+                response.end(JSON.stringify({ message: 'unknown term' }));
+                return;
+            }
+            response.writeHead(200, headers);
+            response.end(
+                JSON.stringify({
+                    terminology_id: 'http://unitsofmeasure.org',
+                    terms: { [code]: { code, text: code, attributes: { printSymbol: symbol } } },
+                }),
             );
             return;
         }
@@ -741,6 +796,15 @@ const server = createServer((request, response) => {
             response.end(readFileSync(new URL('ehr.json', fixtures)));
             return;
         }
+        if (request.method === 'GET' && below === CARE) {
+            response.writeHead(200, headers);
+            const relationships = JSON.parse(readFileSync(new URL('care-relationships.json', fixtures), 'utf8')) as {
+                time_validity: { upper_unbounded: boolean };
+            }[];
+            const all = url.searchParams.get('all') === 'true';
+            response.end(JSON.stringify(relationships.filter((one) => all || one.time_validity.upper_unbounded)));
+            return;
+        }
         if (request.method === 'GET' && below !== null && EHR_ACCESS.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('ehr-access.json', fixtures)));
@@ -772,6 +836,17 @@ const server = createServer((request, response) => {
             const party = demographicParty(demographic[1] ?? '', demographic[2] ?? '');
             response.writeHead(party ? 200 : 404, headers);
             response.end(JSON.stringify(party ?? { message: 'the stub CDR holds no such party' }));
+            return;
+        }
+        // A write of a party answers the invented ward, which the party page then reads.
+        const written =
+            below === null
+                ? null
+                : /^openehr\/v1\/demographic\/(person|organisation|group|agent|role)(\/[0-9a-f-]+)?$/.exec(below);
+        if (written && ((request.method === 'POST' && !written[2]) || (request.method === 'PUT' && written[2]))) {
+            await body(request);
+            response.writeHead(request.method === 'POST' ? 201 : 200, headers);
+            response.end(JSON.stringify(demographicParty('group', '1f00aa00-0000-4000-8000-000000000002')));
             return;
         }
         if (request.method === 'POST' && below === 'openehr/v1/query/aql') {
