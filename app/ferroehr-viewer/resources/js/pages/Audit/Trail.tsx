@@ -123,7 +123,13 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{moment(row.original.recorded)}</span>,
         },
-        { id: 'principal', header: t.principal, enableSorting: false, cell: ({ row }) => row.original.principal ?? '' },
+        {
+            id: 'principal',
+            header: t.principal,
+            enableSorting: false,
+            cell: ({ row }) => row.original.principal ?? '',
+            meta: { phone: 'under' },
+        },
         {
             id: 'event',
             header: t.event,
