@@ -235,7 +235,7 @@ secret from that file.
 | `site.territory` | none | The country the site cares in, an ISO 3166-1 alpha-2 code (`NL`), which every composition the viewer writes records as its territory. Without it the viewer writes no composition. A code ISO 3166-1 does not hold is a startup error. |
 | `site.products` | empty | The other FerroHEALTH products the site runs, `{ id, url }` each, for the product switcher. |
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
-| `cdr.management_path` | `/management/` | The path on the CDR's origin its management surface is mounted under, the CDR's own `management.base_path`. The [Server](server.md) pages read it. |
+| `cdr.management_base_url` | `/management/` on the origin of `cdr.base_url` | The CDR's management surface, its base path included. Set it when the CDR serves that surface on its own listener (`management.listen`) or under another path (`management.base_path`). The [Server](server.md) pages read it. A URL with user information is a startup error. |
 | `cdr.timeout` | `30s` | How long one call to the CDR may take. Zero is a startup error. |
 | `cdr.tls` | the platform's roots | `trust_roots_file`, `trust_roots_without_revocation_file`, `client_identity_file` and `min_version` of the connection to the CDR, as every FerroHEALTH client's TLS section. |
 | `sign_in.basic` | `false` | Offer the CDR account form. |

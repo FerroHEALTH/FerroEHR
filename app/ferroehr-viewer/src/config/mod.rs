@@ -162,9 +162,15 @@ pub struct Cdr {
     /// `openehr/v1/`, its extensions at `extensions/v1/` and its public
     /// status at `status`.
     pub base_url: String,
-    /// The path on the CDR's origin its management surface is mounted
-    /// under, the CDR's own `management.base_path`.
-    pub management_path: String,
+    /// The CDR's management surface, its base path included; `/management/`
+    /// on the origin of `base_url` when unset.
+    ///
+    /// The CDR can serve that surface from a listener of its own
+    /// (`management.listen`) and under another path (`management.base_path`),
+    /// so this names the whole address. No openEHR specification governs a
+    /// management surface: our own design.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub management_base_url: Option<String>,
     /// How long one call to the CDR may take.
     pub timeout: ferrohealth_config::units::Duration,
     /// `[cdr.tls]`: the trust roots beside the platform's, the client
@@ -176,7 +182,7 @@ impl Default for Cdr {
     fn default() -> Self {
         Self {
             base_url: String::from("http://127.0.0.1:8080/ferroehr/rest/"),
-            management_path: String::from("/management/"),
+            management_base_url: None,
             timeout: ferrohealth_config::units::Duration::from_secs(30),
             tls: TlsClientSection::default(),
         }
@@ -299,7 +305,13 @@ impl Config {
     /// [`Error::Launch`] for a refused `[launch]`.
     pub fn resolve(&self) -> Result<Settings, Error> {
         let root = base_url("cdr.base_url", &self.cdr.base_url)?;
-        let management = management(&root, &self.cdr.management_path)?;
+        let management = match &self.cdr.management_base_url {
+            Some(url) => base_url("cdr.management_base_url", url)?,
+            None => root.join("/management/").map_err(|source| Error::Url {
+                key: "cdr.base_url",
+                source,
+            })?,
+        };
         let timeout = match self.cdr.timeout.as_millis() {
             0 => return Err(Error::Zero { key: "cdr.timeout" }),
             millis => Duration::from_millis(millis),
@@ -374,24 +386,6 @@ impl SignInSection {
     }
 }
 
-/// The management surface at `path` on `root`'s origin.
-fn management(root: &Url, path: &str) -> Result<Url, Error> {
-    let shape = |reason| Error::UrlShape {
-        key: "cdr.management_path",
-        reason,
-    };
-    if !path.starts_with('/') || path.contains(['?', '#']) {
-        return Err(shape("must be an absolute path with no query or fragment"));
-    }
-    let mut url = root.clone();
-    url.set_path(path);
-    if !url.path().ends_with('/') {
-        let path = format!("{}/", url.path());
-        url.set_path(&path);
-    }
-    Ok(url)
-}
-
 fn base_url(key: &'static str, text: &str) -> Result<Url, Error> {
     let mut url = Url::parse(text).map_err(|source| Error::Url { key, source })?;
     let shape = |reason| Error::UrlShape { key, reason };
@@ -437,21 +431,29 @@ mod tests {
     }
 
     #[test]
-    fn the_management_surface_is_on_the_cdrs_origin() {
-        let settings = resolved(
-            "[cdr]\nbase_url = \"https://cdr.example.org/ferroehr/rest/\"\nmanagement_path = \"/ops\"\n",
-        )
-        .expect("the file is valid");
+    fn the_management_surface_is_on_the_cdrs_origin_unless_the_file_names_it() {
+        let settings = resolved("[cdr]\nbase_url = \"https://cdr.example.org/ferroehr/rest/\"\n")
+            .expect("the file is valid");
         assert_eq!(
-            "https://cdr.example.org/ops/",
+            "https://cdr.example.org/management/",
             settings.cdr.management.as_str()
         );
-        let refused = resolved("[cdr]\nmanagement_path = \"ops\"\n");
+        let own = resolved("[cdr]\nmanagement_base_url = \"http://cdr.example.org:9464/ops\"\n")
+            .expect("the file is valid");
+        assert_eq!(
+            "http://cdr.example.org:9464/ops/",
+            own.cdr.management.as_str()
+        );
+    }
+
+    #[test]
+    fn a_management_address_that_is_no_web_address_is_refused() {
+        let refused = resolved("[cdr]\nmanagement_base_url = \"/ops\"\n");
         assert!(
             matches!(
                 refused,
-                Err(Error::UrlShape {
-                    key: "cdr.management_path",
+                Err(Error::Url {
+                    key: "cdr.management_base_url",
                     ..
                 })
             ),
