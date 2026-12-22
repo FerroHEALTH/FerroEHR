@@ -1918,10 +1918,14 @@ Read on the release branch of the FerroEHR release candidate 6.0.0-rc13.
 The facts added since 6.0.0-rc12, checked in every text in scope:
 
 - **The read of one audit record** (#7876); the [audit integrity](../audit-integrity.md#retrieving-audit-records-iti-81) page names the read, its admin role and its `404`s as the change wrote them, and the [hazard log](hazard-log.md) is changed below.
-- **The later viewer pages** (a record's access settings and their edit, the audit trail with its principal filter and export, the AQL editor, a new party and its edit; #7836, #7866, #7973, #7861, #7881); [the viewer](../viewer/index.md) and its pages describe each with CI's captures.
+- **Tables that hold real data** (#7996): a long name wraps and the first column and the header row stay in view; the book's captures show the pages as they now are.
+- **The demo account on the sign-in page** (#7993); [the viewer](../viewer/index.md) says who can read it, that it is off unless configured, and that it must never open real data. The hosted sandbox's file names its own, which visitors see once the sandbox runs a release that carries the setting.
+- **The later viewer pages** (a record's access settings and their edit, its directory, its care relationships, the audit trail with its principal filter and export, the query builder, the AQL editor, the cohort count, the retention register, a new party and its edit, a unit's UCUM print symbol; #7836, #7832, #7835, #7866, #7973, #7862, #7861, #7884, #7886, #7881, #7805); [the viewer](../viewer/index.md) and its pages describe each with CI's captures.
 - **A care relationship create takes its subject from its address** (#7978); no text in scope describes the create's body beyond the access control draft, which says so.
 - **A value set's codes name their code system** (#7986); [terminology](../beyond-core/terminology.md) says so.
 - **Canonical XML in the ITS-XML latest order** (#7857); [content negotiation](../using-the-api/content-negotiation.md) says so.
+- **OPT 1.4 templates read as the ITS-XML development master defines them** (#5039); [templates and validation](../templates-validation.md) states what an export may carry and which two rules hold for the v2 namespace alone.
+- **A direct `PUT` refuses the change types that belong to a CONTRIBUTION** (#5033); content negotiation says which it takes and where the others go.
 - **Chart 45.0.0-rc13** carries `appVersion` 6.0.0-rc13; its values are those of 45.0.0-rc12. The `openehr-*` crates stay stamped at 0.20.0, and a pre-release publishes none.
 
 ### Changed on 2026-12-22, for 6.0.0-rc13
