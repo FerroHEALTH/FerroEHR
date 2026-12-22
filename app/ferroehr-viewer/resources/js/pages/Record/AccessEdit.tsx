@@ -35,6 +35,7 @@ import {
     Textarea,
 } from '@ferrohealth/ui';
 import { Head, Link, useForm } from '@inertiajs/react';
+import { Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -251,12 +252,12 @@ function EditForm({
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>{t.directive}</TableHead>
-                                    <TableHead>{t.kind}</TableHead>
-                                    <TableHead>{t.effect}</TableHead>
-                                    <TableHead>{t.covers}</TableHead>
-                                    <TableHead>{t.names}</TableHead>
-                                    <TableHead>{t.period}</TableHead>
-                                    <TableHead>{t.emergency}</TableHead>
+                                    <TableHead phone="under">{t.kind}</TableHead>
+                                    <TableHead phone="under">{t.effect}</TableHead>
+                                    <TableHead phone="under">{t.covers}</TableHead>
+                                    <TableHead phone="under">{t.names}</TableHead>
+                                    <TableHead phone="under">{t.period}</TableHead>
+                                    <TableHead phone="under">{t.emergency}</TableHead>
                                     <TableHead>
                                         <span className="sr-only">{t.remove}</span>
                                     </TableHead>
@@ -266,9 +267,50 @@ function EditForm({
                                 {rows.map((row, index) => {
                                     const directive = shown(row);
                                     const label = fill(t.nameOf, { number: index + 1 });
+                                    const effect = (
+                                        <Badge variant={directive.effect === 'deny' ? 'destructive' : 'secondary'}>
+                                            {words.effect(directive.effect)}
+                                        </Badge>
+                                    );
+                                    const covers = directive.covers
+                                        ? words.covers(directive as AccessDirective)
+                                        : t.wholeRecord;
+                                    const names = directive.names
+                                        ? words.names(directive as AccessDirective)
+                                        : t.everyone;
+                                    const emergency =
+                                        directive.effect === 'deny' ? (
+                                            <Switch
+                                                aria-label={fill(t.emergencyOf, { number: index + 1 })}
+                                                checked={row.emergency}
+                                                onCheckedChange={(checked) =>
+                                                    change(index, { ...row, emergency: checked })
+                                                }
+                                            />
+                                        ) : (
+                                            <span className="text-muted-foreground">{t.notApplicable}</span>
+                                        );
                                     return (
                                         <TableRow key={row.kept === undefined ? `new-${index}` : `kept-${row.kept}`}>
-                                            <TableCell className="min-w-48">
+                                            <TableCell
+                                                className="min-w-48"
+                                                under={[
+                                                    { label: t.kind, value: words.kind(directive.kind) },
+                                                    { label: t.effect, value: effect },
+                                                    { label: t.covers, value: covers },
+                                                    { label: t.names, value: names },
+                                                    { label: t.period, value: words.period(directive) },
+                                                    {
+                                                        label: t.emergency,
+                                                        value: (
+                                                            <span className="inline-flex items-center gap-2">
+                                                                <span aria-hidden>{t.emergency}</span>
+                                                                {emergency}
+                                                            </span>
+                                                        ),
+                                                    },
+                                                ]}
+                                            >
                                                 <Input
                                                     aria-label={label}
                                                     autoComplete="off"
@@ -278,45 +320,23 @@ function EditForm({
                                                     }
                                                 />
                                             </TableCell>
-                                            <TableCell>{words.kind(directive.kind)}</TableCell>
-                                            <TableCell>
-                                                <Badge
-                                                    variant={directive.effect === 'deny' ? 'destructive' : 'secondary'}
-                                                >
-                                                    {words.effect(directive.effect)}
-                                                </Badge>
+                                            <TableCell phone="under" oneLine>
+                                                {words.kind(directive.kind)}
                                             </TableCell>
-                                            <TableCell>
-                                                {directive.covers
-                                                    ? words.covers(directive as AccessDirective)
-                                                    : t.wholeRecord}
+                                            <TableCell phone="under" oneLine>
+                                                {effect}
                                             </TableCell>
-                                            <TableCell>
-                                                {directive.names
-                                                    ? words.names(directive as AccessDirective)
-                                                    : t.everyone}
+                                            <TableCell phone="under">{covers}</TableCell>
+                                            <TableCell phone="under">{names}</TableCell>
+                                            <TableCell phone="under">{words.period(directive)}</TableCell>
+                                            <TableCell phone="under" oneLine>
+                                                {emergency}
                                             </TableCell>
-                                            <TableCell className="whitespace-nowrap">
-                                                {words.period(directive)}
-                                            </TableCell>
-                                            <TableCell>
-                                                {directive.effect === 'deny' ? (
-                                                    <Switch
-                                                        aria-label={fill(t.emergencyOf, { number: index + 1 })}
-                                                        checked={row.emergency}
-                                                        onCheckedChange={(checked) =>
-                                                            change(index, { ...row, emergency: checked })
-                                                        }
-                                                    />
-                                                ) : (
-                                                    <span className="text-muted-foreground">{t.notApplicable}</span>
-                                                )}
-                                            </TableCell>
-                                            <TableCell>
+                                            <TableCell oneLine>
                                                 <Button
                                                     type="button"
                                                     variant="ghost"
-                                                    size="sm"
+                                                    size="icon"
                                                     aria-label={fill(t.removeOf, { number: index + 1 })}
                                                     onClick={() =>
                                                         form.setData(
@@ -325,7 +345,7 @@ function EditForm({
                                                         )
                                                     }
                                                 >
-                                                    {t.remove}
+                                                    <Trash2 aria-hidden />
                                                 </Button>
                                             </TableCell>
                                         </TableRow>
