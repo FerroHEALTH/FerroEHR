@@ -108,8 +108,6 @@ pub struct EditedComposition {
     /// The time the document's defaults take, the same for both writings.
     now: String,
     form: Form,
-    /// The keys of the fields the reference model asks a value of.
-    mandatory: BTreeSet<String>,
 }
 
 impl std::fmt::Debug for EditedComposition {
@@ -143,18 +141,12 @@ impl EditedComposition {
             }
             group.more = places.more(&group.fields);
         }
-        let mandatory = form
-            .fields()
-            .filter(|field| places.is_mandatory(&field.key))
-            .map(|field| field.key.clone())
-            .collect();
         Ok(Self {
             stored,
             document,
             shown,
             now: now.to_owned(),
             form,
-            mandatory,
         })
     }
 
@@ -274,7 +266,7 @@ impl EditedComposition {
                 .iter()
                 .all(|input| given(values.get(&input.key)).is_none())
             {
-                if self.mandatory.contains(&field.key) {
+                if field.mandatory {
                     return Err(Unwritten::Value {
                         key: first_input(field),
                         refusal: Refusal::Required,

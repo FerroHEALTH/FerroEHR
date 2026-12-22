@@ -231,6 +231,10 @@ pub struct Field {
     /// The value and the reason of a field the form does not write.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locked: Option<Locked>,
+    /// Whether the stored value cannot be cleared: the template asks for it in
+    /// a node that stays, or the reference model asks for the attribute.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mandatory: bool,
     /// What clearing the field takes out, for one with a stored value in an
     /// element of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -288,7 +292,7 @@ pub enum Refusal {
     /// A decimal input's value that is no finite number.
     #[error("not a number")]
     Decimal,
-    /// No value for a field the reference model asks one of.
+    /// No value for a field the template or the reference model asks one of.
     #[error("a value is required")]
     Required,
     /// A value the form has no way to write, or one for a field whose stored
@@ -483,6 +487,7 @@ impl Field {
                 reason: LockReason::Kind,
                 texts: Vec::new(),
             }),
+            mandatory: false,
             clearing: None,
         }
     }

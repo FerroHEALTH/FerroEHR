@@ -286,6 +286,8 @@ test('a composition edited as a new version', async ({ page }) => {
     await page.getByRole('link', { name: 'Edit as a new version' }).click();
     await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('37.2');
     await expect(page.getByText('A new value drops: normal status.')).toBeVisible();
+    await expect(page.getByText('1 more stored value is not shown here. It stays as it is.')).toBeVisible();
+    await expect(page.getByText('The stored value is not in the list of the template.')).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Status of Weight' })).toContainText('~ about');
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.9');
     await page
@@ -326,10 +328,13 @@ test('a cleared value says what goes and what stays', async ({ page }) => {
     await page.goto(
         '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2/edit',
     );
-    await page.getByRole('textbox', { name: /^Temperature/ }).fill('');
+    // The pulse has the first of two rates on the page.
+    await page.getByRole('textbox', { name: /^Rate/ }).first().fill('');
     await expect(
-        page.getByText('Will be saved without this value. Body temperature itself stays. Also goes: normal status.'),
+        page.getByText('Will be saved without this value. Pulse itself stays. Also goes: precision.'),
     ).toBeVisible();
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('');
+    await expect(page.getByText('This value is required, so it cannot be left empty.')).toBeVisible();
     await capture(page, 'composition-edit-cleared');
 });
 

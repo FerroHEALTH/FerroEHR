@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, ensure};
 use app::cdr::compose::{FlatDocument, FlatValue};
 use app::views::edited::{EditedComposition, Unopened, Unsaved};
-use app::views::form::{Field, Form, Input, LockReason, Refusal, Unwritten};
+use app::views::form::{Field, Form, Input, LockReason, Locked, Refusal, Unwritten};
 use openehr_its::json::{from_canonical_value, to_canonical_value};
 use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::model::is_a;
@@ -714,6 +714,23 @@ fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
     Ok(())
 }
 
+/// Turns the entries, events and items of `tree` around, so they stand in no
+/// order a template gives them.
+fn turn_around(tree: &mut Value) {
+    match tree {
+        Value::Object(members) => {
+            for name in ["content", "items", "events"] {
+                if let Some(Value::Array(entries)) = members.get_mut(name) {
+                    entries.reverse();
+                }
+            }
+            members.values_mut().for_each(turn_around);
+        }
+        Value::Array(entries) => entries.iter_mut().for_each(turn_around),
+        _ => {}
+    }
+}
+
 /// Holds a composition built from every CKM template of the corpus, at two
 /// levels of detail, to `scope` of its fields.
 fn hold_ckm(scope: Scope) -> Result<()> {
@@ -723,10 +740,12 @@ fn hold_ckm(scope: Scope) -> Result<()> {
         let wt = web_template(&path)?;
         for level in [DetailLevel::Complete, DetailLevel::Required] {
             let example = example_composition(&wt, level)?;
-            let stored = to_canonical_value(&composition(&example)?);
+            let mut stored = to_canonical_value(&composition(&example)?);
             if hold(&name, &stored, &wt, scope)? {
                 opened += 1;
             }
+            turn_around(&mut stored);
+            hold(&name, &stored, &wt, scope).context("turned around")?;
         }
     }
     assert!(opened >= 23, "{opened} opened");
@@ -763,40 +782,35 @@ fn an_entry_stays_when_its_only_value_is_cleared() -> Result<()> {
     let wt = web_template(path.first().context("the template")?)?;
     let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
     let field = fields(&edited)
-        .find(|field| field.key.ends_with("/temperature"))
-        .context("the temperature")?;
+        .find(|field| field.key.contains("/pulse_heart_beat/") && field.clearing.is_some())
+        .context("the pulse rate")?;
+    assert!(!field.mandatory);
     let clearing = field.clearing.as_ref().context("what goes")?;
-    assert_eq!(clearing.stays, "Body temperature");
+    assert_eq!(clearing.stays, "Pulse");
     assert!(clearing.parts.iter().any(|part| part == "links"));
     let next = to_canonical_value(&edited.next(&cleared(field, &untouched(&edited)), &wt)?);
-    let entry = next.pointer("/content/0").context("the entry")?;
+    let entry = next.pointer("/content/3").context("the entry")?;
     assert_eq!(
         entry.get("other_participations"),
-        stored.pointer("/content/0/other_participations")
+        stored.pointer("/content/3/other_participations")
     );
     assert_eq!(entry.pointer("/data/events/0/data/items"), None);
     Ok(())
 }
 
-/// A second event is stored: the form shows the first, says that there is
-/// more, and leaves the second alone.
+/// The version holds a second temperature: the form shows the first and says
+/// that there is one more. Its height is in a unit the template does not
+/// list, and the form shows it with the reason and changes it by no value.
 #[test]
 fn the_form_counts_the_values_it_does_not_show() -> Result<()> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cdr");
     let version: Value = serde_json::from_str(&std::fs::read_to_string(
         folder.join("composition-version-1.json"),
     )?)?;
-    let mut stored = version.get("data").context("a composition")?.clone();
-    let events = stored
-        .pointer_mut("/content/0/data/events")
-        .and_then(Value::as_array_mut)
-        .context("the events")?;
-    let mut second = events.first().context("an event")?.clone();
-    second["time"] = json!({"_type": "DV_DATE_TIME", "value": "2026-12-18T12:42:00Z"});
-    events.push(second);
+    let stored = version.get("data").context("a composition")?;
     let path = corpus("ckm", "/vital-signs.opt")?;
     let wt = web_template(path.first().context("the template")?)?;
-    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let edited = EditedComposition::open(&composition(stored)?, &wt, NOW)?;
     let more: Vec<usize> = edited
         .form()
         .groups
@@ -805,5 +819,51 @@ fn the_form_counts_the_values_it_does_not_show() -> Result<()> {
         .collect();
     assert_eq!(more.first(), Some(&1));
     assert_eq!(more.iter().sum::<usize>(), 1);
+    let locked: Vec<&Locked> = fields(&edited)
+        .filter_map(|field| field.locked.as_ref())
+        .collect();
+    assert_eq!(locked.len(), 1);
+    let height = locked.first().context("the height")?;
+    assert_eq!(height.reason, LockReason::Unlisted);
+    assert_eq!(height.texts, ["5.6", "[ft_i]"]);
+    Ok(())
+}
+
+/// An event another client stored without its value: the form shows the field
+/// empty, takes a value for it and leaves the event its time.
+#[test]
+fn an_event_stored_without_its_value_takes_one() -> Result<()> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cdr");
+    let version: Value = serde_json::from_str(&std::fs::read_to_string(
+        folder.join("composition-version-1.json"),
+    )?)?;
+    let mut stored = version.get("data").context("a composition")?.clone();
+    let tree = "/content/1/data/events/0/data";
+    stored
+        .pointer_mut(tree)
+        .and_then(Value::as_object_mut)
+        .context("the tree of the weight")?
+        .remove("items");
+    let path = corpus("ckm", "/vital-signs.opt")?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let field = fields(&edited)
+        .find(|field| field.key.ends_with("/weight"))
+        .context("the weight")?;
+    let mut values = untouched(&edited);
+    values.insert(format!("{}|magnitude", field.key), Some(String::from("70")));
+    values.insert(format!("{}|units", field.key), Some(String::from("kg")));
+    let next = to_canonical_value(&edited.next(&values, &wt)?);
+    let event = next
+        .pointer("/content/1/data/events/0")
+        .context("the event")?;
+    assert_eq!(
+        event.get("time"),
+        stored.pointer("/content/1/data/events/0/time")
+    );
+    assert_eq!(
+        event.pointer("/data/items/0/value/magnitude"),
+        Some(&json!(70.0))
+    );
     Ok(())
 }

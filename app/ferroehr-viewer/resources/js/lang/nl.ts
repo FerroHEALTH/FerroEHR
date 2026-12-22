@@ -222,6 +222,8 @@ export const nl: Messages = {
         cleared: 'Wordt opgeslagen zonder deze waarde. {entry} zelf blijft.',
         clearedParts: 'Verdwijnt ook: {parts}.',
         clearedCluster: '{cluster} verdwijnt ook als er niets meer in staat.',
+        clearedRequired: 'Het template vraagt deze waarde zolang er iets in {cluster} staat.',
+        mandatory: 'Deze waarde is verplicht en kan dus niet leeg blijven.',
         // Why a field has no control.
         locks: {
             kind: 'Dit formulier kan een waarde van deze soort niet schrijven.',

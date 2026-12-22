@@ -351,6 +351,31 @@ mod tests {
         assert_eq!(next.expect("carried"), tree(&[linked("y"), changed]));
     }
 
+    /// The form writes the entries in an order of its own, and a change of one
+    /// moves none.
+    #[test]
+    fn the_stored_order_stays_whatever_order_the_form_writes() {
+        let stored = tree(&[linked("x"), linked("y"), linked("z")]);
+        let new = element("at1", "Diagnosis", "n");
+        let next = edited(
+            &stored,
+            |shown| {
+                without_links(shown);
+                items(shown).reverse();
+            },
+            |wanted| {
+                wanted["items"][0]["value"]["value"] = json!("z2");
+                items(wanted).insert(1, new.clone());
+            },
+        );
+        let mut changed = linked("z");
+        changed["value"]["value"] = json!("z2");
+        assert_eq!(
+            next.expect("carried"),
+            tree(&[linked("x"), linked("y"), changed, new.clone()])
+        );
+    }
+
     #[test]
     fn the_same_holds_inside_a_cluster() {
         let stored = tree(&[

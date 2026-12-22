@@ -49,6 +49,9 @@ const TEMPLATE: &str = "example.vital_signs.v2";
 /// The FLAT key of the version's body weight, "~" 71.5 kg.
 const WEIGHT: &str = "vital_signs2/body_weight/any_event:0/weight";
 
+/// The FLAT key of the version's pulse rate, 96 /min.
+const PULSE: &str = "vital_signs2/pulse_heart_beat/any_event:0/rate";
+
 /// The place of the temperature's value in the composition.
 const TEMPERATURE_VALUE: &str = "/content/0/data/events/0/data/items/0/value";
 
@@ -297,19 +300,34 @@ async fn a_cleared_field_leaves_the_new_version() {
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_version(&viewer).await;
     let mut expected = stored();
-    // The tree of the event holds nothing but the temperature.
+    // The tree of the event holds nothing but the pulse rate, which the template does not ask.
     expected
-        .pointer_mut("/content/0/data/events/0/data")
+        .pointer_mut("/content/3/data/events/0/data")
         .and_then(Value::as_object_mut)
         .expect("the tree")
         .remove("items");
     expect_save(&viewer, &expected, "change_type.code_string=\"250\"").await;
     let mut form = posted();
+    form.values = untouched(&stored());
+    form.values
+        .insert(format!("{PULSE}|magnitude"), String::new());
+    form.values.insert(format!("{PULSE}|units"), String::new());
+    save(&viewer, &session, &form)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
+}
+
+#[tokio::test]
+async fn a_required_value_is_not_cleared_and_no_save_is_sent() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_version(&viewer).await;
+    let mut form = posted();
     form.values.insert(String::from(TEMPERATURE), String::new());
     form.values.insert(String::from(UNIT), String::new());
     save(&viewer, &session, &form)
         .await
-        .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
+        .assert_invalid_messages(&[(&format!("values.{TEMPERATURE}"), "required")]);
 }
 
 #[tokio::test]

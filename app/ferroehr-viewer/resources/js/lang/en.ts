@@ -220,6 +220,8 @@ export const en = {
         cleared: 'Will be saved without this value. {entry} itself stays.',
         clearedParts: 'Also goes: {parts}.',
         clearedCluster: '{cluster} goes too when nothing is left in it.',
+        clearedRequired: 'The template asks for this value as long as {cluster} holds anything.',
+        mandatory: 'This value is required, so it cannot be left empty.',
         // Why a field has no control.
         locks: {
             kind: 'This form cannot write a value of this kind.',

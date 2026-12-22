@@ -303,7 +303,9 @@ fields you change put into it:
   number as a choice of its own. It stays until you change it.
 - A field you clear loses its value and what belongs to it. The entry stays, and
   so does the event with its time. The form says so under the field and names
-  what goes, among it a group that is left empty.
+  what goes, among it a group that is left empty. A value the template requires
+  cannot be cleared.
+- The entries, events and items keep the order they were stored in.
 - A value the form cannot carry is shown without a control, with the reason.
   That holds for multimedia, a duration with a fraction or below zero, a value
   outside the template's list, and an ordinal or a scale whose template lists

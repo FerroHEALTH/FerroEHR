@@ -169,13 +169,17 @@ function GoesLine({ field, values }: Readonly<{ field: FormField; values: Values
     const t = useViewerMessages().composeForm;
     const named = (attributes: string[]) => attributes.map((name) => t.attributes[name] ?? name).join(', ');
     const clearing = field.clearing;
+    if (field.mandatory && isEmpty(field, values))
+        return <FieldDescription role="status">{t.mandatory}</FieldDescription>;
     if (clearing && isEmpty(field, values))
         return (
             <FieldDescription role="status">
                 {[
                     fill(t.cleared, { entry: clearing.stays }),
                     ...(clearing.parts.length > 0 ? [fill(t.clearedParts, { parts: named(clearing.parts) })] : []),
-                    ...clearing.clusters.map((cluster) => fill(t.clearedCluster, { cluster })),
+                    ...clearing.clusters.map((cluster) =>
+                        fill(field.required ? t.clearedRequired : t.clearedCluster, { cluster }),
+                    ),
                 ].join(' ')}
             </FieldDescription>
         );

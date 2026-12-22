@@ -143,14 +143,13 @@ impl<'v> Places<'v> {
 
     /// Whether the field `key` is an attribute the reference model asks of
     /// its object, which no version is without.
-    pub(super) fn is_mandatory(&self, key: &str) -> bool {
-        element_of(key, self.document).is_none()
-            && self.owner(key).is_some_and(|(owner, name)| {
-                let class = owner.get("_type").and_then(Value::as_str);
-                class
-                    .and_then(|class| attribute(class, name))
-                    .is_some_and(|attribute| attribute.is_mandatory)
-            })
+    fn is_mandatory(&self, key: &str) -> bool {
+        self.owner(key).is_some_and(|(owner, name)| {
+            let class = owner.get("_type").and_then(Value::as_str);
+            class
+                .and_then(|class| attribute(class, name))
+                .is_some_and(|attribute| attribute.is_mandatory)
+        })
     }
 
     /// The value the field `field` stands for.
@@ -207,6 +206,11 @@ impl<'v> Places<'v> {
             field.status = Some(status(&field.key));
         }
         field.clearing = self.clearing(field);
+        // A group left empty goes with its last value, so a required one may leave with it.
+        field.mandatory = match &field.clearing {
+            Some(clearing) => field.required && clearing.clusters.is_empty(),
+            None => self.is_mandatory(&field.key),
+        };
     }
 
     /// The lock of `field` for `reason`, with what it holds.

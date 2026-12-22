@@ -180,9 +180,14 @@ impl Place {
         Ok(Value::Object(next))
     }
 
-    /// The entries of `held` with what `to` changes of `from`, in the order
-    /// of `to`. An entry the form does not show stays behind the shown entry
-    /// it stood behind, or behind the one before that when it is gone.
+    /// The entries of `held` with what `to` changes of `from`.
+    ///
+    /// They stay in the order of `held`, since a form writes them in an order
+    /// of its own, FLAT in the template's. Only entries that `to` has in
+    /// another order than `from` take the order of `to`. An entry the form
+    /// does not show stays behind the shown entry it stood behind, or behind
+    /// the one before that when it is gone, and a new one stands behind the
+    /// entry `to` has before it.
     fn list<'v>(
         &self,
         held: &'v [Value],
@@ -245,19 +250,36 @@ impl Place {
                 behind.entry(last).or_default().push(entry);
             }
         }
-        let mut hidden = |after: Option<usize>| behind.remove(&after).unwrap_or_default();
-        let mut next: Vec<Value> = hidden(None).into_iter().cloned().collect();
+        let order_of = |list: &[Value]| -> Vec<usize> {
+            let slots = list.iter().filter_map(&slot_of);
+            slots.filter(|slot| wanted.contains(slot)).collect()
+        };
+        let mut order = order_of(to);
+        if order == order_of(from) {
+            order.sort_unstable();
+        }
+        // The wanted entries by their slot, and the new ones by the slot they stand behind.
+        let mut changed: BTreeMap<usize, Value> = BTreeMap::new();
+        let mut new: BTreeMap<Option<usize>, Vec<Value>> = BTreeMap::new();
+        let mut last = None;
         for entry in to {
             let slot = slot_of(entry);
-            match slot.and_then(|slot| Some((held.get(slot)?, shown.get(&slot)?))) {
-                Some((kept, before)) => next.push(self.carried(kept, before, entry)?),
+            match slot.and_then(|slot| Some((slot, held.get(slot)?, shown.get(&slot)?))) {
+                Some((slot, kept, before)) => {
+                    changed.insert(slot, self.carried(kept, before, entry)?);
+                    last = Some(slot);
+                }
                 // Untouched and nameless: its stored self is among the hidden ones.
                 None if untouched => {}
-                None => next.push(entry.clone()),
+                None => new.entry(last).or_default().push(entry.clone()),
             }
-            if slot.is_some() {
-                next.extend(hidden(slot).into_iter().cloned());
-            }
+        }
+        let mut next = Vec::new();
+        for slot in std::iter::once(None).chain(order.into_iter().map(Some)) {
+            next.extend(slot.and_then(|slot| changed.remove(&slot)));
+            next.extend(new.remove(&slot).unwrap_or_default());
+            let hidden = behind.remove(&slot).unwrap_or_default();
+            next.extend(hidden.into_iter().cloned());
         }
         Ok(next)
     }
