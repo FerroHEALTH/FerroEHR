@@ -804,11 +804,7 @@ fn composition_vectors() -> Vec<Vector> {
                 needle: "}workflow_id'",
                 adjudication: "ENTRY.workflow_id is undeclared in nsv1 ALL/Content.xsd",
             },
-            v2: Expect::Invalid {
-                needle: "}workflow_id': This element is not expected",
-                adjudication: "the codec writes ENTRY.workflow_id after the subtype's members; \
-                               nsv2 RM/latest/Ehr.xsd declares it in the ENTRY sequence (#7857)",
-            },
+            v2: Expect::Valid,
         },
         Vector {
             label: "composition.element_null_reason",
@@ -921,11 +917,7 @@ fn composition_vectors_continued() -> Vec<Vector> {
                 needle: "}DV_SCALE' of the xsi:type attribute does not resolve",
                 adjudication: "DV_SCALE has no complexType in the nsv1 bundle at all",
             },
-            v2: Expect::Invalid {
-                needle: "}symbol': This element is not expected",
-                adjudication: "the codec writes DV_SCALE symbol before value; nsv2 \
-                               RM/latest/DataTypes.xsd declares value then symbol (#7857)",
-            },
+            v2: Expect::Valid,
         },
     ]
 }
