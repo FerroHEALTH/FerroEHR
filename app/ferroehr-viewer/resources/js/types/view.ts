@@ -367,3 +367,59 @@ export type CohortCriterion =
 
 /** What one step of a cohort counted (`views::cohort::Counted`). */
 export type CohortCounted = { kind: 'exactly'; n: number } | { kind: 'fewerThan'; n: number };
+
+/** A register of the access policy (`cdr::registers::Register`). */
+export type RegisterKey = 'professionals' | 'careUnits' | 'agents';
+
+/** One register with what it holds (`views::access::RegisterRow`). */
+export type RegisterRow = { register: RegisterKey; held: Part<{ entries: number; changed: string | null }> };
+
+/** A `DV_INTERVAL<DV_DATE>` by its bounds, either open (`cdr::grants::Validity`). */
+export type Validity = { lower: string | null; upper: string | null };
+
+/** An element that qualifies a grant (`cdr::grants::Qualifier`). */
+export type Qualifier = { code: string; text: string };
+
+/** The party a role is performed by (`views::access::PerformerView`). */
+export type Performer = {
+    id: string;
+    kind: 'PERSON' | 'ORGANISATION' | 'GROUP' | 'AGENT' | 'ROLE' | null;
+    name: string | null;
+};
+
+/** One role that holds a grant (`views::access::RoleRow`). */
+export type GrantRoleRow = {
+    id: string;
+    name: string;
+    performer: Performer;
+    operations: string[];
+    qualifiers: Qualifier[];
+    validity: Validity;
+    inForce: boolean;
+};
+
+/** One system agent (`views::access::AgentRow`). */
+export type AgentRow = { id: string; name: string; clientId: string; issuer: string; actsFor: string[] };
+
+/** A list and whether the CDR held more than it read (`views::access::Listing`). */
+export type Listing<T> = { rows: T[]; capped: boolean };
+
+/** One grant of a role (`views::access::GrantView`). */
+export type GrantView = {
+    operation: string;
+    rubric: string;
+    qualifiers: Qualifier[];
+    validity: Validity;
+    inForce: boolean;
+};
+
+/** One role with its grants, its performer and its versions (`views::access::RoleDetail`). */
+export type RoleDetail = {
+    id: string;
+    name: string;
+    grants: GrantView[];
+    performer: Performer;
+    validity: Validity;
+    inForce: boolean;
+    history: Part<{ versions: number; created: Commit; changed: Commit }>;
+};

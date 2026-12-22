@@ -195,7 +195,7 @@ function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; on
                 <RadioGroup
                     value={spec.shape}
                     onValueChange={(value) => onChange({ ...spec, shape: value as Shape })}
-                    className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+                    className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3"
                 >
                     {SHAPES.map((shape) => (
                         <FieldLabel key={shape} htmlFor={`shape-${shape}`}>
