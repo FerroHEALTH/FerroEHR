@@ -1,0 +1,848 @@
+{
+  "columns": [
+    {
+      "name": "#0",
+      "path": "r"
+    }
+  ],
+  "rows": [
+    [
+      {
+        "_type": "ROLE",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.grant.v1",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "role"
+        },
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "3c00cc00-0000-4000-8000-000000000001::acme.cdr::2"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "archetype_node_id": "at0001",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "identity"
+            },
+            "details": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0003",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Ward 4 nurse"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "time_validity": {
+          "_type": "DV_INTERVAL",
+          "lower_unbounded": false,
+          "upper_unbounded": true,
+          "lower_included": true,
+          "upper_included": false,
+          "lower": {
+            "_type": "DV_DATE",
+            "value": "2019-01-01"
+          }
+        },
+        "performer": {
+          "_type": "PARTY_REF",
+          "namespace": "demographic",
+          "type": "GROUP",
+          "id": {
+            "_type": "HIER_OBJECT_ID",
+            "value": "3d00dd00-0000-4000-8000-000000000001"
+          }
+        },
+        "capabilities": [
+          {
+            "_type": "CAPABILITY",
+            "archetype_node_id": "id6",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Grant"
+            },
+            "credentials": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id90",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Operation"
+                  },
+                  "value": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "hold scopes",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "hold_scopes"
+                    }
+                  }
+                },
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id9",
+                  "name": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "scope",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "scope"
+                    }
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "ward4"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "_type": "CAPABILITY",
+            "archetype_node_id": "id6",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Grant"
+            },
+            "credentials": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id90",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Operation"
+                  },
+                  "value": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "commit composition",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "commit_composition"
+                    }
+                  }
+                },
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id9",
+                  "name": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "scope",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "scope"
+                    }
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "ward4"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "_type": "ROLE",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.grant.v1",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "role"
+        },
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "3c00cc00-0000-4000-8000-000000000002::acme.cdr::1"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "archetype_node_id": "at0001",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "identity"
+            },
+            "details": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0003",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Attending physician"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "time_validity": {
+          "_type": "DV_INTERVAL",
+          "lower_unbounded": false,
+          "upper_unbounded": true,
+          "lower_included": true,
+          "upper_included": false,
+          "lower": {
+            "_type": "DV_DATE",
+            "value": "2021-03-01"
+          }
+        },
+        "performer": {
+          "_type": "PARTY_REF",
+          "namespace": "demographic",
+          "type": "PERSON",
+          "id": {
+            "_type": "HIER_OBJECT_ID",
+            "value": "3d00dd00-0000-4000-8000-000000000002"
+          }
+        },
+        "capabilities": [
+          {
+            "_type": "CAPABILITY",
+            "archetype_node_id": "id6",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Grant"
+            },
+            "credentials": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id90",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Operation"
+                  },
+                  "value": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "commit composition",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "commit_composition"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "_type": "CAPABILITY",
+            "archetype_node_id": "id6",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Grant"
+            },
+            "credentials": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id90",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Operation"
+                  },
+                  "value": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "access demographic",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "access_demographic"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "_type": "ROLE",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.grant.v1",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "role"
+        },
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "3c00cc00-0000-4000-8000-000000000003::acme.cdr::1"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "archetype_node_id": "at0001",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "identity"
+            },
+            "details": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0003",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Records administrator"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "time_validity": {
+          "_type": "DV_INTERVAL",
+          "lower_unbounded": false,
+          "upper_unbounded": true,
+          "lower_included": true,
+          "upper_included": false,
+          "lower": {
+            "_type": "DV_DATE",
+            "value": "2023-01-01"
+          }
+        },
+        "performer": {
+          "_type": "PARTY_REF",
+          "namespace": "demographic",
+          "type": "PERSON",
+          "id": {
+            "_type": "HIER_OBJECT_ID",
+            "value": "3d00dd00-0000-4000-8000-000000000003"
+          }
+        },
+        "capabilities": [
+          {
+            "_type": "CAPABILITY",
+            "archetype_node_id": "id6",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Grant"
+            },
+            "credentials": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id90",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Operation"
+                  },
+                  "value": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "write access policy",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "write_access_policy"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "_type": "CAPABILITY",
+            "archetype_node_id": "id6",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Grant"
+            },
+            "credentials": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id90",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Operation"
+                  },
+                  "value": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "export EHR Extract",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "export_ehr_extract"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "_type": "ROLE",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.grant.v1",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "role"
+        },
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "3c00cc00-0000-4000-8000-000000000004::acme.cdr::1"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "archetype_node_id": "at0001",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "identity"
+            },
+            "details": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0003",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Research steward"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "time_validity": {
+          "_type": "DV_INTERVAL",
+          "lower_unbounded": false,
+          "upper_unbounded": false,
+          "lower_included": true,
+          "upper_included": true,
+          "lower": {
+            "_type": "DV_DATE",
+            "value": "2026-01-01"
+          },
+          "upper": {
+            "_type": "DV_DATE",
+            "value": "2030-12-31"
+          }
+        },
+        "performer": {
+          "_type": "PARTY_REF",
+          "namespace": "demographic",
+          "type": "ORGANISATION",
+          "id": {
+            "_type": "HIER_OBJECT_ID",
+            "value": "3d00dd00-0000-4000-8000-000000000004"
+          }
+        },
+        "capabilities": [
+          {
+            "_type": "CAPABILITY",
+            "archetype_node_id": "id6",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Grant"
+            },
+            "credentials": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id90",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Operation"
+                  },
+                  "value": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "query system wide",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "query_system_wide"
+                    }
+                  }
+                },
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id9",
+                  "name": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "binding_issuer",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "binding_issuer"
+                    }
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "https://smart.acme.example"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "_type": "ROLE",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.grant.v1",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "role"
+        },
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "3c00cc00-0000-4000-8000-000000000005::acme.cdr::1"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "archetype_node_id": "at0001",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "identity"
+            },
+            "details": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0003",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Locum physician"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "time_validity": {
+          "_type": "DV_INTERVAL",
+          "lower_unbounded": false,
+          "upper_unbounded": false,
+          "lower_included": true,
+          "upper_included": true,
+          "lower": {
+            "_type": "DV_DATE",
+            "value": "2026-11-01"
+          },
+          "upper": {
+            "_type": "DV_DATE",
+            "value": "2026-11-30"
+          }
+        },
+        "performer": {
+          "_type": "PARTY_REF",
+          "namespace": "demographic",
+          "type": "PERSON",
+          "id": {
+            "_type": "HIER_OBJECT_ID",
+            "value": "3d00dd00-0000-4000-8000-000000000005"
+          }
+        },
+        "capabilities": [
+          {
+            "_type": "CAPABILITY",
+            "archetype_node_id": "id6",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Grant"
+            },
+            "credentials": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id90",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Operation"
+                  },
+                  "value": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "hold scopes",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "hold_scopes"
+                    }
+                  }
+                },
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id9",
+                  "name": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "scope",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "scope"
+                    }
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "ed"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "_type": "ROLE",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.grant.v1",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "role"
+        },
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "3c00cc00-0000-4000-8000-000000000006::acme.cdr::1"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "archetype_node_id": "at0001",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "identity"
+            },
+            "details": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0003",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Care relationship writer of the regional patient transfer registration"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "time_validity": {
+          "_type": "DV_INTERVAL",
+          "lower_unbounded": false,
+          "upper_unbounded": true,
+          "lower_included": true,
+          "upper_included": false,
+          "lower": {
+            "_type": "DV_DATE",
+            "value": "2024-01-01"
+          }
+        },
+        "performer": {
+          "_type": "PARTY_REF",
+          "namespace": "demographic",
+          "type": "GROUP",
+          "id": {
+            "_type": "HIER_OBJECT_ID",
+            "value": "3d00dd00-0000-4000-8000-000000000001"
+          }
+        },
+        "capabilities": [
+          {
+            "_type": "CAPABILITY",
+            "archetype_node_id": "id6",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Grant"
+            },
+            "credentials": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "id90",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Operation"
+                  },
+                  "value": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "write care relationship",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "write_care_relationship"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  ]
+}

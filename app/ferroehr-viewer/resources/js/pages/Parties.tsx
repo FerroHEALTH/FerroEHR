@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    buttonVariants,
     DataTable,
     DataTableFacet,
     MaskedIdentifier,
@@ -12,13 +13,14 @@ import {
     useFormat,
     useLocale,
 } from '@ferrohealth/ui';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
+import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
-import { csrfToken } from '@/lib/session';
+import { partyHref, revealIdentifier } from '@/lib/party';
 import type { FrameProps } from '@/types/global';
 import type { Failure, Part, PartyRow } from '@/types/view';
 
@@ -33,18 +35,6 @@ const KINDS = ['PERSON', 'ORGANISATION', 'GROUP', 'ROLE', 'AGENT'] as const;
 
 /** The page a failed read draws its table at. */
 const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
-
-/** The whole identifier of the person `uid`, which the viewer reads from the CDR and the CDR logs. */
-async function revealIdentifier(uid: string): Promise<string | null> {
-    const answer = await fetch(`/parties/${uid}/identifier`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-    });
-    if (!answer.ok) return null;
-    const body = (await answer.json()) as { identifier: string | null };
-    return body.identifier;
-}
 
 /**
  * The party list: every party of the CDR's demographic store, newest first, with its name, kind,
@@ -74,20 +64,22 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
             header: t.party,
             enableSorting: false,
             cell: ({ row }) => (
-                <span className="font-medium">
+                <Link href={partyHref(row.original.uid)} className="font-medium hover:underline">
                     {row.original.name ?? <span className="text-muted-foreground">{t.unnamed}</span>}
-                </span>
+                </Link>
             ),
         },
         {
             id: 'kind',
             header: t.kind,
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (row.original.kind ? (t.kinds[row.original.kind] ?? row.original.kind) : ''),
         },
         {
             id: 'identifier',
             header: t.identifier,
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => {
                 const { issuer, identifier, identifierLast, uid, name } = row.original;
@@ -111,12 +103,14 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
         {
             id: 'roles',
             header: t.roles,
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => row.original.roles.join(', '),
         },
         {
             id: 'relationships',
             header: t.relationships,
+            meta: { oneLine: true, phone: 'hide' },
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.relationships)}</span>,
         },
@@ -126,7 +120,16 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <PageHeader title={t.title} description={t.line} />
+                <PageHeader
+                    title={t.title}
+                    description={t.line}
+                    primary={
+                        <Link href="/parties/new" className={buttonVariants()}>
+                            <PlusIcon aria-hidden="true" />
+                            {t.newParty}
+                        </Link>
+                    }
+                />
                 <DataTable
                     caption={t.caption}
                     columns={columns}
@@ -167,6 +170,7 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
                     }
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
+                    rowActions={(row) => [{ id: 'open', label: t.open, href: partyHref(row.uid) }]}
                     empty={
                         listing.state === 'read' ? (
                             <p className="text-muted-foreground text-sm">{search === '' ? t.none : t.noMatch}</p>

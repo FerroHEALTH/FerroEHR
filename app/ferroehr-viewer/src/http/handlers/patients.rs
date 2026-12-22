@@ -20,6 +20,13 @@ use crate::views::part::Part;
 use crate::views::patients::{Listing, Narrowing, Patients, Window};
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients", index);
+    route.post("/patients", search);
+    route.post("/patients/{ehr_id}/subject", reveal);
+}
+
 /// The page a `GET` asks for: numbers only, never a search.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -107,9 +114,9 @@ pub async fn reveal(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> Json<Revealed> {
-    Json(match cdr.subject_id(&credential, ehr_id).await {
+    Json(match cdr.subject(&credential, ehr_id).await {
         Ok(subject) => Revealed {
-            subject,
+            subject: subject.map(|subject| subject.id),
             failure: None,
         },
         Err(error) => {

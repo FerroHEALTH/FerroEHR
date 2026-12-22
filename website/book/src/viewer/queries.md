@@ -1,4 +1,86 @@
-# Stored queries
+# Queries
+
+Queries in the sidebar holds the query builder, the AQL editor and the
+stored queries.
+
+## Build
+
+**Build**, at `/queries/build`, writes an AQL query from one operational
+template. Pick the template, then what the query returns: data points (one
+row per value), compositions, a count, or the EHRs that match. The data
+points come from the Web Template the viewer builds from the operational
+template (`GET /definition/template/adl1.4/{template_id}` as
+`application/xml`, ITS-REST 1.1.0 Definition API), the one the composition
+form is built from, each under its archetype root. Add the data points to
+read and the conditions on them, match all or any of the conditions, and
+set the order and the limit.
+
+The AQL beside the form is what **Run** sends with `POST /query/aql`. It
+keeps to the template with `$template`, and every value a condition compares
+is a parameter (`$v1`, `$v2` and on), never text in the AQL. The CDR's own
+parser checks it as it changes, and **Save to the CDR** saves it as a stored
+query, as on the AQL page.
+
+![The query builder with a template, a condition, the AQL it writes and one page of its rows](img/query-build.png)
+
+[The same page in the dark theme](img/query-build-dark.png)
+
+## AQL
+
+**AQL**, at `/queries/aql`, is an editor for one AQL query. As you write,
+the viewer checks the text with the CDR's own AQL parser and shows either
+that it is valid AQL with its `$` parameters, or each place it leaves the
+grammar by line and column. **New query** on the stored queries list opens
+it empty, and **Open in Query** on a stored query opens it with that query's
+latest AQL.
+
+The **Parameters** card has a field for each `$` parameter, bound as on a
+stored query's **Run** tab. **Run** sends `POST /query/aql` with the AQL
+and the values in the body, under your own credential, and the CDR logs
+every run. The result shows 25 rows a page with `offset` and `fetch`; a
+query with its own `LIMIT` or `TOP` is sent without them, because ITS-REST
+1.1.0 lets `fetch` not combine with `TOP`, and shows the rows it answered.
+A column whose path ends in `ehr_id/value` shows each patient's name, date
+of birth and sex from the CDR's patient list. When a column holds times
+and others hold numbers, **Chart** draws the numbers over time.
+
+![The AQL editor with a valid query, its parameter and one page of its rows](img/query-aql.png)
+
+[The same page in the dark theme](img/query-aql-dark.png)
+
+**Save to the CDR** stores the AQL as a new version of a stored query with
+`PUT /definition/query/{qualified_query_name}/{version}` and a `text/plain`
+body (ITS-REST 1.1.0 Definition API), then opens it. A name and version the
+CDR already holds are refused with `409` and the dialog asks for a higher
+version; the name `aql` is reserved.
+
+![The dialog that saves a query as a stored query version](img/save-query.png)
+
+[The same dialog in the dark theme](img/save-query-dark.png)
+
+## Cohort
+
+The cohort page at `/queries/cohort` counts the records that match a list
+of criteria without opening any of them. A criterion is a problem by its
+SNOMED CT concept, with or without its subtypes, a laboratory result above
+a value within a number of days, or an age of at least a number of years.
+The page counts the EHRs after each criterion, so you see how far each one
+narrows the cohort, against every EHR the CDR holds. A count below 10
+shows as "fewer than 10", and so does a count the CDR withholds under its
+own small-cell threshold.
+
+A problem and a result are counted with one AQL count over the EHRs, which
+**Show the AQL** shows and **Save as stored query** saves. An EHR holds no
+date of birth, so an age is counted through the CDR's cohort query over its
+`age_band` predicate (`POST /query/cohort`). That query answers only on a
+deployment that binds the predicate, and a cohort with an age is not saved
+as AQL.
+
+![The cohort page with three criteria and the count after each](img/cohort.png)
+
+[The same page in the dark theme](img/cohort-dark.png)
+
+## Stored queries
 
 **Stored queries** under Queries in the sidebar, at `/queries/stored`, lists
 every stored query the CDR holds, one row per qualified name: its namespace,
@@ -15,7 +97,7 @@ with your own credential.
 Each row's menu opens the query's run or its versions, copies its qualified
 name, or deletes its latest version.
 
-## One stored query
+### One stored query
 
 A stored query's page, at `/queries/stored/{qualified name}`, has three
 tabs. The versions come from `GET /definition/query/{qualified_query_name}`
@@ -31,8 +113,9 @@ page keeps only the versions of the name itself.
   `$` parameter of that version, and the AQL that runs. **Run** sends
   `POST /query/{qualified_query_name}[/{version}]` with the values as
   `query_parameters` in the body, so no value reaches an address or a log
-  line. A value written as a number is sent as a JSON number and any other
-  value as text; an empty field is left out. The result shows 25 rows a page,
+  line. A value written as a number is sent as a JSON number, a value in
+  double quotes as the text inside them, and any other value as text; an
+  empty field is left out. The result shows 25 rows a page,
   each page its own run with `offset` and `fetch`, and names the request it
   sent. The CDR logs every run.
 - **Versions:** every version, highest first, with when it was saved and a
@@ -51,7 +134,7 @@ page keeps only the versions of the name itself.
 
 [The same page in the dark theme](img/stored-query-versions-dark.png)
 
-## Deleting a version
+### Deleting a version
 
 **Delete this version** in a row's menu, or **Delete a version** on the
 Versions tab, asks you to type the version before it deletes it with the

@@ -1,0 +1,125 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A party's page: `GET /parties/{uid}` shows its relationships and
+//! `GET /parties/{uid}/details` its details and versions.
+//!
+//! The path holds the party's versioned-object id, an id the CDR mints. The
+//! CDR writes every read to its access log under the user's own credential.
+
+use std::collections::BTreeSet;
+
+use axum::extract::Path;
+use http::StatusCode;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use openehr_rm::v1_2::demographic::party::Party;
+use uuid::Uuid;
+
+use crate::cdr::parties::Listed;
+use crate::cdr::{Cdr, CdrError, Credential, Failure, FailureKind};
+use crate::views::composition::revisions;
+use crate::views::part::Part;
+use crate::views::party::{Details, Header, PartyPage, Tab, relationships, targets};
+use crate::views::user::Signed;
+
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/parties/{uid}", show);
+    route.get("/parties/{uid}/details", details);
+}
+
+/// `GET /parties/{uid}`: the party and its relationships.
+pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<Uuid>) -> Page {
+    let page = match read(&cdr, &credential, uid).await {
+        Ok((party, header)) => {
+            let read = related(&cdr, &credential, uid, &party).await;
+            PartyPage {
+                tab: Tab::Relationships,
+                header: Part::Read { value: header },
+                relationships: Some(Part::of("party relationships", read, |rows| rows)),
+                details: None,
+            }
+        }
+        Err(failure) => failed(Tab::Relationships, failure),
+    };
+    inertia::render("Party", props! { party => page })
+}
+
+/// `GET /parties/{uid}/details`: the party's details and versions.
+pub async fn details(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<Uuid>) -> Page {
+    let page = match read(&cdr, &credential, uid).await {
+        Ok((party, header)) => {
+            let history = cdr.party_history(&credential, uid).await;
+            PartyPage {
+                tab: Tab::Details,
+                header: Part::Read { value: header },
+                relationships: None,
+                details: Some(Details::of(
+                    &party,
+                    Part::of("party versions", history, |history| revisions(&history)),
+                )),
+            }
+        }
+        Err(failure) => failed(Tab::Details, failure),
+    };
+    inertia::render("Party", props! { party => page })
+}
+
+/// The page of a party whose read failed.
+fn failed(tab: Tab, failure: Failure) -> PartyPage {
+    PartyPage {
+        tab,
+        header: Part::Failed { failure },
+        relationships: None,
+        details: None,
+    }
+}
+
+/// The party `uid` and its header, or how its read failed: a party the CDR
+/// does not answer is its `404`.
+pub(crate) async fn read(
+    cdr: &Cdr,
+    credential: &Credential,
+    uid: Uuid,
+) -> Result<(Party, Header), Failure> {
+    let found = cdr
+        .party_of_any_kind(credential, uid)
+        .await
+        .and_then(|party| {
+            party
+                .map(|party| Listed::of_party(&party).map(|listed| (party, listed)))
+                .transpose()
+        });
+    match found {
+        Ok(Some((party, listed))) => {
+            let header = Header::of(&party, listed);
+            Ok((party, header))
+        }
+        Ok(None) => Err(Failure {
+            kind: FailureKind::Refused,
+            status: Some(StatusCode::NOT_FOUND.as_u16()),
+        }),
+        Err(error) => {
+            let failure = error.failure();
+            tracing::warn!(read = "party", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+            Err(failure)
+        }
+    }
+}
+
+/// The relationships of `party` in both directions, the other ends named.
+async fn related(
+    cdr: &Cdr,
+    credential: &Credential,
+    uid: Uuid,
+    party: &Party,
+) -> Result<Vec<crate::views::party::Relationship>, CdrError> {
+    let ids: BTreeSet<String> = targets(party).into_iter().collect();
+    let (sources, names) = futures::future::try_join(
+        cdr.relationship_sources(credential, uid),
+        cdr.party_names(credential, &ids),
+    )
+    .await?;
+    Ok(relationships(party, &uid.to_string(), &sources, &names))
+}

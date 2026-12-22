@@ -30,6 +30,15 @@ use crate::views::part::Part;
 use crate::views::status::{EhrFacts, Status};
 use crate::views::user::Signed;
 
+/// The status write, as the log names it.
+const SAVE_STATUS: &str = "save an EHR status";
+
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}/status", show);
+    route.put("/patients/{ehr_id}/status", update);
+}
+
 /// A new version of the status as the sheet posts it.
 #[laravel::input]
 #[serde(rename_all = "camelCase")]
@@ -156,7 +165,7 @@ pub async fn update(
     };
     let current = match cdr.ehr_status(&credential, ehr_id).await {
         Ok(current) => current,
-        Err(error) => return refused(&error),
+        Err(error) => return version_refused(&error, SAVE_STATUS),
     };
     let status = changed(current, &input)?;
     match cdr
@@ -166,15 +175,19 @@ pub async fn update(
         Ok(()) => {
             Ok(Redirect::to(format!("/patients/{ehr_id}/status")).with(NOTICE, "statusSaved"))
         }
-        Err(error) => refused(&error),
+        Err(error) => version_refused(&error, SAVE_STATUS),
     }
 }
 
-/// The form error for a save the CDR refused: a `412` is a newer version
-/// saved since the sheet was drawn, anything else the failure's code.
-fn refused<T>(error: &CdrError) -> laravel::Result<T> {
+/// The form error for a new version the CDR refused, `write` naming it in
+/// the log: a `412` is a newer version saved since the form was drawn,
+/// anything else the failure's code.
+///
+/// # Errors
+/// Always fails validation, with `version` or `cdr`.
+pub fn version_refused<T>(error: &CdrError, write: &'static str) -> laravel::Result<T> {
     let failure = error.failure();
-    tracing::warn!(write = "save an EHR status", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
+    tracing::warn!(write, kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
     if error.refused() == Some(StatusCode::PRECONDITION_FAILED) {
         invalid!(version => "stale");
     }

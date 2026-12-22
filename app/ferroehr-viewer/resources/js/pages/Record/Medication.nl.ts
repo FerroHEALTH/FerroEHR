@@ -1,0 +1,25 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import type * as en from './Medication.en';
+
+/** The words of `pages/Record/Medication.tsx` in Dutch. */
+export const medication: typeof en.medication = {
+    tab: 'Medicatie',
+    title: 'Medicatie',
+    caption: 'De medicatieopdrachten van dit dossier',
+    medication: 'Medicatie',
+    directions: 'Dosis en tijdstip',
+    route: 'Toedieningsweg',
+    period: 'Periode',
+    prescriber: 'Voorschrijver',
+    status: 'Status',
+    active: 'Actief',
+    stopped: 'Gestopt',
+    between: '{start} tot {stop}',
+    from: 'Vanaf {start}',
+    until: 'Tot {stop}',
+    none: 'Geen medicatieopdracht vastgelegd.',
+    unnamed: 'Zonder naam',
+    source: 'Gelezen uit openEHR-EHR-INSTRUCTION.medication_order.v3. Een gestopte opdracht houdt haar rij.',
+};

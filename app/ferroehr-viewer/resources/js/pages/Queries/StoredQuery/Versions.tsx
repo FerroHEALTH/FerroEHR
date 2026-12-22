@@ -112,7 +112,7 @@ export default function StoredQueryVersions({ query }: Readonly<Props>) {
                                     <TableBody>
                                         {versions.map((revision, index) => (
                                             <TableRow key={revision.version}>
-                                                <TableCell className="font-medium tabular-nums">
+                                                <TableCell oneLine className="font-medium tabular-nums">
                                                     {revision.version}
                                                     {index === 0 ? (
                                                         <Badge variant="secondary" className="ml-2">
@@ -120,10 +120,10 @@ export default function StoredQueryVersions({ query }: Readonly<Props>) {
                                                         </Badge>
                                                     ) : null}
                                                 </TableCell>
-                                                <TableCell className="text-muted-foreground">
+                                                <TableCell oneLine className="text-muted-foreground">
                                                     {moment(revision.saved)}
                                                 </TableCell>
-                                                <TableCell className="text-right">
+                                                <TableCell oneLine className="text-right">
                                                     <Link
                                                         href={`${storedHref(qualified, 'run')}?version=${revision.version}`}
                                                         className={buttonVariants({ variant: 'outline', size: 'sm' })}

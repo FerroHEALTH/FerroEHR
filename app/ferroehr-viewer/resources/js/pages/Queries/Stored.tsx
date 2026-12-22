@@ -5,15 +5,18 @@ import {
     DataTable,
     DataTableFacet,
     PageHeader,
+    buttonVariants,
     useFormat,
     useLocale,
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
 import { Head, Link, usePage } from '@inertiajs/react';
+import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { DeleteQueryVersion } from '@/components/DeleteQueryVersion';
+import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
@@ -53,7 +56,11 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         {
             id: 'namespace',
             header: t.namespace,
-            cell: ({ row }) => <span className="font-mono text-sm">{row.original.namespace ?? ''}</span>,
+            cell: ({ row }) => (
+                <span className="font-mono text-sm">
+                    <Codes codes={row.original.namespace ? [row.original.namespace] : []} />
+                </span>
+            ),
         },
         {
             id: 'name',
@@ -67,11 +74,13 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         {
             id: 'version',
             header: t.version,
+            meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) => <span className="tabular-nums">{row.original.version}</span>,
         },
         {
             id: 'versions',
             header: () => <span className="block text-right">{t.versions}</span>,
+            meta: { oneLine: true, phone: 'hide' },
             cell: ({ row }) => (
                 <span className="text-muted-foreground block text-right tabular-nums">
                     {number(row.original.versions)}
@@ -81,6 +90,7 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         {
             id: 'parameters',
             header: t.parameters,
+            meta: { phone: 'hide' },
             cell: ({ row }) => (
                 <span className="text-muted-foreground font-mono text-sm">{written(row.original.parameters)}</span>
             ),
@@ -88,9 +98,8 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         {
             id: 'saved',
             header: t.saved,
-            cell: ({ row }) => (
-                <span className="text-muted-foreground whitespace-nowrap">{moment(row.original.saved)}</span>
-            ),
+            meta: { oneLine: true, phone: 'under' },
+            cell: ({ row }) => <span className="text-muted-foreground">{moment(row.original.saved)}</span>,
         },
     ];
 
@@ -99,7 +108,16 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <RefusalAlert code={errors?.cdr} />
-                <PageHeader title={t.title} description={t.line} />
+                <PageHeader
+                    title={t.title}
+                    description={t.line}
+                    primary={
+                        <Link href="/queries/aql" className={buttonVariants()}>
+                            <PlusIcon aria-hidden="true" />
+                            {t.newQuery}
+                        </Link>
+                    }
+                />
                 <DataTable
                     caption={t.caption}
                     columns={columns}

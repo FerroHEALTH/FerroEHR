@@ -7,7 +7,11 @@
 //!
 //! The path holds the EHR id the CDR minted and nothing else. Every read is
 //! the user's own request to the CDR, which writes it to its access log; no
-//! clinical value reaches a log line here.
+//! clinical value reaches a log line here. A quantity's unit is drawn by the
+//! print symbol the CDR's terminology answers for its UCUM code
+//! ([`crate::cdr::units`]), the `units` prop.
+
+use std::collections::BTreeMap;
 
 use axum::extract::Path;
 use laravel::inertia::{self, props};
@@ -23,6 +27,15 @@ use crate::views::part::Part;
 use crate::views::patients::Row;
 use crate::views::record::{Analyte, Item, Order, Problem, Reading, Recent, Summary};
 use crate::views::user::Signed;
+
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}", summary);
+    route.delete("/patients/{ehr_id}", delete);
+    route.get("/patients/{ehr_id}/problems", problems);
+    route.get("/patients/{ehr_id}/medication", medication);
+    route.get("/patients/{ehr_id}/results", results);
+}
 
 /// `GET /patients/{ehr_id}`: the record's header and its summary.
 ///
@@ -58,9 +71,22 @@ pub async fn summary(
                 .collect()
         }),
     };
+    let units = match &summary.vitals {
+        Part::Read { value } => {
+            cdr.print_symbols(
+                &credential,
+                value
+                    .iter()
+                    .filter_map(|reading| reading.units.clone())
+                    .collect(),
+            )
+            .await
+        }
+        Part::Failed { .. } => BTreeMap::new(),
+    };
     Ok(inertia::render(
         "Record/Summary",
-        props! { ehrId => ehr_id, record => record, summary => summary, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, summary => summary, units => units, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
 }
@@ -133,9 +159,22 @@ pub async fn results(
     let results = Part::of("results", results, |list| {
         list.into_iter().map(Analyte::from).collect::<Vec<_>>()
     });
+    let units = match &results {
+        Part::Read { value } => {
+            cdr.print_symbols(
+                &credential,
+                value
+                    .iter()
+                    .filter_map(|analyte| analyte.units.clone())
+                    .collect(),
+            )
+            .await
+        }
+        Part::Failed { .. } => BTreeMap::new(),
+    };
     Ok(inertia::render(
         "Record/Results",
-        props! { ehrId => ehr_id, record => record, results => results, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, results => results, units => units, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
 }

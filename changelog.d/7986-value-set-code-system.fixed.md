@@ -1,0 +1,1 @@
+- The access policy checks a code of an HL7 code system, such as `HL7_ParticipationType`, against its bound value set by the code system's canonical URL.

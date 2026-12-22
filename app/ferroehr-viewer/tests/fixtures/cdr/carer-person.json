@@ -1,0 +1,26 @@
+{
+  "_type": "PERSON",
+  "name": { "_type": "DV_TEXT", "value": "Dr Pat Example" },
+  "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.person.v1",
+  "uid": { "_type": "OBJECT_VERSION_ID", "value": "4a1c7e52-0b3d-4f6a-9c2e-1d8b5a7f3e01::example.cdr::1" },
+  "identities": [
+    {
+      "_type": "PARTY_IDENTITY",
+      "name": { "_type": "DV_TEXT", "value": "identity" },
+      "archetype_node_id": "at0001",
+      "details": {
+        "_type": "ITEM_TREE",
+        "name": { "_type": "DV_TEXT", "value": "identity" },
+        "archetype_node_id": "at0002",
+        "items": [
+          {
+            "_type": "ELEMENT",
+            "name": { "_type": "DV_TEXT", "value": "name" },
+            "archetype_node_id": "at0003",
+            "value": { "_type": "DV_TEXT", "value": "Dr Pat Example" }
+          }
+        ]
+      }
+    }
+  ]
+}

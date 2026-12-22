@@ -70,6 +70,28 @@ export type Revision = {
     later: number;
 };
 
+/** One reference of a folder (`views::directory::Reference`). */
+export type FolderReference = {
+    object: string | null;
+    /** The latest version of the composition, null for anything the record's compositions do not hold. */
+    version: string | null;
+    name: string | null;
+    template: string | null;
+    committed: string | null;
+};
+
+/** One folder of a directory, in document order (`views::directory::FolderRow`). */
+export type FolderRow = {
+    /** Its position in the tree (`0.1`), empty for the root. */
+    key: string;
+    name: string;
+    depth: number;
+    references: FolderReference[];
+};
+
+/** A version of a record's directory (`views::directory::Directory`). */
+export type DirectoryView = { version: string | null; number: number | null; folders: FolderRow[] };
+
 /** A problem or diagnosis of a record (`views::record::Problem`). */
 export type Problem = {
     composition: string | null;
@@ -161,6 +183,18 @@ export type ContributionWindow = {
     total: number;
 };
 
+/** One care relationship of a record (`views::care::Row`). */
+export type CareRow = {
+    uid: string | null;
+    carer: Part<string>;
+    kind: string;
+    role: { text: string; code: string | null } | null;
+    from: string | null;
+    until: string | null;
+    path: 'direct' | 'team';
+    state: 'live' | 'planned' | 'ended';
+};
+
 /** One party of the party list (`views::parties::Row`). */
 export type PartyRow = {
     uid: string;
@@ -174,6 +208,9 @@ export type PartyRow = {
     roles: string[];
     relationships: number;
 };
+
+/** A care role: its text, its code and the code's terminology (`cdr::care_write::CareRole`). */
+export type CareRole = { text: string; code: string; terminology: string };
 
 /** What an item tag is on (`views::tags::Kind`). */
 export type TagKind = 'composition' | 'ehrStatus' | 'directory' | 'unknown';
@@ -233,6 +270,33 @@ export type StoredRan = {
     more: boolean;
     request: string;
 };
+
+/** One attribute of a scope with its values (`views::access::Facet`). */
+export type ScopeFacet = { kind: string; values: string[] };
+
+/** One directive of a record's access settings (`views::access::Directive`). */
+export type AccessDirective = {
+    name: string;
+    kind: string;
+    effect: string;
+    covers: ScopeFacet[][];
+    names: ScopeFacet[][];
+    purposes: string[];
+    from: string | null;
+    until: string | null;
+    emergency: boolean;
+};
+
+/** A record's access settings (`views::access::Settings`). */
+export type AccessSettings =
+    | {
+          kind: 'directives';
+          version: string | null;
+          number: number | null;
+          defaultAccess: string;
+          directives: AccessDirective[];
+      }
+    | { kind: 'other'; scheme: string | null };
 
 /** A coded value of the access log, its code and its rubric (`views::access_log::Coded`). */
 export type LogCoded = { code: string; rubric: string };
@@ -324,3 +388,102 @@ export type FormGroup = { name: string; archetype: string | null; fields: FormFi
 
 /** The form a template builds (`views::form::Form`). */
 export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
+/** A patient a result names by EHR id (`views::aql::Named`). */
+export type NamedPatient = { ehrId: string; name: string | null; birthDate: string | null; sex: string | null };
+
+/** Where an AQL text leaves its grammar (`views::aql::Diagnostic`). */
+export type AqlDiagnostic = {
+    fault: 'token' | 'unexpected' | 'ended' | 'tooDeep';
+    line: number;
+    column: number;
+    found: string | null;
+};
+
+/** The check of an AQL text with the CDR's own parser (`views::aql::Checked`). */
+export type AqlChecked = { diagnostics: AqlDiagnostic[]; parameters: string[]; windowed: boolean };
+
+/** A template the builder can start from (`views::build::Template`). */
+export type BuildTemplate = { id: string; concept: string };
+
+/** The archetype root a data point lies under (`views::build::Root`). */
+export type BuildRoot = { rmType: string; archetypeId: string; label: string };
+
+/** A data point of a template (`views::build::Point`). */
+export type BuildPoint = {
+    key: string;
+    id: string;
+    label: string;
+    rmType: string;
+    root: BuildRoot;
+    path: string;
+    compared: string;
+    units: string[];
+};
+
+/** The template a query is built from (`views::build::Built`). */
+export type Built = { id: string; composition: string; points: BuildPoint[] };
+
+/** One criterion of a cohort (`views::cohort::Criterion`). */
+export type CohortCriterion =
+    | { kind: 'problem'; code: string; subtypes: boolean }
+    | { kind: 'result'; analyte: string; above: string; unit: string; days: number }
+    | { kind: 'age'; years: number };
+
+/** What one step of a cohort counted (`views::cohort::Counted`). */
+export type CohortCounted = { kind: 'exactly'; n: number } | { kind: 'fewerThan'; n: number };
+
+/** A register of the access policy (`cdr::registers::Register`). */
+export type RegisterKey = 'professionals' | 'careUnits' | 'agents';
+
+/** One register with what it holds (`views::access::RegisterRow`). */
+export type RegisterRow = { register: RegisterKey; held: Part<{ entries: number; changed: string | null }> };
+
+/** A `DV_INTERVAL<DV_DATE>` by its bounds, either open (`cdr::grants::Validity`). */
+export type Validity = { lower: string | null; upper: string | null };
+
+/** An element that qualifies a grant (`cdr::grants::Qualifier`). */
+export type Qualifier = { code: string; text: string };
+
+/** The party a role is performed by (`views::access::PerformerView`). */
+export type Performer = {
+    id: string;
+    kind: 'PERSON' | 'ORGANISATION' | 'GROUP' | 'AGENT' | 'ROLE' | null;
+    name: string | null;
+};
+
+/** One role that holds a grant (`views::access::RoleRow`). */
+export type GrantRoleRow = {
+    id: string;
+    name: string;
+    performer: Performer;
+    operations: string[];
+    qualifiers: Qualifier[];
+    validity: Validity;
+    inForce: boolean;
+};
+
+/** One system agent (`views::access::AgentRow`). */
+export type AgentRow = { id: string; name: string; clientId: string; issuer: string; actsFor: string[] };
+
+/** A list and whether the CDR held more than it read (`views::access::Listing`). */
+export type Listing<T> = { rows: T[]; capped: boolean };
+
+/** One grant of a role (`views::access::GrantView`). */
+export type GrantView = {
+    operation: string;
+    rubric: string;
+    qualifiers: Qualifier[];
+    validity: Validity;
+    inForce: boolean;
+};
+
+/** One role with its grants, its performer and its versions (`views::access::RoleDetail`). */
+export type RoleDetail = {
+    id: string;
+    name: string;
+    grants: GrantView[];
+    performer: Performer;
+    validity: Validity;
+    inForce: boolean;
+    history: Part<{ versions: number; created: Commit; changed: Commit }>;
+};

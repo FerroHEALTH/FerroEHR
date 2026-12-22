@@ -90,7 +90,8 @@ impl fmt::Debug for Choice {
 }
 
 /// The versioned object a plain reference names by a uid or a version id.
-fn object_of(reference: &ObjectRef) -> Option<Uuid> {
+#[must_use]
+pub fn object_of(reference: &ObjectRef) -> Option<Uuid> {
     let ObjectRef::ObjectRef(reference) = reference else {
         return None;
     };

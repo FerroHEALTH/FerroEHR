@@ -100,11 +100,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Contracts"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000000"
+              "value": "1f00aa00-0000-4000-8000-5e1a00000001"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -121,398 +121,19 @@
               "type": "PARTY",
               "id": {
                 "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000001"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
+                "value": "1f00aa00-0000-4000-8000-000000000006"
               }
             },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000002"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000003"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000004"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000005"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000006"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000007"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000008"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000009"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000010"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000011"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000012"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000013"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2015-01-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           }
         ]
@@ -592,6 +213,18 @@
                   }
                 }
               ]
+            },
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "at0110",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Type"
+              },
+              "value": {
+                "_type": "DV_TEXT",
+                "value": "Care unit"
+              }
             }
           ]
         },
@@ -612,11 +245,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Part of"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000000"
+              "value": "1f00aa00-0000-4000-8000-5e1a00000002"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -635,6 +268,17 @@
                 "_type": "HIER_OBJECT_ID",
                 "value": "1f00aa00-0000-4000-8000-000000000001"
               }
+            },
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2012-01-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           },
           {
@@ -642,11 +286,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Consults"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000001"
+              "value": "1f00aa00-0000-4000-8000-5e1a10000002"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -663,8 +307,19 @@
               "type": "PARTY",
               "id": {
                 "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
+                "value": "1f00aa00-0000-4000-8000-000000000005"
               }
+            },
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2019-04-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           },
           {
@@ -672,11 +327,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Consults"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000002"
+              "value": "1f00aa00-0000-4000-8000-5e1a20000002"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -693,8 +348,19 @@
               "type": "PARTY",
               "id": {
                 "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
+                "value": "1f00aa00-0000-4000-8000-000000000008"
               }
+            },
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2012-01-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           },
           {
@@ -702,11 +368,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Orders from"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000003"
+              "value": "1f00aa00-0000-4000-8000-5e1a30000002"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -723,158 +389,97 @@
               "type": "PARTY",
               "id": {
                 "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
+                "value": "1f00aa00-0000-4000-8000-000000000006"
               }
+            },
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2015-06-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
+            }
+          }
+        ],
+        "contacts": [
+          {
+            "_type": "CONTACT",
+            "archetype_node_id": "at0200",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "contact"
+            },
+            "addresses": [
+              {
+                "_type": "ADDRESS",
+                "archetype_node_id": "openEHR-DEMOGRAPHIC-ADDRESS.address.v1",
+                "name": {
+                  "_type": "DV_TEXT",
+                  "value": "address"
+                },
+                "details": {
+                  "_type": "ITEM_TREE",
+                  "archetype_node_id": "at0201",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "address"
+                  },
+                  "items": [
+                    {
+                      "_type": "ELEMENT",
+                      "archetype_node_id": "at0202",
+                      "name": {
+                        "_type": "DV_TEXT",
+                        "value": "Address"
+                      },
+                      "value": {
+                        "_type": "DV_TEXT",
+                        "value": "Building B, floor 4"
+                      }
+                    },
+                    {
+                      "_type": "ELEMENT",
+                      "archetype_node_id": "at0203",
+                      "name": {
+                        "_type": "DV_TEXT",
+                        "value": "Phone"
+                      },
+                      "value": {
+                        "_type": "DV_TEXT",
+                        "value": "+31 20 555 0104"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "languages": [
+          {
+            "_type": "DV_CODED_TEXT",
+            "value": "nl",
+            "defining_code": {
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "ISO_639-1"
+              },
+              "code_string": "nl"
             }
           },
           {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000004"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000002"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000005"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000002"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000006"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000002"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000007"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000002"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000008"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000002"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
+            "_type": "DV_CODED_TEXT",
+            "value": "en",
+            "defining_code": {
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "ISO_639-1"
+              },
+              "code_string": "en"
             }
           }
         ]
@@ -978,6 +583,18 @@
                   }
                 }
               ]
+            },
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "at0110",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Profession"
+              },
+              "value": {
+                "_type": "DV_TEXT",
+                "value": "Physician, internal medicine"
+              }
             }
           ]
         },
@@ -998,11 +615,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Member"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000000"
+              "value": "1f00aa00-0000-4000-8000-5e1a00000003"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -1019,8 +636,19 @@
               "type": "PARTY",
               "id": {
                 "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
+                "value": "1f00aa00-0000-4000-8000-000000000002"
               }
+            },
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2021-02-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           },
           {
@@ -1028,11 +656,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Employed by"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000001"
+              "value": "1f00aa00-0000-4000-8000-5e1a10000003"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -1051,6 +679,17 @@
                 "_type": "HIER_OBJECT_ID",
                 "value": "1f00aa00-0000-4000-8000-000000000001"
               }
+            },
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2018-09-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           },
           {
@@ -1058,11 +697,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Consults for"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000002"
+              "value": "1f00aa00-0000-4000-8000-5e1a20000003"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -1079,38 +718,85 @@
               "type": "PARTY",
               "id": {
                 "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
+                "value": "1f00aa00-0000-4000-8000-000000000005"
               }
+            },
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2022-01-10"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
+            }
+          }
+        ],
+        "contacts": [
+          {
+            "_type": "CONTACT",
+            "archetype_node_id": "at0200",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "contact"
+            },
+            "addresses": [
+              {
+                "_type": "ADDRESS",
+                "archetype_node_id": "openEHR-DEMOGRAPHIC-ADDRESS.address.v1",
+                "name": {
+                  "_type": "DV_TEXT",
+                  "value": "address"
+                },
+                "details": {
+                  "_type": "ITEM_TREE",
+                  "archetype_node_id": "at0201",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "address"
+                  },
+                  "items": [
+                    {
+                      "_type": "ELEMENT",
+                      "archetype_node_id": "at0204",
+                      "name": {
+                        "_type": "DV_TEXT",
+                        "value": "Email"
+                      },
+                      "value": {
+                        "_type": "DV_TEXT",
+                        "value": "p.example@acme.example"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "languages": [
+          {
+            "_type": "DV_CODED_TEXT",
+            "value": "nl",
+            "defining_code": {
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "ISO_639-1"
+              },
+              "code_string": "nl"
             }
           },
           {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000003"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000003"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
+            "_type": "DV_CODED_TEXT",
+            "value": "en",
+            "defining_code": {
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "ISO_639-1"
+              },
+              "code_string": "en"
             }
           }
         ]
@@ -1222,11 +908,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Member"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000000"
+              "value": "1f00aa00-0000-4000-8000-5e1a00000004"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -1243,8 +929,19 @@
               "type": "PARTY",
               "id": {
                 "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
+                "value": "1f00aa00-0000-4000-8000-000000000002"
               }
+            },
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2023-05-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           },
           {
@@ -1252,11 +949,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Employed by"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000001"
+              "value": "1f00aa00-0000-4000-8000-5e1a10000004"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -1275,36 +972,17 @@
                 "_type": "HIER_OBJECT_ID",
                 "value": "1f00aa00-0000-4000-8000-000000000001"
               }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
             },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000002"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000004"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2019-03-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           }
         ]
@@ -1347,7 +1025,7 @@
                   },
                   "value": {
                     "_type": "DV_TEXT",
-                    "value": "Endocrinology team"
+                    "value": "Regional centre for endocrinology, diabetes and metabolic disease care"
                   }
                 }
               ]
@@ -1404,11 +1082,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Part of"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000000"
+              "value": "1f00aa00-0000-4000-8000-5e1a00000005"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -1427,156 +1105,17 @@
                 "_type": "HIER_OBJECT_ID",
                 "value": "1f00aa00-0000-4000-8000-000000000001"
               }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
             },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000001"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000005"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000002"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000005"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000003"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000005"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000004"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000005"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000005"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000005"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2019-04-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           }
         ]
@@ -1667,68 +1206,6 @@
             "id": {
               "_type": "HIER_OBJECT_ID",
               "value": "2a00bb00-0000-4000-8000-000000000006"
-            }
-          }
-        ],
-        "relationships": [
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000000"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000006"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000001"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000006"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
             }
           }
         ]
@@ -1840,11 +1317,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Member"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000000"
+              "value": "1f00aa00-0000-4000-8000-5e1a00000007"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -1861,7 +1338,22 @@
               "type": "PARTY",
               "id": {
                 "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
+                "value": "1f00aa00-0000-4000-8000-000000000002"
+              }
+            },
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2022-03-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": false,
+              "upper_included": true,
+              "upper": {
+                "_type": "DV_DATE",
+                "value": "2026-06-30"
               }
             }
           },
@@ -1870,11 +1362,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Employed by"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000001"
+              "value": "1f00aa00-0000-4000-8000-5e1a10000007"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -1893,6 +1385,17 @@
                 "_type": "HIER_OBJECT_ID",
                 "value": "1f00aa00-0000-4000-8000-000000000001"
               }
+            },
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2022-03-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           }
         ]
@@ -1992,11 +1495,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Part of"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000000"
+              "value": "1f00aa00-0000-4000-8000-5e1a00000008"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -2015,126 +1518,17 @@
                 "_type": "HIER_OBJECT_ID",
                 "value": "1f00aa00-0000-4000-8000-000000000001"
               }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
             },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000001"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000008"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000002"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000008"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000003"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000008"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000004"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000008"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2012-01-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           }
         ]
@@ -2258,11 +1652,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Refers to"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000000"
+              "value": "1f00aa00-0000-4000-8000-5e1a00000009"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -2281,66 +1675,17 @@
                 "_type": "HIER_OBJECT_ID",
                 "value": "1f00aa00-0000-4000-8000-000000000001"
               }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
             },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000001"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000009"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
-            }
-          },
-          {
-            "_type": "PARTY_RELATIONSHIP",
-            "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
-            "name": {
-              "_type": "DV_TEXT",
-              "value": "relationship"
-            },
-            "uid": {
-              "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000002"
-            },
-            "source": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000009"
-              }
-            },
-            "target": {
-              "_type": "PARTY_REF",
-              "namespace": "demographic",
-              "type": "PARTY",
-              "id": {
-                "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
-              }
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2020-01-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           }
         ]
@@ -2440,11 +1785,11 @@
             "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1",
             "name": {
               "_type": "DV_TEXT",
-              "value": "relationship"
+              "value": "Acts for"
             },
             "uid": {
               "_type": "HIER_OBJECT_ID",
-              "value": "5e1a0000-0000-4000-8000-000000000000"
+              "value": "1f00aa00-0000-4000-8000-5e1a00000010"
             },
             "source": {
               "_type": "PARTY_REF",
@@ -2461,8 +1806,19 @@
               "type": "PARTY",
               "id": {
                 "_type": "HIER_OBJECT_ID",
-                "value": "1f00aa00-0000-4000-8000-000000000001"
+                "value": "1f00aa00-0000-4000-8000-000000000006"
               }
+            },
+            "time_validity": {
+              "_type": "DV_INTERVAL",
+              "lower": {
+                "_type": "DV_DATE",
+                "value": "2015-06-01"
+              },
+              "lower_unbounded": false,
+              "lower_included": true,
+              "upper_unbounded": true,
+              "upper_included": true
             }
           }
         ]

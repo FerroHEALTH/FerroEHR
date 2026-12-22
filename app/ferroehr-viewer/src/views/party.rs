@@ -1,0 +1,407 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A party page's props: the header every tab shares, the relationships in
+//! both directions, and the details with the identifiers, contacts,
+//! languages and versions.
+//!
+//! A person's identifier reaches the page as its last four characters only,
+//! in the header and in the details alike. No specification governs the
+//! page: our own design.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
+use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
+use openehr_rm::v1_2::data_types::quantity::date_time::dv_date::DvDate;
+use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
+use openehr_rm::v1_2::demographic::party::Party;
+use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
+use serde::Serialize;
+
+use crate::cdr::parties::{Listed, PartyKind, elements, id_text, object_id, parts, text_of};
+use crate::views::composition::Revision;
+use crate::views::part::Part;
+use crate::views::parties::last_of;
+
+/// What every tab of a party page shows above it.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Header {
+    /// The party's versioned-object id.
+    pub uid: String,
+    /// Its name.
+    pub name: Option<String>,
+    /// Its kind.
+    pub kind: PartyKind,
+    /// Who issued its first identifier.
+    pub issuer: Option<String>,
+    /// The whole first identifier of a party that is no person.
+    pub identifier: Option<String>,
+    /// The last characters of a person's first identifier.
+    pub identifier_last: Option<String>,
+    /// The number of the version shown.
+    pub version: Option<u32>,
+}
+
+impl fmt::Debug for Header {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Header")
+            .field("uid", &self.uid)
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Which way a relationship points from the party the page shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Direction {
+    /// The party is its source.
+    Outgoing,
+    /// The party is its target.
+    Incoming,
+}
+
+/// One relationship of the party.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Relationship {
+    /// The versioned-object id of the party on the other end.
+    pub other: String,
+    /// That party's name, when the CDR named it.
+    pub other_name: Option<String>,
+    /// The relationship's name.
+    pub name: String,
+    /// Which way it points.
+    pub direction: Direction,
+    /// The first day it holds, an ISO 8601 date.
+    pub from: Option<String>,
+    /// The last day it holds, `None` while it is open.
+    pub to: Option<String>,
+}
+
+impl fmt::Debug for Relationship {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Relationship")
+            .field("direction", &self.direction)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A labelled value of the party's details or contacts.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct Line {
+    /// The element's name.
+    pub label: String,
+    /// Its value as text.
+    pub value: String,
+}
+
+impl fmt::Debug for Line {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Line").finish_non_exhaustive()
+    }
+}
+
+/// One identifier of the party.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdentifierRow {
+    /// Its type.
+    pub kind: Option<String>,
+    /// The whole identifier of a party that is no person.
+    pub id: Option<String>,
+    /// The last characters of a person's identifier.
+    pub last: Option<String>,
+    /// Who issued it.
+    pub issuer: Option<String>,
+    /// Who assigned it.
+    pub assigner: Option<String>,
+}
+
+impl fmt::Debug for IdentifierRow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("IdentifierRow").finish_non_exhaustive()
+    }
+}
+
+/// The Details tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Details {
+    /// The values its details hold, identifiers left out.
+    pub values: Vec<Line>,
+    /// Its identifiers.
+    pub identifiers: Vec<IdentifierRow>,
+    /// The values its contacts' addresses hold.
+    pub contacts: Vec<Line>,
+    /// Its languages.
+    pub languages: Vec<String>,
+    /// Its versions, newest first.
+    pub versions: Part<Vec<Revision>>,
+}
+
+/// The tab a party page shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tab {
+    /// The relationships.
+    Relationships,
+    /// The details.
+    Details,
+}
+
+/// A party page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PartyPage {
+    /// The tab it shows.
+    pub tab: Tab,
+    /// The header.
+    pub header: Part<Header>,
+    /// The relationships, on their tab.
+    pub relationships: Option<Part<Vec<Relationship>>>,
+    /// The details, on their tab.
+    pub details: Option<Details>,
+}
+
+/// The text of `value`, or `None` for a value the page does not write.
+fn value_text(value: &DataValue) -> Option<String> {
+    match value {
+        DataValue::DvText(text) => Some(text_of(text).to_owned()),
+        DataValue::DvDate(date) => Some(date.value.clone()),
+        DataValue::DvDateTime(instant) => Some(instant.value.clone()),
+        DataValue::DvCount(count) => Some(count.magnitude.to_string()),
+        DataValue::DvBoolean(flag) => Some(flag.value.to_string()),
+        DataValue::DvQuantity(quantity) => {
+            Some(format!("{} {}", quantity.magnitude, quantity.units))
+        }
+        _ => None,
+    }
+}
+
+/// The labelled values of `structure`, identifiers left out.
+fn lines(structure: &ItemStructure) -> Vec<Line> {
+    elements(structure)
+        .into_iter()
+        .filter_map(|element| {
+            Some(Line {
+                label: text_of(&element.name).to_owned(),
+                value: value_text(element.value.as_deref()?)?,
+            })
+        })
+        .collect()
+}
+
+/// The identifiers of `structure`, a person's masked.
+fn identifiers(structure: &ItemStructure, person: bool) -> Vec<IdentifierRow> {
+    elements(structure)
+        .into_iter()
+        .filter_map(|element| match element.value.as_deref()? {
+            DataValue::DvIdentifier(identifier) => Some(IdentifierRow {
+                kind: identifier.r#type.clone(),
+                id: (!person).then(|| identifier.id.clone()),
+                last: person.then(|| last_of(&identifier.id)),
+                issuer: identifier.issuer.clone(),
+                assigner: identifier.assigner.clone(),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The first and last days of `validity`.
+fn period(validity: Option<&DvInterval<DvDate>>) -> (Option<String>, Option<String>) {
+    validity.map_or((None, None), |interval| {
+        (
+            interval.lower.as_ref().map(|date| date.value.clone()),
+            interval.upper.as_ref().map(|date| date.value.clone()),
+        )
+    })
+}
+
+/// The relationship row of `relationship`, its other end `other`.
+fn row(relationship: &PartyRelationship, other: &str, direction: Direction) -> Relationship {
+    let (from, to) = period(relationship.time_validity.as_deref());
+    Relationship {
+        other: object_id(other).to_owned(),
+        other_name: None,
+        name: text_of(&relationship.name).to_owned(),
+        direction,
+        from,
+        to,
+    }
+}
+
+impl Header {
+    /// The header of `party`.
+    #[must_use]
+    pub fn of(party: &Party, listed: Listed) -> Self {
+        let held = parts(party);
+        let person = held.class == PartyKind::Person;
+        let (issuer, id) = listed.identifier.map_or((None, None), |identifier| {
+            (identifier.issuer, Some(identifier.id))
+        });
+        Self {
+            uid: listed.uid,
+            name: listed.name,
+            kind: held.class,
+            issuer,
+            identifier_last: id.as_deref().filter(|_| person).map(last_of),
+            identifier: id.filter(|_| !person),
+            version: held
+                .uid
+                .and_then(|uid| uid.value().rsplit("::").next()?.parse().ok()),
+        }
+    }
+}
+
+/// The ids of the parties `party`'s own relationships point to.
+#[must_use]
+pub fn targets(party: &Party) -> Vec<String> {
+    parts(party)
+        .relationships
+        .iter()
+        .map(|relationship| object_id(id_text(&relationship.target.id)).to_owned())
+        .collect()
+}
+
+/// The relationships of `party` (`uid`): its own, outgoing, and those of
+/// `sources` that target it, incoming, named from `names`.
+#[must_use]
+pub fn relationships(
+    party: &Party,
+    uid: &str,
+    sources: &[Party],
+    names: &BTreeMap<String, String>,
+) -> Vec<Relationship> {
+    let mut rows: Vec<Relationship> = parts(party)
+        .relationships
+        .iter()
+        .map(|relationship| {
+            row(
+                relationship,
+                id_text(&relationship.target.id),
+                Direction::Outgoing,
+            )
+        })
+        .map(|mut row| {
+            row.other_name = names.get(&row.other).cloned();
+            row
+        })
+        .collect();
+    for source in sources {
+        let held = parts(source);
+        let Some(source_uid) = held.uid.map(|id| object_id(id.value()).to_owned()) else {
+            continue;
+        };
+        for relationship in held.relationships {
+            if object_id(id_text(&relationship.target.id)) == uid {
+                let mut incoming = row(relationship, &source_uid, Direction::Incoming);
+                incoming.other_name = Some(crate::cdr::parties::party_name(source));
+                rows.push(incoming);
+            }
+        }
+    }
+    rows
+}
+
+impl Details {
+    /// The details of `party`, with `versions`.
+    #[must_use]
+    pub fn of(party: &Party, versions: Part<Vec<Revision>>) -> Self {
+        let held = parts(party);
+        let person = held.class == PartyKind::Person;
+        Self {
+            values: held.details.map_or_else(Vec::new, lines),
+            identifiers: held
+                .details
+                .map_or_else(Vec::new, |details| identifiers(details, person)),
+            contacts: held
+                .contacts
+                .iter()
+                .flat_map(|contact| contact.addresses.iter())
+                .flat_map(|address| lines(&address.details))
+                .collect(),
+            languages: held
+                .languages
+                .iter()
+                .map(|language| text_of(language).to_owned())
+                .collect(),
+            versions,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use openehr_its::rest::generated::query::ResultSet;
+
+    use crate::cdr::parties::Listed;
+    use crate::cdr::party::parties;
+    use crate::views::part::Part;
+
+    use super::{Details, Direction, Header, relationships, targets};
+
+    fn page() -> Vec<openehr_rm::v1_2::demographic::party::Party> {
+        let set: ResultSet =
+            serde_json::from_str(include_str!("../../tests/fixtures/cdr/parties.json"))
+                .expect("a result set");
+        parties(&set).expect("the parties")
+    }
+
+    #[test]
+    fn a_persons_header_masks_the_identifier_and_names_the_version() {
+        let person = page().swap_remove(2);
+        let header = Header::of(&person, Listed::of_party(&person).expect("a party"));
+        assert_eq!(header.identifier, None);
+        assert_eq!(header.identifier_last.as_deref(), Some("2210"));
+        assert_eq!(header.version, Some(2));
+    }
+
+    #[test]
+    fn a_persons_details_mask_every_identifier() {
+        let person = page().swap_remove(2);
+        let details = Details::of(&person, Part::Read { value: Vec::new() });
+        let identifier = details.identifiers.first().expect("an identifier");
+        assert_eq!(identifier.id, None);
+        assert_eq!(identifier.last.as_deref(), Some("2210"));
+        assert!(
+            details
+                .values
+                .iter()
+                .all(|line| !line.value.contains("2210")),
+            "an identifier is no value line"
+        );
+        assert_eq!(details.languages, ["nl", "en"]);
+        assert_eq!(
+            details.contacts.first().map(|line| line.value.as_str()),
+            Some("p.example@acme.example")
+        );
+    }
+
+    #[test]
+    fn relationships_run_both_ways() {
+        let all = page();
+        let ward = all.get(1).expect("the ward");
+        let target = "1f00aa00-0000-4000-8000-000000000001";
+        let names = BTreeMap::from([(target.to_owned(), String::from("Acme Hospital"))]);
+        assert_eq!(targets(ward).len(), 4);
+        assert_eq!(targets(ward).first().map(String::as_str), Some(target));
+        let sources: Vec<_> = all.iter().skip(2).cloned().collect();
+        let rows = relationships(
+            ward,
+            "1f00aa00-0000-4000-8000-000000000002",
+            &sources,
+            &names,
+        );
+        assert_eq!(rows.len(), 7);
+        let first = rows.first().expect("a relationship");
+        assert_eq!(first.direction, Direction::Outgoing);
+        assert_eq!(first.other_name.as_deref(), Some("Acme Hospital"));
+    }
+}
