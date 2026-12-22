@@ -415,6 +415,7 @@ test('a care relationship is added', async ({ page }) => {
     await sheet.getByRole('searchbox', { name: 'Provider' }).fill('Acme');
     await sheet.getByRole('searchbox', { name: 'Provider' }).press('Enter');
     await sheet.getByRole('list', { name: 'Provider' }).getByRole('button').first().click();
+    await expect(sheet.getByText(/^Choose a /)).toHaveCount(0);
     await capture(page, 'record-care-add');
     await sheet.getByRole('button', { name: 'Add relationship' }).click();
     await expect(page.getByText('The CDR added the care relationship.')).toBeVisible();

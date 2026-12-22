@@ -465,6 +465,14 @@ subject has none. The list is FerroEHR's extension
 `GET {extensions}/care_relationship`, and each carer's name comes from the
 Demographic API. The subject id stays on the server.
 
+![The Care tab: two live care relationships with their carer, care role, period, path and state](img/record-care.png)
+
+[The same page in the dark theme](img/record-care-dark.png)
+
+![The Care tab with the ended relationships shown too](img/record-care-ended.png)
+
+[The same page in the dark theme](img/record-care-ended-dark.png)
+
 **Add a care relationship** opens a sheet. Search the carer, a person, a group
 or an organisation, by a part of its name or its whole identifier; the
 record's own subject is left out. Choose the care role, search the

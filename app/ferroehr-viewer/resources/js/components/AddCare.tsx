@@ -156,7 +156,21 @@ function CareForm({
     const [carer, setCarer] = useState<PartyRow | null>(null);
     const [provider, setProvider] = useState<PartyRow | null>(null);
     const [role, setRole] = useState<CareRole | null>(null);
-    const form = useForm({ from: today, until: '' });
+    const form = useForm({
+        carer: '',
+        kind: '',
+        role: '',
+        roleText: '',
+        roleTerminology: '',
+        provider: '',
+        from: today,
+        until: '',
+    });
+    type Fields = typeof form.data;
+    const change = (values: Partial<Fields>) => {
+        form.setData((data) => ({ ...data, ...values }));
+        form.clearErrors(...(Object.keys(values) as (keyof Fields)[]));
+    };
     const errors: Partial<Record<string, string>> = form.errors;
     const error = (...fields: string[]) => {
         const code = fields.map((field) => errors[field]).find((found) => found !== undefined);
@@ -166,15 +180,6 @@ function CareForm({
     const items = roles.map((item) => ({ value: keyOf(item), label: `${item.text} · ${item.code}` }));
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.transform((data) => ({
-            ...data,
-            carer: carer?.uid ?? '',
-            kind: carer?.kind ?? '',
-            role: role?.code ?? '',
-            roleText: role?.text ?? '',
-            roleTerminology: role?.terminology ?? '',
-            provider: provider?.uid ?? '',
-        }));
         form.post(recordHref(ehrId, 'care'), { preserveScroll: true, onSuccess: onClose });
     };
     const roleError = error('role', 'roleText', 'roleTerminology');
@@ -195,16 +200,25 @@ function CareForm({
                     placeholder={t.searchCarer}
                     error={error('carer', 'kind')}
                     chosen={carer}
-                    onChoose={setCarer}
+                    onChoose={(party) => {
+                        setCarer(party);
+                        change({ carer: party?.uid ?? '', kind: party?.kind ?? '' });
+                    }}
                 />
                 <Field data-invalid={roleError ? true : undefined}>
                     <FieldLabel htmlFor="care-role">{t.role}</FieldLabel>
                     <Select
                         items={items}
                         value={role ? keyOf(role) : null}
-                        onValueChange={(key: string | null) =>
-                            setRole(roles.find((candidate) => keyOf(candidate) === key) ?? null)
-                        }
+                        onValueChange={(key: string | null) => {
+                            const chosen = roles.find((candidate) => keyOf(candidate) === key) ?? null;
+                            setRole(chosen);
+                            change({
+                                role: chosen?.code ?? '',
+                                roleText: chosen?.text ?? '',
+                                roleTerminology: chosen?.terminology ?? '',
+                            });
+                        }}
                     >
                         <SelectTrigger
                             id="care-role"
@@ -234,7 +248,10 @@ function CareForm({
                     placeholder={t.searchProvider}
                     error={error('provider')}
                     chosen={provider}
-                    onChoose={setProvider}
+                    onChoose={(party) => {
+                        setProvider(party);
+                        change({ provider: party?.uid ?? '' });
+                    }}
                 />
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field data-invalid={error('from') ? true : undefined}>
@@ -243,7 +260,7 @@ function CareForm({
                             id="care-from"
                             type="date"
                             value={form.data.from}
-                            onChange={(event) => form.setData('from', event.target.value)}
+                            onChange={(event) => change({ from: event.target.value })}
                             aria-invalid={error('from') ? true : undefined}
                         />
                         {error('from') ? <FieldError>{error('from')}</FieldError> : null}
@@ -254,7 +271,7 @@ function CareForm({
                             id="care-until"
                             type="date"
                             value={form.data.until}
-                            onChange={(event) => form.setData('until', event.target.value)}
+                            onChange={(event) => change({ until: event.target.value })}
                             aria-invalid={error('until') ? true : undefined}
                         />
                         <FieldDescription>{t.untilLine}</FieldDescription>
