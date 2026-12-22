@@ -66,7 +66,8 @@ pub struct Input {
     /// The FLAT key its value is written under: the field's key, then `|`
     /// and the suffix when it has one.
     pub key: String,
-    /// The suffix, `None` for the field's bare value.
+    /// The suffix the value is written under, `None` for the field's bare
+    /// value.
     pub suffix: Option<String>,
     /// The kind of value (`master04`, "Web Template Metadata").
     pub kind: WebTemplateInputType,
@@ -77,15 +78,24 @@ pub struct Input {
     pub bounds: Option<Bounds>,
 }
 
+/// The FLAT suffix the value of a Web Template input is written under.
+///
+/// NOTE: Simplified Formats `master05`, `DV_QUANTITY`: "`|unit` is a deprecated alias of
+/// `|units`", while the Web Template still names the input `unit`.
+fn written_suffix(input: &str) -> &str {
+    if input == "unit" { "units" } else { input }
+}
+
 impl Input {
     fn of(field: &str, input: &WebTemplateInput) -> Self {
-        let key = match &input.suffix {
+        let suffix = input.suffix.as_deref().map(written_suffix);
+        let key = match suffix {
             Some(suffix) => format!("{field}|{suffix}"),
             None => field.to_owned(),
         };
         Self {
             key,
-            suffix: input.suffix.clone(),
+            suffix: suffix.map(str::to_owned),
             kind: input.input_type,
             choices: input
                 .list
@@ -393,6 +403,14 @@ mod tests {
     #[test]
     fn an_input_writes_under_the_key_and_its_suffix() {
         assert_eq!(input(WebTemplateInputType::Decimal).key, "t/x|magnitude");
+    }
+
+    #[test]
+    fn a_quantity_writes_its_unit_under_units() {
+        let unit = WebTemplateInput::new(WebTemplateInputType::CodedText, Some("unit"));
+        let input = Input::of("t/x", &unit);
+        assert_eq!(input.key, "t/x|units");
+        assert_eq!(input.suffix.as_deref(), Some("units"));
     }
 
     #[test]

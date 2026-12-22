@@ -32,7 +32,7 @@ const NONE = '\u0000';
 /** The magnitude and unit inputs of a quantity, when `field` is one. */
 function quantity(field: FormField): { magnitude: FormInput; unit: FormInput } | null {
     const magnitude = field.inputs.find((input) => input.suffix === 'magnitude');
-    const unit = field.inputs.find((input) => input.suffix === 'unit');
+    const unit = field.inputs.find((input) => input.suffix === 'units');
     return magnitude && unit && field.inputs.length === 2 ? { magnitude, unit } : null;
 }
 
