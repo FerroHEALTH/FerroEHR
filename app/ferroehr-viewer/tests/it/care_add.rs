@@ -5,6 +5,8 @@
 //! and a provider, the care roles the terminology server lists, and the
 //! `POST {extensions}care_relationship` that names no source.
 
+use std::collections::BTreeMap;
+
 use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{body_string_contains, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
@@ -130,6 +132,33 @@ async fn a_relationship_without_a_carer_a_role_or_a_provider_is_refused() {
 }
 
 #[tokio::test]
+async fn the_empty_sheet_names_each_field_to_choose() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/care"))
+        .header("referer", format!("http://localhost/patients/{EHR}/care"))
+        .json(BTreeMap::from([
+            ("carer", ""),
+            ("kind", ""),
+            ("role", ""),
+            ("roleText", ""),
+            ("roleTerminology", ""),
+            ("provider", ""),
+            ("from", "2026-12-18"),
+            ("until", ""),
+        ]))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[
+            ("carer", "carer"),
+            ("role", "role"),
+            ("provider", "provider"),
+        ]);
+}
+
+#[tokio::test]
 async fn a_refusal_of_the_cdr_comes_back_as_its_status() {
     for (status, code) in [(403, "forbidden:403"), (422, "refused:422")] {
         let viewer = Viewer::start().await.expect("the viewer starts");
@@ -163,6 +192,27 @@ async fn serve_roles(viewer: &Viewer) {
         .expect(1)
         .mount(&viewer.cdr)
         .await;
+}
+
+#[tokio::test]
+async fn an_empty_sheet_goes_back_to_the_page_it_names_and_to_no_other_origin() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let care = format!("/patients/{EHR}/care");
+    for (page, back) in [
+        (care.as_str(), care.as_str()),
+        ("https://elsewhere.example.org/", "/"),
+        ("//elsewhere.example.org/", "/"),
+    ] {
+        viewer
+            .app
+            .post(&care)
+            .header("x-viewer-page", page)
+            .form([("from", "2026-12-18")])
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_redirect_to(back);
+    }
 }
 
 #[tokio::test]

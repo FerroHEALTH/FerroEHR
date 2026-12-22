@@ -9,6 +9,7 @@
 
 pub mod access;
 pub mod access_log;
+pub mod access_settings;
 pub mod aql;
 pub mod care;
 pub mod composition;

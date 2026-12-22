@@ -11,6 +11,7 @@
 //! its body never reaches a log or the browser.
 
 pub mod access_log;
+pub mod access_settings;
 pub mod care;
 pub mod care_write;
 pub mod compose;
