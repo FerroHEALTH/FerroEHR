@@ -35,7 +35,7 @@ pub const XSI_NS: &str = "http://www.w3.org/2001/XMLSchema-instance";
 ///
 /// Both bundles are vendored under `schemas/xml/` and merged into one
 /// emission closure by `emit-xml`; they differ only in the root namespace a
-/// document declares (`docs/specs/openehr/ITS-XML/README.adoc` §"Releases and
+/// document declares (`docs/specs/openehr/ITS-XML/README.md` §"Releases and
 /// IM Versions").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Namespace {
@@ -46,7 +46,7 @@ pub enum Namespace {
     /// V2, because only the v2 bundle's schemas model the RM 1.2.0 the server
     /// emits.
     V1,
-    /// `http://schemas.openehr.org/v2` — the `Release-2.0.0v2` bundle, TRIAL
+    /// `http://schemas.openehr.org/v2` — the bundle at upstream master, TRIAL
     /// upstream ("These schemas are in *TRIAL* state and subject to change").
     V2,
 }
@@ -1035,6 +1035,11 @@ fn to_start_tag(e: &BytesStart<'_>) -> Result<StartTag, XmlError> {
 }
 
 /// Deserialize a value from an openEHR canonical-XML document.
+///
+/// The reader dispatches on local element names and `xsi:type`, never on the
+/// root `xmlns`, and both published lineages spell those alike, so both
+/// parse the same. The lineages differ in what their schemas accept
+/// (`schemas/xml/PROVENANCE.md` §"Two lineages").
 ///
 /// # Errors
 /// Propagates parse errors.

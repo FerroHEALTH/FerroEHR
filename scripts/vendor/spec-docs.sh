@@ -40,9 +40,10 @@ DEST="$REPO_ROOT/docs/specs/openehr"
 INCLUDE_EXT=(adoc md txt csv json yaml yml robot xml opt g4)
 
 # component | upstream repo | human ref | pinned commit
-# Master pins: the latest published spec versions (RM 1.2.0, BASE 1.3.0,
-# TERM 3.1.0, AM 2.4.0, LANG 1.1.0) have no GitHub release tags yet — they
-# live on master. A master pin is the upstream HEAD at its last re-vendor. The
+# Master pins: FerroEHR follows the development line of the openEHR
+# specifications, so every component pins the master of its repository
+# (owner decision 2026-12-21, #7825). A master pin is the upstream HEAD at
+# its last re-vendor. The
 # ITS-JSON docs pin can run ahead of the schema pin recorded in
 # crates/openehr-its/schemas/json/PROVENANCE.md when the delta leaves the
 # schemas untouched (docs/VERSIONS.md names both).
@@ -52,10 +53,10 @@ COMPONENTS=(
   "AM|specifications-AM|master (AM 2.4.0 + ADL/AOM/OPT 1.4)|522fdc1eed440440516fc41938855d0b670c5927"
   "TERM|specifications-TERM|master (TERM 3.1.0)|cec544c91c1fbe4f0887b591e93aaea97e1a95ef"
   "LANG|specifications-LANG|master (LANG 1.1.0)|71ce92422eb5179ac838c05d261fd3c6234edebc"
-  "QUERY|specifications-QUERY|Release-1.1.0|b03c48000d17eeae1e4f8868bfba3dfb59df8b3f"
+  "QUERY|specifications-QUERY|master (QUERY 1.2.0)|28575a39d6cda11b588892cc8d3376724e645b2e"
   "CNF|specifications-CNF|master|239dfb4ed2c634ca713aee95df074604a6f5ab56"
-  "ITS-REST|specifications-ITS-REST|Release-1.1.0 (released 19-Jul-2026; matches the vendored OAS identity)|24058992d5fa96e8dfbd855d9c133f328387fc09"
-  "ITS-XML|specifications-ITS-XML|Release-2.0.0v2 (tag; the XSD bundles are tags Release-1.0.2v2 + Release-2.0.0v2)|de8b37ba6c9a5e126623a063cafba3b58ebf1107"
+  "ITS-REST|specifications-ITS-REST|master (ITS-REST 1.2.0; the OAS at the same commit)|72a5750489aa65e9fae609f32859c446db2d1ae0"
+  "ITS-XML|specifications-ITS-XML|master (ITS-XML 2.1.0; the v2-namespace bundle at the same commit, the v1-namespace bundle at tag Release-1.0.2v2)|0a627802ac47cf179bbb9e7351ac1a7a7106fd8d"
   "ITS-JSON|specifications-ITS-JSON|master (development pin)|14387ce9191f228d768b6bade3308b79aaf87471"
 )
 # ITS-BMM is deliberately absent: scripts/vendor/codegen-inputs.sh vendors its
