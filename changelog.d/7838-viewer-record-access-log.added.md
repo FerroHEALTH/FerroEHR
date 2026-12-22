@@ -1,0 +1,1 @@
+- The viewer's record has an **Access log** tab: who accessed the record in the last 30 days, with the action, what it reached, the outcome and a justified or emergency ground, narrowed in the browser, and each entry on its own page, read from the draft access log package's resources.

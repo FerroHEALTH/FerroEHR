@@ -132,6 +132,95 @@ const CONTRIBUTION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/contribution\/(.+)$/;
 /** The invented status change, the one contribution that commits no composition. */
 const STATUS_CHANGE = 'f4d8a0b1-2c3d-4e5f-8a9b-0c1d2e3f02ac';
 
+/** A record's access log, below the root: the draft access log package's resource. */
+const ACCESS_LOG = /^openehr\/v1\/ehr\/[0-9a-f-]+\/access_log$/;
+
+/** One record of a record's access log, below the root. */
+const ACCESS_LOG_RECORD = /^openehr\/v1\/ehr\/[0-9a-f-]+\/access_log\/(.+)$/;
+
+/** A coded value of the access log. */
+function coded(terminology: string, code: string, value: string) {
+    return {
+        _type: 'DV_CODED_TEXT',
+        value,
+        defining_code: { terminology_id: { value: terminology }, code_string: code },
+    };
+}
+
+/** The `access action` terms the invented log uses, by code. */
+const LOG_ACTIONS: Record<string, [string, string]> = {
+    R: ['HL7_AuditEventAction', 'read'],
+    C: ['HL7_AuditEventAction', 'create'],
+    U: ['HL7_AuditEventAction', 'update'],
+};
+
+/**
+ * The invented accesses, newest first: hours before now, accessor (or `self` for the person),
+ * accessor kind, role, action, the template reached (`EHR` for the whole record), outcome and an
+ * exceptional ground.
+ */
+const ACCESSED: [number, string, string, string, string, string, string, string][] = [
+    [2, 'Sam Example', 'person', 'Nurse, Ward 4', 'R', 'example.vital_signs.v1', 'granted', ''],
+    [3, 'Sam Example', 'person', 'Nurse, Ward 4', 'C', 'example.vital_signs.v1', 'granted', ''],
+    [4, 'City Lab', 'system', 'Laboratory interface', 'C', 'example.laboratory_results.v1', 'granted', ''],
+    [
+        15,
+        'Dr Robin Test',
+        'person',
+        'Physician, Cardiology',
+        'R',
+        'example.medication_list.v1',
+        'granted',
+        'justification',
+    ],
+    [28, 'Dr Pat Example', 'person', 'Physician, Ward 4', 'U', 'example.admission_note.v1', 'granted', ''],
+    [42, 'Dr Alex Mock', 'person', 'Physician, Emergency department', 'R', 'EHR', 'granted', 'emergency'],
+    [44, 'Casey Demo', 'person', 'Administrative staff', 'R', 'EHR', 'refused', ''],
+    [70, 'self', 'datasubject', '', 'R', 'ACCESS_LOG_RECORD', 'granted', ''],
+];
+
+/** The log page of the invented accesses, dated back from now so the window always holds them. */
+function accessLogPage() {
+    const base = JSON.parse(readFileSync(new URL('access-log-entry.json', fixtures), 'utf8')) as Record<
+        string,
+        unknown
+    >;
+    const now = Date.now();
+    const entries = ACCESSED.map(([hours, who, kind, role, action, reached, outcome, ground], index) => {
+        const [terminology, rubric] = LOG_ACTIONS[action] ?? ['HL7_AuditEventAction', 'read'];
+        const subject = who === 'self';
+        const item =
+            reached === 'EHR' || reached === 'ACCESS_LOG_RECORD'
+                ? { _type: 'ACCESSED_ITEM', rm_type: reached, was_delivered: outcome === 'granted' }
+                : {
+                      _type: 'ACCESSED_ITEM',
+                      rm_type: 'COMPOSITION',
+                      template_id: { _type: 'TEMPLATE_ID', value: reached },
+                      was_delivered: true,
+                  };
+        return {
+            ...base,
+            uid: { _type: 'HIER_OBJECT_ID', value: `0193f1a2-7c1e-7b4a-9f00-${String(index).padStart(12, '0')}` },
+            time_recorded: { _type: 'DV_DATE_TIME', value: new Date(now - hours * 3_600_000).toISOString() },
+            action: coded(terminology, action, rubric),
+            outcome: { _type: 'ACCESS_OUTCOME', result: coded('openehr_access', outcome, outcome) },
+            accessor: {
+                _type: 'ACCESSOR',
+                kind: subject
+                    ? coded('HL7_SecurityRoleType', 'datasubject', 'subject of care')
+                    : coded('openehr_access', kind, kind),
+                party: subject ? { _type: 'PARTY_SELF' } : { _type: 'PARTY_IDENTIFIED', name: who },
+                ...(role ? { roles: [coded('local', 'role', role)] } : {}),
+            },
+            items: [item],
+            authorisations: ground
+                ? [{ _type: 'ACCESS_AUTHORISATION', kind: coded('openehr_access', ground, ground) }]
+                : undefined,
+        };
+    });
+    return { offset: 0, fetch: 1000, entries };
+}
+
 /** The invented contributions, newest first: hours before now, committer and change type. */
 const CONTRIBUTED: [number, string, string][] = [
     [2, 'Sam Example', 'creation'],
@@ -178,11 +267,14 @@ const VITAL_SIGNS = new URL('../../../../corpus/templates/ckm/vital-signs.opt', 
 /** A new composition of an EHR, below the root. */
 const NEW_COMPOSITION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/composition$/;
 
-/** The magnitude that makes the stub refuse a new composition as the template would, `422`. */
+/** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
 const REFUSED_MAGNITUDE = 999;
 
 /** The version id the stub gives a new composition: the invented base version. */
 const CREATED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1';
+
+/** The version id the stub gives a saved version of a composition. */
+const SAVED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::3';
 
 /** The revision history of an EHR's status, below the root. */
 const STATUS_HISTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history$/;
@@ -204,7 +296,7 @@ const documents = new Map<string, string>([
     ],
     [
         'application/openehr.wt.flat+json',
-        '{"vital_signs/pulse/rate|magnitude":104,"vital_signs/pulse/rate|unit":"/min"}',
+        '{"vital_signs2/body_temperature/any_event:0/temperature|magnitude":37.2,"vital_signs2/body_temperature/any_event:0/temperature|unit":"Cel","vital_signs2/composer|name":"Synthetic Clinician"}',
     ],
     [
         'application/openehr.wt.structured+json',
@@ -438,6 +530,17 @@ const server = createServer((request, response) => {
             response.end();
             return;
         }
+        if (request.method === 'PUT' && below !== null && COMPOSITION.test(below)) {
+            const document = JSON.parse(await body(request)) as Record<string, unknown>;
+            if (Object.values(document).includes(REFUSED_MAGNITUDE)) {
+                response.writeHead(412, headers);
+                response.end(JSON.stringify({ message: 'a newer version of the composition is saved' }));
+                return;
+            }
+            response.writeHead(204, { etag: `"${SAVED}"`, 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
         if (request.method === 'PUT' && below !== null && EHR_STATUS.test(below)) {
             await body(request);
             response.writeHead(204, { 'cache-control': 'no-store' });
@@ -447,6 +550,16 @@ const server = createServer((request, response) => {
         if (request.method === 'GET' && below !== null && CONTRIBUTIONS.test(below)) {
             response.writeHead(200, headers);
             response.end(JSON.stringify(contributionPage()));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && ACCESS_LOG.test(below)) {
+            response.writeHead(200, headers);
+            response.end(JSON.stringify(accessLogPage()));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && ACCESS_LOG_RECORD.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('access-log-entry.json', fixtures)));
             return;
         }
         const contribution = below === null ? null : CONTRIBUTION.exec(below);
