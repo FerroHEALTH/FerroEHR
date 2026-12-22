@@ -17,14 +17,14 @@ use std::fmt;
 use ferrohealth_secret::secret::Secret;
 use http::{Method, StatusCode};
 use jiff::Timestamp;
-use openehr_its::rest::client::{ClientError, Request};
+use openehr_its::rest::client::{Answer, ClientError, Request};
 use serde::Deserialize;
 
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The media type of a FHIR R4 JSON document (FHIR R4 `http.html`, "Content
 /// Types and encodings").
-const FHIR_JSON: &str = "application/fhir+json";
+pub const FHIR_JSON: &str = "application/fhir+json";
 
 /// An `AuditEvent.outcome` (FHIR R4 `valueset-audit-event-outcome`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
@@ -78,7 +78,7 @@ impl Action {
 }
 
 /// What a page of the trail asks the CDR for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuditQuery {
     /// The first instant of the window, included.
     pub from: Timestamp,
@@ -88,6 +88,8 @@ pub struct AuditQuery {
     pub failures: bool,
     /// Only the records of this action.
     pub action: Option<Action>,
+    /// Only the records of this authenticated principal.
+    pub principal: Option<String>,
     /// The records of the day before the page.
     pub offset: u32,
     /// The most records the page holds.
@@ -110,6 +112,21 @@ impl AuditQuery {
         }
         if let Some(action) = self.action {
             pairs.push(format!("action={}", action.code()));
+        }
+        if let Some(principal) = &self.principal {
+            // NOTE: FHIR R4 search, Escaping Search Parameters: a backslash escapes `$`, `,`, `|` and itself in a value.
+            let escaped = principal
+                .chars()
+                .fold(String::new(), |mut text, character| {
+                    if matches!(character, '\\' | ',' | '$' | '|') {
+                        text.push('\\');
+                    }
+                    text.push(character);
+                    text
+                });
+            let encoded: String =
+                url::form_urlencoded::byte_serialize(escaped.as_bytes()).collect();
+            pairs.push(format!("agent={encoded}"));
         }
         pairs.push(format!("_count={}", self.count));
         pairs.push(format!("_offset={}", self.offset));
@@ -272,15 +289,36 @@ impl Cdr {
         credential: &Credential,
         query: &AuditQuery,
     ) -> Result<AuditBundle, CdrError> {
+        let answer = self.audit_search(credential, query).await?;
+        answer.json().map_err(|source| CdrError::Call { source })
+    }
+
+    /// The searchset Bundle `query` selects, as the bytes the CDR answered,
+    /// for a download that adds nothing to them.
+    ///
+    /// # Errors
+    /// The errors of [`Cdr::audit_events`] but the decoding.
+    pub async fn audit_export(
+        &self,
+        credential: &Credential,
+        query: &AuditQuery,
+    ) -> Result<Vec<u8>, CdrError> {
+        Ok(self.audit_search(credential, query).await?.body().to_vec())
+    }
+
+    /// The ITI-81 search `query` asks for (`GET {root}fhir/r4/AuditEvent`).
+    async fn audit_search(
+        &self,
+        credential: &Credential,
+        query: &AuditQuery,
+    ) -> Result<Answer, CdrError> {
         let mut request = Request::new(Method::GET, String::from("/AuditEvent"));
         request.raw_query(&query.query_string());
         request
             .header("Accept", FHIR_JSON)
             .map_err(|source: ClientError| CdrError::Call { source })?;
-        let answer = self
-            .answer(&self.fhir, request, credential, StatusCode::OK)
-            .await?;
-        answer.json().map_err(|source| CdrError::Call { source })
+        self.answer(&self.fhir, request, credential, StatusCode::OK)
+            .await
     }
 }
 
@@ -301,6 +339,7 @@ mod tests {
             to: at("2026-12-18T23:00:00Z"),
             failures: false,
             action: None,
+            principal: None,
             offset: 20,
             count: 10,
         };
@@ -317,12 +356,30 @@ mod tests {
             to: at("2027-01-01T00:00:00Z"),
             failures: true,
             action: Some(Action::Read),
+            principal: None,
             offset: 0,
             count: 10,
         };
         assert_eq!(
             query.query_string(),
             "date=ge2026-12-31T00:00:00Z&date=lt2027-01-01T00:00:00Z&outcome=4,8,12&action=R&_count=10&_offset=0&_total=accurate"
+        );
+    }
+
+    #[test]
+    fn a_principal_is_one_agent_value_escaped_and_encoded() {
+        let query = AuditQuery {
+            from: at("2026-12-31T00:00:00Z"),
+            to: at("2027-01-01T00:00:00Z"),
+            failures: false,
+            action: None,
+            principal: Some(String::from("lab, interface")),
+            offset: 0,
+            count: 10,
+        };
+        assert_eq!(
+            query.query_string(),
+            "date=ge2026-12-31T00:00:00Z&date=lt2027-01-01T00:00:00Z&agent=lab%5C%2C+interface&_count=10&_offset=0&_total=accurate"
         );
     }
 }
