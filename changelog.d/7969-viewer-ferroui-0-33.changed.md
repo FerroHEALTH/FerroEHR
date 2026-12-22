@@ -1,0 +1,1 @@
+- The viewer runs on @ferrohealth/ui 0.33.0, whose table facets keep their open list to options and groups, so every page with an open facet passes axe's aria-required-children rule.
