@@ -19,6 +19,9 @@ build your own EHR on the CDR.
   namespace and the CDR's status. No patient appears on it.
 - **[Patients](patients.md)**, at `/patients`: every EHR with its
   subject's name, date of birth and sex, and a search of them.
+- **[Parties](parties.md)**, at `/parties`: every party of the demographic
+  store with its kind, identifier, roles and relationships, and a search of
+  them.
 - **[Stored queries](queries.md)**, at `/queries/stored`: the CDR's
   stored queries, each with its AQL, its runs and its versions.
 - **[Server](server.md)**, at `/server` and `/server/health`: the CDR's
@@ -27,7 +30,10 @@ build your own EHR on the CDR.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they
-  implement, and the guides.
+  implement, and the guides. Its About section names the manufacturer,
+  Cadasto B.V., with its postal address, its contact address and its
+  website. A line at the foot of every signed-in page names the viewer's
+  release and the manufacturer, and links to About.
 - **Sign-in, sign-out and an expired session**, and the pages for a page
   that does not exist, a page the CDR does not grant you, and a CDR that does
   not answer.
@@ -188,6 +194,7 @@ secret from that file.
 | `site.organisation` | empty | The organisation, under the product name in the sidebar. |
 | `site.profile_url` | none | The user's profile page, the user menu's **Profile**. |
 | `site.time_zone` | `UTC` | The IANA time zone dates are shown in for a user who chose none. A zone the time zone database does not hold is a startup error. |
+| `site.territory` | none | The country the site cares in, an ISO 3166-1 alpha-2 code (`NL`), which every composition the viewer writes records as its territory. Without it the viewer writes no composition. A code ISO 3166-1 does not hold is a startup error. |
 | `site.products` | empty | The other FerroHEALTH products the site runs, `{ id, url }` each, for the product switcher. |
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
 | `cdr.management_path` | `/management/` | The path on the CDR's origin its management surface is mounted under, the CDR's own `management.base_path`. The [Server](server.md) pages read it. |

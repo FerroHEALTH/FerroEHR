@@ -1,0 +1,62 @@
+[
+  {
+    "_type": "ITEM_TAG",
+    "key": "review",
+    "value": "pending",
+    "target": { "_type": "HIER_OBJECT_ID", "value": "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f" },
+    "owner_id": {
+      "_type": "OBJECT_REF",
+      "namespace": "local",
+      "type": "EHR",
+      "id": { "_type": "HIER_OBJECT_ID", "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821" }
+    }
+  },
+  {
+    "_type": "ITEM_TAG",
+    "key": "source",
+    "value": "lab-interface",
+    "target": { "_type": "HIER_OBJECT_ID", "value": "3b9e4f10-6c2d-4e8a-9f01-2a3b4c5d6e7f" },
+    "owner_id": {
+      "_type": "OBJECT_REF",
+      "namespace": "local",
+      "type": "EHR",
+      "id": { "_type": "HIER_OBJECT_ID", "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821" }
+    }
+  },
+  {
+    "_type": "ITEM_TAG",
+    "key": "research-consent",
+    "value": "withdrawn",
+    "target": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::example.cdr::3" },
+    "owner_id": {
+      "_type": "OBJECT_REF",
+      "namespace": "local",
+      "type": "EHR",
+      "id": { "_type": "HIER_OBJECT_ID", "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821" }
+    }
+  },
+  {
+    "_type": "ITEM_TAG",
+    "key": "priority",
+    "value": "high",
+    "target_path": "/content[openEHR-EHR-SECTION.adhoc.v1]",
+    "target": { "_type": "OBJECT_VERSION_ID", "value": "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1" },
+    "owner_id": {
+      "_type": "OBJECT_REF",
+      "namespace": "local",
+      "type": "EHR",
+      "id": { "_type": "HIER_OBJECT_ID", "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821" }
+    }
+  },
+  {
+    "_type": "ITEM_TAG",
+    "key": "archived",
+    "target": { "_type": "HIER_OBJECT_ID", "value": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b" },
+    "owner_id": {
+      "_type": "OBJECT_REF",
+      "namespace": "local",
+      "type": "EHR",
+      "id": { "_type": "HIER_OBJECT_ID", "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821" }
+    }
+  }
+]
