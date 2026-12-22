@@ -11,6 +11,7 @@
 //! `EHR_STATUS.is_queryable`).
 
 use app::cdr::record::{ALLERGIES, MOST};
+use http::StatusCode;
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
 use wiremock::matchers::{body_partial_json, method, path};
@@ -102,7 +103,7 @@ async fn every_page_of_a_refused_record_is_its_refusal_and_reads_nothing() {
             .get(page.clone())
             .cookie(SESSION_COOKIE, &session)
             .await;
-        assert_eq!(answer.status(), 403, "{page}");
+        assert_eq!(answer.status(), StatusCode::FORBIDDEN, "{page}");
         answer
             .assert_inertia()
             .component("Record/Refused")
@@ -130,7 +131,7 @@ async fn the_compositions_a_filter_draws_are_refused_too() {
         .post(format!("/patients/{EHR}/compositions"))
         .cookie(SESSION_COOKIE, &session)
         .await;
-    assert_eq!(answer.status(), 403);
+    assert_eq!(answer.status(), StatusCode::FORBIDDEN);
     answer
         .assert_inertia()
         .component("Record/Refused")
@@ -166,7 +167,7 @@ async fn a_record_whose_processing_is_restricted_says_so() {
         .get(format!("/patients/{EHR}"))
         .cookie(SESSION_COOKIE, &session)
         .await;
-    assert_eq!(answer.status(), 403);
+    assert_eq!(answer.status(), StatusCode::FORBIDDEN);
     answer
         .assert_inertia()
         .component("Record/Refused")
@@ -184,7 +185,7 @@ async fn a_refusal_without_a_code_is_a_refusal() {
         .get(format!("/patients/{EHR}"))
         .cookie(SESSION_COOKIE, &session)
         .await;
-    assert_eq!(answer.status(), 403);
+    assert_eq!(answer.status(), StatusCode::FORBIDDEN);
     answer
         .assert_inertia()
         .component("Record/Refused")
@@ -193,7 +194,17 @@ async fn a_refusal_without_a_code_is_a_refusal() {
 
 #[tokio::test]
 async fn a_record_the_cdr_cannot_speak_for_is_not_drawn() {
-    for (answered, shown) in [(404, 404), (500, 503), (503, 503)] {
+    for (answered, shown) in [
+        (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND),
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
+    ] {
         let viewer = Viewer::start().await.expect("the viewer starts");
         let (session, _) = viewer.sign_in().await.expect("the user signs in");
         answer_ehr(&viewer, ResponseTemplate::new(answered)).await;
