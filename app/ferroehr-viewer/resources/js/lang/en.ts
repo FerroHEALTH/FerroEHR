@@ -13,6 +13,7 @@ import { patients } from '@/pages/Patients.en';
 import { importExtract } from '@/pages/Patients/ImportExtract.en';
 import { newEhr } from '@/pages/Patients/NewEhr.en';
 import { preferences } from '@/pages/Preferences.en';
+import { query } from '@/pages/Queries/Aql.en';
 import { stored } from '@/pages/Queries/Stored.en';
 import { access } from '@/pages/Record/Access.en';
 import { accessLog } from '@/pages/Record/AccessLog.en';
@@ -52,6 +53,7 @@ export const en = {
         accessLog: 'Access log',
         accessLogEntry: 'Entry',
         accessPolicy: 'Access policy',
+        aql: 'AQL',
         compositions: 'Compositions',
         console: 'Console',
         contributions: 'Contributions',
@@ -70,6 +72,7 @@ export const en = {
         preferences: 'Preferences',
         problems: 'Problems',
         queries: 'Queries',
+        query: 'Query',
         record: 'Record',
         records: 'Records',
         registers: 'Registers',
@@ -102,6 +105,7 @@ export const en = {
         extractImported: 'The CDR imported the EHR Extract.',
         pageExpired: 'The page expired. Please try again.',
         preferencesSaved: 'Your preferences are saved in this browser.',
+        querySaved: 'The CDR saved the stored query.',
         queryVersionDeleted: 'The CDR deleted the stored query version.',
         statusSaved: 'The CDR saved the new version of the EHR status.',
         tagRemoved: 'The CDR removed the tag.',
@@ -199,6 +203,7 @@ export const en = {
     patients,
     preferences,
     problems,
+    query,
     registers,
     results,
     role,

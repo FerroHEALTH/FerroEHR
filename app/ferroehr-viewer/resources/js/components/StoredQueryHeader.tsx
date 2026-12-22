@@ -3,7 +3,7 @@
 
 import { buttonVariants, PageHeader, PageTabs, useFormat, useLocale } from '@ferrohealth/ui';
 import { Link } from '@inertiajs/react';
-import { PlayIcon } from 'lucide-react';
+import { CodeIcon, PlayIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -40,6 +40,15 @@ export function StoredQueryHeader({
                     versions: counted(locale, versions.length, t.versionCount, number(versions.length)),
                     saved: latest ? moment(latest.saved) : '',
                 })}
+                secondary={
+                    <Link
+                        href={`/queries/aql?from=${encodeURIComponent(qualified)}`}
+                        className={buttonVariants({ variant: 'outline' })}
+                    >
+                        <CodeIcon aria-hidden="true" />
+                        {t.openInQuery}
+                    </Link>
+                }
                 primary={
                     primary ?? (
                         <Link href={storedHref(qualified, 'run')} className={buttonVariants()}>
