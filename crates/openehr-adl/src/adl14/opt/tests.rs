@@ -177,6 +177,8 @@ fn whole_opt_corpus_converts_and_reparses() {
 #[test]
 fn quantity_tuple_emitted_when_magnitudes_present() {
     let item = |units: &str, magnitude: Option<(f64, f64)>| opt14::types::CQuantityItem {
+        units_system: None,
+        units_display_name: None,
         magnitude: magnitude.map(|(lo, hi)| opt14::types::Intervalofreal {
             lower_included: Some(true),
             upper_included: Some(true),
