@@ -4,6 +4,7 @@
 import { grants } from '@/pages/Access/Grants.nl';
 import { registers } from '@/pages/Access/Registers.nl';
 import { role } from '@/pages/Access/Role.nl';
+import { audit } from '@/pages/Audit/Trail.nl';
 import { dashboard } from '@/pages/Dashboard.nl';
 import { error } from '@/pages/Error.nl';
 import { help } from '@/pages/Help.nl';
@@ -56,6 +57,7 @@ export const nl: Messages = {
         accessLogEntry: 'Vermelding',
         accessPolicy: 'Toegangsbeleid',
         aql: 'AQL',
+        audit: 'Audittrail',
         compositions: 'Composities',
         console: 'Console',
         contributions: 'Bijdragen',
@@ -187,6 +189,7 @@ export const nl: Messages = {
     access,
     accessLog,
     accessLogEntry,
+    audit,
     composition,
     compositionEdit,
     compositions,
