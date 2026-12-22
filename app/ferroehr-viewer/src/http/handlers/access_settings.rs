@@ -37,6 +37,7 @@ use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use uuid::Uuid;
 
+use crate::cdr::parties::text_of;
 use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError};
 use crate::config::Site;
@@ -264,7 +265,9 @@ fn edited(
                     invalid!(directives => "kept");
                 };
                 let mut directive = directive.clone();
-                directive.name = text(name);
+                if text_of(&directive.name).trim() != name {
+                    directive.name = text(name);
+                }
                 directive.emergency_override = row.emergency;
                 directive
             }
