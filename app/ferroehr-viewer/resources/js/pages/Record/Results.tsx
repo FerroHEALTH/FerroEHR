@@ -26,7 +26,22 @@ import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Analyte, Part, PatientRow } from '@/types/view';
+import type { Part, PatientRow } from '@/types/view';
+
+/** A laboratory result for one analyte (`views::record::Analyte`). */
+type Analyte = {
+    composition: string | null;
+    test: string | null;
+    name: string | null;
+    value: string | null;
+    units: string | null;
+    status: string | null;
+    low: string | null;
+    high: string | null;
+    guidance: string | null;
+    time: string | null;
+    laboratory: string | null;
+};
 
 /** The page's props (`handlers::record::results`). */
 type Props = {

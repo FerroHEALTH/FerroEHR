@@ -13,6 +13,8 @@ function committedOn(from: string): number {
 /** The overview: the CDR's status, its templates, and the counts of what it holds. */
 export const answers: Answer[] = [
     get('status', fixture('status.json')),
+    // The full status document, on the management surface of the CDR's origin.
+    get('/management/status', fixture('full-status.json')),
     get('openehr/v1/definition/template/adl1.4', fixture('templates-adl1.4.json')),
     get('openehr/v1/definition/template/adl2', fixture('templates-adl2.json')),
     aql('of the count of the EHRs', (q) => q === 'SELECT COUNT(e/ehr_id/value) FROM EHR e', fixture('count-ehrs.json')),
