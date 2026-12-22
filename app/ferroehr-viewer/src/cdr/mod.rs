@@ -14,6 +14,8 @@ pub mod access_log;
 pub mod access_settings;
 pub mod audit;
 pub mod care;
+pub mod care_change;
+pub mod care_edit;
 pub mod care_write;
 pub mod cohort;
 pub mod compose;

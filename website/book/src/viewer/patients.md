@@ -517,6 +517,24 @@ configured server. Without them the sheet offers *Participation* (`PART`)
 only. The CDR checks every role against the bound value set when it commits,
 and a refusal shows its status with what you entered kept.
 
+A carer's name opens the relationship at `/patients/{ehr_id}/care/{uid}`: the
+carer, the care role, the provider, the period, the path and the state, with
+every version and who committed it. From there you change, end or remove it.
+Each write names the version the page was drawn from, so a relationship someone
+else changed meanwhile is refused and nothing is overwritten.
+
+- **Change** saves a new role or period as the next version. A part you leave as
+  it is goes back to the CDR as it was, with what the form does not show, such as
+  the mappings of a role. The last day belongs to the period; an empty one keeps
+  it open.
+- **End** closes the period today and leaves today out of it, so the carer loses
+  the access from that moment on. Time the access policy allows after an end (its
+  grace) still runs. The CDR judges the day in UTC. A relationship that has not
+  begun cannot be ended.
+- **Remove** takes away one written by mistake
+  (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
+  versions.
+
 ## Access log
 
 The **Access log** tab at `/patients/{ehr_id}/access-log` lists who accessed

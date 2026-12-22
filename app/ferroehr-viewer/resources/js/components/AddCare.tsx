@@ -9,11 +9,6 @@ import {
     FieldGroup,
     FieldLabel,
     Input,
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
     Sheet,
     SheetContent,
     SheetDescription,
@@ -25,21 +20,13 @@ import { useForm } from '@inertiajs/react';
 import { PlusIcon, SearchIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
+import { CareRoleField, type OfferedRoles } from '@/components/CareRoleField';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { readCareRoles, searchParties, type Sought } from '@/lib/care';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { CareRole, Failure, PartyRow } from '@/types/view';
-
-/**
- * The role of a writer that knows no other: the draft access control package, Terminology, names
- * `PART` for it, so it is offered when the CDR lists no role.
- */
-const PARTICIPATION: CareRole = { text: 'Participation', code: 'PART', terminology: 'HL7_ParticipationType' };
-
-/** The key a role has in the list: its terminology and its code. */
-const keyOf = (role: CareRole) => `${role.terminology}::${role.code}`;
 
 /** A search over the CDR's parties and the one chosen from what it found. */
 function PartyPicker({
@@ -149,7 +136,7 @@ function CareForm({
     ehrId: string;
     today: string;
     /** The roles the CDR lists, `null` while they are read. */
-    offered: { roles: CareRole[]; failure: Failure | null } | null;
+    offered: OfferedRoles;
     onClose: () => void;
 }>) {
     const t = useViewerMessages().care;
@@ -176,13 +163,10 @@ function CareForm({
         const code = fields.map((field) => errors[field]).find((found) => found !== undefined);
         return code === undefined ? undefined : (t.errors[code] ?? code);
     };
-    const roles = offered === null || offered.roles.length > 0 ? (offered?.roles ?? []) : [PARTICIPATION];
-    const items = roles.map((item) => ({ value: keyOf(item), label: `${item.text} · ${item.code}` }));
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.post(recordHref(ehrId, 'care'), { preserveScroll: true, onSuccess: onClose });
     };
-    const roleError = error('role', 'roleText', 'roleTerminology');
     return (
         <form onSubmit={submit} noValidate className="flex h-full flex-col">
             <SheetHeader>
@@ -205,41 +189,19 @@ function CareForm({
                         change({ carer: party?.uid ?? '', kind: party?.kind ?? '' });
                     }}
                 />
-                <Field data-invalid={roleError ? true : undefined}>
-                    <FieldLabel htmlFor="care-role">{t.role}</FieldLabel>
-                    <Select
-                        items={items}
-                        value={role ? keyOf(role) : null}
-                        onValueChange={(key: string | null) => {
-                            const chosen = roles.find((candidate) => keyOf(candidate) === key) ?? null;
-                            setRole(chosen);
-                            change({
-                                role: chosen?.code ?? '',
-                                roleText: chosen?.text ?? '',
-                                roleTerminology: chosen?.terminology ?? '',
-                            });
-                        }}
-                    >
-                        <SelectTrigger
-                            id="care-role"
-                            aria-label={t.role}
-                            className="w-full"
-                            disabled={offered === null}
-                            aria-invalid={roleError ? true : undefined}
-                        >
-                            <SelectValue placeholder={offered === null ? t.rolesReading : t.chooseRole} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {items.map((item) => (
-                                <SelectItem key={item.value} value={item.value}>
-                                    {item.label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    {offered?.failure ? <FieldDescription>{t.rolesUnread}</FieldDescription> : null}
-                    {roleError ? <FieldError>{roleError}</FieldError> : null}
-                </Field>
+                <CareRoleField
+                    offered={offered}
+                    chosen={role}
+                    error={error('role', 'roleText', 'roleTerminology')}
+                    onChoose={(chosen) => {
+                        setRole(chosen);
+                        change({
+                            role: chosen?.code ?? '',
+                            roleText: chosen?.text ?? '',
+                            roleTerminology: chosen?.terminology ?? '',
+                        });
+                    }}
+                />
                 <PartyPicker
                     ehrId={ehrId}
                     sought="provider"
@@ -298,7 +260,7 @@ function CareForm({
 export function AddCare({ ehrId, today }: Readonly<{ ehrId: string; today: string }>) {
     const t = useViewerMessages().care;
     const [open, setOpen] = useState(false);
-    const [offered, setOffered] = useState<{ roles: CareRole[]; failure: Failure | null } | null>(null);
+    const [offered, setOffered] = useState<OfferedRoles>(null);
     const show = () => {
         setOpen(true);
         if (offered === null || offered.failure) void readCareRoles().then(setOffered);

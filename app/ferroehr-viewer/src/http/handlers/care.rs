@@ -31,6 +31,7 @@ use crate::cdr::parties::{PartyKind, id_text, object_id};
 use crate::cdr::party_name::party_name;
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::config::Site;
+use crate::http::handlers::care_one::cdr_day;
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::care::Row;
@@ -115,7 +116,7 @@ pub async fn index(
     let record = header(head)?;
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let today = laravel::now().timestamp().to_zoned_datetime(zone).date();
-    let on = query.at.unwrap_or(today);
+    let on = query.at.unwrap_or_else(cdr_day);
     let span = Span {
         at: query.at,
         all: query.all,
