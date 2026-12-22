@@ -1,0 +1,198 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import {
+    Button,
+    Card,
+    CardContent,
+    ChartCard,
+    SegmentedChoice,
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+    dateWriter,
+    useFormat,
+    useLocale,
+    utcDay,
+} from '@ferrohealth/ui';
+import { usePage } from '@inertiajs/react';
+import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+
+import { FailureNote } from '@/components/FailureNote';
+import { useViewerMessages } from '@/lang';
+import { counted, fill } from '@/lib/format';
+import { chartOf } from '@/lib/result';
+import type { NamedPatient, Part, StoredRan } from '@/types/view';
+
+/** A cell of a result row: a patient by name, text as written, a number in the locale, else JSON. */
+function Cell({ value, patients }: Readonly<{ value: unknown; patients: readonly NamedPatient[] }>) {
+    const { number } = useFormat();
+    const locale = useLocale();
+    const { preferences } = usePage().props;
+    const t = useViewerMessages().query;
+    if (value === null || value === undefined) return <span className="text-muted-foreground">-</span>;
+    if (typeof value === 'number') return <span className="tabular-nums">{number(value)}</span>;
+    if (typeof value === 'string') {
+        const patient = patients.find((candidate) => candidate.ehrId === value);
+        if (!patient) return <>{value}</>;
+        // A date of birth is a calendar day, so it is written in no time zone of its own.
+        const day = dateWriter(locale, 'UTC', preferences.dateFormat);
+        return (
+            <span className="flex flex-col">
+                <span className="font-medium">{patient.name ?? t.noCard}</span>
+                <span className="text-muted-foreground text-xs">
+                    {[patient.birthDate ? day.date(utcDay(patient.birthDate)) : null, patient.sex]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </span>
+                <code className="text-muted-foreground font-mono text-xs" title={value}>
+                    {value.slice(0, 8)}…
+                </code>
+            </span>
+        );
+    }
+    if (typeof value === 'boolean') return <>{String(value)}</>;
+    return <code className="font-mono text-xs break-all">{JSON.stringify(value)}</code>;
+}
+
+/**
+ * The rows a run answered: a heading with how many and which page, the request it sent, a table of
+ * the rows or a chart of them over time where a column holds instants and others numbers, and the
+ * buttons to the page before and after. A result that names a patient by EHR id shows the name,
+ * birth date and sex. `notRun` stands in before the first run.
+ */
+export function QueryResult({
+    run,
+    patients,
+    notRun,
+    note,
+    busy,
+    onPage,
+}: Readonly<{
+    run: Part<StoredRan> | null;
+    patients?: Part<NamedPatient[]> | null;
+    notRun: string;
+    /** A line the heading adds, such as that the query carries its own window. */
+    note?: string;
+    busy: boolean;
+    onPage: (page: number) => void;
+}>) {
+    const t = useViewerMessages().query;
+    const locale = useLocale();
+    const { number } = useFormat();
+    const [view, setView] = useState('table');
+    const ran = run?.state === 'read' ? run.value : null;
+    const named = patients?.state === 'read' ? patients.value : [];
+    const chart = ran ? chartOf(ran) : null;
+    let body: ReactNode;
+    if (run === null) body = <p className="text-muted-foreground text-sm">{notRun}</p>;
+    else if (run.state === 'failed') body = <FailureNote failure={run.failure} />;
+    else if (run.value.rows.length === 0) body = <p className="text-muted-foreground text-sm">{t.noRows}</p>;
+    else if (chart && view === 'chart')
+        body = (
+            <ChartCard
+                title={t.results}
+                data={chart.points}
+                xKey={chart.x}
+                series={chart.series.map((key) => ({ key, label: key }))}
+                summary={fill(t.chartSummary, { rows: number(chart.points.length), x: chart.x })}
+                formatX={(value) => new Date(value).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}
+            />
+        );
+    else
+        body = (
+            <Card>
+                <CardContent>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead className="w-10">#</TableHead>
+                                {run.value.columns.map((column) => (
+                                    <TableHead key={column}>{column}</TableHead>
+                                ))}
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {run.value.rows.map((row, index) => (
+                                <TableRow key={`${String(run.value.page)}:${String(index)}`}>
+                                    <TableCell className="text-muted-foreground tabular-nums">
+                                        {number(run.value.page * run.value.size + index + 1)}
+                                    </TableCell>
+                                    {row.map((value, column) => (
+                                        <TableCell key={run.value.columns[column] ?? String(column)}>
+                                            <Cell value={value} patients={named} />
+                                        </TableCell>
+                                    ))}
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </Card>
+        );
+    return (
+        <section aria-labelledby="results" className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <h2 id="results" className="text-lg font-semibold">
+                    {t.results}
+                </h2>
+                {ran ? (
+                    <span className="text-muted-foreground text-sm">
+                        {[
+                            fill(t.ranMeta, {
+                                rows: counted(locale, ran.rows.length, t.rows, number(ran.rows.length)),
+                                page: number(ran.page + 1),
+                            }),
+                            note,
+                        ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </span>
+                ) : null}
+                {chart ? (
+                    <div className="sm:ml-auto">
+                        <SegmentedChoice
+                            label={t.view}
+                            name="result-view"
+                            choices={[
+                                { value: 'table', label: t.table },
+                                { value: 'chart', label: t.chart },
+                            ]}
+                            value={view}
+                            onChange={setView}
+                        />
+                    </div>
+                ) : null}
+            </div>
+            {ran ? <code className="text-muted-foreground font-mono text-xs">{ran.request}</code> : null}
+            {patients?.state === 'failed' ? <FailureNote failure={patients.failure} /> : null}
+            {body}
+            {ran && (ran.page > 0 || ran.more) ? (
+                <div className="flex justify-end gap-2">
+                    <Button
+                        variant="outline"
+                        size="icon"
+                        aria-label={t.previous}
+                        disabled={ran.page === 0 || busy}
+                        onClick={() => onPage(ran.page - 1)}
+                    >
+                        <ChevronLeftIcon aria-hidden="true" />
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="icon"
+                        aria-label={t.next}
+                        disabled={!ran.more || busy}
+                        onClick={() => onPage(ran.page + 1)}
+                    >
+                        <ChevronRightIcon aria-hidden="true" />
+                    </Button>
+                </div>
+            ) : null}
+        </section>
+    );
+}

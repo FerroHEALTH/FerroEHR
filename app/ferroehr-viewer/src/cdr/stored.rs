@@ -76,6 +76,39 @@ impl Cdr {
         self.send(request, credential).await
     }
 
+    /// Stores `aql` as the version `version` of the stored query `name`
+    /// (`PUT {api}definition/query/{qualified_query_name}/{version}?query_type=AQL`,
+    /// a `text/plain` body, ITS-REST 1.1.0 Definition API).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, the `409` of a
+    /// version the CDR already holds and the `400` of AQL it refuses among
+    /// them, and the errors of the call.
+    pub async fn store_query(
+        &self,
+        credential: &Credential,
+        name: &QualifiedQueryName,
+        version: QueryVersion,
+        aql: &str,
+    ) -> Result<(), CdrError> {
+        let mut request = Request::new(
+            Method::PUT,
+            format!(
+                "/definition/query/{}/{}",
+                path_segment(name),
+                path_segment(&version)
+            ),
+        );
+        request.query("query_type", "AQL");
+        request.raw_body(
+            aql.to_owned(),
+            Some(http::HeaderValue::from_static("text/plain; charset=utf-8")),
+        );
+        self.answer(&self.api, request, credential, StatusCode::OK)
+            .await
+            .map(drop)
+    }
+
     /// Deletes the one version `version` of the stored query `name`
     /// (`DELETE {api}admin/query/{qualified_query_name}/{version}`, the
     /// CDR's own admin route, which answers `204`).
@@ -108,40 +141,4 @@ impl Cdr {
 // matched case-insensitively.
 fn same_name(stored: &QualifiedQueryName, name: &QualifiedQueryName) -> bool {
     stored.to_string().eq_ignore_ascii_case(&name.to_string())
-}
-
-/// The names of the `$` parameters `aql` uses, each once, in the order they
-/// first appear, without their `$`; an AQL text that does not lex names none.
-#[must_use]
-pub fn parameters_of(aql: &str) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    // NOTE: a text the lexer refuses is legitimately one whose parameters the page cannot name,
-    // and the CDR still answers its own error when it runs.
-    for token in openehr_query::lexer::lex(aql).unwrap_or_default() {
-        if let openehr_query::lexer::Token::Parameter(name) = token {
-            let bare = name.trim_start_matches('$').to_owned();
-            if !names.contains(&bare) {
-                names.push(bare);
-            }
-        }
-    }
-    names
-}
-
-#[cfg(test)]
-mod tests {
-    use super::parameters_of;
-
-    #[test]
-    fn the_parameters_are_named_once_in_order_and_a_string_holds_none() {
-        let aql = "SELECT c FROM EHR e[ehr_id/value = $ehr_id] CONTAINS COMPOSITION c \
-                   WHERE c/name/value = '$not' AND c/context/start_time/value >= $since \
-                   AND e/ehr_id/value = $ehr_id";
-        assert_eq!(parameters_of(aql), vec!["ehr_id", "since"]);
-    }
-
-    #[test]
-    fn a_text_that_does_not_lex_names_no_parameter() {
-        assert_eq!(parameters_of("SELECT 'unclosed"), Vec::<String>::new());
-    }
 }
