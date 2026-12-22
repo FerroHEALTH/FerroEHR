@@ -14,7 +14,7 @@ use laravel::routing::Router;
 
 use crate::http::handlers::{
     access_log, auth, compose, composition, compositions, contributions, dashboard, ehrs, errors,
-    help, parties, patients, preferences, record, status, stored, tags,
+    help, parties, party, patients, preferences, record, status, stored, tags,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -43,6 +43,7 @@ pub fn web(route: &mut Router) {
         ehrs::routes(route);
         help::routes(route);
         parties::routes(route);
+        party::routes(route);
         patients::routes(route);
         preferences::routes(route);
         record::routes(route);

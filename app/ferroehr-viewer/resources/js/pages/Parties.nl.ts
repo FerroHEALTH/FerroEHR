@@ -24,6 +24,7 @@ export const parties: typeof en.parties = {
         AGENT: 'Agent',
         ROLE: 'Rol',
     } as Record<string, string>,
+    open: 'Partij openen',
     unnamed: 'Geen naam',
     identifierLabel: 'de identificatie van {name}',
     revealRefused: 'Het CDR gaf de identificatie niet vrij.',

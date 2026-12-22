@@ -5,6 +5,7 @@ import { dashboard } from '@/pages/Dashboard.nl';
 import { error } from '@/pages/Error.nl';
 import { help } from '@/pages/Help.nl';
 import { parties } from '@/pages/Parties.nl';
+import { party } from '@/pages/Party.nl';
 import { patients } from '@/pages/Patients.nl';
 import { importExtract } from '@/pages/Patients/ImportExtract.nl';
 import { newEhr } from '@/pages/Patients/NewEhr.nl';
@@ -57,6 +58,7 @@ export const nl: Messages = {
         newEhr: 'Nieuw EHR',
         overview: 'Overzicht',
         parties: 'Partijen',
+        party: 'Partij',
         patients: 'Patiënten',
         preferences: 'Voorkeuren',
         problems: 'Problemen',
@@ -182,6 +184,7 @@ export const nl: Messages = {
     newComposition,
     newEhr,
     parties,
+    party,
     patients,
     preferences,
     problems,

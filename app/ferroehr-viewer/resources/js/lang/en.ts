@@ -5,6 +5,7 @@ import { dashboard } from '@/pages/Dashboard.en';
 import { error } from '@/pages/Error.en';
 import { help } from '@/pages/Help.en';
 import { parties } from '@/pages/Parties.en';
+import { party } from '@/pages/Party.en';
 import { patients } from '@/pages/Patients.en';
 import { importExtract } from '@/pages/Patients/ImportExtract.en';
 import { newEhr } from '@/pages/Patients/NewEhr.en';
@@ -55,6 +56,7 @@ export const en = {
         newEhr: 'New EHR',
         overview: 'Overview',
         parties: 'Parties',
+        party: 'Party',
         patients: 'Patients',
         preferences: 'Preferences',
         problems: 'Problems',
@@ -180,6 +182,7 @@ export const en = {
     newComposition,
     newEhr,
     parties,
+    party,
     patients,
     preferences,
     problems,

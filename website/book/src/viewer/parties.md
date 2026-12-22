@@ -37,3 +37,37 @@ are the CDR's AQL over its demographic store (`POST /query/aql`, see
 PARTY p` ordered by the commit time, or one kind's class for **Kind**. The
 CDR applies its access policy inside the query and writes every page,
 search and reveal to its access log.
+
+## A party
+
+A party's name in the list, or **Open party** in its row's menu, opens the
+party at `/parties/{uid}`. Its header shows the name, the kind, the first
+identifier (a person's masked with **Reveal**) and the version you see. The
+party is the CDR's demographic AQL matching every version of its id
+(`SELECT p FROM PARTY p WHERE p/uid/value LIKE $uid`), so a party of any
+kind opens at one address.
+
+![A group's relationships: the party on the other end, the relationship, its direction and its period](img/party.png)
+
+[The same page in the dark theme](img/party-dark.png)
+
+**Relationships** lists the relationships the party holds itself
+(`PARTY.relationships`), *Outgoing*, and those other parties hold with it as
+their target, *Incoming*, read with
+`SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party`.
+Each row names the party on the other end, which opens that party, the
+relationship's name and its period (`time_validity`), *open* while it has no
+last day.
+
+![A person: the identifier masked behind Reveal, and the relationships the person holds](img/person.png)
+
+[The same page in the dark theme](img/person-dark.png)
+
+**Details** shows the values the party's details hold, its contacts and its
+languages; its identifiers with their type and issuer, a person's masked;
+and its versions with when and by whom each was saved
+(`GET /demographic/versioned_party/{uid}/revision_history`).
+
+![A party's details: its values, identifiers and versions](img/party-details.png)
+
+[The same page in the dark theme](img/party-details-dark.png)

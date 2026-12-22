@@ -12,13 +12,13 @@ import {
     useFormat,
     useLocale,
 } from '@ferrohealth/ui';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
-import { csrfToken } from '@/lib/session';
+import { partyHref, revealIdentifier } from '@/lib/party';
 import type { FrameProps } from '@/types/global';
 import type { Failure, Part, PartyRow } from '@/types/view';
 
@@ -33,18 +33,6 @@ const KINDS = ['PERSON', 'ORGANISATION', 'GROUP', 'ROLE', 'AGENT'] as const;
 
 /** The page a failed read draws its table at. */
 const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
-
-/** The whole identifier of the person `uid`, which the viewer reads from the CDR and the CDR logs. */
-async function revealIdentifier(uid: string): Promise<string | null> {
-    const answer = await fetch(`/parties/${uid}/identifier`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-    });
-    if (!answer.ok) return null;
-    const body = (await answer.json()) as { identifier: string | null };
-    return body.identifier;
-}
 
 /**
  * The party list: every party of the CDR's demographic store, newest first, with its name, kind,
@@ -74,9 +62,9 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
             header: t.party,
             enableSorting: false,
             cell: ({ row }) => (
-                <span className="font-medium">
+                <Link href={partyHref(row.original.uid)} className="font-medium hover:underline">
                     {row.original.name ?? <span className="text-muted-foreground">{t.unnamed}</span>}
-                </span>
+                </Link>
             ),
         },
         {
@@ -167,6 +155,7 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
                     }
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
+                    rowActions={(row) => [{ id: 'open', label: t.open, href: partyHref(row.uid) }]}
                     empty={
                         listing.state === 'read' ? (
                             <p className="text-muted-foreground text-sm">{search === '' ? t.none : t.noMatch}</p>

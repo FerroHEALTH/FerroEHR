@@ -22,6 +22,7 @@ export const parties = {
         AGENT: 'Agent',
         ROLE: 'Role',
     } as Record<string, string>,
+    open: 'Open party',
     unnamed: 'No name',
     identifierLabel: 'the identifier of {name}',
     revealRefused: 'The CDR did not reveal the identifier.',

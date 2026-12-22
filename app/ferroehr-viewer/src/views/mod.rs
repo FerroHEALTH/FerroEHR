@@ -16,6 +16,7 @@ pub mod form;
 pub mod import;
 pub mod part;
 pub mod parties;
+pub mod party;
 pub mod patients;
 pub mod record;
 pub mod status;
