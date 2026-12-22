@@ -18,7 +18,7 @@ use ferrohealth_session::config::oidc::OidcSection;
 use jsonwebtoken::jwk::{Jwk, JwkSet, KeyAlgorithm, PublicKeyUse};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::Serialize;
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// The viewer's client id at the test provider.
@@ -99,6 +99,90 @@ impl Provider {
             redirect_uri: SecretUrl::new("http://127.0.0.1:3000/auth/callback"),
             ..OidcSection::default()
         }
+    }
+
+    /// Serves the provider's OpenID Provider metadata, offering
+    /// `private_key_jwt` signed with ES384, which a client that holds a key
+    /// reads at start (RFC 8414 §2).
+    pub(crate) async fn serve_discovery(&self) -> Result<(), Box<dyn Error>> {
+        #[derive(Serialize)]
+        struct Metadata {
+            issuer: String,
+            authorization_endpoint: String,
+            token_endpoint: String,
+            jwks_uri: String,
+            response_types_supported: [&'static str; 1],
+            subject_types_supported: [&'static str; 1],
+            id_token_signing_alg_values_supported: [&'static str; 1],
+            token_endpoint_auth_methods_supported: [&'static str; 1],
+            token_endpoint_auth_signing_alg_values_supported: [&'static str; 1],
+        }
+        let uri = self.uri();
+        Mock::given(method("GET"))
+            .and(path("/.well-known/openid-configuration"))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(
+                serde_json::to_string(&Metadata {
+                    issuer: uri.clone(),
+                    authorization_endpoint: format!("{uri}/auth"),
+                    token_endpoint: format!("{uri}/token"),
+                    jwks_uri: format!("{uri}{JWKS_PATH}"),
+                    response_types_supported: ["code"],
+                    subject_types_supported: ["public"],
+                    id_token_signing_alg_values_supported: ["ES256"],
+                    token_endpoint_auth_methods_supported: ["private_key_jwt"],
+                    token_endpoint_auth_signing_alg_values_supported: ["ES384"],
+                })?,
+                "application/json",
+            ))
+            .mount(&self.server)
+            .await;
+        Ok(())
+    }
+
+    /// Serves FerroSMART's EHR launch API: the discovery document naming
+    /// `{issuer}/launch`, and that endpoint answering `status` with `body`
+    /// to a post whose form carries every one of `carried`.
+    pub(crate) async fn serve_launch(
+        &self,
+        carried: &[&str],
+        status: u16,
+        body: &str,
+    ) -> Result<(), Box<dyn Error>> {
+        #[derive(Serialize)]
+        struct Discovery {
+            launch_registration_endpoint: String,
+        }
+        Mock::given(method("GET"))
+            .and(path("/.well-known/smart-configuration"))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(
+                serde_json::to_string(&Discovery {
+                    launch_registration_endpoint: format!("{}/launch", self.uri()),
+                })?,
+                "application/json",
+            ))
+            .mount(&self.server)
+            .await;
+        let mut post = Mock::given(method("POST")).and(path("/launch"));
+        for pair in carried {
+            post = post.and(body_string_contains(*pair));
+        }
+        post.respond_with(ResponseTemplate::new(status).set_body_raw(body, "application/json"))
+            .expect(1)
+            .mount(&self.server)
+            .await;
+        Ok(())
+    }
+
+    /// The forms the viewer posted to the launch API, each as its text.
+    pub(crate) async fn launch_posts(&self) -> Vec<String> {
+        self.server
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .filter(|request| request.url.path() == "/launch")
+            .map(|request| String::from_utf8_lossy(&request.body).into_owned())
+            .collect()
     }
 
     /// Answers the next code grant with `access` and `refresh`, and an ID
