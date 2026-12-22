@@ -161,6 +161,18 @@ export type ContributionWindow = {
     total: number;
 };
 
+/** One care relationship of a record (`views::care::Row`). */
+export type CareRow = {
+    uid: string | null;
+    carer: Part<string>;
+    kind: string;
+    role: { text: string; code: string | null } | null;
+    from: string | null;
+    until: string | null;
+    path: 'direct' | 'team';
+    state: 'live' | 'planned' | 'ended';
+};
+
 /** One party of the party list (`views::parties::Row`). */
 export type PartyRow = {
     uid: string;
@@ -174,6 +186,9 @@ export type PartyRow = {
     roles: string[];
     relationships: number;
 };
+
+/** A care role: its text, its code and the code's terminology (`cdr::care_write::CareRole`). */
+export type CareRole = { text: string; code: string; terminology: string };
 
 /** What an item tag is on (`views::tags::Kind`). */
 export type TagKind = 'composition' | 'ehrStatus' | 'directory' | 'unknown';

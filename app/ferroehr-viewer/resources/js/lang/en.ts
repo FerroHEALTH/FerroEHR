@@ -20,6 +20,7 @@ import { stored } from '@/pages/Queries/Stored.en';
 import { access } from '@/pages/Record/Access.en';
 import { accessLog } from '@/pages/Record/AccessLog.en';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.en';
+import { care } from '@/pages/Record/Care.en';
 import { composition } from '@/pages/Record/Composition.en';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.en';
 import { compositions } from '@/pages/Record/Compositions.en';
@@ -58,6 +59,7 @@ export const en = {
         accessPolicy: 'Access policy',
         aql: 'AQL',
         audit: 'Audit trail',
+        care: 'Care',
         compositions: 'Compositions',
         console: 'Console',
         contributions: 'Contributions',
@@ -104,6 +106,7 @@ export const en = {
     },
     notices: {
         accessSaved: 'The CDR saved the new version of the access settings.',
+        careAdded: 'The CDR added the care relationship.',
         compositionCreated: 'The CDR committed the composition.',
         compositionHeld: 'The CDR holds the composition from the person.',
         compositionSaved: 'The CDR saved the new version of the composition.',
@@ -196,6 +199,7 @@ export const en = {
     accessLog,
     accessLogEntry,
     audit,
+    care,
     composition,
     compositionEdit,
     compositions,
