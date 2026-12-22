@@ -16,6 +16,7 @@ import { newEhr } from '@/pages/Patients/NewEhr.en';
 import { preferences } from '@/pages/Preferences.en';
 import { query } from '@/pages/Queries/Aql.en';
 import { stored } from '@/pages/Queries/Stored.en';
+import { access } from '@/pages/Record/Access.en';
 import { accessLog } from '@/pages/Record/AccessLog.en';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.en';
 import { composition } from '@/pages/Record/Composition.en';
@@ -49,6 +50,8 @@ export const en = {
         password: 'Enter the password of your CDR account.',
     } as Record<string, string>,
     nav: {
+        access: 'Access',
+        accessEdit: 'Edit access settings',
         accessLog: 'Access log',
         accessLogEntry: 'Entry',
         accessPolicy: 'Access policy',
@@ -97,6 +100,7 @@ export const en = {
         rule: 'This deployment must not hold real patient data.',
     },
     notices: {
+        accessSaved: 'The CDR saved the new version of the access settings.',
         compositionCreated: 'The CDR committed the composition.',
         compositionHeld: 'The CDR holds the composition from the person.',
         compositionSaved: 'The CDR saved the new version of the composition.',
@@ -182,6 +186,7 @@ export const en = {
         } as Record<string, string>,
     },
     // The words of each page, from the page's own file, in name order.
+    access,
     accessLog,
     accessLogEntry,
     audit,
