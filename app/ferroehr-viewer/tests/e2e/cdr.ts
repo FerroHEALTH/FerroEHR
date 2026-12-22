@@ -235,8 +235,8 @@ const EHR_ACCESS = /^extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access$/;
 const EHR_ACCESS_HISTORY = /^extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/revision_history$/;
 
 /** A record's item tags, below the root. */
-/** The read of an EHR itself, below the root (ITS-REST 1.1.0 EHR API). */
-const RECORD = /^openehr\/v1\/ehr\/([0-9a-f-]{36})$/;
+/** The read of the status of an EHR, below the root (ITS-REST 1.1.0 EHR API). */
+const RECORD = /^openehr\/v1\/ehr\/([0-9a-f-]{36})\/ehr_status$/;
 
 /** An invented record the stub refuses the user, as a CDR does without a care relationship. */
 const REFUSED_EHR = 'a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177';
@@ -737,7 +737,7 @@ const server = createServer((request, response) => {
                           detail: 'access denied: refused-no-care-relationship',
                           refusal: 'refused-no-care-relationship',
                       })
-                    : readFileSync(new URL('ehr.json', fixtures)),
+                    : readFileSync(new URL('ehr-status.json', fixtures)),
             );
             return;
         }

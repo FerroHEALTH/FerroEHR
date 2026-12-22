@@ -156,10 +156,15 @@ impl std::fmt::Display for Failure {
     }
 }
 
+/// The last part of the problem type of a record whose processing is
+/// restricted (GDPR Art. 18).
+const RESTRICTED: &str = "processing-restricted";
+
 impl CdrError {
-    /// The code under which the CDR refused the access
-    /// (`refused-no-care-relationship` and the like), the `refusal` member of
-    /// its problem body; `None` for any other failure.
+    /// The code under which the CDR refused the read of a record: the
+    /// `refusal` member of its problem body (`refused-no-care-relationship`
+    /// and the like), or `processing-restricted`, the problem type of a record
+    /// under a restriction of processing. `None` for any other failure.
     #[must_use]
     pub fn refusal(&self) -> Option<String> {
         /// The member of the CDR's problem body that names a refusal.
@@ -178,9 +183,12 @@ impl CdrError {
         };
         // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without one is
         // a refusal the CDR gave no code for.
-        serde_json::from_slice::<Refused>(body.raw())
-            .ok()
-            .map(|refused| refused.refusal)
+        if let Ok(refused) = serde_json::from_slice::<Refused>(body.raw()) {
+            return Some(refused.refusal);
+        }
+        body.problem()
+            .is_some_and(|problem| problem.problem_type().ends_with(RESTRICTED))
+            .then(|| RESTRICTED.to_owned())
     }
 
     /// The failure a page draws for this error.

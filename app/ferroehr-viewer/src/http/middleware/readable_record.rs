@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The gate in front of a record's pages: the CDR is asked for the EHR
-//! itself before a page reads anything of it.
+//! The gate in front of a record's pages: the CDR is asked for its status
+//! (`EHR_STATUS`) before a page reads anything of it.
 //!
 //! A page reads the record by query, and a query leaves out what the user
 //! may not read without a word. A refused record would then be drawn as one
@@ -24,8 +24,8 @@ use ferrohealth_session::record::Held;
 /// The pages of a record the CDR decides by rules of their own, and answers
 /// with a status of their own: what they show is no clinical content, and an
 /// administrator or the person's own office opens them on a record they may
-/// not read.
-const DECIDED_APART: [&str; 4] = ["access", "access-log", "care", "legal-marks"];
+/// not read. The page of the status draws the very read this gate asks for.
+const DECIDED_APART: [&str; 5] = ["access", "access-log", "care", "legal-marks", "status"];
 
 /// The EHR whose clinical pages `path` is one of, asked for by `method`.
 fn page_of(method: &Method, path: &str) -> Option<Uuid> {
@@ -103,6 +103,7 @@ mod tests {
             "/care",
             "/compositions/a::b::1/document",
             "/legal-marks",
+            "/status",
         ] {
             let path = format!("/patients/{EHR}{page}");
             assert!(page_of(&Method::GET, &path).is_none(), "{path}");

@@ -120,11 +120,13 @@ list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
-Before a page of a record is drawn, the viewer asks the CDR for the EHR
-itself (`GET /ehr/{ehr_id}`). When the CDR refuses, the page says so with the
-refusal's code and shows no part of the record: a refused record is never
-drawn as an empty one. **Care**, **Access**, **Legal marks** and **Access
-log** are decided by rules of their own and open without it.
+Before a page of a record is drawn, the viewer asks the CDR for its status
+(`GET /ehr/{ehr_id}/ehr_status`). When the CDR refuses, because you may not
+read the record or because its processing is restricted (GDPR Art. 18), the
+page says so with the refusal's code and shows no part of the record: a
+refused record is never drawn as an empty one. **Status**, **Care**,
+**Access**, **Legal marks** and **Access log** show no recorded content and
+draw a refusal of their own.
 
 Each list is read by AQL that names the EHR in the `openehr-ehr-id` header
 (ITS-REST 1.1.0 Query API), so a record that is not queryable shows its

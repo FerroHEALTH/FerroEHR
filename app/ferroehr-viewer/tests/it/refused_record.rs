@@ -16,7 +16,7 @@ use serde::Serialize;
 use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer};
+use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -36,7 +36,6 @@ fn pages() -> Vec<String> {
         "/contributions",
         "/directory",
         "/directory/edit",
-        "/status",
         "/tags",
     ]
     .map(|page| format!("/patients/{EHR}{page}"))
@@ -48,10 +47,12 @@ fn pages() -> Vec<String> {
     pages
 }
 
-/// Answers the read of the EHR itself with `answer`.
+/// Answers the read of the record's status with `answer`.
 async fn answer_ehr(viewer: &Viewer, answer: ResponseTemplate) {
     Mock::given(method("GET"))
-        .and(path(format!("/ferroehr/rest/openehr/v1/ehr/{EHR}")))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
+        )))
         .respond_with(answer)
         .mount(&viewer.cdr)
         .await;
@@ -136,6 +137,43 @@ async fn the_compositions_a_filter_draws_are_refused_too() {
         .equals("refusal", "refused-purpose-missing");
 }
 
+/// The CDR answers the EHR of a record under a restriction of processing and
+/// refuses its status with a problem type of its own (GDPR Art. 18;
+/// `legal_marks_http.rs` of the CDR's own tests).
+#[tokio::test]
+async fn a_record_whose_processing_is_restricted_says_so() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path(format!("/ferroehr/rest/openehr/v1/ehr/{EHR}")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(fixture("ehr.json").expect("a fixture"), "application/json"),
+        )
+        .mount(&viewer.cdr)
+        .await;
+    answer_ehr(
+        &viewer,
+        ResponseTemplate::new(403).set_body_raw(
+            r#"{"type":"https://example.org/problems/processing-restricted","title":"Processing of this record is restricted","status":403}"#,
+            "application/problem+json",
+        ),
+    )
+    .await;
+    viewer.serve_record().await.expect("the record's reads");
+    let answer = viewer
+        .app
+        .get(format!("/patients/{EHR}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    assert_eq!(answer.status(), 403);
+    answer
+        .assert_inertia()
+        .component("Record/Refused")
+        .equals("refusal", "processing-restricted");
+    assert_eq!(queries(&viewer).await, []);
+}
+
 #[tokio::test]
 async fn a_refusal_without_a_code_is_a_refusal() {
     let viewer = Viewer::start().await.expect("the viewer starts");
@@ -181,6 +219,7 @@ async fn the_pages_the_cdr_decides_apart_are_not_held_back() {
         ("legal-marks", "Record/LegalMarks"),
         ("access", "Record/Access"),
         ("access-log", "Record/AccessLog"),
+        ("status", "Record/Status"),
     ] {
         viewer
             .app

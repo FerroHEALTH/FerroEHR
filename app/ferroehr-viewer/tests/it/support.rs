@@ -237,9 +237,12 @@ impl Viewer {
             .mount(&cdr)
             .await;
         Mock::given(method("GET"))
-            .and(path_regex("^/ferroehr/rest/openehr/v1/ehr/[0-9a-f-]{36}$"))
+            .and(path_regex(
+                "^/ferroehr/rest/openehr/v1/ehr/[0-9a-f-]{36}/ehr_status$",
+            ))
             .respond_with(
-                ResponseTemplate::new(200).set_body_raw(fixture("ehr.json")?, "application/json"),
+                ResponseTemplate::new(200)
+                    .set_body_raw(fixture("ehr-status.json")?, "application/json"),
             )
             .with_priority(200)
             .mount(&cdr)

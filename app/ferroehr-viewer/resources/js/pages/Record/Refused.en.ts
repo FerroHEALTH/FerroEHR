@@ -12,6 +12,7 @@ export const refused = {
         'refused-purpose-missing': 'The access policy asks for a purpose of use, and none was declared.',
         'refused-outside-episode': 'The record lies outside the episodes of care you reach.',
         'refused-consent-required': 'The record needs a consent, and none applies to you.',
+        'processing-restricted': 'Processing of this record is restricted (GDPR Art. 18).',
     } as Record<string, string>,
     back: 'Back to the patient list',
 };

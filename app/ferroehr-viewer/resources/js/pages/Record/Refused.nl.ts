@@ -14,6 +14,7 @@ export const refused: typeof en.refused = {
         'refused-purpose-missing': 'Het toegangsbeleid vraagt om een doel van gebruik, en dat is niet opgegeven.',
         'refused-outside-episode': 'Het dossier valt buiten de zorgepisodes die u bereikt.',
         'refused-consent-required': 'Het dossier vraagt om toestemming, en die geldt niet voor u.',
+        'processing-restricted': 'De verwerking van dit dossier is beperkt (AVG art. 18).',
     },
     back: 'Terug naar de patiëntenlijst',
 };

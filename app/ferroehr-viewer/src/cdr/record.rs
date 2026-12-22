@@ -273,19 +273,22 @@ impl Entry {
 }
 
 impl Cdr {
-    /// Asks the CDR for the EHR `ehr_id` itself (`GET {api}ehr/{ehr_id}`,
-    /// ITS-REST 1.1.0 EHR API), which it answers only when the user may read
-    /// the record.
+    /// Asks the CDR for the status of the EHR `ehr_id`
+    /// (`GET {api}ehr/{ehr_id}/ehr_status`, ITS-REST 1.1.0 EHR API), which it
+    /// answers only when the user may read the record and nothing restricts
+    /// its processing.
     ///
-    /// A query leaves out what the user may not read and says nothing of it,
-    /// so this read alone tells a refused record from an empty one.
+    /// A query leaves out what it may not serve and says nothing of it, so
+    /// this read alone tells a refused record from an empty one. The status is
+    /// asked for and not the EHR, whose own read a CDR answers for a record
+    /// under a restriction of processing too (GDPR Art. 18).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, the `403` of a
     /// refused record and the `404` of an unknown one among them, and the
     /// errors of the call.
     pub async fn readable(&self, credential: &Credential, ehr_id: Uuid) -> Result<(), CdrError> {
-        let request = Request::new(Method::GET, format!("/ehr/{ehr_id}"));
+        let request = Request::new(Method::GET, format!("/ehr/{ehr_id}/ehr_status"));
         self.answer(&self.api, request, credential, StatusCode::OK)
             .await
             .map(drop)
