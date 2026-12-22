@@ -87,9 +87,13 @@ function PointSelect({
     onChange: (key: string) => void;
 }>) {
     return (
-        <Select value={value} onValueChange={(picked) => onChange(String(picked))}>
-            <SelectTrigger id={id} aria-label={label} className="min-w-0 flex-1">
-                <SelectValue />
+        <Select
+            items={points.map((point) => ({ value: point.key, label: `${point.label} · ${point.root.label}` }))}
+            value={value}
+            onValueChange={(picked) => onChange(String(picked))}
+        >
+            <SelectTrigger id={id} aria-label={label} className="w-full min-w-0 flex-1">
+                <SelectValue className="truncate" />
             </SelectTrigger>
             <SelectContent>
                 {points.map((point) => (
@@ -319,6 +323,10 @@ function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; on
                         <Field>
                             <FieldLabel htmlFor="order">{t.order}</FieldLabel>
                             <Select
+                                items={(['newest', 'oldest', 'none'] as const).map((order) => ({
+                                    value: order,
+                                    label: t.orders[order],
+                                }))}
                                 value={spec.order}
                                 onValueChange={(value) => onChange({ ...spec, order: value as Order })}
                             >

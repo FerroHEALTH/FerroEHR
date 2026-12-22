@@ -432,10 +432,14 @@ test('a query is built from a template and runs', async ({ page }) => {
     await page.getByRole('combobox', { name: 'Template' }).click();
     await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
     await expect(page.getByRole('radio', { name: /Data points/ })).toBeChecked();
+    await page.getByRole('combobox', { name: 'Data point' }).first().click();
+    await page.getByRole('option', { name: /^Systolic/ }).click();
     await page.getByRole('button', { name: 'Add a condition' }).click();
-    await page.getByRole('textbox', { name: 'Value', exact: true }).fill('38');
+    await page.getByRole('combobox', { name: 'Data point' }).nth(1).click();
+    await page.getByRole('option', { name: /^Systolic/ }).click();
+    await page.getByRole('textbox', { name: 'Value', exact: true }).fill('120');
     await expect(
-        page.getByText('AND o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude >= $v1'),
+        page.getByText('AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1'),
     ).toBeVisible();
     await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
     await page.getByRole('button', { name: 'Run', exact: true }).click();
