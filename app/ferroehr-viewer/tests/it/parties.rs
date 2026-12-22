@@ -105,7 +105,7 @@ async fn the_list_reads_a_page_of_the_demographic_store() {
         .equals("parties.listing.state", "read")
         .equals("parties.listing.value.total", 1206)
         .equals("parties.listing.value.index", 1)
-        .has_count("parties.listing.value.rows", 10)
+        .has_count("parties.listing.value.rows", 11)
         .equals("parties.listing.value.rows.0.name", "Acme Hospital")
         .equals("parties.listing.value.rows.0.kind", "ORGANISATION")
         .equals("parties.listing.value.rows.0.identifier", "AGB-0001")

@@ -1835,6 +1835,64 @@
           }
         ]
       }
+    ],
+    [
+      {
+        "_type": "PERSON",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.person.v1",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "person"
+        },
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "1f00aa00-0000-4000-8000-000000000011::example.cdr::1"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "archetype_node_id": "at0001",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "identity"
+            },
+            "details": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0010",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name part"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Lee"
+                  }
+                },
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0011",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name part"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Sample"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
     ]
   ]
 }
