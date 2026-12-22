@@ -1,0 +1,83 @@
+{
+  "professionals": {
+    "count": {
+      "columns": [
+        {
+          "name": "count"
+        }
+      ],
+      "rows": [
+        [
+          4210
+        ]
+      ]
+    },
+    "newest": {
+      "columns": [
+        {
+          "name": "#0",
+          "path": "v/commit_audit/time_committed/value"
+        }
+      ],
+      "rows": [
+        [
+          "2026-12-22T06:00:00Z"
+        ]
+      ]
+    }
+  },
+  "careUnits": {
+    "count": {
+      "columns": [
+        {
+          "name": "count"
+        }
+      ],
+      "rows": [
+        [
+          38
+        ]
+      ]
+    },
+    "newest": {
+      "columns": [
+        {
+          "name": "#0",
+          "path": "v/commit_audit/time_committed/value"
+        }
+      ],
+      "rows": [
+        [
+          "2026-12-19T14:12:00Z"
+        ]
+      ]
+    }
+  },
+  "agents": {
+    "count": {
+      "columns": [
+        {
+          "name": "count"
+        }
+      ],
+      "rows": [
+        [
+          12
+        ]
+      ]
+    },
+    "newest": {
+      "columns": [
+        {
+          "name": "#0",
+          "path": "v/commit_audit/time_committed/value"
+        }
+      ],
+      "rows": [
+        [
+          "2026-12-02T09:30:00Z"
+        ]
+      ]
+    }
+  }
+}

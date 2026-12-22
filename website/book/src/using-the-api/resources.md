@@ -298,6 +298,12 @@ curl -u ferroehr:ferroehr \
   deleted at that time.
 - `GET /ehr/{ehr_id}/directory/{version_uid}`: a specific version, optionally
   `?path=`.
+- `GET …/ehr/{ehr_id}/versioned_directory/revision_history` below the
+  extensions root (`/ferroehr/rest/extensions/v1`): the directory's revision
+  history, each version with its commit audit, in the shape of the
+  `EHR_STATUS` revision history. The openEHR REST API serves no versioned
+  directory, so this read is FerroEHR's own extension; an EHR with no
+  directory answers **404**.
 
 Folder `items` are `OBJECT_REF`s, and the server validates the ones that claim
 **this system**: a reference whose `namespace` is `local` (or the server's
