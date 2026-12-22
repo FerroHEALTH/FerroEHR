@@ -12,14 +12,18 @@ import {
 } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+    BlocksIcon,
     BookmarkIcon,
+    ClockIcon,
     CodeIcon,
     ContactIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
     LockIcon,
+    ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
+    UsersRoundIcon,
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
@@ -78,10 +82,10 @@ function useNav(url: string): NavGroup[] {
             label: t.queries,
             items: [
                 {
-                    title: t.storedQueries,
-                    href: '/queries/stored',
-                    icon: <BookmarkIcon aria-hidden="true" />,
-                    isActive: within(url, '/queries/stored'),
+                    title: t.build,
+                    href: '/queries/build',
+                    icon: <BlocksIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/build'),
                 },
                 {
                     title: t.aql,
@@ -89,11 +93,29 @@ function useNav(url: string): NavGroup[] {
                     icon: <CodeIcon aria-hidden="true" />,
                     isActive: within(url, '/queries/aql'),
                 },
+                {
+                    title: t.cohort,
+                    href: '/queries/cohort',
+                    icon: <UsersRoundIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/cohort'),
+                },
+                {
+                    title: t.storedQueries,
+                    href: '/queries/stored',
+                    icon: <BookmarkIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/stored'),
+                },
             ],
         },
         {
             label: t.console,
             items: [
+                {
+                    title: t.audit,
+                    href: '/audit',
+                    icon: <ShieldCheckIcon aria-hidden="true" />,
+                    isActive: within(url, '/audit'),
+                },
                 {
                     title: t.accessPolicy,
                     icon: <LockIcon aria-hidden="true" />,
@@ -111,6 +133,12 @@ function useNav(url: string): NavGroup[] {
                             isActive: within(url, '/access-policy/registers'),
                         },
                     ],
+                },
+                {
+                    title: t.retention,
+                    href: '/retention',
+                    icon: <ClockIcon aria-hidden="true" />,
+                    isActive: within(url, '/retention'),
                 },
             ],
         },

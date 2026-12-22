@@ -18,9 +18,13 @@ type RecordTab = Readonly<{
  * lines. `order` places a tab in the header.
  */
 const registry = {
+    access: { order: 84, view: 'access', title: (m) => m.access.tab },
     accessLog: { order: 90, view: 'access-log', title: (m) => m.accessLog.tab },
+    care: { order: 82, view: 'care', title: (m) => m.care.tab },
     compositions: { order: 20, view: 'compositions', title: (m) => m.compositions.tab },
     contributions: { order: 70, view: 'contributions', title: (m) => m.contributions.tab },
+    legalMarks: { order: 85, view: 'legal-marks', title: (m) => m.legalMarks.tab },
+    directory: { order: 55, view: 'directory', title: (m) => m.directory.tab },
     medication: { order: 40, view: 'medication', title: (m) => m.medication.tab },
     problems: { order: 30, view: 'problems', title: (m) => m.problems.tab },
     results: { order: 50, view: 'results', title: (m) => m.results.tab },

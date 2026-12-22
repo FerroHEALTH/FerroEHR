@@ -25,7 +25,7 @@ use indexmap::IndexMap;
 use openehr_its::opt14::types::{
     ArchetypeTerm, Assertion, CArchetypeRoot, CObject, CPrimitive, Cardinality,
     Constraintbindingset, ExprItem, Intervalofinteger, OperationalTemplate, OperatorKind,
-    TermBindingItem, Termbindingset, ValidityKind,
+    TermBindingItem, Termbindingset, ValidityKindAom14,
 };
 
 use super::constraint::{
@@ -959,13 +959,13 @@ fn slot_assertion(a: &Assertion) -> SlotAssertion {
         .unwrap_or_else(|| SlotAssertion::Unsupported(a.string_expression.clone()))
 }
 
-/// The `VALIDITY_KIND` facet value as the integer the Web Template carries
-/// (ITS-XML `ALL/Archetype.xsd` §`VALIDITY_KIND`).
-fn validity_code(kind: ValidityKind) -> i32 {
+/// The `VALIDITY_KIND_AOM14` value as the integer the Web Template carries
+/// (ITS-XML `AM/Release-1.4/Archetype.xsd` §`VALIDITY_KIND_AOM14`).
+fn validity_code(kind: ValidityKindAom14) -> i32 {
     match kind {
-        ValidityKind::Mandatory => 1001,
-        ValidityKind::Optional => 1002,
-        ValidityKind::Disallowed => 1003,
+        ValidityKindAom14::Mandatory => 1001,
+        ValidityKindAom14::Optional => 1002,
+        ValidityKindAom14::Disallowed => 1003,
     }
 }
 
@@ -1195,6 +1195,7 @@ fn object_rm_type(co: &CObject) -> &str {
         CObject::CCodePhrase(c) => &c.rm_type_name,
         CObject::CCodeReference(c) => &c.rm_type_name,
         CObject::CDvOrdinal(c) => &c.rm_type_name,
+        CObject::CDvScale(c) => &c.rm_type_name,
         CObject::CDvQuantity(c) => &c.rm_type_name,
         CObject::CDvState(c) => &c.rm_type_name,
         CObject::CPrimitiveObject(c) => &c.rm_type_name,
@@ -1213,6 +1214,7 @@ fn object_node_id(co: &CObject) -> &str {
         CObject::CCodePhrase(c) => &c.node_id,
         CObject::CCodeReference(c) => &c.node_id,
         CObject::CDvOrdinal(c) => &c.node_id,
+        CObject::CDvScale(c) => &c.node_id,
         CObject::CDvQuantity(c) => &c.node_id,
         CObject::CDvState(c) => &c.node_id,
         CObject::CPrimitiveObject(c) => &c.node_id,
@@ -1240,6 +1242,7 @@ pub(super) fn object_occurrences(co: &CObject) -> &Intervalofinteger {
         CObject::CCodePhrase(c) => &c.occurrences,
         CObject::CCodeReference(c) => &c.occurrences,
         CObject::CDvOrdinal(c) => &c.occurrences,
+        CObject::CDvScale(c) => &c.occurrences,
         CObject::CDvQuantity(c) => &c.occurrences,
         CObject::CDvState(c) => &c.occurrences,
         CObject::CPrimitiveObject(c) => &c.occurrences,
