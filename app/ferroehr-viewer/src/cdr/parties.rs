@@ -259,7 +259,7 @@ fn parts(party: &Party) -> Parts<'_> {
 }
 
 /// The text of `text`, coded or not.
-fn text_of(text: &DvText) -> &str {
+pub(crate) fn text_of(text: &DvText) -> &str {
     match text {
         DvText::DvText(plain) => &plain.value,
         DvText::DvCodedText(coded) => &coded.value,
@@ -267,7 +267,7 @@ fn text_of(text: &DvText) -> &str {
 }
 
 /// The elements of `structure`, in order, clusters opened.
-fn elements(structure: &ItemStructure) -> Vec<&Element> {
+pub(crate) fn elements(structure: &ItemStructure) -> Vec<&Element> {
     fn open<'a>(item: &'a Item, into: &mut Vec<&'a Element>) {
         match item {
             Item::Element(element) => into.push(element),
@@ -310,7 +310,7 @@ fn identifier(structure: &ItemStructure) -> Option<Identifier> {
 }
 
 /// The text an object id holds.
-fn id_text(id: &ObjectId) -> &str {
+pub(crate) fn id_text(id: &ObjectId) -> &str {
     match id {
         ObjectId::HierObjectId(id) => id.value(),
         ObjectId::ObjectVersionId(id) => id.value(),

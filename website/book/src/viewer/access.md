@@ -1,0 +1,73 @@
+# Access policy
+
+**Access policy** under Console in the sidebar opens **Roles and grants**
+and **Registers**. Both read the CDR's demographic store with your own
+credential, so the CDR decides what you see and logs every read. A page the
+CDR refuses your account shows the no-access page; any other refusal is
+drawn with its status where the read would be.
+
+## Roles and grants
+
+**Roles and grants**, at `/access-policy/grants`, lists what the CDR's
+policy parties grant. A `ROLE` grants an operation when a `CAPABILITY` of it
+holds a code of the access terminology `openehr_access` in its credentials,
+and an element named by such a code qualifies the grant, such as
+`scope=ward4` or `binding_issuer=…`. The CDR shows policy parties to an
+administrator alone, so anyone else gets an empty list.
+
+- **Roles:** each role with who performs it, the operations it grants, its
+  qualifiers, the dates it is valid and whether it is in force today. A role
+  is in force when its own dates and one of its grants' dates hold today and
+  no `not_before` or `not_after` bound excludes now. **In force** keeps the
+  roles in force only.
+- **System agents:** each `AGENT` bound to an OAuth 2.0 client, with its
+  client id, the token issuer and the providers it acts for through an
+  `acts_for` relationship.
+
+The filter box narrows either list by any part of a name, an operation or a
+qualifier. The lists are the CDR's AQL over `ROLE`, `AGENT` and
+`PARTY_RELATIONSHIP`; each performer and provider is named by its own read.
+
+![The roles that hold a grant, with their performer, grants, qualifiers, validity and whether they are in force](img/grants.png)
+
+[The same page in the dark theme](img/grants-dark.png)
+
+![The system agents with their client id, token issuer and the providers they act for](img/grants-agents.png)
+
+[The same page in the dark theme](img/grants-agents-dark.png)
+
+## One role
+
+A role's page, at `/access-policy/grants/{id}`, shows each operation it
+grants with its condition, its dates and whether it is in force, the party
+that performs it with the dates it holds the role, and the policy party's
+id, how many versions it has, and when and by whom it was created and last
+changed. The role is the Demographic API's
+`GET /demographic/role/{uid_based_id}` and its versions
+`GET /demographic/versioned_party/{uid}/revision_history` (ITS-REST 1.1.0).
+
+The CDR ties a grant to the role's performer alone, so the page lists that
+one party. A group that performs a role holds its grants itself; its
+members do not.
+
+![A role: its permissions, its performer and the policy party's versions](img/role.png)
+
+[The same page in the dark theme](img/role-dark.png)
+
+## Registers
+
+**Registers**, at `/access-policy/registers`, lists the registers the access
+policy reads who is a professional, a care unit or a device from. Each is
+read live from the CDR's parties, so it changes the moment a party is
+committed.
+
+- **Professionals:** the persons who perform a `ROLE`.
+- **Care units:** the parties of kind `GROUP`.
+- **Devices and agents:** the parties of kind `AGENT`.
+
+Each row shows how many entries the register holds and when its newest
+version was committed, both by AQL.
+
+![The registers with their source, entries and last change](img/registers.png)
+
+[The same page in the dark theme](img/registers-dark.png)

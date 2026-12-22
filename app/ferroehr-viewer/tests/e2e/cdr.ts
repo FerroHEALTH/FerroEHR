@@ -371,11 +371,55 @@ function partyPage(aql: string, parameters: Record<string, string>) {
 
 /** The invented party `uid` of `kind`, or none. */
 function demographicParty(kind: string, uid: string): unknown {
+    if (kind === 'role' && uid.startsWith(POLICY_ROLE)) {
+        const roles = JSON.parse(readFileSync(new URL('grant-roles.json', fixtures), 'utf8')) as { rows: [Party][] };
+        return roles.rows.map(([role]) => role).find((role) => role.uid.value.startsWith(`${uid}::`));
+    }
     if (kind === 'role') {
         return (JSON.parse(readFileSync(new URL('roles.json', fixtures), 'utf8')) as Record<string, unknown>)[uid];
     }
     const set = JSON.parse(readFileSync(new URL('parties.json', fixtures), 'utf8')) as { rows: [Party][] };
     return set.rows.map(([party]) => party).find((party) => party.uid.value.startsWith(`${uid}::`));
+}
+
+/** The versions of a party, below the root (ITS-REST 1.1.0 Demographic API). */
+const PARTY_HISTORY = /^openehr\/v1\/demographic\/versioned_party\/([0-9a-f-]+)\/revision_history$/;
+
+/** The roles of the invented access policy, whose ids open with this. */
+const POLICY_ROLE = '3c00cc00-';
+
+/** The fixture of a register's count or newest commit, by the class the query reads. */
+function registerAnswer(aql: string): unknown {
+    const register = / ROLE r/.test(aql) ? 'professionals' : / GROUP g/.test(aql) ? 'careUnits' : 'agents';
+    const all = JSON.parse(readFileSync(new URL('registers.json', fixtures), 'utf8')) as Record<
+        string,
+        { count: unknown; newest: unknown }
+    >;
+    return aql.startsWith('SELECT COUNT') ? all[register]?.count : all[register]?.newest;
+}
+
+/** The answer to a query of the access policy's pages, or none for any other query. */
+function accessAnswer(aql: string, parameters: Record<string, string>): unknown {
+    if (aql.startsWith('SELECT DISTINCT r FROM ROLE r CONTAINS CAPABILITY')) {
+        return JSON.parse(readFileSync(new URL('grant-roles.json', fixtures), 'utf8'));
+    }
+    if (aql.startsWith('SELECT DISTINCT a FROM AGENT a')) {
+        return JSON.parse(readFileSync(new URL('grant-agents.json', fixtures), 'utf8'));
+    }
+    if (aql.includes('FROM PARTY_RELATIONSHIP r') && aql.includes("'acts_for'")) {
+        return JSON.parse(readFileSync(new URL('acts-for.json', fixtures), 'utf8'));
+    }
+    if (aql.startsWith('SELECT p FROM PARTY p WHERE p/uid/value LIKE $uid')) {
+        const uid = (parameters.uid ?? '').replace('::*', '');
+        const named = JSON.parse(readFileSync(new URL('named-parties.json', fixtures), 'utf8')) as Record<
+            string,
+            unknown
+        >;
+        const party = demographicParty('', uid);
+        return named[uid] ?? { columns: [{ name: '#0', path: 'p' }], rows: party ? [[party]] : [] };
+    }
+    if (/ (ROLE r|GROUP g|AGENT a)( |$)/.test(aql) && !aql.includes('CAPABILITY')) return registerAnswer(aql);
+    return null;
 }
 
 /** The body of `request`, read whole. */
@@ -556,6 +600,12 @@ const server = createServer((request, response) => {
             response.end(readFileSync(new URL('ehr-status.json', fixtures)));
             return;
         }
+        const history = below === null ? null : PARTY_HISTORY.exec(below);
+        if (request.method === 'GET' && history?.[1]?.startsWith(POLICY_ROLE)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('role-history.json', fixtures)));
+            return;
+        }
         const demographic = below === null ? null : DEMOGRAPHIC.exec(below);
         if (request.method === 'GET' && demographic) {
             const party = demographicParty(demographic[1] ?? '', demographic[2] ?? '');
@@ -568,6 +618,12 @@ const server = createServer((request, response) => {
                 q: string;
                 query_parameters?: Record<string, string>;
             };
+            const access = accessAnswer(query.q, query.query_parameters ?? {});
+            if (access) {
+                response.writeHead(200, headers);
+                response.end(JSON.stringify(access));
+                return;
+            }
             if (/ (VERSION v CONTAINS|FROM) (PARTY|PERSON|ORGANISATION|GROUP|AGENT|ROLE) p/.test(query.q)) {
                 response.writeHead(200, headers);
                 response.end(JSON.stringify(partyPage(query.q, query.query_parameters ?? {})));

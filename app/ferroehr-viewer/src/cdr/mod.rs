@@ -17,10 +17,12 @@ pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
 pub mod ehrs;
+pub mod grants;
 pub mod parties;
 pub mod patients;
 pub mod query;
 pub mod record;
+pub mod registers;
 pub mod status;
 pub mod stored;
 
