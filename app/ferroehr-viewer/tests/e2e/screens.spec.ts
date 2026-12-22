@@ -347,7 +347,7 @@ test('the access log of a record and one entry', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/contributions');
     await page.getByRole('link', { name: 'Access log', exact: true }).click();
     await expect(page.getByText('7 accesses, last 30 days')).toBeVisible();
-    await expect(page.getByText('Dr Alex Mock')).toBeVisible();
+    await expect(page.getByText('Dr Alex Mock').filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'record-access-log');
     await page.getByRole('switch', { name: 'Include the person’s own reads' }).click();
     await expect(page.getByText('8 accesses, last 30 days')).toBeVisible();
@@ -425,6 +425,41 @@ test('the versions of a stored query compared', async ({ page }) => {
     await expect(page.getByRole('cell', { name: '1.0.0', exact: true })).toBeVisible();
     await expect(page.getByText('+ WHERE c/context/start_time/value >= $since')).toBeVisible();
     await capture(page, 'stored-query-versions');
+});
+
+test('an AQL query is checked as it is written and runs with its parameters', async ({ page }) => {
+    await page.goto('/queries/aql');
+    const editor = page.getByRole('textbox', { name: 'AQL', exact: true });
+    await editor.fill('SELECT e/ehr_id/value AS ehr\nFORM EHR e');
+    await expect(page.getByText('FORM is not expected here.')).toBeVisible();
+    await editor.fill(
+        [
+            'SELECT e/ehr_id/value AS ehr, c/context/start_time/value AS time,',
+            '  o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS weight',
+            'FROM EHR e CONTAINS COMPOSITION c',
+            '  CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_weight.v2]',
+            'WHERE c/context/start_time/value >= $since',
+        ].join('\n'),
+    );
+    await expect(page.getByText('Valid AQL 1.1. One parameter: $since.')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Value of $since' }).fill('2026-11-01');
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByRole('cell', { name: /72\.4/ })).toBeVisible();
+    await capture(page, 'query-aql');
+});
+
+test('an AQL query is saved to the CDR as a stored query', async ({ page }) => {
+    await page.goto('/queries/aql?from=org.example.vitals::latest_blood_pressure');
+    await expect(page.getByText('Valid AQL 1.1. 2 parameters: $ehr_id, $since.')).toBeVisible();
+    await page.getByRole('button', { name: 'Save to the CDR' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Save to the CDR as a stored query' });
+    await dialog.getByRole('textbox', { name: 'Namespace', exact: true }).fill('org.example.vitals');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('latest_blood_pressure');
+    await dialog.getByRole('textbox', { name: 'Version', exact: true }).fill('1.2.0');
+    await expect(dialog.getByText('Saves as org.example.vitals::latest_blood_pressure 1.2.0')).toBeVisible();
+    await capture(page, 'save-query', { fullPage: false });
+    await dialog.getByRole('button', { name: 'Save query' }).click();
+    await expect(page).toHaveURL(/\/queries\/stored\/org\.example\.vitals::latest_blood_pressure$/);
 });
 
 test('the server overview reads the management surface', async ({ page }) => {
@@ -699,6 +734,42 @@ test("a person's revealed identifier", async ({ page }) => {
         .click();
     await expect(page.getByText('SYN-BIG-2210')).toBeVisible();
     await capture(page, 'parties-reveal', { fullPage: false });
+});
+
+test('the registers of the access policy', async ({ page }) => {
+    await page.goto('/access-policy/registers');
+    await expect(page.getByRole('heading', { level: 1, name: 'Registers' })).toBeVisible();
+    await expect(page.getByText('Professionals')).toBeVisible();
+    await expect(page.getByText('4,210')).toBeVisible();
+    await expect(page.getByText('Parties of kind Group')).toBeVisible();
+    await capture(page, 'registers');
+});
+
+test('the roles that hold a grant', async ({ page }) => {
+    await page.goto('/access-policy/grants');
+    await expect(page.getByRole('heading', { level: 1, name: 'Roles and grants' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ward 4 nurse' }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Dr Alex Mock').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Ended').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'grants');
+});
+
+test('the system agents', async ({ page }) => {
+    await page.goto('/access-policy/grants');
+    await page.getByRole('radio', { name: /System agents/ }).click();
+    await expect(page.getByText('svc-lab-interface').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('City Lab').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'grants-agents');
+});
+
+test('a role with its grants and its performer', async ({ page }) => {
+    await page.goto('/access-policy/grants');
+    await page.getByRole('link', { name: 'Ward 4 nurse' }).filter({ visible: true }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ward 4 nurse' })).toBeVisible();
+    await expect(page.getByText('scope=ward4').first()).toBeVisible();
+    await expect(page.getByText('Ward 4 nursing team')).toBeVisible();
+    await expect(page.getByText('Records office', { exact: false })).toBeVisible();
+    await capture(page, 'role');
 });
 
 test("a party's relationships", async ({ page }) => {
