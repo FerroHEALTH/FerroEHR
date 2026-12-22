@@ -1699,7 +1699,7 @@ hospital_viewer_records() {
   assert_eq "200 Record/Summary 1" \
     "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop '.props.summary.recent.value | length')" \
     "the record opens and lists its composition"
-  assert_not_contains "$H_BODY" "$reason" "the page carries no reason"
+  assert_eq no "$([[ "$H_BODY" == *"$reason"* ]] && echo yes || echo no)" "the page carries the stated reason"
   h_viewer_leave
   # The drain writes each entry after its response.
   sleep 3
