@@ -27,6 +27,7 @@ import { composition } from '@/pages/Record/Composition.nl';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.nl';
 import { compositions } from '@/pages/Record/Compositions.nl';
 import { contributions } from '@/pages/Record/Contributions.nl';
+import { legalMarks } from '@/pages/Record/LegalMarks.nl';
 import { directory } from '@/pages/Record/Directory.nl';
 import { medication } from '@/pages/Record/Medication.nl';
 import { newComposition } from '@/pages/Record/NewComposition.nl';
@@ -78,6 +79,7 @@ export const nl: Messages = {
         grants: 'Rollen en machtigingen',
         help: 'Help',
         importExtract: 'EHR Extract importeren',
+        legalMarks: 'Juridische markeringen',
         medication: 'Medicatie',
         newComposition: 'Nieuwe compositie',
         newEhr: 'Nieuw EHR',
@@ -118,12 +120,14 @@ export const nl: Messages = {
         careAdded: 'Het CDR heeft de zorgrelatie toegevoegd.',
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
         compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
+        compositionReleased: 'Het CDR heeft de compositie vrijgegeven aan de persoon.',
         compositionSaved: 'Het CDR heeft de nieuwe versie van de compositie opgeslagen.',
         directoryRestored: 'Het CDR heeft de oudere versie als nieuwe bewaard.',
         directorySaved: 'Het CDR heeft de nieuwe versie van de mappen bewaard.',
         ehrCreated: 'Het CDR heeft het EHR gemaakt.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
         extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
+        objectionRecorded: 'Het CDR heeft het bezwaar vastgelegd.',
         grantGiven: 'Het CDR heeft de rol gegeven.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
         partOfRefused: 'Het CDR heeft de partij aangemaakt maar weigerde het onderdeel van. Kies het hier opnieuw.',
@@ -132,6 +136,8 @@ export const nl: Messages = {
         preferencesSaved: 'Uw voorkeuren zijn in deze browser bewaard.',
         querySaved: 'Het CDR heeft de opgeslagen query opgeslagen.',
         queryVersionDeleted: 'Het CDR heeft de versie van de opgeslagen query verwijderd.',
+        restrictionLifted: 'Het CDR heeft de beperking opgeheven.',
+        restrictionPlaced: 'Het CDR heeft de beperking ingesteld.',
         statusSaved: 'Het CDR heeft de nieuwe versie van de EHR-status opgeslagen.',
         tagRemoved: 'Het CDR heeft de tag verwijderd.',
         tagSet: 'Het CDR heeft de tag gezet.',
@@ -187,6 +193,7 @@ export const nl: Messages = {
         line: 'EHDS art. 3, lid 3. De persoon ziet de compositie zodra u haar vrijgeeft of de termijn afloopt.',
         confirm: 'Compositie achterhouden',
         composition: 'Compositie',
+        compositionError: 'Kies de compositie die u wilt achterhouden.',
         basis: 'Grond',
         basisError: 'Geef in hoogstens 500 tekens aan waarom de compositie wordt achtergehouden.',
         until: 'Tot en met',
@@ -228,6 +235,7 @@ export const nl: Messages = {
     grants,
     help,
     importExtract,
+    legalMarks,
     medication,
     newComposition,
     newEhr,

@@ -4,7 +4,6 @@
 /** The words of `pages/Record/Composition.tsx` in English. */
 export const composition = {
     nearby: 'Compositions of this record',
-    hold: 'Hold from the person',
     reading: 'Reading',
     document: 'Document',
     views: 'Views of this composition',

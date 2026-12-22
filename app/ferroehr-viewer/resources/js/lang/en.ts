@@ -27,6 +27,7 @@ import { composition } from '@/pages/Record/Composition.en';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.en';
 import { compositions } from '@/pages/Record/Compositions.en';
 import { contributions } from '@/pages/Record/Contributions.en';
+import { legalMarks } from '@/pages/Record/LegalMarks.en';
 import { directory } from '@/pages/Record/Directory.en';
 import { medication } from '@/pages/Record/Medication.en';
 import { newComposition } from '@/pages/Record/NewComposition.en';
@@ -76,6 +77,7 @@ export const en = {
         grants: 'Roles and grants',
         help: 'Help',
         importExtract: 'Import EHR Extract',
+        legalMarks: 'Legal marks',
         medication: 'Medication',
         newComposition: 'New composition',
         newEhr: 'New EHR',
@@ -116,12 +118,14 @@ export const en = {
         careAdded: 'The CDR added the care relationship.',
         compositionCreated: 'The CDR committed the composition.',
         compositionHeld: 'The CDR holds the composition from the person.',
+        compositionReleased: 'The CDR released the composition to the person.',
         compositionSaved: 'The CDR saved the new version of the composition.',
         directoryRestored: 'The CDR saved the older version as a new one.',
         directorySaved: 'The CDR saved the new version of the directory.',
         ehrCreated: 'The CDR created the EHR.',
         ehrDeleted: 'The CDR deleted the EHR.',
         extractImported: 'The CDR imported the EHR Extract.',
+        objectionRecorded: 'The CDR recorded the objection.',
         grantGiven: 'The CDR gave the role.',
         pageExpired: 'The page expired. Please try again.',
         partOfRefused: 'The CDR created the party but refused its part of. Choose it again here.',
@@ -130,6 +134,8 @@ export const en = {
         preferencesSaved: 'Your preferences are saved in this browser.',
         querySaved: 'The CDR saved the stored query.',
         queryVersionDeleted: 'The CDR deleted the stored query version.',
+        restrictionLifted: 'The CDR lifted the restriction.',
+        restrictionPlaced: 'The CDR placed the restriction.',
         statusSaved: 'The CDR saved the new version of the EHR status.',
         tagRemoved: 'The CDR removed the tag.',
         tagSet: 'The CDR set the tag.',
@@ -185,6 +191,7 @@ export const en = {
         line: 'EHDS Art. 3(3). The person sees the composition once you release it or the hold ends.',
         confirm: 'Hold composition',
         composition: 'Composition',
+        compositionError: 'Choose the composition to hold.',
         basis: 'Basis',
         basisError: 'Say why the composition is held, in at most 500 characters.',
         until: 'Until',
@@ -226,6 +233,7 @@ export const en = {
     grants,
     help,
     importExtract,
+    legalMarks,
     medication,
     newComposition,
     newEhr,
