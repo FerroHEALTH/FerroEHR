@@ -426,11 +426,11 @@ const documents = new Map<string, string>([
     ],
     [
         'application/openehr.wt.flat+json',
-        '{"vital_signs2/body_temperature/any_event:0/temperature|magnitude":37.2,"vital_signs2/body_temperature/any_event:0/temperature|unit":"Cel","vital_signs2/composer|name":"Synthetic Clinician"}',
+        '{"vital_signs2/body_temperature/any_event:0/temperature|magnitude":37.2,"vital_signs2/body_temperature/any_event:0/temperature|units":"Cel","vital_signs2/composer|name":"Synthetic Clinician"}',
     ],
     [
         'application/openehr.wt.structured+json',
-        '{"vital_signs":{"pulse":[{"rate":[{"|magnitude":104,"|unit":"/min"}]}]}}',
+        '{"vital_signs":{"pulse":[{"rate":[{"|magnitude":104,"|units":"/min"}]}]}}',
     ],
 ]);
 

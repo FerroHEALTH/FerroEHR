@@ -1222,7 +1222,7 @@ fn emit_quantity(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value
                 .and_then(|v| v.range.as_ref())
         });
     put(out, base, "magnitude", json!(pick_decimal(range)));
-    put(out, base, "unit", json!(unit));
+    put(out, base, "units", json!(unit));
 }
 
 fn emit_proportion(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) {
