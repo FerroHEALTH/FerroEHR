@@ -1,0 +1,528 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! What a new version of a composition keeps: opened in the form of its
+//! template and saved untouched it is the composition that was read, and a
+//! changed field changes its own value and nothing else.
+//!
+//! The compositions are the CKM examples of the corpus, and one per template
+//! of a single data type, built from the template with every part the form
+//! does not draw put beside its values.
+
+#![expect(
+    clippy::disallowed_types,
+    reason = "the comparison is of canonical JSON trees of any RM class"
+)]
+#![expect(
+    clippy::panic_in_result_fn,
+    reason = "an assertion states a case and a Result carries what the case needs"
+)]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result, ensure};
+use app::views::edited::{EditedComposition, Unopened, Unsaved};
+use app::views::form::{Field, Input, Refusal, Unwritten};
+use openehr_its::json::{from_canonical_value, to_canonical_value};
+use openehr_rm::prelude::Composition;
+use openehr_sdt::flat::example::{DetailLevel, example_composition};
+use openehr_sdt::flat::webtemplate::builder::build_web_template;
+use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateInputType};
+use serde_json::{Value, json};
+
+/// The time the forms of these tests are opened.
+const NOW: &str = "2026-12-22T10:00:00Z";
+
+/// The posted form: each input's text, by its FLAT key.
+type Values = BTreeMap<String, Option<String>>;
+
+/// The files of the corpus folder `folder` whose name ends in `ending`, in
+/// name order.
+fn corpus(folder: &str, ending: &str) -> Result<Vec<PathBuf>> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/templates")
+        .join(folder);
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.to_string_lossy().ends_with(ending) {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn web_template(path: &Path) -> Result<WebTemplate> {
+    let opt = openehr_its::opt14::from_xml(&std::fs::read_to_string(path)?)?;
+    Ok(build_web_template(&opt)?)
+}
+
+fn composition(value: &Value) -> Result<Composition> {
+    Ok(from_canonical_value(value)?)
+}
+
+/// The form as the page posts it when nobody touched it.
+fn untouched(edited: &EditedComposition) -> Values {
+    edited
+        .filled()
+        .into_iter()
+        .map(|(key, text)| (key, Some(text)))
+        .collect()
+}
+
+/// Every field of the form of `edited`.
+fn fields(edited: &EditedComposition) -> impl Iterator<Item = &Field> {
+    edited.form().groups.iter().flat_map(|group| &group.fields)
+}
+
+/// A text for `input` other than the one it holds, `None` when its list has
+/// no other.
+fn another(field: &Field, input: &Input, held: Option<&str>) -> Option<String> {
+    if !input.choices.is_empty() {
+        let mut others = input.choices.iter().map(|choice| &choice.value);
+        return others.find(|value| Some(value.as_str()) != held).cloned();
+    }
+    let texts = match input.kind {
+        WebTemplateInputType::Boolean => ["true", "false"],
+        WebTemplateInputType::Integer | WebTemplateInputType::Count => ["7", "8"],
+        WebTemplateInputType::Decimal | WebTemplateInputType::Quantity => ["7.5", "8.5"],
+        WebTemplateInputType::Date => ["2020-02-03", "2020-02-04"],
+        WebTemplateInputType::Time => ["10:11:12", "10:11:13"],
+        WebTemplateInputType::Datetime => ["2020-02-03T10:11:12Z", "2020-02-03T10:11:13Z"],
+        _ if field.rm_type == "DV_EHR_URI" => ["ehr:tree/a", "ehr:tree/b"],
+        _ if field.rm_type == "DV_URI" => ["https://example.org/a", "https://example.org/b"],
+        _ => ["changed", "changed again"],
+    };
+    let other = texts.into_iter().find(|text| Some(*text) != held);
+    other.map(str::to_owned)
+}
+
+/// `values` with another text in the first filled input of `field` that
+/// takes one, `None` when none does.
+fn changed(field: &Field, values: &Values) -> Option<Values> {
+    field.inputs.iter().find_map(|input| {
+        let held = values.get(&input.key).and_then(Option::as_deref)?;
+        let mut next = values.clone();
+        next.insert(input.key.clone(), Some(another(field, input, Some(held))?));
+        Some(next)
+    })
+}
+
+/// `values` with `field` cleared.
+fn cleared(field: &Field, values: &Values) -> Values {
+    let mut next = values.clone();
+    for input in field.inputs.iter().chain(&field.status) {
+        next.insert(input.key.clone(), None);
+    }
+    next
+}
+
+/// Every place where `left` and `right` differ, as JSON pointers.
+fn differences(left: &Value, right: &Value, at: &str, found: &mut Vec<String>) {
+    match (left, right) {
+        (Value::Object(left), Value::Object(right)) => {
+            for name in left
+                .keys()
+                .chain(right.keys().filter(|name| !left.contains_key(*name)))
+            {
+                let at = format!("{at}/{name}");
+                match (left.get(name), right.get(name)) {
+                    (Some(left), Some(right)) => differences(left, right, &at, found),
+                    _ => found.push(at),
+                }
+            }
+        }
+        (Value::Array(left), Value::Array(right)) if left.len() == right.len() => {
+            for (index, (left, right)) in left.iter().zip(right).enumerate() {
+                differences(left, right, &format!("{at}/{index}"), found);
+            }
+        }
+        _ if left == right => {}
+        _ => found.push(at.to_owned()),
+    }
+}
+
+/// The pointer of the element `place` lies in, `None` for one in none.
+fn element_at(tree: &Value, place: &str) -> Option<String> {
+    let mut at = place;
+    while let Some((above, _)) = at.rsplit_once('/') {
+        at = above;
+        if tree.pointer(at)?.get("_type").and_then(Value::as_str) == Some("ELEMENT") {
+            return Some(at.to_owned());
+        }
+    }
+    None
+}
+
+/// The elements of `tree`, each as its canonical text, in document order.
+fn elements(tree: &Value, found: &mut Vec<String>) {
+    if tree.get("_type").and_then(Value::as_str) == Some("ELEMENT") {
+        found.push(tree.to_string());
+    }
+    match tree {
+        Value::Object(members) => members.values().for_each(|below| elements(below, found)),
+        Value::Array(entries) => entries.iter().for_each(|below| elements(below, found)),
+        _ => {}
+    }
+}
+
+/// Holds `next`, a version of `stored` with one field changed, to a change
+/// of the value of one element, or of one attribute of an entry or an event.
+fn holds_to_one_value(stored: &Value, next: &Value) -> Result<()> {
+    let mut places = Vec::new();
+    differences(stored, next, "", &mut places);
+    let first = places.first().context("nothing changed")?;
+    let value = match element_at(stored, first) {
+        Some(element) => format!("{element}/value"),
+        None => first
+            .rsplit_once('/')
+            .map_or_else(String::new, |(above, _)| above.to_owned()),
+    };
+    ensure!(
+        places
+            .iter()
+            .all(|place| place == &value || place.starts_with(&format!("{value}/"))),
+        "changed {places:?}"
+    );
+    Ok(())
+}
+
+/// Opens `stored`, saves it untouched, then changes and clears each field on
+/// its own, and holds each next version to its own change. Answers whether
+/// it opened.
+fn hold(name: &str, stored: &Value, wt: &WebTemplate) -> Result<bool> {
+    let edited = match EditedComposition::open(&composition(stored)?, wt, NOW) {
+        Ok(edited) => edited,
+        // The form refuses what it does not read node by node, so it loses nothing.
+        Err(Unopened::Nodes) => return Ok(false),
+        Err(error) => return Err(error).with_context(|| name.to_owned()),
+    };
+    let values = untouched(&edited);
+    let next = edited.next(&values, wt).with_context(|| name.to_owned())?;
+    assert_eq!(to_canonical_value(&next), *stored, "{name} untouched");
+    let mut before = Vec::new();
+    elements(stored, &mut before);
+    for field in fields(&edited).filter(|field| field.locked.is_none()) {
+        let at = || format!("{name} {}", field.key);
+        if let Some(values) = changed(field, &values) {
+            let next = edited.next(&values, wt).with_context(at)?;
+            holds_to_one_value(stored, &to_canonical_value(&next)).with_context(at)?;
+        }
+        if field
+            .inputs
+            .iter()
+            .any(|input| values.contains_key(&input.key))
+        {
+            let next = match edited.next(&cleared(field, &values), wt) {
+                Ok(next) => to_canonical_value(&next),
+                // A value the reference model or the template asks is not cleared.
+                Err(Unsaved::Flat(_)) => continue,
+                Err(error) => return Err(error).with_context(at),
+            };
+            let mut after = Vec::new();
+            elements(&next, &mut after);
+            let mut left = before.iter();
+            ensure!(
+                after.iter().all(|element| left.any(|held| held == element))
+                    && before.len() <= after.len() + 1,
+                "{} cleared more than itself",
+                at()
+            );
+        }
+    }
+    Ok(true)
+}
+
+#[test]
+fn a_stored_composition_changes_only_where_the_form_does() -> Result<()> {
+    let files = corpus("ckm", ".example.json")?;
+    let mut opened = 0;
+    for path in &files {
+        let template = path.to_string_lossy().replace(".example.json", ".opt");
+        let example: Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+        // As the reference model writes it, which is what a CDR answers.
+        let stored = to_canonical_value(&composition(&example)?);
+        if hold(&template, &stored, &web_template(Path::new(&template))?)? {
+            opened += 1;
+        }
+    }
+    assert!(opened >= 6, "{opened} of {} opened", files.len());
+    Ok(())
+}
+
+/// Puts beside every value of `tree` what the form does not draw: another
+/// participation of each entry, a renamed element with a link and a feeder audit, and of its value a mapping, a
+/// hyperlink, a status and the ranges and statuses its class has.
+fn with_hidden_parts(tree: &mut Value) {
+    if tree.get("_type").and_then(Value::as_str) == Some("ELEMENT") {
+        tree["name"] = json!({"_type": "DV_TEXT", "value": "A name of its own"});
+        tree["links"] = json!([{
+            "_type": "LINK",
+            "meaning": {"_type": "DV_TEXT", "value": "follows"},
+            "type": {"_type": "DV_TEXT", "value": "problem"},
+            "target": {"_type": "DV_EHR_URI", "value": "ehr:tree/x"},
+        }]);
+        tree["feeder_audit"] = json!({
+            "_type": "FEEDER_AUDIT",
+            "originating_system_audit": {
+                "_type": "FEEDER_AUDIT_DETAILS",
+                "system_id": "example.lab",
+            },
+        });
+        if let Some(value) = tree.get_mut("value") {
+            hide_in(value);
+        }
+        return;
+    }
+    if tree.get("other_participations").is_none() && tree.get("subject").is_some() {
+        tree["other_participations"] = json!([{
+            "_type": "PARTICIPATION",
+            "function": {"_type": "DV_TEXT", "value": "witness"},
+            "time": {
+                "_type": "DV_INTERVAL",
+                "lower": {"_type": "DV_DATE_TIME", "value": NOW},
+                "lower_included": true,
+                "upper_included": false,
+                "lower_unbounded": false,
+                "upper_unbounded": true,
+            },
+            "performer": {"_type": "PARTY_IDENTIFIED", "name": "Sam Example"},
+        }]);
+    }
+    match tree {
+        Value::Object(members) => members.values_mut().for_each(with_hidden_parts),
+        Value::Array(entries) => entries.iter_mut().for_each(with_hidden_parts),
+        _ => {}
+    }
+}
+
+/// Adds to the data value `value` the optional parts its class has.
+fn hide_in(value: &mut Value) {
+    let bare = value.clone();
+    match bare
+        .get("_type")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+    {
+        "DV_TEXT" | "DV_CODED_TEXT" => {
+            value["mappings"] = json!([{
+                "_type": "TERM_MAPPING",
+                "match": "=",
+                "target": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {"_type": "TERMINOLOGY_ID", "value": "ICD10"},
+                    "code_string": "J45",
+                },
+            }]);
+            value["hyperlink"] = json!({"_type": "DV_URI", "value": "https://example.org/x"});
+        }
+        "DV_QUANTITY" | "DV_COUNT" | "DV_PROPORTION" | "DV_DURATION" | "DV_DATE"
+        | "DV_DATE_TIME" | "DV_TIME" => {
+            value["magnitude_status"] = json!("<");
+            hide_order(value, &bare);
+        }
+        "DV_ORDINAL" | "DV_SCALE" => hide_order(value, &bare),
+        _ => {}
+    }
+}
+
+/// Adds the `normal_status` and the `normal_range` of an ordered `value`.
+fn hide_order(value: &mut Value, bare: &Value) {
+    value["normal_status"] = json!({
+        "_type": "CODE_PHRASE",
+        "terminology_id": {"_type": "TERMINOLOGY_ID", "value": "openehr_normal_statuses"},
+        "code_string": "L",
+    });
+    value["normal_range"] = json!({
+        "_type": "DV_INTERVAL",
+        "lower": bare,
+        "upper": bare,
+        "lower_included": true,
+        "upper_included": true,
+        "lower_unbounded": false,
+        "upper_unbounded": false,
+    });
+}
+
+#[test]
+fn each_data_type_keeps_the_parts_the_form_does_not_draw() -> Result<()> {
+    let mut classes: BTreeMap<String, (u32, u32)> = BTreeMap::new();
+    for path in corpus("", ".opt")? {
+        let name = path.to_string_lossy().into_owned();
+        let wt = web_template(&path)?;
+        let Ok(example) = example_composition(&wt, DetailLevel::Complete) else {
+            continue;
+        };
+        let mut stored = to_canonical_value(&composition(&example)?);
+        with_hidden_parts(&mut stored);
+        let stored = to_canonical_value(&composition(&stored)?);
+        hold(&name, &stored, &wt)?;
+        if let Ok(edited) = EditedComposition::open(&composition(&stored)?, &wt, NOW) {
+            for field in fields(&edited) {
+                let (open, locked) = classes.entry(field.rm_type.clone()).or_default();
+                *(if field.locked.is_some() { locked } else { open }) += 1;
+            }
+        }
+    }
+    for class in [
+        "DV_BOOLEAN",
+        "DV_CODED_TEXT",
+        "DV_COUNT",
+        "DV_DATE",
+        "DV_DATE_TIME",
+        "DV_DURATION",
+        "DV_EHR_URI",
+        "DV_IDENTIFIER",
+        "DV_ORDINAL",
+        "DV_PARSABLE",
+        "DV_PROPORTION",
+        "DV_QUANTITY",
+        "DV_SCALE",
+        "DV_TEXT",
+        "DV_TIME",
+        "DV_URI",
+    ] {
+        assert!(
+            classes.get(class).is_some_and(|(open, _)| *open > 0),
+            "no form edits a stored {class}"
+        );
+    }
+    Ok(())
+}
+
+/// The composition of the corpus template `template`, with `change` made to
+/// its first element.
+fn with_first_element(template: &str, change: impl Fn(&mut Value)) -> Result<(Value, WebTemplate)> {
+    fn first(tree: &mut Value) -> Option<&mut Value> {
+        if tree.get("_type").and_then(Value::as_str) == Some("ELEMENT") {
+            return Some(tree);
+        }
+        match tree {
+            Value::Object(members) => members.values_mut().find_map(first),
+            Value::Array(entries) => entries.iter_mut().find_map(first),
+            _ => None,
+        }
+    }
+    let path = corpus("", template)?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let example = example_composition(&wt, DetailLevel::Complete)?;
+    let mut stored = to_canonical_value(&composition(&example)?);
+    change(first(&mut stored).context("an element")?);
+    Ok((to_canonical_value(&composition(&stored)?), wt))
+}
+
+/// The first element of `tree`, as its canonical text.
+fn first_element(tree: &Value) -> Result<Value> {
+    let mut found = Vec::new();
+    elements(tree, &mut found);
+    Ok(serde_json::from_str(found.first().context("an element")?)?)
+}
+
+#[test]
+fn a_null_flavour_stays_until_the_element_has_a_value() -> Result<()> {
+    let (stored, wt) = with_first_element("/quantity_open.opt", |element| {
+        let members = element.as_object_mut().expect("an element");
+        members.remove("value");
+        members.insert(
+            String::from("null_flavour"),
+            json!({
+                "_type": "DV_CODED_TEXT",
+                "value": "unknown",
+                "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {"_type": "TERMINOLOGY_ID", "value": "openehr"},
+                    "code_string": "253",
+                },
+            }),
+        );
+    })?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let mut values = untouched(&edited);
+    assert_eq!(to_canonical_value(&edited.next(&values, &wt)?), stored);
+    let field = fields(&edited)
+        .find(|field| field.goes == ["null_flavour"])
+        .context("the field names the null flavour")?;
+    values.insert(format!("{}|magnitude", field.key), Some(String::from("5")));
+    values.insert(format!("{}|units", field.key), Some(String::from("mm[Hg]")));
+    let element = first_element(&to_canonical_value(&edited.next(&values, &wt)?))?;
+    assert_eq!(element["value"]["magnitude"], 5.0);
+    assert!(element.get("null_flavour").is_none());
+    Ok(())
+}
+
+/// A quantity of `<` 5 with a normal status.
+fn below_five() -> Result<(Value, WebTemplate)> {
+    with_first_element("/quantity_open.opt", |element| {
+        element["value"] = json!({
+            "_type": "DV_QUANTITY",
+            "magnitude": 5.0,
+            "units": "mm[Hg]",
+            "magnitude_status": "<",
+            "normal_status": {
+            "_type": "CODE_PHRASE",
+            "terminology_id": {"_type": "TERMINOLOGY_ID", "value": "openehr_normal_statuses"},
+            "code_string": "L",
+            },
+        });
+    })
+}
+
+#[test]
+fn a_stored_status_is_an_input_and_a_changed_value_keeps_only_what_the_form_says() -> Result<()> {
+    let (stored, wt) = below_five()?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let field = fields(&edited)
+        .find(|field| field.status.is_some())
+        .context("the field shows the status")?;
+    assert_eq!(field.goes, ["normal_status"]);
+    let status = format!("{}|magnitude_status", field.key);
+    let mut values = untouched(&edited);
+    assert_eq!(values.get(&status), Some(&Some(String::from("<"))));
+    values.insert(format!("{}|magnitude", field.key), Some(String::from("6")));
+    let element = first_element(&to_canonical_value(&edited.next(&values, &wt)?))?;
+    assert_eq!(element["value"]["magnitude"], 6.0);
+    assert_eq!(element["value"]["magnitude_status"], "<");
+    assert!(element["value"].get("normal_status").is_none());
+    values.insert(status, None);
+    let element = first_element(&to_canonical_value(&edited.next(&values, &wt)?))?;
+    assert!(element["value"].get("magnitude_status").is_none());
+    Ok(())
+}
+
+#[test]
+fn a_locked_field_names_its_value_and_takes_no_other() -> Result<()> {
+    let (stored, wt) = with_first_element("/dt_duration_c_duration.opt", |element| {
+        element["value"]["value"] = json!("PT1.5S");
+    })?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let field = fields(&edited)
+        .find(|field| field.rm_type == "DV_DURATION")
+        .context("the duration")?;
+    assert_eq!(field.locked, Some(vec![String::from("PT1.5S")]));
+    let mut values = untouched(&edited);
+    assert_eq!(to_canonical_value(&edited.next(&values, &wt)?), stored);
+    let input = field.inputs.first().context("an input")?;
+    values.insert(input.key.clone(), Some(String::from("2")));
+    match edited.next(&values, &wt) {
+        Err(Unsaved::Form(Unwritten::Value { refusal, .. })) => {
+            assert_eq!(refusal, Refusal::Locked);
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+    Ok(())
+}
+
+#[test]
+fn a_changed_form_with_an_unknown_key_is_refused() -> Result<()> {
+    let (stored, wt) = below_five()?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let mut values = untouched(&edited);
+    values.insert(String::from("minimal/other"), Some(String::from("x")));
+    assert!(matches!(
+        edited.next(&values, &wt),
+        Err(Unsaved::Form(Unwritten::Unknown))
+    ));
+    Ok(())
+}

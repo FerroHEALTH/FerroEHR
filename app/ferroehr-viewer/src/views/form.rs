@@ -11,8 +11,10 @@
 //! composition they sit under, which no specification governs: our own
 //! design, as the canvas draws one card per archetype.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
+use openehr_base::v1_3::foundation_types::time::iso8601_duration_impl::DurationDesignator;
 use openehr_sdt::flat::form::{FormField, form_fields};
 use openehr_sdt::flat::webtemplate::model::{
     WebTemplate, WebTemplateInput, WebTemplateInputType, WebTemplateNode, WebTemplateRange,
@@ -162,6 +164,18 @@ pub struct Field {
     pub rm_type: String,
     /// Its inputs, in the template's order.
     pub inputs: Vec<Input>,
+    /// The input of the `magnitude_status` a stored value has, which says
+    /// that the magnitude is a bound or an estimate (RM `DV_QUANTIFIED`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<Input>,
+    /// What the version says of the stored value that the form does not
+    /// show, by RM attribute: it goes when the value changes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub goes: Vec<String>,
+    /// The stored value as text, for one the form cannot carry and so does
+    /// not change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub locked: Option<Vec<String>>,
 }
 
 /// The fields under one item of the composition.
@@ -202,6 +216,10 @@ pub enum Refusal {
     /// A decimal input's value that is no finite number.
     #[error("not a number")]
     Decimal,
+    /// A value the form has no way to write, or one for a field whose stored
+    /// value it cannot carry.
+    #[error("the form does not write this value")]
+    Locked,
 }
 
 impl Refusal {
@@ -213,6 +231,7 @@ impl Refusal {
             Self::Boolean => "boolean",
             Self::Integer => "integer",
             Self::Decimal => "decimal",
+            Self::Locked => "locked",
         }
     }
 }
@@ -229,6 +248,77 @@ pub enum Unwritten {
         /// Why.
         refusal: Refusal,
     },
+}
+
+/// The text the form shows of a FLAT value.
+pub(crate) fn text_of(value: &FlatValue) -> String {
+    match value {
+        FlatValue::Boolean(value) => value.to_string(),
+        FlatValue::Integer(value) => value.to_string(),
+        FlatValue::Decimal(value) => value.to_string(),
+        FlatValue::Text(value) => value.clone(),
+    }
+}
+
+/// The components of a duration by the suffix of their input, in the order
+/// ISO 8601 writes them (Simplified Formats `master04`, "Web Template
+/// Metadata").
+const COMPONENTS: [(&str, DurationDesignator); 7] = [
+    ("year", DurationDesignator::Years),
+    ("month", DurationDesignator::Months),
+    ("week", DurationDesignator::Weeks),
+    ("day", DurationDesignator::Days),
+    ("hour", DurationDesignator::Hours),
+    ("minute", DurationDesignator::Minutes),
+    ("second", DurationDesignator::Seconds),
+];
+
+/// The whole numbers of the ISO 8601 duration `text` by input suffix, `None`
+/// for one the form's whole-number inputs cannot say: a negative one or one
+/// with a fraction.
+fn duration_components(text: &str) -> Option<BTreeMap<&'static str, u64>> {
+    let duration = Iso8601Duration {
+        value: text.to_owned(),
+    };
+    if duration.is_negative()? {
+        return None;
+    }
+    duration
+        .parts()?
+        .into_iter()
+        .map(|part| {
+            let (suffix, _) = COMPONENTS
+                .iter()
+                .find(|(_, designator)| *designator == part.designator)?;
+            Some((*suffix, part.text.parse().ok()?))
+        })
+        .collect()
+}
+
+/// The ISO 8601 text of the duration of `components`.
+fn duration_text(components: &BTreeMap<&str, u64>) -> String {
+    let mut text = String::from("P");
+    let mut time = false;
+    for (suffix, designator) in COMPONENTS {
+        let Some(count) = components.get(suffix) else {
+            continue;
+        };
+        if designator.is_time() && !time {
+            time = true;
+            text.push('T');
+        }
+        text.push_str(&count.to_string());
+        text.push(designator.letter());
+    }
+    text
+}
+
+/// What a posted text holds: `None` for none and for a blank one.
+pub(crate) fn given(text: Option<&Option<String>>) -> Option<&str> {
+    text?
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
 }
 
 /// The name of `node` in the template's default language.
@@ -252,7 +342,130 @@ impl Field {
                 .iter()
                 .map(|input| Input::of(&field.key, input))
                 .collect(),
+            status: None,
+            goes: Vec::new(),
+            locked: None,
         }
+    }
+
+    /// Every input of the field, that of its status among them.
+    pub(crate) fn all_inputs(&self) -> impl Iterator<Item = &Input> {
+        self.inputs.iter().chain(&self.status)
+    }
+
+    /// The text `document` holds for `input` of the field: the datum under
+    /// the input's key, or the same fact as the CDR writes it elsewhere.
+    ///
+    /// NOTE: Simplified Formats `master05`: a `DV_ORDINAL` and a `DV_SCALE` are written with their
+    /// `|code`, a `DV_DURATION` and the text of a `DV_PARSABLE` under the bare key, and a `DV_TEXT`
+    /// that has mappings under `|value`.
+    pub(crate) fn held(&self, input: &Input, document: &FlatDocument) -> Option<String> {
+        if let Some(value) = document.get(&input.key) {
+            return Some(text_of(value));
+        }
+        match (self.rm_type.as_str(), input.suffix.as_deref()) {
+            ("DV_ORDINAL" | "DV_SCALE", None) => {
+                document.get(&format!("{}|code", self.key)).map(text_of)
+            }
+            ("DV_TEXT", None) => document.get(&format!("{}|value", self.key)).map(text_of),
+            ("DV_PARSABLE", Some("value")) => document.get(&self.key).map(text_of),
+            ("DV_DURATION", Some(suffix)) => {
+                duration_components(&text_of(document.get(&self.key)?))?
+                    .get(suffix)
+                    .map(u64::to_string)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the field is a scale of values the template does not list, so
+    /// the number its input asks names no value to write.
+    fn is_unlisted_scale(&self) -> bool {
+        matches!(self.rm_type.as_str(), "DV_ORDINAL" | "DV_SCALE")
+            && self.inputs.iter().all(|input| input.choices.is_empty())
+    }
+
+    /// Whether the texts of `document` the field's inputs show say its whole
+    /// value: a coded one in the list of its input, a duration in whole
+    /// numbers of the components the template asks.
+    pub(crate) fn shows(&self, document: &FlatDocument) -> bool {
+        let held: Vec<(&Input, String)> = self
+            .inputs
+            .iter()
+            .filter_map(|input| Some((input, self.held(input, document)?)))
+            .collect();
+        let whole = self.rm_type != "DV_DURATION"
+            || document
+                .get(&self.key)
+                .and_then(|text| duration_components(&text_of(text)))
+                .is_some_and(|components| components.len() == held.len());
+        whole
+            && !self.is_unlisted_scale()
+            && !held.is_empty()
+            && held.iter().all(|(input, text)| input.value(text).is_ok())
+    }
+
+    /// Writes the posted `values` of the field into `document`; none of its
+    /// inputs filled writes nothing.
+    ///
+    /// NOTE: Simplified Formats `master05`, `DV_ORDINAL` and `DV_SCALE`: the chosen value is named by
+    /// its `|code`, where the Web Template's input has no suffix.
+    ///
+    /// # Errors
+    /// Returns [`Unwritten::Value`] for a value its input refuses.
+    pub(crate) fn write(
+        &self,
+        values: &BTreeMap<String, Option<String>>,
+        document: &mut FlatDocument,
+    ) -> Result<(), Unwritten> {
+        let mut components = BTreeMap::new();
+        let mut written = false;
+        for input in &self.inputs {
+            let Some(text) = given(values.get(&input.key)) else {
+                continue;
+            };
+            let refused = |refusal| Unwritten::Value {
+                key: input.key.clone(),
+                refusal,
+            };
+            if self.is_unlisted_scale() {
+                return Err(refused(Refusal::Locked));
+            }
+            let value = input.value(text).map_err(refused)?;
+            written = true;
+            match input.suffix.as_deref() {
+                Some(suffix) if self.rm_type == "DV_DURATION" => {
+                    let count: u64 = text
+                        .parse()
+                        .map_err(|_not_a_count| refused(Refusal::Integer))?;
+                    components.insert(suffix, count);
+                }
+                None if matches!(self.rm_type.as_str(), "DV_ORDINAL" | "DV_SCALE") => {
+                    document.insert(format!("{}|code", self.key), value);
+                }
+                _ => {
+                    document.insert(input.key.clone(), value);
+                }
+            }
+        }
+        // NOTE: Simplified Formats `master05`, `DV_DURATION`: the value is one ISO 8601 text under
+        // the bare key, where the Web Template asks each component.
+        if !components.is_empty() {
+            document.insert(
+                self.key.clone(),
+                FlatValue::Text(duration_text(&components)),
+            );
+        }
+        if let Some(status) = self.status.as_ref().filter(|_| written)
+            && let Some(text) = given(values.get(&status.key))
+        {
+            let value = status.value(text).map_err(|refusal| Unwritten::Value {
+                key: status.key.clone(),
+                refusal,
+            })?;
+            document.insert(status.key.clone(), value);
+        }
+        Ok(())
     }
 }
 
@@ -302,14 +515,23 @@ impl Form {
         }
     }
 
-    /// Every input of the form, by its FLAT key.
-    fn inputs(&self) -> BTreeMap<&str, &Input> {
-        self.groups
-            .iter()
-            .flat_map(|group| &group.fields)
-            .flat_map(|field| &field.inputs)
-            .map(|input| (input.key.as_str(), input))
-            .collect()
+    /// Every field of the form, in the template's order.
+    pub(crate) fn fields(&self) -> impl Iterator<Item = &Field> {
+        self.groups.iter().flat_map(|group| &group.fields)
+    }
+
+    /// Refuses `values` with a key that is no input of the form.
+    pub(crate) fn knows(&self, values: &BTreeMap<String, Option<String>>) -> Result<(), Unwritten> {
+        let keys: BTreeSet<&str> = self
+            .fields()
+            .flat_map(Field::all_inputs)
+            .map(|input| input.key.as_str())
+            .collect();
+        if values.keys().all(|key| keys.contains(key.as_str())) {
+            Ok(())
+        } else {
+            Err(Unwritten::Unknown)
+        }
     }
 
     /// The FLAT document of the posted `values`, by input key, with
@@ -323,69 +545,12 @@ impl Form {
         values: &BTreeMap<String, Option<String>>,
         context: FlatDocument,
     ) -> Result<FlatDocument, Unwritten> {
-        let inputs = self.inputs();
+        self.knows(values)?;
         let mut document = context;
-        for (key, text) in values {
-            let input = inputs.get(key.as_str()).ok_or(Unwritten::Unknown)?;
-            let Some(text) = text
-                .as_deref()
-                .map(str::trim)
-                .filter(|text| !text.is_empty())
-            else {
-                continue;
-            };
-            let value = input.value(text).map_err(|refusal| Unwritten::Value {
-                key: key.clone(),
-                refusal,
-            })?;
-            document.insert(key.clone(), value);
+        for field in self.fields() {
+            field.write(values, &mut document)?;
         }
         Ok(document)
-    }
-
-    /// The text each input of the form holds in `document`, by its FLAT key:
-    /// the form of a version, filled.
-    #[must_use]
-    pub fn filled(&self, document: &FlatDocument) -> BTreeMap<String, String> {
-        self.inputs()
-            .into_keys()
-            .filter_map(|key| {
-                let text = match document.get(key)? {
-                    FlatValue::Boolean(value) => value.to_string(),
-                    FlatValue::Integer(value) => value.to_string(),
-                    FlatValue::Decimal(value) => value.to_string(),
-                    FlatValue::Text(value) => value.clone(),
-                };
-                Some((key.to_owned(), text))
-            })
-            .collect()
-    }
-
-    /// The FLAT document of a new version of `version`: every key of a field
-    /// of the form gives way to the posted `values`, and every other key of
-    /// `version` stays.
-    ///
-    /// # Errors
-    /// Returns [`Unwritten::Unknown`] for a key that is no input of the form
-    /// and [`Unwritten::Value`] for a value its input refuses.
-    pub fn amended(
-        &self,
-        values: &BTreeMap<String, Option<String>>,
-        mut version: FlatDocument,
-    ) -> Result<FlatDocument, Unwritten> {
-        let fields: Vec<&str> = self
-            .groups
-            .iter()
-            .flat_map(|group| &group.fields)
-            .map(|field| field.key.as_str())
-            .collect();
-        version.retain(|key, _| {
-            !fields.iter().any(|field| {
-                key.strip_prefix(field)
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('|'))
-            })
-        });
-        self.document(values, version)
     }
 }
 
