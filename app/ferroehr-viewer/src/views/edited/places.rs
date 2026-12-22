@@ -251,6 +251,24 @@ impl<'v> Places<'v> {
         })
     }
 
+    /// Tells each blank one of `fields` which other holds the value of its
+    /// element: the kinds of value an element may take are a field each.
+    pub(super) fn set_beside(&self, fields: &mut [Field]) {
+        let holders: BTreeMap<String, String> = fields
+            .iter()
+            .filter(|field| matches!(self.held(field), Held::Value(_)))
+            .filter_map(|field| Some((element_of(&field.key, self.document)?, field.key.clone())))
+            .collect();
+        for field in fields {
+            if matches!(self.held(field), Held::Value(_)) {
+                continue;
+            }
+            field.beside = element_of(&field.key, self.document)
+                .and_then(|element| holders.get(&element))
+                .cloned();
+        }
+    }
+
     /// How many elements of the item whose fields are `fields` hold a value
     /// that none of them shows.
     pub(super) fn more(&self, fields: &[Field]) -> usize {
@@ -392,6 +410,10 @@ pub(super) fn written(rm_type: &str) -> Option<&'static [&'static str]> {
 pub(super) fn unshown(rm_type: &str, value: &Value) -> Result<Vec<String>, LockReason> {
     let shown = written(rm_type).ok_or(LockReason::Kind)?;
     let class = value.get("_type").and_then(Value::as_str);
+    // A field is one bound of an interval, and the interval is one value.
+    if class == Some("DV_INTERVAL") {
+        return Err(LockReason::Kind);
+    }
     // NOTE: RM data types: a DV_CODED_TEXT is a DV_TEXT, and its code has no place in a text field.
     if class != Some(rm_type) {
         return Err(LockReason::OtherKind);

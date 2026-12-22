@@ -423,6 +423,8 @@ export type FormField = {
     goes?: string[];
     /** The stored value and why the form does not write the field. */
     locked?: { reason: 'kind' | 'otherKind' | 'unlisted' | 'part' | 'place'; texts: string[] };
+    /** The key of the field that holds the value of the element this blank one is another kind of value for. */
+    beside?: string;
     /** Whether the stored value cannot be cleared. */
     mandatory?: boolean;
     /** What clearing the stored value takes out, and the entry that stays. */

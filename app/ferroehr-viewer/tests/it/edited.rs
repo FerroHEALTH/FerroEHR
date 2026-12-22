@@ -113,6 +113,25 @@ fn changed(field: &Field, values: &Values) -> Option<Values> {
     })
 }
 
+/// `values` with a text in each input of the blank `field`, its free text
+/// beside a code left out; `None` for a field that holds a value.
+fn filled(field: &Field, values: &Values) -> Option<Values> {
+    if field
+        .inputs
+        .iter()
+        .any(|input| values.contains_key(&input.key))
+    {
+        return None;
+    }
+    let mut next = values.clone();
+    for input in &field.inputs {
+        if input.suffix.as_deref() != Some("other") {
+            next.insert(input.key.clone(), another(field, input, None));
+        }
+    }
+    Some(next)
+}
+
 /// `values` with `field` cleared.
 fn cleared(field: &Field, values: &Values) -> Values {
     let mut next = values.clone();
@@ -264,6 +283,53 @@ enum Scope {
     OnePerType,
 }
 
+/// Holds `next`, a version with one blank field filled, to every element of
+/// the version before it, `before`, in their order, and to opening again.
+fn adds_one_value(before: &[String], next: &Value, wt: &WebTemplate) -> Result<()> {
+    let mut after = Vec::new();
+    elements(next, &mut after);
+    let mut now = after.iter();
+    ensure!(
+        before.iter().all(|held| now.any(|element| element == held)),
+        "filled, and another element changed, moved or went"
+    );
+    EditedComposition::open(&composition(next)?, wt, NOW)
+        .context("filled, and it does not open again")?;
+    Ok(())
+}
+
+/// Holds the fill of a field whose element has its value in the field
+/// `holder`: `filled` is refused, and with `holder` cleared it changes the
+/// value of that element alone.
+fn switch_kind(
+    edited: &EditedComposition,
+    holder: &str,
+    filled: &Values,
+    stored: &Value,
+    wt: &WebTemplate,
+) -> Result<()> {
+    ensure!(
+        matches!(
+            edited.next(filled, wt),
+            Err(Unsaved::Form(Unwritten::Value {
+                refusal: Refusal::Taken,
+                ..
+            }))
+        ),
+        "filled over a value of another kind"
+    );
+    let holder = fields(edited)
+        .find(|field| field.key == holder)
+        .context("the field that holds the value")?;
+    if holder.locked.is_some() {
+        return Ok(());
+    }
+    let next = edited.next(&cleared(holder, filled), wt)?;
+    holds_to_one_value(stored, &to_canonical_value(&next))?;
+    EditedComposition::open(&next, wt, NOW).context("switched, and it does not open again")?;
+    Ok(())
+}
+
 /// Opens `stored`, saves it untouched, then changes and clears each field on
 /// its own, and holds each next version to its own change. Answers whether
 /// it opened.
@@ -281,13 +347,28 @@ fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<bo
     elements(stored, &mut before);
     let mut seen = BTreeSet::new();
     for field in fields(&edited).filter(|field| field.locked.is_none()) {
-        if scope == Scope::OnePerType && !seen.insert(&field.rm_type) {
+        let held = field
+            .inputs
+            .iter()
+            .any(|input| values.contains_key(&input.key));
+        if scope == Scope::OnePerType && !seen.insert((held, &field.rm_type)) {
             continue;
         }
         let at = || format!("{name} {}", field.key);
         if let Some(values) = changed(field, &values) {
             let next = edited.next(&values, wt).with_context(at)?;
             holds_to_one_value(stored, &to_canonical_value(&next)).with_context(at)?;
+        }
+        if let Some(filled) = filled(field, &values) {
+            match &field.beside {
+                None => {
+                    let next = to_canonical_value(&edited.next(&filled, wt).with_context(at)?);
+                    adds_one_value(&before, &next, wt).with_context(at)?;
+                }
+                Some(holder) => {
+                    switch_kind(&edited, holder, &filled, stored, wt).with_context(at)?;
+                }
+            }
         }
         if field
             .inputs

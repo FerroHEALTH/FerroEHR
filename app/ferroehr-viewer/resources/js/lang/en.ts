@@ -222,6 +222,7 @@ export const en = {
         clearedCluster: '{cluster} goes too when nothing is left in it.',
         clearedRequired: 'The template asks for this value as long as {cluster} holds anything.',
         mandatory: 'This value is required, so it cannot be left empty.',
+        taken: 'This element holds a value of another kind. Clear that one to fill this one.',
         // Why a field has no control.
         locks: {
             kind: 'This form cannot write a value of this kind.',
@@ -291,6 +292,7 @@ export const en = {
             choice: 'Pick a value from the list.',
             locked: 'The form cannot write this value.',
             required: 'This value cannot be left empty.',
+            taken: 'This element holds a value of another kind. Clear that one first.',
             unplaced: 'The form cannot tell where this change belongs, so it saved nothing.',
         } as Record<string, string>,
     },

@@ -76,3 +76,17 @@ export function controlType(kind: string, value: string): string {
 export function isMultiline(value: string): boolean {
     return value.includes('\n');
 }
+
+/**
+ * Whether another of `fields` holds the value of the element the blank `field` is a second kind of
+ * value for, so there is nothing to fill until that one is cleared.
+ */
+export function isTaken(field: FormField, fields: FormField[], values: Values): boolean {
+    const holder = fields.find((other) => other.key === field.beside);
+    return holder !== undefined && (holder.locked !== undefined || !isEmpty(holder, values));
+}
+
+/** Whether another of `fields` now gives the element of the cleared `field` a value of another kind. */
+export function isReplaced(field: FormField, fields: FormField[], values: Values): boolean {
+    return isEmpty(field, values) && fields.some((other) => other.beside === field.key && !isEmpty(other, values));
+}

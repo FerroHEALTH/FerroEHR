@@ -74,6 +74,23 @@ describe('a field of a stored version', () => {
         );
     });
 
+    it('gives an element one kind of value at a time', () => {
+        const other: FormField = {
+            ...rate,
+            key: 'o',
+            label: 'Rate text',
+            inputs: [{ ...rate.inputs[0]!, key: 'o' }],
+            beside: 'r',
+        };
+        const stored: FormField = { ...rate, mandatory: true };
+        const both = { fields: [stored, other] };
+        const taken = 'Rate text This element holds a value of another kind. Clear that one to fill this one.';
+        expect(words({}, { r: '96' }, both)).toContain(taken);
+        expect(words({}, {}, both)).not.toContain(taken);
+        expect(words({}, {}, both)).toContain('cannot be left empty');
+        expect(words({}, { o: '7' }, both)).not.toContain('cannot be left empty');
+    });
+
     it('counts the stored values it does not show', () => {
         expect(words({}, {}, { more: 1 })).toContain('1 more stored value is not shown here. It stays as it is.');
         expect(words({}, {}, { more: 2 })).toContain('2 more stored values are not shown here.');

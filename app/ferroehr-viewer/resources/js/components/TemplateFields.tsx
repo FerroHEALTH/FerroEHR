@@ -23,7 +23,7 @@ import {
 import { type ReactNode, useState } from 'react';
 
 import { useViewerMessages } from '@/lang';
-import { controlType, isEmpty, isMultiline, quantity, type Values } from '@/lib/form';
+import { controlType, isEmpty, isMultiline, isReplaced, isTaken, quantity, type Values } from '@/lib/form';
 import { counted, fill } from '@/lib/format';
 import type { Bounds, FormField, FormInput, TemplateForm } from '@/types/view';
 
@@ -165,13 +165,22 @@ function StatusSelect({
 }
 
 /** What a change of the stored value takes with it, and, once it is cleared, what goes and stays. */
-function GoesLine({ field, values }: Readonly<{ field: FormField; values: Values }>) {
+function GoesLine({
+    field,
+    values,
+    replaced,
+}: Readonly<{
+    field: FormField;
+    values: Values;
+    /** Whether the element has a value of another kind now. */
+    replaced: boolean;
+}>) {
     const t = useViewerMessages().composeForm;
     const named = (attributes: string[]) => attributes.map((name) => t.attributes[name] ?? name).join(', ');
     const clearing = field.clearing;
-    if (field.mandatory && isEmpty(field, values))
-        return <FieldDescription role="status">{t.mandatory}</FieldDescription>;
-    if (clearing && isEmpty(field, values))
+    const emptied = isEmpty(field, values) && !replaced;
+    if (field.mandatory && emptied) return <FieldDescription role="status">{t.mandatory}</FieldDescription>;
+    if (clearing && emptied)
         return (
             <FieldDescription role="status">
                 {[
@@ -206,12 +215,15 @@ function LockedField({ label, locked }: Readonly<{ label: ReactNode; locked: Non
 function TemplateField({
     id,
     field,
+    beside,
     values,
     errors,
     onChange,
 }: Readonly<{
     id: string;
     field: FormField;
+    /** The fields of its item, among them the other kinds of value its element may take. */
+    beside: FormField[];
     values: Values;
     errors: Partial<Record<string, string>>;
     onChange: (key: string, value: string) => void;
@@ -232,6 +244,14 @@ function TemplateField({
         </>
     );
     if (field.locked) return <LockedField label={field.label} locked={field.locked} />;
+    if (isTaken(field, beside, values))
+        return (
+            <Field>
+                <span className="text-sm font-medium">{field.label}</span>
+                <FieldDescription>{t.taken}</FieldDescription>
+            </Field>
+        );
+    const replaced = isReplaced(field, beside, values);
     const status = field.status;
     const statusSelect = status ? (
         <StatusSelect
@@ -270,7 +290,7 @@ function TemplateField({
                     )}
                 </div>
                 {boundsLine ? <FieldDescription>{boundsLine}</FieldDescription> : null}
-                <GoesLine field={field} values={values} />
+                <GoesLine field={field} values={values} replaced={replaced} />
                 {error ? <FieldError>{error}</FieldError> : null}
             </Field>
         );
@@ -302,7 +322,9 @@ function TemplateField({
                             onChange={(value) => onChange(input.key, value)}
                         />
                         {index === 0 && boundsLine ? <FieldDescription>{boundsLine}</FieldDescription> : null}
-                        {index === field.inputs.length - 1 ? <GoesLine field={field} values={values} /> : null}
+                        {index === field.inputs.length - 1 ? (
+                            <GoesLine field={field} values={values} replaced={replaced} />
+                        ) : null}
                         {error ? <FieldError>{error}</FieldError> : null}
                     </Field>
                 );
@@ -342,6 +364,7 @@ export function TemplateFields({
                                 key={field.key}
                                 id={`field-${groupIndex}-${fieldIndex}`}
                                 field={field}
+                                beside={group.fields}
                                 values={values}
                                 errors={errors}
                                 onChange={onChange}

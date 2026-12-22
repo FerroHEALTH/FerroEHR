@@ -224,6 +224,7 @@ export const nl: Messages = {
         clearedCluster: '{cluster} verdwijnt ook als er niets meer in staat.',
         clearedRequired: 'Het template vraagt deze waarde zolang er iets in {cluster} staat.',
         mandatory: 'Deze waarde is verplicht en kan dus niet leeg blijven.',
+        taken: 'Dit element heeft een waarde van een andere soort. Maak die leeg om deze in te vullen.',
         // Why a field has no control.
         locks: {
             kind: 'Dit formulier kan een waarde van deze soort niet schrijven.',
@@ -293,6 +294,7 @@ export const nl: Messages = {
             choice: 'Kies een waarde uit de lijst.',
             locked: 'Het formulier kan deze waarde niet schrijven.',
             required: 'Deze waarde kan niet leeg blijven.',
+            taken: 'Dit element heeft een waarde van een andere soort. Maak die eerst leeg.',
             unplaced: 'Het formulier kan niet bepalen waar deze wijziging hoort en heeft niets opgeslagen.',
         } as Record<string, string>,
     },

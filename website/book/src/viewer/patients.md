@@ -310,6 +310,9 @@ fields you change put into it:
   That holds for multimedia, a duration with a fraction or below zero, a value
   outside the template's list, and an ordinal or a scale whose template lists
   no values.
+- An element that may hold one of several kinds of value has a field for each
+  kind. While one holds a value the others take none: clear it, then fill the
+  other.
 - The form draws the first of what repeats. When an item holds more stored
   values than the form shows, it says how many. They stay as they are.
 - A version the form cannot read entry by entry is not opened for an edit.

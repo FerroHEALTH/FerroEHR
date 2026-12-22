@@ -60,14 +60,17 @@ pub(super) fn stays_with(field: &Field, rest: &str, unit_kept: bool) -> bool {
 }
 
 /// The key of the element the field `key` is the value of: the field itself,
-/// or the node above it for one of the types a value may take.
+/// the node above it for one of the kinds a value may take, or the one above
+/// that for the bound of an interval that is one of those kinds.
 pub(super) fn element_of(key: &str, document: &FlatDocument) -> Option<String> {
-    let above = key.rsplit_once('/').map(|(above, _)| above);
-    [Some(key), above]
+    let above = |key: &str| key.rsplit_once('/').map(|(above, _)| above.to_owned());
+    let node = above(key);
+    let is_bound = key.ends_with("/lower") || key.ends_with("/upper");
+    let interval = node.as_deref().filter(|_| is_bound).and_then(above);
+    [Some(key.to_owned()), node, interval]
         .into_iter()
         .flatten()
         .find(|key| document.contains_key(&uid_key(key)))
-        .map(str::to_owned)
 }
 
 /// The FLAT key of the uid of the node `key` (`master05`, `LOCATABLE`).

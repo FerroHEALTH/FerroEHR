@@ -139,6 +139,7 @@ impl EditedComposition {
             for field in &mut group.fields {
                 places.describe(field);
             }
+            places.set_beside(&mut group.fields);
             group.more = places.more(&group.fields);
         }
         Ok(Self {
@@ -266,12 +267,6 @@ impl EditedComposition {
                 .iter()
                 .all(|input| given(values.get(&input.key)).is_none())
             {
-                if field.mandatory {
-                    return Err(Unwritten::Value {
-                        key: first_input(field),
-                        refusal: Refusal::Required,
-                    });
-                }
                 emptied.push(field);
                 continue;
             }
@@ -292,6 +287,16 @@ impl EditedComposition {
             field.write(values, &mut document)?;
             written.push(field.key.clone());
         }
+        let is_emptied = |key: &String| emptied.iter().any(|field| field.key == *key);
+        if let Some(field) = self.form.fields().find(|field| {
+            let taken = field.beside.as_ref().is_some_and(|key| !is_emptied(key));
+            taken && written.contains(&field.key)
+        }) {
+            return Err(Unwritten::Value {
+                key: first_input(field),
+                refusal: Refusal::Taken,
+            });
+        }
         let mut cleared = BTreeSet::new();
         for field in emptied {
             let element = element_of(&field.key, &document);
@@ -301,6 +306,12 @@ impl EditedComposition {
             // The element has a value of another type now, or the field is an attribute of its node.
             let replaced = element
                 .is_some_and(|element| written.iter().any(|key| below(key, &element).is_some()));
+            if field.mandatory && !replaced {
+                return Err(Unwritten::Value {
+                    key: first_input(field),
+                    refusal: Refusal::Required,
+                });
+            }
             match mark.filter(|_| !replaced) {
                 Some(mark) => {
                     cleared.insert(text_of(mark));
