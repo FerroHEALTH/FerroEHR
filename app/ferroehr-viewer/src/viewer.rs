@@ -66,6 +66,7 @@ pub fn configure(
     let offer = Offer {
         provider: sign_in.party().is_some(),
         basic: offer.basic,
+        demo_account: offer.demo_account,
     };
     Application::configure()
         .with_config(|config, _| {

@@ -645,6 +645,31 @@ test.describe('signed out', () => {
         await capture(page, 'sign-in');
     });
 
+    test('the hosted sandbox shows its demo account, ready to copy', async ({ page, context }, info) => {
+        const sandbox = 'http://127.0.0.1:8010';
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: sandbox });
+        // The width of a common laptop window; the phone keeps its own.
+        if (info.project.name !== 'phone') await page.setViewportSize({ width: 1508, height: 900 });
+        await page.goto(`${sandbox}/sign-in`);
+        await expect(page.getByText('Demo data only, reset every night.')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'API reference' })).toHaveAttribute(
+            'href',
+            'https://sandbox.ferroehr.eu/ferroehr/rest/swagger-ui',
+        );
+        await expect(page.getByRole('link', { name: 'Documentation' })).toHaveAttribute(
+            'href',
+            'https://ferroehr.eu/docs/latest/',
+        );
+        await capture(page, 'sign-in-demo');
+        for (const name of ['Copy username', 'Copy password']) {
+            await page.evaluate(() => navigator.clipboard.writeText(''));
+            await page.getByRole('button', { name }).click();
+            await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), name).toBe('ferroehr');
+        }
+        await expect(page.getByText('Copied', { exact: true }).first(), 'the announcement').toBeVisible();
+        await capture(page, 'sign-in-demo-copied', { fullPage: false });
+    });
+
     test('a CDR account signs in', async ({ page }) => {
         await page.goto('/sign-in');
         await page.getByLabel('Username').fill('synthetic-user');
