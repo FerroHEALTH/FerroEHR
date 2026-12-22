@@ -22,18 +22,93 @@
 //! create does the same on the gate read that finds its EHR absent (#6836). A party
 //! write does the same on its party gate read (#6252). No
 //! openEHR spec governs this: our own design.
+//!
+//! The run is written once for every operation: an operation's handler
+//! reaches it as a pinned future of erased type ([`Handling`]), which takes
+//! the request from [`Parked`] when first polled and makes the decision
+//! itself where it does not overlap the handler, so the run, its task-local
+//! scopes and the overlap compile once rather than once per operation
+//! (#7786).
 
 use std::future::Future;
-use std::sync::Arc;
+use std::pin::{Pin, pin};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::response::{IntoResponse, Response};
 use ferroehr::access_eval::condition::RequestAccess;
 use ferroehr::system_log::access_context::{self, AccessDelay};
+use openehr_its::rest::runtime::ApiError;
 
 use super::RequestParts;
 use crate::extensions::access::{admission, caller, delay, ehr_access, pep};
 use crate::overview::error::RestError;
 use crate::state::AppState;
+
+/// What an operation's handler future answers: the handler's answer, or the
+/// decision's refusal where the handler decided first.
+type Handled = Result<Result<Response, RestError>, Box<Response>>;
+
+/// An operation's handler future with its type erased.
+type Handling<'p, 'f> = Pin<&'p mut (dyn Future<Output = Handled> + Send + 'f)>;
+
+/// The request an operation's handler takes when it is first polled, with
+/// the delay it decides on first where the run asked it to.
+pub(super) struct Parked(Mutex<Option<(RequestParts, Option<AccessDelay>)>>);
+
+impl Parked {
+    /// Parks `parts`, to be handled without a decision first.
+    fn new(parts: RequestParts) -> Self {
+        Self(Mutex::new(Some((parts, None))))
+    }
+
+    /// Takes the parked request, `None` once a handler took it.
+    fn take(&self) -> Option<(RequestParts, Option<AccessDelay>)> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+
+    /// A copy of the parked request, for a decision made beside the handler.
+    fn parts(&self) -> Option<RequestParts> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|(parts, _)| parts.clone())
+    }
+
+    /// Has the handler decide on `delay` before it runs.
+    fn decide_first(&self, delay: AccessDelay) {
+        if let Some((_, first)) = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+        {
+            *first = Some(delay);
+        }
+    }
+}
+
+/// `handler` on the request `parked` holds, once it is first polled, behind
+/// the decision where the run asked for it first.
+///
+/// The decision is made here rather than in the run so that its future and
+/// the handler's, the two largest of a request, share one place in the
+/// request's future (#7786).
+async fn handle<H, F>(state: &AppState, op: &'static str, parked: &Parked, handler: &H) -> Handled
+where
+    H: Fn(AppState, RequestParts) -> F + Send + Sync,
+    F: Future<Output = Result<Response, RestError>> + Send,
+{
+    let Some((parts, first)) = parked.take() else {
+        return Ok(Err(RestError::from(ApiError::Internal(
+            "a guarded handler found its request taken".to_owned(),
+        ))));
+    };
+    if let Some(delay) = first {
+        admit(state, op, &parts, delay).await?;
+    }
+    Ok(handler(state.clone(), parts).await)
+}
 
 /// `op` run behind the up-front confirm of the policy it reads: the
 /// decision's and the handler's answer, its decisions counted.
@@ -47,13 +122,25 @@ where
     H: Fn(AppState, RequestParts) -> F + Send + Sync,
     F: Future<Output = Result<Response, RestError>> + Send,
 {
+    let parked = Parked::new(parts);
+    let handling = pin!(handle(state, op, &parked, handler));
+    confirmed_run(state, op, &parked, handling).await
+}
+
+/// [`confirmed`] on the handler's erased future.
+async fn confirmed_run(
+    state: &AppState,
+    op: &'static str,
+    parked: &Parked,
+    handling: Handling<'_, '_>,
+) -> Response {
     // NOTE: no specification governs operational policy: our own design; the request reads
     // the policy revision first in one indexed read, and the newest versions when it moved,
     // so a change decides this request whatever its notification's delay (#6251).
     if let Err(error) = refresh_policy(state, op).await {
         return RestError::from(error).into_response();
     }
-    let (resp, access) = run(state, op, parts, handler).await;
+    let (resp, access) = run(state, op, parked, handling).await;
     if let Some(access) = access {
         ferroehr::party_binding::request::defer(move || access.count_decisions());
     }
@@ -147,8 +234,29 @@ where
     H: Fn(AppState, RequestParts) -> F + Send + Sync,
     F: Future<Output = Result<Response, RestError>> + Send,
 {
+    // NOTE: our own design (#7786), the first run's handler ends with this block, so the
+    // request's future holds one handler future at a time rather than two.
+    let first = {
+        let parked = Parked::new(parts.clone());
+        let handling = pin!(handle(state, op, &parked, handler));
+        after_run(state, op, &parked, handling).await
+    };
+    match first {
+        Some(resp) => resp,
+        None => confirmed(state, op, parts, handler).await,
+    }
+}
+
+/// [`after`] on the handler's erased future: its answer, or `None` when the
+/// run is dropped and runs once more behind the up-front confirm.
+async fn after_run(
+    state: &AppState,
+    op: &'static str,
+    parked: &Parked,
+    handling: Handling<'_, '_>,
+) -> Option<Response> {
     let ((resp, access), seen) =
-        ferroehr::policy_register::observed::scope(run(state, op, parts.clone(), handler)).await;
+        ferroehr::policy_register::observed::scope(run(state, op, parked, handling)).await;
     // NOTE: our own design (#6256), a run that reached its write is the request's answer; one
     // whose write judged on its copies alone found the store moved runs again (#7658).
     let held = if seen.wrote {
@@ -163,7 +271,7 @@ where
             if let Some(access) = access {
                 ferroehr::party_binding::request::defer(move || access.count_decisions());
             }
-            resp
+            Some(resp)
         }
         Ok(false) => {
             // NOTE: our own design (#6251), the run decided on a copy behind the store leaves
@@ -172,24 +280,20 @@ where
             ferroehr::party_binding::request::defer(move || {
                 ferroehr::telemetry::access_path::count_policy_rerun(op);
             });
-            confirmed(state, op, parts, handler).await
+            None
         }
-        Err(error) => RestError::from(error).into_response(),
+        Err(error) => Some(RestError::from(error).into_response()),
     }
 }
 
 /// The decision and the handler of `op` on the policy copies as they stand,
 /// with the request's evaluator, whose decisions are left uncounted.
-async fn run<H, F>(
+async fn run(
     state: &AppState,
     op: &'static str,
-    parts: RequestParts,
-    handler: &H,
-) -> (Response, Option<Arc<RequestAccess>>)
-where
-    H: Fn(AppState, RequestParts) -> F + Send + Sync,
-    F: Future<Output = Result<Response, RestError>> + Send,
-{
+    parked: &Parked,
+    handling: Handling<'_, '_>,
+) -> (Response, Option<Arc<RequestAccess>>) {
     // NOTE: EHDS Art. 3(3) (`docs/law/eu/ehds/text.html`), data a professional has not
     // released reads as absent to a patient-context request on a deployment that delays.
     let delay = delay::of(state, op);
@@ -199,29 +303,34 @@ where
     let guarded = Box::pin(async move {
         // NOTE: our own design (#5959), the handler of an overlapped read starts its store read
         // while the decision is made, and the decision's refusal is the answer whenever it refuses.
-        if admission::overlaps(op) {
-            let decided_on = parts.clone();
+        let handled = if admission::overlaps(op) {
+            let Some(decided_on) = parked.parts() else {
+                return RestError::from(ApiError::Internal(
+                    "a guarded run found its request taken".to_owned(),
+                ))
+                .into_response();
+            };
             // Boxed: the handler and the decision are each large, and a debug build's stack
             // overflows on the copies made while the overlap is built.
             let overlapped = admission::overlap(
                 Box::pin(admit(state, op, &decided_on, delay)),
-                Box::pin(handler(state.clone(), parts)),
+                Box::pin(handling),
             );
-            return match overlapped.await {
-                Ok(resp) => {
-                    let resp = resp.unwrap_or_else(IntoResponse::into_response);
-                    pep::post_check(state, op, resp).await
-                }
-                Err(deny) => *deny,
-            };
+            match overlapped.await {
+                Ok(handled) => handled,
+                Err(deny) => Err(deny),
+            }
+        } else {
+            parked.decide_first(delay);
+            handling.await
+        };
+        match handled {
+            Ok(resp) => {
+                let resp = resp.unwrap_or_else(IntoResponse::into_response);
+                pep::post_check(state, op, resp).await
+            }
+            Err(deny) => *deny,
         }
-        if let Err(deny) = admit(state, op, &parts, delay).await {
-            return *deny;
-        }
-        let resp = handler(state.clone(), parts)
-            .await
-            .unwrap_or_else(IntoResponse::into_response);
-        pep::post_check(state, op, resp).await
     });
     let delayed_guard = access_context::with_access_delay(delay, guarded);
     match access {
