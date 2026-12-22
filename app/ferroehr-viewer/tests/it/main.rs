@@ -32,6 +32,7 @@ mod help;
 #[cfg(test)]
 mod launch;
 mod parties;
+mod party;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]
