@@ -69,6 +69,7 @@
   - [Parties](viewer/parties.md)
   - [Queries](viewer/queries.md)
   - [Access policy](viewer/access.md)
+  - [Retention](viewer/retention.md)
   - [Preferences](viewer/preferences.md)
 
 # Reference

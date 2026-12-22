@@ -152,6 +152,7 @@ pub(crate) async fn composition_from_simplified(
             })?;
         let wt = web_template(state, &template_id).await?;
         return tree
+            .inspect(warn_deprecated_suffixes)
             .and_then(|tree| openehr_sdt::flat::convert::submitted_rm_from_tree(&tree, &wt, &now()))
             .map_err(|e| flat_input_err(&e));
     }
@@ -159,8 +160,22 @@ pub(crate) async fn composition_from_simplified(
     let tree = openehr_sdt::flat::sim::flat::parse_flat_text(body)
         .map_err(|e| RestError::from(ApiError::BadRequest(format!("invalid FLAT JSON: {e}"))))?;
     let wt = web_template(state, &template_id).await?;
-    tree.and_then(|tree| openehr_sdt::flat::convert::submitted_rm_from_tree(&tree, &wt, &now()))
+    tree.inspect(warn_deprecated_suffixes)
+        .and_then(|tree| openehr_sdt::flat::convert::submitted_rm_from_tree(&tree, &wt, &now()))
         .map_err(|e| flat_input_err(&e))
+}
+
+/// Logs each datum of a simplified body under the deprecated `|unit` suffix
+/// with the preferred `|units`, by its key alone, never its value (ITS-REST
+/// master05 §`DV_QUANTITY`: accepted on input, deprecated).
+fn warn_deprecated_suffixes(tree: &openehr_sdt::flat::sim::SimDocument) {
+    for key in openehr_sdt::flat::sim::flat::deprecated_suffix_keys(tree) {
+        tracing::warn!(
+            key = %key,
+            preferred = "|units",
+            "a simplified body uses the deprecated |unit suffix"
+        );
+    }
 }
 
 // ── COMPOSITION: response side ─────────────────────────────────────────────

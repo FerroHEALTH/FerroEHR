@@ -82,7 +82,7 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                             .join(' · ')}
                     </CardDescription>
                 </CardHeader>
-                <CardContent className="overflow-x-auto">
+                <CardContent>
                     {shown.directives.length === 0 ? (
                         <p className="text-muted-foreground text-sm">{t.none}</p>
                     ) : (
@@ -91,30 +91,45 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>{t.directive}</TableHead>
-                                    <TableHead>{t.kind}</TableHead>
+                                    <TableHead phone="under">{t.kind}</TableHead>
                                     <TableHead>{t.effect}</TableHead>
-                                    <TableHead>{t.covers}</TableHead>
-                                    <TableHead>{t.names}</TableHead>
-                                    <TableHead>{t.period}</TableHead>
-                                    <TableHead>{t.emergency}</TableHead>
+                                    <TableHead phone="under">{t.covers}</TableHead>
+                                    <TableHead phone="under">{t.names}</TableHead>
+                                    <TableHead phone="under">{t.period}</TableHead>
+                                    <TableHead phone="under">{t.emergency}</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {shown.directives.map((directive, index) => (
                                     <TableRow key={`${index} ${directive.name}`}>
-                                        <TableCell className="font-medium whitespace-normal">
+                                        <TableCell
+                                            className="font-medium"
+                                            under={[
+                                                { label: t.kind, value: words.kind(directive.kind) },
+                                                { label: t.covers, value: words.covers(directive) },
+                                                { label: t.names, value: words.names(directive) },
+                                                { label: t.period, value: words.period(directive) },
+                                                { label: t.emergency, value: emergency(directive) },
+                                            ]}
+                                        >
                                             {directive.name}
                                         </TableCell>
-                                        <TableCell>{words.kind(directive.kind)}</TableCell>
-                                        <TableCell>
+                                        <TableCell phone="under" oneLine>
+                                            {words.kind(directive.kind)}
+                                        </TableCell>
+                                        <TableCell oneLine>
                                             <Badge variant={directive.effect === 'deny' ? 'destructive' : 'outline'}>
                                                 {words.effect(directive.effect)}
                                             </Badge>
                                         </TableCell>
-                                        <TableCell className="whitespace-normal">{words.covers(directive)}</TableCell>
-                                        <TableCell className="whitespace-normal">{words.names(directive)}</TableCell>
-                                        <TableCell className="whitespace-nowrap">{words.period(directive)}</TableCell>
-                                        <TableCell>{emergency(directive)}</TableCell>
+                                        <TableCell phone="under">{words.covers(directive)}</TableCell>
+                                        <TableCell phone="under">{words.names(directive)}</TableCell>
+                                        <TableCell phone="under" oneLine>
+                                            {words.period(directive)}
+                                        </TableCell>
+                                        <TableCell phone="under" oneLine>
+                                            {emergency(directive)}
+                                        </TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>

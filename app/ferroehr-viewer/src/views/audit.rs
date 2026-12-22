@@ -9,65 +9,11 @@
 //! national one. It never reaches the page: the handler reads the patient
 //! list by it, and the page draws what the list answers.
 
-use std::fmt;
-
 use serde::Serialize;
 
 use crate::cdr::audit::{Action, AuditEvent, Outcome};
-use crate::cdr::patients::Patient;
 use crate::views::part::Part;
-
-/// The patient a record names, as the patient list answers the subject.
-#[derive(Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Person {
-    /// The subject's name.
-    pub name: Option<String>,
-    /// The subject's date of birth, `YYYY-MM-DD`.
-    pub birth_date: Option<String>,
-    /// The subject's sex.
-    pub sex: Option<String>,
-    /// The last characters of the subject id, the part the CDR leaves unmasked.
-    pub subject_last: Option<String>,
-}
-
-impl fmt::Debug for Person {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Person")
-            .field("card", &self.name.is_some())
-            .finish_non_exhaustive()
-    }
-}
-
-impl From<Patient> for Person {
-    fn from(patient: Patient) -> Self {
-        Self {
-            name: patient.name,
-            birth_date: patient.birth_date,
-            sex: patient.sex,
-            subject_last: patient
-                .subject_id
-                .map(|masked| masked.trim_start_matches('*').to_owned()),
-        }
-    }
-}
-
-/// Whom a record names as its patient.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase", tag = "state")]
-pub enum Subject {
-    /// The record names no patient.
-    None,
-    /// The patient list holds the subject.
-    Known {
-        /// The patient.
-        person: Person,
-    },
-    /// The patient list holds no EHR of the subject.
-    Unlisted,
-    /// The patient list could not be read for the subject.
-    Unread,
-}
+use crate::views::patients::Subject;
 
 /// One record of the page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

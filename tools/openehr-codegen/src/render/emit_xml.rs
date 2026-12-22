@@ -13,8 +13,11 @@ use crate::load::bmm::BmmSchema;
 use crate::load::xsd::XsdModel;
 use crate::plan::construction;
 use crate::plan::overrides::resolve_default;
-use crate::plan::xml_overrides::{xml_ancestor_shape, xml_tool_extensions, xml_value_wrapped};
+use crate::plan::xml_overrides::{xml_ancestor_shape, xml_value_wrapped};
 use crate::plan::{XmlField, XmlType};
+use crate::render::emit_xml_child_rules::{
+    ChildRules, xsd_fixed_elements, xsd_nonempty_elements, xsd_unmodeled_elements,
+};
 use crate::render::emit_xml_guards::Guards;
 use crate::render::generics::generic_header;
 use std::collections::{BTreeMap, BTreeSet};
@@ -296,7 +299,10 @@ fn emit_struct_to_xml(
         let (a, e) = xsd.flattened(shape);
         (
             a.iter().map(|x| x.name.clone()).collect(),
-            e.iter().map(|x| x.name.clone()).collect(),
+            e.iter()
+                .filter(|x| x.fixed.is_none())
+                .map(|x| x.name.clone())
+                .collect(),
         )
     } else {
         let mut bmm: Vec<String> = fields.iter().map(|f| f.wire_name.clone()).collect();
@@ -602,8 +608,17 @@ fn emit_struct_from_xml(
         );
     }
     emit_read_accumulators(b, fields, &attrs);
-    let unmodeled = xsd_unmodeled_elements(target.spec, fields, xsd);
-    emit_read_loop(b, target.spec, fields, &attrs, &unmodeled);
+    let children = ChildRules {
+        unmodeled: xsd_unmodeled_elements(target.spec, fields, xsd),
+        fixed: xsd_fixed_elements(target.spec, xsd),
+        // A door-built type refuses an empty text through its own invariant.
+        nonempty: if door_env.is_some() {
+            BTreeSet::new()
+        } else {
+            xsd_nonempty_elements(target.spec, xsd)
+        },
+    };
+    emit_read_loop(b, target.spec, fields, &attrs, &children);
     // Value expressions first, so a validating constructor takes the same ones.
     let values: Vec<(String, String)> = fields
         .iter()
@@ -641,23 +656,6 @@ fn emit_read_accumulators(b: &mut String, fields: &[XmlField], attrs: &BTreeSet<
     }
 }
 
-/// The elements the XSD declares for `spec` that no field reads, which the
-/// reader skips.
-fn xsd_unmodeled_elements(spec: &str, fields: &[XmlField], xsd: &XsdModel) -> Vec<String> {
-    let Some(shape) = xsd_shape(spec, xsd) else {
-        return Vec::new();
-    };
-    let modeled: BTreeSet<&str> = fields.iter().map(|f| f.wire_name.as_str()).collect();
-    let (_, elems) = xsd.flattened(shape);
-    elems
-        .into_iter()
-        .map(|e| e.name)
-        .filter(|name| !modeled.contains(name.as_str()))
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-
 /// Emits the event loop that dispatches each child element; an element outside
 /// the closed sequence is refused (XML Schema 1.1 Part 1 §3.4.4.2).
 fn emit_read_loop(
@@ -665,7 +663,7 @@ fn emit_read_loop(
     spec: &str,
     fields: &[XmlField],
     attrs: &BTreeSet<String>,
-    unmodeled: &[String],
+    children: &ChildRules,
 ) {
     b.push_str("loop { match reader.read()? {\n");
     b.push_str("crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {\n");
@@ -698,6 +696,12 @@ fn emit_read_loop(
                     "\"{wire}\" => {{ {var} = Some(crate::xml::runtime::read_value_wrapped(reader, &__c)?); }}"
                 );
             }
+            ReadShape::Single if children.nonempty.contains(wire) => {
+                let _ = writeln!(
+                    b,
+                    "\"{wire}\" => {{ {var} = Some(crate::xml::runtime::read_nonempty_text(reader, &__c)?); }}"
+                );
+            }
             ReadShape::Single => {
                 let _ = writeln!(
                     b,
@@ -706,15 +710,13 @@ fn emit_read_loop(
             }
         }
     }
-    for name in unmodeled {
+    for name in &children.unmodeled {
         let _ = writeln!(b, "\"{name}\" => reader.skip_element()?,");
     }
-    for ext in xml_tool_extensions(spec) {
-        let element = ext.element;
-        let _ = writeln!(b, "// NOTE: {}", ext.citation);
+    for (element, value) in &children.fixed {
         let _ = writeln!(
             b,
-            "\"{element}\" => crate::xml::runtime::read_false_extension(reader, &__c, \"{spec}\")?,"
+            "\"{element}\" => crate::xml::runtime::read_fixed_boolean(reader, &__c, \"{spec}\", {value})?,"
         );
     }
     let _ = writeln!(

@@ -36,6 +36,7 @@ mod opt14_inventory {
             types::CObject::CComplexObject(_) => "C_COMPLEX_OBJECT",
             types::CObject::CDefinedObject(_) => "C_DEFINED_OBJECT",
             types::CObject::CDvOrdinal(_) => "C_DV_ORDINAL",
+            types::CObject::CDvScale(_) => "C_DV_SCALE",
             types::CObject::CDvQuantity(_) => "C_DV_QUANTITY",
             types::CObject::CDvState(_) => "C_DV_STATE",
             types::CObject::CPrimitiveObject(_) => "C_PRIMITIVE_OBJECT",
@@ -68,6 +69,7 @@ mod opt14_inventory {
             types::CDomainType::CCodePhrase(_) => "C_CODE_PHRASE",
             types::CDomainType::CCodeReference(_) => "C_CODE_REFERENCE",
             types::CDomainType::CDvOrdinal(_) => "C_DV_ORDINAL",
+            types::CDomainType::CDvScale(_) => "C_DV_SCALE",
             types::CDomainType::CDvQuantity(_) => "C_DV_QUANTITY",
             types::CDomainType::CDvState(_) => "C_DV_STATE",
         }
@@ -137,6 +139,7 @@ fn documented_divergence_is_stable() {
         "C_CODE_REFERENCE", // Template.xsd extension of C_CODE_PHRASE
         "C_DV_ORDINAL",     // OpenehrProfile.xsd shape of C_ORDINAL
         "C_DV_QUANTITY",    // OpenehrProfile.xsd shape of C_QUANTITY
+        "C_DV_SCALE",       // OpenehrProfile.xsd ITS extension (no BMM class)
         "C_DV_STATE",       // OpenehrProfile.xsd only (no BMM class)
         "T_COMPLEX_OBJECT", // Template.xsd default_value overlay node
     ];
@@ -145,7 +148,7 @@ fn documented_divergence_is_stable() {
 
     // Pins which names are the expected asymmetry, so a change is a conscious
     // edit.
-    assert_eq!(opt_only.len(), 7);
+    assert_eq!(opt_only.len(), 8);
     assert_eq!(am_only.len(), 3);
     assert!(opt_only.is_sorted());
     assert!(am_only.is_sorted());

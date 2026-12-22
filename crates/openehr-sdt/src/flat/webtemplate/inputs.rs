@@ -20,7 +20,7 @@
 use indexmap::IndexMap;
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 use openehr_its::opt14::types::{
-    CAttribute, CObject, CPrimitive, Intervalofinteger, Intervalofreal,
+    CAttribute, CObject, CPrimitive, Intervalofinteger, Intervalofreal, OrdinalSymbol,
 };
 
 use super::model::{
@@ -331,7 +331,9 @@ fn quantity_inputs(co: &CObject, labels: &dyn Labels) -> Vec<WebTemplateInput> {
     if let CObject::CDvQuantity(q) = co {
         let mut units = WebTemplateInput::new(WebTemplateInputType::CodedText, Some("unit"));
         for item in &q.list {
-            let mut value = WebTemplateCodedValue::new(&item.units, Some(item.units.clone()));
+            // NOTE: AOM 1.4 §C_QUANTITY_ITEM Class: `units_display_name` is the displayable form of `units`.
+            let label = item.units_display_name.as_ref().unwrap_or(&item.units);
+            let mut value = WebTemplateCodedValue::new(&item.units, Some(label.clone()));
             let mut validation = WebTemplateValidation::default();
             if let Some(p) = item.precision.as_ref().and_then(int_range) {
                 validation.precision = Some(p);
@@ -393,43 +395,53 @@ fn count_input(co: &CObject) -> WebTemplateInput {
 
 fn ordinal_input(co: &CObject, labels: &dyn Labels, scale: bool) -> WebTemplateInput {
     let mut input = WebTemplateInput::new(WebTemplateInputType::CodedText, None);
-    let CObject::CDvOrdinal(ord) = co else {
-        push_generic_ordinal_codes(co, labels, &mut input);
-        return input;
+    let assumed = match co {
+        CObject::CDvOrdinal(ord) => {
+            for entry in &ord.list {
+                let mut cv = symbol_value(&entry.symbol, labels);
+                if scale {
+                    cv.scale = Some(f64::from(entry.value));
+                } else {
+                    cv.ordinal = Some(entry.value);
+                }
+                input.list.push(cv);
+            }
+            ord.assumed_value.as_ref().map(|a| &a.symbol)
+        }
+        CObject::CDvScale(sc) => {
+            for entry in &sc.list {
+                let mut cv = symbol_value(&entry.symbol, labels);
+                cv.scale = Some(entry.value);
+                input.list.push(cv);
+            }
+            sc.assumed_value.as_ref().map(|a| &a.symbol)
+        }
+        _ => {
+            push_generic_ordinal_codes(co, labels, &mut input);
+            return input;
+        }
     };
-    for entry in &ord.list {
-        let dc = &entry.symbol.defining_code;
-        let mut cv = coded_value(&dc.terminology_id.value, &dc.code_string, labels, None);
-        // The label should be the ordinal symbol rubric; prefer the symbol value.
-        if !entry.symbol.value.is_empty() {
-            cv.label = Some(entry.symbol.value.clone());
-        }
-        if scale {
-            cv.scale = Some(f64::from(entry.value));
-        } else {
-            cv.ordinal = Some(entry.value);
-        }
-        input.list.push(cv);
-    }
-    let listed: Vec<String> = ord
-        .list
-        .iter()
-        .map(|entry| entry.symbol.defining_code.code_string.clone())
-        .collect();
-    input.default_value = assumed_code(
-        ord.assumed_value
-            .as_ref()
-            .map(|assumed| assumed.symbol.defining_code.code_string.as_str()),
-        &listed,
-    );
+    let listed: Vec<String> = input.list.iter().map(|cv| cv.value.clone()).collect();
+    input.default_value = assumed_code(assumed.map(|s| s.code().code_string.as_str()), &listed);
     input
+}
+
+/// The option an ordinal or scale symbol stands for, labelled with its own
+/// text where it has one.
+fn symbol_value(symbol: &OrdinalSymbol, labels: &dyn Labels) -> WebTemplateCodedValue {
+    let code = symbol.code();
+    let mut cv = coded_value(&code.terminology_id.value, &code.code_string, labels, None);
+    if let Some(text) = symbol.text() {
+        cv.label = Some(text.to_owned());
+    }
+    cv
 }
 
 /// The coded values of the generic `C_COMPLEX_OBJECT` ordinal/scale form.
 ///
-/// AOM 1.4 has no `C_DV_SCALE` (AM `masterAppA-domain_extension.adoc`), so a
-/// DV_SCALE's `symbol.defining_code` code list becomes the coded `list`, with
-/// no paired numeric.
+/// A template that writes no `C_DV_SCALE` (an ITS-XML extension AOM 1.4 does
+/// not define) constrains `symbol.defining_code` alone: its code list becomes
+/// the coded `list`, with no paired numeric.
 fn push_generic_ordinal_codes(co: &CObject, labels: &dyn Labels, input: &mut WebTemplateInput) {
     for symbol_child in attr_children(co, "symbol") {
         for dc_child in attr_children(symbol_child, "defining_code") {

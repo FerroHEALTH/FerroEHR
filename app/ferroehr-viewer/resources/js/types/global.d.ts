@@ -29,6 +29,8 @@ export type SharedProps = {
     notice: string | null;
     requestId: string | null;
     cdr: CdrState | null;
+    /** The SMART apps a record offers to launch (`launch::Offer`). */
+    launchApps: { name: string; clientId: string }[];
 };
 
 /** One step of a page's breadcrumb: a sidebar page by its message, or a record by its own name. */

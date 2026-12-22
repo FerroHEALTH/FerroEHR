@@ -123,9 +123,15 @@ async fn get_composition_as_flat() {
         "flat has a |magnitude leaf: {:?}",
         flat.keys().collect::<Vec<_>>()
     );
+    // ITS-REST master05 §DV_QUANTITY: "new data SHOULD use `|units`", `|unit`
+    // being its deprecated alias.
     assert!(
-        !flat.keys().any(|k| k.ends_with("|units")),
-        "|unit is singular"
+        flat.keys().any(|k| k.ends_with("|units")),
+        "the unit is written under |units"
+    );
+    assert!(
+        !flat.keys().any(|k| k.ends_with("|unit")),
+        "the deprecated alias is never written"
     );
 }
 

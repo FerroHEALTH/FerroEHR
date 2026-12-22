@@ -16,14 +16,19 @@ import { importExtract } from '@/pages/Patients/ImportExtract.nl';
 import { newEhr } from '@/pages/Patients/NewEhr.nl';
 import { preferences } from '@/pages/Preferences.nl';
 import { query } from '@/pages/Queries/Aql.nl';
+import { build } from '@/pages/Queries/Build.nl';
+import { cohort } from '@/pages/Queries/Cohort.nl';
 import { stored } from '@/pages/Queries/Stored.nl';
 import { access } from '@/pages/Record/Access.nl';
 import { accessLog } from '@/pages/Record/AccessLog.nl';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.nl';
+import { care } from '@/pages/Record/Care.nl';
 import { composition } from '@/pages/Record/Composition.nl';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.nl';
 import { compositions } from '@/pages/Record/Compositions.nl';
 import { contributions } from '@/pages/Record/Contributions.nl';
+import { legalMarks } from '@/pages/Record/LegalMarks.nl';
+import { directory } from '@/pages/Record/Directory.nl';
 import { medication } from '@/pages/Record/Medication.nl';
 import { newComposition } from '@/pages/Record/NewComposition.nl';
 import { problems } from '@/pages/Record/Problems.nl';
@@ -32,6 +37,7 @@ import { ehrStatus } from '@/pages/Record/Status.nl';
 import { summary } from '@/pages/Record/Summary.nl';
 import { tags } from '@/pages/Record/Tags.nl';
 import { versions } from '@/pages/Record/Versions.nl';
+import { retention } from '@/pages/Retention/Index.nl';
 import type { Messages } from './en';
 
 /** The viewer's own words in Dutch. */
@@ -59,15 +65,21 @@ export const nl: Messages = {
         accessPolicy: 'Toegangsbeleid',
         aql: 'AQL',
         audit: 'Audittrail',
+        build: 'Bouwen',
+        care: 'Zorg',
+        cohort: 'Cohort',
         compositions: 'Composities',
         console: 'Console',
         contributions: 'Bijdragen',
         dashboard: 'Overzicht',
+        directory: 'Mappen',
         editComposition: 'Bewerken als nieuwe versie',
+        editDirectory: 'Mappen bewerken',
         editParty: 'Bewerken',
         grants: 'Rollen en machtigingen',
         help: 'Help',
         importExtract: 'EHR Extract importeren',
+        legalMarks: 'Juridische markeringen',
         medication: 'Medicatie',
         newComposition: 'Nieuwe compositie',
         newEhr: 'Nieuw EHR',
@@ -84,6 +96,7 @@ export const nl: Messages = {
         records: 'Dossiers',
         registers: 'Registers',
         results: 'Uitslagen',
+        retention: 'Bewaartermijnen',
         status: 'Status',
         storedQueries: 'Opgeslagen queries',
         tags: 'Tags',
@@ -104,12 +117,18 @@ export const nl: Messages = {
     },
     notices: {
         accessSaved: 'Het CDR heeft de nieuwe versie van de toegangsinstellingen opgeslagen.',
+        careAdded: 'Het CDR heeft de zorgrelatie toegevoegd.',
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
         compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
+        compositionReleased: 'Het CDR heeft de compositie vrijgegeven aan de persoon.',
         compositionSaved: 'Het CDR heeft de nieuwe versie van de compositie opgeslagen.',
+        directoryRestored: 'Het CDR heeft de oudere versie als nieuwe bewaard.',
+        directorySaved: 'Het CDR heeft de nieuwe versie van de mappen bewaard.',
         ehrCreated: 'Het CDR heeft het EHR gemaakt.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
         extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
+        objectionRecorded: 'Het CDR heeft het bezwaar vastgelegd.',
+        grantGiven: 'Het CDR heeft de rol gegeven.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
         partOfRefused: 'Het CDR heeft de partij aangemaakt maar weigerde het onderdeel van. Kies het hier opnieuw.',
         partyCreated: 'Het CDR heeft de partij aangemaakt.',
@@ -117,6 +136,8 @@ export const nl: Messages = {
         preferencesSaved: 'Uw voorkeuren zijn in deze browser bewaard.',
         querySaved: 'Het CDR heeft de opgeslagen query opgeslagen.',
         queryVersionDeleted: 'Het CDR heeft de versie van de opgeslagen query verwijderd.',
+        restrictionLifted: 'Het CDR heeft de beperking opgeheven.',
+        restrictionPlaced: 'Het CDR heeft de beperking ingesteld.',
         statusSaved: 'Het CDR heeft de nieuwe versie van de EHR-status opgeslagen.',
         tagRemoved: 'Het CDR heeft de tag verwijderd.',
         tagSet: 'Het CDR heeft de tag gezet.',
@@ -158,6 +179,9 @@ export const nl: Messages = {
         copyEhrId: 'EHR-id kopiëren',
         copied: 'Het EHR-id staat op het klembord.',
         delete: 'EHR verwijderen…',
+        launch: 'Openen in {app}',
+        launchFailed: 'De app kon niet worden gestart',
+        launchUnknown: 'Deze app wordt hier niet aangeboden.',
         deleteTitle: 'Dit EHR verwijderen?',
         deleteLine: 'Dit verwijdert het EHR en alle {count} composities, hun versies en de directory, voorgoed.',
         deleteConfirm: 'EHR verwijderen',
@@ -169,6 +193,7 @@ export const nl: Messages = {
         line: 'EHDS art. 3, lid 3. De persoon ziet de compositie zodra u haar vrijgeeft of de termijn afloopt.',
         confirm: 'Compositie achterhouden',
         composition: 'Compositie',
+        compositionError: 'Kies de compositie die u wilt achterhouden.',
         basis: 'Grond',
         basisError: 'Geef in hoogstens 500 tekens aan waarom de compositie wordt achtergehouden.',
         until: 'Tot en met',
@@ -196,16 +221,21 @@ export const nl: Messages = {
     accessLog,
     accessLogEntry,
     audit,
+    build,
+    care,
+    cohort,
     composition,
     compositionEdit,
     compositions,
     contributions,
     dashboard,
+    directory,
     ehrStatus,
     error,
     grants,
     help,
     importExtract,
+    legalMarks,
     medication,
     newComposition,
     newEhr,
@@ -218,6 +248,7 @@ export const nl: Messages = {
     query,
     registers,
     results,
+    retention,
     role,
     stored,
     summary,

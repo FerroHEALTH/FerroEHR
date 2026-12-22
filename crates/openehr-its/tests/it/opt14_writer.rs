@@ -178,6 +178,7 @@ fn kind(object: &CObject) -> &'static str {
         CObject::CComplexObject(_) => "C_COMPLEX_OBJECT",
         CObject::CDefinedObject(_) => "C_DEFINED_OBJECT",
         CObject::CDvOrdinal(_) => "C_DV_ORDINAL",
+        CObject::CDvScale(_) => "C_DV_SCALE",
         CObject::CDvQuantity(_) => "C_DV_QUANTITY",
         CObject::CDvState(_) => "C_DV_STATE",
         CObject::CPrimitiveObject(_) => "C_PRIMITIVE_OBJECT",
@@ -197,6 +198,7 @@ fn head(object: &CObject) -> (&str, &Intervalofinteger, &str) {
         CObject::CComplexObject(o) => (&o.rm_type_name, &o.occurrences, &o.node_id),
         CObject::CDefinedObject(o) => (&o.rm_type_name, &o.occurrences, &o.node_id),
         CObject::CDvOrdinal(o) => (&o.rm_type_name, &o.occurrences, &o.node_id),
+        CObject::CDvScale(o) => (&o.rm_type_name, &o.occurrences, &o.node_id),
         CObject::CDvQuantity(o) => (&o.rm_type_name, &o.occurrences, &o.node_id),
         CObject::CDvState(o) => (&o.rm_type_name, &o.occurrences, &o.node_id),
         CObject::CPrimitiveObject(o) => (&o.rm_type_name, &o.occurrences, &o.node_id),
@@ -306,6 +308,44 @@ const XSD_INVALID_ARCHETYPES: &[(&str, &str)] = &[(
      BASE/Release-1.2.0/BaseTypes.xsd, in the CKM archetype XML as in the OPT",
 )];
 
+/// Archetypes whose OPT the v1 `Template.xsd` refuses and the v2 one accepts.
+/// Each is a negative test against v1 and a positive one against v2.
+const V1_INVALID_ARCHETYPES: &[(&str, &str)] = &[
+    ("openEHR-EHR-CLUSTER.lab_microscopy_culture.v0", NO_V1_SCALE),
+    ("openEHR-EHR-OBSERVATION.g8_screening_tool.v0", NO_V1_SCALE),
+    ("openEHR-EHR-OBSERVATION.harris_hip.v0", NO_V1_SCALE),
+    ("openEHR-EHR-OBSERVATION.visual_acuity.v0", NO_V1_SCALE),
+];
+const NO_V1_SCALE: &str = "constrains a DV_SCALE with C_DV_SCALE, which its-xml-1.0.2-nsv1 \
+     OpenehrProfile.xsd does not declare and its-xml-2.0.0-nsv2 AM/Release-1.4/OpenehrProfile.xsd \
+     adds as an ITS extension (SPECPR-492)";
+
+/// Asserts that each adjudicated OPT still fails the bundles it is adjudicated
+/// against: `both` as `(id, v1 document, v2 document)`, `v1_only` as
+/// `(id, v1 document)`.
+fn assert_still_invalid(both: &[(String, PathBuf, PathBuf)], v1_only: &[(String, PathBuf)]) {
+    for (id, document) in v1_only {
+        assert_eq!(
+            xsd_failures(&template_xsd(), std::slice::from_ref(document)).len(),
+            1,
+            "{id} is adjudicated XSD-invalid against the v1 bundle, and its OPT now validates"
+        );
+    }
+    for (id, document, v2_document) in both {
+        let source = pack_dir().join(format!("{id}.xml"));
+        assert_eq!(
+            xsd_failures(&template_xsd(), &[source, document.clone()]).len(),
+            2,
+            "{id} is adjudicated XSD-invalid in the archetype and its OPT, and one now validates"
+        );
+        assert_eq!(
+            xsd_failures(&template_xsd_v2(), std::slice::from_ref(v2_document)).len(),
+            1,
+            "{id} is adjudicated XSD-invalid against the v2 bundle, and its OPT now validates"
+        );
+    }
+}
+
 #[test]
 fn every_ckm_archetype_writes_an_opt_that_validates_and_reads_back() {
     let library = library();
@@ -314,6 +354,7 @@ fn every_ckm_archetype_writes_an_opt_that_validates_and_reads_back() {
     let mut documents = Vec::new();
     let mut v2_documents = Vec::new();
     let mut adjudicated = Vec::new();
+    let mut v1_invalid = Vec::new();
     let mut findings = String::new();
     for (index, id) in xml_files(&pack_dir())
         .iter()
@@ -354,6 +395,9 @@ fn every_ckm_archetype_writes_an_opt_that_validates_and_reads_back() {
         std::fs::write(&v2_document, v2_xml).expect("write v2 OPT");
         if XSD_INVALID_ARCHETYPES.iter().any(|(bad, _)| *bad == id) {
             adjudicated.push((id.to_owned(), document, v2_document));
+        } else if V1_INVALID_ARCHETYPES.iter().any(|(bad, _)| *bad == id) {
+            v1_invalid.push((id.to_owned(), document));
+            v2_documents.push(v2_document);
         } else {
             documents.push(document);
             v2_documents.push(v2_document);
@@ -368,28 +412,24 @@ fn every_ckm_archetype_writes_an_opt_that_validates_and_reads_back() {
         XSD_INVALID_ARCHETYPES.len(),
         "every adjudicated archetype is in the pack"
     );
-    for (id, document, v2_document) in &adjudicated {
-        let source = pack_dir().join(format!("{id}.xml"));
-        assert_eq!(
-            xsd_failures(&template_xsd(), &[source, document.clone()]).len(),
-            2,
-            "{id} is adjudicated XSD-invalid in the archetype and its OPT, and one now validates"
-        );
-        assert_eq!(
-            xsd_failures(&template_xsd_v2(), std::slice::from_ref(v2_document)).len(),
-            1,
-            "{id} is adjudicated XSD-invalid against the v2 bundle, and its OPT now validates"
-        );
-    }
+    assert_eq!(
+        v1_invalid.len(),
+        V1_INVALID_ARCHETYPES.len(),
+        "every archetype adjudicated against v1 is in the pack"
+    );
+    assert_still_invalid(&adjudicated, &v1_invalid);
     let failures = xsd_failures(&template_xsd(), &documents);
     let v2_failures = xsd_failures(&template_xsd_v2(), &v2_documents);
     std::fs::remove_dir_all(&dir).expect("remove scratch dir");
-    for (bundle, failures) in [("v1", failures), ("v2", v2_failures)] {
+    for (bundle, failures, total) in [
+        ("v1", failures, documents.len()),
+        ("v2", v2_failures, v2_documents.len()),
+    ] {
         assert!(
             failures.is_empty(),
             "{} of {} OPTs fail the {bundle} Template.xsd:\n{}",
             failures.len(),
-            documents.len(),
+            total,
             failures.join("\n")
         );
     }

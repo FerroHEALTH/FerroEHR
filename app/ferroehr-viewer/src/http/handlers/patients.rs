@@ -114,9 +114,9 @@ pub async fn reveal(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> Json<Revealed> {
-    Json(match cdr.subject_id(&credential, ehr_id).await {
+    Json(match cdr.subject(&credential, ehr_id).await {
         Ok(subject) => Revealed {
-            subject,
+            subject: subject.map(|subject| subject.id),
             failure: None,
         },
         Err(error) => {
