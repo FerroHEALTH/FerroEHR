@@ -666,7 +666,9 @@ test.describe('signed out', () => {
             await page.getByRole('button', { name }).click();
             await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), name).toBe('ferroehr');
         }
-        await expect(page.getByText('Copied', { exact: true }).first(), 'the announcement').toBeVisible();
+        const announced = page.locator('[data-sonner-toast][data-front="true"]');
+        await expect(announced).toContainText('Copied');
+        await expect(announced, 'the announcement has faded in').toHaveCSS('opacity', '1');
         await capture(page, 'sign-in-demo-copied', { fullPage: false });
         if (info.project.name === 'phone') {
             await page.emulateMedia({ colorScheme: 'dark' });

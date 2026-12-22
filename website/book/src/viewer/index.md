@@ -185,6 +185,10 @@ Everyone who reaches the page can read this account, so never write one here
 that opens real data. The viewer shows no account you did not write here,
 also over a CDR that runs the `sandbox` profile.
 
+![The sign-in page of the hosted sandbox: the demo account with a copy button beside the user name and the password, above the sign-in form](img/sign-in-demo.png)
+
+[The same page in the dark theme](img/sign-in-demo-dark.png)
+
 A configuration that offers neither is refused at startup. The browser holds
 only the session cookie, an opaque id; a CDR credential or a token never
 reaches it. The routes are `/sign-in`, `/login` (the start of the OpenID
