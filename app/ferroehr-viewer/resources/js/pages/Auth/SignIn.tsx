@@ -1,14 +1,28 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { SignInPage, type BasicSignIn, type SignInMethods, type SignInProvider } from '@ferrohealth/ui';
+import {
+    SignInPage,
+    type BasicSignIn,
+    type DemoAccount,
+    type SignInMethods,
+    type SignInProvider,
+} from '@ferrohealth/ui';
 import { Head, useForm, usePage } from '@inertiajs/react';
 
 import { useViewerMessages } from '@/lang';
 import { useAuthFrame } from '@/lib/auth';
 
-/** The ways the sign-in page offers (`sign_in::Offer`). */
-type Offer = { provider: boolean; basic: boolean };
+/** The account of a public demo (`config::DemoAccount`). */
+type Demo = { username: string; password: string; note?: string; links?: { label: string; href: string }[] };
+
+/** The ways the sign-in page offers (`sign_in::Offer`), and the demo account an operator configured. */
+type Offer = { provider: boolean; basic: boolean; demo_account?: Demo };
+
+/** `demo` as the page draws it, its password named as FerroUI names it. */
+function demoAccount({ password, ...demo }: Demo): DemoAccount {
+    return { ...demo, secret: password };
+}
 
 /** Sign in, through FerroSMART, with a CDR account where the viewer offers one, or both. */
 export default function SignIn({ offer }: Readonly<{ offer: Offer }>) {
@@ -33,7 +47,13 @@ export default function SignIn({ offer }: Readonly<{ offer: Offer }>) {
     return (
         <>
             <Head title={t.product} />
-            <SignInPage {...useAuthFrame()} hint={t.signInHint} organisation={site?.organisation ?? ''} {...methods} />
+            <SignInPage
+                {...useAuthFrame()}
+                hint={t.signInHint}
+                organisation={site?.organisation ?? ''}
+                demoAccount={offer.demo_account && demoAccount(offer.demo_account)}
+                {...methods}
+            />
         </>
     );
 }

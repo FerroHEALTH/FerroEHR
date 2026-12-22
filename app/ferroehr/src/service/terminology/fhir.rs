@@ -107,6 +107,16 @@ enum Absence {
     Unclassified,
 }
 
+/// A concept `CodeSystem/$lookup` found: its display, and each property
+/// whose value is text, by property code.
+#[derive(Debug, Clone, Default)]
+struct Looked {
+    /// `display`, the preferred display.
+    display: String,
+    /// The text of each `property` the server returned.
+    properties: BTreeMap<String, String>,
+}
+
 /// The three answers to "does this code exist in this code system": the
 /// distinction VETDF turns on (a terminology the server does not serve is a
 /// warning, not a refusal).
@@ -336,8 +346,9 @@ impl FhirTerminologyProvider {
     /// [`TerminologyExtract`] (the `display` becomes the term text). `at_date`
     /// → the FHIR `date` parameter.
     ///
-    /// `attributes` has no effect: `$lookup` returns only the `display`, so
-    /// there is nothing to filter.
+    /// Each of `attributes` names a `$lookup` property: the term carries the
+    /// text of each one the server returned (UCUM's `printSymbol` among them),
+    /// and no attribute map when `attributes` is empty.
     ///
     /// # Errors
     ///
@@ -348,10 +359,13 @@ impl FhirTerminologyProvider {
         &self,
         terminology_id: &str,
         code: &str,
-        _attributes: Option<BTreeMap<String, String>>,
+        attributes: &[String],
         at_date: Option<String>,
     ) -> Result<TerminologyExtract, ServiceError> {
-        let text = self
+        let Looked {
+            display: text,
+            mut properties,
+        } = self
             .lookup(terminology_id, code, at_date.as_deref())
             .await?
             .map_err(|_absence| self.not_found("term", code))?;
@@ -364,6 +378,12 @@ impl FhirTerminologyProvider {
                 text,
                 language: None,
                 is_preferred_term: None,
+                attributes: (!attributes.is_empty()).then(|| {
+                    attributes
+                        .iter()
+                        .filter_map(|name| Some((name.clone(), properties.remove(name)?)))
+                        .collect()
+                }),
             }),
         );
         Ok(TerminologyExtract {
@@ -449,7 +469,7 @@ impl FhirTerminologyProvider {
         _system: &str,
         _code: &str,
         _at_date: Option<&str>,
-    ) -> std::future::Ready<Result<Result<String, Absence>, ServiceError>> {
+    ) -> std::future::Ready<Result<Result<Looked, Absence>, ServiceError>> {
         match self.wire {}
     }
 
