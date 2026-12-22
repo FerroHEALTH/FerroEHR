@@ -429,6 +429,13 @@ first version), so restating `249` is accepted while any other change type is
 rejected. A `DELETE` accepts the headers as well: a logical delete commits a
 `523|deleted|` version, and the audit metadata rides with it.
 
+A `PUT` that updates a resource commits `251|modification|` unless the client
+states `250|amendment|` or `253|unknown|`. A change type that contradicts the
+method (`249|creation|` or `523|deleted|` on an update) is refused with a **400**.
+So are `252|synthesis|`, `666|attestation|`, `816|restoration|` and
+`817|format conversion|` on any direct method: commit such a version through the
+CONTRIBUTION endpoint, whose audit states its change type explicitly.
+
 > [!NOTE]
 > openEHR itself deprecated an earlier spelling of these headers in
 > Release-1.0.3: the attribute sat in the header *name*
