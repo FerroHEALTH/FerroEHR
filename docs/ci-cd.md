@@ -22,12 +22,12 @@ changes no threshold, corpus or test.
 | Tier | Runs on | What | Blocks a merge |
 |---|---|---|---|
 | Gate | `pull_request` | change detection, fmt, lint and guards, clippy, the test build and its shards, rustdoc, codegen drift, cargo-deny, the exact budgets, conformance, the deployment harness, chart boot | yes, through `conclusion` |
-| Queue | `merge_group` | change detection, fmt, lint and guards, cargo-deny, clippy and the slim server feature combos, the bin link, the test archive and its smoke set (every library and bin test target and the server's wiring tests) | yes, through `conclusion` |
+| Queue | `merge_group` | change detection, fmt, lint and guards, cargo-deny, clippy and the slim server feature combos, the bin link, the test archive and its smoke set (every library and bin test target and the server's wiring tests), and the viewer UI's lint, format, types and unit tests when the viewer changed | yes, through `conclusion` |
 | Pull request | `pull_request` | the guards that read pull-request context (changelog, crate and chart versions, migrations, screenshots, privacy boundary), the browser lanes when the viewer changed, the documentation site build with its lint and internal link check when a site input changed (`docs-build.yml`), CodeQL when Rust or workflow paths changed | yes for the guards, the browser lanes and the site build; CodeQL is advisory |
 | Main | `push` to `main` | the caches pull requests read, the docs build and deploy (`docs.yml`), the images, coverage with SonarQube Cloud | no |
 | Nightly | `schedule` on `main`, `workflow_dispatch`, the `ci:perf` and `ci:heavy` labels | every `ci.yml` lane with the browser lanes in full, perf A/B, the CPU budget, the feature-combination and MSRV sweeps, fuzzing, CodeQL's baseline | no |
 
-The pull request runs the full gate on its own tree, so a merge group runs the light queue set (owner ruling 2026-11-25): it proves the merged tree builds and passes its smoke set, and the nightly full run checks `main`. Clippy and the slim server feature combos run in the queue again (owner decision 2026-12-09, #7350): two pull requests that each pass clippy alone can fail it together, and on 2026-12-08 one such pair put a `needless_borrow` on `main` that failed every open pull request's clippy lane until #7301. Both lanes run beside the test archive build and finish before it. The merge queue checks the exact tree that lands
+The pull request runs the full gate on its own tree, so a merge group runs the light queue set (owner ruling 2026-11-25): it proves the merged tree builds and passes its smoke set, and the nightly full run checks `main`. Clippy and the slim server feature combos run in the queue again (owner decision 2026-12-09, #7350): two pull requests that each pass clippy alone can fail it together, and on 2026-12-08 one such pair put a `needless_borrow` on `main` that failed every open pull request's clippy lane until #7301. Both lanes run beside the test archive build and finish before it. The viewer UI lane (`test-viewer-ui`) runs in the queue too (#7938): no other queue lane reads the viewer's TypeScript, and on 2026-12-21 two unformatted viewer files reached `main` through one, so a minute of `npm` checks guards every merged tree. The merge queue checks the exact tree that lands
 (<https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue>),
 so a push to `main` whose tree a merge-group run passed re-runs nothing: the
 `changes` job finds that run (`scripts/lib/queue-runs.sh`), and each cache
@@ -40,12 +40,24 @@ through the `cargo metadata` graph
 (<https://doc.rust-lang.org/cargo/commands/cargo-metadata.html>), and
 clippy, the test build and its shards, and rustdoc run for those packages
 alone. A path under a member reaches that member; any other path reaches the
-members whose Rust sources name its top-level directory or file in a string
-literal; a reached package reaches its dependants, transitively, and their
+members whose Rust sources name that path, or a directory above it, in a
+string literal, so a book page reaches only the tests that read it; a
+reached package reaches its dependants, transitively, and their
 dev-dependants. The toolchain, `.cargo/`, `.config/`, the lint, format and
-cargo-deny configurations, `ci.yml`, an orphan under `app/`, `crates/` or
-`tools/`, and a third-party line of `Cargo.toml` or `Cargo.lock` reach every
-package.
+cargo-deny configurations, anything under `.github/` or `scripts/lib/`, an
+orphan under `app/`, `crates/` or `tools/`, and a third-party line of
+`Cargo.toml` or `Cargo.lock` reach every package, and then every lane runs.
+
+The lanes follow the packages (#7929). The test build and its shards, the
+bin link, the slim feature combos, codegen drift, the server binary and the
+deploy probes run when a package other than the viewer is reached; the
+viewer's build and browser lanes when the viewer is; the callgrind count and
+the release nesting limit when `openehr-its` is. The lanes that read no
+Rust package (the chart, the images, the VEX documents, the site) take
+their paths from `scripts/lib/change-lanes.sh`. A viewer-only change runs
+the viewer's lanes and the whole-tree checks (rustfmt, lint and guards,
+cargo-deny, cargo-machete), and no PostgreSQL shard. `conclusion` passes a
+lane that detection skipped and fails one that failed or was cancelled.
 
 A pull request measures its own change. A merge group measures the whole
 group, from where it forked from the base branch to its head: a group's

@@ -1,0 +1,27 @@
+[
+  {
+    "_type": "ITEM_TAG",
+    "key": "review",
+    "value": "pending",
+    "target": { "_type": "HIER_OBJECT_ID", "value": "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f" },
+    "owner_id": {
+      "_type": "OBJECT_REF",
+      "namespace": "local",
+      "type": "EHR",
+      "id": { "_type": "HIER_OBJECT_ID", "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821" }
+    }
+  },
+  {
+    "_type": "ITEM_TAG",
+    "key": "episode",
+    "value": "adm-2026-12-16",
+    "target_path": "/context",
+    "target": { "_type": "HIER_OBJECT_ID", "value": "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f" },
+    "owner_id": {
+      "_type": "OBJECT_REF",
+      "namespace": "local",
+      "type": "EHR",
+      "id": { "_type": "HIER_OBJECT_ID", "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821" }
+    }
+  }
+]

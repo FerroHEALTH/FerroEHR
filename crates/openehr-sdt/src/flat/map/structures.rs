@@ -107,6 +107,7 @@ pub(super) fn build_rm_attr(
             None => None,
         },
         "expiry_time" => leaf("DV_DATE_TIME")?.map(|v| ("expiry_time", v)),
+        "time_asserted" => leaf("DV_DATE_TIME")?.map(|v| ("time_asserted", v)),
         "wf_definition" => leaf("DV_PARSABLE")?.map(|v| ("wf_definition", v)),
         "identifier" => Some((
             "identifiers",

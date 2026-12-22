@@ -21,8 +21,8 @@
 //! openEHR publishes canonical XML in two wire lineages that differ only by
 //! the document's root namespace — `http://schemas.openehr.org/v1`
 //! (`Release-1.0.2v2`, STABLE) and `http://schemas.openehr.org/v2`
-//! (`Release-2.0.0v2`, TRIAL upstream); see
-//! `docs/specs/openehr/ITS-XML/README.adoc` §"Releases and IM Versions".
+//! (upstream master, TRIAL); see
+//! `docs/specs/openehr/ITS-XML/README.md` §"Releases and IM Versions".
 //! A client selects one per request with a media-type parameter on the XML
 //! type — `Accept: application/xml; version=1` for the response,
 //! `Content-Type: application/xml; version=1` to declare a request payload.

@@ -1,0 +1,78 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A record's access log: the CDR's newest-first page of its records since an
+//! instant, and one record.
+//!
+//! Both are FerroEHR's ITS-REST resources of the draft access log package
+//! (`docs/specifications/access-log`, the ITS-REST page):
+//! `GET {api}ehr/{ehr_id}/access_log` with `from`, `include_self`, `offset`
+//! and `fetch`, and `GET {api}ehr/{ehr_id}/access_log/{uid}`. Each record is
+//! the package's own `ACCESS_LOG_RECORD` in its ITS-JSON form, and every read
+//! of either resource is itself recorded in the log.
+
+use http::Method;
+use openehr_its::rest::client::{Request, path_segment};
+use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
+use serde::Deserialize;
+use uuid::Uuid;
+
+use crate::cdr::{Cdr, CdrError, Credential};
+
+/// The most records the CDR answers in one page: the resource's own ceiling.
+pub const PAGE_ROWS: u16 = 1000;
+
+/// A page of the log: the records, newest first. The resource answers no
+/// total count.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct LogPage {
+    /// The records of the page, newest first.
+    pub entries: Vec<AccessLogRecord>,
+}
+
+impl Cdr {
+    /// Reads the page of the record's access log at `offset` recorded at or
+    /// after `from`, the subject's own reads of their log among them
+    /// (`GET {api}ehr/{ehr_id}/access_log?from=&include_self=true&offset=&fetch=`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of an
+    /// EHR the caller may not see and the `409` of a CDR whose audit store is
+    /// off among them, and the errors of the call.
+    pub async fn access_log_page(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        from: &str,
+        offset: u64,
+    ) -> Result<LogPage, CdrError> {
+        let mut request = Request::new(Method::GET, format!("/ehr/{ehr_id}/access_log"));
+        request.query("from", from);
+        request.query("include_self", true);
+        request.query("offset", offset);
+        request.query("fetch", PAGE_ROWS);
+        self.send(request, credential).await
+    }
+
+    /// Reads the record `uid` of the record's access log
+    /// (`GET {api}ehr/{ehr_id}/access_log/{uid}`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
+    /// record the log does not hold among them, and the errors of the call.
+    pub async fn access_log_record(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        uid: &str,
+    ) -> Result<AccessLogRecord, CdrError> {
+        self.send(
+            Request::new(
+                Method::GET,
+                format!("/ehr/{ehr_id}/access_log/{}", path_segment(&uid)),
+            ),
+            credential,
+        )
+        .await
+    }
+}

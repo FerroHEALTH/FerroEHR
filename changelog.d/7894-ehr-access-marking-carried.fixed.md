@@ -1,0 +1,1 @@
+- A representative or a gate-keeper who reads an EHR's access settings without their confidentiality marking can commit the next version: a version that sends no marking carries the stored one, as the controller's exclusions are carried, and a version that sends a different marking is still refused with a 403.
