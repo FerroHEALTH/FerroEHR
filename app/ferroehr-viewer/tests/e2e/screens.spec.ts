@@ -624,6 +624,13 @@ test.describe('another CDR account', () => {
     });
 });
 
+test('a visit names the page it leaves', async ({ page }) => {
+    await page.goto('/preferences');
+    const visit = page.waitForRequest((request) => new URL(request.url()).pathname === '/help');
+    await page.getByRole('link', { name: 'About', exact: true }).click();
+    expect((await visit).headers()['x-viewer-page']).toBe('/preferences');
+});
+
 test('no response is stored by a cache', async ({ page }) => {
     const answer = await page.goto('/');
     expect(answer?.headers()['cache-control']).toBe('no-store');
