@@ -16,7 +16,7 @@ use crate::cdr::patients::Patient;
 use crate::cdr::template_compositions::Committed;
 use crate::views::compositions::version_of;
 use crate::views::part::Part;
-use crate::views::templates::{Listing, Row as TemplateRow};
+use crate::views::templates::{self, Listing};
 
 /// One composition of the page.
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -100,7 +100,7 @@ pub struct TemplateCompositions {
     /// The template's id.
     pub id: String,
     /// The header.
-    pub header: Part<TemplateRow>,
+    pub header: Part<templates::Row>,
     /// The patient search, empty for none.
     pub search: String,
     /// How many patients the search finds, when they are too many to list.

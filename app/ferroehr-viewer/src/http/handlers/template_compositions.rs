@@ -24,7 +24,7 @@ use crate::http::handlers::templates::counted;
 use crate::views::part::Part;
 use crate::views::patients::Window;
 use crate::views::template_compositions::{Row, TemplateCompositions};
-use crate::views::templates::{Listing, Row as TemplateRow};
+use crate::views::templates::{self, Listing};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -216,7 +216,7 @@ async fn render(
             Err(error) => Some(Part::of(
                 "template lists",
                 Err(error),
-                |row: TemplateRow| row,
+                |row: templates::Row| row,
             )),
         }
     };
