@@ -4,6 +4,9 @@
 //! What every response keeps: no token, `no-store`, `no-referrer`, the CSP with this
 //! request's nonce, and history encryption on every page.
 
+use std::io::Write;
+use std::sync::{Arc, Mutex};
+
 use laravel::testing::MakesHttpRequests as _;
 
 use crate::support::{ACCESS, REFRESH, SESSION_COOKIE, Viewer, carried};
@@ -133,4 +136,51 @@ async fn a_form_another_site_posts_without_the_token_changes_nothing() {
         "a cross-site form without the CSRF token kept a preference: {}",
         carried(&forged)
     );
+}
+
+/// What a request writes to the log, spans and their fields included.
+#[derive(Clone, Default)]
+struct Written(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Written {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("the log").write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_refused_form_goes_back_to_the_page_it_names_and_logs_no_page() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let written = Written::default();
+    let log = written.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_span_events(tracing_subscriber::fmt::format::FmtSpan::FULL)
+        .with_writer(move || log.clone())
+        .finish();
+    let held = tracing::subscriber::set_default(subscriber);
+    let record = "/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/care";
+    for (page, back) in [
+        (record, record),
+        ("https://elsewhere.example.org/patients", "/"),
+        ("//elsewhere.example.org/patients", "/"),
+    ] {
+        let refused = viewer
+            .app
+            .put("/language")
+            .header("x-viewer-page", page)
+            .form(std::collections::BTreeMap::from([("locale", "xx")]))
+            .await;
+        refused.assert_redirect_to(back);
+    }
+    drop(held);
+    let log = String::from_utf8(written.0.lock().expect("the log").clone()).expect("a text log");
+    assert!(log.contains("/language"), "the log is read: {log}");
+    for page in ["7d2f9a1c", "elsewhere.example.org"] {
+        assert!(!log.contains(page), "the page reached the log: {log}");
+    }
 }
