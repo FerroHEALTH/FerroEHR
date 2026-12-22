@@ -48,7 +48,6 @@ enable = true
 "/viewer/dark-mode.html" = "preferences.html"
 "/viewer/access-control.html" = "index.html"
 "/viewer/access-log.html" = "index.html"
-"/viewer/archetypes.html" = "index.html"
 "/viewer/browsing.html" = "index.html"
 "/viewer/server.html" = "index.html"
 "/viewer/terminology.html" = "index.html"
