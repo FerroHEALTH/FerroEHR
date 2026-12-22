@@ -109,6 +109,7 @@ export const en = {
         preferencesSaved: 'Your preferences are saved in this browser.',
         querySaved: 'The CDR saved the stored query.',
         queryVersionDeleted: 'The CDR deleted the stored query version.',
+        relationshipAdded: 'The CDR stored the relationship.',
         statusSaved: 'The CDR saved the new version of the EHR status.',
         tagRemoved: 'The CDR removed the tag.',
         tagSet: 'The CDR set the tag.',

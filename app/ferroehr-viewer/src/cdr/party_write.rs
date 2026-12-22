@@ -16,6 +16,7 @@
 //! alone.
 
 use http::{Method, StatusCode};
+use jiff::civil::Date;
 use openehr_base::containers::NonEmptyVec;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
@@ -28,6 +29,8 @@ use openehr_rm::v1_2::data_structures::representation::element::Element;
 use openehr_rm::v1_2::data_structures::representation::item::Item;
 use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
 use openehr_rm::v1_2::data_types::basic::dv_identifier::DvIdentifier;
+use openehr_rm::v1_2::data_types::quantity::date_time::dv_date::DvDate;
+use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
 use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
 use openehr_rm::v1_2::demographic::address::Address;
 use openehr_rm::v1_2::demographic::agent::Agent;
@@ -225,10 +228,15 @@ fn contact(address: &str) -> Contact {
     }
 }
 
-/// The relationship "part of" from `source` to `target`.
-fn part_of(source: &Referred, target: &Referred) -> PartyRelationship {
+/// The relationship `name` from `source` to `target` over `validity`.
+fn relationship(
+    source: &Referred,
+    target: &Referred,
+    name: &str,
+    validity: Option<DvInterval<DvDate>>,
+) -> PartyRelationship {
     PartyRelationship {
-        name: text(PART_OF),
+        name: text(name),
         archetype_node_id: String::from(RELATIONSHIP),
         uid: None,
         links: None,
@@ -236,7 +244,7 @@ fn part_of(source: &Referred, target: &Referred) -> PartyRelationship {
         feeder_audit: None,
         details: None,
         target: target.reference(),
-        time_validity: None,
+        time_validity: validity.map(Box::new),
         source: source.reference(),
     }
 }
@@ -437,10 +445,61 @@ fn write_part_of(
             }
         }
         (Some(at), None) => drop(held.remove(at)),
-        (None, Some(target)) => held.push(part_of(source, target)),
+        (None, Some(target)) => held.push(relationship(source, target, PART_OF, None)),
         (None, None) => {}
     }
     *relationships = NonEmptyVec::new(held).ok();
+}
+
+/// The first and last days a relationship holds, either end open when `None`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Period {
+    /// The first day.
+    pub from: Option<Date>,
+    /// The last day.
+    pub to: Option<Date>,
+}
+
+impl Period {
+    /// The `time_validity` of the period, `None` when both ends are open. An
+    /// open end is not included (BASE `Interval`, the invariants
+    /// `Lower_included_valid` and `Upper_included_valid`).
+    fn validity(self) -> Option<DvInterval<DvDate>> {
+        let day = |date: Date| DvDate {
+            normal_status: None,
+            normal_range: None,
+            other_reference_ranges: None,
+            magnitude_status: None,
+            accuracy: None,
+            value: date.to_string(),
+        };
+        (self.from.is_some() || self.to.is_some()).then(|| DvInterval {
+            lower: self.from.map(day),
+            upper: self.to.map(day),
+            lower_unbounded: self.from.is_none(),
+            upper_unbounded: self.to.is_none(),
+            lower_included: self.from.is_some(),
+            upper_included: self.to.is_some(),
+        })
+    }
+}
+
+/// Adds the relationship `name` with `target` over `period` to the stored
+/// `party` whose container is `source`, keeping everything it holds.
+#[must_use]
+pub fn related(
+    mut party: Party,
+    source: &Referred,
+    target: &Referred,
+    name: &str,
+    period: Period,
+) -> Party {
+    let added = relationship(source, target, name, period.validity());
+    match editable(&mut party).relationships {
+        Some(held) => held.push(added),
+        none => *none = Some(NonEmptyVec::of(added)),
+    }
+    party
 }
 
 /// Writes `written` into the stored `party` whose container is `source`,

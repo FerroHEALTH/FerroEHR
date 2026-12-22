@@ -393,3 +393,6 @@ export type RoleDetail = {
     inForce: boolean;
     history: Part<{ versions: number; created: Commit; changed: Commit }>;
 };
+
+/** A party a form chooses (`views::party_form::Choice`). */
+export type PartyChoice = { uid: string; name: string | null; kind: NonNullable<PartyRow['kind']> };

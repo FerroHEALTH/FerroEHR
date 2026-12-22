@@ -39,6 +39,8 @@ mod parties;
 mod party;
 mod party_form;
 #[cfg(test)]
+mod party_relationship;
+#[cfg(test)]
 mod patients;
 #[cfg(test)]
 mod preferences;

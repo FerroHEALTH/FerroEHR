@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     Card,
     CardContent,
     CardHeader,
@@ -27,9 +28,10 @@ import {
     utcDay,
 } from '@ferrohealth/ui';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { PencilIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { PencilIcon, PlusIcon } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 
+import { AddRelationship } from '@/components/AddRelationship';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { fill, initials } from '@/lib/format';
@@ -249,6 +251,7 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
 /** The header every tab shares: name, kind, identifier with Reveal for a person, and version. */
 function PartyHeader({ header }: Readonly<{ header: Header }>) {
     const t = useViewerMessages().party;
+    const [adding, setAdding] = useState(false);
     const kinds = useViewerMessages().parties.kinds;
     const reveal = async () => {
         const identifier = await revealIdentifier(header.uid);
@@ -282,7 +285,13 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
             avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
             description={description}
             primary={
-                <Link href={partyHref(header.uid, 'edit')} className={buttonVariants()}>
+                <Button onClick={() => setAdding(true)}>
+                    <PlusIcon aria-hidden="true" />
+                    {t.add.title}
+                </Button>
+            }
+            secondary={
+                <Link href={partyHref(header.uid, 'edit')} className={buttonVariants({ variant: 'outline' })}>
                     <PencilIcon aria-hidden="true" />
                     {t.edit}
                 </Link>
@@ -291,6 +300,7 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
             <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge tone="neutral">{kinds[header.kind] ?? header.kind}</StatusBadge>
             </div>
+            <AddRelationship uid={header.uid} name={header.name ?? t.unnamed} open={adding} onOpenChange={setAdding} />
         </PageHeader>
     );
 }

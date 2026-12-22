@@ -111,6 +111,7 @@ export const nl: Messages = {
         preferencesSaved: 'Uw voorkeuren zijn in deze browser bewaard.',
         querySaved: 'Het CDR heeft de opgeslagen query opgeslagen.',
         queryVersionDeleted: 'Het CDR heeft de versie van de opgeslagen query verwijderd.',
+        relationshipAdded: 'Het CDR heeft de relatie opgeslagen.',
         statusSaved: 'Het CDR heeft de nieuwe versie van de EHR-status opgeslagen.',
         tagRemoved: 'Het CDR heeft de tag verwijderd.',
         tagSet: 'Het CDR heeft de tag gezet.',

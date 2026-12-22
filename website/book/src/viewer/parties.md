@@ -72,6 +72,21 @@ and its versions with when and by whom each was saved
 
 [The same page in the dark theme](img/party-details-dark.png)
 
+## Adding a relationship
+
+**Add a relationship** on a party's page opens a dialog. Search the other party
+by a part of its name or a whole identifier and choose it, name the
+relationship (*Part of*, *Member* or your own words), say which way it points,
+and give its first and last day; leave the last day empty while it is open.
+
+A relationship is part of its source party, so **Add relationship** saves an
+outgoing one as the next version of the party you see, and an incoming one as
+the next version of the other party, with `PUT /demographic/{kind}/{uid}` and
+`If-Match`. Everything else the party holds stays as it was. If someone saved
+that party in the meantime the CDR answers `412`, and the dialog keeps what
+you filled in and says to add it again. The search travels in a `POST` body
+and the CDR writes it to its access log.
+
 ## A new party and editing one
 
 **New party** above the list opens `/parties/new`. Choose the kind, then

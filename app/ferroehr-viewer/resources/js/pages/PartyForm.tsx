@@ -31,7 +31,7 @@ import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { partyHref } from '@/lib/party';
 import type { FrameProps } from '@/types/global';
-import type { Part, PartyRow } from '@/types/view';
+import type { Part, PartyChoice, PartyRow } from '@/types/view';
 
 /** A party's kind. */
 type Kind = NonNullable<PartyRow['kind']>;
@@ -50,16 +50,13 @@ type Draft = {
     next: number | null;
 };
 
-/** A party "part of" chooses (`views::party_form::Choice`). */
-type Choice = { uid: string; name: string | null; kind: Kind };
-
 /** The form's props (`views::party_form::PartyForm`). */
 type Props = {
     form: {
         uid: string | null;
         draft: Part<Draft> | null;
-        organisations: Part<Choice[]>;
-        persons: Part<Choice[]>;
+        organisations: Part<PartyChoice[]>;
+        persons: Part<PartyChoice[]>;
     };
 };
 
@@ -75,7 +72,7 @@ function Fields({
     draft,
     organisations,
     persons,
-}: Readonly<{ uid: string | null; draft: Draft | null; organisations: Choice[]; persons: Choice[] }>) {
+}: Readonly<{ uid: string | null; draft: Draft | null; organisations: PartyChoice[]; persons: PartyChoice[] }>) {
     const t = useViewerMessages().partyForm;
     const kinds = useViewerMessages().parties.kinds;
     const form = useForm({

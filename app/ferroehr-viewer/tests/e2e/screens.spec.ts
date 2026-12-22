@@ -776,3 +776,17 @@ test('editing a party', async ({ page }) => {
     await page.getByRole('button', { name: 'Save version 4' }).click();
     await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002\/details$/);
 });
+
+test('adding a relationship to a party', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002');
+    await page.getByRole('button', { name: 'Add a relationship' }).click();
+    await page.getByLabel('Other party').fill('Pat');
+    await page.getByRole('radio', { name: /Dr Pat Example/ }).check();
+    await page.getByLabel('Relationship', { exact: true }).fill('Member');
+    await page.getByRole('combobox', { name: 'Direction' }).click();
+    await page.getByRole('option', { name: 'Incoming: from Dr Pat Example to Ward 4' }).click();
+    await page.getByLabel('From', { exact: true }).fill('2026-12-18');
+    await capture(page, 'party-relationship', { fullPage: false });
+    await page.getByRole('button', { name: 'Add relationship' }).click();
+    await expect(page.getByText('The CDR stored the relationship.')).toBeVisible();
+});

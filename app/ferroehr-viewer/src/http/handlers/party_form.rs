@@ -107,13 +107,14 @@ impl PartyInput {
     }
 }
 
-/// The parties of `kind` "part of" chooses among.
-async fn choices(cdr: &Cdr, credential: &Credential, kind: PartyKind) -> Part<Vec<Choice>> {
-    let narrowing = Narrowing {
-        kind: Some(kind),
-        ..Narrowing::default()
-    };
-    let (query, parameters) = narrowing.page(0, MOST_CHOICES);
+/// The first `most` parties `narrowing` keeps, as a form chooses among them.
+pub(crate) async fn choices(
+    cdr: &Cdr,
+    credential: &Credential,
+    narrowing: &Narrowing,
+    most: u16,
+) -> Part<Vec<Choice>> {
+    let (query, parameters) = narrowing.page(0, most);
     let read = cdr
         .query(credential, &query, &parameters)
         .await
@@ -128,9 +129,14 @@ async fn form(
     uid: Option<Uuid>,
     draft: Option<Part<Draft>>,
 ) -> Page {
+    let of = |kind| Narrowing {
+        kind: Some(kind),
+        ..Narrowing::default()
+    };
+    let (organisations, persons) = (of(PartyKind::Organisation), of(PartyKind::Person));
     let (organisations, persons) = futures::future::join(
-        choices(cdr, credential, PartyKind::Organisation),
-        choices(cdr, credential, PartyKind::Person),
+        choices(cdr, credential, &organisations, MOST_CHOICES),
+        choices(cdr, credential, &persons, MOST_CHOICES),
     )
     .await;
     let form = PartyForm {
