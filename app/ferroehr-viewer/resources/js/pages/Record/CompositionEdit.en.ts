@@ -1,0 +1,37 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+/** The words of `pages/Record/CompositionEdit.tsx` in English. */
+export const compositionEdit = {
+    title: 'Edit {name} as a new version',
+    back: '{name}',
+    template: 'Template',
+    savesAs: 'Saves as',
+    version: 'Version {next}',
+    replaces: 'Replaces',
+    changeType: 'Change type',
+    changeTypes: { '250': 'Amendment', '251': 'Modification' } as Record<string, string>,
+    changeTypeLine: 'An amendment corrects the version; a modification changes what it records.',
+    reason: 'Reason for the change',
+    reasonLine: 'Required. Shown in the version history.',
+    note: 'The CDR validates the version against the template. If someone saved a newer version meanwhile, it refuses with 412 and keeps your input.',
+    save: 'Save version {next}',
+    saveNew: 'Save the new version',
+    cancel: 'Cancel',
+    noTemplate: 'This version names no template, so no form edits it.',
+    stale: 'Someone saved a newer version since this form opened. Your input is kept: open the latest version to edit it.',
+    errors: {
+        changeType: 'Pick a change type.',
+        reason: 'Say why the composition changes.',
+        reasonLength: 'Keep the reason under 500 characters.',
+        reasonText: 'The reason takes letters without accents, digits and punctuation, and no double quote.',
+        template: 'This version names no template, so no form edits it.',
+        unknown: 'The form named a field the template does not have.',
+    } as Record<string, string>,
+    refusals: {
+        '400': 'The CDR could not read the version.',
+        '403': 'Your account may not write to this record.',
+        '409': 'The CDR holds a version that conflicts with this one.',
+        '422': 'The template refuses the version: check the fields against it.',
+    } as Record<string, string>,
+};
