@@ -23,7 +23,7 @@ import {
 import { type ReactNode, useState } from 'react';
 
 import { useViewerMessages } from '@/lang';
-import { controlType, isEmpty, isMultiline, isReplaced, isTaken, quantity, type Values } from '@/lib/form';
+import { controlType, isEmpty, isMultiline, quantity, takenBy, type Values } from '@/lib/form';
 import { counted, fill } from '@/lib/format';
 import type { Bounds, FormField, FormInput, TemplateForm } from '@/types/view';
 
@@ -244,14 +244,16 @@ function TemplateField({
         </>
     );
     if (field.locked) return <LockedField label={field.label} locked={field.locked} />;
-    if (isTaken(field, beside, values))
+    const taken = takenBy(field, beside, values);
+    // A cleared field whose element has another kind of value now says what the old one took along.
+    if (taken && !field.clearing)
         return (
             <Field>
                 <span className="text-sm font-medium">{field.label}</span>
-                <FieldDescription>{t.taken}</FieldDescription>
+                <FieldDescription>{t.taken[taken]}</FieldDescription>
             </Field>
         );
-    const replaced = isReplaced(field, beside, values);
+    const replaced = taken !== undefined;
     const status = field.status;
     const statusSelect = status ? (
         <StatusSelect

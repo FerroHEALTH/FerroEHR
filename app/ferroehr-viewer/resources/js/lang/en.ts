@@ -222,7 +222,11 @@ export const en = {
         clearedCluster: '{cluster} goes too when nothing is left in it.',
         clearedRequired: 'The template asks for this value as long as {cluster} holds anything.',
         mandatory: 'This value is required, so it cannot be left empty.',
-        taken: 'This element holds a value of another kind. Clear that one to fill this one.',
+        // An element holds one kind of value, and another field has it.
+        taken: {
+            held: 'This element has a value of another kind. Clear that one to fill this one.',
+            locked: 'This element has a value of another kind, which this form cannot change.',
+        },
         // Why a field has no control.
         locks: {
             kind: 'This form cannot write a value of this kind.',
@@ -230,6 +234,7 @@ export const en = {
             unlisted: 'The stored value is not in the list of the template.',
             part: 'The stored value has a part this form cannot show, such as half a second.',
             place: 'This form cannot tell where this value stands in the composition.',
+            twin: 'The template has this field twice, and a stored value does not say which one it is. Use the first.',
         } as Record<string, string>,
         stays: 'It stays as it is.',
         more: {
@@ -292,7 +297,7 @@ export const en = {
             choice: 'Pick a value from the list.',
             locked: 'The form cannot write this value.',
             required: 'This value cannot be left empty.',
-            taken: 'This element holds a value of another kind. Clear that one first.',
+            taken: 'An element has one kind of value. Clear the other one first.',
             unplaced: 'The form cannot tell where this change belongs, so it saved nothing.',
         } as Record<string, string>,
     },

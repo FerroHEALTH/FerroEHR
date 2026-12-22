@@ -15,13 +15,6 @@ pub(super) fn given_text(text: Option<&String>) -> Option<&str> {
     text.map(|text| text.trim()).filter(|text| !text.is_empty())
 }
 
-/// What `key` has after `prefix`, when it is `prefix`, one of its suffixes or
-/// a key below it.
-pub(super) fn below<'k>(key: &'k str, prefix: &str) -> Option<&'k str> {
-    key.strip_prefix(prefix)
-        .filter(|rest| rest.is_empty() || rest.starts_with(['|', '/']))
-}
-
 /// The first segment of `rest`, without its index and suffix.
 pub(super) fn first_segment(rest: &str) -> Option<&str> {
     let segment = rest.strip_prefix('/')?.split(['/', '|']).next()?;

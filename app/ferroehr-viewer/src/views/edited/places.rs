@@ -14,9 +14,8 @@ use serde_json::{Map, Value};
 
 use crate::cdr::carried::Stored;
 use crate::cdr::compose::{FlatDocument, FlatValue};
-use crate::views::edited::keys::{
-    below, element_of, is_data, is_of_the_element, says_why_null, uid_key,
-};
+use crate::views::edited::keys::{element_of, is_data, is_of_the_element, says_why_null, uid_key};
+use crate::views::form::kinds::below;
 use crate::views::form::{Choice, Clearing, Field, Input, LockReason, Locked, text_of};
 
 /// The values of `magnitude_status` (RM `DV_QUANTIFIED`, invariant
@@ -179,7 +178,12 @@ impl<'v> Places<'v> {
     /// Tells `field` what its stored value brings.
     pub(super) fn describe(&self, field: &mut Field) {
         let value = match self.held(field) {
-            Held::Nothing => return,
+            Held::Nothing => {
+                if field.twin {
+                    field.locked = Some(self.lock(field, LockReason::Twin));
+                }
+                return;
+            }
             Held::Null => {
                 field.goes = vec![String::from("null_flavour")];
                 return;
@@ -249,24 +253,6 @@ impl<'v> Places<'v> {
             clusters: clusters.map(|node| name(node)).collect(),
             stays: name(entry.unwrap_or(&self.root)),
         })
-    }
-
-    /// Tells each blank one of `fields` which other holds the value of its
-    /// element: the kinds of value an element may take are a field each.
-    pub(super) fn set_beside(&self, fields: &mut [Field]) {
-        let holders: BTreeMap<String, String> = fields
-            .iter()
-            .filter(|field| matches!(self.held(field), Held::Value(_)))
-            .filter_map(|field| Some((element_of(&field.key, self.document)?, field.key.clone())))
-            .collect();
-        for field in fields {
-            if matches!(self.held(field), Held::Value(_)) {
-                continue;
-            }
-            field.beside = element_of(&field.key, self.document)
-                .and_then(|element| holders.get(&element))
-                .cloned();
-        }
     }
 
     /// How many elements of the item whose fields are `fields` hold a value

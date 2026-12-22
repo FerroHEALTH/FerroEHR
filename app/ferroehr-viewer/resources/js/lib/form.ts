@@ -78,15 +78,12 @@ export function isMultiline(value: string): boolean {
 }
 
 /**
- * Whether another of `fields` holds the value of the element the blank `field` is a second kind of
- * value for, so there is nothing to fill until that one is cleared.
+ * What keeps the blank `field` from taking a value: another of `fields` has the value of its element,
+ * as an element holds one kind of value. `locked` when that one cannot be cleared.
  */
-export function isTaken(field: FormField, fields: FormField[], values: Values): boolean {
-    const holder = fields.find((other) => other.key === field.beside);
-    return holder !== undefined && (holder.locked !== undefined || !isEmpty(holder, values));
-}
-
-/** Whether another of `fields` now gives the element of the cleared `field` a value of another kind. */
-export function isReplaced(field: FormField, fields: FormField[], values: Values): boolean {
-    return isEmpty(field, values) && fields.some((other) => other.beside === field.key && !isEmpty(other, values));
+export function takenBy(field: FormField, fields: FormField[], values: Values): 'held' | 'locked' | undefined {
+    if (!isEmpty(field, values)) return undefined;
+    const others = fields.filter((other) => field.otherKinds?.includes(other.key));
+    if (others.some((other) => other.locked && other.locked.texts.length > 0)) return 'locked';
+    return others.some((other) => !isEmpty(other, values)) ? 'held' : undefined;
 }

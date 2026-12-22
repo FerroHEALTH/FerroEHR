@@ -11,10 +11,11 @@
 //! composition they sit under, which no specification governs: our own
 //! design, as the canvas draws one card per archetype.
 
+mod duration;
+pub(crate) mod kinds;
+
 use std::collections::{BTreeMap, BTreeSet};
 
-use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
-use openehr_base::v1_3::foundation_types::time::iso8601_duration_impl::DurationDesignator;
 use openehr_sdt::flat::form::{FormField, form_fields};
 use openehr_sdt::flat::webtemplate::model::{
     WebTemplate, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType, WebTemplateNode,
@@ -23,6 +24,8 @@ use openehr_sdt::flat::webtemplate::model::{
 use serde::Serialize;
 
 use crate::cdr::compose::{FlatDocument, FlatValue};
+use crate::views::form::duration::{duration_components, duration_text};
+use crate::views::form::kinds::{Shared, taken};
 
 /// The numeric bounds a value keeps to, either end open.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -166,6 +169,8 @@ pub enum LockReason {
     Part,
     /// Where the value stands in the stored composition is not certain.
     Place,
+    /// The template has the field twice, and a stored value is the first's.
+    Twin,
 }
 
 /// A field the form does not write.
@@ -231,10 +236,14 @@ pub struct Field {
     /// The value and the reason of a field the form does not write.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locked: Option<Locked>,
-    /// The key of the field that holds the value of the element this blank one
-    /// is another kind of value for: an element holds one value.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub beside: Option<String>,
+    /// The keys of the fields for the other kinds of value its element may
+    /// hold: an element holds one value.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub other_kinds: Vec<String>,
+    /// Whether the template has an earlier node of the same path and name, so
+    /// a stored value does not say that it is this one's.
+    #[serde(skip)]
+    pub twin: bool,
     /// Whether the stored value cannot be cleared: the template asks for it in
     /// a node that stays, or the reference model asks for the attribute.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -338,6 +347,16 @@ pub enum Unwritten {
     },
 }
 
+impl Unwritten {
+    /// The refusal of `field` whole, drawn at its first input.
+    pub(crate) fn whole(field: &Field, refusal: Refusal) -> Self {
+        Self::Value {
+            key: field.first_key().to_owned(),
+            refusal,
+        }
+    }
+}
+
 /// The text the form shows of a FLAT value.
 pub(crate) fn text_of(value: &FlatValue) -> String {
     match value {
@@ -404,59 +423,6 @@ fn proportion_type(field: &FormField<'_>) -> Option<Input> {
     })
 }
 
-/// The components of a duration by the suffix of their input, in the order
-/// ISO 8601 writes them (Simplified Formats `master04`, "Web Template
-/// Metadata").
-const COMPONENTS: [(&str, DurationDesignator); 7] = [
-    ("year", DurationDesignator::Years),
-    ("month", DurationDesignator::Months),
-    ("week", DurationDesignator::Weeks),
-    ("day", DurationDesignator::Days),
-    ("hour", DurationDesignator::Hours),
-    ("minute", DurationDesignator::Minutes),
-    ("second", DurationDesignator::Seconds),
-];
-
-/// The whole numbers of the ISO 8601 duration `text` by input suffix, `None`
-/// for one the form's whole-number inputs cannot say: a negative one or one
-/// with a fraction.
-fn duration_components(text: &str) -> Option<BTreeMap<&'static str, u64>> {
-    let duration = Iso8601Duration {
-        value: text.to_owned(),
-    };
-    if duration.is_negative()? {
-        return None;
-    }
-    duration
-        .parts()?
-        .into_iter()
-        .map(|part| {
-            let (suffix, _) = COMPONENTS
-                .iter()
-                .find(|(_, designator)| *designator == part.designator)?;
-            Some((*suffix, part.text.parse().ok()?))
-        })
-        .collect()
-}
-
-/// The ISO 8601 text of the duration of `components`.
-fn duration_text(components: &BTreeMap<&str, u64>) -> String {
-    let mut text = String::from("P");
-    let mut time = false;
-    for (suffix, designator) in COMPONENTS {
-        let Some(count) = components.get(suffix) else {
-            continue;
-        };
-        if designator.is_time() && !time {
-            time = true;
-            text.push('T');
-        }
-        text.push_str(&count.to_string());
-        text.push(designator.letter());
-    }
-    text
-}
-
 /// What a posted text holds: `None` for none and for a blank one.
 pub(crate) fn given(text: Option<&Option<String>>) -> Option<&str> {
     text?
@@ -495,10 +461,16 @@ impl Field {
                 reason: LockReason::Kind,
                 texts: Vec::new(),
             }),
-            beside: None,
+            other_kinds: Vec::new(),
+            twin: false,
             mandatory: false,
             clearing: None,
         }
+    }
+
+    /// The key of its first input, which a refusal of the field is drawn at.
+    pub(crate) fn first_key(&self) -> &str {
+        self.inputs.first().map_or(&self.key, |input| &input.key)
     }
 
     /// Every input of the field, that of its status among them.
@@ -663,11 +635,17 @@ impl Form {
                 });
             }
         }
-        Self {
+        let mut form = Self {
             template: wt.template_id.clone(),
             language: wt.default_language.clone(),
             groups,
+        };
+        let shared = Shared::of(wt);
+        let keys: Vec<String> = form.fields().map(|field| field.key.clone()).collect();
+        for field in form.groups.iter_mut().flat_map(|group| &mut group.fields) {
+            shared.describe(field, &keys);
         }
+        form
     }
 
     /// Every field of the form, in the template's order.
@@ -701,6 +679,13 @@ impl Form {
         context: FlatDocument,
     ) -> Result<FlatDocument, Unwritten> {
         self.knows(values)?;
+        let is_given = |field: &Field| {
+            let mut inputs = field.inputs.iter();
+            inputs.any(|input| given(values.get(&input.key)).is_some())
+        };
+        if let Some(field) = taken(self, is_given, is_given) {
+            return Err(Unwritten::whole(field, Refusal::Taken));
+        }
         let mut document = context;
         for field in self.fields() {
             field.write(values, &mut document)?;

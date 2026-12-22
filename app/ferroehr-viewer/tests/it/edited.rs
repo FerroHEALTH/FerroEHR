@@ -30,6 +30,7 @@ use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::model::is_a;
 use openehr_sdt::flat::convert::{rm_from_flat, rm_to_flat};
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
+use openehr_sdt::flat::form::form_fields;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateInputType, WebTemplateNode};
 use serde_json::{Value, json};
@@ -298,6 +299,16 @@ fn adds_one_value(before: &[String], next: &Value, wt: &WebTemplate) -> Result<(
     Ok(())
 }
 
+/// Whether the version holds a value `field` shows.
+fn has_value(field: &Field, values: &Values) -> bool {
+    let locked = field.locked.as_ref();
+    locked.is_some_and(|locked| !locked.texts.is_empty())
+        || field
+            .inputs
+            .iter()
+            .any(|input| values.contains_key(&input.key))
+}
+
 /// Holds the fill of a field whose element has its value in the field
 /// `holder`: `filled` is refused, and with `holder` cleared it changes the
 /// value of that element alone.
@@ -360,7 +371,10 @@ fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<bo
             holds_to_one_value(stored, &to_canonical_value(&next)).with_context(at)?;
         }
         if let Some(filled) = filled(field, &values) {
-            match &field.beside {
+            let holds = |key: &&String| {
+                fields(&edited).any(|other| other.key == **key && has_value(other, &values))
+            };
+            match field.other_kinds.iter().find(holds) {
                 None => {
                     let next = to_canonical_value(&edited.next(&filled, wt).with_context(at)?);
                     adds_one_value(&before, &next, wt).with_context(at)?;
@@ -417,7 +431,7 @@ fn a_stored_composition_changes_only_where_the_form_does() -> Result<()> {
             opened += 1;
         }
     }
-    assert!(opened >= 6, "{opened} of {} opened", files.len());
+    assert_eq!(opened, files.len(), "each CKM example opens");
     Ok(())
 }
 
@@ -735,6 +749,31 @@ fn a_scale_is_changed_when_its_template_numbers_its_codes() -> Result<()> {
     Ok(())
 }
 
+/// The context of a new composition of a template in English.
+fn new_context() -> FlatDocument {
+    let text = |text: &str| FlatValue::Text(text.to_owned());
+    FlatDocument::from([
+        (String::from("ctx/language"), text("en")),
+        (String::from("ctx/territory"), text("NL")),
+        (String::from("ctx/composer_name"), text("Sam Example")),
+    ])
+}
+
+/// The composition the posted `values` of the form of `wt` make.
+fn new_composition(values: &Values, wt: &WebTemplate) -> Result<Value> {
+    let document = match Form::of(wt).document(values, new_context()) {
+        Ok(document) => serde_json::to_value(document)?,
+        Err(error) => anyhow::bail!("{error:?}"),
+    };
+    let document = document.as_object().context("a FLAT document")?;
+    Ok(to_canonical_value(&rm_from_flat(document, wt, NOW)?))
+}
+
+/// A text in each input of `field`, its free text beside a code left out.
+fn text_of_each(field: &Field) -> Values {
+    filled(field, &Values::new()).unwrap_or_default()
+}
+
 /// A field the form draws is one it writes: over the templates of the
 /// corpus, each filled field stands in the composition the document gives, and
 /// one the form cannot write says so and refuses a value.
@@ -752,21 +791,7 @@ fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
                     values.insert(input.key.clone(), another(field, input, None));
                 }
             }
-            let context = FlatDocument::from([
-                (
-                    String::from("ctx/language"),
-                    FlatValue::Text(String::from("en")),
-                ),
-                (
-                    String::from("ctx/territory"),
-                    FlatValue::Text(String::from("NL")),
-                ),
-                (
-                    String::from("ctx/composer_name"),
-                    FlatValue::Text(String::from("Sam Example")),
-                ),
-            ]);
-            let document = match form.document(&values, context) {
+            let document = match form.document(&values, new_context()) {
                 Ok(document) => document,
                 Err(Unwritten::Value {
                     refusal: Refusal::Locked,
@@ -946,5 +971,158 @@ fn an_event_stored_without_its_value_takes_one() -> Result<()> {
         event.pointer("/data/items/0/value/magnitude"),
         Some(&json!(70.0))
     );
+    Ok(())
+}
+
+/// `key` without the bound of an interval at its end, `None` for no bound.
+fn interval_of(key: &str) -> Option<&str> {
+    key.strip_suffix("/lower")
+        .or_else(|| key.strip_suffix("/upper"))
+}
+
+/// Two kinds of value for one element are refused at the field, for every
+/// pair in the CKM templates, and each pair is one the templates have: two
+/// fields of one path that are no two bounds of an interval.
+#[test]
+fn a_new_composition_takes_one_kind_of_value_for_an_element() -> Result<()> {
+    let mut pairs = 0_usize;
+    for path in corpus("ckm", ".opt")? {
+        let name = path.to_string_lossy().into_owned();
+        let wt = web_template(&path)?;
+        let form = Form::of(&wt);
+        let paths: BTreeMap<String, &str> = form_fields(&wt)
+            .into_iter()
+            .map(|field| {
+                let path = field.node.aql_path.as_str();
+                (field.key, interval_of(path).unwrap_or(path))
+            })
+            .collect();
+        let all: Vec<&Field> = form.groups.iter().flat_map(|group| &group.fields).collect();
+        for (at, one) in all.iter().enumerate() {
+            for other in all.iter().skip(at).skip(1) {
+                let of_one_element = one.other_kinds.contains(&other.key);
+                let bounds_of_one = interval_of(&one.key)
+                    .is_some_and(|interval| interval_of(&other.key) == Some(interval));
+                let of_one_path = paths.get(&one.key) == paths.get(&other.key)
+                    && !one.twin
+                    && !other.twin
+                    && !bounds_of_one;
+                assert!(
+                    of_one_element == of_one_path || one.twin || other.twin,
+                    "{name} {} {}",
+                    one.key,
+                    other.key
+                );
+                if !of_one_element || one.locked.is_some() || other.locked.is_some() {
+                    continue;
+                }
+                pairs += 1;
+                let mut values = text_of_each(one);
+                values.append(&mut text_of_each(other));
+                match form.document(&values, new_context()) {
+                    Err(Unwritten::Value {
+                        refusal: Refusal::Taken,
+                        key,
+                    }) => assert!(key.starts_with(&other.key), "{name} {key}"),
+                    answer => anyhow::bail!("{name} {} {}: {answer:?}", one.key, other.key),
+                }
+            }
+        }
+    }
+    assert!(pairs >= 129, "{pairs} pairs");
+    Ok(())
+}
+
+/// An element that repeats, stored once with each of two kinds of value: the
+/// form shows the first, says there is one more, and changes the first alone,
+/// whichever kind stands first.
+#[test]
+fn a_repeated_element_of_two_kinds_keeps_the_one_the_form_does_not_show() -> Result<()> {
+    let mut held = 0_usize;
+    for path in corpus("ckm", ".opt")? {
+        let wt = web_template(&path)?;
+        let form = Form::of(&wt);
+        let all: Vec<&Field> = form
+            .groups
+            .iter()
+            .flat_map(|group| &group.fields)
+            .filter(|field| field.locked.is_none() && !field.twin)
+            .collect();
+        for one in &all {
+            let element = one.key.rsplit_once('/').map(|(element, _)| element);
+            if !element.is_some_and(|element| element.ends_with(":0")) {
+                continue;
+            }
+            let Some(other) = all
+                .iter()
+                .find(|other| one.other_kinds.contains(&other.key))
+            else {
+                continue;
+            };
+            let at = || format!("{} {}", path.display(), one.key);
+            let mut stored = new_composition(&text_of_each(one), &wt).with_context(at)?;
+            let second = new_composition(&text_of_each(other), &wt).with_context(at)?;
+            ensure!(
+                add_beside_first_element(&mut stored, &first_element(&second)?),
+                "{} stands in no list",
+                at()
+            );
+            let stored = to_canonical_value(&composition(&stored)?);
+            let edited =
+                EditedComposition::open(&composition(&stored)?, &wt, NOW).with_context(at)?;
+            let more: usize = edited.form().groups.iter().map(|group| group.more).sum();
+            ensure!(more == 1, "{} counts {more}", at());
+            let values = untouched(&edited);
+            let next = to_canonical_value(&edited.next(&values, &wt).with_context(at)?);
+            ensure!(next == stored, "{} untouched", at());
+            let field = fields(&edited)
+                .find(|field| field.key == one.key)
+                .context("the field")?;
+            if let Some(values) = changed(field, &values) {
+                let next = to_canonical_value(&edited.next(&values, &wt).with_context(at)?);
+                holds_to_one_value(&stored, &next).with_context(at)?;
+            }
+            held += 1;
+        }
+    }
+    assert!(held > 0, "no element of two kinds repeats");
+    Ok(())
+}
+
+/// Puts `second` behind the first element of `tree`, in the list it is in.
+fn add_beside_first_element(tree: &mut Value, second: &Value) -> bool {
+    match tree {
+        Value::Array(entries) => {
+            let is_element =
+                |entry: &Value| entry.get("_type").and_then(Value::as_str) == Some("ELEMENT");
+            if let Some(at) = entries.iter().position(is_element) {
+                entries.insert(at.saturating_add(1), second.clone());
+                return true;
+            }
+            entries
+                .iter_mut()
+                .any(|entry| add_beside_first_element(entry, second))
+        }
+        Value::Object(members) => members
+            .values_mut()
+            .any(|below| add_beside_first_element(below, second)),
+        _ => false,
+    }
+}
+
+/// A template that has one node twice: the edit form fills the first and says
+/// at the second why it does not.
+#[test]
+fn the_second_of_two_alike_nodes_is_locked_in_the_edit_form() -> Result<()> {
+    let path = corpus("ckm", "/poisoning-case-investigation.opt")?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let stored = composition(&example_composition(&wt, DetailLevel::Required)?)?;
+    let edited = EditedComposition::open(&stored, &wt, NOW)?;
+    let twins: Vec<&Field> = fields(&edited).filter(|field| field.twin).collect();
+    assert!(!twins.is_empty());
+    for field in twins {
+        let locked = field.locked.as_ref().context("a lock")?;
+        assert_eq!(locked.reason, LockReason::Twin, "{}", field.key);
+    }
     Ok(())
 }

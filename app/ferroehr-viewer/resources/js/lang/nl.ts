@@ -224,7 +224,11 @@ export const nl: Messages = {
         clearedCluster: '{cluster} verdwijnt ook als er niets meer in staat.',
         clearedRequired: 'Het template vraagt deze waarde zolang er iets in {cluster} staat.',
         mandatory: 'Deze waarde is verplicht en kan dus niet leeg blijven.',
-        taken: 'Dit element heeft een waarde van een andere soort. Maak die leeg om deze in te vullen.',
+        // An element holds one kind of value, and another field has it.
+        taken: {
+            held: 'Dit element heeft een waarde van een andere soort. Maak die leeg om deze in te vullen.',
+            locked: 'Dit element heeft een waarde van een andere soort, die dit formulier niet kan wijzigen.',
+        },
         // Why a field has no control.
         locks: {
             kind: 'Dit formulier kan een waarde van deze soort niet schrijven.',
@@ -232,6 +236,7 @@ export const nl: Messages = {
             unlisted: 'De opgeslagen waarde staat niet in de lijst van het template.',
             part: 'De opgeslagen waarde heeft een deel dat dit formulier niet kan tonen, zoals een halve seconde.',
             place: 'Dit formulier kan niet bepalen waar deze waarde in de compositie staat.',
+            twin: 'Het template heeft dit veld twee keer en een opgeslagen waarde zegt niet welke het is. Gebruik het eerste.',
         } as Record<string, string>,
         stays: 'Ze blijft zoals ze is.',
         more: {
@@ -294,7 +299,7 @@ export const nl: Messages = {
             choice: 'Kies een waarde uit de lijst.',
             locked: 'Het formulier kan deze waarde niet schrijven.',
             required: 'Deze waarde kan niet leeg blijven.',
-            taken: 'Dit element heeft een waarde van een andere soort. Maak die eerst leeg.',
+            taken: 'Een element heeft één soort waarde. Maak eerst de andere leeg.',
             unplaced: 'Het formulier kan niet bepalen waar deze wijziging hoort en heeft niets opgeslagen.',
         } as Record<string, string>,
     },

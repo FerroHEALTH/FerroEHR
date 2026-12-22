@@ -74,21 +74,26 @@ describe('a field of a stored version', () => {
         );
     });
 
-    it('gives an element one kind of value at a time', () => {
+    it('gives an element one kind of value at a time, in a new and a stored composition', () => {
         const other: FormField = {
             ...rate,
             key: 'o',
             label: 'Rate text',
-            inputs: [{ ...rate.inputs[0]!, key: 'o' }],
-            beside: 'r',
+            inputs: [{ key: 'o', suffix: null, kind: 'TEXT', choices: [] }],
+            otherKinds: ['r'],
         };
-        const stored: FormField = { ...rate, mandatory: true };
-        const both = { fields: [stored, other] };
-        const taken = 'Rate text This element holds a value of another kind. Clear that one to fill this one.';
-        expect(words({}, { r: '96' }, both)).toContain(taken);
-        expect(words({}, {}, both)).not.toContain(taken);
-        expect(words({}, {}, both)).toContain('cannot be left empty');
-        expect(words({}, { o: '7' }, both)).not.toContain('cannot be left empty');
+        const first: FormField = { ...rate, otherKinds: ['o'] };
+        const words2 = (values: Record<string, string>, field: Partial<FormField> = {}) =>
+            words({}, values, { fields: [{ ...first, ...field }, other] });
+        const taken = 'This element has a value of another kind. Clear that one to fill this one.';
+        expect(words2({})).toBe('Pulse Rate Rate text');
+        expect(words2({ r: '96' })).toBe(`Pulse Rate Rate text ${taken}`);
+        expect(words2({ o: 'fast' })).toBe(`Pulse Rate ${taken} Rate text`);
+        const locked = { reason: 'unlisted' as const, texts: ['96'] };
+        expect(words2({}, { locked })).toContain('of another kind, which this form cannot change.');
+        const stored = { mandatory: true, clearing: { parts: [], clusters: [], stays: 'Pulse' } };
+        expect(words2({}, stored)).toContain('cannot be left empty');
+        expect(words2({ o: 'fast' }, stored)).toBe('Pulse Rate Rate text');
     });
 
     it('counts the stored values it does not show', () => {

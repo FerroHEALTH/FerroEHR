@@ -38,9 +38,10 @@ use serde_json::{Map, Value};
 use crate::cdr::carried::{CarryError, Stored};
 use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::views::edited::keys::{
-    below, element_of, given_text, is_data, is_of_the_element, says_why_null, stays_with, uid_key,
+    element_of, given_text, is_data, is_of_the_element, says_why_null, stays_with, uid_key,
 };
 use crate::views::edited::places::Places;
+use crate::views::form::kinds::{below, taken};
 use crate::views::form::{Field, Form, Refusal, Unwritten, given, text_of};
 
 /// Why a composition does not open in the form of its template.
@@ -139,7 +140,6 @@ impl EditedComposition {
             for field in &mut group.fields {
                 places.describe(field);
             }
-            places.set_beside(&mut group.fields);
             group.more = places.more(&group.fields);
         }
         Ok(Self {
@@ -203,7 +203,7 @@ impl EditedComposition {
                 .fields()
                 .filter(|field| !is_unchanged(field, values, &filled))
                 .find(refused_alone)
-                .map(first_input);
+                .map(|field| field.first_key().to_owned());
             Unsaved::Carry { key, source }
         })
     }
@@ -257,10 +257,7 @@ impl EditedComposition {
                 continue;
             }
             if field.locked.is_some() {
-                return Err(Unwritten::Value {
-                    key: first_input(field),
-                    refusal: Refusal::Locked,
-                });
+                return Err(Unwritten::whole(field, Refusal::Locked));
             }
             if field
                 .inputs
@@ -287,15 +284,13 @@ impl EditedComposition {
             field.write(values, &mut document)?;
             written.push(field.key.clone());
         }
-        let is_emptied = |key: &String| emptied.iter().any(|field| field.key == *key);
-        if let Some(field) = self.form.fields().find(|field| {
-            let taken = field.beside.as_ref().is_some_and(|key| !is_emptied(key));
-            taken && written.contains(&field.key)
-        }) {
-            return Err(Unwritten::Value {
-                key: first_input(field),
-                refusal: Refusal::Taken,
-            });
+        let is_given = |field: &Field| written.contains(&field.key);
+        let has_value = |field: &Field| {
+            is_given(field)
+                || (holds(field, &filled) && !emptied.iter().any(|other| other.key == field.key))
+        };
+        if let Some(field) = taken(&self.form, is_given, has_value) {
+            return Err(Unwritten::whole(field, Refusal::Taken));
         }
         let mut cleared = BTreeSet::new();
         for field in emptied {
@@ -307,10 +302,7 @@ impl EditedComposition {
             let replaced = element
                 .is_some_and(|element| written.iter().any(|key| below(key, &element).is_some()));
             if field.mandatory && !replaced {
-                return Err(Unwritten::Value {
-                    key: first_input(field),
-                    refusal: Refusal::Required,
-                });
+                return Err(Unwritten::whole(field, Refusal::Required));
             }
             match mark.filter(|_| !replaced) {
                 Some(mark) => {
@@ -329,11 +321,15 @@ impl EditedComposition {
     }
 }
 
-/// The key of the first input of `field`, which a refusal of the whole field
-/// is drawn at.
-fn first_input(field: &Field) -> String {
-    let input = field.inputs.first();
-    input.map_or_else(|| field.key.clone(), |input| input.key.clone())
+/// Whether the version holds a value `field` shows: in an input, by `filled`,
+/// the texts of them all, or as the text of a locked field.
+fn holds(field: &Field, filled: &BTreeMap<String, String>) -> bool {
+    let locked = field.locked.as_ref();
+    locked.is_some_and(|locked| !locked.texts.is_empty())
+        || field
+            .inputs
+            .iter()
+            .any(|input| filled.contains_key(&input.key))
 }
 
 /// Whether the posted `values` say of `field` what `filled`, the form of the
