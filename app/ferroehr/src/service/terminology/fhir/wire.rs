@@ -12,6 +12,7 @@ use ferrobridge_term::outcome::{
 use ferrobridge_term::request::{Coded, Subsumption, Validation};
 use ferrohealth_smart::config::ServerTls;
 use http::StatusCode;
+use openehr_rm::draft::access_control::terminology::hl7;
 
 use super::{
     Absence, CHILD_RELATION, ENDPOINT_REFUSED, Expansion, FhirTerminologyProvider, Looked,
@@ -220,15 +221,23 @@ impl FhirTerminologyProvider {
 /// so the `$expand` hierarchy is not lost.
 pub(super) fn collect(member: &ExpansionContains, out: &mut Expansion) {
     if let Some(code) = &member.code {
+        let code_system = member
+            .system
+            .as_deref()
+            .map(|system| hl7::identifier(system).unwrap_or(system).to_owned());
         let entry = match &member.display {
             Some(text) => TermEntry::Defined(DefinedTerm {
                 code: code.clone(),
+                code_system,
                 text: text.clone(),
                 language: None,
                 is_preferred_term: None,
                 attributes: None,
             }),
-            None => TermEntry::Bare(TermCode { code: code.clone() }),
+            None => TermEntry::Bare(TermCode {
+                code: code.clone(),
+                code_system,
+            }),
         };
         out.terms.insert(code.clone(), entry);
 

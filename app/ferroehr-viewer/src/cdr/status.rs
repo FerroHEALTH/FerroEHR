@@ -51,6 +51,31 @@ pub fn audit_details(code: &str, reason: &str) -> Result<String, UnsendableReaso
 /// content of a version.
 pub const MODIFICATION: &str = "251";
 
+/// The `PUT` to `path` that commits `body` as the version after `replaces`.
+///
+/// `audit` travels as its `openehr-audit-details`, and no representation
+/// is asked for (ITS-REST 1.1.0 overview, "If-Match and accidental
+/// overwrites").
+///
+/// # Errors
+/// Returns [`CdrError::Call`] when a header value or the body cannot be
+/// written.
+pub fn version_put(
+    path: String,
+    replaces: &str,
+    body: &impl serde::Serialize,
+    audit: &str,
+) -> Result<Request, CdrError> {
+    let mut request = Request::new(Method::PUT, path);
+    request
+        .header("If-Match", &format!("\"{replaces}\""))
+        .and_then(|()| request.header("Prefer", "return=minimal"))
+        .and_then(|()| request.header(AUDIT_DETAILS, audit))
+        .and_then(|()| request.json_body(body, None))
+        .map_err(|source: ClientError| CdrError::Call { source })?;
+    Ok(request)
+}
+
 impl Cdr {
     /// Reads the EHR `ehr_id` (`GET {api}ehr/{ehr_id}`).
     ///
@@ -120,13 +145,7 @@ impl Cdr {
         status: &EhrStatus,
         audit: &str,
     ) -> Result<(), CdrError> {
-        let mut request = Request::new(Method::PUT, format!("/ehr/{ehr_id}/ehr_status"));
-        request
-            .header("If-Match", &format!("\"{replaces}\""))
-            .and_then(|()| request.header("Prefer", "return=minimal"))
-            .and_then(|()| request.header(AUDIT_DETAILS, audit))
-            .and_then(|()| request.json_body(status, None))
-            .map_err(|source: ClientError| CdrError::Call { source })?;
+        let request = version_put(format!("/ehr/{ehr_id}/ehr_status"), replaces, status, audit)?;
         self.answer(&self.api, request, credential, StatusCode::NO_CONTENT)
             .await
             .map(drop)

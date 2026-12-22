@@ -374,6 +374,7 @@ impl FhirTerminologyProvider {
             code.to_owned(),
             TermEntry::Defined(DefinedTerm {
                 code: code.to_owned(),
+                code_system: None,
                 text,
                 language: None,
                 is_preferred_term: None,
@@ -597,6 +598,27 @@ mod tests {
             let child = relations.get(CHILD_RELATION).expect("child relation");
             assert_eq!(child.external_code.as_deref(), Some(FHIR_CHILD_PROPERTY));
             assert_eq!(child.local_code, None);
+        }
+
+        #[test]
+        fn each_member_names_its_code_system() {
+            let mut hl7 = entry(Some("RESP"), Some("Responsible party"), Vec::new());
+            hl7.system =
+                Some("http://terminology.hl7.org/CodeSystem/v3-ParticipationType".to_owned());
+            let mut unnamed = entry(Some("U"), None, Vec::new());
+            unnamed.system = None;
+            let vs = expansion(&[hl7, entry(Some("B"), None, Vec::new()), unnamed]);
+            let terms = vs
+                .into_extract("http://example/vs/mixed")
+                .terms
+                .expect("terms");
+            let system = |code: &str| match terms.get(code).expect("a member") {
+                TermEntry::Defined(term) => term.code_system.clone(),
+                TermEntry::Bare(term) => term.code_system.clone(),
+            };
+            assert_eq!(system("RESP").as_deref(), Some("HL7_ParticipationType"));
+            assert_eq!(system("B").as_deref(), Some("s"));
+            assert_eq!(system("U"), None);
         }
 
         #[test]
