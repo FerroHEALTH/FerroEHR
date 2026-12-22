@@ -10431,7 +10431,7 @@
           "terminology"
         ],
         "summary": "A term definition\n(`GET /terminology/{terminology_id}/term/{code}`).",
-        "description": "The optional `at_date` selects an effective-dated definition. An unknown\nterminology or code maps to `404`.\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
+        "description": "The optional `at_date` selects an effective-dated definition, and each\n`attribute` names a meta-model attribute the term carries. An unknown\nterminology or code maps to `404`.\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
         "operationId": "terminology_get_term",
         "parameters": [
           {
@@ -10460,6 +10460,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "attribute",
+            "in": "query",
+            "description": "A meta-model attribute the term carries, by name, once per attribute: a property of the terminology server's `CodeSystem/$lookup` (UCUM's `printSymbol`). The term's `attributes` holds each one the server returned.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         ],
         "responses": {
@@ -10468,6 +10480,16 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "An `attribute` query parameter names no attribute.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
               }
             }
           },

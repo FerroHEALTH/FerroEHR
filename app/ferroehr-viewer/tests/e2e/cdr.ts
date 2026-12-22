@@ -172,6 +172,13 @@ const PATIENT_LIST = 'extensions/v1/admin/patient-list';
  * composition. */
 const IMPORT_CHECK = 'extensions/v1/message/import-check';
 
+/** A UCUM unit's term, below the root, read with the attributes it names. */
+const UCUM_TERM = /^extensions\/v1\/terminology\/http:%2F%2Funitsofmeasure\.org\/term\/(.+)$/;
+
+/** The print symbols the stub's terminology answers, as FerroTERM answers UCUM `$lookup`; any other
+ * unit is unknown to it, so the page keeps its code. */
+const PRINT_SYMBOLS: Record<string, string> = { 'mm[Hg]': 'mm\u00a0Hg', Cel: '°C' };
+
 /** The access-delay register, below the root: a hold is recorded. */
 const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
 
@@ -552,6 +559,24 @@ const server = createServer((request, response) => {
                     : below === PATIENT_LIST
                       ? JSON.stringify({ patients: [], total: 0 })
                       : JSON.stringify([]),
+            );
+            return;
+        }
+        const ucum = request.method === 'GET' ? UCUM_TERM.exec(below ?? '') : null;
+        if (ucum?.[1]) {
+            const code = decodeURIComponent(ucum[1]);
+            const symbol = PRINT_SYMBOLS[code];
+            if (symbol === undefined || !url.searchParams.getAll('attribute').includes('printSymbol')) {
+                response.writeHead(404, headers);
+                response.end(JSON.stringify({ message: 'unknown term' }));
+                return;
+            }
+            response.writeHead(200, headers);
+            response.end(
+                JSON.stringify({
+                    terminology_id: 'http://unitsofmeasure.org',
+                    terms: { [code]: { code, text: code, attributes: { printSymbol: symbol } } },
+                }),
             );
             return;
         }

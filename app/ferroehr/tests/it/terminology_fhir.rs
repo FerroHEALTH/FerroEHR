@@ -164,7 +164,7 @@ async fn lookup_drives_has_term_and_get_term() {
     assert!(p.has_term(SURFACE_SYS, "B", None).await.expect("has_term"));
 
     let extract = p
-        .get_term(SURFACE_SYS, "B", None, None)
+        .get_term(SURFACE_SYS, "B", &[], None)
         .await
         .expect("get_term");
     let terms = extract.terms.expect("terms");
@@ -492,7 +492,7 @@ async fn an_invalid_code_refusal_is_an_unknown_term() {
 
     let p = provider(&server.uri());
     let err = p
-        .get_term(SURFACE_SYS, "nope", None, None)
+        .get_term(SURFACE_SYS, "nope", &[], None)
         .await
         .expect_err("an unknown term");
     assert!(
@@ -681,7 +681,7 @@ async fn a_lookup_answer_without_a_display_is_a_fault() {
 
     let p = provider(&server.uri());
     let err = p
-        .get_term(SURFACE_SYS, "B", None, None)
+        .get_term(SURFACE_SYS, "B", &[], None)
         .await
         .expect_err("a lookup without its display");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -707,4 +707,68 @@ async fn a_subsumes_outcome_outside_its_value_set_is_a_fault() {
         .await
         .expect_err("an outcome outside the value set");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
+}
+
+/// UCUM's code system URI, the terminology id that routes to the server.
+const UCUM: &str = "http://unitsofmeasure.org";
+
+/// A UCUM `$lookup` answer for `mm[Hg]` carrying its `printSymbol` property,
+/// as FHIR R4B `CodeSystem/$lookup` returns a property
+/// (<https://hl7.org/fhir/R4B/codesystem-operation-lookup.html>).
+fn ucum_found() -> serde_json::Value {
+    json!({
+        "resourceType": "Parameters",
+        "parameter": [
+            {"name": "name", "valueString": "UCUM"},
+            {"name": "display", "valueString": "mm[Hg]"},
+            {"name": "property", "part": [
+                {"name": "code", "valueCode": "printSymbol"},
+                {"name": "value", "valueString": "mm\u{a0}Hg"}
+            ]}
+        ]
+    })
+}
+
+/// The defined term `get_term` answers for `mm[Hg]` with `attributes` named.
+async fn mm_hg(attributes: &[String]) -> ferroehr::service::terminology::types::DefinedTerm {
+    let server = MockServer::start().await;
+    operation("/CodeSystem/$lookup")
+        .and(parameter("system", UCUM))
+        .and(parameter("code", "mm[Hg]"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ucum_found()))
+        .mount(&server)
+        .await;
+    let extract = provider(&server.uri())
+        .get_term(UCUM, "mm[Hg]", attributes, None)
+        .await
+        .expect("get_term");
+    match extract.terms.expect("terms").remove("mm[Hg]") {
+        Some(ferroehr::service::terminology::types::TermEntry::Defined(term)) => term,
+        other => panic!("expected a defined term, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_named_attribute_carries_the_lookup_property_as_the_server_wrote_it() {
+    let term = mm_hg(&["printSymbol".to_owned()]).await;
+    assert_eq!(term.text, "mm[Hg]");
+    assert_eq!(
+        term.attributes
+            .expect("the named attributes")
+            .get("printSymbol")
+            .map(String::as_str),
+        Some("mm\u{a0}Hg")
+    );
+}
+
+#[tokio::test]
+async fn an_attribute_the_server_did_not_return_is_absent() {
+    let term = mm_hg(&["definition".to_owned()]).await;
+    assert_eq!(term.attributes, Some(std::collections::BTreeMap::new()));
+}
+
+#[tokio::test]
+async fn a_term_read_naming_no_attribute_carries_no_attributes() {
+    let term = mm_hg(&[]).await;
+    assert_eq!(term.attributes, None);
 }

@@ -30,6 +30,7 @@ pub mod registers;
 pub mod status;
 pub mod stored;
 pub mod tags;
+pub mod units;
 
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;
