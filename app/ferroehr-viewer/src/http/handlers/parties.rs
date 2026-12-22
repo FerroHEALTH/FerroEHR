@@ -27,6 +27,13 @@ use crate::views::parties::{Listing, Parties, Row};
 use crate::views::patients::Window;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/parties", index);
+    route.post("/parties", search);
+    route.post("/parties/{uid}/identifier", reveal);
+}
+
 /// A search or a narrowing of the list.
 #[laravel::input]
 #[validate(anyone)]

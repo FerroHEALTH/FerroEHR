@@ -23,6 +23,12 @@ use crate::views::part::Part;
 use crate::views::party::{Details, Header, PartyPage, Tab, relationships, targets};
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/parties/{uid}", show);
+    route.get("/parties/{uid}/details", details);
+}
+
 /// `GET /parties/{uid}`: the party and its relationships.
 pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<Uuid>) -> Page {
     let page = match read(&cdr, &credential, uid).await {

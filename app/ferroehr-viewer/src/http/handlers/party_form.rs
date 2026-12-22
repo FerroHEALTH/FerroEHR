@@ -26,6 +26,14 @@ use crate::views::part::Part;
 use crate::views::party_form::{Choice, Draft, PartyForm};
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/parties/new", new);
+    route.post("/parties/new", create);
+    route.get("/parties/{uid}/edit", edit);
+    route.put("/parties/{uid}", update);
+}
+
 /// The most parties "part of" chooses among, of each kind.
 const MOST_CHOICES: u16 = 100;
 
