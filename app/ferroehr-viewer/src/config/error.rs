@@ -39,6 +39,9 @@ pub enum Error {
     /// A time zone the bundled IANA database does not hold.
     #[error("`site.time_zone` names no time zone of the IANA database")]
     TimeZone,
+    /// A territory the ISO 3166-1 code set does not hold.
+    #[error("`site.territory` names no ISO 3166-1 country code")]
+    Territory,
     /// `[cdr.tls]` names material that does not read or is refused.
     #[error("`cdr.tls` is refused")]
     Tls {
