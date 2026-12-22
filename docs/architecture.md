@@ -838,8 +838,12 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `atna_audit_parked_total`, the `audit_delivery` indicator `DEGRADED` while
   any is parked, logged at `ERROR` by its id) and the cursor moves past it
   only because it is parked; it stays until an operator retries it (offered
-  before the cursor's next record) or dismisses it (`{ext}/admin/audit-delivery`,
-  each act a system record naming the operator). Retention removes or
+  before the cursor's next record), alone or with every other, or dismisses
+  it (`{ext}/admin/audit-delivery`, each act a system record naming the
+  operator). The cursor's row also holds what the sink delivered on the UTC
+  day, when it last did, and the class of its last failed attempt, which
+  `ihe-atna`'s forwarder reports (`Outbox::failed`), so every replica shows an
+  operator the same. Retention removes or
   replaces a record a configured sink has not delivered only a day after its
   end (`DELIVERY_GRACE_DAYS`), and parks it then ('reaped', 'tombstoned');
   a tombstone has no projection to deliver. Our own design.
