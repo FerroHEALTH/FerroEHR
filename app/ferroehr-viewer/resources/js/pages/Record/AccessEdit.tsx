@@ -296,9 +296,7 @@ function EditForm({
                                                     ? words.names(directive as AccessDirective)
                                                     : t.everyone}
                                             </TableCell>
-                                            <TableCell className="whitespace-nowrap">
-                                                {words.period(directive)}
-                                            </TableCell>
+                                            <TableCell oneLine>{words.period(directive)}</TableCell>
                                             <TableCell>
                                                 {directive.effect === 'deny' ? (
                                                     <Switch

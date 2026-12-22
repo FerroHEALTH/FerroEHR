@@ -110,9 +110,7 @@ function Reached({ entry }: Readonly<{ entry: Extract<LogRecord, { kind: 'entry'
                             {entry.reached.map((item, index) => (
                                 <TableRow key={`${index} ${item.version ?? ''}`}>
                                     <TableCell>{words.type(item.rmType) ?? t.notApplicable}</TableCell>
-                                    <TableCell className="whitespace-normal">
-                                        {item.template ?? t.notApplicable}
-                                    </TableCell>
+                                    <TableCell>{item.template ?? t.notApplicable}</TableCell>
                                     <TableCell>
                                         {item.version ? (
                                             <code className="font-mono text-xs" title={item.version}>

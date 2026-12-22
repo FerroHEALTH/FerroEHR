@@ -60,7 +60,7 @@ export default function Registers({ registers }: Readonly<Props>) {
                                             <TableCell className="text-right tabular-nums">
                                                 {number(held.value.entries)}
                                             </TableCell>
-                                            <TableCell className="text-muted-foreground whitespace-nowrap">
+                                            <TableCell oneLine className="text-muted-foreground">
                                                 {held.value.changed ? moment(held.value.changed) : t.never}
                                             </TableCell>
                                             <TableCell>

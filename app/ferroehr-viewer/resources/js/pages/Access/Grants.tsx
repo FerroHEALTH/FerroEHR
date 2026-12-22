@@ -124,11 +124,13 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
         {
             id: 'valid',
             header: t.valid,
-            cell: ({ row }) => <span className="whitespace-nowrap">{validity(row.original.validity)}</span>,
+            meta: { oneLine: true },
+            cell: ({ row }) => validity(row.original.validity),
         },
         {
             id: 'inForce',
             header: t.inForce,
+            meta: { oneLine: true },
             cell: ({ row }) => (
                 <StatusBadge tone={row.original.inForce ? 'ok' : 'neutral'}>
                     {row.original.inForce ? t.yes : t.ended}

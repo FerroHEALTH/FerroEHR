@@ -111,18 +111,16 @@ export default function RecordCompositions({
         {
             id: 'start',
             header: t.start,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (
-                <span className="text-muted-foreground whitespace-nowrap">
-                    {row.original.start ? moment(row.original.start) : ''}
-                </span>
+                <span className="text-muted-foreground">{row.original.start ? moment(row.original.start) : ''}</span>
             ),
         },
         {
             id: 'version',
             header: t.version,
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             enableSorting: false,
             cell: ({ row }) =>
                 row.original.version !== null ? (

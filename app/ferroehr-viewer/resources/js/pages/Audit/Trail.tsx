@@ -120,6 +120,7 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
         {
             id: 'time',
             header: t.time,
+            meta: { oneLine: true },
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{moment(row.original.recorded)}</span>,
         },
@@ -141,14 +142,15 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
         {
             id: 'action',
             header: t.action,
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (row.original.action ? t.actions[row.original.action] : ''),
-            meta: { phone: 'under' },
         },
         { id: 'patient', header: t.patient, enableSorting: false, cell: ({ row }) => patient(row.original.subject) },
         {
             id: 'outcome',
             header: t.outcome,
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) =>
                 row.original.outcome ? (
@@ -156,7 +158,6 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                 ) : (
                     ''
                 ),
-            meta: { phone: 'under' },
         },
     ];
 

@@ -79,7 +79,7 @@ function Changes({ version, previous }: Readonly<{ version: ShownVersion; previo
                                 <TableRow key={change.label}>
                                     <TableCell
                                         className={[
-                                            'align-top whitespace-normal',
+                                            'align-top',
                                             change.before === change.after
                                                 ? 'text-muted-foreground'
                                                 : change.before !== null &&
@@ -92,7 +92,7 @@ function Changes({ version, previous }: Readonly<{ version: ShownVersion; previo
                                     </TableCell>
                                     <TableCell
                                         className={[
-                                            'align-top whitespace-normal',
+                                            'align-top',
                                             change.before === change.after
                                                 ? 'text-muted-foreground'
                                                 : change.after !== null &&
@@ -194,7 +194,7 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                                         v{n}
                                                     </Link>
                                                 </TableCell>
-                                                <TableCell phone="under" className="whitespace-nowrap">
+                                                <TableCell phone="under" oneLine>
                                                     {revision.commit ? moment(revision.commit.committed) : ''}
                                                 </TableCell>
                                                 <TableCell phone="hide">{revision.commit?.committer ?? ''}</TableCell>
