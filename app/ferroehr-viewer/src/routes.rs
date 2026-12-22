@@ -50,6 +50,7 @@ pub fn web(route: &mut Router) {
         handlers::give::routes(route);
         handlers::help::routes(route);
         handlers::launch::routes(route);
+        handlers::marks::routes(route);
         handlers::parties::routes(route);
         handlers::party::routes(route);
         handlers::party_form::routes(route);

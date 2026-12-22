@@ -52,6 +52,8 @@ mod help;
 #[cfg(test)]
 mod launch;
 #[cfg(test)]
+mod marks;
+#[cfg(test)]
 mod parties;
 #[cfg(test)]
 mod party;
