@@ -1919,7 +1919,7 @@ The facts added since 6.0.0-rc12, checked in every text in scope:
 
 - **The read of one audit record** (#7876); the [audit integrity](../audit-integrity.md#retrieving-audit-records-iti-81) page names the read, its admin role and its `404`s as the change wrote them, and the [hazard log](hazard-log.md) is changed below.
 - **Tables that hold real data** (#7996): a long name wraps and the first column and the header row stay in view; the book's captures show the pages as they now are.
-- **The demo account on the sign-in page** (#7993); [the viewer](../viewer/index.md) says who can read it, that it is off unless configured, and that it must never open real data. The hosted sandbox's file names its own, which visitors see once the sandbox runs a release that carries the setting.
+- **The demo account on the sign-in page** (#7993); [the viewer](../viewer/index.md) says who can read it, that it is off unless configured, and that it must never open real data. The hosted sandbox shows its own once it runs this candidate.
 - **A name shown once** (#8001), and a masked id with its namespace beneath it (#8000); [parties](../viewer/parties.md) says where the full name is read from and what a rename keeps.
 - **A SMART app launched from a patient's record** (#7779); [SMART App Launch](../smart-app-launch.md) names what the viewer sends, what the specification leaves open and the two cases in which the viewer refuses to start. The probe of the launch in the hospital scenario is still open on #7779, and the page claims no such run.
 - **The later viewer pages** (a record's access settings and their edit, its directory, its care relationships, the audit trail with its principal filter and export, the query builder, the AQL editor, the cohort count, the retention register, a new party and its edit, a role of the access policy given to a party, a unit's UCUM print symbol; #7836, #7832, #7835, #7866, #7973, #7862, #7861, #7884, #7886, #7881, #7871, #7805); [the viewer](../viewer/index.md) and its pages describe each with CI's captures.
@@ -1934,6 +1934,7 @@ The facts added since 6.0.0-rc12, checked in every text in scope:
 
 - **The logging component's versions:** the [hazard log](hazard-log.md) named `ehds-logging` and `ihe-atna` 0.45.0; it now names 0.50.0, which `Cargo.toml` pins, and the read of one audit record beside the search.
 - **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 45.0.0-rc13 and image 6.0.0-rc13.
+- **The public sandbox's release:** the reviews of the earlier 6.0.0 candidates left open that the sandbox stays on 5.7.0, since a pre-release moves no `latest` tag. The sandbox runs the 6.0.0 candidates, each rolled onto it by hand (#6717), and served 6.0.0-rc12 on the day of this review. This review states it so; the dated reviews stay as they were written.
 
 ### Read and kept on 2026-12-22, for 6.0.0-rc13
 
@@ -1941,5 +1942,5 @@ The facts added since 6.0.0-rc12, checked in every text in scope:
 
 ### Left open on 2026-12-22, for 6.0.0-rc13
 
-- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The public sandbox serves 6.0.0-rc12 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
 - The performance verdict of a release candidate is advisory.
