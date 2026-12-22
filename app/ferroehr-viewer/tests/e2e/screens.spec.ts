@@ -887,3 +887,14 @@ test('uploading an archetype', async ({ page }) => {
     await page.getByRole('button', { name: 'Upload the archetype' }).click();
     await expect(page.getByText('The CDR stored the archetype.')).toBeVisible();
 });
+
+test("a template's compositions", async ({ page }) => {
+    await page.goto('/templates/Example%20vital%20signs.v1');
+    await page.getByRole('link', { name: 'Compositions', exact: true }).click();
+    await expect(page.getByText('41,220 compositions, 2,914 today')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Robin Example/ })).toBeVisible();
+    await capture(page, 'template-compositions');
+    await page.getByPlaceholder('Search by patient').fill('Jordan');
+    await page.getByPlaceholder('Search by patient').press('Enter');
+    await expect(page).toHaveURL(/\/templates\/Example%20vital%20signs\.v1\/compositions$/);
+});

@@ -9,6 +9,7 @@ export const template: typeof en.template = {
     tree: 'Boom',
     web: 'Webtemplate',
     source: 'Bron',
+    compositionsTab: 'Composities',
     adl14: 'ADL 1.4 operationele template',
     adl2: 'ADL 2 operationele template',
     archetypes: '{count} archetypes',

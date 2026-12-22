@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 /** The views of a template's page, and the files it serves. */
-export type TemplateView = 'tree' | 'web' | 'source' | 'download' | 'example';
+export type TemplateView = 'tree' | 'web' | 'source' | 'compositions' | 'download' | 'example';
 
 /** The address of a template's page, or of one of its views. */
 export function templateHref(id: string, view: TemplateView = 'tree'): string {

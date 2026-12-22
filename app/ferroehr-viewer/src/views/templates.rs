@@ -108,7 +108,7 @@ pub struct Listing<R> {
     /// The page's rows.
     pub rows: Vec<R>,
     /// How many rows the narrowing keeps.
-    pub total: usize,
+    pub total: u64,
     /// The zero-based page.
     pub index: u32,
     /// The page size.
@@ -117,8 +117,8 @@ pub struct Listing<R> {
 
 /// The page of `kept` in `window`.
 #[must_use]
-pub fn page<R>(kept: Vec<R>, window: Window) -> (Vec<R>, usize) {
-    let total = kept.len();
+pub fn page<R>(kept: Vec<R>, window: Window) -> (Vec<R>, u64) {
+    let total = u64::try_from(kept.len()).unwrap_or(u64::MAX);
     let skip = usize::try_from(window.index)
         .unwrap_or(usize::MAX)
         .saturating_mul(usize::from(window.size));

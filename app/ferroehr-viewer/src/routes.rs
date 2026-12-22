@@ -15,7 +15,8 @@ use laravel::routing::Router;
 use crate::http::handlers::{
     access, access_log, aql, archetype, archetype_upload, archetypes, auth, compose, composition,
     compositions, contributions, dashboard, ehrs, errors, help, parties, party, patients,
-    preferences, record, status, stored, tags, template, template_upload, templates,
+    preferences, record, status, stored, tags, template, template_compositions, template_upload,
+    templates,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -57,6 +58,7 @@ pub fn web(route: &mut Router) {
         stored::routes(route);
         tags::routes(route);
         template::routes(route);
+        template_compositions::routes(route);
         template_upload::routes(route);
         templates::routes(route);
     });

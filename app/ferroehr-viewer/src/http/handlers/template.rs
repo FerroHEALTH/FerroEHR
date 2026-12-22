@@ -49,7 +49,7 @@ pub struct SourceQuery {
 
 /// The template `template_id` among both lists of the CDR: `Ok(None)` when
 /// neither holds it.
-async fn held(
+pub(crate) async fn held(
     cdr: &Cdr,
     credential: &Credential,
     template_id: &str,

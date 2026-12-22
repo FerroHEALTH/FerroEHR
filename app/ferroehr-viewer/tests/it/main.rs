@@ -66,6 +66,8 @@ mod tags;
 #[cfg(test)]
 mod template;
 #[cfg(test)]
+mod template_compositions;
+#[cfg(test)]
 mod template_upload;
 #[cfg(test)]
 mod templates;

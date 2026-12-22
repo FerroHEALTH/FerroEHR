@@ -33,6 +33,7 @@ import { summary } from '@/pages/Record/Summary.en';
 import { tags } from '@/pages/Record/Tags.en';
 import { versions } from '@/pages/Record/Versions.en';
 import { template } from '@/pages/Template.en';
+import { templateCompositions } from '@/pages/TemplateCompositions.en';
 import { templateUpload } from '@/pages/TemplateUpload.en';
 import { templates } from '@/pages/Templates.en';
 /** The viewer's own words in English; the shell's words come from `@ferrohealth/ui`. */
@@ -223,6 +224,7 @@ export const en = {
     summary,
     tags,
     template,
+    templateCompositions,
     templateUpload,
     templates,
     versions,

@@ -27,6 +27,7 @@ pub mod status;
 pub mod stored;
 pub mod tags;
 pub mod template;
+pub mod template_compositions;
 pub mod template_upload;
 pub mod templates;
 pub mod upload;

@@ -40,7 +40,7 @@ const ORDER: &str = " ORDER BY c/context/start_time/value DESC";
 const TEMPLATE: &str = "c/archetype_details/template_id/value";
 
 /// The path a composer filter compares.
-const COMPOSER: &str = "c/composer/name";
+pub(crate) const COMPOSER: &str = "c/composer/name";
 
 /// The templates the record's compositions use.
 pub const TEMPLATES: &str = "SELECT DISTINCT c/archetype_details/template_id/value \
@@ -157,7 +157,7 @@ impl std::fmt::Debug for Listed {
 ///
 /// # Errors
 /// Returns [`CdrError::Shape`] when a row has other than `width` cells.
-fn texts(set: ResultSet, width: usize) -> Result<Vec<Vec<Option<String>>>, CdrError> {
+pub(crate) fn texts(set: ResultSet, width: usize) -> Result<Vec<Vec<Option<String>>>, CdrError> {
     set.rows
         .into_iter()
         .map(|row| {

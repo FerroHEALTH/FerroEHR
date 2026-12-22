@@ -70,6 +70,8 @@ function countFixture(aql: string): string {
     if (aql.startsWith('SELECT DISTINCT c/composer')) return 'record-composers.json';
     if (aql.includes('c/archetype_details/template_id/value, c/composer/name')) return 'record-compositions.json';
     if (aql.startsWith('SELECT COUNT(c/uid/value)') && aql.includes('$ehr_id')) return 'count-record-compositions.json';
+    if (aql.startsWith('SELECT e/ehr_id/value, c/uid/value')) return 'template-compositions.json';
+    if (aql.includes('$template') && aql.includes('$from')) return 'count-template-compositions-today.json';
     if (aql.includes('$template')) return 'count-template-compositions.json';
     if (aql.includes('problem_diagnosis')) return 'record-problems.json';
     if (aql.includes('laboratory_test_analyte')) return 'record-results.json';

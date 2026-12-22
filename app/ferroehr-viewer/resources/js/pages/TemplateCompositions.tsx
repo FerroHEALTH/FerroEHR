@@ -1,0 +1,244 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import {
+    DataTable,
+    DataTableFacet,
+    dateWriter,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    useFormat,
+    useLocale,
+    utcDay,
+    type DataTableColumn,
+    type PageSize,
+} from '@ferrohealth/ui';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+
+import { FailureNote } from '@/components/FailureNote';
+import { TemplateHeader } from '@/components/TemplateHeader';
+import { useViewerMessages } from '@/lang';
+import { compositionHref, recordHref } from '@/lib/ehr';
+import { counted, fill } from '@/lib/format';
+import { templateHref } from '@/lib/template';
+import type { FrameProps } from '@/types/global';
+import type { CompositionRow, NamedPatient, Part, TemplateRow } from '@/types/view';
+
+/** One composition of the page (`views::template_compositions::Row`). */
+type Row = Omit<CompositionRow, 'template'> & { ehrId: string };
+
+/** The patient of a record on the page (`views::template_compositions::Person`). */
+type Person = NamedPatient & { subjectLast: string | null };
+
+/** The page's props (`views::template_compositions::TemplateCompositions`). */
+type Props = {
+    page: {
+        id: string;
+        header: Part<TemplateRow>;
+        search: string;
+        tooMany: number | null;
+        days: number | null;
+        composers: string[];
+        listing: Part<{ rows: Row[]; total: number; index: number; size: PageSize }>;
+        patients: Part<Person[]>;
+        options: Part<string[]>;
+        today: number | null;
+    };
+};
+
+/** What narrows the list, as the page posts it. */
+type Narrowing = { q: string; days: number | null; composer: string[] };
+
+/** The periods the filter offers, in days back. */
+const PERIODS = ['all', '7', '30', '365'];
+
+/**
+ * The compositions committed against a template, newest first, with the patient, composer, start
+ * and version of each, narrowed by a patient search, a period and composers. A narrowing travels
+ * in a POST body, so no name reaches an address.
+ */
+export default function TemplateCompositions({ page }: Readonly<Props>) {
+    const t = useViewerMessages().templateCompositions;
+    const { number, moment } = useFormat();
+    const locale = useLocale();
+    const { preferences } = usePage().props;
+    const [term, setTerm] = useState(page.search);
+    const { listing, options, patients } = page;
+    const read = listing.state === 'read' ? listing.value : null;
+    const subjects = new Map(
+        patients.state === 'read' ? patients.value.map((subject) => [subject.ehrId, subject] as const) : [],
+    );
+    const narrowing: Narrowing = { q: page.search, days: page.days, composer: page.composers };
+    const narrowed = page.search !== '' || page.days !== null || page.composers.length > 0;
+    // A date of birth is a calendar day, so it is written in no time zone of its own.
+    const day = dateWriter(locale, 'UTC', preferences.dateFormat);
+
+    const visit = (next: Narrowing, index = 0, size?: PageSize) => {
+        const href = templateHref(page.id, 'compositions');
+        if (next.q === '' && next.days === null && next.composer.length === 0)
+            router.get(href, size ? { page: index, size } : {});
+        else router.post(href, { ...next, page: index, size });
+    };
+
+    const columns: DataTableColumn<Row>[] = [
+        {
+            id: 'patient',
+            header: t.patient,
+            enableSorting: false,
+            cell: ({ row }) => {
+                const subject = subjects.get(row.original.ehrId);
+                const facts = [
+                    subject?.sex,
+                    subject?.birthDate ? day.date(utcDay(subject.birthDate)) : null,
+                    subject?.subjectLast ? `•••• ${subject.subjectLast}` : null,
+                ].filter(Boolean);
+                return (
+                    <Link href={recordHref(row.original.ehrId)} className="flex flex-col leading-tight hover:underline">
+                        <span className="font-medium">{subject?.name ?? t.noCard}</span>
+                        <span className="text-muted-foreground text-xs">{facts.join(' · ')}</span>
+                    </Link>
+                );
+            },
+        },
+        {
+            id: 'composition',
+            header: t.composition,
+            meta: { phone: 'under' },
+            enableSorting: false,
+            cell: ({ row }) =>
+                row.original.uid ? (
+                    <Link
+                        href={compositionHref(row.original.ehrId, row.original.uid)}
+                        className="decoration-border font-medium underline underline-offset-3 hover:decoration-current"
+                    >
+                        {row.original.name ?? t.unnamed}
+                    </Link>
+                ) : (
+                    (row.original.name ?? t.unnamed)
+                ),
+        },
+        {
+            id: 'start',
+            header: t.start,
+            meta: { phone: 'under' },
+            enableSorting: false,
+            cell: ({ row }) => (
+                <span className="whitespace-nowrap">{row.original.start ? moment(row.original.start) : ''}</span>
+            ),
+        },
+        {
+            id: 'composer',
+            header: t.composer,
+            meta: { phone: 'hide' },
+            enableSorting: false,
+            cell: ({ row }) => row.original.composer ?? '',
+        },
+        {
+            id: 'version',
+            header: t.version,
+            meta: { phone: 'hide' },
+            enableSorting: false,
+            cell: ({ row }) =>
+                row.original.version === null ? '' : <span className="tabular-nums">v{row.original.version}</span>,
+        },
+    ];
+    const periods = PERIODS.map((value) => ({ value, label: t.periods[value] ?? value }));
+    const empty =
+        listing.state === 'failed' ? (
+            <FailureNote failure={listing.failure} />
+        ) : (
+            <p className="text-muted-foreground text-sm">
+                {page.tooMany !== null
+                    ? fill(t.tooMany, { count: number(page.tooMany) })
+                    : narrowed
+                      ? t.noMatch
+                      : t.none}
+            </p>
+        );
+    return (
+        <>
+            <Head title={page.id} />
+            <div className="flex flex-col gap-6">
+                <TemplateHeader id={page.id} header={page.header} tab="compositions" />
+                {patients.state === 'failed' ? <FailureNote failure={patients.failure} /> : null}
+                <DataTable
+                    caption={t.caption}
+                    columns={columns}
+                    rows={read?.rows ?? []}
+                    rowId={(row) => row.uid ?? `${row.ehrId}-${row.start ?? ''}`}
+                    page={
+                        read
+                            ? { index: read.index, size: read.size, total: read.total }
+                            : { index: 0, size: 25, total: 0 }
+                    }
+                    sorting={[]}
+                    onSortingChange={() => undefined}
+                    onPageChange={({ index, size }) => visit(narrowing, index, size)}
+                    search={{
+                        kind: 'submit',
+                        value: term,
+                        onChange: setTerm,
+                        onSubmit: (value) => visit({ ...narrowing, q: value.trim() }),
+                        placeholder: t.search,
+                    }}
+                    filters={
+                        <>
+                            <Select
+                                items={periods}
+                                value={page.days === null ? 'all' : String(page.days)}
+                                onValueChange={(value) =>
+                                    visit({ ...narrowing, days: !value || value === 'all' ? null : Number(value) })
+                                }
+                            >
+                                <SelectTrigger aria-label={t.period} size="sm">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {periods.map((period) => (
+                                        <SelectItem key={period.value} value={period.value}>
+                                            {period.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            {options.state === 'read' ? (
+                                <DataTableFacet
+                                    title={t.composer}
+                                    options={options.value.map((value) => ({ value, label: value }))}
+                                    selected={narrowing.composer}
+                                    onChange={(composer) => visit({ ...narrowing, composer })}
+                                    clearLabel={t.clear}
+                                />
+                            ) : null}
+                        </>
+                    }
+                    rowActions={(row) => [
+                        ...(row.uid ? [{ id: 'open', label: t.open, href: compositionHref(row.ehrId, row.uid) }] : []),
+                        { id: 'record', label: t.record, href: recordHref(row.ehrId) },
+                    ]}
+                    empty={empty}
+                />
+                {options.state === 'failed' ? <FailureNote failure={options.failure} /> : null}
+                {read && page.tooMany === null ? (
+                    <p className="text-muted-foreground text-sm">
+                        {[
+                            counted(locale, read.total, t.count, number(read.total)),
+                            page.today === null ? null : fill(t.today, { count: number(page.today) }),
+                        ]
+                            .filter(Boolean)
+                            .join(', ')}
+                    </p>
+                ) : null}
+                <p className="text-muted-foreground text-sm">{t.note}</p>
+            </div>
+        </>
+    );
+}
+
+TemplateCompositions.layout = (props: Props): FrameProps => ({
+    crumbs: [{ nav: 'definitions' }, { nav: 'templates', href: '/templates' }, { title: props.page.id }],
+});

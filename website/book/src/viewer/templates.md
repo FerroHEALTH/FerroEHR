@@ -44,7 +44,7 @@ template as XML; an ADL 2 template offers **Download source**.
   ADMIN role. While a composition uses the template the CDR answers `409`,
   and the page says so.
 
-The page has three tabs:
+The page has four tabs:
 
 - **Tree:** every node of the web template
   (`GET /definition/template/adl1.4/{template_id}` with
@@ -64,9 +64,29 @@ The page has three tabs:
   `GET /definition/template/adl1.4/{template_id}/adl2`. An ADL 2 template
   shows its source (`Accept: text/plain`). The size and the SHA-256 of the
   text stand above it.
+- **Compositions:** the compositions committed against the template, at
+  `/templates/{template_id}/compositions`, newest first.
 
 The CDR serves a web template for an ADL 1.4 template only, so an ADL 2
 template's Tree and Web template tabs say so and point to its source.
+
+### The compositions of a template
+
+Each row shows the patient (name, sex, date of birth and the last characters
+of the identifier), the composition, when its context started, the composer
+and the version. The list is an AQL query run as you
+(`c/archetype_details/template_id/value = $template`), so the CDR leaves out
+the records you may not read and writes your view to its access log.
+
+- **Search by patient** takes a part of a name, a date of birth, an
+  identifier or an EHR id and asks the CDR's patient list. A search that finds
+  more than 20 patients lists nothing and says how many it found.
+- **Period** keeps the last 7, 30 or 365 days by the start of the context.
+- **Composer** offers the first 200 composers by name.
+
+The search and the filters travel in a `POST` body, so no name is in an
+address. The line under the list counts it, and for the whole list also the
+compositions that started today in the site's time zone.
 
 ## Uploading a template
 

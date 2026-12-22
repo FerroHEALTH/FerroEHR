@@ -33,6 +33,7 @@ import { summary } from '@/pages/Record/Summary.nl';
 import { tags } from '@/pages/Record/Tags.nl';
 import { versions } from '@/pages/Record/Versions.nl';
 import { template } from '@/pages/Template.nl';
+import { templateCompositions } from '@/pages/TemplateCompositions.nl';
 import { templateUpload } from '@/pages/TemplateUpload.nl';
 import { templates } from '@/pages/Templates.nl';
 import type { Messages } from './en';
@@ -225,6 +226,7 @@ export const nl: Messages = {
     summary,
     tags,
     template,
+    templateCompositions,
     templateUpload,
     templates,
     versions,

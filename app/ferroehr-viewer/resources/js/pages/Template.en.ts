@@ -7,6 +7,7 @@ export const template = {
     tree: 'Tree',
     web: 'Web template',
     source: 'Source',
+    compositionsTab: 'Compositions',
     adl14: 'ADL 1.4 operational template',
     adl2: 'ADL 2 operational template',
     archetypes: '{count} archetypes',

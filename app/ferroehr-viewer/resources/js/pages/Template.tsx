@@ -5,11 +5,8 @@ import {
     buttonVariants,
     Card,
     CardContent,
-    ConfirmDialog,
     CopyButton,
     JsonBlock,
-    PageHeader,
-    PageTabs,
     SegmentedChoice,
     Table,
     TableBody,
@@ -20,13 +17,13 @@ import {
     TableRow,
     useFormat,
 } from '@ferrohealth/ui';
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { BlocksIcon, DownloadIcon, FileJsonIcon } from 'lucide-react';
+import { Head, Link, router } from '@inertiajs/react';
+import { BlocksIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { NodeTree } from '@/components/NodeTree';
-import { RefusalAlert } from '@/components/RefusalAlert';
+import { TemplateHeader } from '@/components/TemplateHeader';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { rangeText } from '@/lib/range';
@@ -66,19 +63,8 @@ function PathFact({ label, path }: Readonly<{ label: string; path: string }>) {
  */
 export default function TemplatePageView({ template }: Readonly<{ template: TemplatePage }>) {
     const t = useViewerMessages().template;
-    const { number, date } = useFormat();
+    const { number } = useFormat();
     const [selected, setSelected] = useState(0);
-    const [deleting, setDeleting] = useState(false);
-    const [processing, setProcessing] = useState(false);
-    const { errors } = usePage().props;
-    const remove = () =>
-        router.delete(templateHref(template.id), {
-            onStart: () => setProcessing(true),
-            onFinish: () => {
-                setProcessing(false);
-                setDeleting(false);
-            },
-        });
     const { header, id, tab } = template;
     const row = header.state === 'read' ? header.value : null;
 
@@ -101,18 +87,6 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
         if (node.rmType === 'DV_TEXT') return t.freeText;
         return node.range ? rangeText(node.range, t.to) : '';
     };
-    const line = row
-        ? [
-              row.concept,
-              row.adl === '1.4' ? t.adl14 : t.adl2,
-              row.archetypes === null ? null : fill(t.archetypes, { count: number(row.archetypes) }),
-              row.compositions === null ? null : fill(t.compositions, { count: number(row.compositions) }),
-              fill(t.uploaded, { date: date(row.uploaded) }),
-          ]
-              .filter((part) => part !== null)
-              .join(' · ')
-        : undefined;
-
     const nodesPart = template.nodes;
     const nodes = nodesPart?.state === 'read' ? nodesPart.value : [];
     const node = nodes[selected] ?? nodes[0];
@@ -122,58 +96,7 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
         <>
             <Head title={id} />
             <div className="flex flex-col gap-6">
-                <RefusalAlert code={errors.cdr} explain={t.deleteStatus} />
-                <PageHeader
-                    title={id}
-                    description={line}
-                    primary={
-                        row?.adl === '1.4' ? (
-                            <Link href={buildHref(id)} className={buttonVariants()}>
-                                <BlocksIcon aria-hidden="true" />
-                                {t.build}
-                            </Link>
-                        ) : undefined
-                    }
-                    secondary={
-                        row ? (
-                            <a
-                                href={templateHref(id, 'download')}
-                                download
-                                className={buttonVariants({ variant: 'outline' })}
-                            >
-                                <DownloadIcon aria-hidden="true" />
-                                {row.adl === '1.4' ? t.downloadOpt : t.downloadSource}
-                            </a>
-                        ) : undefined
-                    }
-                    more={
-                        row
-                            ? [
-                                  {
-                                      id: 'example',
-                                      label: t.example,
-                                      icon: <FileJsonIcon aria-hidden="true" />,
-                                      onSelect: () => window.location.assign(templateHref(id, 'example')),
-                                  },
-                                  {
-                                      id: 'delete',
-                                      label: t.delete,
-                                      destructive: true,
-                                      onSelect: () => setDeleting(true),
-                                  },
-                              ]
-                            : undefined
-                    }
-                />
-                {header.state === 'failed' ? <FailureNote failure={header.failure} /> : null}
-                <PageTabs
-                    label={t.views}
-                    tabs={[
-                        { title: t.tree, href: templateHref(id), isActive: tab === 'tree' },
-                        { title: t.web, href: templateHref(id, 'web'), isActive: tab === 'web' },
-                        { title: t.source, href: templateHref(id, 'source'), isActive: tab === 'source' },
-                    ]}
-                />
+                <TemplateHeader id={id} header={header} tab={tab} />
                 {onlyAdl14 ? <p className="text-muted-foreground text-sm">{t.adl2NoWeb}</p> : null}
                 {nodesPart?.state === 'failed' ? <FailureNote failure={nodesPart.failure} /> : null}
                 {tab === 'tree' && node ? (
@@ -309,20 +232,6 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
                         </div>
                     )
                 ) : null}
-                <ConfirmDialog
-                    open={deleting}
-                    onOpenChange={setDeleting}
-                    title={fill(t.deleteTitle, { id })}
-                    description={t.deleteLine}
-                    confirmLabel={t.deleteConfirm}
-                    onConfirm={remove}
-                    destructive
-                    typeToConfirm={id}
-                    typeToConfirmLabel={t.deleteType}
-                    processing={processing}
-                >
-                    <p className="text-muted-foreground text-sm">{t.deleteRole}</p>
-                </ConfirmDialog>
             </div>
         </>
     );
