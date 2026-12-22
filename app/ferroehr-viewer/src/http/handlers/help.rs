@@ -3,10 +3,12 @@
 
 //! `GET /help`: the book, what is new, the diagnostic and About.
 //!
-//! About states this build of the viewer (`crate::about`) and the CDR's own
-//! release and the ITS-REST release it implements, read from its public
-//! status document; a read that fails is drawn as its failure beside the
-//! build.
+//! About names the manufacturer with its postal address and contact
+//! (Regulation (EU) 2025/327 Art. 30(1)(g), Regulation (EU) 2017/745 Annex I
+//! section 23.2(c)). It states this build of the viewer (`crate::about`), and
+//! the CDR's own release and the ITS-REST release it implements, read from
+//! its public status document; a read that fails is drawn as its failure
+//! beside the build.
 
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -14,6 +16,7 @@ use serde::Serialize;
 
 use crate::about::BUILD;
 use crate::cdr::Cdr;
+use crate::manufacturer::MANUFACTURER;
 use crate::views::part::Part;
 
 /// The CDR as About states it.
@@ -32,5 +35,8 @@ pub async fn show(cdr: Inject<Cdr>) -> Page {
         version: status.server_version,
         rest_api: status.openehr_rest_api_version,
     });
-    inertia::render("Help", props! { build => BUILD, server => server })
+    inertia::render(
+        "Help",
+        props! { build => BUILD, server => server, manufacturer => MANUFACTURER },
+    )
 }
