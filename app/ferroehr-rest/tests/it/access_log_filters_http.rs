@@ -6,7 +6,8 @@
 //! (FHIR R4 search.html §3.1.1.4.10) and select by the term's
 //! `defining_code`, an HL7 code and an `openehr_access` code alike; a rubric,
 //! a bare code, an unknown terminology or a code outside the group is a
-//! `400`. Over the assembled router, the audit drain and the local store on a
+//! `400`. The review also counts its total and its emergency and refused
+//! accesses. Over the assembled router, the audit drain and the local store on a
 //! real `PostgreSQL` 18. No openEHR spec governs the access log's filters:
 //! our own design.
 
@@ -281,4 +282,49 @@ async fn a_coded_filter_pages() {
         .collect();
     let whole: Vec<&Value> = every.iter().map(|entry| &entry["uid"]).collect();
     assert_eq!(paged, whole, "the pages partition the selection in order");
+}
+
+/// The review answers the total its filter selects and, of those, the
+/// emergency and the refused accesses, counted beside the page it reads.
+#[tokio::test]
+async fn the_review_counts_its_total_and_its_emergency_and_refused_accesses() {
+    let fx = fixture().await;
+    let dr = common::basic_credential("dr");
+    let (status, body) = get(&fx.app, &format!("{EXT}/ehr/{}/access_log", fx.ehr), &dr).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    stored(&fx.pool, 1, |entry| {
+        entry["ehr_id"]["value"] == json!(fx.ehr)
+            && code_at(entry, &["outcome", "result"]) == ("openehr_access", "refused")
+    })
+    .await;
+
+    let review = format!("{EXT}/admin/access-log?ehr_id={}&fetch=1000", fx.ehr);
+    let (status, all) = get(&fx.app, &review, &root()).await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    let entries = all["entries"].as_array().cloned().unwrap_or_default();
+    let refused = entries
+        .iter()
+        .filter(|entry| code_at(entry, &["outcome", "result"]) == ("openehr_access", "refused"))
+        .count();
+    assert!(refused > 0, "the refusal is reviewed: {all}");
+    assert_eq!(all["total"], json!(entries.len()), "{all}");
+    assert_eq!(all["counts"]["refused"], json!(refused), "{all}");
+    assert_eq!(
+        all["counts"]["emergency"],
+        json!(0),
+        "no emergency access: {all}"
+    );
+
+    let (status, one) = get(
+        &fx.app,
+        &format!("{EXT}/admin/access-log?ehr_id={}&fetch=1", fx.ehr),
+        &root(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert_eq!(one["entries"].as_array().map(Vec::len), Some(1), "{one}");
+    assert!(
+        one["total"].as_i64() >= all["total"].as_i64(),
+        "the total counts past the page: {one}"
+    );
 }

@@ -44,11 +44,11 @@ Spec documents are AsciiDoc books: `docs/<spec>/master.adoc` includes the
 | `BASE/` | BASE 1.3.0 | `docs/foundation_types/` (primitives, intervals, ISO 8601), `docs/base_types/` (identification: `OBJECT_VERSION_ID`, `ARCHETYPE_ID`, …), `docs/resource/`, `docs/architecture_overview/` |
 | `RM/` | RM 1.2.0 | `docs/ehr/` (EHR, COMPOSITION, versioning semantics), `docs/common/` (LOCATABLE, VERSION, CONTRIBUTION, audit/attestation), `docs/data_types/`, `docs/data_structures/`, `docs/demographic/`, `docs/support/` (terminology-service interfaces) |
 | `AM/` | AM 2.4.0 + 1.4 | `docs/ADL1.4/`, `docs/AOM1.4/` (our OPT 1.4 target), `docs/ADL2/`, `docs/AOM2/`, `docs/OPT2/`, `docs/Identification/` |
-| `QUERY/` | QUERY 1.1.0 (tag) | `docs/AQL/` — the AQL spec (grammar, operators, functions, result set), `docs/AQL_examples/` |
+| `QUERY/` | QUERY 1.2.0 development (master) | `docs/AQL/` — the AQL spec (grammar, operators, functions, result set), `docs/AQL_examples/` |
 | `TERM/` | TERM 3.1.0 | `docs/SupportTerminology/` — the openEHR support terminology (code sets, term sets) |
 | `LANG/` | LANG (master) | `docs/bmm/`, `docs/bmm3/`, `docs/bmm_persistence/` (P_BMM), `docs/odin/`, `docs/EL/`, `docs/BEL/` |
 | `CNF/` | CNF (master) | `docs/platform_test_schedule/` (**the Platform Conformance Test Schedule — a STALLED structural guide, never the correctness authority**, per-endpoint + per-data-type test cases), `docs/guide/`, `docs/profiles/`, `tests/platform/robot/` (the executable Robot conformance suite + fixtures: `.opt` templates, canonical JSON/XML test data) |
-| `ITS-REST/` | ITS-REST Release-1.1.0 @ `24058992d` | `docs/` (the docs text — THE wire oracle) + `specifications/` (the OAS the released text presents as its computable artifacts; subordinate — wins only where the docs text is silent). All 7 API groups vendored (Overview/System/EHR/Query/Definition/Formats STABLE; Demographic/Admin/SMART DEVELOPMENT) |
+| `ITS-REST/` | ITS-REST 1.2.0 development (master) @ `72a575048` | `docs/` (the docs text — THE wire oracle) + `specifications/` (the OAS the text presents as its computable artifacts; subordinate — wins only where the docs text is silent). All 7 API groups vendored (Overview/System/EHR/Query/Definition/Formats STABLE; Demographic/Admin/SMART DEVELOPMENT) |
 | `ITS-XML/` | ITS-XML (master) | docs only; the XSDs themselves are vendored at `crates/openehr-its/schemas/xml/` |
 | `ITS-JSON/` | ITS-JSON @ `5acae05` | `components/**` — the canonical-JSON schemas (same pin as the fidelity-gate schema in `crates/openehr-its/schemas/`) |
 

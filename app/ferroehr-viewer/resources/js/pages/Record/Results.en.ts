@@ -1,0 +1,27 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+/** The words of `pages/Record/Results.tsx` in English. */
+export const results = {
+    tab: 'Results',
+    title: 'Results',
+    analytes: 'Analytes',
+    latest: '{value} {units} · {when}',
+    rangeLine: 'reference range {range}',
+    count: { one: '{count} result', other: '{count} results' },
+    range: '{low} to {high}',
+    chart: 'Results over time',
+    result: 'Result',
+    upper: 'Upper reference limit',
+    summary: '{count} results of {name} from {first} to {last}, the latest {value} {units}.',
+    caption: 'The results of {name}',
+    collected: 'Collected',
+    value: 'Value',
+    flag: 'Flag',
+    laboratory: 'Laboratory',
+    high: 'High',
+    low: 'Low',
+    none: 'No laboratory result recorded.',
+    unnamed: 'Unnamed analyte',
+    source: 'Read from openEHR-EHR-CLUSTER.laboratory_test_analyte.v1 in openEHR-EHR-OBSERVATION.laboratory_test_result.v1. A flag is the normal status the result carries, or its place against the normal range it carries.',
+};

@@ -51,8 +51,8 @@ SETS=(
   "bmm|specifications-ITS-BMM|1c67840603911a4e8a3e5ec74cd1593b76ce0e3d|components|no-yaml|tools/openehr-codegen/vendor/bmm/components|tools/openehr-codegen/vendor/bmm/PROVENANCE.md"
   "its-json|specifications-ITS-JSON|14387ce9191f228d768b6bade3308b79aaf87471|components|all|crates/openehr-its/schemas/json|crates/openehr-its/schemas/json/PROVENANCE.md"
   "its-xml-nsv1|specifications-ITS-XML|f7a937778bf9ea43b01b0f9d8a616e47f35017c1|components|all|crates/openehr-its/schemas/xml/its-xml-1.0.2-nsv1|crates/openehr-its/schemas/xml/PROVENANCE.md"
-  "its-xml-nsv2|specifications-ITS-XML|de8b37ba6c9a5e126623a063cafba3b58ebf1107|components|all|crates/openehr-its/schemas/xml/its-xml-2.0.0-nsv2|crates/openehr-its/schemas/xml/PROVENANCE.md"
-  "rest-oas|specifications-ITS-REST|24058992d5fa96e8dfbd855d9c133f328387fc09|computable/OAS|all|crates/openehr-its/vendor/rest-oas|crates/openehr-its/vendor/rest-oas/PROVENANCE.md"
+  "its-xml-nsv2|specifications-ITS-XML|0a627802ac47cf179bbb9e7351ac1a7a7106fd8d|components|all|crates/openehr-its/schemas/xml/its-xml-2.0.0-nsv2|crates/openehr-its/schemas/xml/PROVENANCE.md"
+  "rest-oas|specifications-ITS-REST|72a5750489aa65e9fae609f32859c446db2d1ae0|computable/OAS|all|crates/openehr-its/vendor/rest-oas|crates/openehr-its/vendor/rest-oas/PROVENANCE.md"
 )
 
 # destination file | upstream repo | pinned commit | upstream path | provenance record

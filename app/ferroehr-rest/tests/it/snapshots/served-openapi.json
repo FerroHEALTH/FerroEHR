@@ -509,7 +509,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`offset`, `fetch` and `entries`, each record, entry or tombstone, in its ITS-JSON form with its link. No total count.",
+            "description": "`offset`, `fetch` and `entries`, each record, entry or tombstone, in its ITS-JSON form with its link; `total`, the records the filter selects, and `counts`, those of them an emergency admitted (`emergency`) and those refused (`refused`).",
             "content": {
               "application/json": {
                 "schema": {}
@@ -9169,6 +9169,181 @@
             }
           }
         }
+      },
+      "put": {
+        "tags": [
+          "EHR_ACCESS"
+        ],
+        "summary": "Replace the `EHR_ACCESS` of an EHR (`PUT /ehr/{ehr_id}/ehr_access`).\n**Our own extension** (module docs).",
+        "operationId": "ehr_access_update",
+        "parameters": [
+          {
+            "name": "ehr_id",
+            "in": "path",
+            "description": "The EHR, by `EHR.ehr_id.value`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The current EHR_ACCESS version uid, double-quoted, or the weak `W/\"…\"` form the reads emit. It becomes the new version's `preceding_version_uid`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Prefer",
+            "in": "header",
+            "description": "`return=minimal` (the default, `204`), `return=identifier` (`200` with `{\"uid\"}`) or `return=representation` (`200` with the EHR_ACCESS).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "openehr-version",
+            "in": "header",
+            "description": "Committal metadata for the new version, as on the ITS-REST `EHR_STATUS` update.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "openehr-audit-details",
+            "in": "header",
+            "description": "Committal AUDIT_DETAILS, as on the ITS-REST `EHR_STATUS` update. `change_type` defaults to `251|modification|`; a stated committer who is not the caller is `403`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The whole EHR_ACCESS, its `settings` the `ACCESS_DIRECTIVE_SETTINGS` of the EHR's directives.",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Replaced, with the identifier or the EHR_ACCESS the `Prefer` header asked for. `ETag`, `Last-Modified` and `Location` name the new version.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "204": {
+            "description": "Replaced. `ETag`, `Last-Modified` and `Location` name the new version."
+          },
+          "400": {
+            "description": "`ehr_id` is not a UUID, `If-Match` is absent or not a version uid, or the body is not an EHR_ACCESS.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is neither an administrator nor a gate-keeper of the current settings, changes the controller's marking or exclusions, states a committer who is not the caller, or the role, scope or ABAC layer refuses the write.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such EHR, an EHR an EHDS restriction or opt-out hides from the caller, or an EHR with no EHR_ACCESS.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "The `Accept` header wins canonical XML, which no class maps the settings to.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OUR OWN EXTENSION — no openEHR spec governs runtime specification-generation selection. The stored version body uses openEHR specification surface this deployment's active `spec_profile` does not define, so it is refused rather than served under a generation set that cannot express it — and never down-converted. Reachable only where `spec_profile = \"stable\"` is configured; the body names switching back to `development` as the remedy.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`If-Match` does not name the current EHR_ACCESS version. The answer carries the current version's `ETag` and `Last-Modified`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The `Content-Type` is not `application/json`: a Simplified Format, or canonical XML, which no class maps the settings from.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The body parses and breaks the reference model or the access settings' rules.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/{version_uid}": {
@@ -9342,6 +9517,88 @@
           },
           "404": {
             "description": "No such EHR, or no such object in it.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_directory/revision_history": {
+      "get": {
+        "tags": [
+          "DIRECTORY"
+        ],
+        "summary": "Read the revision history of an EHR's directory\n(`GET /ehr/{ehr_id}/versioned_directory/revision_history`).",
+        "description": "Our own extension: ITS-REST 1.1.0 and its development line serve the\ndirectory by version and at a time but no `VERSIONED_FOLDER`, so this\nroute answers the RM's `revision_history()` of the EHR's directory (RM\ncommon `versioned_object.adoc`) in the shape of\n`versioned_ehr_status_revision_history`.",
+        "operationId": "versioned_directory_revision_history",
+        "parameters": [
+          {
+            "name": "ehr_id",
+            "in": "path",
+            "description": "The EHR, by `EHR.ehr_id.value`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "7d44b88c-4199-4bad-97dc-d78268e01398"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The REVISION_HISTORY of the EHR's directory, one item per version with its commit audit, oldest first, as the other revision histories answer. A logically deleted directory keeps its history, the deletion its last item.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "`ehr_id` is not a UUID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The access evaluator, the role, scope or ABAC layer refuses the caller this EHR.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The CDR holds no EHR `ehr_id`, or the EHR has no directory.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "The `Accept` header names neither canonical JSON nor canonical XML.",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -17,7 +17,7 @@ flowchart TB
     specs["openEHR machine-readable specifications<br/>(Reference Model · XML schemas · OpenAPI — vendored &amp; pinned)"]
 
     subgraph gen ["Specification layer (generated, never hand-edited)"]
-        types["Reference Model types (two generations) · canonical JSON &amp; XML<br/>ITS-REST contract (Release-1.1.0) · AQL 1.1 parser · Simplified Formats"]
+        types["Reference Model types (two generations) · canonical JSON &amp; XML<br/>ITS-REST contract (development master) · AQL 1.1 parser · Simplified Formats"]
     end
 
     subgraph app ["Application layer (the server)"]

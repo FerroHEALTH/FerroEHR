@@ -1,0 +1,1 @@
+- The access log review (`GET /admin/access-log`) answers `total`, the records its filter selects, and `counts`, the emergency and refused accesses among them, counted under the same filter.

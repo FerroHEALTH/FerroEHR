@@ -13,8 +13,10 @@
 //! exclusions forward: a writer who cannot read them sends none, and the
 //! commit writes them in; one that sends exclusions other than the current
 //! ones is refused whole. Every read of an `EHR_ACCESS` by anyone but the
-//! controller leaves them out. No openEHR spec governs who the controller
-//! is: our own design (#6077).
+//! controller leaves the exclusions out. No openEHR spec governs who the
+//! controller is: our own design (#6077). The marking is carried forward the
+//! same way, for a representative or a gate-keeper who reads the settings
+//! without it (#7894).
 
 #![expect(
     clippy::disallowed_types,
@@ -45,9 +47,12 @@ pub fn held(access: &Value) -> Option<&Value> {
         .filter(|exclusions| !exclusions.is_null())
 }
 
-/// Carries `current`, the exclusions of the current version, into each
-/// `EHR_ACCESS` version of `changes`, which a caller who is no controller
-/// commits.
+/// Carries `current`, the exclusions of the current version, and `marking`,
+/// its confidentiality marking, into each `EHR_ACCESS` version of `changes`,
+/// which a caller who is no controller commits. A version that sends no
+/// marking gets `marking` written in, because a representative and a
+/// gate-keeper other than the subject read the settings without it
+/// ([`super::access_view`]); the caller compares a marking a version sends.
 ///
 /// # Errors
 /// [`ServiceError::Forbidden`] (`403`) for a version that names exclusions
@@ -56,6 +61,7 @@ pub fn held(access: &Value) -> Option<&Value> {
 /// rebuild.
 pub(in crate::service) fn carry(
     current: Option<&Value>,
+    marking: Option<&Value>,
     changes: &mut [(AuditInput, Change)],
 ) -> Result<(), ServiceError> {
     for (_, change) in changes.iter_mut() {
@@ -72,46 +78,68 @@ pub(in crate::service) fn carry(
         else {
             continue;
         };
+        fill(super::access_view::MARKING, marking, body)?;
         carry_into(current, body)?;
     }
     Ok(())
 }
 
-/// [`carry`] into one version's `body`.
-fn carry_into(current: Option<&Value>, body: &mut Body) -> Result<(), ServiceError> {
+/// What an `EHR_ACCESS` version sends of one member of its settings.
+enum Sent {
+    /// The version has no settings.
+    Settingless,
+    /// The value the version sends.
+    Member(Value),
+    /// The version sent none, and the current value is written in.
+    Filled,
+}
+
+/// The `member` of the settings of `body`, an `EHR_ACCESS` version, as it
+/// arrived, with `current` written in where the version sends none.
+///
+/// # Errors
+/// The error of a settings carrier that does not rebuild.
+fn fill(member: &str, current: Option<&Value>, body: &mut Body) -> Result<Sent, ServiceError> {
     match body {
         Body::EhrAccess(access) => {
             let Some(carrier) = access.settings.as_ref() else {
-                return unchanged(current, None);
+                return Ok(Sent::Settingless);
             };
-            let sent = carrier.member(EXCLUSIONS).filter(|e| !e.is_null());
-            if sent.is_some() {
-                return unchanged(current, sent);
+            if let Some(sent) = carrier.member(member).filter(|value| !value.is_null()) {
+                return Ok(Sent::Member(sent.clone()));
             }
             let Some(current) = current else {
-                return Ok(());
+                return Ok(Sent::Filled);
             };
             let mut members = carrier.members().clone();
-            members.insert(EXCLUSIONS.to_owned(), current.clone());
+            members.insert(member.to_owned(), current.clone());
             let rebuilt = OpenSubtype::new(carrier.type_name(), members)
-                .map_err(|e| ServiceError::internal("carry the controller's exclusions", e))?;
+                .map_err(|e| ServiceError::internal("carry the controller's settings", e))?;
             access.settings = Some(rebuilt);
-            Ok(())
+            Ok(Sent::Filled)
         }
         Body::Canonical(value) => {
-            let Some(settings) = value.get_mut("settings").filter(|s| s.is_object()) else {
-                return unchanged(current, None);
+            let Some(settings) = value.get_mut("settings").and_then(Value::as_object_mut) else {
+                return Ok(Sent::Settingless);
             };
-            let sent = settings.get(EXCLUSIONS).filter(|e| !e.is_null()).cloned();
-            if sent.is_some() {
-                return unchanged(current, sent.as_ref());
+            if let Some(sent) = settings.get(member).filter(|value| !value.is_null()) {
+                return Ok(Sent::Member(sent.clone()));
             }
-            if let (Some(current), Some(settings)) = (current, settings.as_object_mut()) {
-                settings.insert(EXCLUSIONS.to_owned(), current.clone());
+            if let Some(current) = current {
+                settings.insert(member.to_owned(), current.clone());
             }
-            Ok(())
+            Ok(Sent::Filled)
         }
-        _ => Ok(()),
+        _ => Ok(Sent::Filled),
+    }
+}
+
+/// [`carry`] of the exclusions into one version's `body`.
+fn carry_into(current: Option<&Value>, body: &mut Body) -> Result<(), ServiceError> {
+    match fill(EXCLUSIONS, current, body)? {
+        Sent::Settingless => unchanged(current, None),
+        Sent::Member(sent) => unchanged(current, Some(&sent)),
+        Sent::Filled => Ok(()),
     }
 }
 
@@ -180,6 +208,31 @@ mod tests {
     fn excluding(who: &str) -> Value {
         json!([{ "_type": "ACCESS_DIRECTIVE", "archetype_node_id": "id1",
                  "name": { "_type": "DV_TEXT", "value": format!("not {who}") } }])
+    }
+
+    #[test]
+    fn a_version_with_no_marking_carries_the_current_one_and_a_sent_one_stays() {
+        let marking = json!({ "_type": "CONFIDENTIALITY_MARKING" });
+        let mut body = Body::Canonical(access(None));
+        let filled = fill(
+            super::super::access_view::MARKING,
+            Some(&marking),
+            &mut body,
+        );
+        assert!(
+            matches!(filled, Ok(Sent::Filled)),
+            "the marking is filled in"
+        );
+        let Body::Canonical(carried) = &body else {
+            panic!("canonical")
+        };
+        assert_eq!(carried["settings"]["marking"], marking);
+        let other = json!({ "_type": "CONFIDENTIALITY_MARKING", "reason": "other" });
+        let sent = fill(super::super::access_view::MARKING, Some(&other), &mut body);
+        assert!(
+            matches!(sent, Ok(Sent::Member(ref value)) if *value == marking),
+            "a sent marking is returned for the caller to compare, never replaced"
+        );
     }
 
     #[test]

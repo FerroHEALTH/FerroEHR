@@ -1,0 +1,326 @@
+{
+  "columns": [
+    {
+      "name": "#0",
+      "path": "a"
+    }
+  ],
+  "rows": [
+    [
+      {
+        "_type": "AGENT",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-AGENT.system.v1",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "agent"
+        },
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "3e00ee00-0000-4000-8000-000000000001::acme.cdr::1"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "archetype_node_id": "at0001",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "identity"
+            },
+            "details": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0003",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Laboratory interface"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "id5",
+              "name": {
+                "_type": "DV_CODED_TEXT",
+                "value": "client id",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "openehr_access"
+                  },
+                  "code_string": "client_id"
+                }
+              },
+              "value": {
+                "_type": "DV_IDENTIFIER",
+                "issuer": "https://smart.acme.example",
+                "assigner": "https://smart.acme.example",
+                "id": "svc-lab-interface",
+                "type": "client_id"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "_type": "AGENT",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-AGENT.system.v1",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "agent"
+        },
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "3e00ee00-0000-4000-8000-000000000002::acme.cdr::1"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "archetype_node_id": "at0001",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "identity"
+            },
+            "details": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0003",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "FerroTASK"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "id5",
+              "name": {
+                "_type": "DV_CODED_TEXT",
+                "value": "client id",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "openehr_access"
+                  },
+                  "code_string": "client_id"
+                }
+              },
+              "value": {
+                "_type": "DV_IDENTIFIER",
+                "issuer": "https://smart.acme.example",
+                "assigner": "https://smart.acme.example",
+                "id": "svc-ferrotask",
+                "type": "client_id"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "_type": "AGENT",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-AGENT.system.v1",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "agent"
+        },
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "3e00ee00-0000-4000-8000-000000000003::acme.cdr::1"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "archetype_node_id": "at0001",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "identity"
+            },
+            "details": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0003",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Identity feed"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "id5",
+              "name": {
+                "_type": "DV_CODED_TEXT",
+                "value": "client id",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "openehr_access"
+                  },
+                  "code_string": "client_id"
+                }
+              },
+              "value": {
+                "_type": "DV_IDENTIFIER",
+                "issuer": "https://smart.acme.example",
+                "assigner": "https://smart.acme.example",
+                "id": "svc-pmir-feed",
+                "type": "client_id"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "_type": "AGENT",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-AGENT.system.v1",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "agent"
+        },
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "3e00ee00-0000-4000-8000-000000000004::acme.cdr::1"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "archetype_node_id": "at0001",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "identity"
+            },
+            "details": {
+              "_type": "ITEM_TREE",
+              "archetype_node_id": "at0002",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "details"
+              },
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0003",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "name"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "FerroBRIDGE"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "details": {
+          "_type": "ITEM_TREE",
+          "archetype_node_id": "at0002",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "details"
+          },
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "archetype_node_id": "id5",
+              "name": {
+                "_type": "DV_CODED_TEXT",
+                "value": "client id",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "openehr_access"
+                  },
+                  "code_string": "client_id"
+                }
+              },
+              "value": {
+                "_type": "DV_IDENTIFIER",
+                "issuer": "https://smart.acme.example",
+                "assigner": "https://smart.acme.example",
+                "id": "svc-ferrobridge",
+                "type": "client_id"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  ]
+}

@@ -5,8 +5,9 @@
 //! definition revision it was built at (#5948).
 //!
 //! The Web Templates of the stored templates, the stored OPT 1.4 texts, the
-//! template ids no OPT 1.4 template is stored under, and the archetype
-//! lineage index and the templates that use each archetype live in one generation, tagged with a `definition_revision` a request read.
+//! template ids no OPT 1.4 template is stored under, the archetype
+//! lineage index and the templates that use each archetype live in one
+//! generation, tagged with a `definition_revision` a request read.
 //! Every request reads the newest revision in the one read of the policy
 //! heads it already makes, and a newer revision replaces the generation with
 //! an empty one before the request answers, so no answer rests on a
