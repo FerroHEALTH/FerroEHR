@@ -36,6 +36,7 @@ import { template } from '@/pages/Template.nl';
 import { templateCompositions } from '@/pages/TemplateCompositions.nl';
 import { templateUpload } from '@/pages/TemplateUpload.nl';
 import { templates } from '@/pages/Templates.nl';
+import { valueSet } from '@/pages/ValueSet.nl';
 import type { Messages } from './en';
 
 /** The viewer's own words in Dutch. */
@@ -89,8 +90,10 @@ export const nl: Messages = {
         storedQueries: 'Opgeslagen queries',
         tags: 'Tags',
         templates: 'Templates',
+        terminology: 'Terminologie',
         uploadArchetype: 'Uploaden',
         uploadTemplate: 'Uploaden',
+        valueSets: 'Waardenlijsten',
         versions: 'Versies',
     },
     status: {
@@ -229,5 +232,6 @@ export const nl: Messages = {
     templateCompositions,
     templateUpload,
     templates,
+    valueSet,
     versions,
 };

@@ -28,6 +28,7 @@ const answers = new Map<string, string>([
     ['GET openehr/v1/definition/archetype/adl1.4/summaries', 'archetype-summaries-adl1.4.json'],
     ['GET openehr/v1/definition/archetype/adl2/summaries', 'archetype-summaries-adl2.json'],
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
+    ['GET extensions/v1/terminology/openehr/value_set/composition_category', 'value-set.json'],
 ]);
 
 /** The fixture each write is answered with, `201`, by method and path below the root. */
@@ -96,6 +97,9 @@ function account(request: IncomingMessage): string | null {
     const decoded = Buffer.from(header.slice('Basic '.length), 'base64').toString('utf8');
     return decoded.slice(0, Math.max(0, decoded.indexOf(':')));
 }
+
+/** The CDR's check of a code against the fixture's value set, below the root. */
+const VALUE_SET_CHECK = 'extensions/v1/terminology/openehr/value_set/composition_category/validate';
 
 /** The sign-in check of a CDR account, which every account passes. */
 const SIGN_IN_CHECK = 'GET openehr/v1/definition/template/adl1.4';
@@ -751,6 +755,14 @@ const server = createServer((request, response) => {
                         : ['web-template.json', 'application/json'];
             response.writeHead(200, { ...headers, 'content-type': media });
             response.end(readFileSync(new URL(file, fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below === VALUE_SET_CHECK) {
+            const { terms } = JSON.parse(readFileSync(new URL('value-set.json', fixtures), 'utf8')) as {
+                terms: Record<string, unknown>;
+            };
+            response.writeHead(200, headers);
+            response.end(JSON.stringify({ valid: (url.searchParams.get('candidate_code') ?? '') in terms }));
             return;
         }
         const fixture = below === null ? undefined : answers.get(`${request.method} ${below}`);

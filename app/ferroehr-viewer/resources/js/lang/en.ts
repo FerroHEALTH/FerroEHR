@@ -36,6 +36,7 @@ import { template } from '@/pages/Template.en';
 import { templateCompositions } from '@/pages/TemplateCompositions.en';
 import { templateUpload } from '@/pages/TemplateUpload.en';
 import { templates } from '@/pages/Templates.en';
+import { valueSet } from '@/pages/ValueSet.en';
 /** The viewer's own words in English; the shell's words come from `@ferrohealth/ui`. */
 export const en = {
     product: 'FerroEHR Viewer',
@@ -87,8 +88,10 @@ export const en = {
         storedQueries: 'Stored queries',
         tags: 'Tags',
         templates: 'Templates',
+        terminology: 'Terminology',
         uploadArchetype: 'Upload',
         uploadTemplate: 'Upload',
+        valueSets: 'Value sets',
         versions: 'Versions',
     },
     status: {
@@ -227,6 +230,7 @@ export const en = {
     templateCompositions,
     templateUpload,
     templates,
+    valueSet,
     versions,
 };
 

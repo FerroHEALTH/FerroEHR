@@ -16,7 +16,7 @@ use crate::http::handlers::{
     access, access_log, aql, archetype, archetype_upload, archetypes, auth, compose, composition,
     compositions, contributions, dashboard, ehrs, errors, help, parties, party, patients,
     preferences, record, status, stored, tags, template, template_compositions, template_upload,
-    templates,
+    templates, value_set,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -61,6 +61,7 @@ pub fn web(route: &mut Router) {
         template_compositions::routes(route);
         template_upload::routes(route);
         templates::routes(route);
+        value_set::routes(route);
     });
     route.fallback(errors::not_found);
 }

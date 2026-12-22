@@ -27,6 +27,8 @@ build your own EHR on the CDR.
 - **[Archetypes](archetypes.md)**, at `/archetypes`: the ADL 1.4 and ADL 2
   archetypes, one archetype with its nodes and what each constrains, and the
   templates that use it.
+- **[Terminology](terminology.md)**, at `/terminology/value-sets/{id}`: the
+  codes of a value set, and whether it holds a code.
 - **[Queries](queries.md)**, at `/queries/aql` and `/queries/stored`: an
   AQL editor the CDR's parser checks as you write, and the CDR's stored
   queries, each with its AQL, its runs and its versions.
