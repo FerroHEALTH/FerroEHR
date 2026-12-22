@@ -13,6 +13,8 @@
 pub mod access_log;
 pub mod access_settings;
 pub mod audit;
+pub mod care;
+pub mod care_write;
 pub mod compose;
 pub mod composition;
 pub mod compositions;
@@ -30,6 +32,7 @@ pub mod registers;
 pub mod status;
 pub mod stored;
 pub mod tags;
+pub mod units;
 
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;

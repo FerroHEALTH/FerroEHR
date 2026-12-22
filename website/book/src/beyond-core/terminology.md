@@ -32,7 +32,7 @@ serves:
 |---|---|---|
 | `GET` | `/terminology` | list terminologies |
 | `GET` | `/terminology/{terminology_id}` | describe one terminology |
-| `GET` | `/terminology/{terminology_id}/term/{code}` | look up a term |
+| `GET` | `/terminology/{terminology_id}/term/{code}?attribute=&at_date=` | look up a term |
 | `GET` | `/terminology/{terminology_id}/subsumes?ref_code=&candidate=` | subsumption test |
 | `GET` | `/terminology/{terminology_id}/value_set/{value_set_id}` | get a value set |
 | `GET` | `/terminology/{terminology_id}/value_set/{value_set_id}/validate?candidate_code=&at_date=` | test membership |
@@ -142,6 +142,11 @@ FHIR terminology client, over the FHIR R4B operation definitions. Each
 operation is a `POST` of a `Parameters` resource to the operation's path under
 the configured base URL, so a code never travels in a URL. The `at_date` of a
 term lookup or a membership test is sent as the operation's `date` input. Each
+`attribute` a term lookup names is a `$lookup` property: the term's `attributes`
+carries the text of each one the server returned, so
+`/terminology/http:%2F%2Funitsofmeasure.org/term/mm%5BHg%5D?attribute=printSymbol`
+answers UCUM's print symbol for millimetres of mercury, and an `attribute`
+that names nothing is a `400`. Each
 call is made once, without a retry, so `[terminology] timeout` bounds the whole
 call on the commit path.
 
