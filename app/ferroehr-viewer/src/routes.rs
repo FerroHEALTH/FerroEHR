@@ -36,6 +36,8 @@ pub fn web(route: &mut Router) {
         handlers::access_settings::routes(route);
         handlers::aql::routes(route);
         handlers::audit::routes(route);
+        handlers::care::routes(route);
+        handlers::care_offers::routes(route);
         handlers::compose::routes(route);
         handlers::composition::routes(route);
         handlers::compositions::routes(route);

@@ -20,6 +20,7 @@ type RecordTab = Readonly<{
 const registry = {
     access: { order: 84, view: 'access', title: (m) => m.access.tab },
     accessLog: { order: 90, view: 'access-log', title: (m) => m.accessLog.tab },
+    care: { order: 82, view: 'care', title: (m) => m.care.tab },
     compositions: { order: 20, view: 'compositions', title: (m) => m.compositions.tab },
     contributions: { order: 70, view: 'contributions', title: (m) => m.contributions.tab },
     medication: { order: 40, view: 'medication', title: (m) => m.medication.tab },
