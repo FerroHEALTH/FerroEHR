@@ -10,6 +10,7 @@ export const audit: typeof en.audit = {
     caption: 'Auditrecords',
     time: 'Tijd',
     principal: 'Gebruiker',
+    principalSearch: 'Gebruiker…',
     event: 'Gebeurtenis',
     action: 'Actie',
     patient: 'Patiënt',

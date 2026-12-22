@@ -8,6 +8,7 @@ export const audit = {
     caption: 'Audit records',
     time: 'Time',
     principal: 'Principal',
+    principalSearch: 'Principal…',
     event: 'Event',
     action: 'Action',
     patient: 'Patient',

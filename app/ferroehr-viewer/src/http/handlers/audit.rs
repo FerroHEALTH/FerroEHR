@@ -49,6 +49,8 @@ pub struct TrailQuery {
     pub failures: Option<bool>,
     /// Only the records of this action.
     pub action: Option<Action>,
+    /// Only the records of this authenticated principal.
+    pub principal: Option<String>,
     /// The zero-based page.
     pub page: Option<u32>,
     /// The page size, one of [`PAGE_SIZES`]; the first when absent or another.
@@ -80,6 +82,10 @@ pub async fn index(
         to: query.to.filter(|to| *to >= from).unwrap_or(from),
         failures: query.failures.unwrap_or(false),
         action: query.action,
+        principal: query
+            .principal
+            .map(|principal| principal.trim().to_owned())
+            .filter(|principal| !principal.is_empty()),
         page: query.page.unwrap_or(0),
         size: page_size,
     };
@@ -120,6 +126,7 @@ async fn page(
         to: to.timestamp(),
         failures: filters.failures,
         action: filters.action,
+        principal: filters.principal.clone(),
         offset: filters.page.saturating_mul(u32::from(filters.size)),
         count: filters.size,
     };

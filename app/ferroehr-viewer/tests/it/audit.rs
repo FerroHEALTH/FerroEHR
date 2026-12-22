@@ -144,6 +144,32 @@ async fn the_filters_reach_the_search_as_its_parameters() {
 }
 
 #[tokio::test]
+async fn a_principal_reaches_the_search_as_its_agent() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    Mock::given(method("GET"))
+        .and(path(AUDIT_EVENTS))
+        .and(query_param("agent", "svc-lab-interface"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r#"{"resourceType":"Bundle","type":"searchset","total":0}"#,
+            "application/fhir+json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get("/audit?from=2026-12-18&principal=%20svc-lab-interface%20")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("trail.filters.principal", "svc-lab-interface")
+        .equals("trail.listing.state", "read");
+}
+
+#[tokio::test]
 async fn a_trail_the_cdr_refuses_is_the_no_access_page() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");

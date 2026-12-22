@@ -78,7 +78,7 @@ impl Action {
 }
 
 /// What a page of the trail asks the CDR for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuditQuery {
     /// The first instant of the window, included.
     pub from: Timestamp,
@@ -88,6 +88,8 @@ pub struct AuditQuery {
     pub failures: bool,
     /// Only the records of this action.
     pub action: Option<Action>,
+    /// Only the records of this authenticated principal.
+    pub principal: Option<String>,
     /// The records of the day before the page.
     pub offset: u32,
     /// The most records the page holds.
@@ -110,6 +112,21 @@ impl AuditQuery {
         }
         if let Some(action) = self.action {
             pairs.push(format!("action={}", action.code()));
+        }
+        if let Some(principal) = &self.principal {
+            // NOTE: FHIR R4 search, Escaping Search Parameters: a backslash escapes `$`, `,`, `|` and itself in a value.
+            let escaped = principal
+                .chars()
+                .fold(String::new(), |mut text, character| {
+                    if matches!(character, '\\' | ',' | '$' | '|') {
+                        text.push('\\');
+                    }
+                    text.push(character);
+                    text
+                });
+            let encoded: String =
+                url::form_urlencoded::byte_serialize(escaped.as_bytes()).collect();
+            pairs.push(format!("agent={encoded}"));
         }
         pairs.push(format!("_count={}", self.count));
         pairs.push(format!("_offset={}", self.offset));
@@ -301,6 +318,7 @@ mod tests {
             to: at("2026-12-18T23:00:00Z"),
             failures: false,
             action: None,
+            principal: None,
             offset: 20,
             count: 10,
         };
@@ -317,12 +335,30 @@ mod tests {
             to: at("2027-01-01T00:00:00Z"),
             failures: true,
             action: Some(Action::Read),
+            principal: None,
             offset: 0,
             count: 10,
         };
         assert_eq!(
             query.query_string(),
             "date=ge2026-12-31T00:00:00Z&date=lt2027-01-01T00:00:00Z&outcome=4,8,12&action=R&_count=10&_offset=0&_total=accurate"
+        );
+    }
+
+    #[test]
+    fn a_principal_is_one_agent_value_escaped_and_encoded() {
+        let query = AuditQuery {
+            from: at("2026-12-31T00:00:00Z"),
+            to: at("2027-01-01T00:00:00Z"),
+            failures: false,
+            action: None,
+            principal: Some(String::from("lab, interface")),
+            offset: 0,
+            count: 10,
+        };
+        assert_eq!(
+            query.query_string(),
+            "date=ge2026-12-31T00:00:00Z&date=lt2027-01-01T00:00:00Z&agent=lab%5C%2C+interface&_count=10&_offset=0&_total=accurate"
         );
     }
 }

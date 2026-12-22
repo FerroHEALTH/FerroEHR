@@ -636,6 +636,16 @@ test('the audit trail narrowed to its failures', async ({ page }) => {
     await capture(page, 'audit-failures');
 });
 
+test('the audit trail narrowed to one principal', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByPlaceholder('Principal…').fill('svc-lab-interface');
+    await page.getByPlaceholder('Principal…').press('Enter');
+    await expect(page).toHaveURL(/principal=svc-lab-interface/);
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    await expect(page.getByText('svc-lab-interface').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'audit-principal');
+});
+
 test('the party list', async ({ page }) => {
     await page.goto('/parties');
     await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();

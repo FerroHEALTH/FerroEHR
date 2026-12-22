@@ -1,0 +1,1 @@
+- The viewer's audit trail narrows to the records of one principal.

@@ -19,7 +19,8 @@ answers a refusal the page shows with its status.
   identifier; the viewer reads the patient list with it in the search's
   body, so the identifier never reaches your browser. A subject the patient
   list does not hold is shown as such.
-- **Days, Outcome and Action** narrow the trail: a range of days, the
+- **Principal, Days, Outcome and Action** narrow the trail: the records of
+  one principal, matched whole (the search's `agent`), a range of days, the
   records that did not succeed, and one action. They travel in the page's
   address; no patient ever does. The CDR pages the trail, 25, 50 or 100
   records at a time.
@@ -30,3 +31,7 @@ patient list records each patient a page names.
 ![The audit trail narrowed to the records that did not succeed](img/audit-failures.png)
 
 [The same page in the dark theme](img/audit-failures-dark.png)
+
+![The audit trail narrowed to the records of one principal](img/audit-principal.png)
+
+[The same page in the dark theme](img/audit-principal-dark.png)

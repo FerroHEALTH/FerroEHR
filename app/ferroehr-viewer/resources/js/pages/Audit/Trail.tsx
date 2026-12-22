@@ -17,6 +17,7 @@ import {
     type Tone,
 } from '@ferrohealth/ui';
 import { Head, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
@@ -51,7 +52,15 @@ type Row = {
 };
 
 /** What the page shows (`views::audit::Filters`). */
-type Filters = { from: string; to: string; failures: boolean; action: Action | null; page: number; size: PageSize };
+type Filters = {
+    from: string;
+    to: string;
+    failures: boolean;
+    action: Action | null;
+    principal: string | null;
+    page: number;
+    size: PageSize;
+};
 
 /** The page's props (`views::audit::Trail`). */
 type Trail = { filters: Filters; listing: Part<{ rows: Row[]; total: number }> };
@@ -64,7 +73,7 @@ const actions: readonly Action[] = ['C', 'R', 'U', 'D', 'E'];
 
 /**
  * The audit trail: the CDR's audit records of a range of days, read through IHE ITI-81, a page at
- * a time, filtered by outcome and action, each patient by name, birth date and sex with the masked
+ * a time, filtered by principal, outcome and action, each patient by name, birth date and sex with the masked
  * subject id. Reading it is itself logged.
  */
 export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
@@ -76,6 +85,7 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
     const born = dateWriter(locale, 'UTC', preferences.dateFormat);
     const { filters, listing } = trail;
     const read = listing.state === 'read' ? listing.value : null;
+    const [principal, setPrincipal] = useState(filters.principal ?? '');
 
     const visit = (changed: Partial<Filters>) => {
         const next = { ...filters, page: 0, ...changed };
@@ -84,6 +94,7 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
             to: next.to,
             ...(next.failures ? { failures: true } : {}),
             ...(next.action ? { action: next.action } : {}),
+            ...(next.principal ? { principal: next.principal } : {}),
             page: next.page,
             size: next.size,
         });
@@ -163,6 +174,13 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                     rowId={(row) => `${row.recorded}-${row.principal ?? ''}-${row.operation ?? ''}`}
                     page={{ index: filters.page, size: filters.size, total: read?.total ?? 0 }}
                     sorting={[]}
+                    search={{
+                        kind: 'submit',
+                        value: principal,
+                        onChange: setPrincipal,
+                        onSubmit: (value) => visit({ principal: value.trim() || null }),
+                        placeholder: t.principalSearch,
+                    }}
                     filters={
                         <>
                             <DataTableDateRange
