@@ -12,6 +12,7 @@
 
 pub mod access_log;
 pub mod care;
+pub mod care_write;
 pub mod compose;
 pub mod composition;
 pub mod compositions;

@@ -13,14 +13,11 @@
 use std::fmt;
 
 use jiff::civil::Date;
-use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
-use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
 use openehr_rm::v1_2::data_structures::representation::element::Element;
 use openehr_rm::v1_2::data_structures::representation::item::Item;
 use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
-use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::Serialize;
 
@@ -89,18 +86,6 @@ impl fmt::Debug for Row {
             .field("state", &self.state)
             .finish_non_exhaustive()
     }
-}
-
-/// The versioned-object id a party reference names, the id the Demographic
-/// API addresses.
-#[must_use]
-pub fn object_of(reference: &PartyRef) -> Option<String> {
-    let value = match &reference.id {
-        ObjectId::HierObjectId(id) => id.value(),
-        ObjectId::ObjectVersionId(id) => id.value(),
-        _ => return None,
-    };
-    value.split("::").next().map(str::to_owned)
 }
 
 /// The code of a coded text, `None` for plain text.
@@ -174,37 +159,5 @@ impl Row {
             path,
             state,
         }
-    }
-}
-
-/// The name of `party`: the texts of its first identity, else its own name.
-#[must_use]
-pub fn carer_name(party: &Party) -> String {
-    let (name, identities) = match party {
-        Party::Person(actor) => (&actor.name, &actor.identities),
-        Party::Organisation(actor) => (&actor.name, &actor.identities),
-        Party::Group(actor) => (&actor.name, &actor.identities),
-        Party::Agent(actor) => (&actor.name, &actor.identities),
-        Party::Role(role) => (&role.name, &role.identities),
-    };
-    let words: Vec<&str> = match identities.first().map(|identity| &identity.details) {
-        Some(ItemStructure::ItemTree(tree)) => tree
-            .items
-            .iter()
-            .flatten()
-            .filter_map(|item| match item {
-                Item::Element(element) => match element.value.as_deref()? {
-                    DataValue::DvText(value) => Some(text(value)),
-                    _ => None,
-                },
-                Item::Cluster(_) => None,
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
-    if words.is_empty() {
-        text(name).to_owned()
-    } else {
-        words.join(" ")
     }
 }

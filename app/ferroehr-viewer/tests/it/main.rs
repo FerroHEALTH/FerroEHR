@@ -22,6 +22,8 @@ mod aql;
 #[cfg(test)]
 mod care;
 #[cfg(test)]
+mod care_add;
+#[cfg(test)]
 mod compose;
 #[cfg(test)]
 mod composition;

@@ -95,6 +95,7 @@ export const en = {
         rule: 'This deployment must not hold real patient data.',
     },
     notices: {
+        careAdded: 'The CDR added the care relationship.',
         compositionCreated: 'The CDR committed the composition.',
         compositionHeld: 'The CDR holds the composition from the person.',
         compositionSaved: 'The CDR saved the new version of the composition.',

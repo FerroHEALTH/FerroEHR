@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A record's care relationships: `GET /patients/{ehr_id}/care` lists the
-//! subject's care relationships live on a day, or every one, each with its
-//! carer's name.
+//! A record's care relationships.
+//!
+//! `GET /patients/{ehr_id}/care` lists the subject's care relationships live
+//! on a day, or every one, each with its carer's name, `POST` there adds one,
+//! and `GET /care-roles` lists the care roles one may take.
 //!
 //! The path holds the EHR id the CDR minted, and the query the day and the
 //! switch for ended relationships; the subject reference is read from the
@@ -17,24 +19,28 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
+use laravel::validation::invalid;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
-use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::cdr::care::{Span, Subject};
-use crate::cdr::{Cdr, Credential};
+use crate::cdr::care::{Span, subject_of};
+use crate::cdr::care_write::{CareRole, NewCare};
+use crate::cdr::parties::{PartyKind, id_text, object_id, party_name};
+use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::config::Site;
 use crate::http::handlers::record::header;
-use crate::views::care::{Row, carer_name, object_of};
+use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::views::care::Row;
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/patients/{ehr_id}/care", index);
+    route.post("/patients/{ehr_id}/care", store);
+    route.get("/care-roles", roles);
 }
 
 /// The day and the switch the list is read with.
@@ -47,25 +53,13 @@ pub struct CareQuery {
     all: bool,
 }
 
-/// The subject the record's status refers to, `None` for a record with no
-/// subject reference.
-fn subject_of(status: &EhrStatus) -> Option<Subject> {
-    let reference = status.subject.external_ref.as_deref()?;
-    let id = match &reference.id {
-        ObjectId::GenericId(id) => id.value.clone(),
-        ObjectId::HierObjectId(id) => id.value().to_owned(),
-        _ => return None,
-    };
-    Some(Subject {
-        namespace: reference.namespace.clone(),
-        id,
-    })
-}
-
 /// The class and id of the party `reference` names, which a read of it
 /// goes by.
-fn key(reference: &PartyRef) -> (String, Option<String>) {
-    (reference.r#type.clone(), object_of(reference))
+fn key(reference: &PartyRef) -> (String, String) {
+    (
+        reference.r#type.clone(),
+        object_id(id_text(&reference.id)).to_owned(),
+    )
 }
 
 /// The rows of `relationships` on the day `on`, each carer read once by its
@@ -85,7 +79,7 @@ async fn rows(
             let read = cdr.carer(credential, reference).await;
             (
                 target,
-                Part::of("a carer", read, |party| carer_name(&party)),
+                Part::of("a carer", read, |party| party_name(&party)),
             )
         }))
         .await
@@ -119,9 +113,8 @@ pub async fn index(
     );
     let record = header(head)?;
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
-    let on = query
-        .at
-        .unwrap_or_else(|| laravel::now().timestamp().to_zoned_datetime(zone).date());
+    let today = laravel::now().timestamp().to_zoned_datetime(zone).date();
+    let on = query.at.unwrap_or(today);
     let span = Span {
         at: query.at,
         all: query.all,
@@ -147,8 +140,152 @@ pub async fn index(
             record => record,
             care => care,
             at => on.to_string(),
+            today => today.to_string(),
             all => query.all,
             now => jiff::Timestamp::now().to_string(),
         },
     ))
+}
+
+/// The care roles the sheet offers, or how their read failed.
+#[derive(Debug, Serialize)]
+pub struct Roles {
+    /// The roles, by their text.
+    roles: Vec<CareRole>,
+    /// How the read failed, when it did.
+    failure: Option<Failure>,
+}
+
+/// `GET /care-roles`: the care roles a relationship may take.
+pub async fn roles(cdr: Inject<Cdr>, Signed(credential): Signed) -> Json<Roles> {
+    Json(match cdr.care_roles(&credential).await {
+        Ok(roles) => Roles {
+            roles,
+            failure: None,
+        },
+        Err(error) => {
+            let failure = error.failure();
+            tracing::warn!(read = "care roles", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+            Roles {
+                roles: Vec::new(),
+                failure: Some(failure),
+            }
+        }
+    })
+}
+
+/// The class of a carer the sheet offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CarerKind {
+    /// `PERSON`.
+    Person,
+    /// `GROUP`, whose members hold the relationship.
+    Group,
+    /// `ORGANISATION`, a unit whose members hold the relationship.
+    Organisation,
+}
+
+impl From<CarerKind> for PartyKind {
+    fn from(kind: CarerKind) -> Self {
+        match kind {
+            CarerKind::Person => Self::Person,
+            CarerKind::Group => Self::Group,
+            CarerKind::Organisation => Self::Organisation,
+        }
+    }
+}
+
+/// A care relationship as the sheet posts it.
+#[laravel::input]
+#[serde(rename_all = "camelCase")]
+#[validate(anyone)]
+pub struct CareInput {
+    /// The carer's party.
+    #[validate(required.message("carer"))]
+    carer: Uuid,
+    /// The carer's class.
+    #[validate(required.message("carer"))]
+    kind: CarerKind,
+    /// The care role's code.
+    #[validate(required.message("role"))]
+    role: String,
+    /// The care role's text.
+    #[validate(required.message("role"))]
+    role_text: String,
+    /// The terminology of the care role's code.
+    #[validate(required.message("role"))]
+    role_terminology: String,
+    /// The `ORGANISATION` in whose care the relationship is.
+    #[validate(required.message("provider"))]
+    provider: Uuid,
+    /// The first day.
+    #[validate(required.message("from"))]
+    from: Date,
+    /// The last day, open when empty.
+    until: Option<Date>,
+}
+
+impl std::fmt::Debug for CareInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CareInput")
+            .field("kind", &self.kind)
+            .field("role", &self.role)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `POST /patients/{ehr_id}/care`: adds a care relationship to the record's
+/// subject and goes back to the list.
+///
+/// # Errors
+/// Fails validation with `until` for a last day before the first, `carer`
+/// for the subject itself, `subject` for a record whose status refers to
+/// none, and `cdr`, the failure's code, when the CDR refuses or fails a
+/// call.
+pub async fn store(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path(ehr_id): Path<Uuid>,
+    Valid(input): Valid<CareInput>,
+) -> laravel::Result<Redirect> {
+    if input.until.is_some_and(|until| until < input.from) {
+        invalid!(until => "until");
+    }
+    let subject = match cdr.ehr_status(&credential, ehr_id).await {
+        Ok(status) => subject_of(&status),
+        Err(error) => return refused(&error),
+    };
+    let Some(subject) = subject else {
+        invalid!(subject => "subject");
+    };
+    if subject.id == input.carer.to_string() {
+        invalid!(carer => "carerSelf");
+    }
+    let care = NewCare {
+        carer: input.carer,
+        kind: input.kind.into(),
+        role: CareRole {
+            text: input.role_text,
+            code: input.role,
+            terminology: input.role_terminology,
+        },
+        provider: input.provider,
+        from: input.from,
+        until: input.until,
+    };
+    match cdr
+        .add_care_relationship(&credential, &subject, &care)
+        .await
+    {
+        Ok(()) => Ok(Redirect::to(format!("/patients/{ehr_id}/care")).with(NOTICE, "careAdded")),
+        Err(error) => refused(&error),
+    }
+}
+
+/// The form error for a write the CDR refused: the failure's code.
+fn refused<T>(error: &CdrError) -> laravel::Result<T> {
+    let failure = error.failure();
+    tracing::warn!(write = "add a care relationship", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
+    invalid!(cdr => failure.to_string());
 }

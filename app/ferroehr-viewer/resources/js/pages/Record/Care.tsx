@@ -16,6 +16,7 @@ import {
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { AddCare } from '@/components/AddCare';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -30,6 +31,8 @@ type Props = {
     record: Part<PatientRow>;
     care: Part<CareRow[] | null>;
     at: string;
+    /** Today in the site's time zone, where a new relationship starts. */
+    today: string;
     all: boolean;
     now: string;
 };
@@ -41,7 +44,7 @@ const tones: Record<CareRow['state'], Tone> = { live: 'ok', planned: 'info', end
  * A record's care relationships: each carer with the care role, the period, the path the carer
  * holds it by and its state on the day, read for a day or with the ended ones too.
  */
-export default function RecordCare({ ehrId, record, care, at, all, now }: Readonly<Props>) {
+export default function RecordCare({ ehrId, record, care, at, today, all, now }: Readonly<Props>) {
     const t = useViewerMessages().care;
     const { date } = useFormat();
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
@@ -105,7 +108,17 @@ export default function RecordCare({ ehrId, record, care, at, all, now }: Readon
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <RecordHeader ehrId={ehrId} record={record} active="care" now={now} />
+                <RecordHeader
+                    ehrId={ehrId}
+                    record={record}
+                    active="care"
+                    now={now}
+                    primary={
+                        care.state === 'read' && care.value !== null ? (
+                            <AddCare ehrId={ehrId} today={today} />
+                        ) : undefined
+                    }
+                />
                 {care.state === 'failed' ? (
                     <FailureNote failure={care.failure} />
                 ) : care.value === null ? (

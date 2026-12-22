@@ -14,11 +14,15 @@
 
 use http::{Method, StatusCode};
 use jiff::civil::Date;
+use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
-use openehr_its::rest::client::{Request, path_segment};
+use openehr_its::rest::client::Request;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
+use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
+use uuid::Uuid;
 
+use crate::cdr::parties::{Listed, PartyKind, id_text, object_id};
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The subject of a record, as its `EHR_STATUS` refers to it.
@@ -38,6 +42,35 @@ impl std::fmt::Debug for Subject {
     }
 }
 
+impl Subject {
+    /// Whether `party` is this subject: its reference names the party by its
+    /// own id or by the identifier the party carries.
+    #[must_use]
+    pub fn names(&self, party: &Listed) -> bool {
+        self.id == party.uid
+            || party
+                .identifier
+                .as_ref()
+                .is_some_and(|identifier| identifier.id == self.id)
+    }
+}
+
+/// The subject the record's status refers to, `None` for a record with no
+/// subject reference.
+#[must_use]
+pub fn subject_of(status: &EhrStatus) -> Option<Subject> {
+    let reference = status.subject.external_ref.as_deref()?;
+    let id = match &reference.id {
+        ObjectId::GenericId(id) => id.value.clone(),
+        ObjectId::HierObjectId(id) => id.value().to_owned(),
+        _ => return None,
+    };
+    Some(Subject {
+        namespace: reference.namespace.clone(),
+        id,
+    })
+}
+
 /// Which relationships a list holds: those live on a day, or every one.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Span {
@@ -45,20 +78,6 @@ pub struct Span {
     pub at: Option<Date>,
     /// The ended relationships too.
     pub all: bool,
-}
-
-/// The Demographic API's path segment of a party class a `PARTY_REF.type`
-/// names, `None` for a class outside the five.
-#[must_use]
-pub fn segment(class: &str) -> Option<&'static str> {
-    match class {
-        "PERSON" => Some("person"),
-        "ORGANISATION" => Some("organisation"),
-        "GROUP" => Some("group"),
-        "AGENT" => Some("agent"),
-        "ROLE" => Some("role"),
-        _ => None,
-    }
 }
 
 impl Cdr {
@@ -102,15 +121,38 @@ impl Cdr {
         credential: &Credential,
         target: &PartyRef,
     ) -> Result<Party, CdrError> {
-        let kind = segment(&target.r#type).ok_or(CdrError::Shape)?;
-        let id = crate::views::care::object_of(target).ok_or(CdrError::Shape)?;
-        self.send(
-            Request::new(
-                Method::GET,
-                format!("/demographic/{kind}/{}", path_segment(&id)),
-            ),
-            credential,
-        )
-        .await
+        let kind = PartyKind::of_class(&target.r#type).ok_or(CdrError::Shape)?;
+        let uid: Uuid = object_id(id_text(&target.id))
+            .parse()
+            .map_err(|_unparsed| CdrError::Shape)?;
+        self.party(credential, kind, uid).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Subject;
+    use crate::cdr::parties::{Identifier, Listed, PartyKind};
+
+    #[test]
+    fn a_subject_names_the_party_of_its_id_or_its_identifier_and_no_other() {
+        let party = Listed {
+            uid: String::from("4a1c7e52-0b3d-4f6a-9c2e-1d8b5a7f3e01"),
+            kind: Some(PartyKind::Person),
+            name: None,
+            identifier: Some(Identifier {
+                issuer: None,
+                id: String::from("SYN-1"),
+            }),
+            roles: Vec::new(),
+            relationships: 0,
+        };
+        let subject = |id: &str| Subject {
+            namespace: String::from("example.mrn"),
+            id: id.to_owned(),
+        };
+        assert!(subject("SYN-1").names(&party));
+        assert!(subject("4a1c7e52-0b3d-4f6a-9c2e-1d8b5a7f3e01").names(&party));
+        assert!(!subject("SYN-2").names(&party));
     }
 }

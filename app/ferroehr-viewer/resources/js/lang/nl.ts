@@ -97,6 +97,7 @@ export const nl: Messages = {
         rule: 'Deze omgeving mag geen echte patiëntgegevens bevatten.',
     },
     notices: {
+        careAdded: 'Het CDR heeft de zorgrelatie toegevoegd.',
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
         compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
         compositionSaved: 'Het CDR heeft de nieuwe versie van de compositie opgeslagen.',

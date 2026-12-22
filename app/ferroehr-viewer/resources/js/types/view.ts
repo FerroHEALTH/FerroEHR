@@ -187,6 +187,9 @@ export type PartyRow = {
     relationships: number;
 };
 
+/** A care role: its text, its code and the code's terminology (`cdr::care_write::CareRole`). */
+export type CareRole = { text: string; code: string; terminology: string };
+
 /** What an item tag is on (`views::tags::Kind`). */
 export type TagKind = 'composition' | 'ehrStatus' | 'directory' | 'unknown';
 
