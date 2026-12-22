@@ -19,6 +19,7 @@ import {
     LifeBuoyIcon,
     LockIcon,
     ServerIcon,
+    ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
 } from 'lucide-react';
@@ -101,6 +102,12 @@ function useNav(url: string): NavGroup[] {
                     isActive: within(url, '/server'),
                     defaultOpen: within(url, '/server'),
                     items: [{ title: t.serverOverview, href: '/server', isActive: url.split('?')[0] === '/server' }],
+                },
+                {
+                    title: t.audit,
+                    href: '/audit',
+                    icon: <ShieldCheckIcon aria-hidden="true" />,
+                    isActive: within(url, '/audit'),
                 },
                 {
                     title: t.accessPolicy,

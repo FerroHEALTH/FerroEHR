@@ -19,6 +19,9 @@ build your own EHR on the CDR.
   namespace and the CDR's status. No patient appears on it.
 - **[Patients](patients.md)**, at `/patients`: every EHR with its
   subject's name, date of birth and sex, and a search of them.
+- **[Audit trail](audit.md)**, at `/audit`: the CDR's audit records of a
+  range of days through IHE ITI-81, each patient by name, sex and date of
+  birth.
 - **[Parties](parties.md)**, at `/parties`: every party of the demographic
   store with its kind, identifier, roles and relationships, and a search of
   them.

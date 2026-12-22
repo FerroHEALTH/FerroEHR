@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use crate::common::{BASE, EXT};
 use crate::hospital::build::world;
 use crate::hospital::world::{
-    Answer, ROOT, World, call, call_matching, capability, care, client, coded_in, day, party_ref,
-    vo_of,
+    Answer, ROOT, World, addressed, call, call_matching, capability, care, client, coded_in, day,
+    party_ref, vo_of,
 };
 
 /// A care relationship of Eva in the role `role`, from today, naming Dr.
@@ -112,7 +112,7 @@ async fn a_care_relationship_is_written_read_and_versioned_by_party_and_by_subje
         "POST",
         &by_party,
         None,
-        Some(&direct(&world, "ATND")),
+        Some(&addressed(direct(&world, "ATND"))),
     )
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
@@ -134,6 +134,74 @@ async fn a_care_relationship_is_written_read_and_versioned_by_party_and_by_subje
     lists(&world, &by_party, &id).await;
     versions(&world, &id, &first).await;
     deletes(&world, (&by_party, &one), (&id, &second)).await;
+}
+
+/// The create routes of Eva, by subject reference and by `PERSON`.
+fn creates(world: &World) -> [String; 2] {
+    [
+        format!(
+            "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
+            world.eva
+        ),
+        format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+    ]
+}
+
+#[tokio::test]
+async fn a_create_takes_its_source_from_its_address() {
+    let world = Box::pin(world()).await;
+    for uri in creates(&world) {
+        let created = call(
+            &world.app,
+            "client:adt",
+            "POST",
+            &uri,
+            None,
+            Some(&addressed(direct(&world, "ATND"))),
+        )
+        .await;
+        assert_eq!(
+            created.status,
+            StatusCode::CREATED,
+            "{uri}: {}",
+            created.body
+        );
+        let one = format!("{EXT}/care_relationship/{}", vo_of(&created.etag()));
+        let got = read(&world, "client:adt", &one).await;
+        assert_eq!(got.status, StatusCode::OK, "{}", got.body);
+        assert_eq!(
+            got.json()["source"],
+            party_ref("PERSON", &world.eva),
+            "{uri}: the source is the PERSON the address names"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_create_whose_body_names_a_source_is_refused() {
+    let world = Box::pin(world()).await;
+    for uri in creates(&world) {
+        let refused = call(
+            &world.app,
+            "client:adt",
+            "POST",
+            &uri,
+            None,
+            Some(&direct(&world, "ATND")),
+        )
+        .await;
+        assert_eq!(
+            refused.status,
+            StatusCode::BAD_REQUEST,
+            "{uri}: {}",
+            refused.body
+        );
+        assert!(
+            refused.body.contains("/source"),
+            "{uri}: the refusal names the source: {}",
+            refused.body
+        );
+    }
 }
 
 /// Changes the relationship `one` over `first` with `If-Match` alone, and
@@ -191,7 +259,7 @@ async fn refuses(world: &World, (by_party, one): (&str, &str), second: &str) {
         "POST",
         by_party,
         None,
-        Some(&not_care),
+        Some(&addressed(not_care)),
     )
     .await;
     assert_eq!(
@@ -299,7 +367,7 @@ async fn a_relationship_is_revealed_only_to_who_may_read_the_record_and_logged_p
         "POST",
         &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
         None,
-        Some(&direct(&world, "ATND")),
+        Some(&addressed(direct(&world, "ATND"))),
     )
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
@@ -370,7 +438,7 @@ async fn the_reverse_reading_finds_the_relationships_that_reach_a_carer() {
         "POST",
         &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
         None,
-        Some(&direct(&world, "ATND")),
+        Some(&addressed(direct(&world, "ATND"))),
     )
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
@@ -551,7 +619,7 @@ async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
         "POST",
         &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
         None,
-        Some(&direct(&world, "ATND")),
+        Some(&addressed(direct(&world, "ATND"))),
     )
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
@@ -681,7 +749,7 @@ async fn a_write_tells_no_one_the_reads_hide_a_relationship_from_that_it_exists(
         "POST",
         &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
         None,
-        Some(&direct(&world, "ATND")),
+        Some(&addressed(direct(&world, "ATND"))),
     )
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
@@ -764,7 +832,7 @@ async fn every_write_of_a_care_relationship_needs_its_writer_whatever_it_changes
         "POST",
         &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
         None,
-        Some(&direct(&world, "ATND")),
+        Some(&addressed(direct(&world, "ATND"))),
     )
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
