@@ -104,7 +104,7 @@ async fn the_page_draws_the_four_marks_with_each_object_by_name() {
     page.assert_ok();
     page.assert_inertia()
         .component("Record/LegalMarks")
-        .has_count("restrictions.value", 2)
+        .has_count("restrictions.value", 3)
         .equals("restrictions.value.0.ground", "gdpr-18-1-a")
         .equals("restrictions.value.0.covers.kind", "object")
         .equals("restrictions.value.0.covers.name", "Admission note")
@@ -121,7 +121,7 @@ async fn the_page_draws_the_four_marks_with_each_object_by_name() {
         .equals("delays.value.0.ends", "2026-12-22T00:00:00Z")
         .equals("retention.value.jurisdiction", "NL")
         .equals("retention.value.objectsHeld", 1)
-        .has_count("compositions", 2)
+        .has_count("compositions", 3)
         .equals("compositions.0.voId", OBJECT);
     page.assert_dont_see("Invented note for the test");
 }
