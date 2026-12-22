@@ -136,13 +136,15 @@ function Fields({
                 ) : (
                     <FieldSet data-invalid={errors.kind ? true : undefined} className="items-start">
                         <FieldLegend variant="label">{t.kind}</FieldLegend>
-                        <SegmentedChoice
-                            label={t.kind}
-                            name="kind"
-                            choices={KINDS.map((kind) => ({ value: kind, label: kinds[kind] ?? kind }))}
-                            value={form.data.kind}
-                            onChange={(kind) => form.setData({ ...form.data, kind: kind as Kind, partOf: '' })}
-                        />
+                        <div className="max-w-full overflow-x-auto">
+                            <SegmentedChoice
+                                label={t.kind}
+                                name="kind"
+                                choices={KINDS.map((kind) => ({ value: kind, label: kinds[kind] ?? kind }))}
+                                value={form.data.kind}
+                                onChange={(kind) => form.setData({ ...form.data, kind: kind as Kind, partOf: '' })}
+                            />
+                        </div>
                         {errors.kind ? <FieldError>{t.errors.kind}</FieldError> : null}
                     </FieldSet>
                 )}
