@@ -264,8 +264,8 @@ render() {
     printf 'report [#5019](https://github.com/FerroHEALTH/FerroEHR/issues/5019)\n'
     printf '([Known deviations](https://ferroehr.eu/docs/latest/conformance.html#known-deviations)).\n\n'
     printf 'The red OPTIONS rows, in both records, are another: the server writes the unit\n'
-    printf 'of a quantity in FLAT and STRUCTURED as `|units`, the suffix ITS-REST master\n'
-    printf 'gives it (SPECPR-526), where Release-1.1.0 reads `|unit`. The decision is\n'
+    printf "of a quantity in FLAT and STRUCTURED as \`|units\`, the suffix ITS-REST master\n"
+    printf "gives it (SPECPR-526), where Release-1.1.0 reads \`|unit\`. The decision is\n"
     printf '[#7825](https://github.com/FerroHEALTH/FerroEHR/issues/7825) and the upstream\n'
     printf 'report [#8012](https://github.com/FerroHEALTH/FerroEHR/issues/8012).\n'
   } > "$dir/badges.md"
