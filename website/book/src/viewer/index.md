@@ -32,6 +32,8 @@ build your own EHR on the CDR.
 - **[Access policy](access.md)**, at `/access-policy/grants` and
   `/access-policy/registers`: the roles and system agents that hold grants,
   one role with its grants and versions, and the registers the policy reads.
+- **[Retention](retention.md)**, at `/retention`: the retention register and
+  the EHRs due for disposal.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they

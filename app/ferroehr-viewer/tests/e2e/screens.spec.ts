@@ -810,6 +810,16 @@ test('the audit trail exported as the FHIR Bundle of the CDR', async ({ page }) 
     expect((await downloaded).suggestedFilename()).toMatch(/^audit-trail-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.json$/);
 });
 
+test('retention', async ({ page }) => {
+    await page.goto('/retention');
+    await expect(page.getByRole('heading', { level: 1, name: 'Retention' })).toBeVisible();
+    await expect(page.getByText('WGBO art. 7:454 lid 3 BW, minors').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('30 years').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Jordan Sample' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Robin Example' })).toBeVisible();
+    await capture(page, 'retention');
+});
+
 test('the party list', async ({ page }) => {
     await page.goto('/parties');
     await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();

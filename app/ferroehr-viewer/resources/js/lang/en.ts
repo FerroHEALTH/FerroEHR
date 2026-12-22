@@ -34,6 +34,7 @@ import { ehrStatus } from '@/pages/Record/Status.en';
 import { summary } from '@/pages/Record/Summary.en';
 import { tags } from '@/pages/Record/Tags.en';
 import { versions } from '@/pages/Record/Versions.en';
+import { retention } from '@/pages/Retention/Index.en';
 /** The viewer's own words in English; the shell's words come from `@ferrohealth/ui`. */
 export const en = {
     product: 'FerroEHR Viewer',
@@ -86,6 +87,7 @@ export const en = {
         records: 'Records',
         registers: 'Registers',
         results: 'Results',
+        retention: 'Retention',
         status: 'Status',
         storedQueries: 'Stored queries',
         tags: 'Tags',
@@ -223,6 +225,7 @@ export const en = {
     query,
     registers,
     results,
+    retention,
     role,
     stored,
     summary,

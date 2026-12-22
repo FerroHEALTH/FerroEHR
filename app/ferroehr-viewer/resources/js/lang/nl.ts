@@ -34,6 +34,7 @@ import { ehrStatus } from '@/pages/Record/Status.nl';
 import { summary } from '@/pages/Record/Summary.nl';
 import { tags } from '@/pages/Record/Tags.nl';
 import { versions } from '@/pages/Record/Versions.nl';
+import { retention } from '@/pages/Retention/Index.nl';
 import type { Messages } from './en';
 
 /** The viewer's own words in Dutch. */
@@ -88,6 +89,7 @@ export const nl: Messages = {
         records: 'Dossiers',
         registers: 'Registers',
         results: 'Uitslagen',
+        retention: 'Bewaartermijnen',
         status: 'Status',
         storedQueries: 'Opgeslagen queries',
         tags: 'Tags',
@@ -225,6 +227,7 @@ export const nl: Messages = {
     query,
     registers,
     results,
+    retention,
     role,
     stored,
     summary,

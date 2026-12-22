@@ -24,6 +24,8 @@ const answers = new Map<string, string>([
     ['GET openehr/v1/definition/template/adl1.4', 'templates-adl1.4.json'],
     ['GET openehr/v1/definition/template/adl2', 'templates-adl2.json'],
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
+    ['GET extensions/v1/admin/retention/policy', 'retention-policy.json'],
+    ['GET extensions/v1/admin/retention/due', 'retention-due.json'],
     [
         'GET extensions/v1/terminology/HL7_ParticipationType/value_set/http:%2F%2Fterminology.hl7.org%2FValueSet%2Fv3-ParticipationType',
         'care-roles.json',

@@ -27,6 +27,7 @@ pub mod party_form;
 pub mod patients;
 pub mod record;
 pub mod result;
+pub mod retention;
 pub mod status;
 pub mod stored;
 pub mod tags;

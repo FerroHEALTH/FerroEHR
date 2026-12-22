@@ -14,6 +14,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import {
     BlocksIcon,
     BookmarkIcon,
+    ClockIcon,
     CodeIcon,
     ContactIcon,
     LayoutGridIcon,
@@ -125,6 +126,12 @@ function useNav(url: string): NavGroup[] {
                             isActive: within(url, '/access-policy/registers'),
                         },
                     ],
+                },
+                {
+                    title: t.retention,
+                    href: '/retention',
+                    icon: <ClockIcon aria-hidden="true" />,
+                    isActive: within(url, '/retention'),
                 },
             ],
         },
