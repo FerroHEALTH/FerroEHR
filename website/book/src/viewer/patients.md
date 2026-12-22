@@ -421,7 +421,8 @@ when either read fails the list shows that failure instead of a guess.
 a key of letters, digits, dot and hyphen and an optional value. The tag goes
 on the versioned object, so it stays across versions, and it commits no
 version. Setting a key the object already carries without a path replaces
-that tag. Each row's **Remove tag** removes every tag under its key from its
+that tag. When someone else tags the same object at the same moment, both tags
+stay. Each row's **Remove tag** removes every tag under its key from its
 object after you confirm. The reads and writes are ITS-REST 1.1.0's item tag
 resources: `GET /ehr/{ehr_id}/tags`, and `GET`, `PUT` and `DELETE` on
 `/ehr/{ehr_id}/composition/{uid_based_id}/tags` and

@@ -643,3 +643,89 @@ async fn an_empty_target_path_is_stored_as_absent_and_stays_deletable() {
     .build();
     assert_eq!(send(&app, req).await.0, StatusCode::NOT_FOUND);
 }
+
+/// Sends `body` to the tags of the `EHR_STATUS`, under `If-Match` when one is
+/// given, and returns the status and the answer's `ETag`.
+async fn put_status_tags_if(
+    app: &Router,
+    ehr: &str,
+    status_vo: &str,
+    if_match: Option<&str>,
+    body: &Value,
+) -> (StatusCode, Option<String>) {
+    let uri = format!("{BASE}/ehr/{ehr}/ehr_status/{status_vo}/tags");
+    let mut req = common::req("PUT", uri).json(body.to_string());
+    if let Some(tag) = if_match {
+        req = req.header(header::IF_MATCH, tag);
+    }
+    let (status, h, _body) = send(app, req.build()).await;
+    let etag = h.get(header::ETAG).and_then(|v| v.to_str().ok());
+    (status, etag.map(str::to_owned))
+}
+
+/// The `ETag` of the tag list of the `EHR_STATUS`.
+async fn status_tags_etag(app: &Router, ehr: &str, status_vo: &str) -> String {
+    let uri = format!("{BASE}/ehr/{ehr}/ehr_status/{status_vo}/tags");
+    let (status, h, body) = send(app, common::req("GET", uri).build()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let etag = h.get(header::ETAG).and_then(|v| v.to_str().ok());
+    etag.expect("the list has an ETag").to_owned()
+}
+
+/// ITS-REST overview §"If-Match and accidental overwrites": a service that
+/// receives `If-Match` with a condition that is false "MUST NOT perform the
+/// requested method" and "MUST respond with HTTP status code `412`". The
+/// `ETag` of a tag list is our own design.
+#[tokio::test]
+async fn a_tag_put_over_a_list_that_changed_is_refused() {
+    let (_pg, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let vo = status_vo(&app, &ehr).await;
+    let empty = status_tags_etag(&app, &ehr, &vo).await;
+
+    let first = json!([{ "key": "alpha", "value": "a" }]);
+    let (status, after_first) =
+        put_status_tags_if(&app, &ehr, &vo, Some(empty.as_str()), &first).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let current = status_tags_etag(&app, &ehr, &vo).await;
+    assert_ne!(current, empty);
+    assert_eq!(after_first.as_deref(), Some(current.as_str()));
+
+    let second = json!([{ "key": "beta" }]);
+    let (status, _) = put_status_tags_if(&app, &ehr, &vo, Some(empty.as_str()), &second).await;
+    assert_eq!(status, StatusCode::PRECONDITION_FAILED);
+    let tags = ehr_tags(&app, &ehr).await;
+    assert_eq!(tags.len(), 1, "the refused write changed nothing: {tags:?}");
+    assert_eq!(tags[0]["key"], "alpha");
+
+    let both = json!([{ "key": "alpha", "value": "a" }, { "key": "beta" }]);
+    let (status, _) = put_status_tags_if(&app, &ehr, &vo, Some(current.as_str()), &both).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(ehr_tags(&app, &ehr).await.len(), 2);
+
+    // RFC 9110 §13.1.1: `*` holds for any current representation. Without the header there is no condition.
+    for if_match in [Some("*"), None] {
+        let (status, _) = put_status_tags_if(&app, &ehr, &vo, if_match, &second).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{if_match:?}");
+    }
+}
+
+/// Of several writes made from one read, one is performed.
+#[tokio::test]
+async fn one_of_the_tag_puts_from_one_read_is_performed() {
+    let (_pg, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let vo = status_vo(&app, &ehr).await;
+    let read = status_tags_etag(&app, &ehr, &vo).await;
+    let bodies: Vec<Value> = (0..6)
+        .map(|n| json!([{ "key": format!("tag-{n}") }]))
+        .collect();
+    let writes = bodies
+        .iter()
+        .map(|body| put_status_tags_if(&app, &ehr, &vo, Some(read.as_str()), body));
+    let answers = futures::future::join_all(writes).await;
+    let count = |of: StatusCode| answers.iter().filter(|(status, _)| *status == of).count();
+    assert_eq!(count(StatusCode::NO_CONTENT), 1, "{answers:?}");
+    assert_eq!(count(StatusCode::PRECONDITION_FAILED), 5, "{answers:?}");
+    assert_eq!(ehr_tags(&app, &ehr).await.len(), 1);
+}

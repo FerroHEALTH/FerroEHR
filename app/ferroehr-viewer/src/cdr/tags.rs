@@ -9,7 +9,8 @@
 //! every `ITEM_TAG` of the EHR, `GET` and `PUT` on
 //! `{api}ehr/{ehr_id}/{composition|ehr_status}/{uid_based_id}/tags` read and
 //! replace a target's whole list, and `DELETE .../tags/{key}` removes every
-//! tag under a key. A tag carries no version, so no write names one.
+//! tag under a key. A tag carries no version, so the replacement names the
+//! list it was made from by the `ETag` the CDR gave it.
 
 use std::collections::BTreeMap;
 
@@ -19,7 +20,7 @@ use openehr_its::rest::generated::common::UpdateItemTag;
 use openehr_rm::v1_2::common::tags::item_tag::ItemTag;
 use uuid::Uuid;
 
-use crate::cdr::{Cdr, CdrError, Credential};
+use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The version id, the name and the start time of each of the record's
 /// compositions, newest first.
@@ -46,6 +47,24 @@ impl On {
             Self::Composition => "composition",
             Self::EhrStatus => "ehr_status",
         }
+    }
+}
+
+/// One object's tags, and the `ETag` of the list as the CDR sent it, `None`
+/// from a CDR that gives none.
+pub struct TargetTags {
+    /// The tags.
+    pub tags: Vec<ItemTag>,
+    /// The `ETag` header.
+    pub etag: Option<String>,
+}
+
+impl std::fmt::Debug for TargetTags {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TargetTags")
+            .field("tags", &self.tags.len())
+            .field("etag", &self.etag)
+            .finish()
     }
 }
 
@@ -99,23 +118,27 @@ impl Cdr {
         ehr_id: Uuid,
         on: On,
         uid: &str,
-    ) -> Result<Vec<ItemTag>, CdrError> {
-        self.send(
-            Request::new(
-                Method::GET,
-                format!("/ehr/{ehr_id}/{}/{}/tags", on.segment(), path_segment(&uid)),
-            ),
-            credential,
-        )
-        .await
+    ) -> Result<TargetTags, CdrError> {
+        let request = Request::new(
+            Method::GET,
+            format!("/ehr/{ehr_id}/{}/{}/tags", on.segment(), path_segment(&uid)),
+        );
+        let answer = self
+            .answer(&self.api, request, credential, StatusCode::OK)
+            .await?;
+        Ok(TargetTags {
+            tags: decode(&answer)?,
+            etag: answer.header("etag"),
+        })
     }
 
     /// Replaces the tags of the object `uid` of kind `on` with `tags`
-    /// (`PUT {api}ehr/{ehr_id}/{on}/{uid}/tags`).
+    /// (`PUT {api}ehr/{ehr_id}/{on}/{uid}/tags`), only over the list `etag`
+    /// names when there is one.
     ///
     /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `204`, and the errors
-    /// of the call.
+    /// Returns [`CdrError::Status`] for any answer but `204`, the `412` of a
+    /// list that changed since among them, and the errors of the call.
     pub async fn put_tags(
         &self,
         credential: &Credential,
@@ -123,6 +146,7 @@ impl Cdr {
         on: On,
         uid: &str,
         tags: &[UpdateItemTag],
+        etag: Option<&str>,
     ) -> Result<(), CdrError> {
         let mut request = Request::new(
             Method::PUT,
@@ -130,6 +154,7 @@ impl Cdr {
         );
         request
             .header("Prefer", "return=minimal")
+            .and_then(|()| etag.map_or(Ok(()), |etag| request.header("If-Match", etag)))
             .and_then(|()| request.json_body(&tags, None))
             .map_err(|source: ClientError| CdrError::Call { source })?;
         self.answer(&self.api, request, credential, StatusCode::NO_CONTENT)
