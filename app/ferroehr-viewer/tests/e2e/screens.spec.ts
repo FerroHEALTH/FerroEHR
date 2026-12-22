@@ -215,6 +215,64 @@ test('the versions of a composition', async ({ page }) => {
     await capture(page, 'composition-versions');
 });
 
+test('the new composition form', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
+    await page.getByRole('link', { name: 'New composition' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'New composition' })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Template' }).click();
+    await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
+    await expect(page.getByText('OBSERVATION.body_temperature.v2')).toBeVisible();
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
+    await capture(page, 'composition-new');
+});
+
+test('a new composition is committed and opens', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20vital%20signs.v1',
+    );
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
+    await page.getByRole('button', { name: 'Commit composition' }).click();
+    await expect(page.getByText('The CDR committed the composition.')).toBeVisible();
+});
+
+test('a composition the template refuses keeps its input', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20vital%20signs.v1',
+    );
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
+    await page.getByRole('button', { name: 'Commit composition' }).click();
+    await expect(page.getByText('The template refuses the composition: check the fields against it.')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('999');
+    await capture(page, 'composition-new-refused');
+});
+
+test('a composition edited as a new version', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2',
+    );
+    await page.getByRole('link', { name: 'Edit as a new version' }).click();
+    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('37.2');
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.9');
+    await page
+        .getByRole('textbox', { name: 'Reason for the change' })
+        .fill('Temperature was entered in the wrong field');
+    await capture(page, 'composition-edit');
+    await page.getByRole('button', { name: 'Save version 3' }).click();
+    await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
+});
+
+test('a newer version keeps the edited input', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2/edit',
+    );
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
+    await page.getByRole('textbox', { name: 'Reason for the change' }).fill('Corrected the reading');
+    await page.getByRole('button', { name: 'Save version 3' }).click();
+    await expect(page.getByText(/Someone saved a newer version/)).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('999');
+    await capture(page, 'composition-edit-stale');
+});
+
 test('the status of a record and its versions', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'Status', exact: true }).click();
@@ -248,6 +306,29 @@ test('the contributions of a record', async ({ page }) => {
     await expect(page.getByRole('listbox')).toHaveCount(0);
     await expect(page.getByRole('cell', { name: 'Dr Pat Example' })).toHaveCount(1);
     await capture(page, 'record-contributions-narrowed');
+});
+
+test('the access log of a record and one entry', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/contributions');
+    await page.getByRole('link', { name: 'Access log', exact: true }).click();
+    await expect(page.getByText('7 accesses, last 30 days')).toBeVisible();
+    await expect(page.getByText('Dr Alex Mock')).toBeVisible();
+    await capture(page, 'record-access-log');
+    await page.getByRole('switch', { name: 'Include the person’s own reads' }).click();
+    await expect(page.getByText('8 accesses, last 30 days')).toBeVisible();
+    await page.getByRole('button', { name: 'Outcome' }).click();
+    await page.getByRole('option', { name: /Refused/ }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('1 access, last 30 days')).toBeVisible();
+    await capture(page, 'record-access-log-narrowed');
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access-log');
+    await page
+        .getByRole('link', { name: /^Open the entry recorded/ })
+        .first()
+        .click();
+    await expect(page.getByRole('heading', { name: /^Read by Dr Pat Example/ })).toBeVisible();
+    await expect(page.getByText('example-epd')).toBeVisible();
+    await capture(page, 'record-access-log-entry');
 });
 
 test('a record is deleted after its id is typed', async ({ page }) => {

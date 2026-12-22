@@ -9,6 +9,7 @@
 organisation = "Acme Hospital"
 profile_url = "http://127.0.0.1:18090/profile"
 time_zone = "Europe/Amsterdam"
+territory = "NL"
 products = [
     { id = "ferrosmart", url = "http://127.0.0.1:8001/" },
     { id = "ferrotask", url = "http://127.0.0.1:8002/" },
