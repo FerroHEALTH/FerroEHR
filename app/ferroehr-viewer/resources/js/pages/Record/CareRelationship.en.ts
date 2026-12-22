@@ -26,6 +26,8 @@ export const careRelationship = {
     removeConfirm: 'Remove relationship',
     stale: 'Someone saved a newer version since this page opened. Open the relationship again.',
     notBegun: 'This relationship has not begun, so it cannot be ended. Change its period or remove it.',
+    endRefused:
+        'The access policy did not accept this end, so the carer still has access. Remove the relationship to stop the access now.',
     errors: {
         roleMissing: 'This relationship holds no care role to replace.',
     } as Record<string, string>,

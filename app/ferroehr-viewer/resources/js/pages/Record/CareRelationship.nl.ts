@@ -28,6 +28,8 @@ export const careRelationship: typeof en.careRelationship = {
     removeConfirm: 'Relatie verwijderen',
     stale: 'Iemand heeft een nieuwere versie bewaard sinds deze pagina openging. Open de relatie opnieuw.',
     notBegun: 'Deze relatie is nog niet begonnen en kan dus niet eindigen. Wijzig de periode of verwijder haar.',
+    endRefused:
+        'Het toegangsbeleid accepteerde dit einde niet, dus de zorgverlener heeft nog toegang. Verwijder de relatie om de toegang nu te stoppen.',
     errors: {
         roleMissing: 'Deze relatie bevat geen zorgrol om te vervangen.',
     } as Record<string, string>,

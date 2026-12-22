@@ -529,8 +529,10 @@ else changed meanwhile is refused and nothing is overwritten.
   it open.
 - **End** closes the period today and leaves today out of it, so the carer loses
   the access from that moment on. Time the access policy allows after an end (its
-  grace) still runs. The CDR judges the day in UTC. A relationship that has not
-  begun cannot be ended.
+  grace) still runs. The CDR judges the day in UTC. One that began today ends
+  today too, with no day left in its period. A relationship that has not begun
+  cannot be ended. If the CDR refuses an end, the page says that the carer still
+  has access and points to **Remove**.
 - **Remove** takes away one written by mistake
   (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
   versions.

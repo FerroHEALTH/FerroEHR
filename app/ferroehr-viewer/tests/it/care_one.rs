@@ -253,6 +253,129 @@ async fn an_end_closes_the_period_before_today() {
     assert_eq!(expected, sent);
 }
 
+/// Ends the relationship at the moment `now` and answers the body sent.
+async fn ended_at(now: &str) -> PartyRelationship {
+    let (viewer, session) = viewer().await;
+    write(&viewer, "PUT", 204).await;
+    let now: jiff::Timestamp = now.parse().expect("a moment");
+    viewer.app.travel_to(now);
+    viewer
+        .app
+        .post(format!("{}/end", page()))
+        .header("referer", format!("http://localhost{}", page()))
+        .form([("version", VERSION)])
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(page());
+    put_body(&viewer).await
+}
+
+/// The first day of the period of `relationship`, the first day it no longer
+/// holds, and whether that day still belongs to it.
+fn bounds(relationship: &PartyRelationship) -> (Option<&str>, Option<&str>, bool) {
+    let period = relationship.time_validity.as_deref().expect("a period");
+    (
+        period.lower.as_ref().map(|day| day.value.as_str()),
+        period.upper.as_ref().map(|day| day.value.as_str()),
+        period.upper_included,
+    )
+}
+
+#[tokio::test]
+async fn a_relationship_that_began_today_ends_with_a_period_of_no_day() {
+    let sent = ended_at("2026-12-16T10:00:00Z").await;
+    assert_eq!(
+        (Some("2026-12-16"), Some("2026-12-16"), false),
+        bounds(&sent)
+    );
+}
+
+// NOTE: draft access control package, Care Relationships: the CDR judges the period on the day in
+// UTC, so an end written with the site's day would keep the carer in until UTC reaches it.
+#[tokio::test]
+async fn an_end_names_the_day_in_utc_on_either_side_of_midnight() {
+    let amsterdam_past_midnight = ended_at("2026-12-22T23:30:00Z").await;
+    assert_eq!(Some("2026-12-22"), bounds(&amsterdam_past_midnight).1);
+    let new_york_the_evening_before = ended_at("2026-12-23T01:00:00Z").await;
+    assert_eq!(Some("2026-12-23"), bounds(&new_york_the_evening_before).1);
+}
+
+/// Draws the page at `now` for the relationship ended on `day`, and answers
+/// the state it shows.
+async fn state_of(day: &str, now: &str) -> String {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_record().await.expect("the record's reads");
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
+        )))
+        .respond_with(answer("ehr-status.json"))
+        .mount(&viewer.cdr)
+        .await;
+    let mut ended = stored();
+    ended.time_validity = Some(Box::new(DvInterval {
+        upper: Some(
+            serde_json::from_str(&format!(r#"{{"_type": "DV_DATE", "value": "{day}"}}"#))
+                .expect("a DV_DATE"),
+        ),
+        upper_unbounded: false,
+        upper_included: false,
+        ..*ended.time_validity.take().expect("a period")
+    }));
+    Mock::given(method("GET"))
+        .and(path(CARE))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            serde_json::to_string(&[ended]).expect("a list"),
+            "application/json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
+    let now: jiff::Timestamp = now.parse().expect("a moment");
+    viewer.app.travel_to(now);
+    let drawn = viewer
+        .app
+        .get(page())
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    drawn.assert_ok();
+    let mut state = String::new();
+    drawn
+        .assert_inertia()
+        .satisfies("relationship.value.state", |shown: String| {
+            state = shown;
+            true
+        });
+    state
+}
+
+#[tokio::test]
+async fn a_relationship_is_shown_as_ended_from_the_moment_it_is() {
+    assert_eq!(
+        "ended",
+        state_of("2026-12-22", "2026-12-22T23:30:00Z").await
+    );
+    assert_eq!(
+        "ended",
+        state_of("2026-12-16", "2026-12-16T10:00:00Z").await
+    );
+    assert_eq!("live", state_of("2026-12-23", "2026-12-22T23:30:00Z").await);
+}
+
+#[tokio::test]
+async fn an_end_the_cdr_refuses_comes_back_as_its_status() {
+    let (viewer, session) = viewer().await;
+    write(&viewer, "PUT", 422).await;
+    viewer
+        .app
+        .post(format!("{}/end", page()))
+        .header("referer", format!("http://localhost{}", page()))
+        .form([("version", VERSION)])
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("cdr", "refused:422")]);
+}
+
 #[tokio::test]
 async fn a_relationship_written_in_error_is_removed() {
     let (viewer, session) = viewer().await;

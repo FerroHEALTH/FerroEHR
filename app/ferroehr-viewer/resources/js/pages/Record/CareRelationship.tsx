@@ -209,7 +209,9 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
     const version = { version: shown?.uid ?? '' };
     const carer = shown?.carer.state === 'read' ? shown.carer.value : t.thisCarer;
     const day = (value: string | null) => (value === null ? care.open : date(value));
-    const failed = errors?.version ? t.stale : errors?.end ? t.notBegun : null;
+    // The header says the CDR refused and with which status; a refused period needs a way on too.
+    const refusedPeriod = errors?.cdr?.endsWith(':422') ? t.endRefused : null;
+    const failed = errors?.version ? t.stale : errors?.end ? t.notBegun : refusedPeriod;
     const facts = (one: CareDetail) => [
         {
             id: 'carer',
