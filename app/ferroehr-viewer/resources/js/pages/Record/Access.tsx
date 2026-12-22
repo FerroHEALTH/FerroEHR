@@ -102,18 +102,16 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                             <TableBody>
                                 {shown.directives.map((directive, index) => (
                                     <TableRow key={`${index} ${directive.name}`}>
-                                        <TableCell className="font-medium whitespace-normal">
-                                            {directive.name}
-                                        </TableCell>
+                                        <TableCell className="font-medium">{directive.name}</TableCell>
                                         <TableCell>{words.kind(directive.kind)}</TableCell>
                                         <TableCell>
                                             <Badge variant={directive.effect === 'deny' ? 'destructive' : 'outline'}>
                                                 {words.effect(directive.effect)}
                                             </Badge>
                                         </TableCell>
-                                        <TableCell className="whitespace-normal">{words.covers(directive)}</TableCell>
-                                        <TableCell className="whitespace-normal">{words.names(directive)}</TableCell>
-                                        <TableCell className="whitespace-nowrap">{words.period(directive)}</TableCell>
+                                        <TableCell>{words.covers(directive)}</TableCell>
+                                        <TableCell>{words.names(directive)}</TableCell>
+                                        <TableCell oneLine>{words.period(directive)}</TableCell>
                                         <TableCell>{emergency(directive)}</TableCell>
                                     </TableRow>
                                 ))}

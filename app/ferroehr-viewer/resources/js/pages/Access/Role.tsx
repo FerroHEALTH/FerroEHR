@@ -90,9 +90,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                                 grant.qualifiers.map(written).join(', ')
                                                             )}
                                                         </TableCell>
-                                                        <TableCell className="whitespace-nowrap">
-                                                            {validity(grant.validity)}
-                                                        </TableCell>
+                                                        <TableCell oneLine>{validity(grant.validity)}</TableCell>
                                                         <TableCell>
                                                             <StatusBadge tone={grant.inForce ? 'ok' : 'neutral'}>
                                                                 {grant.inForce ? g.yes : g.ended}
@@ -131,9 +129,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                     <TableCell>
                                                         {detail.performer.kind ? kinds[detail.performer.kind] : ''}
                                                     </TableCell>
-                                                    <TableCell className="whitespace-nowrap">
-                                                        {validity(detail.validity)}
-                                                    </TableCell>
+                                                    <TableCell oneLine>{validity(detail.validity)}</TableCell>
                                                 </TableRow>
                                             </TableBody>
                                         </Table>

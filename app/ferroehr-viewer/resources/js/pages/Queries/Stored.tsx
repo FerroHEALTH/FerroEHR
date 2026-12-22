@@ -69,11 +69,13 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         {
             id: 'version',
             header: t.version,
+            meta: { oneLine: true },
             cell: ({ row }) => <span className="tabular-nums">{row.original.version}</span>,
         },
         {
             id: 'versions',
             header: () => <span className="block text-right">{t.versions}</span>,
+            meta: { oneLine: true },
             cell: ({ row }) => (
                 <span className="text-muted-foreground block text-right tabular-nums">
                     {number(row.original.versions)}
@@ -90,9 +92,8 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         {
             id: 'saved',
             header: t.saved,
-            cell: ({ row }) => (
-                <span className="text-muted-foreground whitespace-nowrap">{moment(row.original.saved)}</span>
-            ),
+            meta: { oneLine: true },
+            cell: ({ row }) => <span className="text-muted-foreground">{moment(row.original.saved)}</span>,
         },
     ];
 

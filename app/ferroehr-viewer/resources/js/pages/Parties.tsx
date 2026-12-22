@@ -70,12 +70,14 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
         {
             id: 'kind',
             header: t.kind,
+            meta: { oneLine: true },
             enableSorting: false,
             cell: ({ row }) => (row.original.kind ? (t.kinds[row.original.kind] ?? row.original.kind) : ''),
         },
         {
             id: 'identifier',
             header: t.identifier,
+            meta: { oneLine: true },
             enableSorting: false,
             cell: ({ row }) => {
                 const { issuer, identifier, identifierLast, uid, name } = row.original;
@@ -105,6 +107,7 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
         {
             id: 'relationships',
             header: t.relationships,
+            meta: { oneLine: true },
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.relationships)}</span>,
         },
