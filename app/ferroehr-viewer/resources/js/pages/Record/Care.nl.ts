@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import type * as en from './Care.en';
+
+/** The words of `pages/Record/Care.tsx` in Dutch. */
+export const care: typeof en.care = {
+    tab: 'Zorg',
+    title: 'Zorg',
+    line: 'Het CDR bepaalt welke relaties u mag lezen.',
+    caption: 'De zorgrelaties van dit dossier',
+    ended: 'Ook beëindigde',
+    liveOn: 'Geldig op',
+    carer: 'Zorgverlener',
+    role: 'Zorgrol',
+    period: 'Periode',
+    path: 'Weg',
+    state: 'Stand',
+    span: '{from} tot {until}',
+    open: 'open',
+    paths: { direct: 'Direct', team: 'Via het team' } as Record<string, string>,
+    states: { live: 'Geldig', planned: 'Nog niet geldig', ended: 'Beëindigd' } as Record<string, string>,
+    unread: 'Niet gelezen ({status})',
+    unreadPlain: 'Niet gelezen',
+    none: 'Op deze dag geldt geen zorgrelatie.',
+    noneAtAll: 'Dit dossier heeft geen zorgrelaties.',
+    noSubject: 'Dit dossier noemt geen subject, dus het heeft geen zorgrelaties.',
+    roles: 'Zorgrollen gebruiken codes van HL7_ParticipationType; het CDR toetst elke code aan de waardenset die het toegangsbeleid bindt.',
+    add: 'Zorgrelatie toevoegen',
+    addLine:
+        'De zorgverlener krijgt toegang tot dit dossier voor de periode die u instelt. De patiënt ziet dit bij het zorgteam.',
+    addConfirm: 'Relatie toevoegen',
+    cancel: 'Annuleren',
+    searchCarer: 'Zoek een persoon, groep of organisatie',
+    carerLine: 'Of via een groep waar de zorgverlener bij hoort.',
+    provider: 'Zorgaanbieder',
+    providerLine: 'De organisatie onder wier zorg de relatie valt.',
+    searchProvider: 'Zoek een organisatie',
+    unnamed: 'Geen naam',
+    noMatch: 'Geen partij gevonden.',
+    searchFailed: 'Het CDR beantwoordde de zoekvraag niet ({status}).',
+    searchFailedPlain: 'Het CDR beantwoordde de zoekvraag niet.',
+    chooseRole: 'Kies een rol',
+    rolesReading: 'De zorgrollen worden gelezen…',
+    rolesUnread: 'Het CDR geeft geen zorgrollen, dus alleen de algemene rol wordt aangeboden.',
+    from: 'Van',
+    until: 'Tot en met',
+    untilLine: 'Leeg laat de periode open.',
+    errors: {
+        carer: 'Kies een zorgverlener.',
+        carerSelf: 'De zorgverlener is het subject van dit dossier.',
+        role: 'Kies een zorgrol.',
+        provider: 'Kies een zorgaanbieder.',
+        from: 'Geef de eerste dag.',
+        until: 'De laatste dag ligt voor de eerste.',
+    } as Record<string, string>,
+    refusals: {
+        '403': 'Met uw rol mag u geen zorgrelaties aan dit dossier toevoegen.',
+        '422': 'Het toegangsbeleid accepteert deze relatie niet.',
+    } as Record<string, string>,
+};

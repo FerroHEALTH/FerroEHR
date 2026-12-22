@@ -1,0 +1,6 @@
+{
+  "due": [
+    { "ehr_id": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821", "jurisdiction": "NL", "kind": "EHR", "source": "WGBO art. 7:454 lid 3 BW", "due_at": "2026-11-04T00:00:00Z", "objects_due": 214, "objects_held": 0, "category": null, "origin": null },
+    { "ehr_id": "a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177", "jurisdiction": "NL", "kind": "EHR", "source": "WGBO art. 7:454 lid 3 BW", "due_at": "2026-12-01T00:00:00Z", "objects_due": 38, "objects_held": 2, "category": null, "origin": null }
+  ]
+}

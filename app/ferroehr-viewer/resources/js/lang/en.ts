@@ -16,14 +16,18 @@ import { importExtract } from '@/pages/Patients/ImportExtract.en';
 import { newEhr } from '@/pages/Patients/NewEhr.en';
 import { preferences } from '@/pages/Preferences.en';
 import { query } from '@/pages/Queries/Aql.en';
+import { build } from '@/pages/Queries/Build.en';
+import { cohort } from '@/pages/Queries/Cohort.en';
 import { stored } from '@/pages/Queries/Stored.en';
 import { access } from '@/pages/Record/Access.en';
 import { accessLog } from '@/pages/Record/AccessLog.en';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.en';
+import { care } from '@/pages/Record/Care.en';
 import { composition } from '@/pages/Record/Composition.en';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.en';
 import { compositions } from '@/pages/Record/Compositions.en';
 import { contributions } from '@/pages/Record/Contributions.en';
+import { directory } from '@/pages/Record/Directory.en';
 import { medication } from '@/pages/Record/Medication.en';
 import { newComposition } from '@/pages/Record/NewComposition.en';
 import { problems } from '@/pages/Record/Problems.en';
@@ -32,6 +36,7 @@ import { ehrStatus } from '@/pages/Record/Status.en';
 import { summary } from '@/pages/Record/Summary.en';
 import { tags } from '@/pages/Record/Tags.en';
 import { versions } from '@/pages/Record/Versions.en';
+import { retention } from '@/pages/Retention/Index.en';
 /** The viewer's own words in English; the shell's words come from `@ferrohealth/ui`. */
 export const en = {
     product: 'FerroEHR Viewer',
@@ -57,11 +62,16 @@ export const en = {
         accessPolicy: 'Access policy',
         aql: 'AQL',
         audit: 'Audit trail',
+        build: 'Build',
+        care: 'Care',
+        cohort: 'Cohort',
         compositions: 'Compositions',
         console: 'Console',
         contributions: 'Contributions',
         dashboard: 'Overview',
+        directory: 'Directory',
         editComposition: 'Edit as a new version',
+        editDirectory: 'Edit the directory',
         editParty: 'Edit',
         grants: 'Roles and grants',
         help: 'Help',
@@ -82,6 +92,7 @@ export const en = {
         records: 'Records',
         registers: 'Registers',
         results: 'Results',
+        retention: 'Retention',
         status: 'Status',
         storedQueries: 'Stored queries',
         tags: 'Tags',
@@ -102,9 +113,12 @@ export const en = {
     },
     notices: {
         accessSaved: 'The CDR saved the new version of the access settings.',
+        careAdded: 'The CDR added the care relationship.',
         compositionCreated: 'The CDR committed the composition.',
         compositionHeld: 'The CDR holds the composition from the person.',
         compositionSaved: 'The CDR saved the new version of the composition.',
+        directoryRestored: 'The CDR saved the older version as a new one.',
+        directorySaved: 'The CDR saved the new version of the directory.',
         ehrCreated: 'The CDR created the EHR.',
         ehrDeleted: 'The CDR deleted the EHR.',
         extractImported: 'The CDR imported the EHR Extract.',
@@ -194,11 +208,15 @@ export const en = {
     accessLog,
     accessLogEntry,
     audit,
+    build,
+    care,
+    cohort,
     composition,
     compositionEdit,
     compositions,
     contributions,
     dashboard,
+    directory,
     ehrStatus,
     error,
     grants,
@@ -216,6 +234,7 @@ export const en = {
     query,
     registers,
     results,
+    retention,
     role,
     stored,
     summary,

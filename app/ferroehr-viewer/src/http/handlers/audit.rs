@@ -26,9 +26,9 @@ use crate::cdr::audit::{Action, AuditBundle, AuditQuery, FHIR_JSON};
 use crate::cdr::patients::PatientQuery;
 use crate::cdr::{Cdr, CdrError, Credential, FailureKind};
 use crate::config::Site;
-use crate::views::audit::{Filters, Listing, Person, Row, Subject, Trail};
+use crate::views::audit::{Filters, Listing, Row, Trail};
 use crate::views::part::Part;
-use crate::views::patients::PAGE_SIZES;
+use crate::views::patients::{PAGE_SIZES, Person, Subject};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].

@@ -1,0 +1,1 @@
+- The viewer's retention page, at `/retention` under Console: the CDR's retention register and the EHRs due for disposal, each patient by name, sex, date of birth and masked subject id read from the patient list by the EHR id.

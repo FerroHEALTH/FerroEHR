@@ -277,7 +277,7 @@ test('the status of a record and its versions', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'Status', exact: true }).click();
     await expect(page.getByText('Queryable set to yes')).toBeVisible();
-    await expect(page.getByText('example.cdr', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('example.cdr', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'record-status');
 });
 
@@ -389,6 +389,73 @@ test('the access log of a record and one entry', async ({ page }) => {
     await capture(page, 'record-access-log-entry');
 });
 
+test('the directory of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Directory', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Show one folder by path' }).fill('/Episodes/Admission 16 Dec 2026');
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Admission note' })).toBeVisible();
+    await expect(page).toHaveURL(/folder=0\.0$/);
+    await capture(page, 'record-directory');
+    await page.getByRole('button', { name: 'Restore…' }).first().click();
+    await expect(page.getByRole('alertdialog', { name: 'Restore version 2?' })).toHaveCSS('opacity', '1');
+    await capture(page, 'record-directory-restore');
+    await page.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(page.getByText('The CDR saved the older version as a new one.')).toBeVisible();
+});
+
+test('the directory of a record is edited', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/directory');
+    await page.getByRole('link', { name: 'Edit the directory' }).click();
+    const names = page.getByRole('textbox', { name: 'Folder name' });
+    await expect(names).toHaveCount(4);
+    await page.getByRole('button', { name: 'Move this folder: Correspondence', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Move up' }).click();
+    await expect(names.first()).toHaveValue('Correspondence');
+    await page.getByRole('button', { name: 'Add a top folder' }).click();
+    await page.getByRole('textbox', { name: 'Reason' }).fill('Added a folder for the research consent forms.');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page.getByText('Name this folder.')).toBeVisible();
+    await names.last().fill('Research consent');
+    await expect(page.getByText('Name this folder.')).toHaveCount(0);
+    await capture(page, 'record-directory-edit');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page.getByText('The CDR saved the new version of the directory.')).toBeVisible();
+});
+
+test('the care relationships of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Care', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'Ward 4 nursing team' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Consultant' })).toHaveCount(0);
+    await capture(page, 'record-care');
+    await page.getByRole('switch', { name: 'Ended ones too' }).click();
+    await expect(page.getByText('Ended', { exact: true })).toBeVisible();
+    await capture(page, 'record-care-ended');
+});
+
+test('a care relationship is added', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/care');
+    await page.getByRole('button', { name: 'Add a care relationship' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Add a care relationship' });
+    await sheet.getByRole('button', { name: 'Add relationship' }).click();
+    await expect(sheet.getByText('Choose a carer.')).toBeVisible();
+    await expect(sheet.getByText('Choose a provider.')).toBeVisible();
+    await sheet.getByRole('searchbox', { name: 'Carer' }).fill('Pat');
+    await sheet.getByRole('searchbox', { name: 'Carer' }).press('Enter');
+    await sheet.getByRole('list', { name: 'Carer' }).getByRole('button').first().click();
+    await sheet.getByRole('combobox', { name: 'Care role' }).click();
+    await page.getByRole('option', { name: 'consultant · CON' }).click();
+    await sheet.getByRole('searchbox', { name: 'Provider' }).fill('Acme');
+    await sheet.getByRole('searchbox', { name: 'Provider' }).press('Enter');
+    await sheet.getByRole('list', { name: 'Provider' }).getByRole('button').first().click();
+    await expect(sheet.getByText(/^Choose a /)).toHaveCount(0);
+    await capture(page, 'record-care-add');
+    await sheet.getByRole('button', { name: 'Add relationship' }).click();
+    await expect(page.getByText('The CDR added the care relationship.')).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+});
+
 test('a record is deleted after its id is typed', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('button', { name: 'More actions' }).click();
@@ -448,6 +515,50 @@ test('the versions of a stored query compared', async ({ page }) => {
     await expect(page.getByRole('cell', { name: '1.0.0', exact: true })).toBeVisible();
     await expect(page.getByText('+ WHERE c/context/start_time/value >= $since')).toBeVisible();
     await capture(page, 'stored-query-versions');
+});
+
+test('a query is built from a template and runs', async ({ page }) => {
+    await page.goto('/queries/build');
+    await page.getByRole('combobox', { name: 'Template' }).click();
+    await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
+    await expect(page.getByRole('radio', { name: /Data points/ })).toBeChecked();
+    await page.getByRole('combobox', { name: 'Data point' }).first().click();
+    await page.getByRole('option', { name: /^Systolic/ }).click();
+    await page.getByRole('button', { name: 'Add a condition' }).click();
+    await page.getByRole('combobox', { name: 'Data point' }).nth(1).click();
+    await page.getByRole('option', { name: /^Systolic/ }).click();
+    await page.getByRole('textbox', { name: 'Value', exact: true }).fill('120');
+    await expect(
+        page.getByText('AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1'),
+    ).toBeVisible();
+    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByRole('cell', { name: '131' })).toBeVisible();
+    await capture(page, 'query-build');
+});
+
+test('a cohort is counted criterion by criterion', async ({ page }) => {
+    await page.goto('/queries/cohort');
+    await expect(page.getByText('of 12,408 EHRs')).toBeVisible();
+    const add = async (kind: string) => {
+        await page.getByRole('button', { name: 'Add a criterion' }).click();
+        await page.getByRole('menuitem', { name: kind }).click();
+    };
+    await add('Problem');
+    await page.getByRole('textbox', { name: 'SNOMED CT concept' }).fill('233604007');
+    await add('Result');
+    await page.getByRole('textbox', { name: 'Analyte' }).fill('CRP');
+    await page.getByRole('textbox', { name: 'Above' }).fill('100');
+    await page.getByRole('textbox', { name: 'Unit' }).fill('mg/L');
+    await add('Age');
+    await page.getByRole('button', { name: 'Count', exact: true }).click();
+    await expect(page.getByText('CRP above 100 mg/L in the last 30 days', { exact: false })).toBeVisible();
+    await expect(page.getByText('412', { exact: true })).toBeVisible();
+    await expect(page.getByText('38', { exact: true })).toBeVisible();
+    await expect(page.getByText('fewer than 10').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Show the AQL' }).click();
+    await expect(page.getByRole('region', { name: 'AQL' })).toContainText('COUNT(DISTINCT e/ehr_id/value)');
+    await capture(page, 'cohort');
 });
 
 test('an AQL query is checked as it is written and runs with its parameters', async ({ page }) => {
@@ -652,6 +763,38 @@ test.describe('signed out', () => {
         await capture(page, 'sign-in');
     });
 
+    test('the hosted sandbox shows its demo account, ready to copy', async ({ page, context }, info) => {
+        const sandbox = 'http://127.0.0.1:8010';
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: sandbox });
+        // The width of a common laptop window; the phone keeps its own.
+        if (info.project.name !== 'phone') await page.setViewportSize({ width: 1508, height: 900 });
+        await page.goto(`${sandbox}/sign-in`);
+        await expect(page.getByText('Demo data only, reset every night.')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'API reference' })).toHaveAttribute(
+            'href',
+            'https://sandbox.ferroehr.eu/ferroehr/rest/swagger-ui',
+        );
+        await expect(page.getByRole('link', { name: 'Documentation' })).toHaveAttribute(
+            'href',
+            'https://ferroehr.eu/docs/latest/',
+        );
+        await capture(page, 'sign-in-demo');
+        for (const name of ['Copy username', 'Copy password']) {
+            await page.evaluate(() => navigator.clipboard.writeText(''));
+            await page.getByRole('button', { name }).click();
+            await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), name).toBe('ferroehr');
+        }
+        const announced = page.locator('[data-sonner-toast][data-front="true"]');
+        await expect(announced).toContainText('Copied');
+        await expect(announced, 'the announcement has faded in').toHaveCSS('opacity', '1');
+        await capture(page, 'sign-in-demo-copied', { fullPage: false });
+        if (info.project.name === 'phone') {
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await page.reload();
+            await capture(page, 'sign-in-demo-dark');
+        }
+    });
+
     test('a CDR account signs in', async ({ page }) => {
         await page.goto('/sign-in');
         await page.getByLabel('Username').fill('synthetic-user');
@@ -725,11 +868,21 @@ test('the audit trail exported as the FHIR Bundle of the CDR', async ({ page }) 
     expect((await downloaded).suggestedFilename()).toMatch(/^audit-trail-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.json$/);
 });
 
+test('retention', async ({ page }) => {
+    await page.goto('/retention');
+    await expect(page.getByRole('heading', { level: 1, name: 'Retention' })).toBeVisible();
+    await expect(page.getByText('WGBO art. 7:454 lid 3 BW, minors').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('30 years').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Jordan Sample' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Robin Example' })).toBeVisible();
+    await capture(page, 'retention');
+});
+
 test('the party list', async ({ page }) => {
     await page.goto('/parties');
     await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
     await expect(page.locator('#main').getByText('Acme Hospital')).toBeVisible();
-    await expect(page.getByText('Healthcare provider')).toBeVisible();
+    await expect(page.getByText('Healthcare provider').filter({ visible: true })).toBeVisible();
     await expect(page.getByText('1,206 parties')).toBeVisible();
     await capture(page, 'parties');
 });
@@ -771,7 +924,7 @@ test('the registers of the access policy', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Registers' })).toBeVisible();
     await expect(page.getByText('Professionals')).toBeVisible();
     await expect(page.getByText('4,210')).toBeVisible();
-    await expect(page.getByText('Parties of kind Group')).toBeVisible();
+    await expect(page.getByText('Parties of kind Group').filter({ visible: true })).toBeVisible();
     await capture(page, 'registers');
 });
 

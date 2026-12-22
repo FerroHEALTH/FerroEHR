@@ -13,11 +13,15 @@
 pub mod access_log;
 pub mod access_settings;
 pub mod audit;
+pub mod care;
+pub mod care_write;
+pub mod cohort;
 pub mod compose;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
+pub mod directory;
 pub mod ehrs;
 pub mod grants;
 pub mod parties;
@@ -27,9 +31,11 @@ pub mod patients;
 pub mod query;
 pub mod record;
 pub mod registers;
+pub mod retention;
 pub mod status;
 pub mod stored;
 pub mod tags;
+pub mod units;
 
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;
