@@ -68,6 +68,8 @@ mod privacy;
 #[cfg(test)]
 mod provider;
 #[cfg(test)]
+mod purpose;
+#[cfg(test)]
 mod record;
 #[cfg(test)]
 mod retention;

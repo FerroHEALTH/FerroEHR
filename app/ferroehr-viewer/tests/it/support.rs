@@ -94,14 +94,14 @@ impl Viewer {
     pub(crate) async fn offering(basic: bool) -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, form(basic), None, Some("NL"), None).await
+        Self::over(cdr, root, form(basic), None, Some("NL"), None, None).await
     }
 
     /// A viewer whose sign-in page shows the demo account of `sign_in`.
     pub(crate) async fn signing_in(sign_in: SignInSection) -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, sign_in, None, Some("NL"), None).await
+        Self::over(cdr, root, sign_in, None, Some("NL"), None, None).await
     }
 
     /// A viewer that launches one app, Growth chart, through the provider,
@@ -130,6 +130,7 @@ impl Viewer {
             form(false),
             None,
             Some("NL"),
+            None,
             Some((section, Secret::new(key))),
         )
         .await
@@ -139,7 +140,23 @@ impl Viewer {
     pub(crate) async fn without_territory() -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, form(false), None, None, None).await
+        Self::over(cdr, root, form(false), None, None, None, None).await
+    }
+
+    /// A viewer that declares `purpose` on every request to the CDR.
+    pub(crate) async fn declaring(purpose: &str) -> Result<Self, Box<dyn Error>> {
+        let cdr = MockServer::start().await;
+        let root = format!("{}/ferroehr/rest/", cdr.uri());
+        Self::over(
+            cdr,
+            root,
+            form(false),
+            None,
+            Some("NL"),
+            Some(purpose),
+            None,
+        )
+        .await
     }
 
     /// A viewer whose CDR address refuses every call: a loopback port bound
@@ -155,18 +172,21 @@ impl Viewer {
             Some(closed),
             Some("NL"),
             None,
+            None,
         )
         .await
     }
 
     /// A viewer whose calls go to `root`, with `cdr` and the `closed` port of
-    /// an unreachable CDR kept beside it, at a site in `territory`.
+    /// an unreachable CDR kept beside it, at a site in `territory`, declaring
+    /// `purpose`.
     async fn over(
         cdr: MockServer,
         root: String,
         offer: SignInSection,
         closed: Option<TcpSocket>,
         territory: Option<&str>,
+        purpose: Option<&str>,
         launch: Option<(LaunchSection, Secret)>,
     ) -> Result<Self, Box<dyn Error>> {
         let (launch, key) = launch.unzip();
@@ -182,6 +202,7 @@ impl Viewer {
             },
             cdr: app::config::Cdr {
                 base_url: root,
+                purpose_of_use: purpose.map(str::to_owned),
                 ..app::config::Cdr::default()
             },
             sign_in: offer,
