@@ -124,6 +124,7 @@ export const nl: Messages = {
         ehrCreated: 'Het CDR heeft het EHR gemaakt.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
         extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
+        grantGiven: 'Het CDR heeft de rol gegeven.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
         partOfRefused: 'Het CDR heeft de partij aangemaakt maar weigerde het onderdeel van. Kies het hier opnieuw.',
         partyCreated: 'Het CDR heeft de partij aangemaakt.',

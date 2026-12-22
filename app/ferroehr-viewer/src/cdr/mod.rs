@@ -23,6 +23,7 @@ pub mod contributions;
 pub mod dashboard;
 pub mod directory;
 pub mod ehrs;
+pub mod give;
 pub mod grants;
 pub mod parties;
 pub mod party;

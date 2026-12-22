@@ -826,6 +826,12 @@ const server = createServer((request, response) => {
             response.end(readFileSync(new URL('role-history.json', fixtures)));
             return;
         }
+        if (request.method === 'POST' && below === 'openehr/v1/demographic/role') {
+            await body(request);
+            response.writeHead(201, { 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
         if (request.method === 'GET' && below !== null && PARTY_HISTORY.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('party-history.json', fixtures)));
