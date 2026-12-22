@@ -347,7 +347,7 @@ test('the access log of a record and one entry', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/contributions');
     await page.getByRole('link', { name: 'Access log', exact: true }).click();
     await expect(page.getByText('7 accesses, last 30 days')).toBeVisible();
-    await expect(page.getByText('Dr Alex Mock')).toBeVisible();
+    await expect(page.getByText('Dr Alex Mock').filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'record-access-log');
     await page.getByRole('switch', { name: 'Include the person’s own reads' }).click();
     await expect(page.getByText('8 accesses, last 30 days')).toBeVisible();
@@ -675,6 +675,42 @@ test("a person's revealed identifier", async ({ page }) => {
         .click();
     await expect(page.getByText('SYN-BIG-2210')).toBeVisible();
     await capture(page, 'parties-reveal', { fullPage: false });
+});
+
+test('the registers of the access policy', async ({ page }) => {
+    await page.goto('/access-policy/registers');
+    await expect(page.getByRole('heading', { level: 1, name: 'Registers' })).toBeVisible();
+    await expect(page.getByText('Professionals')).toBeVisible();
+    await expect(page.getByText('4,210')).toBeVisible();
+    await expect(page.getByText('Parties of kind Group')).toBeVisible();
+    await capture(page, 'registers');
+});
+
+test('the roles that hold a grant', async ({ page }) => {
+    await page.goto('/access-policy/grants');
+    await expect(page.getByRole('heading', { level: 1, name: 'Roles and grants' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ward 4 nurse' }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Dr Alex Mock').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Ended').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'grants');
+});
+
+test('the system agents', async ({ page }) => {
+    await page.goto('/access-policy/grants');
+    await page.getByRole('radio', { name: /System agents/ }).click();
+    await expect(page.getByText('svc-lab-interface').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('City Lab').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'grants-agents');
+});
+
+test('a role with its grants and its performer', async ({ page }) => {
+    await page.goto('/access-policy/grants');
+    await page.getByRole('link', { name: 'Ward 4 nurse' }).filter({ visible: true }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ward 4 nurse' })).toBeVisible();
+    await expect(page.getByText('scope=ward4').first()).toBeVisible();
+    await expect(page.getByText('Ward 4 nursing team')).toBeVisible();
+    await expect(page.getByText('Records office', { exact: false })).toBeVisible();
+    await capture(page, 'role');
 });
 
 test("a party's relationships", async ({ page }) => {

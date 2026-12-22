@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+import { grants } from '@/pages/Access/Grants.nl';
+import { registers } from '@/pages/Access/Registers.nl';
+import { role } from '@/pages/Access/Role.nl';
 import { audit } from '@/pages/Audit/Trail.nl';
 import { dashboard } from '@/pages/Dashboard.nl';
 import { error } from '@/pages/Error.nl';
@@ -48,12 +51,14 @@ export const nl: Messages = {
     nav: {
         accessLog: 'Toegangslog',
         accessLogEntry: 'Vermelding',
+        accessPolicy: 'Toegangsbeleid',
         audit: 'Audittrail',
         compositions: 'Composities',
         console: 'Console',
         contributions: 'Bijdragen',
         dashboard: 'Overzicht',
         editComposition: 'Bewerken als nieuwe versie',
+        grants: 'Rollen en machtigingen',
         help: 'Help',
         importExtract: 'EHR Extract importeren',
         medication: 'Medicatie',
@@ -68,6 +73,7 @@ export const nl: Messages = {
         queries: 'Queries',
         record: 'Dossier',
         records: 'Dossiers',
+        registers: 'Registers',
         results: 'Uitslagen',
         status: 'Status',
         storedQueries: 'Opgeslagen queries',
@@ -182,6 +188,7 @@ export const nl: Messages = {
     dashboard,
     ehrStatus,
     error,
+    grants,
     help,
     importExtract,
     medication,
@@ -192,7 +199,9 @@ export const nl: Messages = {
     patients,
     preferences,
     problems,
+    registers,
     results,
+    role,
     stored,
     summary,
     tags,
