@@ -1,0 +1,156 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import {
+    Button,
+    buttonVariants,
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+    FileDropzone,
+    PageHeader,
+    SegmentedChoice,
+} from '@ferrohealth/ui';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+
+import { RefusalAlert } from '@/components/RefusalAlert';
+import type { Adl } from '@/types/view';
+
+/** The words of an upload form. */
+type Words = {
+    title: string;
+    line: string;
+    format: string;
+    file: string;
+    fileLine14: string;
+    fileLine2: string;
+    upload: string;
+    cancel: string;
+    how: string;
+    errors: Record<string, string>;
+};
+
+/** What a page says of its definition files. */
+type Kind = {
+    /** The page the form is on and posts to. */
+    action: string;
+    /** The list Cancel goes back to. */
+    list: string;
+    /** The endings of each release's files. */
+    endings: Record<Adl, readonly string[]>;
+    /** The media types a file picker takes beside the endings. */
+    media: Record<Adl, string>;
+};
+
+/** The release a file's name says, or `kept` when it says none. */
+function releaseOf(file: File | null, endings: Kind['endings'], kept: Adl): Adl {
+    const name = file?.name.toLowerCase() ?? '';
+    const said = (['1.4', '2'] as const).filter((adl) => endings[adl].some((ending) => name.endsWith(ending)));
+    return said.length === 1 && said[0] !== undefined ? said[0] : kept;
+}
+
+/**
+ * The upload of one definition file: its release, the file, what the browser reads from it before
+ * anything is sent, and what the CDR does with it.
+ */
+export function UploadForm({
+    kind,
+    words: t,
+    steps,
+    preview,
+}: Readonly<{
+    kind: Kind;
+    words: Words;
+    /** What happens to the file of the chosen release, each a paragraph. */
+    steps: (adl: Adl) => readonly string[];
+    /** The preview of the file's text. */
+    preview: (text: string, adl: Adl) => ReactNode;
+}>) {
+    const form = useForm<{ adl: Adl; file: File | null }>({ adl: '1.4', file: null });
+    const [text, setText] = useState<string | null>(null);
+    const errors: Partial<Record<string, string>> = form.errors;
+    const { adl, file } = form.data;
+    const errorCode = errors.file ?? errors.adl;
+
+    useEffect(() => {
+        let current = true;
+        setText(null);
+        if (file !== null)
+            void file.text().then((content) => {
+                if (current) setText(content);
+            });
+        return () => {
+            current = false;
+        };
+    }, [file]);
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.post(kind.action, { forceFormData: true });
+    };
+
+    return (
+        <>
+            <Head title={t.title} />
+            <div className="flex flex-col gap-6">
+                <PageHeader title={t.title} description={t.line} />
+                <div className="flex flex-wrap items-start gap-6">
+                    <Card className="min-w-0 flex-[3_1_30rem]">
+                        <CardContent>
+                            <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+                                <RefusalAlert code={errors.cdr} />
+                                <SegmentedChoice
+                                    label={t.format}
+                                    name="adl"
+                                    choices={[
+                                        { value: '1.4', label: 'ADL 1.4' },
+                                        { value: '2', label: 'ADL 2' },
+                                    ]}
+                                    value={adl}
+                                    onChange={(value) => form.setData('adl', value as Adl)}
+                                />
+                                <FileDropzone
+                                    label={t.file}
+                                    description={adl === '1.4' ? t.fileLine14 : t.fileLine2}
+                                    accept={[...kind.endings[adl], kind.media[adl]].join(',')}
+                                    name="file"
+                                    file={file}
+                                    onChange={(chosen) =>
+                                        form.setData((data) => ({
+                                            file: chosen,
+                                            adl: releaseOf(chosen, kind.endings, data.adl),
+                                        }))
+                                    }
+                                    error={errorCode ? t.errors[errorCode] : undefined}
+                                />
+                                {text === null ? null : preview(text, adl)}
+                                <div className="flex flex-wrap justify-end gap-2">
+                                    <Link href={kind.list} className={buttonVariants({ variant: 'outline' })}>
+                                        {t.cancel}
+                                    </Link>
+                                    <Button type="submit" disabled={file === null || form.processing}>
+                                        {t.upload}
+                                    </Button>
+                                </div>
+                            </form>
+                        </CardContent>
+                    </Card>
+                    <Card className="min-w-0 flex-[2_1_18rem]">
+                        <CardHeader>
+                            <CardTitle>
+                                <h2>{t.how}</h2>
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="text-muted-foreground flex flex-col gap-3 text-sm">
+                            {steps(adl).map((step) => (
+                                <p key={step}>{step}</p>
+                            ))}
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+        </>
+    );
+}

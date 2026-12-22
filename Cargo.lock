@@ -2567,6 +2567,8 @@ dependencies = [
  "jiff 1.1.1",
  "jsonwebtoken",
  "laravel-rust",
+ "openehr-adl",
+ "openehr-am",
  "openehr-base 0.20.0",
  "openehr-its",
  "openehr-query",

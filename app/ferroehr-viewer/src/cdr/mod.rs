@@ -12,6 +12,7 @@
 
 pub mod access_log;
 pub mod access_settings;
+pub mod archetypes;
 pub mod audit;
 pub mod care;
 pub mod care_change;
