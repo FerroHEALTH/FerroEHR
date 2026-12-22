@@ -36,7 +36,7 @@ type Props = { loggers: Part<Loggers> };
 
 /** The filter in force, one row per module, each marked configured or changed against the boot filter. */
 function Levels({ loggers }: Readonly<{ loggers: Loggers }>) {
-    const t = useViewerMessages().server.logging;
+    const t = useViewerMessages().serverLogging;
     const boot = new Map(directives(loggers.boot).map((directive) => [directive.module, directive.level]));
     return (
         <Table>
@@ -75,7 +75,7 @@ function Levels({ loggers }: Readonly<{ loggers: Loggers }>) {
 
 /** The form that replaces the filter. */
 function FilterForm({ filter }: Readonly<{ filter: string }>) {
-    const t = useViewerMessages().server.logging;
+    const t = useViewerMessages().serverLogging;
     const form = useForm({ filter });
     return (
         <form
@@ -115,7 +115,7 @@ function FilterForm({ filter }: Readonly<{ filter: string }>) {
  * field that replaces the filter and Reset to configured. The log lines go to the operator's log stack.
  */
 export default function Logging({ loggers }: Readonly<Props>) {
-    const t = useViewerMessages().server.logging;
+    const t = useViewerMessages().serverLogging;
     const errors = usePage().props.errors as Partial<Record<string, string>>;
     return (
         <>

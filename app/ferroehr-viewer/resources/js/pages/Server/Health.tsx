@@ -54,7 +54,9 @@ function Figure({ title, line, children }: Readonly<{ title: string; line?: stri
  * its readiness probe checks with its state and detail. Check again reads both once more.
  */
 export default function Health({ live, readiness, checked }: Readonly<Props>) {
-    const t = useViewerMessages().server;
+    const messages = useViewerMessages();
+    const t = messages.serverHealth;
+    const server = messages.server;
     const { time } = useFormat();
     const passing =
         readiness.state === 'read'
@@ -62,46 +64,48 @@ export default function Health({ live, readiness, checked }: Readonly<Props>) {
             : 0;
     return (
         <>
-            <Head title={t.health.title} />
+            <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <PageHeader
-                    title={t.health.title}
-                    description={fill(t.health.line, { time: time(checked) })}
+                    title={t.title}
+                    description={fill(t.line, { time: time(checked) })}
                     primary={
                         <Button type="button" variant="outline" onClick={() => router.reload()}>
                             <RefreshCwIcon aria-hidden="true" />
-                            {t.health.checkAgain}
+                            {t.checkAgain}
                         </Button>
                     }
                 />
                 <div className="grid gap-4 sm:grid-cols-3">
-                    <Figure title={t.health.liveness}>
+                    <Figure title={t.liveness}>
                         {live.state === 'read' ? (
                             <StatusBadge tone={live.value ? 'ok' : 'bad'}>
-                                {live.value ? t.health.answers : t.health.silent}
+                                {live.value ? t.answers : t.silent}
                             </StatusBadge>
                         ) : (
-                            <StatusBadge tone="bad">{t.health.silent}</StatusBadge>
+                            <StatusBadge tone="bad">{t.silent}</StatusBadge>
                         )}
                     </Figure>
                     <Figure
-                        title={t.readiness}
+                        title={server.readiness}
                         line={
                             readiness.state === 'read'
-                                ? t.health.passing(passing, readiness.value.indicators.length)
+                                ? t.passing(passing, readiness.value.indicators.length)
                                 : undefined
                         }
                     >
                         {readiness.state === 'read' ? (
                             <StatusBadge tone={stateTone[readiness.value.state]}>
-                                {readiness.value.state === 'down' ? t.health.notReady : t.health.ready}
+                                {readiness.value.state === 'down' ? t.notReady : t.ready}
                             </StatusBadge>
                         ) : (
                             <span className="text-muted-foreground text-sm">-</span>
                         )}
                     </Figure>
-                    <Figure title={t.health.phase}>
-                        {readiness.state === 'read' ? (t.phases[readiness.value.phase] ?? readiness.value.phase) : '-'}
+                    <Figure title={t.phase}>
+                        {readiness.state === 'read'
+                            ? (server.phases[readiness.value.phase] ?? readiness.value.phase)
+                            : '-'}
                     </Figure>
                 </div>
                 {readiness.state === 'failed' ? (
@@ -112,9 +116,9 @@ export default function Health({ live, readiness, checked }: Readonly<Props>) {
                             <Table>
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead>{t.health.check}</TableHead>
-                                        <TableHead>{t.state}</TableHead>
-                                        <TableHead>{t.health.detail}</TableHead>
+                                        <TableHead>{t.check}</TableHead>
+                                        <TableHead>{server.state}</TableHead>
+                                        <TableHead>{t.detail}</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -123,7 +127,7 @@ export default function Health({ live, readiness, checked }: Readonly<Props>) {
                                             <TableCell className="font-medium">{indicator.name}</TableCell>
                                             <TableCell>
                                                 <StatusBadge tone={stateTone[indicator.state]}>
-                                                    {t.states[indicator.state] ?? indicator.state}
+                                                    {server.states[indicator.state] ?? indicator.state}
                                                 </StatusBadge>
                                             </TableCell>
                                             <TableCell className="text-muted-foreground whitespace-normal">

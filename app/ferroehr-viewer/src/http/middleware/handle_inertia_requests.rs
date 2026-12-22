@@ -10,6 +10,7 @@ use laravel::prelude::*;
 
 use crate::cdr::{Cdr, Credential, Profile};
 use crate::config::Site;
+use crate::manufacturer::MANUFACTURER;
 use crate::preferences::{Locale, Preferences};
 use crate::views::user::{User, credential};
 
@@ -29,6 +30,8 @@ pub struct SessionReport {
 pub struct Product {
     /// The release the viewer was built as.
     pub version: &'static str,
+    /// The manufacturer's registered name, which the foot of every page names.
+    pub manufacturer: &'static str,
 }
 
 /// Whether the CDR answers, as the top bar's pill shows it, read from its
@@ -133,7 +136,10 @@ impl inertia::Middleware for HandleInertiaRequests {
             Ok(props! {
                 locale => locale,
                 preferences => preferences,
-                product => Product { version: env!("CARGO_PKG_VERSION") },
+                product => Product {
+                    version: env!("CARGO_PKG_VERSION"),
+                    manufacturer: MANUFACTURER.name,
+                },
                 site => site,
                 user => user,
                 session => left.map(|left| SessionReport { seconds_left: left.idle.min(left.absolute) }),

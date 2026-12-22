@@ -114,6 +114,15 @@ impl AcquireError {
     }
 }
 
+#[cfg(test)]
+impl AcquireError {
+    /// The error an acquire of the pool keyed `key` answers when the pool fails to
+    /// open a connection with `error`.
+    pub(crate) fn of_pool_failure(key: &str, error: sqlx::Error) -> Self {
+        outage::pool_failed(key, error)
+    }
+}
+
 /// The attribute of the pool metrics that names the pool
 /// ([`crate::db::pool_name::label`], #5972).
 const POOL: &str = "pool";

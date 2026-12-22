@@ -46,7 +46,7 @@ function Codes({ codes }: Readonly<{ codes: string[] }>) {
  * paths the viewer reaches them at, and the SMART discovery document clients sign in by.
  */
 export default function Api({ bases, build, smart }: Readonly<Props>) {
-    const t = useViewerMessages().server.api;
+    const t = useViewerMessages().serverApi;
     const spec = build.state === 'read' ? build.value.spec : null;
     const interfaces: [string, string | null, string][] = [
         [t.itsRest, spec?.itsRest ?? null, bases.openehr],

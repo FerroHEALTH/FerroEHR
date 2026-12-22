@@ -61,7 +61,7 @@ function Figure<T>({
  * the resident memory, each from the gauge the CDR last sampled, with the connections of each pool.
  */
 export default function Activity(props: Readonly<Props>) {
-    const t = useViewerMessages().server.activity;
+    const t = useViewerMessages().serverActivity;
     const { number, bytes } = useFormat();
     const { pools } = props;
     const sum = (read: DatabasePool[], pick: (pool: DatabasePool) => number) =>

@@ -16,6 +16,13 @@ use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/server/logging", show);
+    route.put("/server/logging", update);
+    route.delete("/server/logging", reset);
+}
+
 /// A filter as the form posts it.
 #[derive(Debug)]
 #[laravel::input]
