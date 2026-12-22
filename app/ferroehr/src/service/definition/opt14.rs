@@ -68,10 +68,9 @@ impl FerroEhrService {
     ///   decode as an OPT 1.4 document, or a decoded OPT with an empty
     ///   `template_id` or `concept`; the REST upload answers it `400`, the only
     ///   refusal `operations/definition_template_adl1.4_upload.yaml` declares.
-    /// - [`ServiceError::Unprocessable`] — under the `development` profile, a
-    ///   v2-namespace OPT whose ordinal or scale constraint uses the
-    ///   Release-1.0.2 `xsi:type` shape (ITS-XML SPECPR-492); the REST upload
-    ///   answers it `400`.
+    /// - [`ServiceError::Unprocessable`] — a v2-namespace OPT whose ordinal or
+    ///   scale constraint uses the Release-1.0.2 `xsi:type` shape (ITS-XML
+    ///   SPECPR-492); the REST upload answers it `400`.
     /// - The structural gate
     ///   (`crate::validation::validate_opt_structure`) and the
     ///   AOM2/08 artefact-validity catalogue
