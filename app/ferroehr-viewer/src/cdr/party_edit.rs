@@ -6,7 +6,7 @@
 //!
 //! No specification governs the form: our own design. RM demographic, `PARTY`
 //! gives a party more than the form holds, so a part the form cannot carry is
-//! named by [`fixed`] and never written.
+//! named to the form and never written.
 
 use openehr_base::containers::NonEmptyVec;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
@@ -303,7 +303,7 @@ fn write_part_of(
 /// was stored, its code, its mappings and its null flavour included.
 ///
 /// # Errors
-/// Returns [`Unwritable::Fixed`] for a change of a part [`fixed`] names, and
+/// Returns [`Unwritable::Fixed`] for a change of a part the form cannot carry, and
 /// [`Unwritable::NoPerformer`] when a role would lose its performer.
 pub fn edited(mut party: Party, source: &Referred, written: &Written) -> Result<Party, Unwritable> {
     let shown = parts(&party);

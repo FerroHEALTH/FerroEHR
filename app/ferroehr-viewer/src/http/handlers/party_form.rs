@@ -65,7 +65,7 @@ pub struct PartyInput {
     /// Its address.
     address: Option<String>,
     /// The party it is part of, or for a role the actor that performs it;
-    /// [`NOBODY`] for none, and empty for the one the party has.
+    /// `none` for none, and empty for the one the party has.
     part_of: Option<String>,
     /// That party's kind.
     part_of_kind: Option<String>,
