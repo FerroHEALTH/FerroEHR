@@ -123,10 +123,28 @@ struct PartySelf {
     external_ref: Option<PartyRef>,
 }
 
-/// `PARTY_REF`, its id alone.
+/// `PARTY_REF`, its id and namespace.
 #[derive(Deserialize)]
 struct PartyRef {
     id: ObjectId,
+    namespace: String,
+}
+
+/// The subject an `EHR_STATUS` names: its whole id and the namespace it is
+/// an id in.
+pub struct Subject {
+    /// `PARTY_REF.id.value`.
+    pub id: String,
+    /// `PARTY_REF.namespace`.
+    pub namespace: String,
+}
+
+impl fmt::Debug for Subject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Subject")
+            .field("namespace", &self.namespace)
+            .finish_non_exhaustive()
+    }
 }
 
 /// `OBJECT_ID`, its value alone.
@@ -159,22 +177,22 @@ impl Cdr {
         )
     }
 
-    /// Reads the whole subject id of the EHR `ehr_id` from its `EHR_STATUS`,
-    /// or `None` when the status names no subject reference.
+    /// Reads the subject of the EHR `ehr_id` from its `EHR_STATUS`, its whole
+    /// id and namespace, or `None` when the status names no subject reference.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
     /// of the call.
-    pub async fn subject_id(
+    pub async fn subject(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
-    ) -> Result<Option<String>, CdrError> {
+    ) -> Result<Option<Subject>, CdrError> {
         let request = Request::new(Method::GET, format!("/ehr/{ehr_id}/ehr_status"));
         let status: EhrStatus = self.send(request, credential).await?;
-        Ok(status
-            .subject
-            .external_ref
-            .map(|reference| reference.id.value))
+        Ok(status.subject.external_ref.map(|reference| Subject {
+            id: reference.id.value,
+            namespace: reference.namespace,
+        }))
     }
 }

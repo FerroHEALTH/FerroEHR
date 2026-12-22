@@ -17,9 +17,11 @@ use laravel::prelude::*;
 use crate::cdr::Cdr;
 use crate::config::error::Error;
 use crate::config::{Config, SignInSection, Site};
+use crate::http::handlers::launch::Launch;
 use crate::http::middleware::content_security_policy::ContentSecurityPolicy;
 use crate::http::middleware::handle_inertia_requests::{HandleInertiaRequests, NOTICE};
 use crate::http::middleware::privacy_headers::privacy_headers;
+use crate::launch::Launcher;
 use crate::routes;
 use crate::sign_in::{self, Offer, ViewerPages};
 
@@ -37,7 +39,13 @@ pub fn boot() -> Result<ApplicationBuilder, Error> {
         .map_err(Error::Runtime)?;
     let sign_in = runtime.block_on(sign_in::sign_in(&settings, Clock::system()))?;
     let cdr = Cdr::new(&settings.cdr).map_err(Error::Client)?;
-    Ok(configure(settings.site, settings.sign_in, sign_in, cdr))
+    Ok(configure(
+        settings.site,
+        settings.sign_in,
+        sign_in,
+        cdr,
+        settings.launch,
+    ))
 }
 
 /// Installs the family TLS provider as the rustls process default, unless
@@ -54,12 +62,14 @@ pub fn install_tls_provider() {
     }
 }
 
-/// The viewer app over `site`, the sign-in `offer`, `sign_in` and `cdr`.
+/// The viewer app over `site`, the sign-in `offer`, `sign_in`, `cdr` and
+/// the `launcher` of SMART apps.
 pub fn configure(
     site: Site,
     offer: SignInSection,
     sign_in: SignIn<ViewerPages>,
     cdr: Cdr,
+    launcher: Option<Launcher>,
 ) -> ApplicationBuilder {
     let sessions = sign_in.sessions().clone();
     let named = site.clone();
@@ -98,6 +108,7 @@ pub fn configure(
             let shared = HandleInertiaRequests {
                 site,
                 cdr: cdr.clone(),
+                launch: launcher.as_ref().map_or_else(Vec::new, Launcher::offers),
             };
             move |middleware, config| {
                 middleware.append(policy.for_debug(config.app.debug));
@@ -116,5 +127,6 @@ pub fn configure(
             app.instance(sessions);
             app.instance(offer);
             app.instance(named);
+            app.instance(Launch(launcher));
         })
 }

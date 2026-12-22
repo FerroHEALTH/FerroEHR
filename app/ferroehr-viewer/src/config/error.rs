@@ -58,6 +58,9 @@ pub enum Error {
     /// The OpenID Provider could not be read at start.
     #[error("the OpenID Provider could not be read")]
     Provider(#[source] Box<ferrohealth_session::config::ConfigError>),
+    /// `[launch]` is refused.
+    #[error("the SMART launch configuration is refused")]
+    Launch(#[from] crate::launch::LaunchConfigError),
     /// The runtime the provider is read on could not start.
     #[error("the start-up runtime could not be built")]
     Runtime(#[source] std::io::Error),

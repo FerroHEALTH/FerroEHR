@@ -106,6 +106,8 @@ pub struct HandleInertiaRequests {
     pub site: Site,
     /// The CDR whose state the top bar shows.
     pub cdr: Cdr,
+    /// The SMART apps a record offers to launch.
+    pub launch: Vec<crate::launch::Offer>,
 }
 
 impl inertia::Middleware for HandleInertiaRequests {
@@ -126,6 +128,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             .and_then(|session| session.get::<String>(NOTICE));
         let request_id = request.id().map(str::to_owned);
         let cdr = self.cdr.clone();
+        let launch = self.launch.clone();
         async move {
             // NOTE: no specification governs this: our own design; only a page behind a live
             // session reads the CDR's state, so a page without one makes no call to the CDR.
@@ -146,6 +149,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 notice => notice,
                 requestId => request_id,
                 cdr => state,
+                launchApps => launch,
             })
         }
     }

@@ -13,6 +13,7 @@ pub mod dashboard;
 pub mod ehrs;
 pub mod errors;
 pub mod help;
+pub mod launch;
 pub mod parties;
 pub mod patients;
 pub mod preferences;

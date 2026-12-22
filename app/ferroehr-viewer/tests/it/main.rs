@@ -29,6 +29,8 @@ mod dashboard;
 mod ehrs;
 #[cfg(test)]
 mod help;
+#[cfg(test)]
+mod launch;
 mod parties;
 #[cfg(test)]
 mod patients;

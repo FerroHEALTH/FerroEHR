@@ -12,9 +12,12 @@ use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
 use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, VITALS, Vital};
 use app::config::{Config, SignInSection, Site};
+use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
 use ferrohealth_session::clock::Clock;
+use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::SessionSection;
+use ferrohealth_secret::secret::Secret;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
@@ -36,6 +39,12 @@ pub(crate) const PASSWORD: &str = "synthetic-account-password";
 
 /// The session cookie of the viewer, `Secure` off on loopback.
 pub(crate) const SESSION_COOKIE: &str = "ferroehr_viewer_session";
+
+/// The base a launched app gets as `iss`.
+pub(crate) const LAUNCH_BASE: &str = "https://cdr.example.org/ferroehr/rest/openehr/v1";
+
+/// The launch URL of the one app the launching viewer offers.
+pub(crate) const LAUNCH_URL: &str = "https://apps.example.org/growth/launch";
 
 /// The CDR fixture `name`, as the stub CDR of the browser suite serves it
 /// too.
@@ -76,14 +85,34 @@ impl Viewer {
     pub(crate) async fn offering(basic: bool) -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, basic, None, Some("NL")).await
+        Self::over(cdr, root, basic, None, Some("NL"), None).await
     }
 
     /// A viewer whose site names no territory, so it writes no composition.
+    /// A viewer that launches one app, Growth chart, through the provider,
+    /// signing as its `[oidc]` client with a P-384 key made for the run, and
+    /// sending a subject of `namespaces` as the FHIR `patient`.
+    pub(crate) async fn launching(namespaces: &[&str]) -> Result<Self, Box<dyn Error>> {
+        let cdr = MockServer::start().await;
+        let root = format!("{}/ferroehr/rest/", cdr.uri());
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384)?.serialize_pem();
+        let section = LaunchSection {
+            resource: String::from(LAUNCH_BASE),
+            patient_namespaces: namespaces.iter().map(|namespace| (*namespace).to_owned()).collect(),
+            app: vec![LaunchApp {
+                name: String::from("Growth chart"),
+                client_id: String::from("growth-chart"),
+                launch_url: String::from(LAUNCH_URL),
+            }],
+            ..LaunchSection::default()
+        };
+        Self::over(cdr, root, false, None, Some("NL"), Some((section, Secret::new(key)))).await
+    }
+
     pub(crate) async fn without_territory() -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, false, None, None).await
+        Self::over(cdr, root, false, None, None, None).await
     }
 
     /// A viewer whose CDR address refuses every call: a loopback port bound
@@ -98,6 +127,7 @@ impl Viewer {
             false,
             Some(closed),
             Some("NL"),
+            None,
         )
         .await
     }
@@ -110,8 +140,13 @@ impl Viewer {
         basic: bool,
         closed: Option<TcpSocket>,
         territory: Option<&str>,
+        launch: Option<(LaunchSection, Secret)>,
     ) -> Result<Self, Box<dyn Error>> {
+        let (launch, key) = launch.unzip();
         let provider = Provider::start().await?;
+        if launch.is_some() {
+            provider.serve_discovery().await?;
+        }
         let config = Config {
             site: Site {
                 organisation: String::from("Example Hospital"),
@@ -123,7 +158,11 @@ impl Viewer {
                 ..app::config::Cdr::default()
             },
             sign_in: SignInSection { basic },
-            oidc: Some(provider.section()),
+            oidc: Some(OidcSection {
+                private_key: key,
+                ..provider.section()
+            }),
+            launch: launch.unwrap_or_default(),
             session: SessionSection {
                 secure_cookie: false,
                 ..SessionSection::default()
@@ -136,6 +175,7 @@ impl Viewer {
             settings.sign_in,
             sign_in,
             Cdr::new(&settings.cdr)?,
+            settings.launch,
         )
         .create();
         Ok(Self {
