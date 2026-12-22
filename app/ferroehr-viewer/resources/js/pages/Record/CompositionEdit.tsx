@@ -109,7 +109,7 @@ function Amend({
                                 id: 'replaces',
                                 label: t.replaces,
                                 value: (
-                                    <span className="font-mono text-[13px]" title={version.uid}>
+                                    <span className="font-mono text-xs whitespace-nowrap" title={version.uid}>
                                         {shortUid(version.uid)}
                                     </span>
                                 ),

@@ -286,6 +286,14 @@ punctuation, and no double quote. When someone saved a newer version since
 the form opened, the form keeps your input and says so; any other refusal
 shows the CDR's status.
 
+![A composition edited as a new version, filled from the version](img/composition-edit.png)
+
+[The same page in the dark theme](img/composition-edit-dark.png)
+
+![A save refused because a newer version was saved, with the input kept](img/composition-edit-stale.png)
+
+[The same page in the dark theme](img/composition-edit-stale-dark.png)
+
 **Hold from the person** holds the composition from the person's own
 access under EHDS Art. 3(3) until a professional releases it. You give the
 basis, which the access-delay register shows, and optionally the last day
