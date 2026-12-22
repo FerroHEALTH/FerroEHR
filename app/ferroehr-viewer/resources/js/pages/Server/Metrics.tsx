@@ -16,6 +16,7 @@ import {
     TableHeader,
     TableRow,
     useFormat,
+    useLocale,
 } from '@ferrohealth/ui';
 import { Head } from '@inertiajs/react';
 import { ActivityIcon } from 'lucide-react';
@@ -52,13 +53,19 @@ function Traffic({ traffic }: Readonly<{ traffic: NonNullable<ServerMetrics['tra
     const t = useViewerMessages().serverMetrics;
     const { number } = useFormat();
     const millis = useMillis();
-    const rate = traffic.requests > 0 ? (traffic.errors / traffic.requests) * 100 : 0;
+    const locale = useLocale();
+    const percent = new Intl.NumberFormat(locale, {
+        style: 'percent',
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+    });
+    const rate = traffic.requests > 0 ? traffic.errors / traffic.requests : 0;
     return (
         <>
             <div className="grid gap-4 sm:grid-cols-3">
                 <Figure label={t.requests} value={number(traffic.requests)} caption={t.sinceStart} />
                 <Figure label={t.errors} value={number(traffic.errors)} caption={t.sinceStart} />
-                <Figure label={t.errorRate} value={`${rate.toFixed(1)}%`} caption={t.sinceStart} />
+                <Figure label={t.errorRate} value={percent.format(rate)} caption={t.sinceStart} />
             </div>
             <Card>
                 <CardHeader>

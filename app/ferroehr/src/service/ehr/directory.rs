@@ -223,6 +223,28 @@ impl FerroEhrService {
         Ok(crate::storage::ehr_repo::directory_vo(&self.pool, ehr_id).await?)
     }
 
+    /// The `REVISION_HISTORY` of the EHR's directory `VERSIONED_FOLDER` (RM
+    /// common `versioned_object.adoc` `revision_history()`), with the container
+    /// metadata the other two revision histories carry. A logically deleted
+    /// directory keeps its history, the deletion its last item.
+    ///
+    /// # Errors
+    /// [`ServiceError::NotFound`] when the EHR indexes no directory, an EHR the
+    /// CDR does not hold among them; [`ServiceError::Database`] on a storage
+    /// failure.
+    pub async fn directory_revision_history(
+        &self,
+        ehr_id: EhrId,
+    ) -> Result<ServiceResponse, ServiceError> {
+        let vo_id = self.directory_vo(ehr_id).await?;
+        let (body, last_modified) =
+            crate::versioning::wire::revision_history(&self.pool, ehr_id, vo_id).await?;
+        Ok(ServiceResponse::new(
+            body,
+            super::meta::container_meta(ehr_id, vo_id, last_modified),
+        ))
+    }
+
     /// The EHR's directory versioned-object id, or `NotFound`.
     async fn directory_vo(&self, ehr_id: EhrId) -> Result<VoId, ServiceError> {
         self.directory_vo_opt(ehr_id).await?.ok_or_else(|| {

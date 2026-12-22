@@ -13,9 +13,11 @@ import {
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     BookmarkIcon,
+    CodeIcon,
     ContactIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
+    LockIcon,
     ServerIcon,
     SettingsIcon,
     SlidersHorizontalIcon,
@@ -83,6 +85,12 @@ function useNav(url: string): NavGroup[] {
                     icon: <BookmarkIcon aria-hidden="true" />,
                     isActive: within(url, '/queries/stored'),
                 },
+                {
+                    title: t.aql,
+                    href: '/queries/aql',
+                    icon: <CodeIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/aql'),
+                },
             ],
         },
         {
@@ -122,17 +130,29 @@ function useNav(url: string): NavGroup[] {
                     ],
                 },
                 {
-                    title: t.settings,
-                    href: '/settings',
-                    icon: <SettingsIcon aria-hidden="true" />,
-                    isActive: within(url, '/settings'),
+                    title: t.accessPolicy,
+                    icon: <LockIcon aria-hidden="true" />,
+                    isActive: within(url, '/access-policy'),
+                    defaultOpen: within(url, '/access-policy'),
+                    items: [
+                        {
+                            title: t.grants,
+                            href: '/access-policy/grants',
+                            isActive: within(url, '/access-policy/grants'),
+                        },
+                        {
+                            title: t.registers,
+                            href: '/access-policy/registers',
+                            isActive: within(url, '/access-policy/registers'),
+                        },
+                    ],
                 },
             ],
         },
     ];
 }
 
-/** The ⌘K menu's pages: every sidebar page, Preferences and Help, by its title. */
+/** The ⌘K menu's pages: every sidebar page, Settings, Preferences and Help, by its title. */
 function useCommands(nav: readonly NavGroup[]): CommandSection[] {
     const t = useViewerMessages().nav;
     const pages = nav.map((group) => ({
@@ -161,6 +181,12 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
             heading: t.help,
             entries: [
                 {
+                    id: '/settings',
+                    title: t.settings,
+                    href: '/settings',
+                    icon: <SettingsIcon aria-hidden="true" />,
+                },
+                {
                     id: '/preferences',
                     title: t.preferences,
                     href: '/preferences',
@@ -175,6 +201,12 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
             ],
         },
     ];
+}
+
+/** The sidebar's foot link the page at `url` belongs to. */
+function footLink(url: string): 'settings' | 'help' | undefined {
+    if (within(url, '/settings')) return 'settings';
+    return within(url, '/help') ? 'help' : undefined;
 }
 
 /** The viewer frame around every page of a signed-in user. */
@@ -200,8 +232,9 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                 organisation={site?.organisation ?? ''}
                 nav={nav}
                 links={{
+                    settingsHref: '/settings',
                     helpHref: '/help',
-                    active: within(page.url, '/help') ? 'help' : undefined,
+                    active: footLink(page.url),
                 }}
                 account={{
                     viewer: user
