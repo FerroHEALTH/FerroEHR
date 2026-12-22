@@ -48,6 +48,8 @@ mod ehrs;
 #[cfg(test)]
 mod help;
 #[cfg(test)]
+mod launch;
+#[cfg(test)]
 mod parties;
 #[cfg(test)]
 mod party;

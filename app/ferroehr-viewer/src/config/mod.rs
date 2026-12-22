@@ -88,6 +88,9 @@ pub struct Config {
     pub oidc: Option<OidcSection>,
     /// `[session]`: the store and the lifetimes of a user's session.
     pub session: SessionSection,
+    /// `[launch]`: the SMART apps a patient's record launches through
+    /// FerroSMART, under the `[oidc]` client.
+    pub launch: crate::launch::LaunchSection,
 }
 
 /// `[site]`, which every page's frame shows. It holds no secret and no
@@ -234,6 +237,8 @@ pub struct Settings {
     pub session: SessionSettings,
     /// The provider, when one is configured.
     pub oidc: Option<OidcSettings>,
+    /// The launcher of SMART apps, when `[launch]` lists one.
+    pub launch: Option<crate::launch::Launcher>,
 }
 
 /// `[cdr]` checked.
@@ -284,7 +289,8 @@ impl Config {
     /// [`Error::Tls`] for a `[cdr.tls]` file that does not read,
     /// [`Error::NoSignIn`] when neither a provider nor the Basic form is
     /// offered, [`Error::DemoAccount`] for a demo account no visitor can use,
-    /// and [`Error::Session`] for a refused `[oidc]` or `[session]`.
+    /// [`Error::Session`] for a refused `[oidc]` or `[session]`, and
+    /// [`Error::Launch`] for a refused `[launch]`.
     pub fn resolve(&self) -> Result<Settings, Error> {
         let root = base_url("cdr.base_url", &self.cdr.base_url)?;
         let timeout = match self.cdr.timeout.as_millis() {
@@ -323,12 +329,14 @@ impl Config {
             .as_ref()
             .map(|oidc| oidc.check_with_tls(&ServerTls).map_err(Error::from))
             .transpose()?;
+        let launch = crate::launch::Launcher::from_sections(&self.launch, self.oidc.as_ref())?;
         Ok(Settings {
             site: self.site.clone(),
             cdr: CdrSettings { root, timeout, tls },
             sign_in: self.sign_in.clone(),
             session: self.session.check()?,
             oidc,
+            launch,
         })
     }
 }
