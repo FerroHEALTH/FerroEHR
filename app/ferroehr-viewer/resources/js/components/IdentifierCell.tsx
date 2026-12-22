@@ -13,7 +13,7 @@ export function IdentifierCell({ namespace, children }: Readonly<{ namespace: st
         <span className="sm:flex sm:flex-col sm:items-start sm:gap-0.5">
             {children}{' '}
             {namespace ? (
-                <span className="text-muted-foreground text-xs sm:max-w-48 sm:truncate" title={namespace}>
+                <span className="text-muted-foreground text-xs sm:max-w-36 sm:truncate" title={namespace}>
                     {namespace}
                 </span>
             ) : null}

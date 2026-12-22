@@ -166,7 +166,7 @@ mod tests {
         let name = party_name(&party(6));
         assert_eq!(
             name,
-            "Maximiliana Theodora van der Example-Sampleton tot Testveld en Demostein"
+            "Maximiliane-Charlotte van den Bergh-Oosterhuis de la Fontaine-Example"
         );
         assert!(patients.contains(&format!("\"name\": \"{name}\"")));
     }
@@ -272,26 +272,26 @@ mod tests {
 
     #[test]
     fn a_renamed_patient_keeps_the_nodes_of_its_archetype_and_the_parts_that_still_hold() {
-        let name = "Maximiliana Theodora Sampleton";
+        let name = "Maximiliane-Charlotte Example";
         let changed = renamed_patient(name);
         assert_eq!(party_name(&changed), name);
         assert_eq!(
             name_parts(&changed),
             [
                 (String::from("id8"), String::from(name)),
-                (String::from("id9"), String::from("Maximiliana Theodora")),
+                (String::from("id9"), String::from("Maximiliane-Charlotte")),
             ]
         );
     }
 
     #[test]
     fn a_part_of_a_longer_word_is_no_part_of_the_name() {
-        let changed = renamed_patient("Maximiliana Theodorana Sampleton");
+        let changed = renamed_patient("Maximiliane-Charlottes Example");
         assert_eq!(
             name_parts(&changed),
             [(
                 String::from("id8"),
-                String::from("Maximiliana Theodorana Sampleton")
+                String::from("Maximiliane-Charlottes Example")
             )]
         );
     }
