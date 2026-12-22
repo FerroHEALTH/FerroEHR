@@ -729,4 +729,25 @@ mod tests {
         written.name = String::from("Dr Pat Sample");
         assert_eq!(saved(person, &written), Err(Unwritable::Fixed(Field::Name)));
     }
+
+    /// The access rules read a care relationship by its coded name and its
+    /// period, so an edit of another part keeps both whole.
+    #[test]
+    fn a_care_relationship_keeps_its_codes_and_its_period_through_an_edit() {
+        let coded = r#"{"_type":"PARTY_RELATIONSHIP","archetype_node_id":"openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2","uid":{"_type":"HIER_OBJECT_ID","value":"1e5f2a96-3b7c-4d8e-9f01-a2b3c4d5e6f7"},"name":{"_type":"DV_CODED_TEXT","value":"under_care_of","defining_code":{"_type":"CODE_PHRASE","terminology_id":{"_type":"TERMINOLOGY_ID","value":"openehr_access"},"code_string":"under_care_of"},"mappings":[{"_type":"TERM_MAPPING","match":"=","target":{"_type":"CODE_PHRASE","terminology_id":{"_type":"TERMINOLOGY_ID","value":"local"},"code_string":"care"}}]},"source":{"_type":"PARTY_REF","namespace":"demographic","type":"PERSON","id":{"_type":"HIER_OBJECT_ID","value":"1f00aa00-0000-4000-8000-000000000001"}},"target":{"_type":"PARTY_REF","namespace":"demographic","type":"GROUP","id":{"_type":"HIER_OBJECT_ID","value":"1f00aa00-0000-4000-8000-000000000002"}},"time_validity":{"_type":"DV_INTERVAL","lower":{"_type":"DV_DATE","value":"2026-12-16"},"upper":{"_type":"DV_DATE","value":"2026-12-31"},"lower_unbounded":false,"upper_unbounded":false,"lower_included":false,"upper_included":true}}"#;
+        let mut party = stored(0);
+        *super::editable(&mut party).relationships = Some(super::NonEmptyVec::of(
+            serde_json::from_str(coded).expect("a PARTY_RELATIONSHIP"),
+        ));
+        let mut written = posted(&party);
+        written.address = Some(String::from("Building C"));
+        written.part_of = PartOf::Named(referred(
+            "1f00aa00-0000-4000-8000-000000000006",
+            PartyKind::Organisation,
+        ));
+        let changed = saved(party.clone(), &written).expect("the party is written");
+        let after = parts(&changed).relationships;
+        assert_eq!(after.len(), 2, "part of stands beside it");
+        assert_eq!(after.first(), parts(&party).relationships.first());
+    }
 }
