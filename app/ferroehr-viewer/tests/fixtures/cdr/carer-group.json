@@ -1,0 +1,26 @@
+{
+  "_type": "GROUP",
+  "name": { "_type": "DV_TEXT", "value": "Ward 4 nursing team" },
+  "archetype_node_id": "openEHR-DEMOGRAPHIC-GROUP.group.v1",
+  "uid": { "_type": "OBJECT_VERSION_ID", "value": "6b2d8f63-1c4e-4a7b-8d3f-2e9c6b8a4f02::example.cdr::1" },
+  "identities": [
+    {
+      "_type": "PARTY_IDENTITY",
+      "name": { "_type": "DV_TEXT", "value": "identity" },
+      "archetype_node_id": "at0001",
+      "details": {
+        "_type": "ITEM_TREE",
+        "name": { "_type": "DV_TEXT", "value": "identity" },
+        "archetype_node_id": "at0002",
+        "items": [
+          {
+            "_type": "ELEMENT",
+            "name": { "_type": "DV_TEXT", "value": "name" },
+            "archetype_node_id": "at0003",
+            "value": { "_type": "DV_TEXT", "value": "Ward 4 nursing team" }
+          }
+        ]
+      }
+    }
+  ]
+}

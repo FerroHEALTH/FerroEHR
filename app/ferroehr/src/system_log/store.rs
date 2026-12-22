@@ -60,6 +60,8 @@ pub mod outbox;
 #[cfg(feature = "fhir")]
 pub(crate) mod page_shapes;
 #[cfg(feature = "fhir")]
+pub mod record_read;
+#[cfg(feature = "fhir")]
 mod review;
 #[cfg(feature = "fhir")]
 pub mod search_page;
@@ -658,7 +660,16 @@ impl AuditStore {
     ) -> Result<Option<serde_json::Value>, AuditError> {
         match self.row_at(chain, chain_seq).await? {
             Some(row) => {
-                value_of(&self.resource(&row, row.try_get("shared_part")?).await?).map(Some)
+                let mut value = value_of(&self.resource(&row, row.try_get("shared_part")?).await?)?;
+                let id = String::from(record_read::RecordId::of_row(&row)?);
+                value
+                    .as_object_mut()
+                    .ok_or(AuditError::Unreadable {
+                        chain_seq,
+                        reason: "it renders as no JSON object",
+                    })?
+                    .insert("id".to_owned(), id.into());
+                Ok(Some(value))
             }
             None => Ok(None),
         }
@@ -1166,7 +1177,7 @@ fn roles_json(event: &AuditEvent) -> Option<serde_json::Value> {
 /// [`AuditError::Unreadable`] when it holds a value this build does not write,
 /// and [`AuditError::UnreadableJson`] when a JSON column does not read.
 #[cfg(feature = "fhir")]
-pub(super) fn stored_record(row: &PgRow) -> Result<(Vec<u8>, StoredRecord), AuditError> {
+pub(super) fn stored_record(row: &PgRow) -> Result<(&[u8], StoredRecord), AuditError> {
     let chain_seq: i64 = row.try_get("chain_seq")?;
     let unreadable = |reason: &'static str| AuditError::Unreadable { chain_seq, reason };
     let action = match row.try_get::<&str, _>("action")? {

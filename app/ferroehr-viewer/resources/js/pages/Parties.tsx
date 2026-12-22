@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    buttonVariants,
     DataTable,
     DataTableFacet,
     MaskedIdentifier,
@@ -13,9 +14,11 @@ import {
     useLocale,
 } from '@ferrohealth/ui';
 import { Head, Link, router } from '@inertiajs/react';
+import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { IdentifierCell } from '@/components/IdentifierCell';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import { partyHref, revealIdentifier } from '@/lib/party';
@@ -70,19 +73,20 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
         {
             id: 'kind',
             header: t.kind,
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (row.original.kind ? (t.kinds[row.original.kind] ?? row.original.kind) : ''),
         },
         {
             id: 'identifier',
             header: t.identifier,
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => {
                 const { issuer, identifier, identifierLast, uid, name } = row.original;
                 if (identifier === null && identifierLast === null) return '';
                 return (
-                    <span className="inline-flex flex-wrap items-center gap-1">
-                        {issuer ? <span className="text-muted-foreground">{issuer} /</span> : null}
+                    <IdentifierCell namespace={issuer}>
                         {identifierLast !== null ? (
                             <MaskedIdentifier
                                 last={identifierLast}
@@ -92,19 +96,21 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
                         ) : (
                             <code className="font-mono text-sm">{identifier}</code>
                         )}
-                    </span>
+                    </IdentifierCell>
                 );
             },
         },
         {
             id: 'roles',
             header: t.roles,
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => row.original.roles.join(', '),
         },
         {
             id: 'relationships',
             header: t.relationships,
+            meta: { oneLine: true, phone: 'hide' },
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.relationships)}</span>,
         },
@@ -114,7 +120,16 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <PageHeader title={t.title} description={t.line} />
+                <PageHeader
+                    title={t.title}
+                    description={t.line}
+                    primary={
+                        <Link href="/parties/new" className={buttonVariants()}>
+                            <PlusIcon aria-hidden="true" />
+                            {t.newParty}
+                        </Link>
+                    }
+                />
                 <DataTable
                     caption={t.caption}
                     columns={columns}

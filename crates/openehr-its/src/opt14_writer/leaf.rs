@@ -18,9 +18,10 @@ use super::WriteError;
 use super::interval;
 use super::redefine::Site;
 use crate::opt14::types::{
-    CBoolean, CCodePhrase, CDate, CDateTime, CDuration, CDvOrdinal, CDvQuantity, CInteger, CObject,
-    CPrimitive, CReal, CString, CTime, Intervalofinteger, Intervalofreal, ValidityKind,
+    CBoolean, CCodePhrase, CDate, CDateTime, CDuration, CDvQuantity, CInteger, CObject, CPrimitive,
+    CReal, CString, CTime, Intervalofinteger, Intervalofreal, ValidityKindAom14,
 };
+use crate::opt14_symbol::SymbolEntry;
 
 /// Checks that the leaf `given` admits no value `archetype` does not.
 pub(super) fn narrows(
@@ -48,13 +49,17 @@ pub(super) fn narrows(
             check.quantity(archetype, given)
         }
         (CObject::CDvOrdinal(archetype), CObject::CDvOrdinal(given)) => {
-            check.ordinal(archetype, given)
+            check.symbols("ordinal list", &archetype.list, &given.list)
+        }
+        (CObject::CDvScale(archetype), CObject::CDvScale(given)) => {
+            check.symbols("scale list", &archetype.list, &given.list)
         }
         (
             CObject::CPrimitiveObject(_)
             | CObject::CCodePhrase(_)
             | CObject::CDvQuantity(_)
-            | CObject::CDvOrdinal(_),
+            | CObject::CDvOrdinal(_)
+            | CObject::CDvScale(_),
             _,
         ) => Err(check.widening(
             "leaf constraint",
@@ -76,6 +81,7 @@ fn object_kind(object: &CObject) -> &'static str {
         CObject::CComplexObject(_) => "C_COMPLEX_OBJECT",
         CObject::CDefinedObject(_) => "C_DEFINED_OBJECT",
         CObject::CDvOrdinal(_) => "C_DV_ORDINAL",
+        CObject::CDvScale(_) => "C_DV_SCALE",
         CObject::CDvQuantity(_) => "C_DV_QUANTITY",
         CObject::CDvState(_) => "C_DV_STATE",
         CObject::CPrimitiveObject(_) => "C_PRIMITIVE_OBJECT",
@@ -399,17 +405,17 @@ impl Check<'_, '_> {
 
     fn timezone(
         &self,
-        archetype: Option<ValidityKind>,
-        given: Option<ValidityKind>,
+        archetype: Option<ValidityKindAom14>,
+        given: Option<ValidityKindAom14>,
     ) -> Result<(), WriteError> {
         let admitted = match archetype {
-            None | Some(ValidityKind::Optional) => true,
+            None | Some(ValidityKindAom14::Optional) => true,
             Some(kind) => given == Some(kind),
         };
-        let shown = |v: Option<ValidityKind>| match v {
-            None | Some(ValidityKind::Optional) => "optional",
-            Some(ValidityKind::Mandatory) => "mandatory",
-            Some(ValidityKind::Disallowed) => "disallowed",
+        let shown = |v: Option<ValidityKindAom14>| match v {
+            None | Some(ValidityKindAom14::Optional) => "optional",
+            Some(ValidityKindAom14::Mandatory) => "mandatory",
+            Some(ValidityKindAom14::Disallowed) => "disallowed",
         };
         self.holds(
             admitted,
@@ -503,7 +509,11 @@ impl Check<'_, '_> {
             return Err(self.widening("units", "any".to_owned(), units(archetype)));
         }
         for item in &given.list {
-            let Some(parent) = archetype.list.iter().find(|a| a.units == item.units) else {
+            // A units code means something only within its units system.
+            let Some(parent) = archetype.list.iter().find(|a| {
+                a.units == item.units
+                    && (a.units_system.is_none() || a.units_system == item.units_system)
+            }) else {
                 return Err(self.widening("units", item.units.clone(), units(archetype)));
             };
             if let Some(magnitude) = &parent.magnitude {
@@ -539,38 +549,38 @@ impl Check<'_, '_> {
         Ok(())
     }
 
-    fn ordinal(&self, archetype: &CDvOrdinal, given: &CDvOrdinal) -> Result<(), WriteError> {
+    /// The entries of a `C_DV_ORDINAL` or `C_DV_SCALE` list.
+    fn symbols<T: SymbolEntry>(
+        &self,
+        what: &'static str,
+        archetype: &[T],
+        given: &[T],
+    ) -> Result<(), WriteError> {
         // NOTE: ADL2 master09.05 §Terminology Constraint Redefinition: "redefinitions may only
-        // narrow constraints", so each ordinal is one of the parent's, value and symbol alike.
-        if archetype.list.is_empty() {
+        // narrow constraints", so each entry is one of the parent's, value and symbol alike.
+        if archetype.is_empty() {
             return Ok(());
         }
-        let shown = |o: &CDvOrdinal| {
+        let shown = |list: &[T]| {
             format!(
                 "{{{}}}",
-                o.list
-                    .iter()
-                    .map(|o| format!(
-                        "{}|{}|",
-                        o.value,
-                        code_text(&base_code(&o.symbol.defining_code))
-                    ))
+                list.iter()
+                    .map(|entry| {
+                        format!("{}|{}|", entry.value(), code_text(entry.symbol().code()))
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             )
         };
         self.holds(
-            !given.list.is_empty()
-                && given.list.iter().all(|o| {
-                    archetype.list.iter().any(|a| {
-                        a.value == o.value
-                            && same_code(
-                                &base_code(&a.symbol.defining_code),
-                                &base_code(&o.symbol.defining_code),
-                            )
+            !given.is_empty()
+                && given.iter().all(|entry| {
+                    archetype.iter().any(|a| {
+                        a.value() == entry.value()
+                            && same_code(a.symbol().code(), entry.symbol().code())
                     })
                 }),
-            "ordinal list",
+            what,
             || shown(given),
             || shown(archetype),
         )
@@ -789,18 +799,6 @@ macro_rules! lexical_value {
 }
 
 lexical_value!(Iso8601Date, Iso8601DateTime, Iso8601Time, Iso8601Duration);
-
-/// An ordinal symbol's code as the property's code is typed.
-fn base_code(code: &openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase) -> CodePhrase {
-    CodePhrase {
-        terminology_id:
-            openehr_base::v1_3::base_types::identification::terminology_id::TerminologyId {
-                value: code.terminology_id.value.clone(),
-            },
-        code_string: code.code_string.clone(),
-        preferred_term: None,
-    }
-}
 
 fn same_code(a: &CodePhrase, b: &CodePhrase) -> bool {
     a.terminology_id.value == b.terminology_id.value && a.code_string == b.code_string

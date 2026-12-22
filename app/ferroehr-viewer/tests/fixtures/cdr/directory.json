@@ -1,0 +1,98 @@
+{
+  "_type": "FOLDER",
+  "name": {
+    "_type": "DV_TEXT",
+    "value": "root"
+  },
+  "archetype_node_id": "openEHR-EHR-FOLDER.directory.v1",
+  "folders": [
+    {
+      "_type": "FOLDER",
+      "name": {
+        "_type": "DV_TEXT",
+        "value": "Episodes"
+      },
+      "archetype_node_id": "at0001",
+      "folders": [
+        {
+          "_type": "FOLDER",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "Admission 16 Dec 2026"
+          },
+          "archetype_node_id": "at0001",
+          "items": [
+            {
+              "_type": "OBJECT_REF",
+              "namespace": "local",
+              "type": "VERSIONED_COMPOSITION",
+              "id": {
+                "_type": "HIER_OBJECT_ID",
+                "value": "c1a4e0d2-7b35-4f86-9d10-2e5f8a6b3c01"
+              }
+            },
+            {
+              "_type": "OBJECT_REF",
+              "namespace": "local",
+              "type": "VERSIONED_COMPOSITION",
+              "id": {
+                "_type": "HIER_OBJECT_ID",
+                "value": "c1a4e0d2-7b35-4f86-9d10-2e5f8a6b3c04"
+              }
+            }
+          ]
+        },
+        {
+          "_type": "FOLDER",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "Outpatient 2026"
+          },
+          "archetype_node_id": "at0001",
+          "items": [
+            {
+              "_type": "OBJECT_REF",
+              "namespace": "local",
+              "type": "VERSIONED_COMPOSITION",
+              "id": {
+                "_type": "HIER_OBJECT_ID",
+                "value": "c1a4e0d2-7b35-4f86-9d10-2e5f8a6b3c02"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "_type": "FOLDER",
+      "name": {
+        "_type": "DV_TEXT",
+        "value": "Correspondence"
+      },
+      "archetype_node_id": "at0001",
+      "items": [
+        {
+          "_type": "OBJECT_REF",
+          "namespace": "local",
+          "type": "VERSIONED_COMPOSITION",
+          "id": {
+            "_type": "HIER_OBJECT_ID",
+            "value": "c1a4e0d2-7b35-4f86-9d10-2e5f8a6b3c03"
+          }
+        }
+      ]
+    }
+  ],
+  "uid": {
+    "_type": "OBJECT_VERSION_ID",
+    "value": "d9b2c3f4-1a5e-4b7c-8f60-3c4d5e6f7a80::example.cdr::3"
+  },
+  "archetype_details": {
+    "_type": "ARCHETYPED",
+    "archetype_id": {
+      "_type": "ARCHETYPE_ID",
+      "value": "openEHR-EHR-FOLDER.directory.v1"
+    },
+    "rm_version": "1.2.0"
+  }
+}

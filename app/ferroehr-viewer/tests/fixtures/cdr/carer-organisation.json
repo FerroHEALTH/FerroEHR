@@ -1,0 +1,44 @@
+{
+  "_type": "ORGANISATION",
+  "name": {
+    "_type": "DV_TEXT",
+    "value": "Regional Centre for Paediatric Endocrinology and Metabolic Diseases B.V."
+  },
+  "archetype_node_id": "openEHR-DEMOGRAPHIC-ORGANISATION.organisation.v1",
+  "uid": {
+    "_type": "OBJECT_VERSION_ID",
+    "value": "8d4fa085-3e6a-4c9d-8f51-40be8dac6b04::example.cdr::1"
+  },
+  "identities": [
+    {
+      "_type": "PARTY_IDENTITY",
+      "name": {
+        "_type": "DV_TEXT",
+        "value": "identity"
+      },
+      "archetype_node_id": "at0001",
+      "details": {
+        "_type": "ITEM_TREE",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "identity"
+        },
+        "archetype_node_id": "at0002",
+        "items": [
+          {
+            "_type": "ELEMENT",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "name"
+            },
+            "archetype_node_id": "at0003",
+            "value": {
+              "_type": "DV_TEXT",
+              "value": "Regional Centre for Paediatric Endocrinology and Metabolic Diseases B.V."
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

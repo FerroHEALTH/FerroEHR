@@ -221,6 +221,12 @@ services:
       FERROEHR_VIEWER__OIDC__SCOPES__1: user/composition-*.rs
       FERROEHR_VIEWER__OIDC__SCOPES__2: user/aql-*.rs
       FERROEHR_VIEWER__OIDC__SCOPES__3: user/template-*.r
+      # The record launches the example app through FerroSMART's EHR launch
+      # API under the viewer's client, whose registration lists system/launch.c.
+      FERROEHR_VIEWER__LAUNCH__RESOURCE: http://localhost:8080/ferroehr/rest/openehr/v1
+      FERROEHR_VIEWER__LAUNCH__APP__0__NAME: Example SMART app
+      FERROEHR_VIEWER__LAUNCH__APP__0__CLIENT_ID: example-app
+      FERROEHR_VIEWER__LAUNCH__APP__0__LAUNCH_URL: http://localhost:9000/launch
     secrets:
       - ferrosmart_viewer_key
 

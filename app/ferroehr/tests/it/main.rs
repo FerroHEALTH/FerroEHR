@@ -248,6 +248,7 @@ mod service_spec_profile;
 mod service_system_id;
 mod service_template;
 mod service_template_ordinal_shape;
+mod service_template_own_schema;
 mod service_validation;
 mod shared_content;
 mod shared_part_race;

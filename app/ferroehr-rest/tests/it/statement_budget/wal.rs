@@ -389,10 +389,13 @@ pub(super) async fn flushed(pool: &PgPool, to: &str) {
 
 /// The blocks of `pg_get_wal_block_info` between `$1` and `$2`, each with
 /// the data of its record's next block (`next_data`) and its record's count
-/// of blocks (`blocks`), which [`LEAF_SPLIT`] reads a split by.
+/// of blocks (`blocks`), which [`LEAF_SPLIT`] reads a split by, and of those
+/// in the visibility map (`vm_blocks`, [`VISIBILITY_BLOCK`]).
 const BLOCKS: &str = "(SELECT *, lead(block_data) OVER (PARTITION BY start_lsn ORDER BY block_id) \
                               AS next_data, \
-                              count(*) OVER (PARTITION BY start_lsn) AS blocks \
+                              count(*) OVER (PARTITION BY start_lsn) AS blocks, \
+                              count(*) FILTER (WHERE relforknumber = 2) \
+                                OVER (PARTITION BY start_lsn) AS vm_blocks \
                          FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn))";
 
 /// A B-tree insert into a posting list counts two bytes less (#7757).
@@ -461,11 +464,24 @@ const SAME_PAGE_UPDATE: &str = "WHEN w.resource_manager = 'Heap' AND w.block_id 
             FROM (SELECT coalesce(('x' || lpad(substring(w.description \
                     FROM 'flags: 0x([0-9A-Fa-f]+)'), 8, '0'))::bit(32)::int, 0) AS f) u)";
 
+/// A row change on an all-visible page counts without the page's
+/// visibility-map block (#7848).
+///
+/// `PostgreSQL` 19 names that block in the record that clears its bit
+/// (`heapam.c`, `heap_insert`, `HEAP_INSERT_BLKREF_VM`, and likewise for a
+/// delete, a lock and an update): eight bytes, the block header and the block
+/// number, since the relation is the row's own. Which rows meet an all-visible
+/// page depends on the pages a vacuum passed.
+const VISIBILITY_BLOCK: &str = "- 8 * w.vm_blocks";
+
 /// The length of a row record of [`BLOCKS`], as `w`, that does not depend
-/// on the page the row lands on (#7757): [`POSTING_INSERT`], [`LEAF_SPLIT`]
-/// and [`SAME_PAGE_UPDATE`].
+/// on the page the row lands on (#7757): [`POSTING_INSERT`], [`LEAF_SPLIT`],
+/// [`SAME_PAGE_UPDATE`] and [`VISIBILITY_BLOCK`].
 fn stable_length() -> String {
-    format!("w.record_length + CASE {POSTING_INSERT} {LEAF_SPLIT} {SAME_PAGE_UPDATE} ELSE 0 END")
+    format!(
+        "(w.record_length {VISIBILITY_BLOCK} \
+          + CASE {POSTING_INSERT} {LEAF_SPLIT} {SAME_PAGE_UPDATE} ELSE 0 END)"
+    )
 }
 
 /// The records of the test's database between `from` and `to`, outside

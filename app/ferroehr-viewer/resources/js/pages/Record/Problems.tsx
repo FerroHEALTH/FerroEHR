@@ -51,7 +51,7 @@ export default function RecordProblems({ ehrId, record, problems, now }: Readonl
                 row.original.composition ? (
                     <Link
                         href={compositionHref(ehrId, row.original.composition)}
-                        className="font-medium whitespace-normal hover:underline"
+                        className="font-medium hover:underline"
                     >
                         {row.original.name ?? t.unnamed}
                     </Link>
@@ -62,7 +62,7 @@ export default function RecordProblems({ ehrId, record, problems, now }: Readonl
         {
             id: 'code',
             header: t.code,
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             cell: ({ row }) =>
                 row.original.code ? (
                     <span className="text-muted-foreground font-mono text-xs">
@@ -73,15 +73,20 @@ export default function RecordProblems({ ehrId, record, problems, now }: Readonl
         {
             id: 'onset',
             header: t.onset,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) => (row.original.onset ? partial(row.original.onset) : ''),
         },
-        { id: 'severity', header: t.severity, meta: { phone: 'hide' }, cell: ({ row }) => row.original.severity ?? '' },
+        {
+            id: 'severity',
+            header: t.severity,
+            meta: { oneLine: true, phone: 'hide' },
+            cell: ({ row }) => row.original.severity ?? '',
+        },
         { id: 'recorder', header: t.recorder, meta: { phone: 'hide' }, cell: ({ row }) => row.original.recorder ?? '' },
         {
             id: 'status',
             header: t.status,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) =>
                 isActiveProblem(row.original) ? (
                     <StatusBadge tone="info">{t.active}</StatusBadge>
