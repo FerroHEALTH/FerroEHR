@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
-    Button,
+    buttonVariants,
     ChartCard,
     DataTable,
     DataTableFacet,
@@ -150,9 +150,9 @@ export default function RecordContributions({ ehrId, record, contributions, now 
                     active="contributions"
                     now={now}
                     primary={
-                        <Button nativeButton={false} render={<Link href={recordHref(ehrId, 'contributions/new')} />}>
+                        <Link href={recordHref(ehrId, 'contributions/new')} className={buttonVariants()}>
                             {t.commitSeveral}
-                        </Button>
+                        </Link>
                     }
                 />
                 {contributions.state === 'failed' ? (

@@ -560,7 +560,10 @@ export default function NewContribution(props: Readonly<Props>) {
                                         maxLength={500}
                                         aria-invalid={descriptionError ? true : undefined}
                                         value={form.data.description}
-                                        onChange={(event) => form.setData('description', event.target.value)}
+                                        onChange={(event) => {
+                                            form.setData('description', event.target.value);
+                                            form.clearErrors('description');
+                                        }}
                                     />
                                     {descriptionError ? <FieldError>{descriptionError}</FieldError> : null}
                                 </Field>
@@ -571,7 +574,10 @@ export default function NewContribution(props: Readonly<Props>) {
                                     words={t.changeTypes}
                                     value={form.data.changeType}
                                     error={errors.changeType ? t.errors.changeType : undefined}
-                                    onChange={(code) => form.setData('changeType', code)}
+                                    onChange={(code) => {
+                                        form.setData('changeType', code);
+                                        form.clearErrors('changeType');
+                                    }}
                                 />
                                 {formError ? <FieldError>{formError}</FieldError> : null}
                                 <div className="flex flex-wrap gap-2">
