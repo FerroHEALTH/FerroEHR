@@ -1,8 +1,37 @@
 {
   "q": "",
-  "columns": [{ "name": "#0" }, { "name": "#1" }, { "name": "#2" }, { "name": "#3" }],
+  "columns": [
+    {
+      "name": "#0"
+    },
+    {
+      "name": "#1"
+    },
+    {
+      "name": "#2"
+    },
+    {
+      "name": "#3"
+    }
+  ],
   "rows": [
-    ["c1a4e0d2-7b35-4f86-9d10-2e5f8a6b3c01::example.cdr::2", "Admission note", "example.admission.v2", "2026-12-16T18:32:00Z"],
-    ["c1a4e0d2-7b35-4f86-9d10-2e5f8a6b3c02::example.cdr::1", "Outpatient visit", "example.visit.v1", "2026-11-27T13:10:00Z"]
+    [
+      "c1a4e0d2-7b35-4f86-9d10-2e5f8a6b3c01::example.cdr::2",
+      "Admission note",
+      "example.admission.v2",
+      "2026-12-16T18:32:00Z"
+    ],
+    [
+      "c1a4e0d2-7b35-4f86-9d10-2e5f8a6b3c02::example.cdr::1",
+      "Outpatient visit",
+      "example.visit.v1",
+      "2026-11-27T13:10:00Z"
+    ],
+    [
+      "c1a4e0d2-7b35-4f86-9d10-2e5f8a6b3c04::example.cdr::1",
+      "Multidisciplinary discharge summary with the medication reconciliation",
+      "example.multidisciplinary_discharge_summary.v3",
+      "2026-12-18T09:45:00Z"
+    ]
   ]
 }
