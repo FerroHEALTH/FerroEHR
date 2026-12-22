@@ -83,6 +83,17 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
     const appliesTo = (rule: Pick<Rule, 'kind' | 'category' | 'origin'>) =>
         [t.kinds[rule.kind] ?? rule.kind, rule.category, rule.origin].filter(Boolean).join(' · ');
 
+    const kindOf = (row: DueRecord) => appliesTo({ kind: row.kind, category: null, origin: null });
+
+    // A phone writes a value under the patient with its name in sight, since a date or a count alone says nothing there.
+    // The table names it for a screen reader itself.
+    const named = (label: string, value: string) => (
+        <>
+            <span aria-hidden="true">{label} </span>
+            {value}
+        </>
+    );
+
     const patient = (row: DueRecord) => {
         const { subject } = row;
         if (subject.state !== 'known') {
@@ -140,11 +151,11 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                             <Table>
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead>{t.jurisdiction}</TableHead>
+                                        <TableHead phone="hide">{t.jurisdiction}</TableHead>
                                         <TableHead>{t.appliesTo}</TableHead>
-                                        <TableHead>{t.keeps}</TableHead>
-                                        <TableHead>{t.countedFrom}</TableHead>
-                                        <TableHead>{t.ground}</TableHead>
+                                        <TableHead phone="under">{t.keeps}</TableHead>
+                                        <TableHead phone="under">{t.countedFrom}</TableHead>
+                                        <TableHead phone="under">{t.ground}</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -152,11 +163,25 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                         <TableRow
                                             key={`${rule.jurisdiction}-${rule.kind}-${rule.category}-${rule.origin}`}
                                         >
-                                            <TableCell>{rule.jurisdiction}</TableCell>
-                                            <TableCell>{appliesTo(rule)}</TableCell>
-                                            <TableCell className="tabular-nums">{rule.period}</TableCell>
-                                            <TableCell>{t.anchors[rule.anchor]}</TableCell>
-                                            <TableCell className="text-muted-foreground whitespace-normal">
+                                            <TableCell phone="hide">{rule.jurisdiction}</TableCell>
+                                            <TableCell
+                                                under={[
+                                                    { label: t.jurisdiction, value: rule.jurisdiction },
+                                                    { label: t.keeps, value: rule.period },
+                                                    { label: t.countedFrom, value: t.anchors[rule.anchor] },
+                                                    { label: t.ground, value: rule.source },
+                                                ]}
+                                            >
+                                                {appliesTo(rule)}
+                                            </TableCell>
+                                            <TableCell phone="under" className="tabular-nums">
+                                                {rule.period}
+                                            </TableCell>
+                                            <TableCell phone="under">{t.anchors[rule.anchor]}</TableCell>
+                                            <TableCell
+                                                phone="under"
+                                                className="text-muted-foreground whitespace-normal"
+                                            >
                                                 {rule.source}
                                             </TableCell>
                                         </TableRow>
@@ -181,24 +206,43 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>{t.patient}</TableHead>
-                                        <TableHead>{t.dueSince}</TableHead>
-                                        <TableHead>{t.appliesTo}</TableHead>
-                                        <TableHead className="text-right">{t.objectsDue}</TableHead>
-                                        <TableHead className="text-right">{t.objectsHeld}</TableHead>
+                                        <TableHead phone="under">{t.dueSince}</TableHead>
+                                        <TableHead phone="under">{t.appliesTo}</TableHead>
+                                        <TableHead phone="under" className="text-right">
+                                            {t.objectsDue}
+                                        </TableHead>
+                                        <TableHead phone="under" className="text-right">
+                                            {t.objectsHeld}
+                                        </TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
                                     {due.value.rows.map((row) => (
                                         <TableRow key={`${row.ehrId}-${row.kind}`}>
-                                            <TableCell>{patient(row)}</TableCell>
-                                            <TableCell className="tabular-nums">{date(row.dueAt)}</TableCell>
-                                            <TableCell>
-                                                {appliesTo({ kind: row.kind, category: null, origin: null })}
+                                            <TableCell
+                                                under={[
+                                                    { label: t.dueSince, value: named(t.dueSince, date(row.dueAt)) },
+                                                    { label: t.appliesTo, value: kindOf(row) },
+                                                    {
+                                                        label: t.objectsDue,
+                                                        value: named(t.objectsDue, number(row.objectsDue)),
+                                                    },
+                                                    {
+                                                        label: t.objectsHeld,
+                                                        value: named(t.objectsHeld, number(row.objectsHeld)),
+                                                    },
+                                                ]}
+                                            >
+                                                {patient(row)}
                                             </TableCell>
-                                            <TableCell className="text-right tabular-nums">
+                                            <TableCell phone="under" className="tabular-nums">
+                                                {date(row.dueAt)}
+                                            </TableCell>
+                                            <TableCell phone="under">{kindOf(row)}</TableCell>
+                                            <TableCell phone="under" className="text-right tabular-nums">
                                                 {number(row.objectsDue)}
                                             </TableCell>
-                                            <TableCell className="text-right tabular-nums">
+                                            <TableCell phone="under" className="text-right tabular-nums">
                                                 {number(row.objectsHeld)}
                                             </TableCell>
                                         </TableRow>
