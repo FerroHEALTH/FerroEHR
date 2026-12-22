@@ -46,6 +46,10 @@ type Draft = {
     identifierLast: string | null;
     address: string | null;
     partOf: string | null;
+    /** The name of that party, which the choices need not hold. */
+    partOfName: string | null;
+    /** The parts the party holds in a shape the form cannot carry. */
+    fixed: ('name' | 'kindText' | 'identifier' | 'address')[];
     version: string;
     next: number | null;
 };
@@ -66,7 +70,7 @@ type Props = {
 /** Every kind, in the order the form offers them. */
 const KINDS: Kind[] = ['PERSON', 'ORGANISATION', 'GROUP', 'ROLE', 'AGENT'];
 
-/** The value of "no party" in the choice of "part of". */
+/** The value of "no party" in the choice of "part of" (`handlers::party_form::NOBODY`). */
 const NONE = 'none';
 
 /** The fields of the form. */
@@ -85,7 +89,7 @@ function Fields({
         issuer: draft?.issuer ?? '',
         identifier: draft?.identifier ?? '',
         address: draft?.address ?? '',
-        partOf: draft?.partOf ?? '',
+        partOf: draft?.partOf ?? NONE,
         partOfKind: '',
         version: draft?.version ?? '',
     });
@@ -94,15 +98,21 @@ function Fields({
     const choices = role ? persons : organisations;
     const items = [
         { value: NONE, label: t.none },
+        // The choices are the newest parties, so the one the party has need not be among them.
+        ...(draft?.partOf && !choices.some((choice) => choice.uid === draft.partOf)
+            ? [{ value: draft.partOf, label: draft.partOfName ?? t.unnamed }]
+            : []),
         ...choices.map((choice) => ({ value: choice.uid, label: choice.name ?? t.unnamed })),
     ];
     const submit = (event: FormEvent) => {
         event.preventDefault();
         const chosen = choices.find((choice) => choice.uid === form.data.partOf);
-        form.transform((data) => ({ ...data, partOf: chosen?.uid ?? '', partOfKind: chosen?.kind ?? '' }));
+        form.transform((data) => ({ ...data, partOfKind: chosen?.kind ?? '' }));
         if (uid) form.put(partyHref(uid));
         else form.post('/parties/new');
     };
+    // The issuer is a part of the identifier.
+    const isFixed = (id: string) => (draft?.fixed ?? []).some((part) => part === (id === 'issuer' ? 'identifier' : id));
     const field = (
         id: 'name' | 'kindText' | 'issuer' | 'identifier' | 'address',
         label: string,
@@ -116,10 +126,13 @@ function Fields({
                 className={mono ? 'font-mono' : undefined}
                 autoComplete="off"
                 placeholder={placeholder}
+                disabled={isFixed(id)}
+                aria-describedby={isFixed(id) ? `${id}-fixed` : undefined}
                 aria-invalid={errors[id] ? true : undefined}
                 value={form.data[id]}
                 onChange={(event) => form.setData(id, event.target.value)}
             />
+            {isFixed(id) ? <FieldDescription id={`${id}-fixed`}>{t.fixed}</FieldDescription> : null}
             {errors[id] ? <FieldError>{t.errors[errors[id]] ?? errors[id]}</FieldError> : null}
         </Field>
     );
@@ -142,7 +155,7 @@ function Fields({
                                 name="kind"
                                 choices={KINDS.map((kind) => ({ value: kind, label: kinds[kind] ?? kind }))}
                                 value={form.data.kind}
-                                onChange={(kind) => form.setData({ ...form.data, kind: kind as Kind, partOf: '' })}
+                                onChange={(kind) => form.setData({ ...form.data, kind: kind as Kind, partOf: NONE })}
                             />
                         </div>
                         {errors.kind ? <FieldError>{t.errors.kind}</FieldError> : null}
@@ -169,8 +182,8 @@ function Fields({
                     <FieldLabel htmlFor="part-of">{role ? t.performer : t.partOf}</FieldLabel>
                     <Select
                         items={items}
-                        value={form.data.partOf === '' ? NONE : form.data.partOf}
-                        onValueChange={(value) => form.setData('partOf', value === NONE || !value ? '' : value)}
+                        value={form.data.partOf}
+                        onValueChange={(value) => form.setData('partOf', value ?? form.data.partOf)}
                     >
                         <SelectTrigger id="part-of" className="w-full">
                             <SelectValue />
