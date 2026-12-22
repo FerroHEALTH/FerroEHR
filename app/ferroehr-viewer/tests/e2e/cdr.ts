@@ -266,7 +266,7 @@ function contributionPage() {
 /** An EHR, below the root. */
 const EHR = /^openehr\/v1\/ehr\/[0-9a-f-]+$/;
 
-/** An ADL 1.4 operational template, below the root: every one is answered with the corpus's CKM vital signs. */
+/** An ADL 1.4 operational template, below the root: the corpus's CKM vital signs answer the OPT of every one. */
 const TEMPLATE = /^openehr\/v1\/definition\/template\/adl1\.4\/.+$/;
 
 /** The CKM vital signs operational template of the corpus. */
@@ -585,7 +585,12 @@ const server = createServer((request, response) => {
             response.end(document ?? '');
             return;
         }
-        if (request.method === 'GET' && below !== null && TEMPLATE.test(below)) {
+        if (
+            request.method === 'GET' &&
+            below !== null &&
+            TEMPLATE.test(below) &&
+            request.headers.accept?.startsWith('application/xml')
+        ) {
             response.writeHead(200, { 'content-type': 'application/xml', 'cache-control': 'no-store' });
             response.end(readFileSync(VITAL_SIGNS));
             return;
@@ -708,7 +713,7 @@ const server = createServer((request, response) => {
             response.end(readFileSync(new URL(write, fixtures)));
             return;
         }
-        // One template, by release and `Accept`: an ADL 1.4 template's web template, OPT or ADL 2
+        // One template, by release and `Accept`: an ADL 1.4 template's web template or ADL 2
         // conversion, an ADL 2 template's source or operational template, and either one's example.
         const template =
             below === null
@@ -726,9 +731,7 @@ const server = createServer((request, response) => {
                       ? accept.startsWith('text/plain')
                           ? ['template.adlt', 'text/plain']
                           : ['template-opt2.json', 'application/json']
-                      : accept.startsWith('application/xml')
-                        ? ['template.opt', 'application/xml']
-                        : ['web-template.json', 'application/json'];
+                      : ['web-template.json', 'application/json'];
             response.writeHead(200, { ...headers, 'content-type': media });
             response.end(readFileSync(new URL(file, fixtures)));
             return;
