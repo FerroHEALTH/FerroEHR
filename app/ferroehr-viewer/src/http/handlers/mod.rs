@@ -11,6 +11,7 @@ pub mod aql;
 pub mod archetype;
 pub mod archetype_upload;
 pub mod archetypes;
+pub mod archive;
 pub mod audit;
 pub mod auth;
 pub mod build;

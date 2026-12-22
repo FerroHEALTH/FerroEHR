@@ -1,0 +1,16 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import { expect, test } from '@playwright/test';
+
+import { capture } from '../capture';
+
+test('a record moves to the archive after a confirmation', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Archive…' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Archive this EHR?' })).toBeVisible();
+    await capture(page, 'archive-ehr', { fullPage: false });
+    await page.getByRole('button', { name: 'Archive EHR', exact: true }).click();
+    await expect(page.getByText('The CDR archived the EHR.')).toBeVisible();
+});

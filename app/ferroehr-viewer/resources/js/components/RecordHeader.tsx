@@ -22,10 +22,10 @@ import { ReasonHolds } from '@/components/ReasonHolds';
 import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
 import { SubjectMask } from '@/components/SubjectMask';
 import { useViewerMessages } from '@/lang';
-import { copyEhrId, recordHref } from '@/lib/ehr';
+import { copyEhrId, recordHref, saveExtract } from '@/lib/ehr';
 import { fill, initials } from '@/lib/format';
 import { recordTabs, type RecordView } from '@/lib/record-tabs';
-import type { Part, PatientRow } from '@/types/view';
+import type { Failure, Part, PatientRow } from '@/types/view';
 
 /** The whole years from the calendar day `birthDate` to the day of the instant `now`, in UTC. */
 function age(birthDate: string, now: string): number {
@@ -120,6 +120,26 @@ export function RecordHeader({
     };
     const [deleting, setDeleting] = useState(false);
     const [processing, setProcessing] = useState(false);
+    const [exportFailure, setExportFailure] = useState<Failure | null>(null);
+    const [moving, setMoving] = useState<'archive' | 'restore' | null>(null);
+    const move = () => {
+        if (!moving) return;
+        router.post(
+            recordHref(ehrId, 'archive'),
+            { way: moving },
+            {
+                onStart: () => setProcessing(true),
+                onFinish: () => {
+                    setProcessing(false);
+                    setMoving(null);
+                },
+            },
+        );
+    };
+    const save = () => {
+        setExportFailure(null);
+        void saveExtract(ehrId).then(setExportFailure);
+    };
     const remove = () =>
         router.delete(recordHref(ehrId), {
             onStart: () => setProcessing(true),
@@ -155,6 +175,7 @@ export function RecordHeader({
         <div className="flex flex-col gap-4">
             <RefusalAlert code={errors?.cdr} />
             <LaunchAlert code={errors?.launch} />
+            {exportFailure ? <FailureNote failure={exportFailure} /> : null}
             <PageHeader
                 title={patient.name ?? t.noCard}
                 avatar={initials(patient.name)}
@@ -167,6 +188,9 @@ export function RecordHeader({
                         label: fill(t.launch, { app: app.name }),
                         onSelect: () => router.post(recordHref(ehrId, 'launch'), { app: app.clientId }),
                     })),
+                    { id: 'export', label: t.export, onSelect: save },
+                    { id: 'archive', label: t.archive, onSelect: () => setMoving('archive') },
+                    { id: 'restore', label: t.restore, onSelect: () => setMoving('restore') },
                     { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
                 ]}
             >
@@ -194,6 +218,17 @@ export function RecordHeader({
                 processing={processing}
             >
                 <p className="text-muted-foreground text-sm">{t.deleteRole}</p>
+            </ConfirmDialog>
+            <ConfirmDialog
+                open={moving !== null}
+                onOpenChange={(open) => !open && setMoving(null)}
+                title={moving === 'restore' ? t.restoreTitle : t.archiveTitle}
+                description={moving === 'restore' ? t.restoreLine : t.archiveLine}
+                confirmLabel={moving === 'restore' ? t.restoreConfirm : t.archiveConfirm}
+                onConfirm={move}
+                processing={processing}
+            >
+                <p className="text-muted-foreground text-sm">{t.moveRole}</p>
             </ConfirmDialog>
         </div>
     );

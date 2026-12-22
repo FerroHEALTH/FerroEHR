@@ -43,7 +43,9 @@ const shell = {
         review: 'Review',
     },
     notices: {
+        ehrArchived: 'The CDR archived the EHR.',
         ehrDeleted: 'The CDR deleted the EHR.',
+        ehrRestored: 'The CDR restored the EHR from its archive.',
         pageExpired: 'The page expired. Please try again.',
     } as Record<string, string>,
     shortcuts: {
@@ -107,6 +109,16 @@ const shell = {
         deleteConfirm: 'Delete EHR',
         deleteType: 'Type the first 8 characters of the EHR id:',
         deleteRole: "Needs the CDR's admin API and ADMIN role. The deletion is recorded in the audit trail.",
+        export: 'Export as EHR Extract',
+        archive: 'Archive…',
+        restore: 'Restore from archive…',
+        archiveTitle: 'Archive this EHR?',
+        archiveLine: 'The CDR moves the EHR to its archival storage. Reads still serve it; queries no longer find it.',
+        archiveConfirm: 'Archive EHR',
+        restoreTitle: 'Restore this EHR?',
+        restoreLine: 'The CDR brings the EHR back from its archival storage, so queries find it again.',
+        restoreConfirm: 'Restore EHR',
+        moveRole: "Needs the CDR's ADMIN role. The move is recorded in the audit trail.",
     },
     hold: {
         title: 'Hold a composition from the person',

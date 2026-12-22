@@ -1,0 +1,1 @@
+- The viewer exports a record as an EHR Extract file, and moves it to the CDR's archive and back, from the record's menu.

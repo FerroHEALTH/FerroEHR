@@ -28,6 +28,8 @@ mod archetype_upload;
 #[cfg(test)]
 mod archetypes;
 #[cfg(test)]
+mod archive;
+#[cfg(test)]
 mod audit;
 #[cfg(test)]
 mod build;

@@ -42,6 +42,7 @@ pub fn web(route: &mut Router) {
         handlers::archetype::routes(route);
         handlers::archetype_upload::routes(route);
         handlers::archetypes::routes(route);
+        handlers::archive::routes(route);
         handlers::audit::routes(route);
         handlers::build::routes(route);
         handlers::care::routes(route);

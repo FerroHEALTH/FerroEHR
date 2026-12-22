@@ -44,7 +44,9 @@ const shell: ShellWords = {
         review: 'Bekijken',
     },
     notices: {
+        ehrArchived: 'Het CDR heeft het EHR gearchiveerd.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
+        ehrRestored: 'Het CDR heeft het EHR uit het archief teruggezet.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
     } as Record<string, string>,
     shortcuts: {
@@ -108,6 +110,17 @@ const shell: ShellWords = {
         deleteConfirm: 'EHR verwijderen',
         deleteType: 'Typ de eerste 8 tekens van het EHR-id:',
         deleteRole: 'Vraagt de admin-API en de ADMIN-rol van het CDR. De verwijdering staat in het auditspoor.',
+        export: 'Exporteren als EHR Extract',
+        archive: 'Archiveren…',
+        restore: 'Terugzetten uit archief…',
+        archiveTitle: 'Dit EHR archiveren?',
+        archiveLine:
+            'Het CDR verplaatst het EHR naar zijn archiefopslag. Lezen blijft werken; zoekvragen vinden het niet meer.',
+        archiveConfirm: 'EHR archiveren',
+        restoreTitle: 'Dit EHR terugzetten?',
+        restoreLine: 'Het CDR haalt het EHR terug uit zijn archiefopslag, zodat zoekvragen het weer vinden.',
+        restoreConfirm: 'EHR terugzetten',
+        moveRole: 'Vraagt de ADMIN-rol van het CDR. De verplaatsing staat in het auditspoor.',
     },
     hold: {
         title: 'Een compositie achterhouden voor de persoon',
