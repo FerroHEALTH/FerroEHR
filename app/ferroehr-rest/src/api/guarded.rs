@@ -205,9 +205,14 @@ where
     H: Fn(AppState, RequestParts) -> F + Send + Sync,
     F: Future<Output = Result<Response, RestError>> + Send,
 {
-    let parked = Parked::new(parts.clone());
-    let handling = pin!(handle(state, &parked, handler));
-    match after_run(state, op, &parked, handling).await {
+    // NOTE: our own design (#7786), the first run's handler ends with this block, so the
+    // request's future holds one handler future at a time rather than two.
+    let first = {
+        let parked = Parked::new(parts.clone());
+        let handling = pin!(handle(state, &parked, handler));
+        after_run(state, op, &parked, handling).await
+    };
+    match first {
         Some(resp) => resp,
         None => confirmed(state, op, parts, handler).await,
     }
