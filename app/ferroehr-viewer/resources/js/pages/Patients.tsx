@@ -90,21 +90,21 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         {
             id: 'born',
             header: t.born,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (row.original.birthDate ? day.date(utcDay(row.original.birthDate)) : ''),
         },
         {
             id: 'sex',
             header: t.sex,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => row.original.sex ?? '',
         },
         {
             id: 'subject',
             header: t.subject,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) =>
                 row.original.subjectLast !== null ? (
@@ -122,7 +122,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         {
             id: 'ehr',
             header: t.ehrId,
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             enableSorting: false,
             cell: ({ row }) => (
                 <code className="font-mono text-sm" title={row.original.ehrId}>
@@ -133,7 +133,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         {
             id: 'compositions',
             header: t.compositions,
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.compositions)}</span>,
         },
@@ -147,7 +147,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         {
             id: 'status',
             header: t.status,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) =>
                 !row.original.queryable ? (

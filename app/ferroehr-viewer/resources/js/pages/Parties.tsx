@@ -73,12 +73,14 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
         {
             id: 'kind',
             header: t.kind,
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (row.original.kind ? (t.kinds[row.original.kind] ?? row.original.kind) : ''),
         },
         {
             id: 'identifier',
             header: t.identifier,
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => {
                 const { issuer, identifier, identifierLast, uid, name } = row.original;
@@ -101,12 +103,14 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
         {
             id: 'roles',
             header: t.roles,
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => row.original.roles.join(', '),
         },
         {
             id: 'relationships',
             header: t.relationships,
+            meta: { oneLine: true, phone: 'hide' },
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.relationships)}</span>,
         },

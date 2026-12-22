@@ -115,7 +115,7 @@ the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
 list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
 **Compositions**, **Problems**, **Medication**, **Results**, **Status**,
-**Contributions**, **Access**, **Tags** and **Access log**. On a phone the
+**Contributions**, **Tags**, **Care**, **Access** and **Access log**. On a phone the
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
@@ -129,7 +129,10 @@ with the time of the latest reading and the NEWS2 total score
 (`news2.v1`, `at0028`) when the record holds one. A value is flagged
 *High* or *Low* by the normal status it carries (RM 1.2.0
 `DV_ORDERED.normal_status`); the viewer computes no flag of its own.
-Units are written as the CDR stores them, in UCUM. **Trends** opens the
+A unit is written by the print symbol UCUM gives it (`mm[Hg]` as
+"mm Hg", `Cel` as "°C"), as the CDR's terminology answers it from the
+terminology server; a unit it answers no symbol for, or a CDR whose terminology extension or
+terminology server is off, keeps the UCUM code the CDR stores. **Trends** opens the
 Results tab.
 
 The **Summary** shows the record's four latest compositions with their
@@ -241,7 +244,8 @@ the record's laboratory results
 AQL query. The analytes are listed with their latest value and flag; pick one
 to see its results over time with the upper end of its normal range as a
 dashed line, and a table of each result with its time, value, flag and
-receiving laboratory. The flag is the normal status the value carries or,
+receiving laboratory. Units are written by their UCUM print symbol, as on the
+Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
 (RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
 composition that holds it.
@@ -453,6 +457,43 @@ and says so; any other refusal shows the CDR's status.
 ![The access settings form: the directives with their names, one removed and one added, and the note](img/record-access-edit.png)
 
 [The same page in the dark theme](img/record-access-edit-dark.png)
+
+## Care
+
+The **Care** tab at `/patients/{ehr_id}/care` lists the care relationships of
+the record's subject: each carer with the care role, the period, the path the
+carer holds it by (direct or through the team) and its state. The list opens
+on the relationships live today. Choose another day under **Live on**, or turn
+on **Ended ones too** for every relationship. A record whose status names no
+subject has none. The list is FerroEHR's extension
+`GET {extensions}/care_relationship`, and each carer's name comes from the
+Demographic API. The subject id stays on the server.
+
+![The Care tab: two live care relationships with their carer, care role, period, path and state](img/record-care.png)
+
+[The same page in the dark theme](img/record-care-dark.png)
+
+![The Care tab with the ended relationships shown too](img/record-care-ended.png)
+
+[The same page in the dark theme](img/record-care-ended-dark.png)
+
+**Add a care relationship** opens a sheet. Search the carer, a person, a group
+or an organisation, by a part of its name or its whole identifier; the
+record's own subject is left out. Choose the care role, search the
+organisation in whose care the relationship is, and set the first day. A
+relationship without a last day stays open. The CDR names the record's subject
+as the source itself (`POST {extensions}/care_relationship`).
+
+![The sheet that adds a care relationship: the carer, the care role, the provider and the period](img/record-care-add.png)
+
+[The same page in the dark theme](img/record-care-add-dark.png)
+
+The care roles are the members of the value set the access policy binds for
+`care_role`, else HL7's `v3-ParticipationType`. The CDR reads them from your
+terminology server, so the list needs `FERROEHR__API__TERMINOLOGY=true` and a
+configured server. Without them the sheet offers *Participation* (`PART`)
+only. The CDR checks every role against the bound value set when it commits,
+and a refusal shows its status with what you entered kept.
 
 ## Access log
 

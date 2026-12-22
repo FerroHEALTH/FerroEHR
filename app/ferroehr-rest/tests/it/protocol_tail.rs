@@ -323,8 +323,10 @@ async fn client_change_type_amendment_is_merged() {
 
 /// A group code that contradicts the operation is a 400 change-control
 /// mismatch (`249|creation|` on an update — mirroring the CONTRIBUTION
-/// path's rule), and an out-of-group token is a 422
-/// (`AUDIT_DETAILS.Change_type_valid`).
+/// path's rule), as is each of the four change types "not applicable to these
+/// direct methods" (ITS-REST overview §"openehr-version and
+/// openehr-audit-details"). An out-of-group token is a 422
+/// (`AUDIT_DETAILS.Change_type_valid`), and `253|unknown|` commits.
 #[tokio::test]
 async fn client_change_type_mismatch_and_out_of_group_are_rejected() {
     let (_pg, app) = common::app(common::api_config(false)).await;
@@ -335,7 +337,12 @@ async fn client_change_type_mismatch_and_out_of_group_are_rejected() {
 
     for (token, expected) in [
         ("249", StatusCode::BAD_REQUEST),
+        ("252", StatusCode::BAD_REQUEST),
+        ("666", StatusCode::BAD_REQUEST),
+        ("816", StatusCode::BAD_REQUEST),
+        ("817", StatusCode::BAD_REQUEST),
         ("999", StatusCode::UNPROCESSABLE_ENTITY),
+        ("253", StatusCode::NO_CONTENT),
     ] {
         let req = common::req("PUT", format!("{BASE}/ehr/{ehr_id}/composition/{vo}"))
             .if_match(format!("\"{v1}\""))
