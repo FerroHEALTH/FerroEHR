@@ -235,6 +235,12 @@ const EHR_ACCESS = /^extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access$/;
 const EHR_ACCESS_HISTORY = /^extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/revision_history$/;
 
 /** A record's item tags, below the root. */
+/** The read of the status of an EHR, below the root (ITS-REST 1.1.0 EHR API). */
+const RECORD = /^openehr\/v1\/ehr\/([0-9a-f-]{36})\/ehr_status$/;
+
+/** An invented record the stub refuses the user, as a CDR does without a care relationship. */
+const REFUSED_EHR = 'a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177';
+
 const TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/tags$/;
 
 /** The item tags of a composition or the status, below the root. */
@@ -719,6 +725,22 @@ const server = createServer((request, response) => {
             );
             return;
         }
+        const ehr = request.method === 'GET' && below !== null ? RECORD.exec(below) : null;
+        if (ehr) {
+            const refused = ehr[1] === REFUSED_EHR;
+            response.writeHead(refused ? 403 : 200, headers);
+            response.end(
+                refused
+                    ? JSON.stringify({
+                          title: 'Forbidden',
+                          status: 403,
+                          detail: 'access denied: refused-no-care-relationship',
+                          refusal: 'refused-no-care-relationship',
+                      })
+                    : readFileSync(new URL('ehr-status.json', fixtures)),
+            );
+            return;
+        }
         if (request.method === 'GET' && below !== null && TAGS.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('tags.json', fixtures)));
@@ -893,6 +915,13 @@ const server = createServer((request, response) => {
                 q: string;
                 query_parameters?: Record<string, string>;
             };
+            // A query over one record that names no EHR is one over the population, which leaves out a
+            // record that is not queryable (ITS-REST 1.1.0 docs/query/Request.md, RM EHR_STATUS).
+            if (query.q.includes('$ehr_id') && request.headers['openehr-ehr-id'] !== query.query_parameters?.ehr_id) {
+                response.writeHead(200, headers);
+                response.end(JSON.stringify({ q: query.q, columns: [], rows: [] }));
+                return;
+            }
             const access = accessAnswer(query.q);
             if (access) {
                 response.writeHead(200, headers);
