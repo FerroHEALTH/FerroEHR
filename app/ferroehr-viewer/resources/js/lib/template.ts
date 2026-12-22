@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-/** The views of a template's page, each a page of its own. */
-export type TemplateView = 'tree' | 'web' | 'source' | 'download';
+/** The views of a template's page, and the files it serves. */
+export type TemplateView = 'tree' | 'web' | 'source' | 'download' | 'example';
 
 /** The address of a template's page, or of one of its views. */
 export function templateHref(id: string, view: TemplateView = 'tree'): string {
@@ -40,4 +40,9 @@ export function previewTemplate(text: string, adl: '1.4' | '2'): TemplatePreview
 export function sameArchetype(held: string, named: string): boolean {
     const major = (id: string) => /^(.*\.v\d+)/.exec(id)?.[1] ?? id;
     return major(held) === major(named);
+}
+
+/** The address of the query builder on the template `id`. */
+export function buildHref(id: string): string {
+    return `/queries/build?template=${encodeURIComponent(id)}`;
 }

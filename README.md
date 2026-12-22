@@ -74,15 +74,15 @@ clinical applications on a standard back end, and for research groups that
 need structured, queryable clinical data.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/book/src/viewer/img/overview-dark.png">
-  <img src="website/book/src/viewer/img/overview.png" alt="The FerroEHR Viewer overview: the EHRs, compositions, templates and stored queries the CDR holds, what needs attention, the compositions committed per day, the stored queries by namespace and the CDR's status">
+  <source media="(prefers-color-scheme: dark)" srcset="website/book/src/viewer/img/record-summary-dark.png">
+  <img src="website/book/src/viewer/img/record-summary.png" alt="The FerroEHR Viewer record summary of an invented patient: the latest vital signs with their NEWS2 score, the recent compositions, the problems, the medication and the allergies">
 </picture>
 
 ## What it implements
 
 ### Clinical records
 
-- [openEHR REST API](https://ferroehr.eu/docs/latest/using-the-api/index.html) (ITS-REST 1.1.0) for EHRs, compositions, folders and contributions, in JSON and XML
+- [openEHR REST API](https://ferroehr.eu/docs/latest/using-the-api/index.html) (ITS-REST 1.2.0, development) for EHRs, compositions, folders and contributions, in JSON and XML
 - [AQL queries](https://ferroehr.eu/docs/latest/querying-aql.html), the openEHR query language, with stored queries and cohort queries
 - [Templates and validation](https://ferroehr.eu/docs/latest/templates-validation.html) for ADL 1.4 and ADL 2.4, checked on every write
 - [Full version history](https://ferroehr.eu/docs/latest/using-the-api/resources.html): every commit kept, point-in-time reads, logical delete
@@ -192,7 +192,7 @@ official machine-readable models
 | [`openehr-adl`](https://crates.io/crates/openehr-adl) | The ADL engine: parser, AOM2 validity rules, flattener, OPT2 generator and ADL 1.4 to 2 conversion | [![crates.io](https://img.shields.io/crates/v/openehr-adl?logo=rust&label=crates.io)](https://crates.io/crates/openehr-adl) | [![docs.rs](https://img.shields.io/docsrs/openehr-adl?logo=docsdotrs&label=docs.rs)](https://docs.rs/openehr-adl) | [![downloads](https://img.shields.io/crates/d/openehr-adl?logo=rust&label=downloads)](https://crates.io/crates/openehr-adl) |
 | [`openehr-its`](https://crates.io/crates/openehr-its) | Canonical JSON and XML codecs, the ITS-REST contract, and the OPT 1.4 and AOM2 XML codecs | [![crates.io](https://img.shields.io/crates/v/openehr-its?logo=rust&label=crates.io)](https://crates.io/crates/openehr-its) | [![docs.rs](https://img.shields.io/docsrs/openehr-its?logo=docsdotrs&label=docs.rs)](https://docs.rs/openehr-its) | [![downloads](https://img.shields.io/crates/d/openehr-its?logo=rust&label=downloads)](https://crates.io/crates/openehr-its) |
 | [`openehr-sdt`](https://crates.io/crates/openehr-sdt) | The Simplified Formats (WebTemplate, FLAT, STRUCTURED), instance validation and the SMART scope grammar | [![crates.io](https://img.shields.io/crates/v/openehr-sdt?logo=rust&label=crates.io)](https://crates.io/crates/openehr-sdt) | [![docs.rs](https://img.shields.io/docsrs/openehr-sdt?logo=docsdotrs&label=docs.rs)](https://docs.rs/openehr-sdt) | [![downloads](https://img.shields.io/crates/d/openehr-sdt?logo=rust&label=downloads)](https://crates.io/crates/openehr-sdt) |
-| [`openehr-query`](https://crates.io/crates/openehr-query) | The AQL 1.1 lexer, parser and syntax tree | [![crates.io](https://img.shields.io/crates/v/openehr-query?logo=rust&label=crates.io)](https://crates.io/crates/openehr-query) | [![docs.rs](https://img.shields.io/docsrs/openehr-query?logo=docsdotrs&label=docs.rs)](https://docs.rs/openehr-query) | [![downloads](https://img.shields.io/crates/d/openehr-query?logo=rust&label=downloads)](https://crates.io/crates/openehr-query) |
+| [`openehr-query`](https://crates.io/crates/openehr-query) | The AQL 1.2 (development) lexer, parser and syntax tree | [![crates.io](https://img.shields.io/crates/v/openehr-query?logo=rust&label=crates.io)](https://crates.io/crates/openehr-query) | [![docs.rs](https://img.shields.io/docsrs/openehr-query?logo=docsdotrs&label=docs.rs)](https://docs.rs/openehr-query) | [![downloads](https://img.shields.io/crates/d/openehr-query?logo=rust&label=downloads)](https://crates.io/crates/openehr-query) |
 | [`openehr-term`](https://crates.io/crates/openehr-term) | The terminology model and the bundled openEHR terminology | [![crates.io](https://img.shields.io/crates/v/openehr-term?logo=rust&label=crates.io)](https://crates.io/crates/openehr-term) | [![docs.rs](https://img.shields.io/docsrs/openehr-term?logo=docsdotrs&label=docs.rs)](https://docs.rs/openehr-term) | [![downloads](https://img.shields.io/crates/d/openehr-term?logo=rust&label=downloads)](https://crates.io/crates/openehr-term) |
 | [`openehr-lang`](https://crates.io/crates/openehr-lang) | The BMM object model and the ODIN reader | [![crates.io](https://img.shields.io/crates/v/openehr-lang?logo=rust&label=crates.io)](https://crates.io/crates/openehr-lang) | [![docs.rs](https://img.shields.io/docsrs/openehr-lang?logo=docsdotrs&label=docs.rs)](https://docs.rs/openehr-lang) | [![downloads](https://img.shields.io/crates/d/openehr-lang?logo=rust&label=downloads)](https://crates.io/crates/openehr-lang) |
 

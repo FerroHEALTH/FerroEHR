@@ -25,7 +25,7 @@
 //!
 //! The standing premise that the two lineages "differ only by the root `xmlns`"
 //! is true of our SERIALIZER and false of the SCHEMAS. `docs/specs/openehr/
-//! ITS-XML/README.adoc` §"Releases and IM Versions" describes the 2.0.0 change
+//! ITS-XML/README.md` §"Releases and IM Versions" describes the 2.0.0 change
 //! to the *schemas* ("the internal namespace used in the schemas is also
 //! changed to `http://schemas.openehr.org/v2`") — but the same release
 //! RESTRUCTURED the repository from the flat `ALL/` bundle into per-component,
@@ -102,8 +102,8 @@ const V1: Bundle = Bundle {
     ],
 };
 
-/// The TRIAL lineage (`http://schemas.openehr.org/v2`), upstream tag
-/// `Release-2.0.0v2` — the restructured `components/` tree, RM + BASE
+/// The TRIAL lineage (`http://schemas.openehr.org/v2`), upstream master
+/// `0a627802` — the restructured `components/` tree, RM + BASE
 /// `latest` (the RM document set the §XML Format link target resolves to).
 /// It declares no global elements at all.
 const V2: Bundle = Bundle {
@@ -365,37 +365,28 @@ fn is_wire_class(name: &str) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// 1. The nsv2 lineage cannot be compiled by a conformant XSD processor
+// 1. The nsv2 lineage compiles
 // ---------------------------------------------------------------------------
 
-/// The nsv2 bundle's `archetypeNodeId` facet is no valid XML Schema regular
-/// expression, so no conformant processor can compile the lineage.
-///
-/// `its-xml-2.0.0-nsv2/BASE/latest/BaseTypes.xsd` uses `(?:…)` groups, which
-/// the `pattern` facet language has no production for
-/// (<https://www.w3.org/TR/xmlschema-2/#regexs>), and every nsv2 RM release
-/// folder includes such a `BaseTypes.xsd`. The v1 bundle's facet
-/// (`its-xml-1.0.2-nsv1/ALL/BaseTypes.xsd`) compiles.
+/// The nsv2 bundle compiles: its `archetypeNodeId` facet is written for XSD
+/// 1.0, with no `(?:…)` group (<https://www.w3.org/TR/xmlschema-2/#regexs>),
+/// since `specifications-ITS-XML` `1edd3ad` (SPECPR-492). A probe document
+/// meets a validity error from a compiled schema and no compile error.
 #[test]
-fn nsv2_lineage_is_uncompilable_by_a_conformant_xsd_processor() {
+fn nsv2_lineage_compiles() {
     let driver = write_driver(&V2, "nsv2_compile_probe", &[("folder", "FOLDER")]);
     let document = scratch().join("compile_probe.xml");
     std::fs::write(&document, "<probe/>\n").expect("write probe document");
     match xmllint(&driver, &document) {
-        Outcome::SchemaUncompilable(diagnostics) => {
-            assert!(
-                diagnostics.contains("BASE/latest/BaseTypes.xsd"),
-                "the compile failure must come from the vendored BaseTypes facet: {diagnostics}"
-            );
-            assert!(
-                diagnostics.contains("is not a valid regular expression"),
-                "the compile failure must be the pattern facet: {diagnostics}"
-            );
-        }
-        other => panic!(
-            "the nsv2 bundle now compiles ({other:?}) — re-adjudicate: promote the nsv2 vectors \
-             in DOCUMENT_VECTORS from Expect::Uncompilable to a real expectation"
+        Outcome::Invalid(diagnostics) => assert!(
+            diagnostics
+                .contains("No matching global declaration available for the validation root"),
+            "the compiled schema must judge the probe by its root: {diagnostics}"
         ),
+        Outcome::SchemaUncompilable(diagnostics) => {
+            panic!("the nsv2 bundle no longer compiles: {diagnostics}")
+        }
+        Outcome::Valid => panic!("the nsv2 bundle accepted a document with no declared root"),
     }
 }
 
@@ -748,9 +739,6 @@ enum Expect {
         /// The adjudicated reason the served document diverges.
         adjudication: &'static str,
     },
-    /// The bundle's schema set cannot be compiled at all — see
-    /// [`nsv2_lineage_is_uncompilable_by_a_conformant_xsd_processor`].
-    Uncompilable,
 }
 
 /// One serialized document under test.
@@ -765,8 +753,7 @@ struct Vector {
     value: Value,
     /// The expected nsv1 outcome.
     v1: Expect,
-    /// The expected nsv2 outcome — uniformly `Uncompilable` while the lineage's
-    /// `archetypeNodeId` pattern facet stays invalid.
+    /// The expected nsv2 outcome.
     v2: Expect,
 }
 
@@ -798,7 +785,7 @@ fn composition_vectors() -> Vec<Vector> {
             rm_type: "COMPOSITION",
             value: base_composition(),
             v1: Expect::Valid,
-            v2: Expect::Uncompilable,
+            v2: Expect::Valid,
         },
         Vector {
             label: "composition.entry_workflow_id",
@@ -817,7 +804,11 @@ fn composition_vectors() -> Vec<Vector> {
                 needle: "}workflow_id'",
                 adjudication: "ENTRY.workflow_id is undeclared in nsv1 ALL/Content.xsd",
             },
-            v2: Expect::Uncompilable,
+            v2: Expect::Invalid {
+                needle: "}workflow_id': This element is not expected",
+                adjudication: "the codec writes ENTRY.workflow_id after the subtype's members; \
+                               nsv2 RM/latest/Ehr.xsd declares it in the ENTRY sequence (#7857)",
+            },
         },
         Vector {
             label: "composition.element_null_reason",
@@ -831,7 +822,12 @@ fn composition_vectors() -> Vec<Vector> {
                 needle: "}null_reason'",
                 adjudication: "ELEMENT.null_reason is an RM 1.1.0 addition",
             },
-            v2: Expect::Uncompilable,
+            v2: Expect::Invalid {
+                needle: "}null_reason': This element is not expected",
+                adjudication: "nsv2 RM/latest/DataStructures.xsd admits null_reason only beside \
+                               null_flavour, the RM 1.1.0 ELEMENT invariant Null_reason_valid; \
+                               this vector carries a value",
+            },
         },
         Vector {
             label: "composition.code_phrase_preferred_term",
@@ -844,7 +840,17 @@ fn composition_vectors() -> Vec<Vector> {
                 needle: "}preferred_term'",
                 adjudication: "CODE_PHRASE.preferred_term is an RM 1.1.0 addition",
             },
-            v2: Expect::Uncompilable,
+            v2: Expect::Valid,
+        },
+        Vector {
+            label: "composition.specialised_at_code",
+            root: "composition",
+            rm_type: "COMPOSITION",
+            value: compo_with(|c| {
+                c["content"][0]["data"]["items"][0]["archetype_node_id"] = json!("at0004.1.1");
+            }),
+            v1: Expect::Valid,
+            v2: Expect::Valid,
         },
     ]
 }
@@ -867,7 +873,7 @@ fn composition_vectors_continued() -> Vec<Vector> {
                 needle: "}units_system'",
                 adjudication: "DV_QUANTITY.units_system/units_display_name are RM 1.1.0 additions",
             },
-            v2: Expect::Uncompilable,
+            v2: Expect::Valid,
         },
         Vector {
             label: "composition.feeder_audit_other_details",
@@ -895,7 +901,7 @@ fn composition_vectors_continued() -> Vec<Vector> {
                 needle: "}other_details'",
                 adjudication: "FEEDER_AUDIT_DETAILS.other_details is an RM 1.1.0 addition",
             },
-            v2: Expect::Uncompilable,
+            v2: Expect::Valid,
         },
         Vector {
             label: "composition.dv_scale",
@@ -915,7 +921,11 @@ fn composition_vectors_continued() -> Vec<Vector> {
                 needle: "}DV_SCALE' of the xsi:type attribute does not resolve",
                 adjudication: "DV_SCALE has no complexType in the nsv1 bundle at all",
             },
-            v2: Expect::Uncompilable,
+            v2: Expect::Invalid {
+                needle: "}symbol': This element is not expected",
+                adjudication: "the codec writes DV_SCALE symbol before value; nsv2 \
+                               RM/latest/DataTypes.xsd declares value then symbol (#7857)",
+            },
         },
     ]
 }
@@ -941,7 +951,7 @@ fn folder_vectors() -> Vec<Vector> {
             rm_type: "FOLDER",
             value: base_folder(),
             v1: Expect::Valid,
-            v2: Expect::Uncompilable,
+            v2: Expect::Valid,
         },
         Vector {
             label: "directory.details",
@@ -953,7 +963,7 @@ fn folder_vectors() -> Vec<Vector> {
                 adjudication: "FOLDER.details is an RM 1.1.0 addition; this is the shape \
                                corpus/fixtures/directory/v2.xml carries",
             },
-            v2: Expect::Uncompilable,
+            v2: Expect::Valid,
         },
     ]
 }
@@ -1022,8 +1032,7 @@ fn served_documents_validate_or_carry_an_adjudicated_divergence() {
             ),
         }
         match (validate(&V2, &vector), &vector.v2) {
-            (Outcome::SchemaUncompilable(_), Expect::Uncompilable)
-            | (Outcome::Valid, Expect::Valid) => {}
+            (Outcome::Valid, Expect::Valid) => {}
             (
                 Outcome::Invalid(diagnostics),
                 Expect::Invalid {
@@ -1040,8 +1049,9 @@ fn served_documents_validate_or_carry_an_adjudicated_divergence() {
                 );
             }
             (actual, _) => panic!(
-                "{}: nsv2 outcome changed to {actual:?} — promote the nsv2 expectations from \
-                 Uncompilable to real per-vector outcomes",
+                "{}: nsv2 outcome changed to {actual:?}: re-adjudicate the vector against \
+                 crates/openehr-its/schemas/xml/its-xml-2.0.0-nsv2/RM/latest/ before editing the \
+                 expectation",
                 vector.label
             ),
         }

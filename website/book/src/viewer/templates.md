@@ -32,14 +32,29 @@ A template's id opens its page, at `/templates/{template_id}`. Its header
 names the concept, the release, the archetypes, the compositions and the
 upload day. **Download OPT** saves an ADL 1.4 template's operational
 template as XML; an ADL 2 template offers **Download source**.
+**Build a query** opens the query builder on an ADL 1.4 template.
+
+**More** holds two actions:
+
+- **Download an example composition** saves the canonical JSON the CDR
+  generates for the template
+  (`GET /definition/template/{release}/{template_id}/example`).
+- **Delete template** asks for the template id and then calls the CDR's own
+  `DELETE /admin/template/{template_id}`, which needs the admin API and the
+  ADMIN role. While a composition uses the template the CDR answers `409`,
+  and the page says so.
+
+The page has three tabs:
 
 - **Tree:** every node of the web template
   (`GET /definition/template/adl1.4/{template_id}` with
   `Accept: application/openehr.wt+json`, ITS-REST Simplified Formats, "Web
   Template Metadata"), indented by depth with its RM type and occurrences.
-  Selecting a node shows its AQL path, its FLAT path and the constraint on
-  its value: a quantity's units and range, or a coded value's codes.
-  **Copy path** copies the AQL path.
+  An arrow beside a node opens and closes it. Selecting a node shows its
+  AQL path, its FLAT path and the constraint on its value: a quantity's
+  units and range, or a coded value's codes.
+  **Copy path** copies the AQL path, and **Use in Build** opens the query
+  builder on the template.
 - **Web template:** the FLAT path of every node a composition fills, with
   its type, occurrences and units or values, beside the web template's
   version and languages. A FLAT path is the web template ids from the root

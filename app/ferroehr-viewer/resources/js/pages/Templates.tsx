@@ -175,4 +175,4 @@ export default function TemplatesPage({ templates }: Readonly<{ templates: Templ
     );
 }
 
-TemplatesPage.layout = (): FrameProps => ({ crumbs: [{ nav: 'templates' }] });
+TemplatesPage.layout = (): FrameProps => ({ crumbs: [{ nav: 'definitions' }, { nav: 'templates' }] });

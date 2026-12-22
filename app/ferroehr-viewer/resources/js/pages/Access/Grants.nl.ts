@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import type * as en from './Grants.en';
+
+/** The words of `pages/Access/Grants.tsx` in Dutch. */
+export const grants: typeof en.grants = {
+    grantsTitle: 'Rollen en machtigingen',
+    grantsLine:
+        'Wat de beleidspartijen van het CDR toekennen, via AQL gelezen als u. Een beheerder leest elke beleidspartij; ieder ander krijgt een lege lijst.',
+    show: 'Tonen',
+    roles: 'Rollen',
+    agents: 'Systeemagenten',
+    filter: 'Filter op partij of machtiging',
+    inForce: 'Van kracht',
+    inForceOnly: 'Alleen van kracht',
+    clear: 'Filter wissen',
+    rolesCaption: 'De rollen die een machtiging hebben',
+    agentsCaption: 'De systeemagenten en de zorgaanbieders namens wie zij handelen',
+    role: 'Rol',
+    performedBy: 'Vervuld door',
+    grants: 'Machtigingen',
+    qualifier: 'Voorwaarde',
+    valid: 'Geldig',
+    yes: 'Ja',
+    ended: 'Beëindigd',
+    agent: 'Agent',
+    clientId: 'Client-id',
+    issuer: 'Tokenuitgever',
+    actsFor: 'Handelt namens',
+    noRoles: 'Geen beleidspartij die u mag lezen heeft een machtiging.',
+    noAgents: 'Geen systeemagent die u mag lezen is aan een client gekoppeld.',
+    noMatch: 'Niets past bij dit filter.',
+    capped: 'Het CDR bevat er meer dan {count}; de lijst toont de eerste {count}.',
+    unnamed: 'Geen naam',
+    namesFailed: 'Het CDR gaf de namen van de partijen niet ({status}).',
+    from: 'Vanaf {date}',
+    until: 'Tot {date}',
+    range: '{from} tot {until}',
+    always: 'Altijd',
+};

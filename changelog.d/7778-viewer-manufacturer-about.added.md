@@ -1,0 +1,1 @@
+- The viewer names its manufacturer: Help's About section gives Cadasto B.V. with its postal address, contact and website, and a line at the foot of every signed-in page names the viewer's release and the manufacturer and links to About.

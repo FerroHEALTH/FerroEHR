@@ -181,5 +181,5 @@ export default function TemplateUpload({ held }: Readonly<{ held: Part<string[]>
 }
 
 TemplateUpload.layout = (): FrameProps => ({
-    crumbs: [{ nav: 'templates', href: '/templates' }, { nav: 'uploadTemplate' }],
+    crumbs: [{ nav: 'definitions' }, { nav: 'templates', href: '/templates' }, { nav: 'uploadTemplate' }],
 });

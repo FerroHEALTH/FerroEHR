@@ -28,13 +28,14 @@
 # A changed path seeds packages three ways:
 #   * under a member's directory: that member, and every member whose Rust
 #     source names that directory in a string literal (it reads the files);
-#   * elsewhere: every member whose Rust source names the path's top-level
-#     directory or file in a string literal (`"corpus/`, `/docs/`, `"perf"`,
-#     `/CHANGELOG.md"`); a path no Rust source names reaches nothing;
+#   * elsewhere: every member whose Rust source names the path, or a directory
+#     above it, in a string literal (`"corpus"`, `/../../website/book/src/`,
+#     `"docs/{name}.md"`); a path no Rust source names reaches nothing, so a
+#     book page reaches only the tests that read that page (#7929);
 #   * the build inputs (the toolchain, .cargo/, .config/, the lint and format
 #     configurations, cargo-deny's, an orphan under app/, crates/ or tools/,
-#     and this CI recipe) reach everything, and so do a third-party line of
-#     the root manifest or the lockfile.
+#     .github/ and the shared scripts under scripts/lib/) reach everything,
+#     and so do a third-party line of the root manifest or the lockfile.
 # A seed reaches its normal and build dependants transitively, and their
 # dev-dependants (cargo metadata, https://doc.rust-lang.org/cargo/commands/cargo-metadata.html).
 set -euo pipefail
@@ -70,18 +71,61 @@ graph() {
   ' <<<"$metadata"
 }
 
-# The members whose Rust sources name $2 (a top-level name, or a member's
-# directory) in a string literal, space-separated.
+# The members owning the Rust source files on stdin, space-separated.
+members_of() {
+  local graph="$1"
+  jq -rR --argjson g "$graph" -s '
+    split("\n") | map(select(length > 0)) as $files
+    | [$g.members[] | select(.dir as $d | $files | any(startswith($d + "/"))) | .name] | join(" ")
+  '
+}
+
+# The members whose Rust sources name $2, a member's directory, in a string
+# literal, space-separated.
 readers() {
   local graph="$1" name="$2" leaf files
   leaf="${name##*/}"
   files="$(git grep -l -F -e "\"$name/" -e "/$name/" -e "\"$name\"" -e "/$name\"" -e "\"../$leaf" \
     -- 'app/*.rs' 'crates/*.rs' 'tools/*.rs' || true)"
   [[ -n "$files" ]] || return 0
-  jq -rR --argjson g "$graph" -s '
-    split("\n") | map(select(length > 0)) as $files
-    | [$g.members[] | select(.dir as $d | $files | any(startswith($d + "/"))) | .name] | join(" ")
-  ' <<<"$files"
+  members_of "$graph" <<<"$files"
+}
+
+# The members whose Rust sources name one of the paths on stdin, each outside
+# every member, in a string literal, space-separated. A literal names a path
+# when, from the path's top-level name on and cut at a format placeholder `{`
+# or a line continuation, it is the path, a directory above it, or (cut) a
+# prefix of it. A literal followed by a colon is a key (`"website": ...`).
+path_readers() {
+  local graph="$1" paths top esc lits="" files
+  paths="$(cat)"
+  while IFS= read -r top; do
+    [[ -n "$top" ]] || continue
+    esc="${top//./\\.}"
+    lits+="$(git grep -o -E -e "[\"/]$esc(/[^\"]*)?(\"[[:space:]]*:?|\\\\\$)" \
+      -- 'app/*.rs' 'crates/*.rs' 'tools/*.rs' || true)"$'\n'
+  done < <(awk -F/ '{ print $1 }' <<<"$paths" | sort -u)
+  files="$(awk '
+    NR == FNR { if (length($0)) paths[++n] = $0; next }
+    {
+      i = index($0, ":"); file = substr($0, 1, i - 1); lit = substr($0, i + 2)
+      if (lit ~ /"[[:space:]]*:$/) next
+      cut = 0
+      if (lit ~ /\\$/) { lit = substr(lit, 1, length(lit) - 1); cut = 1 }
+      else sub(/"[[:space:]]*$/, "", lit)
+      c = index(lit, "{")
+      if (c > 0) { lit = substr(lit, 1, c - 1); cut = 1 }
+      for (k = 1; k <= n; k++) {
+        p = paths[k]
+        if (p == lit || index(p, lit "/") == 1 || ((cut || lit ~ /\/$/) && index(p, lit) == 1)) {
+          print file
+          break
+        }
+      }
+    }
+  ' <(printf '%s\n' "$paths") <(printf '%s' "$lits") | sort -u)"
+  [[ -n "$files" ]] || return 0
+  members_of "$graph" <<<"$files"
 }
 
 # The member owning a path, or nothing.
@@ -143,14 +187,14 @@ lock_effect() {
 
 # The seeds of the changed paths on stdin, or ALL.
 seeds_of() {
-  local paths path top member effect seeds="" seen=" "
+  local paths path top member effect seeds="" seen=" " outside=""
   paths="$(cat)"
   while IFS= read -r path; do
     [[ -n "$path" ]] || continue
     case "$path" in
       Cargo.toml) effect="$(manifest_effect)" ;;
       Cargo.lock) effect="$(lock_effect)" ;;
-      rust-toolchain.toml | clippy.toml | rustfmt.toml | deny.toml | .cargo/* | .config/* | .github/workflows/ci.yml | scripts/lib/affected.sh)
+      rust-toolchain.toml | clippy.toml | rustfmt.toml | deny.toml | .cargo/* | .config/* | .github/* | scripts/lib/*)
         effect=ALL
         ;;
       app/* | crates/* | tools/*)
@@ -167,12 +211,8 @@ seeds_of() {
         fi
         ;;
       *)
-        top="${path%%/*}"
+        outside+="$path"$'\n'
         effect=""
-        if ! has "$seen" "$top"; then
-          seen+="$top "
-          effect="$(readers "$graph" "$top")"
-        fi
         ;;
     esac
     if [[ "$effect" = ALL ]]; then
@@ -182,6 +222,7 @@ seeds_of() {
     fi
     seeds+=" $effect"
   done <<<"$paths"
+  [[ -z "$outside" ]] || seeds+=" $(path_readers "$graph" <<<"$outside")"
   echo "$seeds"
 }
 
@@ -267,7 +308,20 @@ self_test() {
     "+ferroehr-rest +ferroehr-server -openehr-rm -ferroehr-viewer"
   check "the corpus reaches the crates that read it" "corpus/README.md" "+ferroehr-rest +openehr-its"
   check "a changelog fragment reaches nothing" "changelog.d/6519-x.changed.md" "NONE"
-  check "another workflow reaches nothing" ".github/workflows/docs.yml" "NONE"
+  check "another workflow reaches everything" ".github/workflows/docs.yml" "ALL"
+  check "a composite action reaches everything" ".github/actions/sccache/action.yml" "ALL"
+  check "a shared script reaches everything" "scripts/lib/changed-paths.sh" "ALL"
+  check "a viewer-only change with its book screenshots reaches the viewer alone" \
+    "$(printf '%s\n' app/ferroehr-viewer/resources/js/pages/Record/Tags.tsx app/ferroehr-viewer/src/routes.rs \
+      changelog.d/7834-x.added.md website/book/src/viewer/img/record-tags.png website/book/src/viewer/patients.md)" \
+    "+ferroehr-viewer -ferroehr -ferroehr-rest -ferroehr-server -openehr-its"
+  check "a book page no test reads reaches nothing" "website/book/src/viewer/patients.md" "NONE"
+  check "a book page a test reads reaches that test's package" "website/book/src/reference/cli.md" \
+    "+ferroehr-server -ferroehr-viewer -openehr-rm"
+  check "a CDR crate reaches the server, not the viewer" "app/ferroehr/src/lib.rs" \
+    "+ferroehr +ferroehr-rest +ferroehr-server -ferroehr-viewer"
+  check "a mixed change reaches the union" "$(printf '%s\n' app/ferroehr-viewer/src/routes.rs app/ferroehr-rest/src/lib.rs)" \
+    "+ferroehr-viewer +ferroehr-rest +ferroehr-server -openehr-rm"
   check "the CI recipe reaches everything" ".github/workflows/ci.yml" "ALL"
   check "the toolchain reaches everything" "rust-toolchain.toml" "ALL"
   check "an orphan under crates/ reaches everything" "crates/no-such-member/x.rs" "ALL"

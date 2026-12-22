@@ -18,6 +18,12 @@ use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/templates/upload", form);
+    route.post("/templates/upload", upload);
+}
+
 /// A template file as the upload form posts it.
 #[laravel::input]
 #[validate(anyone)]

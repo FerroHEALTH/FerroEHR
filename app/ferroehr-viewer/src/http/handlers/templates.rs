@@ -27,6 +27,11 @@ use crate::views::user::Signed;
 /// The templates of a page whose counts are read at once.
 const AT_ONCE: usize = 8;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/templates", index);
+}
+
 /// The list a `GET` asks for.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
