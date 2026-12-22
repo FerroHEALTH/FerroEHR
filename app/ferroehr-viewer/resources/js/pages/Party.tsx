@@ -85,9 +85,7 @@ type PartyProps = {
     details: Details | null;
 };
 
-/**
- * A column: its title, whether it holds short values on one line, and whether a phone writes
- * it under the first cell. */
+/** A column: its title, whether it holds short values on one line, and whether a phone writes it under the first cell. */
 type Column = { title: string; oneLine?: boolean; under?: boolean };
 
 /** A table of `head` over `rows`, the shape every list of this page takes. */
@@ -167,8 +165,8 @@ function Relationships({ part }: Readonly<{ part: Part<Relationship[]> }>) {
                         head={[
                             { title: t.otherParty },
                             { title: t.relationship },
-                            { title: t.direction, oneLine: true },
-                            { title: t.period, oneLine: true },
+                            { title: t.direction, oneLine: true, under: true },
+                            { title: t.period, oneLine: true, under: true },
                         ]}
                         rows={rows.map((row) => [
                             <Link

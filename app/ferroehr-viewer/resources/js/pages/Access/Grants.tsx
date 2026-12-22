@@ -122,11 +122,12 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
             id: 'qualifier',
             header: t.qualifier,
             meta: { phone: 'under' },
-            cell: ({ row }) => (
-                <span className="text-muted-foreground font-mono text-sm">
-                    <Codes codes={row.original.qualifiers.map(written)} />
-                </span>
-            ),
+            cell: ({ row }) =>
+                row.original.qualifiers.length > 0 ? (
+                    <span className="text-muted-foreground font-mono text-sm">
+                        <Codes codes={row.original.qualifiers.map(written)} />
+                    </span>
+                ) : null,
         },
         {
             id: 'valid',

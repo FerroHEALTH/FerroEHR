@@ -111,7 +111,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                         {row.original.namespace ? (
                             <span
                                 title={row.original.namespace}
-                                className="text-muted-foreground text-xs sm:max-w-24 sm:truncate min-[1400px]:max-w-none"
+                                className="text-muted-foreground text-xs sm:max-w-24 sm:truncate min-[87.5rem]:max-w-none"
                             >
                                 {row.original.namespace} /
                             </span>
