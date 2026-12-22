@@ -137,6 +137,9 @@ pub struct Preferences {
     pub time_zone: Option<TimeZoneName>,
     /// Whether a single key, `?` or `G` then a letter, acts as a shortcut.
     pub single_key_shortcuts: bool,
+    /// The purpose of use the user declares, a code the CDR lists, else the
+    /// configured one.
+    pub purpose: Option<String>,
 }
 
 impl Default for Preferences {
@@ -147,6 +150,7 @@ impl Default for Preferences {
             date_format: DateFormat::Medium,
             time_zone: None,
             single_key_shortcuts: true,
+            purpose: None,
         }
     }
 }
@@ -187,6 +191,7 @@ mod tests {
                 TimeZoneName::try_from(String::from("Europe/Amsterdam")).expect("a zone"),
             ),
             single_key_shortcuts: false,
+            purpose: Some(String::from("TREAT")),
         };
         let written = serde_json::to_string(&chosen).expect("encodes");
         assert_eq!(

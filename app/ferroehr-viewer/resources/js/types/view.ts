@@ -517,3 +517,6 @@ export type RoleDetail = {
     inForce: boolean;
     history: Part<{ versions: number; created: Commit; changed: Commit }>;
 };
+
+/** A purpose of use the CDR accepts (`cdr::purpose::Code`). */
+export type Purpose = { code: string; display: string | null };

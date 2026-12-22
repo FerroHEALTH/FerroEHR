@@ -117,6 +117,7 @@ export const nl: Messages = {
         rule: 'Deze omgeving mag geen echte patiëntgegevens bevatten.',
     },
     notices: {
+        justificationEnded: 'U sloot het dossier dat u met een reden opende.',
         accessSaved: 'Het CDR heeft de nieuwe versie van de toegangsinstellingen opgeslagen.',
         careAdded: 'Het CDR heeft de zorgrelatie toegevoegd.',
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
@@ -179,6 +180,9 @@ export const nl: Messages = {
         logged: 'Uw inzage wordt vastgelegd',
         readable: 'U ziet wat u van het CDR mag lezen. Het meldt niet wanneer het iets weglaat.',
         cut: 'Alleen de nieuwste {count} staan hier. Het dossier bevat er meer.',
+        holds: 'U opende dit dossier met een reden, tot {until}',
+        holdsLine: 'Doel: {purpose}. Elke inzage tot dan wordt met uw reden vastgelegd.',
+        holdsEnd: 'Nu beëindigen',
         copyEhrId: 'EHR-id kopiëren',
         copied: 'Het EHR-id staat op het klembord.',
         delete: 'EHR verwijderen…',

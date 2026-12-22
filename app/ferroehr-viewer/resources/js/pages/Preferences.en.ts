@@ -5,4 +5,7 @@
 export const preferences = {
     title: 'Preferences',
     siteZone: "The site's time zone, {zone}",
+    purpose: 'Purpose of use',
+    purposeLine: 'The CDR records it with everything you read and write.',
+    noPurpose: 'As the site declares it',
 };

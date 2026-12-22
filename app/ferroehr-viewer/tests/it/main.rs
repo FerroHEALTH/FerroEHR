@@ -50,6 +50,8 @@ mod give;
 #[cfg(test)]
 mod help;
 #[cfg(test)]
+mod justified;
+#[cfg(test)]
 mod launch;
 #[cfg(test)]
 mod marks;

@@ -115,6 +115,7 @@ export const en = {
         rule: 'This deployment must not hold real patient data.',
     },
     notices: {
+        justificationEnded: 'You closed the record you opened on a reason.',
         accessSaved: 'The CDR saved the new version of the access settings.',
         careAdded: 'The CDR added the care relationship.',
         compositionCreated: 'The CDR committed the composition.',
@@ -177,6 +178,9 @@ export const en = {
         logged: 'Your view is logged',
         readable: 'You see what the CDR lets you read. It does not say when it leaves something out.',
         cut: 'Only the newest {count} are shown. The record holds more.',
+        holds: 'You opened this record on a reason, until {until}',
+        holdsLine: 'Purpose: {purpose}. Every access until then is logged with your reason.',
+        holdsEnd: 'End now',
         copyEhrId: 'Copy EHR id',
         copied: 'The EHR id is on the clipboard.',
         delete: 'Delete EHR…',

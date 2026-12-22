@@ -16,6 +16,8 @@ export type Preferences = {
     dateFormat: DateFormat;
     timeZone: string | null;
     singleKeyShortcuts: boolean;
+    /** The purpose of use the user declares, else the configured one. */
+    purpose: string | null;
 };
 
 /** The props every page shares (`HandleInertiaRequests::share`). Optional: an error page may lack one. */
@@ -31,6 +33,8 @@ export type SharedProps = {
     cdr: CdrState | null;
     /** The SMART apps a record offers to launch (`launch::Offer`). */
     launchApps: { name: string; clientId: string }[];
+    /** The reason that holds for the record on the page (`views::justification::Holding`); its end in seconds. */
+    justification: { purpose: string; ends: number } | null;
 };
 
 /** One step of a page's breadcrumb: a sidebar page by its message, or a record by its own name. */
