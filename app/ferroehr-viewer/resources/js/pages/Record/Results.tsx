@@ -137,7 +137,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                 <TableBody>
                     {series.rows.map((row, index) => (
                         <TableRow key={`${row.composition ?? ''}${row.time ?? ''}${index}`}>
-                            <TableCell className="text-muted-foreground whitespace-nowrap">
+                            <TableCell oneLine className="text-muted-foreground">
                                 {row.time === null ? (
                                     ''
                                 ) : row.composition ? (
@@ -148,10 +148,10 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                                     moment(row.time)
                                 )}
                             </TableCell>
-                            <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">
+                            <TableCell oneLine className="text-right font-medium tabular-nums">
                                 {`${magnitude(row.value)} ${row.units ?? ''}`.trim()}
                             </TableCell>
-                            <TableCell>
+                            <TableCell oneLine>
                                 <FlagBadge flag={flagOf(row)} />
                             </TableCell>
                             <TableCell phone="hide">{row.laboratory ?? ''}</TableCell>
