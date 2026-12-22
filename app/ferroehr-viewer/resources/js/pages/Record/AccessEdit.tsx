@@ -239,127 +239,135 @@ function EditForm({
               }
             : (stored[row.kept] ?? { kind: '', effect: '', from: null, until: null });
     return (
-        <form onSubmit={submit} noValidate className="flex flex-col gap-6">
-            <RefusalAlert code={errors.cdr} />
-            {errors.version ? <FieldError>{t.stale}</FieldError> : null}
-            {errors.scheme ? <FieldError>{t.schemeError}</FieldError> : null}
-            <Card>
-                <CardContent className="flex flex-col gap-4">
-                    <Table>
-                        <TableCaption className="sr-only">{t.caption}</TableCaption>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>{t.directive}</TableHead>
-                                <TableHead>{t.kind}</TableHead>
-                                <TableHead>{t.effect}</TableHead>
-                                <TableHead>{t.covers}</TableHead>
-                                <TableHead>{t.names}</TableHead>
-                                <TableHead>{t.period}</TableHead>
-                                <TableHead>{t.emergency}</TableHead>
-                                <TableHead>
-                                    <span className="sr-only">{t.remove}</span>
-                                </TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {rows.map((row, index) => {
-                                const directive = shown(row);
-                                const label = fill(t.nameOf, { number: index + 1 });
-                                return (
-                                    <TableRow key={row.kept === undefined ? `new-${index}` : `kept-${row.kept}`}>
-                                        <TableCell className="min-w-48">
-                                            <Input
-                                                aria-label={label}
-                                                autoComplete="off"
-                                                value={row.name}
-                                                onChange={(event) =>
-                                                    change(index, { ...row, name: event.target.value })
-                                                }
-                                            />
-                                        </TableCell>
-                                        <TableCell>{words.kind(directive.kind)}</TableCell>
-                                        <TableCell>
-                                            <Badge variant={directive.effect === 'deny' ? 'destructive' : 'secondary'}>
-                                                {words.effect(directive.effect)}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell>
-                                            {directive.covers
-                                                ? words.covers(directive as AccessDirective)
-                                                : t.wholeRecord}
-                                        </TableCell>
-                                        <TableCell>
-                                            {directive.names ? words.names(directive as AccessDirective) : t.everyone}
-                                        </TableCell>
-                                        <TableCell className="whitespace-nowrap">{words.period(directive)}</TableCell>
-                                        <TableCell>
-                                            {directive.effect === 'deny' ? (
-                                                <Switch
-                                                    aria-label={fill(t.emergencyOf, { number: index + 1 })}
-                                                    checked={row.emergency}
-                                                    onCheckedChange={(checked) =>
-                                                        change(index, { ...row, emergency: checked })
+        <>
+            <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+                <RefusalAlert code={errors.cdr} />
+                {errors.version ? <FieldError>{t.stale}</FieldError> : null}
+                {errors.scheme ? <FieldError>{t.schemeError}</FieldError> : null}
+                <Card>
+                    <CardContent className="flex flex-col gap-4">
+                        <Table>
+                            <TableCaption className="sr-only">{t.caption}</TableCaption>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{t.directive}</TableHead>
+                                    <TableHead>{t.kind}</TableHead>
+                                    <TableHead>{t.effect}</TableHead>
+                                    <TableHead>{t.covers}</TableHead>
+                                    <TableHead>{t.names}</TableHead>
+                                    <TableHead>{t.period}</TableHead>
+                                    <TableHead>{t.emergency}</TableHead>
+                                    <TableHead>
+                                        <span className="sr-only">{t.remove}</span>
+                                    </TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {rows.map((row, index) => {
+                                    const directive = shown(row);
+                                    const label = fill(t.nameOf, { number: index + 1 });
+                                    return (
+                                        <TableRow key={row.kept === undefined ? `new-${index}` : `kept-${row.kept}`}>
+                                            <TableCell className="min-w-48">
+                                                <Input
+                                                    aria-label={label}
+                                                    autoComplete="off"
+                                                    value={row.name}
+                                                    onChange={(event) =>
+                                                        change(index, { ...row, name: event.target.value })
                                                     }
                                                 />
-                                            ) : (
-                                                <span className="text-muted-foreground">{t.notApplicable}</span>
-                                            )}
-                                        </TableCell>
-                                        <TableCell>
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                aria-label={fill(t.removeOf, { number: index + 1 })}
-                                                onClick={() =>
-                                                    form.setData(
-                                                        'directives',
-                                                        rows.filter((_, at) => at !== index),
-                                                    )
-                                                }
-                                            >
-                                                {t.remove}
-                                            </Button>
-                                        </TableCell>
-                                    </TableRow>
-                                );
-                            })}
-                        </TableBody>
-                    </Table>
-                    {rows.length === 0 ? <p className="text-muted-foreground text-sm">{t.none}</p> : null}
-                    {directiveError ? <FieldError>{directiveError}</FieldError> : null}
-                    <div>
-                        <Button type="button" variant="outline" onClick={() => setAdding(true)}>
-                            {t.addDirective}
-                        </Button>
-                    </div>
-                </CardContent>
-            </Card>
-            <Field data-invalid={reasonError ? true : undefined} className="max-w-2xl">
-                <FieldLabel htmlFor="reason">{t.note}</FieldLabel>
-                <Textarea
-                    id="reason"
-                    rows={3}
-                    aria-invalid={reasonError ? true : undefined}
-                    value={form.data.reason}
-                    onChange={(event) => form.setData('reason', event.target.value)}
-                />
-                {reasonError ? <FieldError>{reasonError}</FieldError> : null}
-            </Field>
-            <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={form.processing}>
-                    {number === null ? t.commitNew : fill(t.commit, { number: number + 1 })}
-                </Button>
-                <Link href={recordHref(ehrId, 'access')} className={buttonVariants({ variant: 'outline' })}>
-                    {t.cancel}
-                </Link>
-            </div>
+                                            </TableCell>
+                                            <TableCell>{words.kind(directive.kind)}</TableCell>
+                                            <TableCell>
+                                                <Badge
+                                                    variant={directive.effect === 'deny' ? 'destructive' : 'secondary'}
+                                                >
+                                                    {words.effect(directive.effect)}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                {directive.covers
+                                                    ? words.covers(directive as AccessDirective)
+                                                    : t.wholeRecord}
+                                            </TableCell>
+                                            <TableCell>
+                                                {directive.names
+                                                    ? words.names(directive as AccessDirective)
+                                                    : t.everyone}
+                                            </TableCell>
+                                            <TableCell className="whitespace-nowrap">
+                                                {words.period(directive)}
+                                            </TableCell>
+                                            <TableCell>
+                                                {directive.effect === 'deny' ? (
+                                                    <Switch
+                                                        aria-label={fill(t.emergencyOf, { number: index + 1 })}
+                                                        checked={row.emergency}
+                                                        onCheckedChange={(checked) =>
+                                                            change(index, { ...row, emergency: checked })
+                                                        }
+                                                    />
+                                                ) : (
+                                                    <span className="text-muted-foreground">{t.notApplicable}</span>
+                                                )}
+                                            </TableCell>
+                                            <TableCell>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    aria-label={fill(t.removeOf, { number: index + 1 })}
+                                                    onClick={() =>
+                                                        form.setData(
+                                                            'directives',
+                                                            rows.filter((_, at) => at !== index),
+                                                        )
+                                                    }
+                                                >
+                                                    {t.remove}
+                                                </Button>
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+                        {rows.length === 0 ? <p className="text-muted-foreground text-sm">{t.none}</p> : null}
+                        {directiveError ? <FieldError>{directiveError}</FieldError> : null}
+                        <div>
+                            <Button type="button" variant="outline" onClick={() => setAdding(true)}>
+                                {t.addDirective}
+                            </Button>
+                        </div>
+                    </CardContent>
+                </Card>
+                <Field data-invalid={reasonError ? true : undefined} className="max-w-2xl">
+                    <FieldLabel htmlFor="reason">{t.note}</FieldLabel>
+                    <Textarea
+                        id="reason"
+                        rows={3}
+                        aria-invalid={reasonError ? true : undefined}
+                        value={form.data.reason}
+                        onChange={(event) => form.setData('reason', event.target.value)}
+                    />
+                    {reasonError ? <FieldError>{reasonError}</FieldError> : null}
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                    <Button type="submit" disabled={form.processing}>
+                        {number === null ? t.commitNew : fill(t.commit, { number: number + 1 })}
+                    </Button>
+                    <Link href={recordHref(ehrId, 'access')} className={buttonVariants({ variant: 'outline' })}>
+                        {t.cancel}
+                    </Link>
+                </div>
+            </form>
             <AddDirective
                 open={adding}
                 onOpenChange={setAdding}
                 onAdd={(row) => form.setData('directives', [...rows, row])}
             />
-        </form>
+        </>
     );
 }
 
