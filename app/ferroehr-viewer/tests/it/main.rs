@@ -11,6 +11,7 @@
 
 #[cfg(test)]
 mod access;
+#[cfg(test)]
 mod access_log;
 #[cfg(test)]
 mod account;
