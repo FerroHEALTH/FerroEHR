@@ -72,6 +72,8 @@ mod purpose;
 #[cfg(test)]
 mod record;
 #[cfg(test)]
+mod refused_record;
+#[cfg(test)]
 mod retention;
 #[cfg(test)]
 mod sandbox;

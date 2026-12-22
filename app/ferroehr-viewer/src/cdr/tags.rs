@@ -19,6 +19,7 @@ use openehr_its::rest::generated::common::UpdateItemTag;
 use openehr_rm::v1_2::common::tags::item_tag::ItemTag;
 use uuid::Uuid;
 
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The version id, the name and the start time of each of the record's
@@ -176,8 +177,10 @@ impl Cdr {
         credential: &Credential,
         ehr_id: Uuid,
     ) -> Result<Vec<(Uuid, Named)>, CdrError> {
-        let parameters = BTreeMap::from([("ehr_id", ehr_id.to_string())]);
-        let set = self.query(credential, COMPOSITIONS, &parameters).await?;
+        let none = BTreeMap::<&str, String>::new();
+        let set = self
+            .query(credential, Scope::Record(ehr_id), COMPOSITIONS, &none)
+            .await?;
         set.rows
             .into_iter()
             .map(|row| match row.as_slice() {

@@ -112,7 +112,7 @@ fn is_entry(v: &Value) -> bool {
 }
 
 /// The first object under `v`, in document order, that `keep` takes.
-fn find(v: &mut Value, keep: fn(&Value) -> bool) -> Option<&mut Value> {
+pub(super) fn find(v: &mut Value, keep: fn(&Value) -> bool) -> Option<&mut Value> {
     if keep(v) {
         return Some(v);
     }
@@ -172,7 +172,7 @@ fn text(value: &str) -> Value {
     json!({"_type": "DV_TEXT", "value": value})
 }
 
-fn code(terminology: &str, code: &str) -> Value {
+pub(super) fn code(terminology: &str, code: &str) -> Value {
     json!({
         "_type": "CODE_PHRASE",
         "terminology_id": {"_type": "TERMINOLOGY_ID", "value": terminology},
@@ -180,7 +180,7 @@ fn code(terminology: &str, code: &str) -> Value {
     })
 }
 
-fn link(i: usize) -> Value {
+pub(super) fn link(i: usize) -> Value {
     json!({
         "_type": "LINK",
         "meaning": text(&format!("meaning {i}")),
@@ -241,15 +241,15 @@ fn reference_range(i: usize, host: &Value) -> Value {
 
 /// One corpus composition with its template, and what each format gives back
 /// for it as it stands.
-struct Carrier {
-    file: String,
-    document: Value,
-    template: WebTemplate,
+pub(super) struct Carrier {
+    pub(super) file: String,
+    pub(super) document: Value,
+    pub(super) template: WebTemplate,
     read: [(&'static str, Value); 2],
 }
 
 /// The corpus compositions whose template builds a web template.
-fn corpus() -> Vec<Carrier> {
+pub(super) fn corpus() -> Vec<Carrier> {
     let mut templates: BTreeMap<String, WebTemplate> = BTreeMap::new();
     for path in crate::typed_conformance_parity::opts() {
         let built = std::fs::read_to_string(&path)
@@ -282,12 +282,15 @@ fn corpus() -> Vec<Carrier> {
         .collect()
 }
 
-fn typed(document: &Value) -> Option<Composition> {
+pub(super) fn typed(document: &Value) -> Option<Composition> {
     openehr_its::json::from_canonical_value(document).ok()
 }
 
 /// `document` through FLAT and through STRUCTURED, each named.
-fn round_trips(document: &Composition, template: &WebTemplate) -> [(&'static str, Value); 2] {
+pub(super) fn round_trips(
+    document: &Composition,
+    template: &WebTemplate,
+) -> [(&'static str, Value); 2] {
     let flat = rm_from_flat(&rm_to_flat(document, template), template, NOW)
         .expect("the FLAT form reads back");
     let structured = rm_from_structured(&rm_to_structured(document, template), template, NOW)

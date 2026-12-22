@@ -18,6 +18,7 @@ use openehr_its::rest::client::{ClientError, Request};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// One row of the restriction register: a request, lifted or in force.
@@ -328,8 +329,10 @@ impl Cdr {
         credential: &Credential,
         ehr_id: Uuid,
     ) -> Result<Vec<Named>, CdrError> {
-        let parameters = std::collections::BTreeMap::from([("ehr_id", ehr_id.to_string())]);
-        let set = self.query(credential, COMPOSITIONS, &parameters).await?;
+        let none = std::collections::BTreeMap::<&str, String>::new();
+        let set = self
+            .query(credential, Scope::Record(ehr_id), COMPOSITIONS, &none)
+            .await?;
         set.rows
             .into_iter()
             .map(|row| match row.as_slice() {

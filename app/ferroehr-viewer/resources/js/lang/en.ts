@@ -32,6 +32,7 @@ import { directory } from '@/pages/Record/Directory.en';
 import { medication } from '@/pages/Record/Medication.en';
 import { newComposition } from '@/pages/Record/NewComposition.en';
 import { problems } from '@/pages/Record/Problems.en';
+import { refused } from '@/pages/Record/Refused.en';
 import { results } from '@/pages/Record/Results.en';
 import { ehrStatus } from '@/pages/Record/Status.en';
 import { summary } from '@/pages/Record/Summary.en';
@@ -174,6 +175,8 @@ export const en = {
         modifiable: 'Modifiable',
         notModifiable: 'Not modifiable',
         logged: 'Your view is logged',
+        readable: 'You see what the CDR lets you read. It does not say when it leaves something out.',
+        cut: 'Only the newest {count} are shown. The record holds more.',
         copyEhrId: 'Copy EHR id',
         copied: 'The EHR id is on the clipboard.',
         delete: 'Delete EHR…',
@@ -331,6 +334,7 @@ export const en = {
     preferences,
     problems,
     query,
+    refused,
     registers,
     results,
     retention,
