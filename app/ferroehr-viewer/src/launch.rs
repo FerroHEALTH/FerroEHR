@@ -19,10 +19,10 @@
 
 use ferrohealth_config::units::Duration;
 use ferrohealth_session::config::oidc::OidcSection;
+use ferrohealth_smart::client::PresentedTls;
 use ferrohealth_smart::client::assertion::{ASSERTION_TYPE, AssertionError, AssertionKey};
 use ferrohealth_smart::config::{ServerTls, TlsBuilder};
 use ferrohealth_smart::jws::algorithm::Algorithm;
-use ferrohealth_smart::client::PresentedTls;
 use serde::{Deserialize, Serialize};
 
 /// The `typ` of the client assertion the viewer sends: RFC 10070 §4's
@@ -170,7 +170,11 @@ impl LaunchForm<'_> {
         }
         body.append_pair(
             "need_patient_banner",
-            if self.need_patient_banner { "true" } else { "false" },
+            if self.need_patient_banner {
+                "true"
+            } else {
+                "false"
+            },
         );
         body.finish()
     }

@@ -25,7 +25,9 @@ const LAUNCHED: &str = "synthetic-launch-value";
 /// Serves the record's `EHR_STATUS` from its fixture.
 async fn serve_status(viewer: &Viewer) {
     Mock::given(method("GET"))
-        .and(path(format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status")))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
+        )))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
             fixture("ehr-status.json").expect("a fixture"),
             "application/json",
@@ -50,7 +52,11 @@ async fn post_launch(viewer: &Viewer, session: &str, app: &str) -> laravel::test
 async fn every_page_names_the_apps_by_name_and_client_alone() {
     let viewer = Viewer::launching(&[]).await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    let page = viewer.app.get("/help").cookie(SESSION_COOKIE, &session).await;
+    let page = viewer
+        .app
+        .get("/help")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
     page.assert_ok();
     page.assert_inertia()
         .has_count("launchApps", 1)
@@ -66,7 +72,11 @@ async fn every_page_names_the_apps_by_name_and_client_alone() {
 async fn a_viewer_with_no_app_offers_no_launch() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    let page = viewer.app.get("/help").cookie(SESSION_COOKIE, &session).await;
+    let page = viewer
+        .app
+        .get("/help")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
     page.assert_inertia().has_count("launchApps", 0);
     post_launch(&viewer, &session, "growth-chart")
         .await
@@ -75,7 +85,9 @@ async fn a_viewer_with_no_app_offers_no_launch() {
 
 #[tokio::test]
 async fn a_launch_registers_the_record_and_sends_the_browser_to_the_app() {
-    let viewer = Viewer::launching(&["example.mrn"]).await.expect("the viewer starts");
+    let viewer = Viewer::launching(&["example.mrn"])
+        .await
+        .expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_status(&viewer).await;
     let ehr = format!("ehrId={EHR}");
@@ -109,7 +121,9 @@ async fn a_launch_registers_the_record_and_sends_the_browser_to_the_app() {
 
 #[tokio::test]
 async fn a_subject_of_another_namespace_is_sent_as_no_patient() {
-    let viewer = Viewer::launching(&["another.namespace"]).await.expect("the viewer starts");
+    let viewer = Viewer::launching(&["another.namespace"])
+        .await
+        .expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_status(&viewer).await;
     let ehr = format!("ehrId={EHR}");
@@ -158,7 +172,9 @@ async fn a_status_the_cdr_refuses_comes_back_with_its_status() {
     let viewer = Viewer::launching(&[]).await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("GET"))
-        .and(path(format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status")))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
+        )))
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
         .await;

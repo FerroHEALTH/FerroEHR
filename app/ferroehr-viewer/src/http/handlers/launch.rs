@@ -28,7 +28,9 @@ pub struct LaunchInput {
 
 impl std::fmt::Debug for LaunchInput {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LaunchInput").field("app", &self.app).finish()
+        f.debug_struct("LaunchInput")
+            .field("app", &self.app)
+            .finish()
     }
 }
 

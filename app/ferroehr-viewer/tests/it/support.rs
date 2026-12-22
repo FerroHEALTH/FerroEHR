@@ -14,10 +14,10 @@ use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, VITALS,
 use app::config::{Config, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
+use ferrohealth_secret::secret::Secret;
 use ferrohealth_session::clock::Clock;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::SessionSection;
-use ferrohealth_secret::secret::Secret;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
@@ -98,7 +98,10 @@ impl Viewer {
         let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384)?.serialize_pem();
         let section = LaunchSection {
             resource: String::from(LAUNCH_BASE),
-            patient_namespaces: namespaces.iter().map(|namespace| (*namespace).to_owned()).collect(),
+            patient_namespaces: namespaces
+                .iter()
+                .map(|namespace| (*namespace).to_owned())
+                .collect(),
             app: vec![LaunchApp {
                 name: String::from("Growth chart"),
                 client_id: String::from("growth-chart"),
@@ -106,7 +109,15 @@ impl Viewer {
             }],
             ..LaunchSection::default()
         };
-        Self::over(cdr, root, false, None, Some("NL"), Some((section, Secret::new(key)))).await
+        Self::over(
+            cdr,
+            root,
+            false,
+            None,
+            Some("NL"),
+            Some((section, Secret::new(key))),
+        )
+        .await
     }
 
     pub(crate) async fn without_territory() -> Result<Self, Box<dyn Error>> {
