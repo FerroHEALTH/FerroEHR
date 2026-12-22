@@ -624,6 +624,13 @@ test.describe('another CDR account', () => {
     });
 });
 
+test('a visit names the page it leaves', async ({ page }) => {
+    await page.goto('/preferences');
+    const visit = page.waitForRequest((request) => new URL(request.url()).pathname === '/help');
+    await page.getByRole('link', { name: 'About', exact: true }).click();
+    expect((await visit).headers()['x-viewer-page']).toBe('/preferences');
+});
+
 test('no response is stored by a cache', async ({ page }) => {
     const answer = await page.goto('/');
     expect(answer?.headers()['cache-control']).toBe('no-store');
@@ -828,4 +835,27 @@ test('a person', async ({ page }) => {
     await expect(page.getByText('SYN-BIG-2210')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Ward 4' })).toBeVisible();
     await capture(page, 'person');
+});
+
+test('a new party', async ({ page }) => {
+    await page.goto('/parties');
+    await page.getByRole('link', { name: 'New party' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'New party' })).toBeVisible();
+    await page.getByLabel('Name', { exact: true }).fill('Ward 5');
+    await page.getByLabel('Type').fill('Care unit');
+    await page.getByLabel('Identifier namespace').fill('acme.unit');
+    await page.getByLabel('Identifier', { exact: true }).fill('W5');
+    await capture(page, 'party-new');
+    await page.getByRole('button', { name: 'Create party' }).click();
+    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002$/);
+});
+
+test('editing a party', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002');
+    await page.getByRole('link', { name: 'Edit' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit Ward 4' })).toBeVisible();
+    await expect(page.getByLabel('Type')).toHaveValue('Care unit');
+    await capture(page, 'party-edit');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002\/details$/);
 });
