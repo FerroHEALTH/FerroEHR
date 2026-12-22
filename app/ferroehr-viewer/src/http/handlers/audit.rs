@@ -103,7 +103,7 @@ pub async fn export(
     let Ok(mut search) = search(&filters, &zone) else {
         laravel::abort!(StatusCode::BAD_REQUEST);
     };
-    // NOTE: IHE ITI-81 §3.81.4.1.3, the CDR's Bundle is the download, its masking and access rules with it.
+    // NOTE: IHE ITI-81 §3.81.4.2, the CDR's Bundle is the download, its masking and access rules with it.
     search.offset = 0;
     // NOTE: the CDR's ITI-81 search pages at most 1000 records; a longer trail carries its `next` link.
     search.count = 1000;
