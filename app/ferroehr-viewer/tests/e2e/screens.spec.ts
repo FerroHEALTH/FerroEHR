@@ -308,6 +308,29 @@ test('the contributions of a record', async ({ page }) => {
     await capture(page, 'record-contributions-narrowed');
 });
 
+test('the access settings of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Access', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'Mental health notes hidden' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Restriction on mental health notes' })).toBeVisible();
+    await capture(page, 'record-access');
+});
+
+test('new access settings are committed with a note', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access');
+    await page.getByRole('link', { name: 'Edit settings' }).click();
+    await expect(page.getByRole('heading', { name: 'Commit new access settings' })).toBeVisible();
+    await page.getByRole('button', { name: 'Remove directive 2' }).click();
+    await page.getByRole('button', { name: 'Add a directive' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a directive' });
+    await dialog.getByLabel('Name').fill('Share everything with the GP');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByLabel('Note').fill('Patient asked on the phone to share everything with the GP.');
+    await capture(page, 'record-access-edit');
+    await page.getByRole('button', { name: 'Commit version 3' }).click();
+    await expect(page.getByText('The CDR saved the new version of the access settings.')).toBeVisible();
+});
+
 test('the tags of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
     await page.getByRole('link', { name: 'Tags', exact: true }).click();
@@ -649,6 +672,26 @@ test.describe('signed out', () => {
         await page.goto('/');
         await expect(page).toHaveURL(/\/sign-in$/);
     });
+});
+
+test('the audit trail', async ({ page }) => {
+    await page.goto('/audit');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+    await expect(page.getByText('Jordan Sample').first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('SYN-000-4821')).toHaveCount(0);
+    await expect(page.getByText('Reading the audit trail is itself logged.')).toBeVisible();
+    await capture(page, 'audit');
+});
+
+test('the audit trail narrowed to its failures', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByRole('button', { name: 'Outcome' }).click();
+    await page.getByRole('option', { name: 'Failures' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Minor failure').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    await capture(page, 'audit-failures');
 });
 
 test('the party list', async ({ page }) => {
