@@ -844,8 +844,11 @@ guarded_handler! {
                             committer.external_ref.type=\"PERSON\"`, \
                             `system_id=\"example.openehr.systemid\"`. \
                             `change_type` defaults to `251|modification|` and is \
-                            client-overridable to any audit_change_type code \
-                            consistent with an update (e.g. `250|amendment|`); \
+                            client-overridable to `250|amendment|` or \
+                            `253|unknown|`; every other audit_change_type code is a \
+                            `400`, and `252|synthesis|`, `666|attestation|`, \
+                            `816|restoration|` and `817|format conversion|` are \
+                            committed through the CONTRIBUTION endpoint. \
                             `time_committed` \"is always set by the server\", and an \
                             omitted `system_id` defaults to the server's configured \
                             identifier (\"when `system_id` is not provided by the \
@@ -2175,14 +2178,12 @@ guarded_handler! {
                             committer.external_ref.type=\"PERSON\"`, \
                             `system_id=\"example.openehr.systemid\"`. \
                             `change_type` defaults to `251|modification|` and is \
-                            client-overridable to any audit_change_type code \
-                            consistent with a content-carrying new version of an \
-                            existing object — `250|amendment|`, `252|synthesis|`, \
-                            `253|unknown|`, `816|restoration|`, \
-                            `817|format conversion|` — but never `249|creation|`, \
-                            `523|deleted|` or `666|attestation|`, which belong to \
-                            other operations (RM common master06 §Contributions); an \
-                            incompatible legal code is `400`. `time_committed` \"is always set by the \
+                            client-overridable to `250|amendment|` or \
+                            `253|unknown|`; every other audit_change_type code is a \
+                            `400`, and `252|synthesis|`, `666|attestation|`, \
+                            `816|restoration|` and `817|format conversion|` are \
+                            committed through the CONTRIBUTION endpoint. \
+                            `time_committed` \"is always set by the \
                             server\", and an omitted `system_id` defaults to the \
                             server's configured identifier."),
             ("openehr-template-id" = Option<String>, Header,
@@ -3527,12 +3528,11 @@ guarded_handler! {
                             committer.external_ref.type=\"PERSON\"`, \
                             `system_id=\"example.openehr.systemid\"`. \
                             `change_type` defaults to `251|modification|` and is \
-                            client-overridable to any audit_change_type code \
-                            consistent with a content-carrying new version of an \
-                            existing object — `250|amendment|` and the other \
-                            modification-class codes — but never `249|creation|` or \
-                            `523|deleted|`, which belong to the `POST` and `DELETE` \
-                            (RM common master06 §Contributions). `time_committed` \
+                            client-overridable to `250|amendment|` or \
+                            `253|unknown|`; every other audit_change_type code is a \
+                            `400`, and `252|synthesis|`, `666|attestation|`, \
+                            `816|restoration|` and `817|format conversion|` are \
+                            committed through the CONTRIBUTION endpoint. `time_committed` \
                             \"is always set by the server\", and an omitted \
                             `system_id` defaults to the server's configured \
                             identifier."),

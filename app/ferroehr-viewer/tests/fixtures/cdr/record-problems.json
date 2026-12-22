@@ -17,6 +17,6 @@
     ["2b3c4d5e-7f8a-4b9c-8d0e-2f3a4b5c6d7e::example.cdr::1", "Acute bronchitis", "ICD-10", "J20.9", "2020-01", "Mild", "GP Lou Sample", "2020-02"],
     ["3c4d5e6f-8a9b-4c0d-9e1f-3a4b5c6d7e8f::example.cdr::1", "Iron deficiency anaemia", "ICD-10", "D50.9", "2017", "Mild", "GP Lou Sample", "2018"],
     ["4d5e6f7a-9b0c-4d1e-8f2a-4b5c6d7e8f9a::example.cdr::1", "Appendicitis", "ICD-10", "K35.80", "2004", "Severe", "Surgery", "2004"],
-    ["5e6f7a8b-0c1d-4e2f-9a3b-5c6d7e8f9a0b::example.cdr::1", "Migraine without aura", null, null, "2010", "Mild", "GP Lou Sample", "2016"]
+    ["5e6f7a8b-0c1d-4e2f-9a3b-5c6d7e8f9a0b::example.cdr::1", "Chronic obstructive pulmonary disease with lower respiratory infection", null, null, "2010", "Mild", "GP Lou Sample", "2016"]
   ]
 }

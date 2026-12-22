@@ -6,6 +6,7 @@ import { createInertiaApp, type ResolvedComponent } from '@inertiajs/react';
 
 import { ViewerLayout } from '@/layouts/ViewerLayout';
 import { LocaleLayout } from '@/layouts/LocaleLayout';
+import { leaving } from '@/lib/page';
 
 type PageModule = { default: ResolvedComponent };
 
@@ -14,6 +15,9 @@ const pages = import.meta.glob<PageModule>('./pages/**/*.tsx');
 void createInertiaApp({
     serverHead: true,
     progress: { color: 'var(--primary)' },
+    defaults: {
+        visitOptions: (_href, options) => ({ headers: leaving(options.headers, window.location) }),
+    },
     resolve: async (name) => {
         const page = pages[`./pages/${name}.tsx`];
         if (!page) {

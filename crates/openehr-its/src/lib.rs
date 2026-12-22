@@ -75,6 +75,8 @@ pub mod json_codec;
 #[cfg(feature = "opt14")]
 pub mod opt14;
 #[cfg(feature = "opt14")]
+mod opt14_symbol;
+#[cfg(feature = "opt14")]
 pub mod opt14_writer;
 pub mod rest;
 #[cfg(feature = "json")]
