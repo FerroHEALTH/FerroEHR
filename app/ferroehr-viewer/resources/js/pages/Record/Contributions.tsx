@@ -102,6 +102,7 @@ export default function RecordContributions({ ehrId, record, contributions, now 
         {
             id: 'uid',
             header: t.contribution,
+            meta: { oneLine: true },
             cell: ({ row }) => (
                 <code className="font-mono text-xs" title={row.original.uid}>
                     {`${row.original.uid.slice(0, 4)}…${row.original.uid.slice(-4)}`}
@@ -111,12 +112,19 @@ export default function RecordContributions({ ehrId, record, contributions, now 
         {
             id: 'committed',
             header: t.committed,
-            cell: ({ row }) => <span className="whitespace-nowrap">{moment(row.original.committed)}</span>,
+            meta: { oneLine: true, phone: 'under' },
+            cell: ({ row }) => moment(row.original.committed),
         },
-        { id: 'committer', header: t.committer, cell: ({ row }) => committerOf(row.original) },
+        {
+            id: 'committer',
+            header: t.committer,
+            meta: { phone: 'under' },
+            cell: ({ row }) => committerOf(row.original),
+        },
         {
             id: 'change',
             header: t.changeColumn,
+            meta: { phone: 'under' },
             cell: ({ row }) => t.changes[row.original.change] ?? row.original.change,
         },
         {
@@ -124,7 +132,7 @@ export default function RecordContributions({ ehrId, record, contributions, now 
             header: t.versions,
             cell: ({ row }) =>
                 row.original.versions.state === 'read' ? (
-                    <span className="whitespace-normal">{row.original.versions.value.map(named).join(', ')}</span>
+                    row.original.versions.value.map(named).join(', ')
                 ) : (
                     <span className="text-muted-foreground">{t.unread}</span>
                 ),
@@ -132,6 +140,7 @@ export default function RecordContributions({ ehrId, record, contributions, now 
         {
             id: 'count',
             header: t.count,
+            meta: { oneLine: true, phone: 'hide' },
             cell: ({ row }) =>
                 row.original.versions.state === 'read' ? (
                     <span className="tabular-nums">{number(row.original.versions.value.length)}</span>

@@ -22,6 +22,7 @@ import { Head, Link } from '@inertiajs/react';
 import { ChevronLeftIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
 import { GiveGrant } from '@/components/GiveGrant';
 import { useViewerMessages } from '@/lang';
@@ -79,7 +80,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                             <div className="flex min-w-0 flex-col gap-6">
                                 <section className="flex flex-col gap-3">
                                     <h2 className="text-base font-semibold">{t.permissions}</h2>
-                                    <Card className="overflow-x-auto py-0">
+                                    <Card className="overflow-clip py-0">
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>
@@ -93,7 +94,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                 {detail.grants.map((grant, index) => (
                                                     <TableRow key={`${grant.operation}-${index}`}>
                                                         <TableCell className="font-mono text-sm">
-                                                            {grant.operation}
+                                                            <Codes codes={[grant.operation]} />
                                                         </TableCell>
                                                         <TableCell className="font-mono text-sm">
                                                             {grant.qualifiers.length === 0 ? (
@@ -101,13 +102,11 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                                     {t.noCondition}
                                                                 </span>
                                                             ) : (
-                                                                grant.qualifiers.map(written).join(', ')
+                                                                <Codes codes={grant.qualifiers.map(written)} />
                                                             )}
                                                         </TableCell>
-                                                        <TableCell className="whitespace-nowrap">
-                                                            {validity(grant.validity)}
-                                                        </TableCell>
-                                                        <TableCell>
+                                                        <TableCell oneLine>{validity(grant.validity)}</TableCell>
+                                                        <TableCell oneLine>
                                                             <StatusBadge tone={grant.inForce ? 'ok' : 'neutral'}>
                                                                 {grant.inForce ? g.yes : g.ended}
                                                             </StatusBadge>
@@ -120,7 +119,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                 </section>
                                 <section className="flex flex-col gap-3">
                                     <h2 className="text-base font-semibold">{t.performer}</h2>
-                                    <Card className="overflow-x-auto py-0">
+                                    <Card className="overflow-clip py-0">
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>
@@ -142,12 +141,10 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                             </span>
                                                         )}
                                                     </TableCell>
-                                                    <TableCell>
+                                                    <TableCell oneLine>
                                                         {detail.performer.kind ? kinds[detail.performer.kind] : ''}
                                                     </TableCell>
-                                                    <TableCell className="whitespace-nowrap">
-                                                        {validity(detail.validity)}
-                                                    </TableCell>
+                                                    <TableCell oneLine>{validity(detail.validity)}</TableCell>
                                                 </TableRow>
                                             </TableBody>
                                         </Table>

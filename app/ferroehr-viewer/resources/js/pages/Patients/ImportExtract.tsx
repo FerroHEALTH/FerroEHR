@@ -174,8 +174,8 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                                         <TableBody>
                                             {rows.map((row) => (
                                                 <TableRow key={row.id}>
-                                                    <TableCell className="whitespace-normal">{row.check}</TableCell>
-                                                    <TableCell className="whitespace-normal">
+                                                    <TableCell>{row.check}</TableCell>
+                                                    <TableCell>
                                                         <StatusBadge tone={row.failed === null ? 'ok' : 'bad'}>
                                                             {row.failed ?? t.checked.pass}
                                                         </StatusBadge>
