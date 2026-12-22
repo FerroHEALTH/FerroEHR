@@ -32,7 +32,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "xml_to_rm" => {
             let xml =
                 openehr_its::xml::runtime::to_xml(&composition, "composition", Namespace::V2)?;
-            measured(|| openehr_its::xml::from_canonical_xml::<Composition>(&xml))?;
+            measured(|| openehr_its::xml::runtime::from_xml::<Composition>(&xml))?;
         }
         "rm_to_xml" => {
             measured(|| {

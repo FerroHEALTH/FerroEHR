@@ -187,6 +187,7 @@ secret from that file.
 | `site.organisation` | empty | The organisation, under the product name in the sidebar. |
 | `site.profile_url` | none | The user's profile page, the user menu's **Profile**. |
 | `site.time_zone` | `UTC` | The IANA time zone dates are shown in for a user who chose none. A zone the time zone database does not hold is a startup error. |
+| `site.territory` | none | The country the site cares in, an ISO 3166-1 alpha-2 code (`NL`), which every composition the viewer writes records as its territory. Without it the viewer writes no composition. A code ISO 3166-1 does not hold is a startup error. |
 | `site.products` | empty | The other FerroHEALTH products the site runs, `{ id, url }` each, for the product switcher. |
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
 | `cdr.timeout` | `30s` | How long one call to the CDR may take. Zero is a startup error. |

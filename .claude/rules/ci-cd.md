@@ -25,6 +25,12 @@ rules a workflow change keeps (owner decisions D-4 and D-5, 2026-11-24).
 - **Concurrency matches the queue.** A merge-group run is never cancelled by
   a workflow's own group; only the queue cancels it. A pull request's newer
   push cancels its older run.
+- **A lane runs for what a change reaches.** Its `if:` reads the packages
+  `scripts/lib/affected.sh` derives from the cargo graph, or, for a lane no
+  package feeds, its paths in `scripts/lib/change-lanes.sh`; never a list of
+  directories in the workflow. The pull request and the merge queue select
+  alike, a group by the union of its entries. `.github/`, `scripts/lib/`,
+  the toolchain and a third-party dependency run every lane (#7929).
 - **Labels switch heavy lanes on a pull request:** `ci:perf` for the timing
   lanes, `ci:heavy` for every nightly lane. A label never changes what
   `conclusion` needs.

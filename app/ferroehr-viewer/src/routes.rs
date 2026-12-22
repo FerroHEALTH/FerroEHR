@@ -13,8 +13,8 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers::{
-    aql, auth, composition, compositions, contributions, dashboard, ehrs, errors, help, parties,
-    patients, preferences, record, status, stored,
+    access_log, aql, auth, compose, composition, compositions, contributions, dashboard, ehrs,
+    errors, help, parties, patients, preferences, record, status, stored,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -49,10 +49,16 @@ pub fn web(route: &mut Router) {
         route.get("/patients/{ehr_id}/results", record::results);
         route.get("/patients/{ehr_id}/status", status::show);
         route.get("/patients/{ehr_id}/contributions", contributions::index);
+        route.get("/patients/{ehr_id}/access-log", access_log::index);
+        route.get("/patients/{ehr_id}/access-log/{uid}", access_log::show);
         route.put("/patients/{ehr_id}/status", status::update);
         route.get("/patients/{ehr_id}/compositions", compositions::index);
         route.post("/patients/{ehr_id}/compositions", compositions::narrow);
+        route.get("/patients/{ehr_id}/compositions/new", compose::new);
+        route.post("/patients/{ehr_id}/compositions/new", compose::create);
         route.get("/patients/{ehr_id}/compositions/{uid}", composition::show);
+        route.put("/patients/{ehr_id}/compositions/{uid}", compose::update);
+        route.get("/patients/{ehr_id}/compositions/{uid}/edit", compose::edit);
         route.post(
             "/patients/{ehr_id}/compositions/{uid}/hold",
             composition::hold,
