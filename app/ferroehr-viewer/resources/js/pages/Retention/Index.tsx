@@ -151,7 +151,7 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                             <Table>
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead phone="hide">{t.jurisdiction}</TableHead>
+                                        <TableHead>{t.jurisdiction}</TableHead>
                                         <TableHead>{t.appliesTo}</TableHead>
                                         <TableHead phone="under">{t.keeps}</TableHead>
                                         <TableHead phone="under">{t.countedFrom}</TableHead>
@@ -163,10 +163,9 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                         <TableRow
                                             key={`${rule.jurisdiction}-${rule.kind}-${rule.category}-${rule.origin}`}
                                         >
-                                            <TableCell phone="hide">{rule.jurisdiction}</TableCell>
+                                            <TableCell oneLine>{rule.jurisdiction}</TableCell>
                                             <TableCell
                                                 under={[
-                                                    { label: t.jurisdiction, value: rule.jurisdiction },
                                                     { label: t.keeps, value: rule.period },
                                                     { label: t.countedFrom, value: t.anchors[rule.anchor] },
                                                     { label: t.ground, value: rule.source },
@@ -174,14 +173,13 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                             >
                                                 {appliesTo(rule)}
                                             </TableCell>
-                                            <TableCell phone="under" className="tabular-nums">
+                                            <TableCell phone="under" oneLine className="tabular-nums">
                                                 {rule.period}
                                             </TableCell>
-                                            <TableCell phone="under">{t.anchors[rule.anchor]}</TableCell>
-                                            <TableCell
-                                                phone="under"
-                                                className="text-muted-foreground whitespace-normal"
-                                            >
+                                            <TableCell phone="under" oneLine>
+                                                {t.anchors[rule.anchor]}
+                                            </TableCell>
+                                            <TableCell phone="under" className="text-muted-foreground">
                                                 {rule.source}
                                             </TableCell>
                                         </TableRow>
@@ -235,14 +233,16 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                             >
                                                 {patient(row)}
                                             </TableCell>
-                                            <TableCell phone="under" className="tabular-nums">
+                                            <TableCell phone="under" oneLine className="tabular-nums">
                                                 {date(row.dueAt)}
                                             </TableCell>
-                                            <TableCell phone="under">{kindOf(row)}</TableCell>
-                                            <TableCell phone="under" className="text-right tabular-nums">
+                                            <TableCell phone="under" oneLine>
+                                                {kindOf(row)}
+                                            </TableCell>
+                                            <TableCell phone="under" oneLine className="text-right tabular-nums">
                                                 {number(row.objectsDue)}
                                             </TableCell>
-                                            <TableCell phone="under" className="text-right tabular-nums">
+                                            <TableCell phone="under" oneLine className="text-right tabular-nums">
                                                 {number(row.objectsHeld)}
                                             </TableCell>
                                         </TableRow>
