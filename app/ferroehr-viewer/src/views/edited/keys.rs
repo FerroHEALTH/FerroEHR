@@ -1,0 +1,85 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! What the parts of a FLAT key say of the node and the value it is of
+//! (Simplified Formats `master04`, "Path Construction").
+
+use openehr_sdt::flat::attribute_keys::{KeyForm, attribute_of_key};
+
+use crate::cdr::compose::FlatDocument;
+use crate::views::form::Field;
+
+/// `text` as a posted one is read, so a stored text of spaces alone, which a
+/// form posts as nothing, counts as unchanged.
+pub(super) fn given_text(text: Option<&String>) -> Option<&str> {
+    text.map(|text| text.trim()).filter(|text| !text.is_empty())
+}
+
+/// What `key` has after `prefix`, when it is `prefix`, one of its suffixes or
+/// a key below it.
+pub(super) fn below<'k>(key: &'k str, prefix: &str) -> Option<&'k str> {
+    key.strip_prefix(prefix)
+        .filter(|rest| rest.is_empty() || rest.starts_with(['|', '/']))
+}
+
+/// The first segment of `rest`, without its index and suffix.
+pub(super) fn first_segment(rest: &str) -> Option<&str> {
+    let segment = rest.strip_prefix('/')?.split(['/', '|']).next()?;
+    segment.split(':').next()
+}
+
+/// Whether `rest`, below the key of an element, is of the element and not of
+/// its value (RM `LOCATABLE`: its links, feeder audit and uid).
+pub(super) fn is_of_the_element(rest: &str) -> bool {
+    first_segment(rest).is_some_and(|segment| {
+        [KeyForm::Step, KeyForm::IndexedStep]
+            .into_iter()
+            .filter_map(|form| attribute_of_key("ELEMENT", segment, form))
+            .any(|row| row.rm_class == "LOCATABLE")
+    })
+}
+
+/// Whether `rest`, below the key of an element, says why it has no value.
+pub(super) fn says_why_null(rest: &str) -> bool {
+    matches!(first_segment(rest), Some("_null_flavour" | "_null_reason"))
+}
+
+/// Whether `rest` of a changed value stays, since it says how to read what
+/// the inputs show: which system a kept unit or a free code is from.
+///
+/// NOTE: RM 1.2.0 `DV_QUANTITY.units_system`: a unit is a UCUM one unless the system is stated, so
+/// a unit kept without it would be read as another one.
+pub(super) fn stays_with(field: &Field, rest: &str, unit_kept: bool) -> bool {
+    match rest {
+        "|units_system" | "|units_display_name" => unit_kept,
+        "|terminology" => {
+            field.rm_type == "DV_CODED_TEXT" && field.inputs.iter().all(|i| i.choices.is_empty())
+        }
+        _ => false,
+    }
+}
+
+/// The key of the element the field `key` is the value of: the field itself,
+/// or the node above it for one of the types a value may take.
+pub(super) fn element_of(key: &str, document: &FlatDocument) -> Option<String> {
+    let above = key.rsplit_once('/').map(|(above, _)| above);
+    [Some(key), above]
+        .into_iter()
+        .flatten()
+        .find(|key| document.contains_key(&uid_key(key)))
+        .map(str::to_owned)
+}
+
+/// The FLAT key of the uid of the node `key` (`master05`, `LOCATABLE`).
+pub(super) fn uid_key(key: &str) -> String {
+    format!("{key}/_uid")
+}
+
+/// Whether `rest`, below the key of a node, is data of the node: a value or
+/// a null flavour, and not what is only said about a node.
+pub(super) fn is_data(rest: &str) -> bool {
+    let about = rest
+        .split(['/', '|'])
+        .find(|segment| segment.starts_with('_'));
+    about.is_none_or(|segment| matches!(segment, "_null_flavour" | "_null_reason"))
+}
