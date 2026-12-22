@@ -6,12 +6,11 @@
 use indexmap::IndexMap;
 use openehr_base::v1_3::base_types::identification::terminology_id::TerminologyId;
 use openehr_its::opt14::types::{
-    CAttribute, CBoolean, CCodePhrase, CComplexObject, CDate, CDuration, CDvOrdinal, CDvQuantity, CDvScale, Ordinal, OrdinalSymbol, Scale,
-    CInteger, CObject, CPrimitive, CPrimitiveObject, CQuantityItem, CSingleAttribute, CString,
-    Intervalofinteger, Intervalofreal,
+    CAttribute, CBoolean, CCodePhrase, CComplexObject, CDate, CDuration, CDvOrdinal, CDvQuantity,
+    CDvScale, CInteger, CObject, CPrimitive, CPrimitiveObject, CQuantityItem, CSingleAttribute,
+    CString, Intervalofinteger, Intervalofreal, Ordinal, OrdinalSymbol, Scale,
 };
 use openehr_rm::v1_2::data_types::quantity::dv_quantity::DvQuantity;
-use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
 use super::{Labels, WebTemplateBindingCodedValue, WebTemplateInput, build_inputs};
 

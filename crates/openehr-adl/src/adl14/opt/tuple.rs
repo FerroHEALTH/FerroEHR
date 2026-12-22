@@ -201,18 +201,6 @@ pub(super) fn quantity_tuple(c: &opt14::types::CDvQuantity, cx: &mut RootCx) -> 
             ),
         );
     }
-    for item in &c.list {
-        if item.units_system.is_some() || item.units_display_name.is_some() {
-            cx.note(
-                format!("quantity_units.{}.{}", c.node_id, item.units),
-                format!(
-                    "C_DV_QUANTITY {} units {:?}: units_system {:?} and units_display_name {:?} \
-                     are not carried into the AOM2 tuple; recorded here",
-                    c.node_id, item.units, item.units_system, item.units_display_name
-                ),
-            );
-        }
-    }
     let mut attributes = Vec::new();
     if let Some(p) = &c.property {
         attributes.push(CAttribute {
@@ -241,6 +229,7 @@ pub(super) fn quantity_tuple(c: &opt14::types::CDvQuantity, cx: &mut RootCx) -> 
     // — our own design).
     let all_magnitude = !c.list.is_empty() && c.list.iter().all(|i| i.magnitude.is_some());
     let all_precision = !c.list.is_empty() && c.list.iter().all(|i| i.precision.is_some());
+    let unit_texts = quantity_unit_texts(c, all_magnitude, cx);
     let some_dropped = c
         .list
         .iter()
@@ -273,6 +262,11 @@ pub(super) fn quantity_tuple(c: &opt14::types::CDvQuantity, cx: &mut RootCx) -> 
                         item.precision.as_ref().map(int_interval),
                     ));
                 }
+                for (_, read) in &unit_texts {
+                    if let Some(text) = read(item) {
+                        members.push(tuple_string(text));
+                    }
+                }
                 CPrimitiveTuple { members }
             })
             .collect::<Vec<_>>();
@@ -282,6 +276,9 @@ pub(super) fn quantity_tuple(c: &opt14::types::CDvQuantity, cx: &mut RootCx) -> 
         ];
         if all_precision {
             members.push(tuple_member("precision".to_owned()));
+        }
+        for (name, _) in &unit_texts {
+            members.push(tuple_member((*name).to_owned()));
         }
         attribute_tuples.push(CAttributeTuple {
             members: openehr_base::containers::present(members),
@@ -297,6 +294,43 @@ pub(super) fn quantity_tuple(c: &opt14::types::CDvQuantity, cx: &mut RootCx) -> 
             None,
         ),
     ))
+}
+
+/// One optional text of a `C_QUANTITY_ITEM`: its attribute name and its reader.
+type UnitText = (
+    &'static str,
+    fn(&opt14::types::CQuantityItem) -> Option<&String>,
+);
+
+/// The optional unit texts the `[units, magnitude]` tuple carries as members:
+/// those every item states, since tuple arity is uniform. One that only some
+/// items state, or that has no tuple to go in, is recorded in
+/// `conversion_details`.
+fn quantity_unit_texts(
+    c: &opt14::types::CDvQuantity,
+    has_tuple: bool,
+    cx: &mut RootCx,
+) -> Vec<UnitText> {
+    let texts: [UnitText; 2] = [
+        ("units_system", |i| i.units_system.as_ref()),
+        ("units_display_name", |i| i.units_display_name.as_ref()),
+    ];
+    let mut carried = Vec::new();
+    for (name, read) in texts {
+        if has_tuple && c.list.iter().all(|i| read(i).is_some()) {
+            carried.push((name, read));
+        } else if c.list.iter().any(|i| read(i).is_some()) {
+            cx.note(
+                format!("quantity_{name}.{}", c.node_id),
+                format!(
+                    "C_DV_QUANTITY {}: {name} is not stated on every unit beside a magnitude; \
+                     dropped to keep tuple arity uniform",
+                    c.node_id
+                ),
+            );
+        }
+    }
+    carried
 }
 
 /// The plain `units` list attribute a magnitude-less (or mixed) quantity

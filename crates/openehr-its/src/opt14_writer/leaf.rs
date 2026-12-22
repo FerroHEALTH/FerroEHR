@@ -19,9 +19,9 @@ use super::interval;
 use super::redefine::Site;
 use crate::opt14::types::{
     CBoolean, CCodePhrase, CDate, CDateTime, CDuration, CDvQuantity, CInteger, CObject, CPrimitive,
-    CReal, CString, CTime, Intervalofinteger, Intervalofreal, Ordinal, OrdinalSymbol, Scale,
-    ValidityKindAom14,
+    CReal, CString, CTime, Intervalofinteger, Intervalofreal, ValidityKindAom14,
 };
+use crate::opt14_symbol::SymbolEntry;
 
 /// Checks that the leaf `given` admits no value `archetype` does not.
 pub(super) fn narrows(
@@ -578,34 +578,6 @@ impl Check<'_, '_> {
             || shown(given),
             || shown(archetype),
         )
-    }
-}
-
-/// One entry of a `C_DV_ORDINAL` or `C_DV_SCALE` list: a number and the symbol
-/// that stands for it.
-trait SymbolEntry {
-    type Value: PartialEq + std::fmt::Display;
-    fn value(&self) -> Self::Value;
-    fn symbol(&self) -> &OrdinalSymbol;
-}
-
-impl SymbolEntry for Ordinal {
-    type Value = i32;
-    fn value(&self) -> i32 {
-        self.value
-    }
-    fn symbol(&self) -> &OrdinalSymbol {
-        &self.symbol
-    }
-}
-
-impl SymbolEntry for Scale {
-    type Value = f64;
-    fn value(&self) -> f64 {
-        self.value
-    }
-    fn symbol(&self) -> &OrdinalSymbol {
-        &self.symbol
     }
 }
 

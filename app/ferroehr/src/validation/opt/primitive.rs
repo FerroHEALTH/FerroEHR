@@ -453,6 +453,8 @@ mod tests {
             list: units
                 .iter()
                 .map(|u| CQuantityItem {
+                    units_system: None,
+                    units_display_name: None,
                     magnitude: None,
                     precision: None,
                     units: (*u).to_owned(),

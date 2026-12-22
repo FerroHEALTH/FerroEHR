@@ -1852,9 +1852,12 @@ fn xsd_closures() -> [(&'static str, Vec<std::path::PathBuf>); 3] {
     let v2_root = its.join("schemas/xml/its-xml-2.0.0-nsv2");
     let aom2 = its.join("schemas/xml/its-xml-1.0.2-nsv1/AOM2");
     [
-        ("opt14", crate::load::xsd::am_files(&v2_root)),
-        ("aom2", crate::load::xsd::aom2_files(&aom2)),
-        ("aom2_model", crate::load::xsd::aom2_model_files(&aom2)),
+        ("opt14", crate::load::xsd_files::am_files(&v2_root)),
+        ("aom2", crate::load::xsd_files::aom2_files(&aom2)),
+        (
+            "aom2_model",
+            crate::load::xsd_files::aom2_model_files(&aom2),
+        ),
     ]
 }
 
@@ -1887,7 +1890,7 @@ pub fn untyped_enumeration_facets() -> Result<Vec<UntypedFacet>, Error> {
     let empty = BTreeMap::new();
     let mut out = Vec::new();
     for ((name, files), target) in xsd_closures().into_iter().zip(targets) {
-        let xsd = crate::render::emit_opt::load_closure(&files).map_err(Error::from)?;
+        let xsd = crate::render::emit_opt_shapes::load_closure(&files).map_err(Error::from)?;
         let model = crate::render::emit_opt::OptModel::new(&xsd, &empty, &empty, target);
         let emitted = model.emit_types();
         let faceted: BTreeMap<&str, String> = xsd
