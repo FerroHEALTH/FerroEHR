@@ -234,37 +234,6 @@ export type TagChoice = {
     start: string | null;
 };
 
-/** One production safeguard (`views::server::Safeguard`). */
-export type Safeguard = { token: string; standing: 'open' | 'accepted' | 'closed' };
-
-/** The CDR's full status with its safeguards (`views::server::Standings`). */
-export type ServerStatus = {
-    serverVersion: string;
-    restApiVersion: string;
-    timestamp: string;
-    licence: { state: string; permittedUse: string | null; licensee: string | null; notAfter: string | null };
-    deployment: { profile: string; gaps: string[]; accepted: string[] };
-    support: { releaseDate: string | null; ends: string | null; status: string };
-    safeguards: Safeguard[];
-};
-
-/** The CDR's readiness with each indicator (`ferrohealth_health::document::Readiness`). */
-export type Readiness = {
-    state: 'up' | 'degraded' | 'down';
-    phase: 'booting' | 'serving' | 'draining';
-    indicators: { name: string; state: 'up' | 'degraded' | 'down'; detail?: string | null }[];
-};
-
-/** The CDR's build (`cdr::server::Build`). */
-export type ServerBuild = {
-    version: string;
-    commit: string;
-    built: string;
-    rustc: string;
-    specProfile: string;
-    spec: { itsRest: string; aql: string; rm: string };
-};
-
 /** One stored query of the list, by its latest version (`views::stored::Listed`). */
 export type StoredListed = {
     qualified: string;
@@ -328,9 +297,6 @@ export type AccessSettings =
           directives: AccessDirective[];
       }
     | { kind: 'other'; scheme: string | null };
-
-/** The repository's identity (`cdr::server::Identity`). */
-export type RepositoryIdentity = { systemId: string | null; profile: string | null };
 
 /** A coded value of the access log, its code and its rubric (`views::access_log::Coded`). */
 export type LogCoded = { code: string; rubric: string };

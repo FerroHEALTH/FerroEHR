@@ -24,9 +24,23 @@ import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
-import { stateTone } from '@/lib/server';
+import { stateTone, type Readiness, type ServerBuild } from '@/lib/server';
 import type { FrameProps } from '@/types/global';
-import type { Part, Readiness, ServerBuild, ServerStatus } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** One production safeguard (`views::server::Safeguard`). */
+type Safeguard = { token: string; standing: 'open' | 'accepted' | 'closed' };
+
+/** The CDR's full status with its safeguards (`views::server::Standings`). */
+type ServerStatus = {
+    serverVersion: string;
+    restApiVersion: string;
+    timestamp: string;
+    licence: { state: string; permittedUse: string | null; licensee: string | null; notAfter: string | null };
+    deployment: { profile: string; gaps: string[]; accepted: string[] };
+    support: { releaseDate: string | null; ends: string | null; status: string };
+    safeguards: Safeguard[];
+};
 
 /** The page's props (`handlers::server::show`). */
 type Props = {

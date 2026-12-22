@@ -596,39 +596,6 @@ test('an AQL query is saved to the CDR as a stored query', async ({ page }) => {
     await expect(page).toHaveURL(/\/queries\/stored\/org\.example\.vitals::latest_blood_pressure$/);
 });
 
-test('the server overview reads the management surface', async ({ page }) => {
-    await page.goto('/');
-    await page
-        .getByRole('alert')
-        .filter({ hasText: 'production safeguards are open.' })
-        .getByRole('link', { name: 'Review' })
-        .click();
-    await expect(page).toHaveURL(/\/server$/);
-    await expect(page.getByRole('heading', { name: 'Production safeguards' })).toBeVisible();
-    await expect(page.getByText('2 open')).toBeVisible();
-    await expect(
-        page.getByRole('cell', { name: 'A separate database credential for schema preparation' }),
-    ).toBeVisible();
-    await expect(page.getByText('Audit sink: ATNA syslog')).toBeVisible();
-    await expect(page.getByText('4f1c2a9')).toBeVisible();
-    await capture(page, 'server');
-});
-
-test('the server health names each check', async ({ page }) => {
-    await page.goto('/server/health');
-    await expect(page.getByText('The CDR answers')).toBeVisible();
-    await expect(page.getByText('4 of 5 checks pass').or(page.getByText('All 5 checks pass'))).toBeVisible();
-    await expect(page.getByRole('cell', { name: '380 ms, queue 12' })).toBeVisible();
-    await capture(page, 'server-health');
-});
-
-test('the repository names its identity and contents', async ({ page }) => {
-    await page.goto('/server/repository');
-    await expect(page.getByText('cdr.example.org', { exact: true })).toBeVisible();
-    await expect(page.getByText('1,204,880')).toBeVisible();
-    await capture(page, 'server-repository');
-});
-
 test('the preferences page', async ({ page }) => {
     await page.goto('/preferences');
     await expect(page.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();

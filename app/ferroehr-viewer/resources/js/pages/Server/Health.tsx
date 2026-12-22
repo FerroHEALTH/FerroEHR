@@ -25,9 +25,9 @@ import type { ReactNode } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
-import { stateTone } from '@/lib/server';
+import { stateTone, type Readiness } from '@/lib/server';
 import type { FrameProps } from '@/types/global';
-import type { Part, Readiness } from '@/types/view';
+import type { Part } from '@/types/view';
 
 /** The page's props (`handlers::server::health`). */
 type Props = {
