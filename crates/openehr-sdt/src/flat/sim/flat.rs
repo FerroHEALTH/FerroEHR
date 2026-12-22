@@ -194,14 +194,36 @@ pub fn emit_flat(doc: &SimDocument) -> Map<String, Value> {
 /// `|units`: a server accepts it on input and writes `|units`.
 pub const DEPRECATED_UNITS_SUFFIX: &str = "unit";
 
-/// The FLAT key of every datum of `doc` that sits under the deprecated
-/// `|unit` suffix, in tree order, so a reader can name each one with the
-/// preferred `|units` (ITS-REST master05 §DV_QUANTITY).
+/// Whether the last suffix of `chain`, a suffix chain or a FLAT key, is the
+/// deprecated one.
+fn ends_deprecated(chain: &str) -> bool {
+    chain.rsplit('|').next() == Some(DEPRECATED_UNITS_SUFFIX)
+}
+
+/// Whether `node` or a node below it holds a datum under the deprecated
+/// suffix.
+fn uses_deprecated_suffix(node: &SimNode) -> bool {
+    node.attrs.keys().any(|chain| ends_deprecated(chain))
+        || node
+            .children
+            .values()
+            .flat_map(|child| &child.occurrences)
+            .any(uses_deprecated_suffix)
+}
+
+/// The FLAT key of every datum of `doc` under the deprecated `|unit` suffix,
+/// in tree order.
+///
+/// A reader names each one with the preferred `|units` (ITS-REST master05
+/// §DV_QUANTITY). A document that uses none allocates nothing.
 #[must_use]
 pub fn deprecated_suffix_keys(doc: &SimDocument) -> Vec<String> {
     let mut keys = Vec::new();
+    if !uses_deprecated_suffix(doc) {
+        return keys;
+    }
     let Ok(()) = each_datum::<std::convert::Infallible>(doc, &mut |key, _| {
-        if key.rsplit('|').next() == Some(DEPRECATED_UNITS_SUFFIX) {
+        if ends_deprecated(key) {
             keys.push(key.to_owned());
         }
         Ok(())
