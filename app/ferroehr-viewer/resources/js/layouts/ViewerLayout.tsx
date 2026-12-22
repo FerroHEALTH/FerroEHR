@@ -96,6 +96,12 @@ function useNav(url: string): NavGroup[] {
                     icon: <BookmarkIcon aria-hidden="true" />,
                     isActive: within(url, '/queries/stored'),
                 },
+                {
+                    title: t.aql,
+                    href: '/queries/aql',
+                    icon: <CodeIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/aql'),
+                },
             ],
         },
         {

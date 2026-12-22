@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-21T00:00:00Z",
-  "version": 27,
+  "timestamp": "2026-12-22T00:00:00Z",
+  "version": 28,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -3978,6 +3978,24 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-156335: SQLite before 3.55.0 built with SQLITE_ENABLE_HIDDEN_COLUMNS has a heap over-read in sqlite3Insert(), reached by SQL that inserts without a column list into a table whose hidden columns precede an INTEGER PRIMARY KEY (trixie 3.46.1-7+deb13u2: unfixed, no-dsa, minor issue). The libsqlite3.so.0.8.6 in the image is the one of Debian's libsqlite3-0 3.46.1-7+deb13u2 packages (sha256 317d80bf5d592f98a71e14d2330591d6a339f631f37c5977835af748a1f26715 on amd64, 203e52aaa9cfa34eab0f4ea46b434e8a69031610a46d72c2f7886389990468a1 on arm64), and the image has no sqlite3 program. On both architectures the compile-option list that library carries names ENABLE_FTS3, ENABLE_FTS5, ENABLE_RTREE and thirteen more, and not ENABLE_HIDDEN_COLUMNS, so the defective branch is not compiled in. The rest of the image matches CVE-2026-145577: SQLite is linked only by liblastlog2, which only lslogins names, and nothing in the image runs it."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-156182"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libxml2"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The NULL dereference is in xmlRegExecPushStringInternal, which runs a regular expression compiled by xmlRegexpCompile from XML Schema regular-expression syntax; the crash needs a pattern with a negated Unicode property class and a fixed count, fed through xmlRegExecPushString2 (GNOME libxml2 issue 1256). In libxml2 2.9.14, the upstream version of Debian's 2.12.7+dfsg+really2.9.14 package, xmlRegexpCompile and xmlRegExecPushString2 are called only by the XML Schema validator (xmlschemas.c), which compiles a pattern facet of a loaded schema; DTD validation builds its automata from element names and holds no character class. Five ELF files of the image link libxml2.so.2: the PostgreSQL server, contrib's pgxml.so, libxslt, libexslt and libLLVM. None of them loads or validates against an XML Schema: PostgreSQL's xml type, XMLPARSE, XMLSERIALIZE, xpath() and XMLTABLE parse, serialise and evaluate XPath (src/backend/utils/adt/xml.c), pgxml.so evaluates XPath and runs XSLT (contrib/xml2), libxslt and libexslt compile XSLT match patterns with their own pattern code, and libLLVM reads Windows manifests with the tree API. So no SQL a session sends reaches a compiled pattern of the kind the finding needs."
     }
   ]
 }
