@@ -17,6 +17,7 @@
 //! organisation = "Acme Hospital"
 //! profile_url = "https://smart.example.org/profile"
 //! time_zone = "Europe/Amsterdam"
+//! territory = "NL"
 //! products = [{ id = "ferrosmart", url = "https://smart.example.org/" }]
 //!
 //! [cdr]
@@ -93,6 +94,11 @@ pub struct Site {
     pub profile_url: Option<String>,
     /// The IANA time zone dates are shown in for a user who chose none.
     pub time_zone: String,
+    /// The country the site cares in, an ISO 3166-1 alpha-2 code, which
+    /// every composition the viewer writes records as its `territory`;
+    /// without it the viewer writes no composition.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub territory: Option<String>,
     /// The other FerroHEALTH products the site runs, for the switcher.
     pub products: Vec<Sibling>,
 }
@@ -103,6 +109,7 @@ impl Default for Site {
             organisation: String::new(),
             profile_url: None,
             time_zone: String::from("UTC"),
+            territory: None,
             products: Vec::new(),
         }
     }
@@ -235,6 +242,7 @@ impl Config {
     /// Returns [`Error::Url`] or [`Error::UrlShape`] for an address that is
     /// not an http or https root, [`Error::Zero`] for a zero timeout,
     /// [`Error::TimeZone`] for a zone the IANA database does not hold,
+    /// [`Error::Territory`] for a territory of no ISO 3166-1 code,
     /// [`Error::Tls`] for a `[cdr.tls]` file that does not read,
     /// [`Error::NoSignIn`] when neither a provider nor the Basic form is
     /// offered, and [`Error::Session`] for a refused `[oidc]` or `[session]`.
@@ -253,6 +261,13 @@ impl Config {
         }
         if jiff::tz::TimeZone::get(&self.site.time_zone).is_err() {
             return Err(Error::TimeZone);
+        }
+        // NOTE: RM 1.2.0 COMPOSITION.territory: a CODE_PHRASE of the openEHR code set
+        // "countries", ISO 3166-1, so the site names one of its codes.
+        if let Some(territory) = &self.site.territory
+            && !openehr_term::bundle::openehr().is_valid_external_code("countries", territory)
+        {
+            return Err(Error::Territory);
         }
         // NOTE: ferrohealth-smart 0.45 PresentedTls::clear: the revocation check of the
         // CDR's origin starts at the first call, on the runtime that serves it.
@@ -396,6 +411,14 @@ mod tests {
         let refused = resolved("[site]\ntime_zone = \"Europe/Atlantis\"\n");
         assert!(matches!(refused, Err(Error::TimeZone)), "{refused:?}");
         let held = resolved("[site]\ntime_zone = \"Europe/Amsterdam\"\n");
+        assert!(held.is_ok(), "{held:?}");
+    }
+
+    #[test]
+    fn a_territory_of_no_country_code_is_refused() {
+        let refused = resolved("[site]\nterritory = \"XQ\"\n");
+        assert!(matches!(refused, Err(Error::Territory)), "{refused:?}");
+        let held = resolved("[site]\nterritory = \"NL\"\n");
         assert!(held.is_ok(), "{held:?}");
     }
 

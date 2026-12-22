@@ -16,6 +16,12 @@ use crate::cdr::Cdr;
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/server/integrity", show);
+    route.post("/server/integrity", verify);
+}
+
 /// A sweep as the form posts it.
 #[derive(Debug)]
 #[laravel::input]

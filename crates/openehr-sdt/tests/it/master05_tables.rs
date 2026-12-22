@@ -1006,7 +1006,7 @@ fn action_attributes() -> Value {
     })
 }
 
-/// master05 §EVALUATION — 8 rows.
+/// master05 §EVALUATION — 9 rows.
 #[test]
 fn master05_evaluation() {
     let flat = flat_entry(
@@ -1014,10 +1014,16 @@ fn master05_evaluation() {
         entry_in_context("EVALUATION"),
         entry_of(
             "EVALUATION",
-            json!({"guideline_id": object_ref("GUIDELINE", "3445")}),
+            json!({
+                "guideline_id": object_ref("GUIDELINE", "3445"),
+                "time_asserted": dv_date_time("2021-12-21T16:02:58+01:00"),
+            }),
         ),
     );
-    let mut rows = vec![row("/_guideline_id", At(Sub("|id")), "no", "")];
+    let mut rows = vec![
+        row("/_time_asserted", At(Str), "no", ""),
+        row("/_guideline_id", At(Sub("|id")), "no", ""),
+    ];
     rows.extend(entry_shared_rows());
     check(&flat, ENTRY, &rows);
     assert_entry_encoding_hole(&flat);

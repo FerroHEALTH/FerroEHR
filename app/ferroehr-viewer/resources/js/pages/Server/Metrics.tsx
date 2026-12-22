@@ -49,7 +49,7 @@ function Figure({ label, value, caption }: Readonly<{ label: string; value: stri
 
 /** The traffic figures and the slowest routes. */
 function Traffic({ traffic }: Readonly<{ traffic: NonNullable<ServerMetrics['traffic']> }>) {
-    const t = useViewerMessages().server.metrics;
+    const t = useViewerMessages().serverMetrics;
     const { number } = useFormat();
     const millis = useMillis();
     const rate = traffic.requests > 0 ? (traffic.errors / traffic.requests) * 100 : 0;
@@ -99,7 +99,7 @@ function Traffic({ traffic }: Readonly<{ traffic: NonNullable<ServerMetrics['tra
  * metrics stack scrapes for the series over time.
  */
 export default function Metrics({ metrics, prometheus }: Readonly<Props>) {
-    const t = useViewerMessages().server.metrics;
+    const t = useViewerMessages().serverMetrics;
     const { number } = useFormat();
     return (
         <>

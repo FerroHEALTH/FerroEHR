@@ -143,7 +143,7 @@ paths:
         Retrieves a version of the AGENT identified by `uid_based_id`.
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_OBJECT.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to retrieve a specific known version of the AGENT (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`), whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to retrieve a version from the version container whenever the _version_tree_id_ is unknown or irrelevant (such as when most recent version is requested).
+        The former is used to retrieve a specific known version of the AGENT (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`), whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to retrieve a version from the version container whenever the _version_tree_id_ is unknown or irrelevant (such as when most recent version is requested).
 
         When the `uid_based_id` has the form of a HIER_OBJECT_ID, if the `version_at_time` is supplied, retrieves the version extant _at specified time_, otherwise retrieves the _latest_ AGENT version.
 
@@ -269,7 +269,7 @@ paths:
         Retrieves a version of the GROUP identified by `uid_based_id`.
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_OBJECT.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to retrieve a specific known version of the GROUP (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`), whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to retrieve a version from the version container whenever the _version_tree_id_ is unknown or irrelevant (such as when most recent version is requested).
+        The former is used to retrieve a specific known version of the GROUP (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`), whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to retrieve a version from the version container whenever the _version_tree_id_ is unknown or irrelevant (such as when most recent version is requested).
 
         When the `uid_based_id` has the form of a HIER_OBJECT_ID, if the `version_at_time` is supplied, retrieves the version extant _at specified time_, otherwise retrieves the _latest_ GROUP version.
 
@@ -395,7 +395,7 @@ paths:
         Retrieves a version of the ORGANISATION identified by `uid_based_id`.
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_OBJECT.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to retrieve a specific known version of the ORGANISATION (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`), whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to retrieve a version from the version container whenever the _version_tree_id_ is unknown or irrelevant (such as when most recent version is requested).
+        The former is used to retrieve a specific known version of the ORGANISATION (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`), whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to retrieve a version from the version container whenever the _version_tree_id_ is unknown or irrelevant (such as when most recent version is requested).
 
         When the `uid_based_id` has the form of a HIER_OBJECT_ID, if the `version_at_time` is supplied, retrieves the version extant _at specified time_, otherwise retrieves the _latest_ ORGANISATION version.
 
@@ -521,7 +521,7 @@ paths:
         Retrieves a version of the PERSON identified by `uid_based_id`.
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_OBJECT.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to retrieve a specific known version of the PERSON (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`), whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to retrieve a version from the version container whenever the _version_tree_id_ is unknown or irrelevant (such as when most recent version is requested).
+        The former is used to retrieve a specific known version of the PERSON (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`), whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to retrieve a version from the version container whenever the _version_tree_id_ is unknown or irrelevant (such as when most recent version is requested).
 
         When the `uid_based_id` has the form of a HIER_OBJECT_ID, if the `version_at_time` is supplied, retrieves the version extant _at specified time_, otherwise retrieves the _latest_ PERSON version.
 
@@ -647,7 +647,7 @@ paths:
         Retrieves a version of the ROLE identified by `uid_based_id`.
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_OBJECT.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to retrieve a specific known version of the ROLE (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`), whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to retrieve a version from the version container whenever the _version_tree_id_ is unknown or irrelevant (such as when most recent version is requested).
+        The former is used to retrieve a specific known version of the ROLE (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`), whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to retrieve a version from the version container whenever the _version_tree_id_ is unknown or irrelevant (such as when most recent version is requested).
 
         When the `uid_based_id` has the form of a HIER_OBJECT_ID, if the `version_at_time` is supplied, retrieves the version extant _at specified time_, otherwise retrieves the _latest_ ROLE version.
 
@@ -768,7 +768,7 @@ paths:
   /demographic/versioned_party/{versioned_object_uid}/version:
     get:
       operationId: versioned_party_version_get_at_time
-      summary: Get VERSIONED_PARTY version at time
+      summary: Get PARTY version at time
       description: |
         Retrieves a VERSION from the VERSIONED_PARTY identified by `versioned_object_uid`.
 
@@ -788,7 +788,7 @@ paths:
   /demographic/versioned_party/{versioned_object_uid}/version/{version_uid}:
     get:
       operationId: versioned_party_version_get_by_id
-      summary: Get VERSIONED_PARTY version by id
+      summary: Get PARTY version by version id
       description: |
         Retrieves a VERSION identified by `version_uid` of a VERSIONED_PARTY identified by `versioned_object_uid`.
       tags:
@@ -890,7 +890,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), 
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_PARTY.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to get the tags of a particular (target) version of the AGENT version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to get the tags of a particular (target) version of the AGENT version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to get the tags of the target VERSIONED_PARTY container.
 
         This will return an empty list when there is no ITEM_TAG associated with the given target.
@@ -915,7 +915,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), 
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_OBJECT.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to update the tags of a particular AGENT version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to update the tags of a particular AGENT version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to update the tags of the target VERSIONED_PARTY container.
           
         Providing an empty list will effectively remove all ITEM_TAG associated with the given target.
@@ -955,7 +955,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`),
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_PARTY.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to delete the tags a particular (target) version of the AGENT version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to delete the tags a particular (target) version of the AGENT version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to delete the tags of the target VERSIONED_PARTY container.
       tags:
         - ITEM_TAG
@@ -976,7 +976,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), 
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_PARTY.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to get the tags of a particular (target) version of the GROUP version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to get the tags of a particular (target) version of the GROUP version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to get the tags of the target VERSIONED_PARTY container.
 
         This will return an empty list when there is no ITEM_TAG associated with the given target.
@@ -1001,7 +1001,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), 
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_OBJECT.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to update the tags of a particular GROUP version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to update the tags of a particular GROUP version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to update the tags of the target VERSIONED_PARTY container.
           
         Providing an empty list will effectively remove all ITEM_TAG associated with the given target.
@@ -1041,7 +1041,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`),
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_PARTY.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to delete the tags a particular (target) version of the GROUP version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to delete the tags a particular (target) version of the GROUP version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to delete the tags of the target VERSIONED_PARTY container.
       tags:
         - ITEM_TAG
@@ -1062,7 +1062,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), 
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_PARTY.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to get the tags of a particular (target) version of the ORGANISATION version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to get the tags of a particular (target) version of the ORGANISATION version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to get the tags of the target VERSIONED_PARTY container.
 
         This will return an empty list when there is no ITEM_TAG associated with the given target.
@@ -1087,7 +1087,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), 
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_OBJECT.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to update the tags of a particular ORGANISATION version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to update the tags of a particular ORGANISATION version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to update the tags of the target VERSIONED_PARTY container.
           
         Providing an empty list will effectively remove all ITEM_TAG associated with the given target.
@@ -1127,7 +1127,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`),
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_PARTY.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to delete the tags a particular (target) version of the ORGANISATION version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to delete the tags a particular (target) version of the ORGANISATION version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to delete the tags of the target VERSIONED_PARTY container.
       tags:
         - ITEM_TAG
@@ -1148,7 +1148,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), 
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_PARTY.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to get the tags of a particular (target) version of the PERSON version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to get the tags of a particular (target) version of the PERSON version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to get the tags of the target VERSIONED_PARTY container.
 
         This will return an empty list when there is no ITEM_TAG associated with the given target.
@@ -1173,7 +1173,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), 
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_OBJECT.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to update the tags of a particular PERSON version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to update the tags of a particular PERSON version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to update the tags of the target VERSIONED_PARTY container.
           
         Providing an empty list will effectively remove all ITEM_TAG associated with the given target.
@@ -1213,7 +1213,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`),
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_PARTY.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to delete the tags a particular (target) version of the PERSON version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to delete the tags a particular (target) version of the PERSON version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to delete the tags of the target VERSIONED_PARTY container.
       tags:
         - ITEM_TAG
@@ -1234,7 +1234,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), 
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_PARTY.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to get the tags of a particular (target) version of the ROLE version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to get the tags of a particular (target) version of the ROLE version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to get the tags of the target VERSIONED_PARTY container.
 
         This will return an empty list when there is no ITEM_TAG associated with the given target.
@@ -1259,7 +1259,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`), 
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_OBJECT.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to update the tags of a particular ROLE version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to update the tags of a particular ROLE version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to update the tags of the target VERSIONED_PARTY container.
           
         Providing an empty list will effectively remove all ITEM_TAG associated with the given target.
@@ -1299,7 +1299,7 @@ paths:
 
         The `uid_based_id` can take a form of an OBJECT_VERSION_ID identifier taken from VERSION.uid.value (i.e. a `version_uid`),
         or a form of a HIER_OBJECT_ID identifier taken from VERSIONED_PARTY.uid.value (i.e. a `versioned_object_uid`).
-        The former is used to delete the tags a particular (target) version of the ROLE version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1`),
+        The former is used to delete the tags a particular (target) version of the ROLE version (e.g. one identified by `8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1`),
         whereas the latter (e.g. an identifier like `8849182c-82ad-4088-a07f-48ead4180515`) is be used to delete the tags of the target VERSIONED_PARTY container.
       tags:
         - ITEM_TAG
@@ -1635,7 +1635,7 @@ components:
         value:
           type: string
       example:
-        value: 6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2
+        value: 6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2
     UMObjectVersionId:
       title: OBJECT_VERSION_ID
       required:
@@ -1644,7 +1644,7 @@ components:
       type: object
       example:
         _type: OBJECT_VERSION_ID
-        value: 6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2
+        value: 6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2
       properties:
         _type:
           enum:
@@ -1960,7 +1960,7 @@ components:
       example:
         id:
           _type: OBJECT_VERSION_ID
-          value: fb458d9c-1323-42bc-b7f8-787f3660a0b5::openEHRSys.example.com::1
+          value: fb458d9c-1323-42bc-b7f8-787f3660a0b5::org.example.ehr1::1
         namespace: local
         type: COMPOSITION
     PartyRef:
@@ -3030,7 +3030,7 @@ components:
           type: string
           description: The (version) resource identifier.
       example:
-        uid: 6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2
+        uid: 6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2
     Error:
       title: Error
       required:
@@ -3366,7 +3366,7 @@ components:
       description: A REVISION_HISTORY_ITEM resource
       example:
         version_id:
-          value: 8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1
+          value: 8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1
         audits:
           - system_id: d60e2348-b083-48ce-93b9-916cef1d3a5a
             time_committed:
@@ -3916,7 +3916,7 @@ components:
       example:
         id:
           _type: OBJECT_VERSION_ID
-          value: fb458d9c-1323-42bc-b7f8-787f3660a0b5::openEHRSys.example.com::1
+          value: fb458d9c-1323-42bc-b7f8-787f3660a0b5::org.example.ehr1::1
         namespace: local
         type: COMPOSITION
       required:
@@ -3947,12 +3947,12 @@ components:
         versions:
           - id:
               _type: OBJECT_VERSION_ID
-              value: fb458d9c-1323-42bc-b7f8-787f3660a0b5::openEHRSys.example.com::1
+              value: fb458d9c-1323-42bc-b7f8-787f3660a0b5::org.example.ehr1::1
             namespace: local
             type: COMPOSITION
           - id:
               _type: OBJECT_VERSION_ID
-              value: abcdefgh-1323-42bc-b7f8-787f3660a0ba::openEHRSys.example.com::1
+              value: abcdefgh-1323-42bc-b7f8-787f3660a0ba::org.example.ehr1::1
             namespace: local
             type: FOLDER
         audit:
@@ -4252,7 +4252,7 @@ components:
       style: simple
       schema:
         type: string
-        example: 8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1
+        example: 8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1
     version_at_time:
       name: version_at_time
       in: query
@@ -4287,7 +4287,7 @@ components:
       style: simple
       schema:
         type: string
-        example: '"6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::1"'
+        example: '"6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::1"'
     uid_based_id_as_version_uid:
       name: uid_based_id
       in: path
@@ -4297,7 +4297,7 @@ components:
       style: simple
       schema:
         type: string
-        example: 8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1
+        example: 8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1
     versioned_object_uid_PARTY:
       name: versioned_object_uid
       in: path
@@ -4336,7 +4336,7 @@ components:
       style: simple
       schema:
         type: string
-        example: 6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2
+        example: 6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2
     contribution_uid:
       name: contribution_uid
       in: path
@@ -4388,14 +4388,14 @@ components:
         The `ETag` (i.e. entity tag) response header is an identifier (e.g. a `version_uid` enclosed by double quotes) for a specific version of a resource.
       schema:
         type: string
-        example: W/"6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2"
+        example: W/"6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2"
     Location_AGENT:
       description: |
         The `Location` response header indicates the URL of the AGENT resource.
       schema:
         type: string
         format: url
-        example: https://openEHRSys.example.com/v1/demographic/agent/6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2
+        example: https://openEHRSys.example.com/v1/demographic/agent/6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2
     ContentType_LOCATABLE:
       schema:
         type: string
@@ -4432,28 +4432,28 @@ components:
       schema:
         type: string
         format: url
-        example: https://openEHRSys.example.com/v1/demographic/group/6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2
+        example: https://openEHRSys.example.com/v1/demographic/group/6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2
     Location_ORGANISATION:
       description: |
         The `Location` response header indicates the URL of the ORGANISATION resource.
       schema:
         type: string
         format: url
-        example: https://openEHRSys.example.com/v1/demographic/organisation/6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2
+        example: https://openEHRSys.example.com/v1/demographic/organisation/6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2
     Location_PERSON:
       description: |
         The `Location` response header indicates the URL of the PERSON resource.
       schema:
         type: string
         format: url
-        example: https://openEHRSys.example.com/v1/demographic/person/6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2
+        example: https://openEHRSys.example.com/v1/demographic/person/6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2
     Location_ROLE:
       description: |
         The `Location` response header indicates the URL of the ROLE resource.
       schema:
         type: string
         format: url
-        example: https://openEHRSys.example.com/v1/demographic/role/6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2
+        example: https://openEHRSys.example.com/v1/demographic/role/6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2
     ContentType_canonical:
       schema:
         type: string
@@ -4465,7 +4465,7 @@ components:
         The `ETag` (i.e. entity tag) response header is the VERSION identifier (i.e. the `version_uid`) enclosed by double quotes.
       schema:
         type: string
-        example: W/"6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2"
+        example: W/"6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2"
     ETag_CONTRIBUTION:
       description: |
         The `ETag` (i.e. entity tag) response header is the `contribution_uid` identifier, enclosed by double quotes.

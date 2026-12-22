@@ -666,28 +666,26 @@ pub(crate) mod tests {
         assert!(!error.to_string().contains(&parse_text), "{error}");
     }
 
-    /// A pool pointed at a host name that cannot resolve.
-    fn unresolvable_pool() -> sqlx::PgPool {
-        let options = sqlx::postgres::PgConnectOptions::new()
-            .host("ferroehr-acquire-test.invalid")
-            .port(5432)
-            .username("nobody")
-            .database("nothing");
-        sqlx::postgres::PgPoolOptions::new()
-            .acquire_timeout(std::time::Duration::from_secs(5))
-            .connect_lazy_with(options)
-    }
-
     /// A resolver failure while connecting answers `503`: the acquire marks the
-    /// phase, so the driver identity does not decide (#3749).
-    #[tokio::test]
-    async fn a_dns_failure_at_connect_is_service_unavailable() {
-        let failure = crate::db::acquire::acquire(&unresolvable_pool())
-            .await
-            .expect_err("the `.invalid` top-level domain never resolves");
+    /// phase, so the driver identity does not decide (#3749). The failure is the
+    /// I/O error the driver reports when a host name does not resolve, handed to
+    /// the acquire's own mapping of a pool failure, so no resolver and no
+    /// timer take part (#7895).
+    #[test]
+    fn a_dns_failure_at_connect_is_service_unavailable() {
+        let resolver = sqlx::Error::Io(std::io::Error::other(
+            "failed to lookup address information: Name or service not known",
+        ));
+        let failure = crate::db::acquire::AcquireError::of_pool_failure(
+            "ferroehr-acquire-test.invalid:5432/nothing",
+            resolver,
+        );
+        assert!(!failure.is_pool_timeout());
+        assert!(matches!(failure.driver(), sqlx::Error::Io(_)));
         let err = classify_storage(StorageError::from(failure));
         assert!(matches!(err, ServiceError::Overloaded(_)));
         assert_eq!(err.message(), super::UNAVAILABLE_MESSAGE);
+        assert_ne!(err.message(), super::OVERLOADED_MESSAGE);
     }
 
     /// The identities a connect can share with an open session stay `500` when

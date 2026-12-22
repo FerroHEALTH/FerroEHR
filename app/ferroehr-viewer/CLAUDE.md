@@ -20,9 +20,13 @@ and checked on the CI `console-screens` artifact.
 - `src/cdr/`: the client over `openehr-its` and the typed `CdrError` and
   `Failure`; a page sees a kind and a status, never a body.
 - `src/views/`: the typed view model behind every page's props.
-- `src/http/`: handlers and middleware (CSP with a nonce, `no-store`,
+- `src/http/`: handlers, each module declaring its pages' routes, and
+  middleware (CSP with a nonce, `no-store`,
   `no-referrer`, frame refusal, history encryption).
-- `resources/js/`: the pages, layouts and the `en` and `nl` catalogs.
+- `resources/js/`: the pages with their own words (`<Page>.en.ts`,
+  `<Page>.nl.ts`), layouts, the `en` and `nl` catalogs that compose them
+  and the record tab registry (`lib/record-tabs.ts`). Where a new page puts
+  its words, routes and tab is `.claude/rules/console-ui.md` section 2.
 - `tests/it/`: the integration suite over a `wiremock` CDR and a test
   OpenID Provider; `tests/e2e/`: the Playwright screens, run in CI only.
 - `tests/fixtures/cdr/`: invented CDR answers both suites read.
