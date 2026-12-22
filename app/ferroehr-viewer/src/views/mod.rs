@@ -11,6 +11,7 @@ pub mod composition;
 pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
+pub mod form;
 pub mod import;
 pub mod part;
 pub mod parties;
