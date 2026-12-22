@@ -1,0 +1,337 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import {
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+    DefinitionList,
+    LoggedNote,
+    MaskedIdentifier,
+    PageHeader,
+    PageTabs,
+    StatusBadge,
+    Table,
+    TableBody,
+    TableCaption,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+    dateWriter,
+    toast,
+    useFormat,
+    useLocale,
+    utcDay,
+} from '@ferrohealth/ui';
+import { Head, Link, usePage } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+
+import { FailureNote } from '@/components/FailureNote';
+import { useViewerMessages } from '@/lang';
+import { fill, initials } from '@/lib/format';
+import { partyHref, revealIdentifier } from '@/lib/party';
+import type { FrameProps } from '@/types/global';
+import type { Part, PartyRow, Revision } from '@/types/view';
+
+/** What every tab shows above it (`views::party::Header`). */
+type Header = {
+    uid: string;
+    name: string | null;
+    kind: NonNullable<PartyRow['kind']>;
+    issuer: string | null;
+    identifier: string | null;
+    identifierLast: string | null;
+    version: number | null;
+};
+
+/** One relationship (`views::party::Relationship`). */
+type Relationship = {
+    other: string;
+    otherName: string | null;
+    name: string;
+    direction: 'outgoing' | 'incoming';
+    from: string | null;
+    to: string | null;
+};
+
+/** A labelled value (`views::party::Line`). */
+type Line = { label: string; value: string };
+
+/** One identifier (`views::party::IdentifierRow`). */
+type IdentifierRow = {
+    kind: string | null;
+    id: string | null;
+    last: string | null;
+    issuer: string | null;
+    assigner: string | null;
+};
+
+/** The Details tab (`views::party::Details`). */
+type Details = {
+    values: Line[];
+    identifiers: IdentifierRow[];
+    contacts: Line[];
+    languages: string[];
+    versions: Part<Revision[]>;
+};
+
+/** The page's props (`views::party::PartyPage`). */
+type PartyProps = {
+    tab: 'relationships' | 'details';
+    header: Part<Header>;
+    relationships: Part<Relationship[]> | null;
+    details: Details | null;
+};
+
+/** A table of `head` over `rows`, the shape every list of this page takes. */
+function Rows({ caption, head, rows }: Readonly<{ caption: string; head: string[]; rows: ReactNode[][] }>) {
+    return (
+        <Table>
+            <TableCaption className="sr-only">{caption}</TableCaption>
+            <TableHeader>
+                <TableRow>
+                    {head.map((title) => (
+                        <TableHead key={title}>{title}</TableHead>
+                    ))}
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {rows.map((cells, row) => (
+                    // The rows are drawn once from the server's order and never reordered.
+                    <TableRow key={row}>
+                        {cells.map((cell, column) => (
+                            <TableCell key={column}>{cell}</TableCell>
+                        ))}
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    );
+}
+
+/** The period of a relationship: its first and last days, or "open" while it holds. */
+function usePeriod() {
+    const t = useViewerMessages().party;
+    const locale = useLocale();
+    const { preferences } = usePage().props;
+    // A relationship's dates are calendar days, so they are written in no time zone of their own.
+    const day = dateWriter(locale, 'UTC', preferences.dateFormat);
+    const written = (date: string) => (date.length <= 7 ? date : day.date(utcDay(date)));
+    return (from: string | null, to: string | null) =>
+        fill(t.periodRange, { from: from ? written(from) : t.unknown, to: to ? written(to) : t.open });
+}
+
+/** The Relationships tab: the party's own relationships and those of others that point to it. */
+function Relationships({ part }: Readonly<{ part: Part<Relationship[]> }>) {
+    const t = useViewerMessages().party;
+    const period = usePeriod();
+    if (part.state === 'failed') return <FailureNote failure={part.failure} />;
+    const rows = part.value;
+    const live = rows.filter((row) => row.to === null).length;
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{t.relationships}</CardTitle>
+                <p className="text-muted-foreground text-sm">
+                    {fill(t.relationshipsCount, { count: rows.length, live })}
+                </p>
+            </CardHeader>
+            <CardContent>
+                {rows.length === 0 ? (
+                    <p className="text-muted-foreground text-sm">{t.noRelationships}</p>
+                ) : (
+                    <Rows
+                        caption={t.relationships}
+                        head={[t.otherParty, t.relationship, t.direction, t.period]}
+                        rows={rows.map((row) => [
+                            <Link
+                                key="other"
+                                href={partyHref(row.other)}
+                                className="decoration-border font-medium underline underline-offset-3 hover:decoration-current"
+                            >
+                                {row.otherName ?? t.unnamed}
+                            </Link>,
+                            row.name,
+                            row.direction === 'outgoing' ? t.outgoing : t.incoming,
+                            period(row.from, row.to),
+                        ])}
+                    />
+                )}
+            </CardContent>
+        </Card>
+    );
+}
+
+/** The Details tab: the values, identifiers, contacts, languages and versions. */
+function DetailsTab({ details, person }: Readonly<{ details: Details; person: boolean }>) {
+    const t = useViewerMessages().party;
+    const { moment } = useFormat();
+    const lines = [
+        ...details.values,
+        ...details.contacts,
+        ...(details.languages.length > 0 ? [{ label: t.languages, value: details.languages.join(', ') }] : []),
+    ];
+    return (
+        <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+                <CardHeader>
+                    <CardTitle>{t.details}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    {lines.length === 0 ? (
+                        <p className="text-muted-foreground text-sm">{t.noDetails}</p>
+                    ) : (
+                        <DefinitionList
+                            items={lines.map((line, index) => ({
+                                id: `${index}`,
+                                label: line.label,
+                                value: line.value,
+                            }))}
+                        />
+                    )}
+                </CardContent>
+            </Card>
+            <div className="flex flex-col gap-6">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t.identifiers}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        {details.identifiers.length === 0 ? (
+                            <p className="text-muted-foreground text-sm">{t.noIdentifiers}</p>
+                        ) : (
+                            <Rows
+                                caption={t.identifiers}
+                                head={[t.type, t.id, t.issuer]}
+                                rows={details.identifiers.map((row) => [
+                                    row.kind ?? '',
+                                    person ? (
+                                        <span className="font-mono">{`•••• ${row.last ?? ''}`}</span>
+                                    ) : (
+                                        <code className="font-mono">{row.id}</code>
+                                    ),
+                                    row.issuer ?? row.assigner ?? '',
+                                ])}
+                            />
+                        )}
+                    </CardContent>
+                </Card>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t.versions}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="flex flex-col gap-3">
+                        {details.versions.state === 'failed' ? (
+                            <FailureNote failure={details.versions.failure} />
+                        ) : (
+                            <Rows
+                                caption={t.versions}
+                                head={[t.version, t.saved, t.by]}
+                                rows={details.versions.value.map((revision) => [
+                                    revision.number === null ? '' : `v${revision.number}`,
+                                    revision.commit ? moment(revision.commit.committed) : '',
+                                    revision.commit?.committer ?? '',
+                                ])}
+                            />
+                        )}
+                        <p className="text-muted-foreground text-sm">{t.versionsNote}</p>
+                    </CardContent>
+                </Card>
+            </div>
+        </div>
+    );
+}
+
+/** The header every tab shares: name, kind, identifier with Reveal for a person, and version. */
+function PartyHeader({ header }: Readonly<{ header: Header }>) {
+    const t = useViewerMessages().party;
+    const kinds = useViewerMessages().parties.kinds;
+    const reveal = async () => {
+        const identifier = await revealIdentifier(header.uid);
+        if (identifier === null) toast(t.revealRefused);
+        return identifier;
+    };
+    const identified = header.identifier !== null || header.identifierLast !== null;
+    const description = (
+        <span className="text-muted-foreground inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            {identified ? (
+                <span className="inline-flex flex-wrap items-center gap-1">
+                    {header.issuer ? <span>{header.issuer} /</span> : null}
+                    {header.identifierLast !== null ? (
+                        <MaskedIdentifier
+                            last={header.identifierLast}
+                            label={fill(t.identifierLabel, { name: header.name ?? t.unnamed })}
+                            reveal={reveal}
+                        />
+                    ) : (
+                        <code className="font-mono">{header.identifier}</code>
+                    )}
+                </span>
+            ) : null}
+            {identified && header.version !== null ? <span>·</span> : null}
+            {header.version !== null ? <span>{fill(t.versionLine, { version: header.version })}</span> : null}
+        </span>
+    );
+    return (
+        <PageHeader
+            title={header.name ?? t.unnamed}
+            avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
+            description={description}
+        >
+            <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge tone="neutral">{kinds[header.kind] ?? header.kind}</StatusBadge>
+            </div>
+        </PageHeader>
+    );
+}
+
+/** A party of the demographic store: its header, and its relationships or its details. */
+export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
+    const t = useViewerMessages().party;
+    if (party.header.state === 'failed') {
+        return (
+            <>
+                <Head title={t.title} />
+                <FailureNote failure={party.header.failure} />
+            </>
+        );
+    }
+    const header = party.header.value;
+    return (
+        <>
+            <Head title={header.name ?? t.unnamed} />
+            <div className="flex flex-col gap-6">
+                <PartyHeader header={header} />
+                <PageTabs
+                    label={t.views}
+                    tabs={[
+                        {
+                            title: t.relationships,
+                            href: partyHref(header.uid),
+                            isActive: party.tab === 'relationships',
+                        },
+                        {
+                            title: t.details,
+                            href: partyHref(header.uid, 'details'),
+                            isActive: party.tab === 'details',
+                        },
+                    ]}
+                />
+                {party.relationships ? <Relationships part={party.relationships} /> : null}
+                {party.details ? <DetailsTab details={party.details} person={header.kind === 'PERSON'} /> : null}
+                <LoggedNote>{t.logged}</LoggedNote>
+            </div>
+        </>
+    );
+}
+
+PartyPage.layout = (props: { party: PartyProps }): FrameProps => ({
+    crumbs: [
+        { nav: 'parties', href: '/parties' },
+        props.party.header.state === 'read' && props.party.header.value.name
+            ? { title: props.party.header.value.name }
+            : { nav: 'party' },
+    ],
+});
