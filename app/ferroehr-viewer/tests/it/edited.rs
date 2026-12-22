@@ -18,17 +18,20 @@
     reason = "an assertion states a case and a Result carries what the case needs"
 )]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
+use app::cdr::compose::{FlatDocument, FlatValue};
 use app::views::edited::{EditedComposition, Unopened, Unsaved};
-use app::views::form::{Field, Input, Refusal, Unwritten};
+use app::views::form::{Field, Form, Input, LockReason, Refusal, Unwritten};
 use openehr_its::json::{from_canonical_value, to_canonical_value};
 use openehr_rm::prelude::Composition;
+use openehr_rm::v1_2::model::is_a;
+use openehr_sdt::flat::convert::{rm_from_flat, rm_to_flat};
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
-use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateInputType};
+use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateInputType, WebTemplateNode};
 use serde_json::{Value, json};
 
 /// The time the forms of these tests are opened.
@@ -189,10 +192,82 @@ fn holds_to_one_value(stored: &Value, next: &Value) -> Result<()> {
     Ok(())
 }
 
+/// The events and entries of `tree`, each as its class, name and time.
+fn holders(tree: &Value, found: &mut Vec<String>) {
+    let class = tree
+        .get("_type")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if is_a(class, "ENTRY") || is_a(class, "EVENT") {
+        let text = |at: &str| tree.pointer(at).and_then(Value::as_str).unwrap_or_default();
+        found.push(format!(
+            "{class} {} {}",
+            text("/name/value"),
+            text("/time/value")
+        ));
+    }
+    match tree {
+        Value::Object(members) => members.values().for_each(|below| holders(below, found)),
+        Value::Array(entries) => entries.iter().for_each(|below| holders(below, found)),
+        _ => {}
+    }
+}
+
+/// Holds `emptied`, the version of `stored` with `field` of the form `edited`
+/// cleared, to every entry and event of `stored`, and to taking the value of
+/// the field again.
+fn refill(
+    edited: &EditedComposition,
+    field: &Field,
+    emptied: &Value,
+    stored: &Value,
+    wt: &WebTemplate,
+) -> Result<()> {
+    let (mut before, mut after) = (Vec::new(), Vec::new());
+    holders(stored, &mut before);
+    holders(emptied, &mut after);
+    ensure!(before == after, "cleared, and an entry or an event is gone");
+    let again = EditedComposition::open(&composition(emptied)?, wt, NOW)
+        .context("cleared, and it does not open again")?;
+    let next = again
+        .next(&untouched(&again), wt)
+        .context("cleared, and then saved untouched")?;
+    ensure!(
+        to_canonical_value(&next) == *emptied,
+        "cleared, and then saved untouched"
+    );
+    // A field without a stored value has no status to take.
+    let mut values = untouched(edited);
+    if let Some(status) = &field.status {
+        values.remove(&status.key);
+    }
+    let next = again
+        .next(&values, wt)
+        .context("cleared, and it takes no value again")?;
+    let filled = EditedComposition::open(&next, wt, NOW)?.filled();
+    for input in &field.inputs {
+        ensure!(
+            filled.get(&input.key) == edited.filled().get(&input.key),
+            "cleared, and filled again with another value"
+        );
+    }
+    Ok(())
+}
+
+/// Which fields of a form a test changes and clears.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    /// Each of them.
+    Every,
+    /// The first of each data type, where every field of the corpus takes
+    /// minutes.
+    OnePerType,
+}
+
 /// Opens `stored`, saves it untouched, then changes and clears each field on
 /// its own, and holds each next version to its own change. Answers whether
 /// it opened.
-fn hold(name: &str, stored: &Value, wt: &WebTemplate) -> Result<bool> {
+fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<bool> {
     let edited = match EditedComposition::open(&composition(stored)?, wt, NOW) {
         Ok(edited) => edited,
         // The form refuses what it does not read node by node, so it loses nothing.
@@ -204,7 +279,11 @@ fn hold(name: &str, stored: &Value, wt: &WebTemplate) -> Result<bool> {
     assert_eq!(to_canonical_value(&next), *stored, "{name} untouched");
     let mut before = Vec::new();
     elements(stored, &mut before);
+    let mut seen = BTreeSet::new();
     for field in fields(&edited).filter(|field| field.locked.is_none()) {
+        if scope == Scope::OnePerType && !seen.insert(&field.rm_type) {
+            continue;
+        }
         let at = || format!("{name} {}", field.key);
         if let Some(values) = changed(field, &values) {
             let next = edited.next(&values, wt).with_context(at)?;
@@ -217,8 +296,11 @@ fn hold(name: &str, stored: &Value, wt: &WebTemplate) -> Result<bool> {
         {
             let next = match edited.next(&cleared(field, &values), wt) {
                 Ok(next) => to_canonical_value(&next),
-                // A value the reference model or the template asks is not cleared.
-                Err(Unsaved::Flat(_)) => continue,
+                // A value the reference model asks is not cleared.
+                Err(Unsaved::Form(Unwritten::Value {
+                    refusal: Refusal::Required,
+                    ..
+                })) => continue,
                 Err(error) => return Err(error).with_context(at),
             };
             let mut after = Vec::new();
@@ -230,6 +312,7 @@ fn hold(name: &str, stored: &Value, wt: &WebTemplate) -> Result<bool> {
                 "{} cleared more than itself",
                 at()
             );
+            refill(&edited, field, &next, stored, wt).with_context(at)?;
         }
     }
     Ok(true)
@@ -244,7 +327,12 @@ fn a_stored_composition_changes_only_where_the_form_does() -> Result<()> {
         let example: Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
         // As the reference model writes it, which is what a CDR answers.
         let stored = to_canonical_value(&composition(&example)?);
-        if hold(&template, &stored, &web_template(Path::new(&template))?)? {
+        if hold(
+            &template,
+            &stored,
+            &web_template(Path::new(&template))?,
+            Scope::Every,
+        )? {
             opened += 1;
         }
     }
@@ -358,12 +446,14 @@ fn each_data_type_keeps_the_parts_the_form_does_not_draw() -> Result<()> {
         let mut stored = to_canonical_value(&composition(&example)?);
         with_hidden_parts(&mut stored);
         let stored = to_canonical_value(&composition(&stored)?);
-        hold(&name, &stored, &wt)?;
-        if let Ok(edited) = EditedComposition::open(&composition(&stored)?, &wt, NOW) {
-            for field in fields(&edited) {
-                let (open, locked) = classes.entry(field.rm_type.clone()).or_default();
-                *(if field.locked.is_some() { locked } else { open }) += 1;
-            }
+        assert!(
+            hold(&name, &stored, &wt, Scope::Every)?,
+            "{name} does not open"
+        );
+        let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+        for field in fields(&edited) {
+            let (open, locked) = classes.entry(field.rm_type.clone()).or_default();
+            *(if field.locked.is_some() { locked } else { open }) += 1;
         }
     }
     for class in [
@@ -379,7 +469,6 @@ fn each_data_type_keeps_the_parts_the_form_does_not_draw() -> Result<()> {
         "DV_PARSABLE",
         "DV_PROPORTION",
         "DV_QUANTITY",
-        "DV_SCALE",
         "DV_TEXT",
         "DV_TIME",
         "DV_URI",
@@ -500,7 +589,9 @@ fn a_locked_field_names_its_value_and_takes_no_other() -> Result<()> {
     let field = fields(&edited)
         .find(|field| field.rm_type == "DV_DURATION")
         .context("the duration")?;
-    assert_eq!(field.locked, Some(vec![String::from("PT1.5S")]));
+    let locked = field.locked.as_ref().context("a lock")?;
+    assert_eq!(locked.reason, LockReason::Part);
+    assert_eq!(locked.texts, ["PT1.5S"]);
     let mut values = untouched(&edited);
     assert_eq!(to_canonical_value(&edited.next(&values, &wt)?), stored);
     let input = field.inputs.first().context("an input")?;
@@ -524,5 +615,183 @@ fn a_changed_form_with_an_unknown_key_is_refused() -> Result<()> {
         edited.next(&values, &wt),
         Err(Unsaved::Form(Unwritten::Unknown))
     ));
+    Ok(())
+}
+
+/// Gives the two codes of each scale below `node` the numbers 1.5 and 2.0.
+fn number(node: &mut WebTemplateNode) {
+    if node.rm_type == "DV_SCALE" {
+        let listed = node.inputs.iter_mut().flat_map(|input| &mut input.list);
+        for (value, scale) in listed.zip([1.5, 2.0]) {
+            value.scale = Some(scale);
+        }
+    }
+    node.children.iter_mut().for_each(number);
+}
+
+/// No template of the corpus says which number a code of a scale stands for,
+/// so the numbers are put into its Web Template here. Without them the form
+/// writes no scale.
+#[test]
+fn a_scale_is_changed_when_its_template_numbers_its_codes() -> Result<()> {
+    let path = corpus("", "/scale_list.opt")?;
+    let mut wt = web_template(path.first().context("the template")?)?;
+    let example = example_composition(&wt, DetailLevel::Complete)?;
+    let mut stored = to_canonical_value(&composition(&example)?);
+    with_hidden_parts(&mut stored);
+    let stored = to_canonical_value(&composition(&stored)?);
+    let is_scale = |field: &&Field| field.rm_type == "DV_SCALE";
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let field = fields(&edited).find(is_scale).context("the scale")?;
+    let locked = field.locked.as_ref().context("a lock")?;
+    assert_eq!(locked.reason, LockReason::Kind);
+
+    number(&mut wt.tree);
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let field = fields(&edited).find(is_scale).context("the scale")?;
+    assert_eq!(field.locked, None);
+    assert!(hold("scale_list.opt", &stored, &wt, Scope::Every)?);
+    Ok(())
+}
+
+/// A field the form draws is one it writes: over the templates of the
+/// corpus, each filled field stands in the composition the document gives, and
+/// one the form cannot write says so and refuses a value.
+#[test]
+fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
+    for path in corpus("", ".opt")? {
+        let name = path.to_string_lossy().into_owned();
+        let wt = web_template(&path)?;
+        let form = Form::of(&wt);
+        for field in form.groups.iter().flat_map(|group| &group.fields) {
+            let mut values = Values::new();
+            for input in &field.inputs {
+                // `|other` is the free text beside a code, never with it.
+                if input.suffix.as_deref() != Some("other") {
+                    values.insert(input.key.clone(), another(field, input, None));
+                }
+            }
+            let context = FlatDocument::from([
+                (
+                    String::from("ctx/language"),
+                    FlatValue::Text(String::from("en")),
+                ),
+                (
+                    String::from("ctx/territory"),
+                    FlatValue::Text(String::from("NL")),
+                ),
+                (
+                    String::from("ctx/composer_name"),
+                    FlatValue::Text(String::from("Sam Example")),
+                ),
+            ]);
+            let document = match form.document(&values, context) {
+                Ok(document) => document,
+                Err(Unwritten::Value {
+                    refusal: Refusal::Locked,
+                    ..
+                }) if field.locked.is_some() => continue,
+                Err(error) => anyhow::bail!("{name} {}: {error:?}", field.key),
+            };
+            let Value::Object(document) = serde_json::to_value(document)? else {
+                anyhow::bail!("a FLAT document is an object");
+            };
+            let composition = rm_from_flat(&document, &wt, NOW)
+                .with_context(|| format!("{name} {}", field.key))?;
+            let read = rm_to_flat(&composition, &wt);
+            ensure!(
+                !read.keys().any(|key| key.ends_with("|raw")),
+                "{name} {} is a value of another class",
+                field.key
+            );
+            ensure!(
+                read.keys().any(|key| key.starts_with(field.key.as_str())),
+                "{name} {} was left out",
+                field.key
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Over a composition built from every CKM template of the corpus: a field
+/// changes only its own value, and a cleared one leaves its entry and takes a
+/// value again.
+#[test]
+fn each_ckm_template_changes_only_where_its_form_does() -> Result<()> {
+    let mut opened = 0;
+    for path in corpus("ckm", ".opt")? {
+        let name = path.to_string_lossy().into_owned();
+        let wt = web_template(&path)?;
+        for level in [DetailLevel::Complete, DetailLevel::Required] {
+            let example = example_composition(&wt, level)?;
+            let stored = to_canonical_value(&composition(&example)?);
+            if hold(&name, &stored, &wt, Scope::OnePerType)? {
+                opened += 1;
+            }
+        }
+    }
+    assert!(opened >= 23, "{opened} opened");
+    Ok(())
+}
+
+/// The diagnosis of a problem list entry is cleared: the entry stays with the
+/// participation and the link the form does not draw, and the form says what
+/// goes and what stays.
+#[test]
+fn an_entry_stays_when_its_only_value_is_cleared() -> Result<()> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cdr");
+    let version: Value = serde_json::from_str(&std::fs::read_to_string(
+        folder.join("composition-version-1.json"),
+    )?)?;
+    let mut stored = version.get("data").context("a composition")?.clone();
+    with_hidden_parts(&mut stored);
+    let stored = to_canonical_value(&composition(&stored)?);
+    let path = corpus("ckm", "/vital-signs.opt")?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let field = fields(&edited)
+        .find(|field| field.key.ends_with("/temperature"))
+        .context("the temperature")?;
+    let clearing = field.clearing.as_ref().context("what goes")?;
+    assert_eq!(clearing.stays, "Body temperature");
+    assert!(clearing.parts.iter().any(|part| part == "links"));
+    let next = to_canonical_value(&edited.next(&cleared(field, &untouched(&edited)), &wt)?);
+    let entry = next.pointer("/content/0").context("the entry")?;
+    assert_eq!(
+        entry.get("other_participations"),
+        stored.pointer("/content/0/other_participations")
+    );
+    assert_eq!(entry.pointer("/data/events/0/data/items"), None);
+    Ok(())
+}
+
+/// A second event is stored: the form shows the first, says that there is
+/// more, and leaves the second alone.
+#[test]
+fn the_form_counts_the_values_it_does_not_show() -> Result<()> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cdr");
+    let version: Value = serde_json::from_str(&std::fs::read_to_string(
+        folder.join("composition-version-1.json"),
+    )?)?;
+    let mut stored = version.get("data").context("a composition")?.clone();
+    let events = stored
+        .pointer_mut("/content/0/data/events")
+        .and_then(Value::as_array_mut)
+        .context("the events")?;
+    let mut second = events.first().context("an event")?.clone();
+    second["time"] = json!({"_type": "DV_DATE_TIME", "value": "2026-12-18T12:42:00Z"});
+    events.push(second);
+    let path = corpus("ckm", "/vital-signs.opt")?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let more: Vec<usize> = edited
+        .form()
+        .groups
+        .iter()
+        .map(|group| group.more)
+        .collect();
+    assert_eq!(more.first(), Some(&1));
+    assert_eq!(more.iter().sum::<usize>(), 1);
     Ok(())
 }

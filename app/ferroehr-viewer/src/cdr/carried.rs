@@ -116,19 +116,25 @@ impl<T: Serialize + DeserializeOwned> Stored<T> {
     /// and `wanted`, what it writes with the person's changes.
     ///
     /// With no difference the answer equals the object. `cleared` holds the
-    /// marks of the elements the person took out.
+    /// marks of the elements the person took out, which `wanted` may still
+    /// hold: they are taken out of the object itself, so the entry and the
+    /// event they stand in stay with what else they hold. A cluster that is
+    /// left without items goes with its last one (RM `CLUSTER.items`, 1..1).
+    ///
+    /// The form takes out no event and no activity.
     ///
     /// # Errors
     /// Returns [`CarryError::Unplaced`] for a change with no certain place in
     /// the object and for one that would take out an element that is not in
-    /// `cleared`, such as one the form does not show, and [`CarryError::Shape`] when the carried object is no
-    /// `T`.
+    /// `cleared`, such as one the form does not show, and
+    /// [`CarryError::Shape`] when the carried object is no `T`.
     pub fn next(&self, shown: &T, wanted: &T, cleared: &BTreeSet<String>) -> Result<T, CarryError> {
         let mut next = Place::default().carried(
             &self.tree,
             &to_canonical_value(shown),
             &to_canonical_value(wanted),
         )?;
+        take_out(&mut next, cleared);
         self.keeps_elements(&next, cleared)?;
         for_members(&mut next, &mut |node| self.unmark(node));
         from_canonical_value(&next).map_err(CarryError::Shape)
@@ -179,6 +185,40 @@ impl<T: Serialize + DeserializeOwned> Stored<T> {
             }
             None => {}
         }
+    }
+}
+
+/// Takes the elements of the marks `cleared` out of the lists of `tree`, with
+/// each cluster that is left without items.
+fn take_out(tree: &mut Value, cleared: &BTreeSet<String>) {
+    let class_is =
+        |entry: &Value, class: &str| entry.get("_type").and_then(Value::as_str) == Some(class);
+    match tree {
+        Value::Object(members) => {
+            let mut emptied = Vec::new();
+            for (name, below) in members.iter_mut() {
+                let held = below.as_array().is_some_and(|entries| !entries.is_empty());
+                take_out(below, cleared);
+                if held && below.as_array().is_some_and(Vec::is_empty) {
+                    emptied.push(name.clone());
+                }
+            }
+            for name in emptied {
+                members.remove(&name);
+            }
+        }
+        Value::Array(entries) => {
+            for entry in entries.iter_mut() {
+                take_out(entry, cleared);
+            }
+            entries.retain(|entry| {
+                let taken = class_is(entry, "ELEMENT")
+                    && mark_of(entry).is_some_and(|mark| cleared.contains(mark));
+                let empty = class_is(entry, "CLUSTER") && entry.get("items").is_none();
+                !taken && !empty
+            });
+        }
+        _ => {}
     }
 }
 
@@ -254,6 +294,21 @@ fn holds_values(value: &Value) -> bool {
         )
 }
 
+/// Whether `one` and `other` are written as one template node of one class.
+fn is_same_node(one: &Value, other: &Value) -> bool {
+    let same = |name: &str| one.get(name) == other.get(name);
+    holds_values(one) && same("_type") && same("archetype_node_id")
+}
+
+/// `node` without the entries of its lists.
+fn without_lists(node: &Value) -> Value {
+    let mut node = node.clone();
+    if let Value::Object(members) = &mut node {
+        members.retain(|_, value| !value.is_array());
+    }
+    node
+}
+
 /// The entries of `list`, none for an absent one; `None` for no list.
 fn entries(list: Option<&Value>) -> Option<&[Value]> {
     match list {
@@ -295,6 +350,42 @@ impl<'v> Marked<'v> {
     }
 }
 
+/// Whether `entry` is an event or an activity, which FLAT writes without a
+/// uid (Simplified Formats `master05`), so an empty one carries no mark.
+fn takes_no_mark(entry: &Value) -> bool {
+    matches!(
+        entry.get("_type").and_then(Value::as_str),
+        Some("POINT_EVENT" | "INTERVAL_EVENT" | "ACTIVITY")
+    )
+}
+
+/// Whether `one` and `other` are of one template node, and of one time when
+/// `timed` asks it.
+fn alike(one: &Value, other: &Value, timed: bool) -> bool {
+    let same = |at: &str| one.pointer(at) == other.pointer(at);
+    same("/_type") && same("/archetype_node_id") && (!timed || same("/time/value"))
+}
+
+/// The held entry an event or an activity without a mark is: the only one of
+/// its node, or of its node and time, in each of the `lists` of entries no
+/// mark names, the first of them the held one. The form takes out no such
+/// entry, so the one it wrote before is the one it writes after. `None` when
+/// more of them are alike.
+fn only_one_like(entry: &Value, lists: [&[(usize, &Value)]; 3]) -> Option<usize> {
+    if !takes_no_mark(entry) {
+        return None;
+    }
+    [false, true].into_iter().find_map(|timed| {
+        let mut slots = lists.into_iter().map(|list| {
+            let mut among = list.iter().filter(|(_, other)| alike(entry, other, timed));
+            let (slot, _) = among.next()?;
+            among.next().is_none().then_some(*slot)
+        });
+        let held = slots.next()??;
+        slots.all(|slot| slot.is_some()).then_some(held)
+    })
+}
+
 /// Where in the stored object the comparison stands.
 #[derive(Clone, Default)]
 struct Place {
@@ -329,15 +420,12 @@ impl Place {
         if shown == wanted {
             return Ok(stored.clone());
         }
-        let one_node = [shown, wanted].into_iter().all(|other| {
-            holds_values(other)
-                && other.get("_type") == stored.get("_type")
-                && other.get("archetype_node_id") == stored.get("archetype_node_id")
-        }) && mark_of(shown) == mark_of(wanted);
+        let one_node = [shown, wanted]
+            .into_iter()
+            .all(|other| is_same_node(stored, other))
+            && mark_of(shown) == mark_of(wanted);
         match (stored, shown, wanted) {
-            (Value::Object(held), Value::Object(from), Value::Object(to))
-                if one_node && holds_values(stored) =>
-            {
+            (Value::Object(held), Value::Object(from), Value::Object(to)) if one_node => {
                 self.members(held, from, to)
             }
             // A data value, a node of another class, or a new node: the person's own.
@@ -373,6 +461,10 @@ impl Place {
                     (Some(kept), Some(before), Some(after)) => {
                         Some(place.carried(kept, before, after)?)
                     }
+                    // A structure the object holds without anything the form shows, such as an empty tree.
+                    (Some(kept), None, Some(after)) if is_same_node(kept, after) => {
+                        Some(place.carried(kept, &without_lists(after), after)?)
+                    }
                     // The object holds something here that the form did not show.
                     (Some(kept), None, Some(after)) if kept != after => {
                         return Err(place.unplaced());
@@ -391,12 +483,36 @@ impl Place {
     /// The entries of `held` with what `to` changes of `from`, in the order
     /// of `to`. An entry the form does not show stays behind the shown entry
     /// it stood behind, or behind the one before that when it is gone.
-    fn list(&self, held: &[Value], from: &[Value], to: &[Value]) -> Result<Vec<Value>, Unplaced> {
+    fn list<'v>(
+        &self,
+        held: &'v [Value],
+        from: &'v [Value],
+        to: &'v [Value],
+    ) -> Result<Vec<Value>, Unplaced> {
         let marked = Marked::of(held);
+        let named: BTreeSet<usize> = [from, to]
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| marked.slot(entry))
+            .collect();
+        let unnamed = |list: &'v [Value]| -> Vec<(usize, &'v Value)> {
+            let entries = list.iter().enumerate();
+            entries
+                .filter(|(_, entry)| marked.slot(entry).is_none())
+                .collect()
+        };
+        let mut held_unnamed: Vec<(usize, &Value)> = held.iter().enumerate().collect();
+        held_unnamed.retain(|(slot, _)| !named.contains(slot));
+        let (from_unnamed, to_unnamed) = (unnamed(from), unnamed(to));
+        let slot_of = |entry: &Value| {
+            marked
+                .slot(entry)
+                .or_else(|| only_one_like(entry, [&held_unnamed, &from_unnamed, &to_unnamed]))
+        };
         // An entry the form writes without a mark is known to be untouched, or not known at all.
         let unknown = |list: &[Value]| -> Vec<Value> {
             list.iter()
-                .filter(|entry| marked.slot(entry).is_none())
+                .filter(|entry| slot_of(entry).is_none())
                 .cloned()
                 .collect()
         };
@@ -407,14 +523,14 @@ impl Place {
         }
         let mut shown: BTreeMap<usize, &Value> = BTreeMap::new();
         for entry in from {
-            if let Some(slot) = marked.slot(entry)
+            if let Some(slot) = slot_of(entry)
                 && shown.insert(slot, entry).is_some()
             {
                 return Err(self.unplaced());
             }
         }
         let mut wanted: BTreeSet<usize> = BTreeSet::new();
-        for slot in to.iter().filter_map(|entry| marked.slot(entry)) {
+        for slot in to.iter().filter_map(&slot_of) {
             if !shown.contains_key(&slot) || !wanted.insert(slot) {
                 return Err(self.unplaced());
             }
@@ -432,7 +548,7 @@ impl Place {
         let mut hidden = |after: Option<usize>| behind.remove(&after).unwrap_or_default();
         let mut next: Vec<Value> = hidden(None).into_iter().cloned().collect();
         for entry in to {
-            let slot = marked.slot(entry);
+            let slot = slot_of(entry);
             match slot.and_then(|slot| Some((held.get(slot)?, shown.get(&slot)?))) {
                 Some((kept, before)) => next.push(self.carried(kept, before, entry)?),
                 // Untouched and nameless: its stored self is among the hidden ones.
@@ -666,6 +782,111 @@ mod tests {
         );
         let mut expected = stored.clone();
         expected["items"][1]["items"][0]["value"]["value"] = json!("z");
+        assert_eq!(next.expect("carried"), expected);
+    }
+
+    fn event(time: &str, items: &[Value]) -> Value {
+        json!({
+            "_type": "POINT_EVENT",
+            "archetype_node_id": "at3",
+            "links": [{"_type": "LINK", "meaning": time}],
+            "time": {"_type": "DV_DATE_TIME", "value": time},
+            "data": {"_type": "ITEM_TREE", "archetype_node_id": "at0", "items": items},
+        })
+    }
+
+    /// The form writes neither the mark nor the links of an event.
+    fn without_event_marks(history: &mut Value) {
+        for event in history["events"].as_array_mut().expect("the events") {
+            let members = event.as_object_mut().expect("an event");
+            members.remove(UID);
+            members.remove("links");
+            event["data"].as_object_mut().expect("a tree").remove(UID);
+        }
+    }
+
+    fn history(events: &[Value]) -> Value {
+        json!({"_type": "HISTORY", "archetype_node_id": "at2", "events": events})
+    }
+
+    /// An empty event has no mark in it, and its node and time say which one
+    /// it is.
+    #[test]
+    fn an_empty_event_is_filled_beside_the_others() {
+        let stored = history(&[event("10:00", &[linked("a")]), event("11:00", &[])]);
+        let new = element("at1", "Diagnosis", "b");
+        let next = edited(&stored, without_event_marks, |wanted| {
+            wanted["events"][1]["data"]["items"] = json!([new]);
+        });
+        assert_eq!(
+            next.expect("carried"),
+            history(&[
+                event("10:00", &[linked("a")]),
+                event("11:00", std::slice::from_ref(&new))
+            ])
+        );
+    }
+
+    /// The form does not write the protocol the entry holds without items.
+    #[test]
+    fn an_empty_tree_the_form_does_not_write_is_filled() {
+        let mut stored = json!({"_type": "EVALUATION", "archetype_node_id": "at0000"});
+        let protocol = json!({
+            "_type": "ITEM_TREE",
+            "archetype_node_id": "at7",
+            "name": {"_type": "DV_TEXT", "value": "Its own name"},
+        });
+        stored["protocol"] = protocol.clone();
+        let mut shown = stored.clone();
+        shown.as_object_mut().expect("an entry").remove("protocol");
+        let new = element("at1", "Updated", "b");
+        let mut wanted = shown.clone();
+        wanted["protocol"] = json!({
+            "_type": "ITEM_TREE",
+            "archetype_node_id": "at7",
+            "name": {"_type": "DV_TEXT", "value": "at7"},
+            "items": [new],
+        });
+        let mut expected = stored.clone();
+        expected["protocol"]["items"] = json!([new]);
+        assert_eq!(next(&stored, &shown, &wanted).expect("carried"), expected);
+    }
+
+    #[test]
+    fn a_change_of_one_of_two_empty_events_of_one_time_is_refused() {
+        let stored = history(&[event("10:00", &[]), event("10:00", &[])]);
+        let next = edited(&stored, without_event_marks, |wanted| {
+            wanted["events"][1]["data"]["items"] = json!([element("at1", "Diagnosis", "b")]);
+        });
+        assert!(matches!(next, Err(CarryError::Unplaced(_))));
+    }
+
+    /// The person clears the only element of a tree and both of a cluster.
+    #[test]
+    fn a_cleared_element_leaves_its_tree_and_takes_an_empty_cluster() {
+        let stored = history(&[
+            event("10:00", &[linked("a")]),
+            event(
+                "11:00",
+                &[cluster(&[linked("b"), linked("c")]), linked("d")],
+            ),
+        ]);
+        let held = Stored::of(&stored).expect("a marked copy");
+        let mark = |at: &str| {
+            let node = held.tree().pointer(at).expect("a node");
+            mark_of(node).expect("a mark").to_owned()
+        };
+        let cleared = BTreeSet::from([
+            mark("/events/0/data/items/0"),
+            mark("/events/1/data/items/0/items/0"),
+            mark("/events/1/data/items/0/items/1"),
+        ]);
+        let next = held.next(held.marked(), held.marked(), &cleared);
+        let mut expected = history(&[event("10:00", &[]), event("11:00", &[linked("d")])]);
+        expected["events"][0]["data"]
+            .as_object_mut()
+            .expect("a tree")
+            .remove("items");
         assert_eq!(next.expect("carried"), expected);
     }
 

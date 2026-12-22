@@ -17,7 +17,8 @@ use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duratio
 use openehr_base::v1_3::foundation_types::time::iso8601_duration_impl::DurationDesignator;
 use openehr_sdt::flat::form::{FormField, form_fields};
 use openehr_sdt::flat::webtemplate::model::{
-    WebTemplate, WebTemplateInput, WebTemplateInputType, WebTemplateNode, WebTemplateRange,
+    WebTemplate, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType, WebTemplateNode,
+    WebTemplateRange,
 };
 use serde::Serialize;
 
@@ -150,6 +151,61 @@ impl Input {
     }
 }
 
+/// Why the form does not write a field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LockReason {
+    /// The inputs cannot say a value of this kind.
+    Kind,
+    /// The stored value is of another kind than the field.
+    OtherKind,
+    /// The stored value is not in the template's list.
+    Unlisted,
+    /// The stored value has a part no input asks, such as the fraction of a
+    /// duration.
+    Part,
+    /// Where the value stands in the stored composition is not certain.
+    Place,
+}
+
+/// A field the form does not write.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct Locked {
+    /// Why.
+    pub reason: LockReason,
+    /// The stored value as text, none when the version holds none.
+    pub texts: Vec<String>,
+}
+
+impl std::fmt::Debug for Locked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Locked")
+            .field("reason", &self.reason)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What clearing a field takes out of the composition, and what stays.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct Clearing {
+    /// What goes with the value, by RM attribute.
+    pub parts: Vec<String>,
+    /// The names of the clusters around it, the nearest first, each of which
+    /// goes when nothing is left in it.
+    pub clusters: Vec<String>,
+    /// The name of the entry that stays.
+    pub stays: String,
+}
+
+impl std::fmt::Debug for Clearing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Clearing")
+            .field("parts", &self.parts)
+            .field("clusters", &self.clusters.len())
+            .finish_non_exhaustive()
+    }
+}
+
 /// One field of the form: a node of the template that carries inputs.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -172,10 +228,22 @@ pub struct Field {
     /// show, by RM attribute: it goes when the value changes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub goes: Vec<String>,
-    /// The stored value as text, for one the form cannot carry and so does
-    /// not change.
+    /// The value and the reason of a field the form does not write.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub locked: Option<Vec<String>>,
+    pub locked: Option<Locked>,
+    /// What clearing the field takes out, for one with a stored value in an
+    /// element of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clearing: Option<Clearing>,
+}
+
+/// Whether a group has no stored value beside those it shows.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde calls `skip_serializing_if` with a reference"
+)]
+fn is_none_more(more: &usize) -> bool {
+    *more == 0
 }
 
 /// The fields under one item of the composition.
@@ -188,6 +256,10 @@ pub struct Group {
     pub archetype: Option<String>,
     /// Its fields, in the template's order.
     pub fields: Vec<Field>,
+    /// How many stored values of the item the form does not show, such as
+    /// those of a second event.
+    #[serde(skip_serializing_if = "is_none_more")]
+    pub more: usize,
 }
 
 /// The form a template builds.
@@ -216,6 +288,9 @@ pub enum Refusal {
     /// A decimal input's value that is no finite number.
     #[error("not a number")]
     Decimal,
+    /// No value for a field the reference model asks one of.
+    #[error("a value is required")]
+    Required,
     /// A value the form has no way to write, or one for a field whose stored
     /// value it cannot carry.
     #[error("the form does not write this value")]
@@ -232,6 +307,7 @@ impl Refusal {
             Self::Integer => "integer",
             Self::Decimal => "decimal",
             Self::Locked => "locked",
+            Self::Required => "required",
         }
     }
 }
@@ -258,6 +334,62 @@ pub(crate) fn text_of(value: &FlatValue) -> String {
         FlatValue::Decimal(value) => value.to_string(),
         FlatValue::Text(value) => value.clone(),
     }
+}
+
+/// The kinds of proportion in the order of their RM codes (RM
+/// `PROPORTION_KIND`), as the Web Template names them.
+const PROPORTION_KINDS: [&str; 5] = [
+    "ratio",
+    "unitary",
+    "percent",
+    "fraction",
+    "integer_fraction",
+];
+
+/// Whether the inputs of a field of `node` cannot say its value: a scale
+/// whose template does not say which number each listed code stands for, and a
+/// multimedia, since no input asks its media type
+/// (RM `DV_MULTIMEDIA.media_type`, 1..1).
+fn is_unwritable(node: &WebTemplateNode) -> bool {
+    let numbered = |number: fn(&WebTemplateCodedValue) -> bool| {
+        let mut listed = node.inputs.iter().flat_map(|input| &input.list).peekable();
+        listed.peek().is_some() && listed.all(number)
+    };
+    match node.rm_type.as_str() {
+        "DV_ORDINAL" => !numbered(|value| value.ordinal.is_some()),
+        "DV_SCALE" => !numbered(|value| value.scale.is_some()),
+        "DV_MULTIMEDIA" => true,
+        _ => false,
+    }
+}
+
+/// The input of the kind of a proportion, over the kinds the template allows.
+///
+/// NOTE: Simplified Formats `master05`, `DV_PROPORTION`: `|type` is required, and the Web Template
+/// has inputs for the numerator and the denominator alone.
+fn proportion_type(field: &FormField<'_>) -> Option<Input> {
+    let choices: Vec<Choice> = (0..)
+        .zip(PROPORTION_KINDS)
+        .filter(|(_, kind)| {
+            field
+                .node
+                .proportion_types
+                .iter()
+                .any(|allowed| allowed == kind)
+        })
+        .map(|(code, kind): (u8, _)| Choice {
+            value: code.to_string(),
+            label: kind.to_owned(),
+            bounds: None,
+        })
+        .collect();
+    (field.node.rm_type == "DV_PROPORTION").then(|| Input {
+        key: format!("{}|type", field.key),
+        suffix: Some(String::from("type")),
+        kind: WebTemplateInputType::Integer,
+        choices,
+        bounds: None,
+    })
 }
 
 /// The components of a duration by the suffix of their input, in the order
@@ -331,20 +463,27 @@ fn label(node: &WebTemplateNode) -> String {
 
 impl Field {
     fn of(field: &FormField<'_>) -> Self {
+        let inputs: Vec<Input> = field
+            .node
+            .inputs
+            .iter()
+            .map(|input| Input::of(&field.key, input))
+            .chain(proportion_type(field))
+            .collect();
+        let unwritten = is_unwritable(field.node);
         Self {
             key: field.key.clone(),
             label: label(field.node),
             required: field.node.min.is_some_and(|min| min >= 1),
             rm_type: field.node.rm_type.clone(),
-            inputs: field
-                .node
-                .inputs
-                .iter()
-                .map(|input| Input::of(&field.key, input))
-                .collect(),
+            inputs,
             status: None,
             goes: Vec::new(),
-            locked: None,
+            locked: unwritten.then(|| Locked {
+                reason: LockReason::Kind,
+                texts: Vec::new(),
+            }),
+            clearing: None,
         }
     }
 
@@ -378,17 +517,13 @@ impl Field {
         }
     }
 
-    /// Whether the field is a scale of values the template does not list, so
-    /// the number its input asks names no value to write.
-    fn is_unlisted_scale(&self) -> bool {
-        matches!(self.rm_type.as_str(), "DV_ORDINAL" | "DV_SCALE")
-            && self.inputs.iter().all(|input| input.choices.is_empty())
-    }
-
-    /// Whether the texts of `document` the field's inputs show say its whole
-    /// value: a coded one in the list of its input, a duration in whole
-    /// numbers of the components the template asks.
-    pub(crate) fn shows(&self, document: &FlatDocument) -> bool {
+    /// Why the texts of `document` the field's inputs show do not say its
+    /// whole value, `None` when they do: a coded one is in the list of its
+    /// input, a duration in whole numbers of the components the template asks.
+    pub(crate) fn unshown(&self, document: &FlatDocument) -> Option<LockReason> {
+        if let Some(locked) = &self.locked {
+            return Some(locked.reason);
+        }
         let held: Vec<(&Input, String)> = self
             .inputs
             .iter()
@@ -399,10 +534,15 @@ impl Field {
                 .get(&self.key)
                 .and_then(|text| duration_components(&text_of(text)))
                 .is_some_and(|components| components.len() == held.len());
-        whole
-            && !self.is_unlisted_scale()
-            && !held.is_empty()
-            && held.iter().all(|(input, text)| input.value(text).is_ok())
+        if held.is_empty() || !whole {
+            return Some(LockReason::Part);
+        }
+        held.iter()
+            .find_map(|(input, text)| input.value(text).err())
+            .map(|refusal| match refusal {
+                Refusal::Choice => LockReason::Unlisted,
+                _ => LockReason::OtherKind,
+            })
     }
 
     /// Writes the posted `values` of the field into `document`; none of its
@@ -428,7 +568,7 @@ impl Field {
                 key: input.key.clone(),
                 refusal,
             };
-            if self.is_unlisted_scale() {
+            if self.locked.is_some() {
                 return Err(refused(Refusal::Locked));
             }
             let value = input.value(text).map_err(refused)?;
@@ -505,6 +645,7 @@ impl Form {
                         .filter(|id| id.starts_with("openEHR-"))
                         .map(|id| id.strip_prefix("openEHR-EHR-").unwrap_or(id).to_owned()),
                     fields: under,
+                    more: 0,
                 });
             }
         }

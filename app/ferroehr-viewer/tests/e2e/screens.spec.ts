@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+import { randomUUID } from 'node:crypto';
+
 import { expect, test, type Page } from '@playwright/test';
 
 import { capture } from './capture';
@@ -283,6 +285,8 @@ test('a composition edited as a new version', async ({ page }) => {
     );
     await page.getByRole('link', { name: 'Edit as a new version' }).click();
     await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('37.2');
+    await expect(page.getByText('A new value drops: normal status.')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Status of Weight' })).toHaveText('~ about');
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.9');
     await page
         .getByRole('textbox', { name: 'Reason for the change' })
@@ -290,6 +294,43 @@ test('a composition edited as a new version', async ({ page }) => {
     await capture(page, 'composition-edit');
     await page.getByRole('button', { name: 'Save version 3' }).click();
     await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
+});
+
+test('a value stored as less than 5 stays so through a save that changes nothing', async ({ page }) => {
+    // A composition of its own, so no other journey saves a version of it.
+    const edit = (version: number) =>
+        `/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/${object}::example.cdr::${version}/edit`;
+    const object = randomUUID();
+    const status = page.getByRole('combobox', { name: 'Status of Weight' });
+    const weight = page.getByRole('textbox', { name: /^Weight/ });
+    const reason = page.getByRole('textbox', { name: 'Reason for the change' });
+    await page.goto(edit(2));
+    await weight.fill('5');
+    await status.click();
+    await page.getByRole('option', { name: '< less than' }).click();
+    await reason.fill('Below what the scale reads');
+    await page.getByRole('button', { name: 'Save version 3' }).click();
+    await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
+    await page.goto(edit(3));
+    await expect(status).toHaveText('< less than');
+    await expect(weight).toHaveValue('5');
+    await reason.fill('Nothing changed');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
+    await page.goto(edit(4));
+    await expect(status).toHaveText('< less than');
+    await expect(weight).toHaveValue('5');
+});
+
+test('a cleared value says what goes and what stays', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2/edit',
+    );
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('');
+    await expect(
+        page.getByText('Will be saved without this value. Body temperature itself stays. Also goes: normal status.'),
+    ).toBeVisible();
+    await capture(page, 'composition-edit-cleared');
 });
 
 test('a newer version keeps the edited input', async ({ page }) => {

@@ -1,1 +1,0 @@
-- The EHR viewer's template form writes a quantity's unit under `|units`, so a composition committed from the form no longer makes the CDR log the warning about the deprecated `|unit`.

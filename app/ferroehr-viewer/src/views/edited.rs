@@ -25,8 +25,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use openehr_its::json::to_canonical_value;
 use openehr_rm::prelude::Composition;
-use openehr_rm::v1_2::model::is_a;
+use openehr_rm::v1_2::model::{attribute, is_a};
 use openehr_sdt::flat::attribute_keys::{KeyForm, attribute_of_key};
 use openehr_sdt::flat::convert::{rm_from_flat, rm_to_flat};
 use openehr_sdt::flat::error::FlatError;
@@ -35,7 +36,9 @@ use serde_json::{Map, Value};
 
 use crate::cdr::carried::{CarryError, Stored};
 use crate::cdr::compose::{FlatDocument, FlatValue};
-use crate::views::form::{Choice, Field, Form, Input, Refusal, Unwritten, given, text_of};
+use crate::views::form::{
+    Choice, Clearing, Field, Form, Input, LockReason, Locked, Refusal, Unwritten, given, text_of,
+};
 
 /// The values of `magnitude_status` (RM `DV_QUANTIFIED`, invariant
 /// `Magnitude_status_valid`).
@@ -79,14 +82,21 @@ impl Unopened {
 #[non_exhaustive]
 pub enum Unsaved {
     /// A posted value is no value of the form.
-    #[error("the form gives no document")]
+    #[error("the form gives no document: {0:?}")]
     Form(Unwritten),
     /// The changed document is no composition of the template.
     #[error("the changed form gives no composition")]
     Flat(#[source] FlatError),
     /// A change has no certain place in the stored composition.
     #[error("the change does not go into the stored composition")]
-    Carry(#[from] CarryError),
+    Carry {
+        /// The key of the input whose change it is, `None` when each
+        /// change alone has a place.
+        key: Option<String>,
+        /// Why.
+        #[source]
+        source: CarryError,
+    },
 }
 
 /// A stored composition with the form it is edited in.
@@ -99,6 +109,8 @@ pub struct EditedComposition {
     /// The time the document's defaults take, the same for both writings.
     now: String,
     form: Form,
+    /// The keys of the fields the reference model asks a value of.
+    mandatory: BTreeSet<String>,
 }
 
 impl std::fmt::Debug for EditedComposition {
@@ -122,19 +134,28 @@ impl EditedComposition {
         let document: FlatDocument =
             serde_json::from_value(Value::Object(flat)).map_err(Unopened::Value)?;
         let places = Places::of(&stored, &document, &wt.tree.id);
-        if !places.each_once() {
+        if !places.each_once(&to_canonical_value(&shown)) {
             return Err(Unopened::Nodes);
         }
         let mut form = Form::of(wt);
-        for field in form.groups.iter_mut().flat_map(|group| &mut group.fields) {
-            places.describe(field);
+        for group in &mut form.groups {
+            for field in &mut group.fields {
+                places.describe(field);
+            }
+            group.more = places.more(&group.fields);
         }
+        let mandatory = form
+            .fields()
+            .filter(|field| places.is_mandatory(&field.key))
+            .map(|field| field.key.clone())
+            .collect();
         Ok(Self {
             stored,
             document,
             shown,
             now: now.to_owned(),
             form,
+            mandatory,
         })
     }
 
@@ -175,6 +196,40 @@ impl EditedComposition {
         values: &BTreeMap<String, Option<String>>,
         wt: &WebTemplate,
     ) -> Result<Composition, Unsaved> {
+        let carried = self.carry(values, wt)?;
+        carried.map_err(|source| {
+            let refused_alone = |field: &&Field| {
+                let mut alone = self.untouched();
+                for input in field.all_inputs() {
+                    alone.insert(input.key.clone(), values.get(&input.key).cloned().flatten());
+                }
+                matches!(self.carry(&alone, wt), Ok(Err(_)))
+            };
+            let filled = self.filled();
+            let key = self
+                .form
+                .fields()
+                .filter(|field| !is_unchanged(field, values, &filled))
+                .find(refused_alone)
+                .map(first_input);
+            Unsaved::Carry { key, source }
+        })
+    }
+
+    /// The values the form posts when nobody touched it.
+    fn untouched(&self) -> BTreeMap<String, Option<String>> {
+        self.filled()
+            .into_iter()
+            .map(|(key, text)| (key, Some(text)))
+            .collect()
+    }
+
+    /// The stored composition with the changes of `values` carried into it.
+    fn carry(
+        &self,
+        values: &BTreeMap<String, Option<String>>,
+        wt: &WebTemplate,
+    ) -> Result<Result<Composition, CarryError>, Unsaved> {
         let amended = self.amended(values).map_err(Unsaved::Form)?;
         let flat: Map<String, Value> = amended
             .document
@@ -194,66 +249,101 @@ impl EditedComposition {
                 refusal: Refusal::Locked,
             }));
         }
-        Ok(self.stored.next(&self.shown, &wanted, &amended.cleared)?)
+        Ok(self.stored.next(&self.shown, &wanted, &amended.cleared))
     }
 
-    /// The FLAT document with the changed fields of `values`.
+    /// The FLAT document with the changed fields of `values`. A cleared value
+    /// that has an element of its own stays in it and leaves by its mark, so
+    /// the document takes no node out.
     fn amended(&self, values: &BTreeMap<String, Option<String>>) -> Result<Amended, Unwritten> {
         self.form.knows(values)?;
         let filled = self.filled();
-        let unit_kept = |field: &Field| {
-            let units = format!("{}|units", field.key);
-            given(values.get(&units)) == filled.get(&units).map(|text| text.trim())
-        };
-        let mut document = self.document.clone();
-        let (mut written_fields, mut emptied) = (Vec::new(), Vec::new());
+        let (mut document, mut written) = (self.document.clone(), Vec::new());
+        let mut emptied = Vec::new();
         for field in self.form.fields() {
-            let unchanged = field
-                .all_inputs()
-                .all(|input| given(values.get(&input.key)) == given_text(filled.get(&input.key)));
-            if unchanged {
+            if is_unchanged(field, values, &filled) {
                 continue;
             }
             if field.locked.is_some() {
                 return Err(Unwritten::Value {
-                    key: field.key.clone(),
+                    key: first_input(field),
                     refusal: Refusal::Locked,
                 });
             }
-            let written = field
+            if field
                 .inputs
                 .iter()
-                .any(|input| given(values.get(&input.key)).is_some());
+                .all(|input| given(values.get(&input.key)).is_none())
+            {
+                if self.mandatory.contains(&field.key) {
+                    return Err(Unwritten::Value {
+                        key: first_input(field),
+                        refusal: Refusal::Required,
+                    });
+                }
+                emptied.push(field);
+                continue;
+            }
+            let units = format!("{}|units", field.key);
+            let unit_kept = given(values.get(&units)) == given_text(filled.get(&units));
             let element = element_of(&field.key, &document);
             document.retain(|key, _| {
                 if let Some(rest) = below(key, &field.key)
                     && !is_of_the_element(rest)
                 {
-                    return written && stays_with(field, rest, unit_kept(field));
+                    return stays_with(field, rest, unit_kept);
                 }
                 // NOTE: RM `ELEMENT`, `Inv_null_flavour_indicated`: a value and a null flavour exclude each other.
-                !(written
-                    && element
-                        .as_deref()
-                        .is_some_and(|element| below(key, element).is_some_and(says_why_null)))
+                !element
+                    .as_deref()
+                    .is_some_and(|element| below(key, element).is_some_and(says_why_null))
             });
-            if written {
-                field.write(values, &mut document)?;
-                written_fields.push(field.key.clone());
-            } else {
-                emptied.push(field.key.clone());
-            }
+            field.write(values, &mut document)?;
+            written.push(field.key.clone());
         }
         let mut cleared = BTreeSet::new();
-        for key in &emptied {
-            prune(key, &mut document, &mut cleared);
+        for field in emptied {
+            let element = element_of(&field.key, &document);
+            let mark = element
+                .as_deref()
+                .and_then(|element| document.get(&uid_key(element)));
+            // The element has a value of another type now, or the field is an attribute of its node.
+            let replaced = element
+                .is_some_and(|element| written.iter().any(|key| below(key, &element).is_some()));
+            match mark.filter(|_| !replaced) {
+                Some(mark) => {
+                    cleared.insert(text_of(mark));
+                }
+                None => {
+                    document.retain(|key, _| below(key, &field.key).is_none_or(is_of_the_element));
+                }
+            }
         }
         Ok(Amended {
             document,
-            written: written_fields,
+            written,
             cleared,
         })
     }
+}
+
+/// The key of the first input of `field`, which a refusal of the whole field
+/// is drawn at.
+fn first_input(field: &Field) -> String {
+    let input = field.inputs.first();
+    input.map_or_else(|| field.key.clone(), |input| input.key.clone())
+}
+
+/// Whether the posted `values` say of `field` what `filled`, the form of the
+/// version, says.
+fn is_unchanged(
+    field: &Field,
+    values: &BTreeMap<String, Option<String>>,
+    filled: &BTreeMap<String, String>,
+) -> bool {
+    field
+        .all_inputs()
+        .all(|input| given(values.get(&input.key)) == given_text(filled.get(&input.key)))
 }
 
 /// The JSON of a FLAT value.
@@ -311,15 +401,13 @@ fn says_why_null(rest: &str) -> bool {
 }
 
 /// Whether `rest` of a changed value stays, since it says how to read what
-/// the inputs show: which system a kept unit or a free code is from, and
-/// which kind of proportion the two numbers are.
+/// the inputs show: which system a kept unit or a free code is from.
 ///
 /// NOTE: RM 1.2.0 `DV_QUANTITY.units_system`: a unit is a UCUM one unless the system is stated, so
 /// a unit kept without it would be read as another one.
 fn stays_with(field: &Field, rest: &str, unit_kept: bool) -> bool {
     match rest {
         "|units_system" | "|units_display_name" => unit_kept,
-        "|type" => field.rm_type == "DV_PROPORTION",
         "|terminology" => {
             field.rm_type == "DV_CODED_TEXT" && field.inputs.iter().all(|i| i.choices.is_empty())
         }
@@ -350,28 +438,6 @@ fn is_data(rest: &str) -> bool {
         .split(['/', '|'])
         .find(|segment| segment.starts_with('_'));
     about.is_none_or(|segment| matches!(segment, "_null_flavour" | "_null_reason"))
-}
-
-/// Takes the emptied field `key` out of `document` with every node above it
-/// that holds no data any more, and adds the marks of the nodes that leave.
-fn prune(key: &str, document: &mut FlatDocument, cleared: &mut BTreeSet<String>) {
-    let mut node = Some(key);
-    while let Some(key) = node.filter(|key| key.contains('/')) {
-        if document
-            .keys()
-            .any(|held| below(held, key).is_some_and(is_data))
-        {
-            return;
-        }
-        document.retain(|held, uid| {
-            let leaves = below(held, key).is_some();
-            if leaves && *held == uid_key(key) {
-                cleared.insert(text_of(uid));
-            }
-            !leaves
-        });
-        node = key.rsplit_once('/').map(|(above, _)| above);
-    }
 }
 
 /// The nodes of the marked copy by the FLAT keys the form names them by.
@@ -408,27 +474,29 @@ impl<'v> Places<'v> {
         }
     }
 
-    /// Whether the document names every marked node whose uid FLAT writes, and
-    /// each of them once.
-    fn each_once(&self) -> bool {
+    /// Whether `shown`, what the form writes of the document, holds each
+    /// entry, section, cluster and element of the composition, and each once.
+    ///
+    /// The uid of an element that holds an interval is not in the document,
+    /// so such an element is counted and not named.
+    fn each_once(&self, shown: &Value) -> bool {
         let mut named = BTreeSet::new();
         let once = self
             .document
             .iter()
             .filter(|(key, _)| key.ends_with("/_uid"))
             .all(|(_, mark)| named.insert(text_of(mark)));
-        once && self.nodes.iter().all(|(mark, nodes)| {
-            let class = nodes
-                .first()
-                .and_then(|node| node.get("_type"))
-                .and_then(Value::as_str);
-            named.contains(*mark)
-                || !class.is_some_and(|class| {
-                    ["ENTRY", "SECTION", "ITEM"]
-                        .into_iter()
-                        .any(|written| is_a(class, written))
-                })
-        })
+        let mut read = 0_usize;
+        count_items(shown, &mut read);
+        let mut held = 0_usize;
+        count_items(self.root, &mut held);
+        once && read == held
+            && self.nodes.iter().all(|(mark, nodes)| {
+                let Some(node) = nodes.first() else {
+                    return false;
+                };
+                named.contains(*mark) || !is_item(node) || holds_interval(node)
+            })
     }
 
     /// The node the mark at the uid of `key` names, with those above it.
@@ -463,15 +531,39 @@ impl<'v> Places<'v> {
     /// The value of the RM attribute the last segment of `key` names on a
     /// node above it (Simplified Formats `master05`, the class tables).
     fn attribute(&self, key: &str) -> Option<&'v Value> {
+        let (owner, name) = self.owner(key)?;
+        owner.get(name)
+    }
+
+    /// The object that has the RM attribute the last segment of `key` names,
+    /// and the name of the attribute.
+    fn owner(&self, key: &str) -> Option<(&'v Value, &'static str)> {
         let (above, segment) = key.rsplit_once('/')?;
         let segment = segment.split(':').next()?;
         let (node, row) = self.around(above).into_iter().find_map(|node| {
             let class = node.get("_type")?.as_str()?;
             Some((node, attribute_of_key(class, segment, KeyForm::Step)?))
         })?;
-        row.rm_path
-            .split('/')
-            .try_fold(node, |value, name| value.get(name))
+        let mut path = row.rm_path.rsplitn(2, '/');
+        let name = path.next()?;
+        let owner = path
+            .next()
+            .into_iter()
+            .flat_map(|path| path.split('/'))
+            .try_fold(node, |value, step| value.get(step))?;
+        Some((owner, name))
+    }
+
+    /// Whether the field `key` is an attribute the reference model asks of
+    /// its object, which no version is without.
+    fn is_mandatory(&self, key: &str) -> bool {
+        element_of(key, self.document).is_none()
+            && self.owner(key).is_some_and(|(owner, name)| {
+                let class = owner.get("_type").and_then(Value::as_str);
+                class
+                    .and_then(|class| attribute(class, name))
+                    .is_some_and(|attribute| attribute.is_mandatory)
+            })
     }
 
     /// The value the field `field` stands for.
@@ -506,20 +598,91 @@ impl<'v> Places<'v> {
                 field.goes = vec![String::from("null_flavour")];
                 return;
             }
-            Held::Unknown => None,
-            Held::Value(value) => Some(value),
+            Held::Unknown => {
+                field.locked = Some(self.lock(field, LockReason::Place));
+                return;
+            }
+            Held::Value(value) => value,
         };
-        if value.is_some_and(|value| value.get("magnitude_status").is_some()) {
+        let reason = match unshown(&field.rm_type, value) {
+            Ok(goes) => {
+                field.goes = goes;
+                field.unshown(self.document)
+            }
+            Err(reason) => Some(reason),
+        };
+        if let Some(reason) = reason {
+            field.goes = Vec::new();
+            field.locked = Some(self.lock(field, reason));
+            return;
+        }
+        if value.get("magnitude_status").is_some() {
             field.status = Some(status(&field.key));
         }
-        let shown = value.and_then(|value| unshown(&field.rm_type, value));
-        match shown {
-            Some(goes) if field.shows(self.document) => field.goes = goes,
-            _ => {
-                field.locked = Some(self.texts(&field.key));
-                field.status = None;
+        field.clearing = self.clearing(field);
+    }
+
+    /// The lock of `field` for `reason`, with what it holds.
+    fn lock(&self, field: &Field, reason: LockReason) -> Locked {
+        Locked {
+            reason,
+            texts: self.texts(&field.key),
+        }
+    }
+
+    /// What clearing `field` takes out, `None` for a value that is no
+    /// element's.
+    fn clearing(&self, field: &Field) -> Option<Clearing> {
+        let key = element_of(&field.key, self.document)?;
+        let nodes = self.marked(&key)?;
+        let class = |node: &Value| {
+            let class = node.get("_type").and_then(Value::as_str);
+            class.unwrap_or_default().to_owned()
+        };
+        let name = |node: &Value| {
+            let name = node.pointer("/name/value").and_then(Value::as_str);
+            name.unwrap_or_default().to_owned()
+        };
+        let mut parts = field.goes.clone();
+        let clusters = nodes.iter().filter(|node| class(node) == "CLUSTER");
+        for node in nodes.first().into_iter().chain(clusters.clone()) {
+            for part in ["links", "feeder_audit"] {
+                if node.get(part).is_some() && !parts.iter().any(|held| held == part) {
+                    parts.push(part.to_owned());
+                }
             }
         }
+        let entry = nodes.iter().find(|node| is_a(&class(node), "ENTRY"));
+        Some(Clearing {
+            parts,
+            clusters: clusters.map(|node| name(node)).collect(),
+            stays: name(entry.unwrap_or(&self.root)),
+        })
+    }
+
+    /// How many elements of the item whose fields are `fields` hold a value
+    /// that none of them shows.
+    fn more(&self, fields: &[Field]) -> usize {
+        // The item is the second segment of a key, whatever its index.
+        let item = |key: &str| -> Option<String> {
+            let mut segments = key.split(['/', '|']);
+            let (root, item) = (segments.next()?, segments.next()?);
+            Some(format!("{root}/{}", item.split(':').next()?))
+        };
+        let of = fields.first().and_then(|field| item(&field.key));
+        let shown: BTreeSet<String> = fields
+            .iter()
+            .filter_map(|field| element_of(&field.key, self.document))
+            .collect();
+        self.document
+            .keys()
+            .filter_map(|key| key.strip_suffix("/_uid"))
+            .filter(|key| of.is_some() && item(key) == of && !shown.contains(*key))
+            .filter(|key| {
+                let node = self.marked(key).and_then(|nodes| nodes.first());
+                node.is_some_and(|node| node.get("value").is_some())
+            })
+            .count()
     }
 
     /// What `document` holds of the value of the field `key`, as texts: its
@@ -535,6 +698,34 @@ impl<'v> Places<'v> {
             .filter(|(held, _)| below(held, key).is_some_and(is_data))
             .map(|(_, value)| text_of(value))
             .collect()
+    }
+}
+
+/// Whether `node` is an entry, a section, a cluster or an element.
+fn is_item(node: &Value) -> bool {
+    node.get("_type")
+        .and_then(Value::as_str)
+        .is_some_and(|class| {
+            ["ENTRY", "SECTION", "ITEM"]
+                .into_iter()
+                .any(|item| is_a(class, item))
+        })
+}
+
+/// Whether the element `node` holds an interval.
+fn holds_interval(node: &Value) -> bool {
+    node.pointer("/value/_type").and_then(Value::as_str) == Some("DV_INTERVAL")
+}
+
+/// Adds to `count` the entries, sections, clusters and elements of `tree`.
+fn count_items(tree: &Value, count: &mut usize) {
+    if is_item(tree) {
+        *count = count.saturating_add(1);
+    }
+    match tree {
+        Value::Object(members) => members.values().for_each(|below| count_items(below, count)),
+        Value::Array(entries) => entries.iter().for_each(|below| count_items(below, count)),
+        _ => {}
     }
 }
 
@@ -605,18 +796,19 @@ fn written(rm_type: &str) -> Option<&'static [&'static str]> {
 }
 
 /// The attributes of the stored `value` that a field of the type `rm_type`
-/// does not show, its `magnitude_status` left out, which it does; `None` when
-/// the field cannot carry the value.
-fn unshown(rm_type: &str, value: &Value) -> Option<Vec<String>> {
-    let shown = written(rm_type)?;
-    let class = value.get("_type").and_then(Value::as_str)?;
+/// does not show, its `magnitude_status` left out, which it does, or why the
+/// field cannot carry the value.
+fn unshown(rm_type: &str, value: &Value) -> Result<Vec<String>, LockReason> {
+    let shown = written(rm_type).ok_or(LockReason::Kind)?;
+    let class = value.get("_type").and_then(Value::as_str);
     // NOTE: RM data types: a DV_CODED_TEXT is a DV_TEXT, and its code has no place in a text field.
-    if class != rm_type || !is_a(class, "DATA_VALUE") {
-        return None;
+    if class != Some(rm_type) {
+        return Err(LockReason::OtherKind);
     }
     let mut unshown: Vec<String> = value
-        .as_object()?
-        .keys()
+        .as_object()
+        .into_iter()
+        .flat_map(Map::keys)
         .filter(|name| {
             !shown.contains(&name.as_str())
                 && !matches!(name.as_str(), "_type" | "magnitude_status")
@@ -641,5 +833,5 @@ fn unshown(rm_type: &str, value: &Value) -> Option<Vec<String>> {
     {
         unshown.push(String::from("preferred_term"));
     }
-    Some(unshown)
+    Ok(unshown)
 }

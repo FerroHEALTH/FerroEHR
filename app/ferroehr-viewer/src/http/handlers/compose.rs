@@ -306,7 +306,10 @@ fn unsaved<T>(error: Unsaved) -> laravel::Result<T> {
     match error {
         Unsaved::Form(error) => unwritten(error),
         Unsaved::Flat(_) => invalid!(values => "composition"),
-        Unsaved::Carry(_) => invalid!(values => "unplaced"),
+        Unsaved::Carry { key: Some(key), .. } => {
+            invalid!(format!("values.{key}") => "unplaced")
+        }
+        Unsaved::Carry { key: None, .. } => invalid!(values => "unplaced"),
     }
 }
 

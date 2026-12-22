@@ -279,18 +279,39 @@ its envelope: signature, lifecycle state, change and attestations.
 
 **Edit as a new version** on the latest version opens the form of the
 composition's template at `.../{version_uid}/edit`, filled from the
-version's FLAT document (`GET /ehr/{ehr_id}/composition/{version_uid}` as
-`application/openehr.wt.flat+json`). Pick the change type, *Amendment* (the
+version. Pick the change type, *Amendment* (the
 form's first) or *Modification*, and say why the composition changes.
 **Save** commits the next version with `If-Match` naming the version the form
 showed, the change type and the reason as its audit details
 (`PUT /ehr/{ehr_id}/composition/{versioned_object_uid}` with
-`openehr-audit-details`). The values of the form replace the version's, and
-every value of the version the form has no field for stays. The reason
+`openehr-audit-details`). The reason
 travels in a header, so it takes letters without accents, digits and
 punctuation, and no double quote. When someone saved a newer version since
 the form opened, the form keeps your input and says so; any other refusal
 shows the CDR's status.
+
+The new version is the stored composition, in canonical JSON, with only the
+fields you change put into it:
+
+- A field you leave alone is saved exactly as it was, and so is everything the
+  form does not draw: links, mappings, feeder audits, participations, further
+  entries of a list and the names the composition gives its nodes.
+- A field you change gets a new value, and what the version said of the old
+  one goes with it. The field lists that under its value, for example *A new
+  value drops: normal status.*
+- A stored status of a number (`<`, `≤`, `≥`, `>` or `~`) stands before the
+  number as a choice of its own. It stays until you change it.
+- A field you clear loses its value and what belongs to it. The entry stays, and
+  so does the event with its time. The form says so under the field and names
+  what goes, among it a group that is left empty.
+- A value the form cannot carry is shown without a control, with the reason.
+  That holds for multimedia, a duration with a fraction or below zero, a value
+  outside the template's list, and an ordinal or a scale whose template lists
+  no values.
+- The form draws the first of what repeats. When an item holds more stored
+  values than the form shows, it says how many. They stay as they are.
+- A version the form cannot read entry by entry is not opened for an edit.
+  Correct it through the API.
 
 ![A composition edited as a new version, filled from the version](img/composition-edit.png)
 
