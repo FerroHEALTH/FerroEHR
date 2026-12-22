@@ -7,6 +7,27 @@ reviews) is in `.claude/rules/changelog.md`; the post-market steps that follow a
 release are in `post-market.md`. This page covers the check you run before the
 tag and the recovery of the chart leg after it.
 
+## What a release PR carries
+
+A release PR moves the version facts: the workspace version, the chart,
+`CITATION.cff`, `.zenodo.json` and the party statement. The release notes are
+a function of the changelog fragments at the tagged commit, so they are
+composed when the tag is pushed. No specification governs this: our own
+design.
+
+- **A pre-release (`vX.Y.Z-rcN`)** takes no changelog section. Its PR touches
+  neither `changelog.d/` nor `CHANGELOG.md`, so a change that merges with a
+  fragment while the PR waits leaves it valid. At the tag, `plan.sh notes`
+  lists the fragments as the stable cut will write them, a fragment merged
+  after the PR included, and commits nothing. The fragments stay for the
+  stable cut. A pre-release's date is the date of its tagged commit, in UTC
+  (`plan.sh release-date`).
+- **A stable release (`vX.Y.Z`)** is the one cut that assembles: its PR runs
+  `scripts/release/changelog.sh --assemble X.Y.Z YYYY-MM-DD`, which writes the
+  section and deletes the fragments. Its milestone is empty by then, so no
+  other change is waiting to merge a fragment. Its notes list that section,
+  and its date is the one on the section's heading.
+
 ## Preflight: the plan job, before the tag
 
 The `plan` job verifies every release fact at the tagged commit before anything
@@ -30,11 +51,11 @@ The checks, in the order the plan job runs them:
 | The milestone titled as the tag holds no open item | `scripts/release/milestone.sh check` |
 | The tag equals the workspace version | `plan.sh` |
 | The changelog has only Keep a Changelog types, each once per section | `scripts/checks/changelog-structure.sh` |
-| The section being cut opens its `### Security` with the reason when it mixes security and functional changes, and every Security entry names a GHSA id or a `security/vex/` path | `scripts/checks/changelog-security.sh --section X.Y.Z` |
-| No fragment is left under `changelog.d/`: the cut assembled every one (`scripts/release/changelog.sh --assemble X.Y.Z YYYY-MM-DD`). At a pre-release tag (`vX.Y.Z-rcN`) the fragments stay for the stable cut, and the section must carry each of them. CI runs this check (`plan.sh fragments vX.Y.Z`) in the merge queue on every change that moves the workspace version, so a fragment merged ahead of the release PR fails the PR before the tag, and again on the push to `main`, so a release commit merged past the queue turns `main` red before the tag | `plan.sh`, `scripts/release/changelog.sh --check`, `--covered` |
+| The release's changes open their `### Security` with the reason when they mix security and functional changes, and every Security entry names a GHSA id or a `security/vex/` path: the section the stable cut assembled, or at a pre-release tag the `[Unreleased]` section with every fragment folded in | `scripts/checks/changelog-security.sh --section X.Y.Z`, `scripts/release/changelog.sh --check-preview` |
+| At a stable tag, no fragment is left under `changelog.d/`: the cut assembled every one (`scripts/release/changelog.sh --assemble X.Y.Z YYYY-MM-DD`). At a pre-release tag (`vX.Y.Z-rcN`) `CHANGELOG.md` has no section for the pre-release, which takes none, and the fragments stay for the stable cut. CI runs this check (`plan.sh fragments vX.Y.Z`) in the merge queue on every change that moves the workspace to a stable version, so a fragment merged ahead of the stable release PR fails the PR before the tag, and again on the push to `main`, so a release commit merged past the queue turns `main` red before the tag. A change that moves the workspace to a pre-release fails there when it touches `changelog.d/` or `CHANGELOG.md` | `plan.sh`, `scripts/release/changelog.sh --check` |
 | The technical documentation and the CRA risk assessment follow their paths since the previous release | `scripts/checks/technical-documentation.sh`, `scripts/checks/cra-risk-assessment.sh` |
-| The changelog section becomes the notes, with the support period and the CRA user-information link | `plan.sh notes`, `scripts/checks/release-notes.sh` |
-| The notes fit GitHub's release body, which refuses more than 125,000 characters: a section over 90,000 bytes goes in as its opening paragraph, its Security section in full and a link to the section in the tag's `CHANGELOG.md`, and composed notes over 110,000 bytes refuse the tag, leaving room for what the release run appends | `plan.sh notes`, `check_notes_size` |
+| The release's changes become the notes, with the support period and the CRA user-information link. A stable release lists its changelog section. A pre-release lists the fragments at the tagged commit as the stable cut will write them, so a fragment merged after its release PR is in the notes of the tag that follows | `plan.sh notes`, `scripts/checks/release-notes.sh` |
+| The notes fit GitHub's release body, which refuses more than 125,000 characters: changes over 90,000 bytes go in as their opening paragraph, their Security section in full and a link to the whole list (the section in the tag's `CHANGELOG.md`, or the fragments under `changelog.d/` at a pre-release's tag), and composed notes over 110,000 bytes refuse the tag, leaving room for what the release run appends | `plan.sh notes`, `check_notes_size` |
 | The chart's `appVersion`, its unpublished version, the party statement, `CITATION.cff`, `.zenodo.json`, the compose image tags, the default demographic definitions' release assets and the documented keys | the scripts `plan.sh` names |
 | The information sheet and the instructions for use at the commit `docs/ehds/system-documents.env` pins name only configuration keys this release reads (EHDS Art. 28(b)): every `[table]`, `[table] key`, `FERROEHR__` form, dotted key and `toml` block in a section whose heading names FerroEHR resolves in the shipped default configuration, and a paragraph that names a key as unknown names one this release refuses. A refused key fails the plan, and the fix is a corrected page in the FerroHEALTH book and the pin moved to it. `accompanying-documents.sh` refuses the same pages when it attaches them | `scripts/checks/ifu-config-keys.sh` |
 

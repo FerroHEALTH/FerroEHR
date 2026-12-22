@@ -6,6 +6,7 @@ import type * as en from './Parties.en';
 /** The words of `pages/Parties.tsx` in Dutch. */
 export const parties: typeof en.parties = {
     title: 'Partijen',
+    newParty: 'Nieuwe partij',
     line: 'De demografische partijen in het CDR: personen, organisaties, groepen, rollen en agenten. Elke inzage wordt gelogd.',
     search: 'Zoek op naam of identificatie',
     caption: 'De partijen van het CDR, nieuwste eerst',

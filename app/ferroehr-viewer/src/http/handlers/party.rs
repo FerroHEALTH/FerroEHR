@@ -78,7 +78,11 @@ fn failed(tab: Tab, failure: Failure) -> PartyPage {
 
 /// The party `uid` and its header, or how its read failed: a party the CDR
 /// does not answer is its `404`.
-async fn read(cdr: &Cdr, credential: &Credential, uid: Uuid) -> Result<(Party, Header), Failure> {
+pub(crate) async fn read(
+    cdr: &Cdr,
+    credential: &Credential,
+    uid: Uuid,
+) -> Result<(Party, Header), Failure> {
     let found = cdr
         .party_of_any_kind(credential, uid)
         .await
