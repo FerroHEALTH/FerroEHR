@@ -333,6 +333,7 @@ crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/virology_
 crates/openehr-sdt/tests/fixtures/any_element_value/any_element_value.opt: 12 071c7f9bf3f6f3c6
 crates/openehr-sdt/tests/fixtures/better/Across - Visual Acuity Report.opt: 12 8b16fe161e67d7d2
 crates/openehr-sdt/tests/fixtures/better/Adverse Reaction List.v1.opt: 9 80ff8d4cf756877d
+crates/openehr-sdt/tests/fixtures/better/Apgar_1.opt: 12 3caa1fe9819a4d54
 crates/openehr-sdt/tests/fixtures/better/CDA Document.opt: 24 b8914c1f1055332e
 crates/openehr-sdt/tests/fixtures/better/ConformanceTesttemplate.opt: 9 660d6a0d7a4a10b1
 crates/openehr-sdt/tests/fixtures/better/Demo Vitals term mapping.opt: 9 d3e95dab4c5d6028
@@ -390,6 +391,7 @@ crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_specialist_ex
 crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.t_therapist_examination.opt: 27 965f35e100dfbd6a
 crates/openehr-sdt/tests/fixtures/better/openEHR-EHR-COMPOSITION.vaccination_card.opt: 11 66d9d74ac3a64cf5
 crates/openehr-sdt/tests/fixtures/better/persistent.opt: 15 5d81cc7543d0e9cb
+crates/openehr-sdt/tests/fixtures/better/test_statuses.opt: 12 fd538314a58862d1
 crates/openehr-sdt/tests/fixtures/demonstration/Demonstration.v1.opt: 15 52a10c20599d4768
 crates/openehr-sdt/tests/fixtures/named_event/named_event.opt: 12 ae9f3b9fcf7ddad6
 crates/openehr-sdt/tests/fixtures/slot_fill_twice/slot_fill_twice.opt: 12 61d7808d5f649ce8

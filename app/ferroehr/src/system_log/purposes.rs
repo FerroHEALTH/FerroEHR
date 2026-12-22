@@ -50,7 +50,7 @@ impl FerroEhrService {
         let mut codes = Vec::with_capacity(sender.purpose_codes().len());
         for code in sender.purpose_codes() {
             let display = match self.terminology_server() {
-                Some(server) => match server.get_term(system, code, None, None).await {
+                Some(server) => match server.get_term(system, code, &[], None).await {
                     Ok(extract) => extract
                         .terms
                         .and_then(|mut terms| match terms.remove(code) {
