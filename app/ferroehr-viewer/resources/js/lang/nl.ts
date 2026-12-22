@@ -16,6 +16,7 @@ import { importExtract } from '@/pages/Patients/ImportExtract.nl';
 import { newEhr } from '@/pages/Patients/NewEhr.nl';
 import { preferences } from '@/pages/Preferences.nl';
 import { query } from '@/pages/Queries/Aql.nl';
+import { build } from '@/pages/Queries/Build.nl';
 import { stored } from '@/pages/Queries/Stored.nl';
 import { access } from '@/pages/Record/Access.nl';
 import { accessLog } from '@/pages/Record/AccessLog.nl';
@@ -61,6 +62,7 @@ export const nl: Messages = {
         accessPolicy: 'Toegangsbeleid',
         aql: 'AQL',
         audit: 'Audittrail',
+        build: 'Bouwen',
         care: 'Zorg',
         compositions: 'Composities',
         console: 'Console',
@@ -201,6 +203,7 @@ export const nl: Messages = {
     accessLog,
     accessLogEntry,
     audit,
+    build,
     care,
     composition,
     compositionEdit,

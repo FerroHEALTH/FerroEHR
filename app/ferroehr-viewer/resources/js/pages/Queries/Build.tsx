@@ -1,0 +1,485 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import {
+    Button,
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+    CopyButton,
+    Field,
+    FieldContent,
+    FieldDescription,
+    FieldGroup,
+    FieldLabel,
+    FieldLegend,
+    FieldSet,
+    Input,
+    LoggedNote,
+    PageHeader,
+    RadioGroup,
+    RadioGroupItem,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    SegmentedChoice,
+} from '@ferrohealth/ui';
+import { Head, router, useForm } from '@inertiajs/react';
+import { PlayIcon, PlusIcon, SaveIcon, XIcon } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+
+import { AqlStatus } from '@/components/AqlStatus';
+import { AqlText } from '@/components/AqlText';
+import { FailureNote } from '@/components/FailureNote';
+import { QueryResult } from '@/components/QueryResult';
+import { SaveQueryDialog } from '@/components/SaveQueryDialog';
+import { useViewerMessages } from '@/lang';
+import { checkAql } from '@/lib/aql';
+import { OPERATORS, compose, type Condition, type Operator, type Order, type Shape, type Spec } from '@/lib/build';
+import { fill } from '@/lib/format';
+import type { FrameProps } from '@/types/global';
+import type { AqlChecked, BuildPoint, BuildTemplate, Built, NamedPatient, Part, StoredRan } from '@/types/view';
+
+/** The page's props (`handlers::build::show` and `handlers::build::run`). */
+type Props = {
+    templates: Part<BuildTemplate[]>;
+    template: string | null;
+    built: Part<Built> | null;
+    run: Part<StoredRan> | null;
+    patients: Part<NamedPatient[]> | null;
+};
+
+/** The pause after the last change before the written AQL is checked again. */
+const SETTLE_MS = 300;
+
+/** The shapes a query returns, in the order the form offers them. */
+const SHAPES: Shape[] = ['points', 'compositions', 'count', 'ehrs'];
+
+/** The form a template starts with: its first data point, no condition, the newest 100. */
+function started(built: Built | null): Spec {
+    const first = built?.points[0];
+    return {
+        shape: 'points',
+        points: first ? [first.key] : [],
+        conditions: [],
+        all: true,
+        order: 'newest',
+        limit: '100',
+    };
+}
+
+/** A data point by its key, offered from `points`. */
+function PointSelect({
+    id,
+    label,
+    points,
+    value,
+    onChange,
+}: Readonly<{
+    id: string;
+    label: string;
+    points: readonly BuildPoint[];
+    value: string;
+    onChange: (key: string) => void;
+}>) {
+    return (
+        <Select
+            items={points.map((point) => ({ value: point.key, label: `${point.label} · ${point.root.label}` }))}
+            value={value}
+            onValueChange={(picked) => onChange(String(picked))}
+        >
+            <SelectTrigger id={id} aria-label={label} className="w-full min-w-0 flex-1">
+                <SelectValue className="truncate" />
+            </SelectTrigger>
+            <SelectContent>
+                {points.map((point) => (
+                    <SelectItem key={point.key} value={point.key}>
+                        {point.label} · {point.root.label}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+    );
+}
+
+/** One condition: its data point, its comparison, its value and, for a quantity of more than one unit, its unit. */
+function ConditionRow({
+    index,
+    condition,
+    points,
+    onChange,
+    onRemove,
+}: Readonly<{
+    index: number;
+    condition: Condition;
+    points: readonly BuildPoint[];
+    onChange: (condition: Condition) => void;
+    onRemove: () => void;
+}>) {
+    const t = useViewerMessages().build;
+    const point = points.find((candidate) => candidate.key === condition.key);
+    const units = point?.rmType === 'DV_QUANTITY' ? point.units : [];
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+                <PointSelect
+                    id={`condition-${String(index)}-point`}
+                    label={t.point}
+                    points={points}
+                    value={condition.key}
+                    onChange={(key) => onChange({ ...condition, key, unit: '' })}
+                />
+            </div>
+            <Select value={condition.op} onValueChange={(picked) => onChange({ ...condition, op: picked as Operator })}>
+                <SelectTrigger aria-label={t.operator} className="w-20 font-mono">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    {OPERATORS.map((operator) => (
+                        <SelectItem key={operator} value={operator} className="font-mono">
+                            {operator}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+            <Input
+                aria-label={t.value}
+                placeholder={t.value}
+                className="w-32"
+                value={condition.value}
+                onChange={(event) => onChange({ ...condition, value: event.target.value })}
+            />
+            {units.length === 1 ? <span className="text-muted-foreground font-mono text-sm">{units[0]}</span> : null}
+            {units.length > 1 ? (
+                <Select
+                    value={condition.unit}
+                    onValueChange={(picked) => onChange({ ...condition, unit: String(picked) })}
+                >
+                    <SelectTrigger aria-label={t.unit} className="w-28 font-mono">
+                        <SelectValue placeholder={t.unit} />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {units.map((unit) => (
+                            <SelectItem key={unit} value={unit} className="font-mono">
+                                {unit}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            ) : null}
+            <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={fill(t.removeCondition, { label: point?.label ?? '' })}
+                onClick={onRemove}
+            >
+                <XIcon aria-hidden="true" />
+            </Button>
+        </div>
+    );
+}
+
+/** The form over one template's data points: what the query returns, what it reads and compares, its order and limit. */
+function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; onChange: (spec: Spec) => void }>) {
+    const t = useViewerMessages().build;
+    const points = built.points;
+    const unused = points.find((point) => !spec.points.includes(point.key));
+    const first = points[0];
+    return (
+        <FieldGroup>
+            <FieldSet>
+                <FieldLegend variant="label">{t.returns}</FieldLegend>
+                <RadioGroup
+                    value={spec.shape}
+                    onValueChange={(value) => onChange({ ...spec, shape: value as Shape })}
+                    className="grid grid-cols-2 gap-3"
+                >
+                    {SHAPES.map((shape) => (
+                        <FieldLabel key={shape} htmlFor={`shape-${shape}`}>
+                            <Field orientation="horizontal">
+                                <RadioGroupItem value={shape} id={`shape-${shape}`} />
+                                <FieldContent>
+                                    <span className="font-medium">{t.shapes[shape]}</span>
+                                    <FieldDescription>{t.shapeLines[shape]}</FieldDescription>
+                                </FieldContent>
+                            </Field>
+                        </FieldLabel>
+                    ))}
+                </RadioGroup>
+            </FieldSet>
+            {spec.shape === 'points' ? (
+                <FieldSet>
+                    <FieldLegend variant="label">{t.points}</FieldLegend>
+                    {spec.points.length === 0 ? <p className="text-muted-foreground text-sm">{t.noPoints}</p> : null}
+                    <div className="flex flex-col gap-2">
+                        {spec.points.map((key, index) => {
+                            const point = points.find((candidate) => candidate.key === key);
+                            return (
+                                <div key={key} className="flex items-center gap-2">
+                                    <PointSelect
+                                        id={`point-${String(index)}`}
+                                        label={t.point}
+                                        points={points}
+                                        value={key}
+                                        onChange={(picked) =>
+                                            onChange({
+                                                ...spec,
+                                                points: spec.points.map((old) => (old === key ? picked : old)),
+                                            })
+                                        }
+                                    />
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={fill(t.removePoint, { label: point?.label ?? key })}
+                                        onClick={() =>
+                                            onChange({ ...spec, points: spec.points.filter((old) => old !== key) })
+                                        }
+                                    >
+                                        <XIcon aria-hidden="true" />
+                                    </Button>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={!unused}
+                            onClick={() => unused && onChange({ ...spec, points: [...spec.points, unused.key] })}
+                        >
+                            <PlusIcon aria-hidden="true" />
+                            {t.addPoint}
+                        </Button>
+                    </div>
+                </FieldSet>
+            ) : null}
+            <FieldSet>
+                <div className="flex flex-wrap items-center gap-3">
+                    <FieldLegend variant="label" className="mb-0">
+                        {t.conditions}
+                    </FieldLegend>
+                    {spec.conditions.length > 1 ? (
+                        <SegmentedChoice
+                            label={t.match}
+                            name="match"
+                            choices={[
+                                { value: 'all', label: t.matchAll },
+                                { value: 'any', label: t.matchAny },
+                            ]}
+                            value={spec.all ? 'all' : 'any'}
+                            onChange={(value) => onChange({ ...spec, all: value === 'all' })}
+                        />
+                    ) : null}
+                </div>
+                <div className="flex flex-col gap-2">
+                    {spec.conditions.map((condition, index) => (
+                        <ConditionRow
+                            key={`${String(index)}:${condition.key}`}
+                            index={index}
+                            condition={condition}
+                            points={points}
+                            onChange={(changed) =>
+                                onChange({
+                                    ...spec,
+                                    conditions: spec.conditions.map((old, at) => (at === index ? changed : old)),
+                                })
+                            }
+                            onRemove={() =>
+                                onChange({ ...spec, conditions: spec.conditions.filter((_, at) => at !== index) })
+                            }
+                        />
+                    ))}
+                </div>
+                {spec.conditions.length > 0 ? <FieldDescription>{t.valueHint}</FieldDescription> : null}
+                <div>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={!first}
+                        onClick={() =>
+                            first &&
+                            onChange({
+                                ...spec,
+                                conditions: [...spec.conditions, { key: first.key, op: '>=', value: '', unit: '' }],
+                            })
+                        }
+                    >
+                        <PlusIcon aria-hidden="true" />
+                        {t.addCondition}
+                    </Button>
+                </div>
+            </FieldSet>
+            {spec.shape === 'count' ? null : (
+                <div className="grid gap-4 sm:grid-cols-2">
+                    {spec.shape === 'ehrs' ? null : (
+                        <Field>
+                            <FieldLabel htmlFor="order">{t.order}</FieldLabel>
+                            <Select
+                                items={(['newest', 'oldest', 'none'] as const).map((order) => ({
+                                    value: order,
+                                    label: t.orders[order],
+                                }))}
+                                value={spec.order}
+                                onValueChange={(value) => onChange({ ...spec, order: value as Order })}
+                            >
+                                <SelectTrigger id="order">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {(['newest', 'oldest', 'none'] as const).map((order) => (
+                                        <SelectItem key={order} value={order}>
+                                            {t.orders[order]}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </Field>
+                    )}
+                    <Field>
+                        <FieldLabel htmlFor="limit">{t.limit}</FieldLabel>
+                        <Input
+                            id="limit"
+                            inputMode="numeric"
+                            value={spec.limit}
+                            onChange={(event) => onChange({ ...spec, limit: event.target.value.replaceAll(/\D/g, '') })}
+                        />
+                    </Field>
+                </div>
+            )}
+        </FieldGroup>
+    );
+}
+
+/**
+ * The query builder: a template, what the query returns, the data points it reads and the conditions
+ * on them. The AQL beside the form is what Run sends, every compared value a parameter in the POST
+ * body. The CDR's own parser checks it as it changes, and it can be saved as a stored query.
+ */
+export default function Build({ templates, template, built, run, patients }: Readonly<Props>) {
+    const t = useViewerMessages().build;
+    const q = useViewerMessages().query;
+    const read = built?.state === 'read' ? built.value : null;
+    const [spec, setSpec] = useState<Spec>(() => started(read));
+    const [checked, setChecked] = useState<AqlChecked | null>(null);
+    const [saving, setSaving] = useState(false);
+    const composed = useMemo(() => (read ? compose(read, spec) : null), [read, spec]);
+    const form = useForm({ template: template ?? '', aql: '', parameters: {} as Record<string, string>, page: 0 });
+    const aql = composed?.aql ?? '';
+    useEffect(() => {
+        if (aql === '') return;
+        const controller = new AbortController();
+        const timer = globalThis.setTimeout(() => {
+            void checkAql(aql, controller.signal).then((answer) => {
+                if (answer) setChecked(answer);
+            });
+        }, SETTLE_MS);
+        return () => {
+            globalThis.clearTimeout(timer);
+            controller.abort();
+        };
+    }, [aql]);
+    const valid = composed !== null && checked !== null && checked.diagnostics.length === 0;
+    const send = (page: number) => {
+        if (!composed || !template) return;
+        form.transform(() => ({ template, aql: composed.aql, parameters: composed.parameters, page }));
+        form.post('/queries/build', { preserveState: true, preserveScroll: true });
+    };
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        send(0);
+    };
+    const list = templates.state === 'read' ? templates.value : [];
+    return (
+        <>
+            <Head title={t.title} />
+            <form onSubmit={submit} className="flex flex-col gap-6">
+                <PageHeader
+                    title={t.title}
+                    description={t.line}
+                    secondary={
+                        <Button type="button" variant="outline" disabled={!valid} onClick={() => setSaving(true)}>
+                            <SaveIcon aria-hidden="true" />
+                            {q.save}
+                        </Button>
+                    }
+                    primary={
+                        <Button type="submit" disabled={!valid || form.processing}>
+                            <PlayIcon aria-hidden="true" />
+                            {q.run}
+                        </Button>
+                    }
+                />
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>{t.template}</CardTitle>
+                            <CardDescription>{t.templateLine}</CardDescription>
+                        </CardHeader>
+                        <CardContent className="flex flex-col gap-6">
+                            {templates.state === 'failed' ? <FailureNote failure={templates.failure} /> : null}
+                            {templates.state === 'read' && list.length === 0 ? (
+                                <p className="text-muted-foreground text-sm">{t.noTemplates}</p>
+                            ) : null}
+                            {list.length > 0 ? (
+                                <Select
+                                    value={template ?? ''}
+                                    onValueChange={(picked) =>
+                                        router.get(
+                                            '/queries/build',
+                                            { template: String(picked) },
+                                            { preserveScroll: true },
+                                        )
+                                    }
+                                >
+                                    <SelectTrigger aria-label={t.template} className="w-full">
+                                        <SelectValue placeholder={t.pickTemplate} />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {list.map((option) => (
+                                            <SelectItem key={option.id} value={option.id}>
+                                                {option.id}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            ) : null}
+                            {built?.state === 'failed' ? <FailureNote failure={built.failure} /> : null}
+                            {read ? <Form built={read} spec={spec} onChange={setSpec} /> : null}
+                        </CardContent>
+                    </Card>
+                    <Card className="h-fit lg:sticky lg:top-4">
+                        <CardHeader className="flex flex-row items-center justify-between gap-2">
+                            <CardTitle>{t.aql}</CardTitle>
+                            {composed ? <CopyButton text={composed.aql} label={t.copy} /> : null}
+                        </CardHeader>
+                        <CardContent className="flex flex-col gap-3">
+                            {composed ? (
+                                <>
+                                    <AqlText label={t.aql}>{composed.aql}</AqlText>
+                                    {checked ? <AqlStatus aql={composed.aql} checked={checked} /> : null}
+                                </>
+                            ) : (
+                                <p className="text-muted-foreground text-sm">{t.pickTemplate}</p>
+                            )}
+                        </CardContent>
+                    </Card>
+                </div>
+                <LoggedNote />
+                <QueryResult run={run} patients={patients} notRun={t.notRun} busy={form.processing} onPage={send} />
+            </form>
+            {composed ? <SaveQueryDialog aql={composed.aql} open={saving} onOpenChange={setSaving} /> : null}
+        </>
+    );
+}
+
+Build.layout = (): FrameProps => ({ crumbs: [{ nav: 'query' }, { nav: 'build' }] });

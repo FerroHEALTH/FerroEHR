@@ -24,6 +24,8 @@ mod aql;
 #[cfg(test)]
 mod audit;
 #[cfg(test)]
+mod build;
+#[cfg(test)]
 mod care;
 #[cfg(test)]
 mod care_add;
