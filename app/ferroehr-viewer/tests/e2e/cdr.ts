@@ -114,15 +114,25 @@ const AUDITED: [number, string, string, string, string, string | null][] = [
     [40, 'unknown-client', 'ehr_get', 'R', '8', null],
     [52, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-9034'],
     [64, 'casey@acme.example', 'directory_get', 'R', '0', 'SYN-000-5520'],
+    [
+        75,
+        'svc-regional-laboratory-results-interface-production@integration.acme-hospital.example',
+        'composition_create',
+        'C',
+        '0',
+        'SYN-000-1177',
+    ],
 ];
 
-/** A searchset of the invented audit records the search's `outcome` and `action` keep. */
+/** A searchset of the invented audit records the search's `outcome`, `action` and `agent` keep. */
 function auditBundle(search: URLSearchParams) {
     const outcomes = search.get('outcome')?.split(',');
     const action = search.get('action');
+    const agent = search.get('agent');
     const now = Date.now();
     const entry = AUDITED.filter(
-        ([, , , act, outcome]) => (!outcomes || outcomes.includes(outcome)) && (!action || act === action),
+        ([, who, , act, outcome]) =>
+            (!outcomes || outcomes.includes(outcome)) && (!action || act === action) && (!agent || who === agent),
     ).map(([minutes, who, operation, act, outcome, subject], index) => ({
         resource: {
             resourceType: 'AuditEvent',
@@ -764,6 +774,17 @@ const server = createServer((request, response) => {
             const party = demographicParty(demographic[1] ?? '', demographic[2] ?? '');
             response.writeHead(party ? 200 : 404, headers);
             response.end(JSON.stringify(party ?? { message: 'the stub CDR holds no such party' }));
+            return;
+        }
+        // A write of a party answers the invented ward, which the party page then reads.
+        const written =
+            below === null
+                ? null
+                : /^openehr\/v1\/demographic\/(person|organisation|group|agent|role)(\/[0-9a-f-]+)?$/.exec(below);
+        if (written && ((request.method === 'POST' && !written[2]) || (request.method === 'PUT' && written[2]))) {
+            await body(request);
+            response.writeHead(request.method === 'POST' ? 201 : 200, headers);
+            response.end(JSON.stringify(demographicParty('group', '1f00aa00-0000-4000-8000-000000000002')));
             return;
         }
         if (request.method === 'POST' && below === 'openehr/v1/query/aql') {

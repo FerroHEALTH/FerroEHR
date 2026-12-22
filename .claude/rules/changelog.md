@@ -60,15 +60,14 @@ optional:
   `## [X.Y.Z] - YYYY-MM-DD` under a fresh empty `[Unreleased]` from the
   fragments in Keep a Changelog order (`--preview` shows it first), moves the
   `[unreleased]` link reference on, adds the version's, and `git rm`s the
-  fragments (the `plan` job refuses a tag that still holds one). **A
-  pre-release (`--assemble X.Y.Z-rcN`) keeps the fragments, the
-  `[Unreleased]` entries and the `[unreleased]` link reference** and links
-  its section from the last stable tag, so each release candidate and the
-  stable `X.Y.Z` cut after it carry every change since the last stable
-  release, and only the stable cut deletes the fragments; at a pre-release
-  tag the `plan` job checks the section carries each fragment
-  (`changelog.sh --covered`, #4341). Add the
-  release's opening paragraph under the heading by hand, bump the
+  fragments (the `plan` job refuses a tag that still holds one). Add the
+  release's opening paragraph under the heading by hand. **A pre-release
+  (`vX.Y.Z-rcN`) takes no changelog section and runs no `--assemble`**
+  (`--assemble` refuses one, #7981): its PR touches neither `changelog.d/`
+  nor `CHANGELOG.md`, the `plan` job composes its notes from the fragments
+  at the tagged commit as the stable cut will write them, and the fragments
+  stay for the stable cut, so each release candidate and the stable `X.Y.Z`
+  carry every change since the last stable release (`docs/release.md`). Bump the
   workspace `version` in the root `Cargo.toml` (+ `Cargo.lock` via a
   `cargo check`, + `CITATION.cff` `version` and
   `date-released` (the `citation-guard` CI job enforces the version match),
@@ -97,9 +96,10 @@ optional:
   `/docs/v4.0.5/` (#2779)), run `bash scripts/release/preflight.sh vX.Y.Z`
   (the release `plan` job's checks, `docs/release.md`), merge the release PR,
   run the preflight again on the merge commit, then tag `vX.Y.Z` on it. The
-  release workflow publishes the GitHub Release from the matching changelog
-  section and **fails if the section or
-  version match is missing**. Releases publish as OFFICIAL
+  release workflow publishes the GitHub Release from the notes the `plan` job
+  composes (the matching changelog section, or a pre-release's fragments at
+  its tag) and **fails if the section of a stable release or the version
+  match is missing**. Releases publish as OFFICIAL
   releases — `prerelease` is true only for an explicitly suffixed tag
   (`vX.Y.Z-rc1`, ...) — owner sign-off 2026-07-31.
 - **The Helm chart, in the SAME release PR:** set `appVersion` and the

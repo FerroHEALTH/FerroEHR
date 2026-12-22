@@ -12,6 +12,7 @@ import {
     PageHeader,
     PageTabs,
     StatusBadge,
+    buttonVariants,
     Table,
     TableBody,
     TableCaption,
@@ -26,6 +27,7 @@ import {
     utcDay,
 } from '@ferrohealth/ui';
 import { Head, Link, usePage } from '@inertiajs/react';
+import { PencilIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -279,6 +281,12 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
             title={header.name ?? t.unnamed}
             avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
             description={description}
+            primary={
+                <Link href={partyHref(header.uid, 'edit')} className={buttonVariants()}>
+                    <PencilIcon aria-hidden="true" />
+                    {t.edit}
+                </Link>
+            }
         >
             <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge tone="neutral">{kinds[header.kind] ?? header.kind}</StatusBadge>

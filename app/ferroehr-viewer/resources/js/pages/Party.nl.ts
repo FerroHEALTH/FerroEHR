@@ -6,6 +6,7 @@ import type * as en from './Party.en';
 /** The words of `pages/Party.tsx` in Dutch. */
 export const party: typeof en.party = {
     title: 'Partij',
+    edit: 'Bewerken',
     views: 'Weergaven van deze partij',
     unnamed: 'Geen naam',
     versionLine: 'versie {version}',

@@ -23,6 +23,7 @@ pub mod ehrs;
 pub mod grants;
 pub mod parties;
 pub mod party;
+pub mod party_write;
 pub mod patients;
 pub mod query;
 pub mod record;
