@@ -215,6 +215,37 @@ test('the versions of a composition', async ({ page }) => {
     await capture(page, 'composition-versions');
 });
 
+test('the new composition form', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
+    await page.getByRole('link', { name: 'New composition' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'New composition' })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Template' }).click();
+    await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
+    await expect(page.getByText('OBSERVATION.body_temperature.v2')).toBeVisible();
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
+    await capture(page, 'composition-new');
+});
+
+test('a new composition is committed and opens', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20vital%20signs.v1',
+    );
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
+    await page.getByRole('button', { name: 'Commit composition' }).click();
+    await expect(page.getByText('The CDR committed the composition.')).toBeVisible();
+});
+
+test('a composition the template refuses keeps its input', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20vital%20signs.v1',
+    );
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
+    await page.getByRole('button', { name: 'Commit composition' }).click();
+    await expect(page.getByText('The template refuses the composition: check the fields against it.')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('999');
+    await capture(page, 'composition-new-refused');
+});
+
 test('the status of a record and its versions', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'Status', exact: true }).click();

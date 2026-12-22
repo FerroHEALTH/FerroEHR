@@ -2092,6 +2092,41 @@ jobs:
           path: target/instructions/
           retention-days: 14
 
+  # ── The viewer's TypeScript: lint, format, types and unit tests ────────────
+  # It runs in the merge queue as well (#7938): the queue checks the tree
+  # that lands, and on 2026-12-21 two unformatted viewer files reached main
+  # through a queue run that read none of the viewer's TypeScript. No Rust is
+  # built here, so the lane costs the queue about a minute.
+  test-viewer-ui:
+    name: lint & test (viewer UI)
+    needs: changes
+    if: needs.changes.outputs.viewer_crate == 'true' && needs.changes.outputs.queue_verified != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: app/ferroehr-viewer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/ferroehr-viewer/.node-version
+          package-manager-cache: false
+      - name: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Lint and format (Vite Plus)
+        run: npm run check
+      - name: Type check
+        if: ${{ !cancelled() }}
+        run: npm run types:check
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: npm test
+
   # ── The viewer: its Rust tests, its bundle and its screens ─────────────────
   # The viewer links none of the CDR's application crates and needs no
   # database. Its screens run in Playwright with axe over the stub CDR and the
@@ -2119,16 +2154,7 @@ jobs:
           package-manager-cache: false
       - name: npm ci
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Lint and format (Vite Plus)
-        run: npm run check
-      - name: Type check
-        if: ${{ !cancelled() }}
-        run: npm run types:check
-      - name: Unit tests
-        if: ${{ !cancelled() }}
-        run: npm test
       - name: Build the bundle
-        if: ${{ !cancelled() }}
         run: npm run build
       - name: npm audit
         if: ${{ !cancelled() }}
@@ -3092,6 +3118,7 @@ jobs:
       - test-pg18
       - smoke
       - test-viewer
+      - test-viewer-ui
       - helm-golden
       - unused-deps
       - ui-e2e-binary
@@ -3125,7 +3152,7 @@ jobs:
           {
             echo "### The merge group's light set"
             echo
-            echo "The pull request ran the full suite. A merge group runs change detection, rustfmt, the lint and guard jobs, cargo-deny, clippy with the slim server feature combos, the bin link, the test archive and its smoke set (unit tests and the server's wiring tests); every other lane is skipped here and runs on the pull request and nightly (docs/ci-cd.md)."
+            echo "The pull request ran the full suite. A merge group runs change detection, rustfmt, the lint and guard jobs, cargo-deny, clippy with the slim server feature combos, the bin link, the test archive and its smoke set (unit tests and the server's wiring tests), and the viewer UI's lint, types and unit tests when the viewer changed; every other lane is skipped here and runs on the pull request and nightly (docs/ci-cd.md)."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Every needed job succeeded or was skipped
         env:
