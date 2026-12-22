@@ -205,6 +205,28 @@ export type PartyRow = {
     relationships: number;
 };
 
+/** What an item tag is on (`views::tags::Kind`). */
+export type TagKind = 'composition' | 'ehrStatus' | 'directory' | 'unknown';
+
+/** One item tag of a record (`views::tags::Row`). */
+export type TagRow = {
+    key: string;
+    value: string | null;
+    path: string | null;
+    on: TagKind;
+    name: string | null;
+    number: number | null;
+    target: string;
+};
+
+/** An object a new tag may be set on (`views::tags::Choice`). */
+export type TagChoice = {
+    on: 'composition' | 'ehrStatus';
+    uid: string;
+    name: string | null;
+    start: string | null;
+};
+
 /** One stored query of the list, by its latest version (`views::stored::Listed`). */
 export type StoredListed = {
     qualified: string;

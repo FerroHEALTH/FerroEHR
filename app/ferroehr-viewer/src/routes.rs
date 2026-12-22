@@ -14,7 +14,7 @@ use laravel::routing::Router;
 
 use crate::http::handlers::{
     access_log, auth, compose, composition, compositions, contributions, dashboard, ehrs, errors,
-    help, marks, parties, patients, preferences, record, status, stored,
+    help, marks, parties, patients, preferences, record, status, stored, tags,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -61,6 +61,9 @@ pub fn web(route: &mut Router) {
         route.post("/patients/{ehr_id}/legal-marks/objection", marks::object);
         route.post("/patients/{ehr_id}/legal-marks/hold", marks::hold);
         route.post("/patients/{ehr_id}/legal-marks/release", marks::release);
+        route.get("/patients/{ehr_id}/tags", tags::index);
+        route.post("/patients/{ehr_id}/tags", tags::store);
+        route.delete("/patients/{ehr_id}/tags", tags::destroy);
         route.get("/patients/{ehr_id}/access-log", access_log::index);
         route.get("/patients/{ehr_id}/access-log/{uid}", access_log::show);
         route.put("/patients/{ehr_id}/status", status::update);
