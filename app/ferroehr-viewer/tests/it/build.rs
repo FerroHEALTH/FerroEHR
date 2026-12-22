@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The query builder over a `wiremock` CDR: the templates are
-//! `GET /definition/template/adl1.4`, a template's data points come from its
-//! web template (`application/openehr.wt+json`), a run posts the written AQL
-//! to `POST /query/aql` (ITS-REST 1.1.0 Definition and Query APIs), and the
-//! AQL each shape writes is AQL the CDR's own parser reads.
+//! `GET /definition/template/adl1.4`, a template's data points come from the
+//! Web Template of its operational template (`application/xml`, the CKM vital
+//! signs of the corpus), a run posts the written AQL to `POST /query/aql`
+//! (ITS-REST 1.1.0 Definition and Query APIs), and the AQL each shape writes
+//! is AQL the CDR's own parser reads.
 
 use std::collections::BTreeMap;
 
@@ -14,13 +15,14 @@ use serde::Serialize;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
+use crate::compose::vital_signs;
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The invented template.
 const TEMPLATE: &str = "Example vital signs.v1";
 
-/// The path of its web template, the space percent-encoded.
-const WEB_TEMPLATE: &str =
+/// The path of its operational template, the space percent-encoded.
+const OPERATIONAL: &str =
     "/ferroehr/rest/openehr/v1/definition/template/adl1.4/Example%20vital%20signs.v1";
 
 /// The AQL the builder writes for each shape (`resources/js/lib/build.test.ts`).
@@ -54,7 +56,7 @@ struct Run<'a> {
     page: u32,
 }
 
-/// Mounts the template list and the web template.
+/// Mounts the template list and the operational template.
 async fn serve_templates(viewer: &Viewer) {
     Mock::given(method("GET"))
         .and(path("/ferroehr/rest/openehr/v1/definition/template/adl1.4"))
@@ -65,12 +67,9 @@ async fn serve_templates(viewer: &Viewer) {
         .mount(&viewer.cdr)
         .await;
     Mock::given(method("GET"))
-        .and(path(WEB_TEMPLATE))
-        .and(header("accept", "application/openehr.wt+json"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            fixture("web-template.json").expect("a fixture"),
-            "application/openehr.wt+json",
-        ))
+        .and(path(OPERATIONAL))
+        .and(header("accept", "application/xml"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(vital_signs(), "application/xml"))
         .mount(&viewer.cdr)
         .await;
 }
@@ -91,7 +90,7 @@ async fn the_builder_lists_the_templates_and_reads_no_web_template_before_one_is
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_templates(&viewer).await;
     Mock::given(method("GET"))
-        .and(path(WEB_TEMPLATE))
+        .and(path(OPERATIONAL))
         .respond_with(ResponseTemplate::new(500))
         .expect(0)
         .mount(&viewer.cdr)
@@ -127,10 +126,11 @@ async fn a_picked_template_offers_its_data_points_under_their_roots() {
             "built.value.composition",
             "openEHR-EHR-COMPOSITION.encounter.v1",
         )
-        .has_count("built.value.points", 4)
-        .equals("built.value.points.0.id", "systolic")
-        .equals("built.value.points.2.units.1", "[lb_av]")
-        .equals("built.value.points.3.rmType", "DV_CODED_TEXT");
+        .has_count("built.value.points", 9)
+        .equals("built.value.points.0.id", "temperature")
+        .equals("built.value.points.1.id", "systolic")
+        .equals("built.value.points.5.units.1", "g")
+        .equals("built.value.points.8.rmType", "DV_CODED_TEXT");
 }
 
 #[tokio::test]

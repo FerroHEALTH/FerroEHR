@@ -252,7 +252,7 @@ const PINNED_SCHEMAS: &[&str] = &[
 ];
 
 /// How many of the pinned schemas' assertion strings the EL grammar accepts.
-const PARSING_ASSERTIONS: usize = 330;
+const PARSING_ASSERTIONS: usize = 387;
 
 /// Every distinct assertion string in the pinned schemas that the EL grammar
 /// (`vendor/grammar/v1_1/{ElLexer.g4, ElParser.g4}` at openEHR-antlr4
@@ -279,14 +279,18 @@ const UNPARSABLE: &[&str] = &[
     "Result := children.is_empty and not is_prohibited",
     "Result := constraint.is_empty",
     "Result := generic_parameter_defs /= Void",
+    "Result = (not self or else other)",
     "Result = constraint.is_empty or else constraint.count = 1 and constraint.first.is_equal (Regex_any_string)",
     "Result = eval_type().equal( {BMM_MODEL}.boolean_type_definition())",
     "Result = existence /= Void and then existence.is_mandatory",
     "Result = existence /= Void and then existence.is_prohibited",
     "Result = is_at_code (a_code) or else is_id_code (a_code) or else is_value_code (a_code) or else is_value_set_code (a_code)",
+    "Result = not (not self and then not other)",
+    "Result = not (not self or else not other)",
     "Result = occurrences /= Void and then occurrences.is_prohibited",
     "Result = s in {\"=\", \"<\", \">\", \"<=\", \">=\", \"~\"}",
     "Result = type().equal( {BMM_MODEL}.boolean_type_definition())",
+    "Result implies (self or else other)",
     "Result implies subject.generating_type = “PARTY_SELF”",
     "Terminology (Terminology_id_openehr).has_code_for_group_id (Group_id_setting, setting.defining_code)",
     "all_version_ids.has (a_preceding_version_uid) or else version_count = 0",
@@ -358,11 +362,17 @@ fn read_pinned(file: &str) -> PBmmSchema {
     read.unwrap_or_else(|e| panic!("{file}: the pinned schema reads: {e}"))
 }
 
-/// Every assertion string of `schema`: class invariants plus routine pre- and
-/// post-conditions.
+/// Every assertion string of `schema`: the invariants and routine pre- and
+/// post-conditions of its primitive types and its class definitions, the two
+/// class maps of LANG BMM `P_BMM_SCHEMA`.
 fn assertion_strings(schema: &PBmmSchema) -> Vec<String> {
     let mut out = Vec::new();
-    for class in schema.class_definitions.iter().flat_map(BTreeMap::values) {
+    let classes = schema
+        .primitive_types
+        .iter()
+        .chain(schema.class_definitions.iter())
+        .flat_map(BTreeMap::values);
+    for class in classes {
         out.extend(
             class
                 .invariants()
@@ -414,6 +424,27 @@ fn every_pinned_schema_assertion_parses_or_is_adjudicated() {
         parsed, PARSING_ASSERTIONS,
         "the number of pinned-schema assertions the EL grammar accepts changed"
     );
+}
+
+#[test]
+fn boolean_post_conditions_fail_only_on_their_short_circuit_operators() -> Result<(), ElError> {
+    // NOTE: `ElLexer.g4` at `767ce213` declares `SYM_THEN`, which no `ElParser.g4`
+    // production uses, and no `else` token, so `and then` and `or else` are not EL (#1919).
+    let boolean = [
+        "Result = (not self or else other)",
+        "Result = not (not self and then not other)",
+        "Result = not (not self or else not other)",
+        "Result implies (self or else other)",
+    ];
+    for text in boolean {
+        assert!(
+            UNPARSABLE.contains(&text),
+            "{text}: in the adjudicated register"
+        );
+        assert!(syntax(text).is_err(), "{text}: the grammar refuses it");
+        syntax(&text.replace("and then", "and").replace("or else", "or"))?;
+    }
+    Ok(())
 }
 
 // ── the grammar, unit by unit ────────────────────────────────────────────

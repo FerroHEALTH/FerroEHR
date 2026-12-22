@@ -1,0 +1,14 @@
+{
+  "_type": "ACCESS_LOG_TOMBSTONE",
+  "uid": { "_type": "HIER_OBJECT_ID", "value": "0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a04" },
+  "system_id": "cdr.example.org",
+  "time_recorded": { "_type": "DV_DATE_TIME", "value": "2026-12-01T08:00:00.000Z" },
+  "time_removed": { "_type": "DV_DATE_TIME", "value": "2026-12-15T00:00:00.000Z" },
+  "grounds": [
+    {
+      "_type": "DV_CODED_TEXT",
+      "value": "Retention period ended",
+      "defining_code": { "terminology_id": { "value": "local" }, "code_string": "retention_ended" }
+    }
+  ]
+}

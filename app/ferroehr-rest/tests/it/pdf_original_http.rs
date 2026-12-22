@@ -140,12 +140,12 @@ async fn reads(app: &Router, ehr_id: &str, version_uid: &str) -> Vec<(&'static s
     let vo = version_uid.split("::").next().unwrap();
     let composition = format!("{BASE}/ehr/{ehr_id}/composition/{version_uid}");
     let version = format!("{BASE}/ehr/{ehr_id}/versioned_composition/{vo}/version/{version_uid}");
-    let composition_xml: Composition = openehr_its::xml::from_canonical_xml(
+    let composition_xml: Composition = openehr_its::xml::runtime::from_xml(
         &get(app, &composition, XML, "the composition as XML").await,
     )
     .expect("the composition XML decodes");
     let version_xml: OriginalVersion<Composition> =
-        openehr_its::xml::from_canonical_xml(&get(app, &version, XML, "the version as XML").await)
+        openehr_its::xml::runtime::from_xml(&get(app, &version, XML, "the version as XML").await)
             .expect("the version XML decodes");
     let composition_json = get(app, &composition, JSON, "the composition as JSON").await;
     let version_json = get(app, &version, JSON, "the version as JSON").await;

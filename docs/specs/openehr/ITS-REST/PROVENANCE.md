@@ -1,8 +1,8 @@
 # Vendored openEHR spec docs: ITS-REST
 
 - Source: https://github.com/openEHR/specifications-ITS-REST
-- Ref: Release-1.1.0 (released 19-Jul-2026; matches the vendored OAS identity)
-- Commit: `24058992d5fa96e8dfbd855d9c133f328387fc09`
+- Ref: master (ITS-REST 1.2.0; the OAS at the same commit)
+- Commit: `72a5750489aa65e9fae609f32859c446db2d1ae0`
 - License: Apache-2.0 — the upstream `LICENSE` is vendored verbatim alongside
   this file, from the same pinned commit. Root reference copies:
   `LICENSE-CC-BY-SA-3.0` / `LICENSE-APACHE-2.0`.

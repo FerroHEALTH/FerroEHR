@@ -1,0 +1,23 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+/** The words of `pages/Record/Medication.tsx` in English. */
+export const medication = {
+    tab: 'Medication',
+    title: 'Medication',
+    caption: 'The medication orders of this record',
+    medication: 'Medication',
+    directions: 'Dose and timing',
+    route: 'Route',
+    period: 'Period',
+    prescriber: 'Prescriber',
+    status: 'Status',
+    active: 'Active',
+    stopped: 'Stopped',
+    between: '{start} to {stop}',
+    from: 'From {start}',
+    until: 'Until {stop}',
+    none: 'No medication order recorded.',
+    unnamed: 'Unnamed',
+    source: 'Read from openEHR-EHR-INSTRUCTION.medication_order.v3. A stopped order keeps its row.',
+};
