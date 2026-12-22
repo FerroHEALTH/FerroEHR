@@ -52,10 +52,19 @@ order from the process default: the clients FerroEHR builds itself (the
 ITI-20 syslog connection and the multimedia S3 client), the outbound
 integration clients built through `ferrohealth-smart`, the other family
 clients and the PostgreSQL connection of `sqlx`. rustls's own default order
-since 0.23.48 puts P-384 before X25519, and no manifest enables the
-`prefer-post-quantum` feature, which that release retired. The PostgreSQL
+puts P-384 before X25519, and no manifest enables the
+`prefer-post-quantum` feature, which rustls 0.23.48 retired. The PostgreSQL
 connection agrees on the hybrid group when the server's TLS library offers
 it.
+
+The server side of a handshake picks the group. A rustls server from
+0.23.49 on picks by `NamedGroup::rank`, whatever order the client lists: a
+post-quantum group first, then P-384, P-521 and X448, then X25519 and
+P-256, in TLS 1.2 as in TLS 1.3. So the listener agrees on X25519MLKEM768
+with every client that offers it, and FerroEHR's clients agree on
+X25519MLKEM768 with every peer that supports it. With a peer that lacks
+the hybrid, the classical group is the peer's choice: P-384 from a rustls
+peer that supports it, which is no weaker than X25519.
 
 Tests show the listener agreeing on X25519MLKEM768 with a client that offers
 it and on X25519 with a client that offers only that
@@ -63,10 +72,12 @@ it and on X25519 with a client that offers only that
 outbound integration client and the S3 client agreeing on X25519MLKEM768
 with a peer that offers it beside X25519, and on X25519 with a peer that
 offers only that (`app/ferroehr/src/system_log/syslog.rs`,
-`app/ferroehr/tests/it/post_quantum.rs`). The S3 client, built inside
-`run::Run` over the process default, agrees on X25519 with a peer that
-offers P-384 ahead of X25519. The peer is
-`ferrohealth_server::test_peer::KxPeer` (`ferrohealth-server` 0.16.4).
+`app/ferroehr/tests/it/post_quantum.rs`). Each of those clients offers
+X25519MLKEM768, X25519, P-256 and P-384 in that order, recorded from its
+`ClientHello`. The S3 client, built inside `run::Run` over the process
+default, agrees on P-384 with a rustls peer that offers P-384 beside
+X25519. The peer is `ferrohealth_server::test_peer::KxPeer`
+(`ferrohealth-server` 0.17.1).
 
 The key exchange protects what a session carries against an attacker who
 records it now and decrypts it later, the risk the roadmap gives first
@@ -169,12 +180,12 @@ ML-DSA key.
 
 | Use | Algorithm | Safe | Post-quantum standard | Location |
 |---|---|---|---|---|
-| TLS 1.3 key exchange of the REST listener | X25519MLKEM768 first; X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `ferrohealth-server tls, app/ferroehr-rest/src/lib.rs (serve_full)` |
-| TLS 1.3 key exchange of the clients FerroEHR builds itself: the ITI-20 syslog connection and the multimedia S3 client | X25519MLKEM768 first (the process default run::Run installs); X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `app/ferroehr/src/system_log/syslog.rs (repository), app/ferroehr-ext/src/multimedia/blob.rs (from_params)` |
-| TLS 1.3 key exchange of the outbound integration clients: the ITI-20 FHIR feed, the PIXm query, the PMIR subscription, the terminology server and the viewer's CDR and OpenID Provider clients | X25519MLKEM768 first; X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `ferrohealth-smart client outbound, app/ferroehr/src/system_log/feed.rs, app/ferroehr/src/service/ehr_index/ihe.rs, app/ferroehr/src/service/demographic/identity_feed/subscribe.rs, app/ferroehr/src/service/terminology/fhir.rs, app/ferroehr-viewer/src/cdr/mod.rs, app/ferroehr-viewer/src/viewer.rs` |
-| TLS 1.3 key exchange of the family clients: the issuer key sets, the viewer's OpenID Provider, the OTLP export, the FerroPULSE report (TLS 1.3 alone since ferrohealth-usage-report 0.8.0) and the CRL and OCSP sources of the revocation check (since ferrohealth-server 0.16.2, pinned at 0.17.0) | X25519MLKEM768 first (the process default run::Run installs); X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `ferrohealth-smart resource, ferrohealth-smart oidc, ferrohealth-telemetry otlp, ferrohealth-usage-report reporter, ferrohealth-server revocation` |
+| TLS 1.3 key exchange of the REST listener | X25519MLKEM768 with a client that offers it; with one that does not, the classical group rustls 0.23.49 ranks highest of those both sides support: P-384, then X25519 or P-256 | yes | RFC 10024 | `ferrohealth-server tls, app/ferroehr-rest/src/lib.rs (serve_full)` |
+| TLS 1.3 key exchange of the clients FerroEHR builds itself: the ITI-20 syslog connection and the multimedia S3 client | X25519MLKEM768 offered first (the process default run::Run installs), then X25519, P-256 and P-384; a peer without the hybrid chooses among those, a rustls 0.23.49 server by its rank, P-384 first | yes | RFC 10024 | `app/ferroehr/src/system_log/syslog.rs (repository), app/ferroehr-ext/src/multimedia/blob.rs (from_params)` |
+| TLS 1.3 key exchange of the outbound integration clients: the ITI-20 FHIR feed, the PIXm query, the PMIR subscription, the terminology server and the viewer's CDR and OpenID Provider clients | X25519MLKEM768 offered first, then X25519, P-256 and P-384; a peer without the hybrid chooses among those, a rustls 0.23.49 server by its rank, P-384 first | yes | RFC 10024 | `ferrohealth-smart client outbound, app/ferroehr/src/system_log/feed.rs, app/ferroehr/src/service/ehr_index/ihe.rs, app/ferroehr/src/service/demographic/identity_feed/subscribe.rs, app/ferroehr/src/service/terminology/fhir.rs, app/ferroehr-viewer/src/cdr/mod.rs, app/ferroehr-viewer/src/viewer.rs` |
+| TLS 1.3 key exchange of the family clients: the issuer key sets, the viewer's OpenID Provider, the OTLP export, the FerroPULSE report (TLS 1.3 alone since ferrohealth-usage-report 0.8.0) and the CRL and OCSP sources of the revocation check (since ferrohealth-server 0.16.2, pinned at 0.17.1) | X25519MLKEM768 offered first (the process default run::Run installs), then X25519, P-256 and P-384; a peer without the hybrid chooses among those, a rustls 0.23.49 server by its rank, P-384 first | yes | RFC 10024 | `ferrohealth-smart resource, ferrohealth-smart oidc, ferrohealth-telemetry otlp, ferrohealth-usage-report reporter, ferrohealth-server revocation` |
 | TLS 1.3 key exchange of the PostgreSQL connection | X25519MLKEM768 first (the process default run::Run installs), agreed when the server's TLS library offers it | yes | RFC 10024 | `Cargo.toml (sqlx tls-rustls-aws-lc-rs)` |
-| TLS 1.2 key exchange where min_version lowers the floor, on a listener, an outbound table or [usage_report] | ECDHE over X25519, P-256 or P-384 | no | no standard yet | `ferrohealth-server tls (protocol_versions), ferrohealth-usage-report section (min_version)` |
+| TLS 1.2 key exchange where min_version lowers the floor, on a listener, an outbound table or [usage_report] | ECDHE over X25519, P-256 or P-384, a listener choosing by the rustls 0.23.49 rank, P-384 first | no | no standard yet | `ferrohealth-server tls (protocol_versions), ferrohealth-usage-report section (min_version)` |
 | TLS certificate authentication of the listeners and of the client certificates FerroEHR presents | ML-DSA-44, ML-DSA-65 or ML-DSA-87 in TLS 1.3 with ML-DSA certificates (RFC 9881); ECDSA, RSA or Ed25519 where the operator's certificates hold those | yes | RFC 9881; draft-ietf-tls-mldsa-06 in the RFC Editor queue (IANA TLS SignatureScheme 0x0904 to 0x0906) | `ferrohealth-server tls, ferrohealth-server tls_client, app/ferroehr-rest/tests/it/server_tls_ml_dsa.rs, app/ferroehr/src/system_log/syslog.rs (tests), app/ferroehr/tests/it/post_quantum.rs` |
 | Outbound TLS certificate verification, a chain to a root of trust_roots_file or trust_roots_without_revocation_file | ML-DSA (RFC 9881), ECDSA, RSA or Ed25519 certificates, verified by webpki on every operating system, the first with a revocation check | yes | RFC 9881; draft-ietf-tls-mldsa-06 in the RFC Editor queue (IANA TLS SignatureScheme 0x0904 to 0x0906) | `ferrohealth-server tls_client (PlatformTls), ferrohealth-smart client outbound, app/ferroehr/src/system_log/syslog.rs, app/ferroehr/src/outbound.rs, app/ferroehr/tests/it/post_quantum.rs` |
 | Outbound TLS certificate verification, a chain to a platform root | ML-DSA (RFC 9881), ECDSA, RSA or Ed25519 on the Linux release targets, where rustls-platform-verifier verifies with webpki over the provider's algorithms; the macOS verifier refuses ML-DSA (FerroHEALTH/FerroSYS#470) and Windows is untested, neither a release target | yes | RFC 9881; draft-ietf-tls-mldsa-06 in the RFC Editor queue (IANA TLS SignatureScheme 0x0904 to 0x0906) | `ferrohealth-server tls_client (PlatformTls), ferrohealth-smart client outbound, app/ferroehr/src/system_log/syslog.rs, app/ferroehr/tests/it/post_quantum.rs (platform_root), .github/workflows/release.yml, .github/workflows/build-image.yml` |

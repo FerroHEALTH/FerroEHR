@@ -348,7 +348,7 @@ The following example shows a simple body temperature observation in canonical o
   "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
   "uid": {
     "_type": "OBJECT_VERSION_ID",
-    "value": "8073f453-8095-44e6-8077-798609b32a2f::local.ehrbase.org::1"
+    "value": "8073f453-8095-44e6-8077-798609b32a2f::org.example.ehr1::1"
   }
 }
 ----
@@ -426,19 +426,19 @@ All nested objects are flattened into a single level using path separators.
   "blood_pressure_demo.v0/context/setting|code": "225",
   "blood_pressure_demo.v0/context/setting|value": "home",
   "blood_pressure_demo.v0/context/_end_time": "2022-02-03T04:25:41",
-  "blood_pressure_demo.v0/blood_pressure/any_event:0/systolic|unit": "mm[Hg]",
+  "blood_pressure_demo.v0/blood_pressure/any_event:0/systolic|units": "mm[Hg]",
   "blood_pressure_demo.v0/blood_pressure/any_event:0/systolic|magnitude": 154.0,
-  "blood_pressure_demo.v0/blood_pressure/any_event:0/diastolic|unit": "mm[Hg]",
+  "blood_pressure_demo.v0/blood_pressure/any_event:0/diastolic|units": "mm[Hg]",
   "blood_pressure_demo.v0/blood_pressure/any_event:0/diastolic|magnitude": 98.0,
   "blood_pressure_demo.v0/blood_pressure/any_event:0/clinical_interpretation": "Stage 2 Hypertension: Blood pressure is significantly elevated with systolic pressure of 154 mmHg and diastolic pressure of 98 mmHg, indicating stage 2 hypertension according to current guidelines.",
   "blood_pressure_demo.v0/blood_pressure/any_event:0/position|terminology": "local",
   "blood_pressure_demo.v0/blood_pressure/any_event:0/position|value": "Standing",
   "blood_pressure_demo.v0/blood_pressure/any_event:0/position|code": "at1000",
   "blood_pressure_demo.v0/blood_pressure/any_event:0/time": "2022-02-03T04:05:06",
-  "blood_pressure_demo.v0/blood_pressure/any_event:1/systolic|unit": "mm[Hg]",
+  "blood_pressure_demo.v0/blood_pressure/any_event:1/systolic|units": "mm[Hg]",
   "blood_pressure_demo.v0/blood_pressure/any_event:1/systolic|magnitude": 144.0,
   "blood_pressure_demo.v0/blood_pressure/any_event:1/diastolic|magnitude": 80.0,
-  "blood_pressure_demo.v0/blood_pressure/any_event:1/diastolic|unit": "mm[Hg]",
+  "blood_pressure_demo.v0/blood_pressure/any_event:1/diastolic|units": "mm[Hg]",
   "blood_pressure_demo.v0/blood_pressure/any_event:1/clinical_interpretation": "Stage 2 Hypertension: Blood pressure remains elevated with systolic pressure of 144 mmHg. Diastolic pressure has improved to 80 mmHg, but systolic pressure still indicates stage 2 hypertension.",
   "blood_pressure_demo.v0/blood_pressure/any_event:1/position|code": "at1000",
   "blood_pressure_demo.v0/blood_pressure/any_event:1/position|terminology": "local",
@@ -456,7 +456,7 @@ All nested objects are flattened into a single level using path separators.
   "blood_pressure_demo.v0/territory|terminology": "ISO_3166-1",
   "blood_pressure_demo.v0/territory|code": "DE",
   "blood_pressure_demo.v0/composer|name": "Max Mustermann",
-  "blood_pressure_demo.v0/_uid": "8073f453-8095-44e6-8077-798609b32a2f::local.ehrbase.org::1"
+  "blood_pressure_demo.v0/_uid": "8073f453-8095-44e6-8077-798609b32a2f::org.example.ehr1::1"
 }
 --------
 
@@ -486,11 +486,11 @@ An example is shown below.
     "blood_pressure": [ {
       "any_event": [ {
         "systolic": [ {
-          "|unit": "mm[Hg]",
+          "|units": "mm[Hg]",
           "|magnitude": 154.0
         } ],
         "diastolic": [ {
-          "|unit": "mm[Hg]",
+          "|units": "mm[Hg]",
           "|magnitude": 98.0
         } ],
         "clinical_interpretation": [ "Stage 2 Hypertension: Blood pressure is significantly elevated with systolic pressure of 154 mmHg and diastolic pressure of 98 mmHg, indicating stage 2 hypertension according to current guidelines." ],
@@ -502,12 +502,12 @@ An example is shown below.
         "time": [ "2022-02-03T04:05:06" ]
       }, {
         "systolic": [ {
-          "|unit": "mm[Hg]",
+          "|units": "mm[Hg]",
           "|magnitude": 144.0
         } ],
         "diastolic": [ {
           "|magnitude": 80.0,
-          "|unit": "mm[Hg]"
+          "|units": "mm[Hg]"
         } ],
         "clinical_interpretation": [ "Stage 2 Hypertension: Blood pressure remains elevated with systolic pressure of 144 mmHg. Diastolic pressure has improved to 80 mmHg, but systolic pressure still indicates stage 2 hypertension." ],
         "position": [ {
@@ -542,7 +542,7 @@ An example is shown below.
     "composer": [ {
       "|name": "Max Mustermann"
     } ],
-    "_uid": [ "8073f453-8095-44e6-8077-798609b32a2f::local.ehrbase.org::1" ]
+    "_uid": [ "8073f453-8095-44e6-8077-798609b32a2f::org.example.ehr1::1" ]
   }
 }
 --------

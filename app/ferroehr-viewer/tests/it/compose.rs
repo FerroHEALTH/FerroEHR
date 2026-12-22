@@ -1,0 +1,390 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A new composition over a `wiremock` CDR: the form is built from the
+//! template's operational template (ITS-REST 1.1.0 Definition API), and a
+//! commit is a `POST` of a FLAT document with the template id in
+//! `openehr-template-id` (ITS-REST 1.1.0 EHR API, Simplified Formats).
+//!
+//! The template is the CKM vital signs OPT of the corpus.
+
+use std::collections::BTreeMap;
+
+use app::cdr::compose::{FlatDocument, FlatValue};
+use laravel::testing::MakesHttpRequests as _;
+use serde::Serialize;
+use wiremock::matchers::{body_json, header, method, path, path_regex};
+use wiremock::{Mock, ResponseTemplate};
+
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+
+/// The invented EHR.
+const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
+
+/// The template the form is built from, as the CDR lists it.
+const TEMPLATE: &str = "Vital signs";
+
+/// The version id the CDR gives the new composition.
+const CREATED: &str = "8c1e5a37-2d4f-4b6a-9e0c-1f2a3b4c5d6e::example.cdr::1";
+
+/// The temperature's magnitude, as the form names it.
+pub(crate) const TEMPERATURE: &str =
+    "vital_signs2/body_temperature/any_event:0/temperature|magnitude";
+
+/// The temperature's unit, as the form names it.
+pub(crate) const UNIT: &str = "vital_signs2/body_temperature/any_event:0/temperature|unit";
+
+/// The new composition page of the invented EHR.
+fn page() -> String {
+    format!("/patients/{EHR}/compositions/new")
+}
+
+/// The CKM vital signs operational template of the corpus.
+pub(crate) fn vital_signs() -> String {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/templates/ckm/vital-signs.opt");
+    std::fs::read_to_string(file).expect("the corpus holds the vital signs template")
+}
+
+/// Mounts the reads of the record header, the template list and the
+/// template.
+async fn serve_form(viewer: &Viewer) {
+    viewer.serve_record().await.expect("the record's reads");
+    Mock::given(method("GET"))
+        .and(path("/ferroehr/rest/openehr/v1/definition/template/adl1.4"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("templates-adl1.4.json").expect("a fixture"),
+            "application/json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/ferroehr/rest/openehr/v1/definition/template/adl1.4/Vital%20signs",
+        ))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .and(header("accept", "application/xml"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(vital_signs(), "application/xml"))
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// The form as the page posts it.
+#[derive(Serialize)]
+struct Posted {
+    template: &'static str,
+    start: &'static str,
+    setting: &'static str,
+    values: BTreeMap<&'static str, &'static str>,
+}
+
+/// A form with a temperature of 37.5 Cel.
+fn posted() -> Posted {
+    Posted {
+        template: TEMPLATE,
+        start: "2026-12-18T10:10:00Z",
+        setting: "232",
+        values: BTreeMap::from([(TEMPERATURE, "37.5"), (UNIT, "Cel")]),
+    }
+}
+
+/// Posts `form` as the signed-in user of `session`.
+async fn commit(viewer: &Viewer, session: &str, form: &Posted) -> laravel::testing::TestResponse {
+    viewer
+        .app
+        .post(page())
+        .header("referer", format!("http://localhost{}", page()))
+        .json(form)
+        .cookie(SESSION_COOKIE, session)
+        .await
+}
+
+/// Answers every commit with `status`.
+async fn refuse_commits(viewer: &Viewer, status: u16) {
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition"
+        )))
+        .respond_with(ResponseTemplate::new(status))
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// The `ctx/` keys of a commit by the test user at the test site.
+fn context() -> FlatDocument {
+    let text = |value: &str| FlatValue::Text(value.to_owned());
+    FlatDocument::from([
+        (String::from("ctx/language"), text("en")),
+        (String::from("ctx/territory"), text("NL")),
+        (String::from("ctx/composer_name"), text("Synthetic User")),
+        (String::from("ctx/setting"), text("232")),
+        (String::from("ctx/time"), text("2026-12-18T10:10:00Z")),
+        (
+            String::from("ctx/health_care_facility|name"),
+            text("Example Hospital"),
+        ),
+    ])
+}
+
+#[tokio::test]
+async fn the_new_composition_page_is_behind_the_sign_in() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    viewer.app.get(page()).await.assert_redirect_to("/sign-in");
+}
+
+#[tokio::test]
+async fn the_page_lists_the_templates_before_one_is_picked() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    let answer = viewer
+        .app
+        .get(page())
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer.assert_ok();
+    answer
+        .assert_inertia()
+        .component("Record/NewComposition")
+        .equals("templates.state", "read")
+        .has_count("templates.value", 3)
+        .equals("templates.value.0", "Example vital signs.v1")
+        .equals("template", Option::<String>::None)
+        .equals("form", Option::<String>::None)
+        .equals("settings.chosen", "238");
+}
+
+#[tokio::test]
+async fn a_template_builds_its_form_by_item() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    let answer = viewer
+        .app
+        .get(format!("{}?template=Vital%20signs", page()))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer.assert_ok();
+    answer
+        .assert_inertia()
+        .equals("template", TEMPLATE)
+        .equals("form.state", "read")
+        .equals("form.value.language", "en")
+        .equals("form.value.groups.0.name", "Body temperature")
+        .equals(
+            "form.value.groups.0.archetype",
+            "OBSERVATION.body_temperature.v2",
+        )
+        .equals("form.value.groups.0.fields.0.label", "Temperature")
+        .equals("form.value.groups.0.fields.0.inputs.0.key", TEMPERATURE)
+        .equals("form.value.groups.0.fields.0.inputs.0.kind", "DECIMAL")
+        .equals("form.value.groups.0.fields.0.inputs.1.key", UNIT)
+        .equals(
+            "form.value.groups.0.fields.0.inputs.1.choices.0.value",
+            "Cel",
+        )
+        .equals("form.value.groups.1.name", "Blood pressure")
+        .has_count("form.value.groups", 8);
+}
+
+#[tokio::test]
+async fn a_template_the_cdr_does_not_hold_is_drawn_as_its_failure() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path_regex(r"/definition/template/adl1\.4/.+$"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&viewer.cdr)
+        .await;
+    serve_form(&viewer).await;
+    let answer = viewer
+        .app
+        .get(format!("{}?template=Unknown.v1", page()))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer.assert_ok();
+    answer
+        .assert_inertia()
+        .equals("form.state", "failed")
+        .equals("form.failure.kind", "refused")
+        .equals("form.failure.status", 404)
+        .equals("templates.state", "read");
+}
+
+#[tokio::test]
+async fn a_commit_posts_the_flat_document_with_its_template_and_opens_it() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    let mut expected = context();
+    expected.insert(String::from(TEMPERATURE), FlatValue::Decimal(37.5));
+    expected.insert(String::from(UNIT), FlatValue::Text(String::from("Cel")));
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition"
+        )))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .and(header("content-type", "application/openehr.wt.flat+json"))
+        .and(header("openehr-template-id", TEMPLATE))
+        .and(header("prefer", "return=minimal"))
+        .and(body_json(&expected))
+        .respond_with(ResponseTemplate::new(201).insert_header("etag", format!("W/\"{CREATED}\"")))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    commit(&viewer, &session, &posted())
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{CREATED}"));
+}
+
+#[tokio::test]
+async fn an_empty_value_writes_nothing() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition"
+        )))
+        .and(body_json(context()))
+        .respond_with(ResponseTemplate::new(201).insert_header("etag", format!("W/\"{CREATED}\"")))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let mut form = posted();
+    form.values = BTreeMap::from([(TEMPERATURE, " "), (UNIT, "")]);
+    commit(&viewer, &session, &form)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{CREATED}"));
+}
+
+#[tokio::test]
+async fn a_document_the_cdr_cannot_read_keeps_the_input_with_its_400() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    refuse_commits(&viewer, 400).await;
+    commit(&viewer, &session, &posted())
+        .await
+        .assert_invalid_messages(&[("cdr", "refused:400")]);
+}
+
+#[tokio::test]
+async fn a_commit_the_cdr_forbids_keeps_the_input_with_its_403() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    refuse_commits(&viewer, 403).await;
+    commit(&viewer, &session, &posted())
+        .await
+        .assert_invalid_messages(&[("cdr", "forbidden:403")]);
+}
+
+#[tokio::test]
+async fn a_conflicting_commit_keeps_the_input_with_its_409() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    refuse_commits(&viewer, 409).await;
+    commit(&viewer, &session, &posted())
+        .await
+        .assert_invalid_messages(&[("cdr", "refused:409")]);
+}
+
+#[tokio::test]
+async fn a_document_the_template_refuses_keeps_the_input_with_its_422() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    refuse_commits(&viewer, 422).await;
+    commit(&viewer, &session, &posted())
+        .await
+        .assert_invalid_messages(&[("cdr", "refused:422")]);
+}
+
+#[tokio::test]
+async fn a_key_the_form_does_not_have_is_refused_before_the_cdr() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    refuse_commits(&viewer, 500).await;
+    let mut form = posted();
+    form.values.insert("vital_signs2/category|code", "433");
+    commit(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[("values", "unknown")]);
+}
+
+#[tokio::test]
+async fn a_value_its_input_refuses_is_named_by_its_key() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    refuse_commits(&viewer, 500).await;
+    let mut form = posted();
+    form.values.insert(TEMPERATURE, "warm");
+    let key = format!("values.{TEMPERATURE}");
+    commit(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[(key.as_str(), "decimal")]);
+}
+
+#[tokio::test]
+async fn a_unit_outside_the_template_list_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    refuse_commits(&viewer, 500).await;
+    let mut form = posted();
+    form.values.insert(UNIT, "[degF]");
+    let key = format!("values.{UNIT}");
+    commit(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[(key.as_str(), "choice")]);
+}
+
+#[tokio::test]
+async fn a_setting_of_no_code_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    refuse_commits(&viewer, 500).await;
+    let mut form = posted();
+    form.setting = "999";
+    commit(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[("setting", "setting")]);
+}
+
+#[tokio::test]
+async fn a_start_of_no_instant_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    refuse_commits(&viewer, 500).await;
+    let mut form = posted();
+    form.start = "yesterday";
+    commit(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[("start", "start")]);
+}
+
+#[tokio::test]
+async fn a_site_without_a_territory_writes_no_composition() {
+    let viewer = Viewer::without_territory()
+        .await
+        .expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition"
+        )))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    commit(&viewer, &session, &posted())
+        .await
+        .assert_invalid_messages(&[("territory", "none")]);
+}

@@ -19,7 +19,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
   "conformance-ehrbase.de.v0/context/setting|value": "other care",
   "conformance-ehrbase.de.v0/context/setting|terminology": "openehr",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|magnitude": 65.9,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/time": "2021-12-21T16:02:58.0094262+01:00",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/language|code": "en",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/language|terminology": "ISO_639-1",
@@ -32,7 +32,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 [source,json]
 ----
 {
-  "conformance-ehrbase.de.v0/_uid": "6e3a9506-b81c-4d74-a37f-1464fb7106b2::ehrbase.org::1",
+  "conformance-ehrbase.de.v0/_uid": "6e3a9506-b81c-4d74-a37f-1464fb7106b2::org.example.ehr1::1",
   "conformance-ehrbase.de.v0/language|code": "en",
   "conformance-ehrbase.de.v0/language|terminology": "ISO_639-1",
   "conformance-ehrbase.de.v0/territory|code": "US",
@@ -57,7 +57,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
   "conformance-ehrbase.de.v0/context/setting|value": "other care",
   "conformance-ehrbase.de.v0/context/setting|terminology": "openehr",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|magnitude": 65.9,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/time": "2021-12-21T16:02:58.0094262+01:00",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/language|code": "en",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/language|terminology": "ISO_639-1",
@@ -554,6 +554,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
   "conformance-ehrbase.de.v0/conformance_section/conformance_evaluation/_work_flow_id|namespace": "HOSPITAL-NS",
   "conformance-ehrbase.de.v0/conformance_section/conformance_evaluation/_work_flow_id|id": "335645",
   "conformance-ehrbase.de.v0/conformance_section/conformance_evaluation/_work_flow_id|id_scheme": "HOSPITAL-NS",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_evaluation/_time_asserted": "2021-12-21T16:02:58.0094262+01:00",
   "conformance-ehrbase.de.v0/conformance_section/conformance_evaluation/_uid":"9fcc1c70-9349-444d-b9cb-8fa817697f5e",
   "conformance-ehrbase.de.v0/conformance_section/conformance_evaluation/_link:0|type": "problem",
   "conformance-ehrbase.de.v0/conformance_section/conformance_evaluation/_link:0|meaning": "problem related note",
@@ -588,6 +589,12 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 | subject
 | no
 | will be set to PARTY_SELF if not explicitly set
+
+| `/_time_asserted`
+| <<DV_DATE_TIME,DV_DATE_TIME>>
+| time_asserted
+| no
+| not set unless given; no `ctx/` default
 
 | `/_guideline_id`
 | <<OBJECT_REF,OBJECT_REF>>
@@ -628,7 +635,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 ----
 {
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|magnitude": 65.9,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_text_state": "DV_TEXT in State",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/dv_text": "dv_text in protocol",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/time": "2021-12-21T16:02:58.0094262+01:00",
@@ -643,7 +650,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 ----
 {
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|magnitude": 65.9,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_text_state": "DV_TEXT in State",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/dv_text": "dv_text in protocol",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/time": "2021-12-21T16:02:58.0094262+01:00",
@@ -770,7 +777,7 @@ Using FLAT format there is no difference between an ELEMENT and its value.
 ----
 {
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|magnitude": 65.9,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|unit": "unit"
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units": "unit"
 }
 ----
 
@@ -778,7 +785,7 @@ Using FLAT format there is no difference between an ELEMENT and its value.
 ----
 {
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|magnitude": 65.9,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_uid":"9fcc1c70-9349-444d-b9cb-8fa817697f5e",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_link:0|type": "problem",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_link:0|meaning": "problem related note",
@@ -1540,7 +1547,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 ----
 {
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|magnitude": 65.9,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/width": "P30D",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/math_function|code": "146",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/math_function|value": "mean",
@@ -1552,7 +1559,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 ----
 {
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|magnitude": 65.9,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0|sample_count": 5,
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/width": "P30D",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/math_function|code": "146",
@@ -1652,7 +1659,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 |
 
 | `\|id_scheme`
-| Integer
+| String
 | external_ref.id.scheme
 | no
 |
@@ -1711,7 +1718,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 |
 
 | `\|id_scheme`
-| Integer
+| String
 | external_ref.id.scheme
 | no
 |
@@ -1782,7 +1789,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 |
 
 | `\|id_scheme`
-| Integer
+| String
 | external_ref.id.scheme
 | no
 |
@@ -2165,7 +2172,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 
 | `/_other_reference_ranges:i`
 | <<REFERENCE_RANGE,REFERENCE_RANGE>> <DV_ORDINAL>
-| `_other_reference_ranges`
+| other_reference_ranges
 | no
 |
 |===
@@ -2312,7 +2319,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 ----
 {
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|magnitude": 65.9,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|unit": "unit"
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units": "unit"
 }
 ----
 
@@ -2325,17 +2332,17 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|accuracy": 50.5,
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|accuracy_is_percent": true,
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|precision": 1,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units_system": "units_system",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity|units_display_name": "units_display_name",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_normal_range/lower|magnitude": 20.5,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_normal_range/lower|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_normal_range/lower|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_normal_range/upper|magnitude": 66.6,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_normal_range/upper|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_normal_range/upper|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/lower|magnitude": 70.5,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/lower|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/lower|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/upper|magnitude": 77.6,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/upper|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/upper|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/meaning|value": "very high",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/meaning|code": "260360000",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/meaning|terminology": "SNOMED-CT"
@@ -2351,16 +2358,16 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 | Note
 
 | `\|magnitude`
-| String
+| Real
 | magnitude
 | yes
 |
 
-| `\|unit`
-| Real
-| unit
+| `\|units`
+| String
+| units
 | yes
-|
+| `\|unit` is a deprecated alias of `\|units`: servers MUST accept it on input, and new data SHOULD use `\|units`.
 
 | `\|magnitude_status`
 | String
@@ -2372,7 +2379,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 | String
 | normal_status.code_string
 | no
-| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr`.
+| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr_normal_statuses`.
 
 | `\|accuracy`
 | Real
@@ -2386,6 +2393,24 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 | no
 |
 
+| `\|precision`
+| Integer
+| precision
+| no
+| Number of decimal places to which `\|magnitude` is expressed. Value `0` implies integral; `-1` implies no limit.
+
+| `\|units_system`
+| String
+| units_system
+| no
+|
+
+| `\|units_display_name`
+| String
+| units_display_name
+| no
+|
+
 | `/_normal_range`
 | <<DV_INTERVAL,DV_INTERVAL>> <DV_QUANTITY>
 | normal_range
@@ -2394,7 +2419,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 
 | `/_other_reference_ranges:i`
 | <<REFERENCE_RANGE,REFERENCE_RANGE>> <DV_QUANTITY>
-| `_other_reference_ranges`
+| other_reference_ranges
 | no
 |
 |===
@@ -2504,7 +2529,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 | String
 | normal_status.code_string
 | no
-| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr`.
+| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr_normal_statuses`.
 
 | `/_normal_range`
 | <<DV_INTERVAL,DV_INTERVAL>> <DV_PROPORTION>
@@ -2514,7 +2539,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 
 | `/_other_reference_ranges:i`
 | <<REFERENCE_RANGE,REFERENCE_RANGE>> <DV_PROPORTION>
-| `_other_reference_ranges`
+| other_reference_ranges
 | no
 |
 |===
@@ -2570,7 +2595,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 | String
 | normal_status.code_string
 | no
-| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr`.
+| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr_normal_statuses`.
 
 | `\|accuracy`
 | Real
@@ -2592,7 +2617,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 
 | `/_other_reference_ranges:i`
 | <<REFERENCE_RANGE,REFERENCE_RANGE>> <DV_COUNT>
-| `_other_reference_ranges`
+| other_reference_ranges
 | no
 |
 |===
@@ -2653,7 +2678,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 | String
 | normal_status.code_string
 | no
-| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr`.
+| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr_normal_statuses`.
 
 | `/_normal_range`
 | <<DV_INTERVAL,DV_INTERVAL>> <DV_DATE>
@@ -2663,7 +2688,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 
 | `/_other_reference_ranges:i`
 | <<REFERENCE_RANGE,REFERENCE_RANGE>> <DV_DATE>
-| `_other_reference_ranges`
+| other_reference_ranges
 | no
 |
 |===
@@ -2725,7 +2750,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 | String
 | normal_status.code_string
 | no
-| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr`.
+| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr_normal_statuses`.
 
 | `/_normal_range`
 | <<DV_INTERVAL,DV_INTERVAL>> <DV_DATE_TIME>
@@ -2735,7 +2760,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 
 | `/_other_reference_ranges:i`
 | <<REFERENCE_RANGE,REFERENCE_RANGE>> <DV_DATE_TIME>
-| `_other_reference_ranges`
+| other_reference_ranges
 | no
 |
 |===
@@ -2796,7 +2821,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 | String
 | normal_status.code_string
 | no
-| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr`.
+| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr_normal_statuses`.
 
 | `/_normal_range`
 | <<DV_INTERVAL,DV_INTERVAL>> <DV_TIME>
@@ -2806,7 +2831,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 
 | `/_other_reference_ranges:i`
 | <<REFERENCE_RANGE,REFERENCE_RANGE>> <DV_TIME>
-| `_other_reference_ranges`
+| other_reference_ranges
 | no
 |
 |===
@@ -2875,7 +2900,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 | String
 | normal_status.code_string
 | no
-| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr`.
+| ValueSet `normal_statuses` (codes `HHH`, `HH`, `H`, `N`, `L`, `LL`, `LLL`). The FLAT carries only the `code_string`; the underlying `CODE_PHRASE` terminology is implicitly `openehr_normal_statuses`.
 
 | `/_normal_range`
 | <<DV_INTERVAL,DV_INTERVAL>> <DV_DURATION>
@@ -2885,7 +2910,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 
 | `/_other_reference_ranges:i`
 | <<REFERENCE_RANGE,REFERENCE_RANGE>> <DV_DURATION>
-| `_other_reference_ranges`
+| other_reference_ranges
 | no
 |
 |===
@@ -2899,9 +2924,9 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 ----
 {
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/lower|magnitude": 70.5,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/lower|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/lower|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/upper|magnitude": 77.6,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/upper|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/upper|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/meaning|value": "high"
 }
 ----
@@ -2910,7 +2935,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 ----
 {
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/lower|magnitude": 70.5,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/lower|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/lower|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0|upper_unbounded": true,
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0|upper_included": false,
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:0/meaning|value": "very high",
@@ -2919,7 +2944,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:1|lower_unbounded": true,
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:1|lower_included": false,
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:1/upper|magnitude": 77.6,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:1/upper|unit": "unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:1/upper|units": "unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:1/meaning|value": "very high",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:1/meaning|code": "260360000",
   "conformance-ehrbase.de.v0/conformance_section/conformance_observation/any_event:0/dv_quantity/_other_reference_ranges:1/meaning|terminology": "SNOMED-CT"
@@ -2970,7 +2995,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 | no
 | defaults to true
 
-| \meaning
+| `/meaning`
 | <<DV_TEXT,DV_TEXT>>
 | meaning
 | yes
@@ -3109,7 +3134,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 
 | `\|integrity_check_algorithm`
 | String
-| integrity_check_algorithm
+| integrity_check_algorithm.code_string
 | no
 | ValueSet (openehr_integrity_check_algorithms)
 
@@ -3121,7 +3146,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 
 | `\|data`
 | String
-| dta
+| data
 | no
 |
 
@@ -3153,9 +3178,9 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 ----
 {
   "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity/lower|magnitude": 72.83,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity/lower|unit": "Unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity/lower|units": "Unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity/upper|magnitude": 80.83,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity/upper|unit": "Unit"
+  "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity/upper|units": "Unit"
 }
 ----
 
@@ -3163,7 +3188,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 ----
 {
   "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity/lower|magnitude": 72.83,
-  "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity/lower|unit": "Unit",
+  "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity/lower|units": "Unit",
   "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity|lower_included": false,
   "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity|upper_unbounded": true,
   "conformance-ehrbase.de.v0/conformance_section/conformance_interval/any_event:0/interval_dv_quantity|upper_included": false
@@ -3192,7 +3217,7 @@ See RM specification of the https://specifications.openehr.org/releases/RM/lates
 
 | `\|lower_unbounded`
 | BOOLEAN
-| `\|lower_unbounded`
+| lower_unbounded
 | no
 | defaults to false. only in output if true
 
