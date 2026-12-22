@@ -710,7 +710,7 @@ const server = createServer((request, response) => {
             response.end(readFileSync(new URL(write, fixtures)));
             return;
         }
-        // One template, by release and `Accept`: an ADL 1.4 template's web template, OPT or ADL 2
+        // One template, by release and `Accept`: an ADL 1.4 template's web template or ADL 2
         // conversion, an ADL 2 template's source or operational template, and either one's example.
         const template =
             below === null
@@ -728,9 +728,7 @@ const server = createServer((request, response) => {
                       ? accept.startsWith('text/plain')
                           ? ['template.adlt', 'text/plain']
                           : ['template-opt2.json', 'application/json']
-                      : accept.startsWith('application/xml')
-                        ? ['template.opt', 'application/xml']
-                        : ['web-template.json', 'application/json'];
+                      : ['web-template.json', 'application/json'];
             response.writeHead(200, { ...headers, 'content-type': media });
             response.end(readFileSync(new URL(file, fixtures)));
             return;
