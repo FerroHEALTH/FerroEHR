@@ -1,0 +1,1 @@
+- The viewer's tables hold real data: a long name wraps, the first column and the header row stay in view, a table wider than its place scrolls alone, and no page is wider than its screen (@ferrohealth/ui 0.34.5).

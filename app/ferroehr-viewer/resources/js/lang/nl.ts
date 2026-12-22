@@ -16,14 +16,18 @@ import { importExtract } from '@/pages/Patients/ImportExtract.nl';
 import { newEhr } from '@/pages/Patients/NewEhr.nl';
 import { preferences } from '@/pages/Preferences.nl';
 import { query } from '@/pages/Queries/Aql.nl';
+import { build } from '@/pages/Queries/Build.nl';
+import { cohort } from '@/pages/Queries/Cohort.nl';
 import { stored } from '@/pages/Queries/Stored.nl';
 import { access } from '@/pages/Record/Access.nl';
 import { accessLog } from '@/pages/Record/AccessLog.nl';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.nl';
+import { care } from '@/pages/Record/Care.nl';
 import { composition } from '@/pages/Record/Composition.nl';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.nl';
 import { compositions } from '@/pages/Record/Compositions.nl';
 import { contributions } from '@/pages/Record/Contributions.nl';
+import { directory } from '@/pages/Record/Directory.nl';
 import { medication } from '@/pages/Record/Medication.nl';
 import { newComposition } from '@/pages/Record/NewComposition.nl';
 import { problems } from '@/pages/Record/Problems.nl';
@@ -32,6 +36,7 @@ import { ehrStatus } from '@/pages/Record/Status.nl';
 import { summary } from '@/pages/Record/Summary.nl';
 import { tags } from '@/pages/Record/Tags.nl';
 import { versions } from '@/pages/Record/Versions.nl';
+import { retention } from '@/pages/Retention/Index.nl';
 import { server } from '@/pages/Server/Overview.nl';
 import type { Messages } from './en';
 
@@ -60,11 +65,16 @@ export const nl: Messages = {
         accessPolicy: 'Toegangsbeleid',
         aql: 'AQL',
         audit: 'Audittrail',
+        build: 'Bouwen',
+        care: 'Zorg',
+        cohort: 'Cohort',
         compositions: 'Composities',
         console: 'Console',
         contributions: 'Bijdragen',
         dashboard: 'Overzicht',
+        directory: 'Mappen',
         editComposition: 'Bewerken als nieuwe versie',
+        editDirectory: 'Mappen bewerken',
         editParty: 'Bewerken',
         grants: 'Rollen en machtigingen',
         help: 'Help',
@@ -85,6 +95,7 @@ export const nl: Messages = {
         records: 'Dossiers',
         registers: 'Registers',
         results: 'Uitslagen',
+        retention: 'Bewaartermijnen',
         server: 'Server',
         serverOverview: 'Overzicht',
         status: 'Status',
@@ -108,9 +119,12 @@ export const nl: Messages = {
     },
     notices: {
         accessSaved: 'Het CDR heeft de nieuwe versie van de toegangsinstellingen opgeslagen.',
+        careAdded: 'Het CDR heeft de zorgrelatie toegevoegd.',
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
         compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
         compositionSaved: 'Het CDR heeft de nieuwe versie van de compositie opgeslagen.',
+        directoryRestored: 'Het CDR heeft de oudere versie als nieuwe bewaard.',
+        directorySaved: 'Het CDR heeft de nieuwe versie van de mappen bewaard.',
         ehrCreated: 'Het CDR heeft het EHR gemaakt.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
         extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
@@ -200,11 +214,15 @@ export const nl: Messages = {
     accessLog,
     accessLogEntry,
     audit,
+    build,
+    care,
+    cohort,
     composition,
     compositionEdit,
     compositions,
     contributions,
     dashboard,
+    directory,
     ehrStatus,
     error,
     grants,
@@ -222,6 +240,7 @@ export const nl: Messages = {
     query,
     registers,
     results,
+    retention,
     role,
     server,
     stored,

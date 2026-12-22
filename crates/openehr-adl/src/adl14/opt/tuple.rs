@@ -99,6 +99,28 @@ pub(super) fn map_constraint_ref(r: &opt14::types::ConstraintRef, cx: &mut RootC
     }
 }
 
+/// `C_DV_SCALE` → the same `[value, symbol]` tuple as [`ordinal_tuple`], its
+/// values Real.
+pub(super) fn scale_tuple(c: &opt14::types::CDvScale, cx: &mut RootCx) -> CObject {
+    if let Some(a) = &c.assumed_value {
+        cx.note(
+            format!("assumed_value.{}", c.node_id),
+            format!(
+                "C_DV_SCALE {} assumed_value (scale {}) has no AOM2 tuple representation; \
+                 recorded here",
+                c.node_id, a.value
+            ),
+        );
+    }
+    let node = object_node(&c.rm_type_name, &c.node_id, &c.occurrences);
+    symbol_tuple(
+        node,
+        c.list
+            .iter()
+            .map(|s| (tuple_real(Some(point_interval(s.value))), &s.symbol)),
+    )
+}
+
 /// `C_DV_ORDINAL` → the AOM2 `[value, symbol]` attribute tuple
 /// (`master04.4-cadl_second_order.adoc` §Tuple Constraints). A 1.4
 /// `assumed_value` has no per-tuple AOM2 slot — recorded in
@@ -114,18 +136,31 @@ pub(super) fn ordinal_tuple(c: &opt14::types::CDvOrdinal, cx: &mut RootCx) -> CO
             ),
         );
     }
-    let tuples = c
-        .list
-        .iter()
-        .map(|o| CPrimitiveTuple {
-            // A `[value, symbol]` ordinal row always has two members, so the
-            // `1..*` bound of `C_PRIMITIVE_TUPLE.members` holds by construction.
+    let node = object_node(&c.rm_type_name, &c.node_id, &c.occurrences);
+    symbol_tuple(
+        node,
+        c.list
+            .iter()
+            .map(|o| (tuple_integer(Some(o.value), None), &o.symbol)),
+    )
+}
+
+/// The object node of a `[value, symbol]` tuple with one row per entry, or an
+/// unconstrained one for no entries.
+fn symbol_tuple<'a>(
+    node: ObjectNode,
+    entries: impl Iterator<Item = (CPrimitiveObject, &'a opt14::types::OrdinalSymbol)>,
+) -> CObject {
+    let tuples = entries
+        .map(|(value, symbol)| CPrimitiveTuple {
+            // A `[value, symbol]` row always has two members, so the `1..*`
+            // bound of `C_PRIMITIVE_TUPLE.members` holds by construction.
             members: {
-                let mut row =
-                    openehr_base::containers::NonEmptyVec::of(tuple_integer(Some(o.value), None));
+                let code = symbol.code();
+                let mut row = openehr_base::containers::NonEmptyVec::of(value);
                 row.push(tuple_code(
-                    Some(o.symbol.defining_code.terminology_id.value.as_str()),
-                    &o.symbol.defining_code.code_string,
+                    Some(code.terminology_id.value.as_str()),
+                    &code.code_string,
                 ));
                 row
             },
@@ -142,13 +177,11 @@ pub(super) fn ordinal_tuple(c: &opt14::types::CDvOrdinal, cx: &mut RootCx) -> CO
             tuples: openehr_base::containers::present(tuples),
         }]
     };
-    CObject::CComplexObject(CComplexObject::CComplexObject(
-        object_node(&c.rm_type_name, &c.node_id, &c.occurrences).c_complex_object(
-            Vec::new(),
-            attribute_tuples,
-            None,
-        ),
-    ))
+    CObject::CComplexObject(CComplexObject::CComplexObject(node.c_complex_object(
+        Vec::new(),
+        attribute_tuples,
+        None,
+    )))
 }
 
 /// `C_DV_QUANTITY` → a `property` terminology-code attribute, which the
@@ -196,6 +229,7 @@ pub(super) fn quantity_tuple(c: &opt14::types::CDvQuantity, cx: &mut RootCx) -> 
     // — our own design).
     let all_magnitude = !c.list.is_empty() && c.list.iter().all(|i| i.magnitude.is_some());
     let all_precision = !c.list.is_empty() && c.list.iter().all(|i| i.precision.is_some());
+    let unit_texts = quantity_unit_texts(c, all_magnitude, cx);
     let some_dropped = c
         .list
         .iter()
@@ -228,6 +262,11 @@ pub(super) fn quantity_tuple(c: &opt14::types::CDvQuantity, cx: &mut RootCx) -> 
                         item.precision.as_ref().map(int_interval),
                     ));
                 }
+                for (_, read) in &unit_texts {
+                    if let Some(text) = read(item) {
+                        members.push(tuple_string(text));
+                    }
+                }
                 CPrimitiveTuple { members }
             })
             .collect::<Vec<_>>();
@@ -237,6 +276,9 @@ pub(super) fn quantity_tuple(c: &opt14::types::CDvQuantity, cx: &mut RootCx) -> 
         ];
         if all_precision {
             members.push(tuple_member("precision".to_owned()));
+        }
+        for (name, _) in &unit_texts {
+            members.push(tuple_member((*name).to_owned()));
         }
         attribute_tuples.push(CAttributeTuple {
             members: openehr_base::containers::present(members),
@@ -252,6 +294,43 @@ pub(super) fn quantity_tuple(c: &opt14::types::CDvQuantity, cx: &mut RootCx) -> 
             None,
         ),
     ))
+}
+
+/// One optional text of a `C_QUANTITY_ITEM`: its attribute name and its reader.
+type UnitText = (
+    &'static str,
+    fn(&opt14::types::CQuantityItem) -> Option<&String>,
+);
+
+/// The optional unit texts the `[units, magnitude]` tuple carries as members:
+/// those every item states, since tuple arity is uniform. One that only some
+/// items state, or that has no tuple to go in, is recorded in
+/// `conversion_details`.
+fn quantity_unit_texts(
+    c: &opt14::types::CDvQuantity,
+    has_tuple: bool,
+    cx: &mut RootCx,
+) -> Vec<UnitText> {
+    let texts: [UnitText; 2] = [
+        ("units_system", |i| i.units_system.as_ref()),
+        ("units_display_name", |i| i.units_display_name.as_ref()),
+    ];
+    let mut carried = Vec::new();
+    for (name, read) in texts {
+        if has_tuple && c.list.iter().all(|i| read(i).is_some()) {
+            carried.push((name, read));
+        } else if c.list.iter().any(|i| read(i).is_some()) {
+            cx.note(
+                format!("quantity_{name}.{}", c.node_id),
+                format!(
+                    "C_DV_QUANTITY {}: {name} is not stated on every unit beside a magnitude; \
+                     dropped to keep tuple arity uniform",
+                    c.node_id
+                ),
+            );
+        }
+    }
+    carried
 }
 
 /// The plain `units` list attribute a magnitude-less (or mixed) quantity
@@ -339,6 +418,7 @@ pub(super) fn occurrences_mut(
         opt14::types::CObject::CComplexObject(o) => &mut o.occurrences,
         opt14::types::CObject::CDefinedObject(o) => &mut o.occurrences,
         opt14::types::CObject::CDvOrdinal(o) => &mut o.occurrences,
+        opt14::types::CObject::CDvScale(o) => &mut o.occurrences,
         opt14::types::CObject::CDvQuantity(o) => &mut o.occurrences,
         opt14::types::CObject::CDvState(o) => &mut o.occurrences,
         opt14::types::CObject::CPrimitiveObject(o) => &mut o.occurrences,

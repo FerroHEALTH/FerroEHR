@@ -3,12 +3,11 @@
 
 //! XSD reader for the XML codegen: per `xs:complexType`, attributes versus
 //! child elements, child order, `base` and `abstract`, plus the
-//! `xs:enumeration` facets of named simple types. `xs:group` references expand
-//! in place. Each caller curates a conflict-free file set (the constants
-//! below).
+//! `xs:enumeration` facets of named simple types, those of an `xs:union`'s
+//! members included. `xs:group` references expand in place. Each caller curates a
+//! conflict-free file set (`xsd_files`).
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 /// A parsed XSD type model: openEHR complexType name → [`XsdType`].
 pub(crate) struct XsdModel {
@@ -26,16 +25,26 @@ pub(crate) struct XsdSimpleType {
     /// The `xs:restriction` `base` (`xs:integer`, `xs:string`, …), empty when
     /// the type is an `xs:union`/`xs:list` rather than a restriction.
     pub base: String,
-    /// The declared `xs:enumeration` facets, in declaration order.
+    /// The declared `xs:enumeration` facets, in declaration order. For an
+    /// `xs:union`, those of every member in member order.
     pub enumerations: Vec<XsdEnumFacet>,
+    /// The `memberTypes` an `xs:union` names, in declaration order.
+    pub members: Vec<String>,
+    /// Whether an `xs:minLength` facet refuses the empty string.
+    pub refuses_empty: bool,
 }
 
 /// One `<xs:enumeration>` facet of a named simple type.
+#[derive(Clone)]
 pub(crate) struct XsdEnumFacet {
     /// The facet's `value` — the lexical form a document carries.
     pub value: String,
     /// The facet's `id` annotation (`<xs:enumeration value="2001" id="equal"/>`).
     pub id: Option<String>,
+    /// Whether the facet's restriction base collapses whitespace before the
+    /// value is compared: every built-in but `xs:string` does
+    /// (<https://www.w3.org/TR/xmlschema11-2/#rf-whiteSpace>).
+    pub collapses_whitespace: bool,
 }
 
 /// One `xs:complexType` (its *local* attributes/elements — inheritance is via
@@ -49,6 +58,9 @@ pub(crate) struct XsdType {
     pub attributes: Vec<XsdAttr>,
     /// Local child elements, sequence order.
     pub elements: Vec<XsdElem>,
+    /// The element sets of a content model that is one `xs:choice` of
+    /// sequences naming different elements; empty for any other content model.
+    pub alternatives: Vec<Vec<XsdElem>>,
 }
 
 #[derive(Clone)]
@@ -65,6 +77,8 @@ pub(crate) struct XsdElem {
     pub type_name: String,
     pub optional: bool,
     pub multiple: bool,
+    /// The `fixed` value constraint, the only value the element may carry.
+    pub fixed: Option<String>,
 }
 
 /// Collects one document's named `group` / `attributeGroup` definitions; first
@@ -92,6 +106,38 @@ fn collect_groups(doc: &roxmltree::Document<'_>, groups: &mut XsdGroups) {
             _ => {}
         }
     }
+}
+
+/// Puts the facets of each union's named members before those of its inline
+/// ones, the order XSD 1.1 Part 2 §2.4.1.3 gives the active member types.
+///
+/// # Errors
+/// A member type the closure does not define, or one that is itself a union.
+fn resolve_unions(simple_types: &mut BTreeMap<String, XsdSimpleType>) -> Result<(), String> {
+    let mut named: BTreeMap<String, Vec<XsdEnumFacet>> = BTreeMap::new();
+    for t in simple_types.values().filter(|t| !t.members.is_empty()) {
+        let mut facets = Vec::new();
+        for member in &t.members {
+            let m = simple_types
+                .get(member)
+                .filter(|m| m.members.is_empty())
+                .ok_or_else(|| {
+                    format!(
+                        "xs:union {:?}: member type {member:?} is not a restriction of this closure",
+                        t.name
+                    )
+                })?;
+            facets.extend(m.enumerations.iter().cloned());
+        }
+        named.insert(t.name.clone(), facets);
+    }
+    for (name, mut facets) in named {
+        if let Some(t) = simple_types.get_mut(&name) {
+            facets.append(&mut t.enumerations);
+            t.enumerations = facets;
+        }
+    }
+    Ok(())
 }
 
 /// Collects one document's `complexType`s (with every group reference expanded
@@ -162,11 +208,32 @@ impl XsdModel {
             collect_types(&doc, &groups, &mut types, &mut simple_types)
                 .map_err(|e| format!("{}: {e}", path.display()))?;
         }
+        resolve_unions(&mut simple_types)?;
         Ok(Self {
             namespace,
             types,
             simple_types,
         })
+    }
+
+    /// Drops every type `keep` does not lead to: neither named by it nor
+    /// reached from a type that is, through a base, a member or a subtype.
+    pub(crate) fn retain_reachable(&mut self, keep: &std::collections::BTreeSet<String>) {
+        let mut reached = std::collections::BTreeSet::new();
+        let mut open: Vec<String> = keep.iter().cloned().collect();
+        while let Some(name) = open.pop() {
+            if !reached.insert(name.clone()) {
+                continue;
+            }
+            if let Some(t) = self.types.get(&name) {
+                open.extend(t.base.clone());
+                open.extend(t.elements.iter().map(|e| e.type_name.clone()));
+                open.extend(t.attributes.iter().map(|a| a.type_name.clone()));
+                open.extend(self.descendants(&name));
+            }
+        }
+        self.types.retain(|name, _| reached.contains(name));
+        self.simple_types.retain(|name, _| reached.contains(name));
     }
 
     /// The flattened attributes and elements of a concrete type, ancestors first
@@ -249,6 +316,8 @@ enum Particle {
     Element(XsdElem),
     /// `<xs:group ref="NAME"/>`, with whether the reference repeats.
     GroupRef(String, bool),
+    /// An `xs:choice` whose every branch is an `xs:sequence`.
+    Branches(Vec<Vec<Particle>>),
 }
 
 /// One item of an XSD attribute list, in declaration order.
@@ -298,9 +367,35 @@ impl XsdGroups {
                     self.expand_elements(body, repeat || *group_repeat, visiting, out)?;
                     visiting.pop();
                 }
+                Particle::Branches(branches) => {
+                    let expanded = self.expand_branches(branches, repeat, visiting)?;
+                    // Branches over one element set differ in order alone.
+                    if same_elements(&expanded) {
+                        out.extend(expanded.into_iter().next().unwrap_or_default());
+                    } else {
+                        out.extend(expanded.into_iter().flatten());
+                    }
+                }
             }
         }
         Ok(())
+    }
+
+    /// Expands each branch of a choice on its own.
+    fn expand_branches(
+        &self,
+        branches: &[Vec<Particle>],
+        repeat: bool,
+        visiting: &mut Vec<String>,
+    ) -> Result<Vec<Vec<XsdElem>>, String> {
+        branches
+            .iter()
+            .map(|branch| {
+                let mut elems = Vec::new();
+                self.expand_elements(branch, repeat, visiting, &mut elems)?;
+                Ok(elems)
+            })
+            .collect()
     }
 
     /// Flatten `items` into `out`, expanding every `xs:attributeGroup` reference.
@@ -334,7 +429,19 @@ impl XsdGroups {
     }
 }
 
-fn local<'input>(n: &roxmltree::Node<'_, 'input>) -> &'input str {
+/// Whether every branch names the same elements, in any order.
+fn same_elements(branches: &[Vec<XsdElem>]) -> bool {
+    let mut names = branches.iter().map(|branch| {
+        let mut names: Vec<&str> = branch.iter().map(|e| e.name.as_str()).collect();
+        names.sort_unstable();
+        names
+    });
+    names
+        .next()
+        .is_some_and(|first| names.all(|other| other == first))
+}
+
+pub(super) fn local<'input>(n: &roxmltree::Node<'_, 'input>) -> &'input str {
     n.tag_name().name()
 }
 
@@ -370,7 +477,16 @@ fn parse_complex_type(
         base,
         attributes: Vec::new(),
         elements: Vec::new(),
+        alternatives: Vec::new(),
     };
+    if let [Particle::Branches(branches)] = elems.as_slice() {
+        let expanded = groups
+            .expand_branches(branches, false, &mut Vec::new())
+            .map_err(|e| format!("complexType {name:?}: {e}"))?;
+        if !same_elements(&expanded) {
+            ty.alternatives = expanded;
+        }
+    }
     groups
         .expand_elements(&elems, false, &mut Vec::new(), &mut ty.elements)
         .map_err(|e| format!("complexType {name:?}: {e}"))?;
@@ -380,22 +496,23 @@ fn parse_complex_type(
     Ok(Some(ty))
 }
 
-/// Parses one named `xs:simpleType`; a union or list yields an empty base and
-/// no facets.
-fn parse_simple_type(node: roxmltree::Node) -> Option<XsdSimpleType> {
-    let name = node.attribute("name")?;
-    let restriction = node
-        .children()
+/// The first child element of `node` named `name`.
+fn child_named<'a, 'input>(
+    node: roxmltree::Node<'a, 'input>,
+    name: &str,
+) -> Option<roxmltree::Node<'a, 'input>> {
+    node.children()
         .filter(roxmltree::Node::is_element)
-        .find(|c| local(c) == "restriction");
-    let Some(restriction) = restriction else {
-        return Some(XsdSimpleType {
-            name: name.to_owned(),
-            base: String::new(),
-            enumerations: Vec::new(),
-        });
-    };
-    let enumerations = restriction
+        .find(|c| local(c) == name)
+}
+
+/// The `xs:enumeration` facets of one `xs:restriction`.
+fn restriction_facets(restriction: roxmltree::Node) -> Vec<XsdEnumFacet> {
+    let collapses_whitespace = !matches!(
+        restriction.attribute("base"),
+        Some("xs:string" | "xsd:string")
+    );
+    restriction
         .children()
         .filter(roxmltree::Node::is_element)
         .filter(|f| local(f) == "enumeration")
@@ -403,14 +520,47 @@ fn parse_simple_type(node: roxmltree::Node) -> Option<XsdSimpleType> {
             f.attribute("value").map(|value| XsdEnumFacet {
                 value: value.to_owned(),
                 id: f.attribute("id").map(str::to_owned),
+                collapses_whitespace,
             })
         })
-        .collect();
-    Some(XsdSimpleType {
+        .collect()
+}
+
+/// Parses one named `xs:simpleType`; a union yields its member names and its
+/// inline members' facets, a list neither.
+fn parse_simple_type(node: roxmltree::Node) -> Option<XsdSimpleType> {
+    let name = node.attribute("name")?;
+    let mut ty = XsdSimpleType {
         name: name.to_owned(),
-        base: restriction.attribute("base").unwrap_or("").to_owned(),
-        enumerations,
-    })
+        base: String::new(),
+        enumerations: Vec::new(),
+        members: Vec::new(),
+        refuses_empty: false,
+    };
+    if let Some(restriction) = child_named(node, "restriction") {
+        restriction
+            .attribute("base")
+            .unwrap_or("")
+            .clone_into(&mut ty.base);
+        ty.enumerations = restriction_facets(restriction);
+        ty.refuses_empty = child_named(restriction, "minLength")
+            .and_then(|f| f.attribute("value"))
+            .and_then(|v| v.parse::<u32>().ok())
+            .is_some_and(|min| min > 0);
+    } else if let Some(union) = child_named(node, "union") {
+        ty.members = union
+            .attribute("memberTypes")
+            .unwrap_or("")
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        ty.enumerations = union
+            .children()
+            .filter_map(|m| child_named(m, "restriction"))
+            .flat_map(restriction_facets)
+            .collect();
+    }
+    Some(ty)
 }
 
 /// Collect the element/attribute content directly under a container
@@ -432,7 +582,8 @@ fn collect_particle_item(
     attrs: &mut Vec<AttrParticle>,
 ) {
     match local(&child) {
-        "sequence" | "choice" | "all" => collect_particle(child, elems),
+        "sequence" | "all" => collect_particle(child, elems),
+        "choice" => collect_choice(child, elems),
         "group" => push_group_ref(child, elems),
         "attribute" => push_attr(child, attrs),
         "attributeGroup" => {
@@ -459,13 +610,38 @@ fn collect_particle(particle: roxmltree::Node, out: &mut Vec<Particle>) {
                     type_name,
                     optional: min == "0",
                     multiple: is_repeatable(child),
+                    fixed: child.attribute("fixed").map(str::to_owned),
                 }));
             }
             "group" => push_group_ref(child, out),
-            "sequence" | "choice" | "all" => collect_particle(child, out),
+            "sequence" | "all" => collect_particle(child, out),
+            "choice" => collect_choice(child, out),
             _ => {}
         }
     }
+}
+
+/// Collects an `xs:choice`: its branches kept apart when each is an
+/// `xs:sequence`, else its elements in order.
+fn collect_choice(choice: roxmltree::Node, out: &mut Vec<Particle>) {
+    let branches: Vec<roxmltree::Node> = choice
+        .children()
+        .filter(|c| c.is_element() && local(c) != "annotation")
+        .collect();
+    if branches.is_empty() || branches.iter().any(|b| local(b) != "sequence") {
+        collect_particle(choice, out);
+        return;
+    }
+    out.push(Particle::Branches(
+        branches
+            .into_iter()
+            .map(|branch| {
+                let mut items = Vec::new();
+                collect_particle(branch, &mut items);
+                items
+            })
+            .collect(),
+    ));
 }
 
 /// Record a `<xs:group ref="…"/>` reference for later expansion.
@@ -492,132 +668,6 @@ fn push_attr(node: roxmltree::Node, out: &mut Vec<AttrParticle>) {
     }));
 }
 
-/// The RM *instance* XSD file basenames per lineage (order = merge order).
-/// Excludes the OPT/AOM constraint schemas that redefine RM type names.
-pub(crate) const RM_FILES_V1: &[&str] = &[
-    "BaseTypes.xsd",
-    "Structure.xsd",
-    "Content.xsd",
-    "Composition.xsd",
-    "Version.xsd",
-    "Extract.xsd",
-    "Resource.xsd",
-];
-
-/// Resolve the v1 RM-instance file paths under the `ALL/` bundle dir.
-#[must_use]
-pub(crate) fn v1_files(all_dir: &Path) -> Vec<std::path::PathBuf> {
-    RM_FILES_V1.iter().map(|f| all_dir.join(f)).collect()
-}
-
-/// The v1 `ALL/` files of the served RM closure, merged first.
-///
-/// `Extract.xsd` is excluded: its RM 1.0.2 `EXTRACT_ITEM` does not extend
-/// `LOCATABLE`, so the extract family comes from [`RM_FILES_V2_SUPPLEMENT`].
-pub(crate) const RM_FILES_V1_SERVED: &[&str] = &[
-    "BaseTypes.xsd",
-    "Structure.xsd",
-    "Content.xsd",
-    "Composition.xsd",
-    "Version.xsd",
-    "Resource.xsd",
-];
-
-/// The v2 (RM 1.1.0) schemas for the types the v1 `ALL/` bundle lacks (EHR,
-/// demographic) or carries stale (extract), merged after the v1 core.
-pub(crate) const RM_FILES_V2_SUPPLEMENT: &[&str] = &[
-    "RM/Release-1.1.0/Ehr.xsd",
-    "RM/Release-1.1.0/Demographic.xsd",
-    "RM/Release-1.1.0/EhrExtract.xsd",
-];
-
-/// The merged emit-xml XSD input: the v1 core, then the v2 supplement.
-#[must_use]
-pub(crate) fn xml_emit_files(v1_all_dir: &Path, v2_root: &Path) -> Vec<std::path::PathBuf> {
-    RM_FILES_V1_SERVED
-        .iter()
-        .map(|f| v1_all_dir.join(f))
-        .chain(RM_FILES_V2_SUPPLEMENT.iter().map(|f| v2_root.join(f)))
-        .collect()
-}
-
-/// The RM and BASE `latest` documents of the v2 bundle: the sequence order
-/// for a member the merged emit-xml input does not declare.
-///
-/// NOTE: ITS-REST `overview/Resources.md` §"XML Format": canonical XML MUST
-/// conform to the published XSDs, which the `latest` documents are.
-pub(crate) const RM_FILES_V2_LATEST: &[&str] = &[
-    "RM/latest/Common.xsd",
-    "RM/latest/DataStructures.xsd",
-    "RM/latest/DataTypes.xsd",
-    "RM/latest/Demographic.xsd",
-    "RM/latest/Ehr.xsd",
-    "RM/latest/EhrExtract.xsd",
-    "BASE/latest/BaseTypes.xsd",
-    "BASE/latest/Resource.xsd",
-];
-
-/// Resolve the v2 `latest` RM and BASE file paths under the v2 root.
-#[must_use]
-pub(crate) fn v2_latest_files(v2_root: &Path) -> Vec<std::path::PathBuf> {
-    RM_FILES_V2_LATEST.iter().map(|f| v2_root.join(f)).collect()
-}
-
-/// The AM/OPT 1.4 closure (`Template.xsd` and its includes), `Template.xsd`
-/// first.
-pub(crate) const AM_FILES_V1: &[&str] = &[
-    "Template.xsd",
-    "OpenehrProfile.xsd",
-    "Archetype.xsd",
-    "Resource.xsd",
-    "BaseTypes.xsd",
-];
-
-/// Resolve the v1 AM/OPT constraint-schema file paths under the `ALL/` bundle dir.
-#[must_use]
-pub(crate) fn am_files_v1(all_dir: &Path) -> Vec<std::path::PathBuf> {
-    AM_FILES_V1.iter().map(|f| all_dir.join(f)).collect()
-}
-
-/// The AOM2 persistent-form closure (`P_Archetype.xsd` and its includes), the
-/// form the bundle's `examples/*.xml` use.
-///
-/// NOTE: `Archetype.xsd` declares `archetype` with a different root type, so it
-/// is a separate closure ([`AOM2_MODEL_FILES`]).
-pub(crate) const AOM2_FILES: &[&str] = &[
-    "P_Archetype.xsd",
-    "ArchetypeCommon.xsd",
-    "Rules.xsd",
-    "Resource.xsd",
-    "BaseTypes.xsd",
-];
-
-/// Resolve the AOM2 schema file paths under the bundle's `AOM2/` dir.
-#[must_use]
-pub(crate) fn aom2_files(aom2_dir: &Path) -> Vec<std::path::PathBuf> {
-    AOM2_FILES.iter().map(|f| aom2_dir.join(f)).collect()
-}
-
-/// The AOM2 model-form closure (`Archetype.xsd` and its includes).
-///
-/// Its declared root `ARCHETYPE` is abstract and nothing derives from it, so
-/// the entry points are typed to `AUTHORED_ARCHETYPE`.
-pub(crate) const AOM2_MODEL_FILES: &[&str] = &[
-    "Archetype.xsd",
-    "ArchetypeCommon.xsd",
-    "Rules.xsd",
-    "Resource.xsd",
-    "BaseTypes.xsd",
-];
-
-/// Resolve the AOM2 model-form schema file paths under the bundle's `AOM2/` dir.
-#[must_use]
-pub(crate) fn aom2_model_files(aom2_dir: &Path) -> Vec<std::path::PathBuf> {
-    AOM2_MODEL_FILES.iter().map(|f| aom2_dir.join(f)).collect()
-}
-
-// The two ITS-XML lineages differ only in target namespace.
-
 #[cfg(test)]
 mod tests {
     use super::{XsdElem, XsdModel, XsdType};
@@ -629,6 +679,7 @@ mod tests {
             type_name: String::new(),
             optional: true,
             multiple: false,
+            fixed: None,
         }
     }
 
@@ -639,6 +690,7 @@ mod tests {
             base: base.map(str::to_owned),
             attributes: Vec::new(),
             elements: elements.iter().map(|e| elem(e)).collect(),
+            alternatives: Vec::new(),
         };
         (name.to_owned(), t)
     }
