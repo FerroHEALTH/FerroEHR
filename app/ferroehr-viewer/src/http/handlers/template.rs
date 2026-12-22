@@ -24,6 +24,13 @@ use crate::views::template::{Node, Source, Tab, TemplatePage, WebFacts, nodes};
 use crate::views::templates::{Adl, Held, Row};
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/templates/{template_id}", show);
+    route.get("/templates/{template_id}/download", download);
+    route.get("/templates/{template_id}/{view}", show);
+}
+
 /// The source format a `GET` of the Source tab asks for.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -149,7 +156,7 @@ async fn body(
             }
         }
         Tab::Tree | Tab::Web if adl == Adl::Adl14 => {
-            let read = cdr.web_template(credential, template_id).await;
+            let read = cdr.web_template_document(credential, template_id).await;
             let web = match (&read, tab) {
                 (Ok(template), Tab::Web) => Some(WebFacts::of(template)),
                 _ => None,

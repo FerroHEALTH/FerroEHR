@@ -12,7 +12,7 @@ resolver = "3"
 members = ["crates/*", "app/*", "tools/*"]
 
 [workspace.package]
-version = "6.0.0-rc11"
+version = "6.0.0-rc12"
 edition = "2024"
 rust-version = "1.99"
 license = "BUSL-1.1"
@@ -274,7 +274,7 @@ ferrohealth-health = { version = "=0.1.1", default-features = false }
 # rustls process default in `run::Run`; 0.17.0 adds `compression_level`, the
 # level a response is compressed at, 3 by default. Verified on crates.io
 # 2026-12-14.
-ferrohealth-server = { version = "=0.17.0", default-features = false }
+ferrohealth-server = { version = "=0.17.1", default-features = false }
 # The family's telemetry (FerroSYS): the `[telemetry]` section, the console,
 # the one OpenTelemetry provider read by Prometheus and pushed over OTLP, the
 # request log with its `http.server.request.duration` histogram, and the panic

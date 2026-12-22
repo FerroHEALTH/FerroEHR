@@ -11,12 +11,23 @@ import {
     toast,
 } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { BookmarkIcon, LayersIcon, LayoutGridIcon, LifeBuoyIcon, SlidersHorizontalIcon, UsersIcon } from 'lucide-react';
+import {
+    BookmarkIcon,
+    CodeIcon,
+    ContactIcon,
+    LayersIcon,
+    LayoutGridIcon,
+    LifeBuoyIcon,
+    LockIcon,
+    SlidersHorizontalIcon,
+    UsersIcon,
+} from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
 import { SandboxBand } from '@/components/SandboxBand';
 import { languages, useViewerMessages } from '@/lang';
 import { product, siblings } from '@/lib/brand';
+import { fill } from '@/lib/format';
 import { changeLanguage, isSignedIn, signOut } from '@/lib/session';
 import { generalShortcuts, goToKeys } from '@/lib/shortcuts';
 import type { FrameCrumb } from '@/types/global';
@@ -56,16 +67,11 @@ function useNav(url: string): NavGroup[] {
                     icon: <UsersIcon aria-hidden="true" />,
                     isActive: within(url, '/patients'),
                 },
-            ],
-        },
-        {
-            label: t.queries,
-            items: [
                 {
-                    title: t.storedQueries,
-                    href: '/queries/stored',
-                    icon: <BookmarkIcon aria-hidden="true" />,
-                    isActive: within(url, '/queries/stored'),
+                    title: t.parties,
+                    href: '/parties',
+                    icon: <ContactIcon aria-hidden="true" />,
+                    isActive: within(url, '/parties'),
                 },
             ],
         },
@@ -77,6 +83,46 @@ function useNav(url: string): NavGroup[] {
                     href: '/templates',
                     icon: <LayersIcon aria-hidden="true" />,
                     isActive: within(url, '/templates'),
+                },
+            ],
+        },
+        {
+            label: t.queries,
+            items: [
+                {
+                    title: t.storedQueries,
+                    href: '/queries/stored',
+                    icon: <BookmarkIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/stored'),
+                },
+                {
+                    title: t.aql,
+                    href: '/queries/aql',
+                    icon: <CodeIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/aql'),
+                },
+            ],
+        },
+        {
+            label: t.console,
+            items: [
+                {
+                    title: t.accessPolicy,
+                    icon: <LockIcon aria-hidden="true" />,
+                    isActive: within(url, '/access-policy'),
+                    defaultOpen: within(url, '/access-policy'),
+                    items: [
+                        {
+                            title: t.grants,
+                            href: '/access-policy/grants',
+                            isActive: within(url, '/access-policy/grants'),
+                        },
+                        {
+                            title: t.registers,
+                            href: '/access-policy/registers',
+                            isActive: within(url, '/access-policy/registers'),
+                        },
+                    ],
                 },
             ],
         },
@@ -131,7 +177,7 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
 /** The viewer frame around every page of a signed-in user. */
 export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: FrameCrumb[]; children: ReactNode }>) {
     const page = usePage();
-    const { user, session, locale, site, preferences, notice, cdr } = page.props;
+    const { user, session, locale, site, preferences, notice, cdr, product: build } = page.props;
     const t = useViewerMessages();
     const nav = useNav(page.url);
     useEffect(() => {
@@ -192,11 +238,23 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                 goTo={goToKeys(t.shortcuts)}
                 singleKeyShortcuts={preferences?.singleKeyShortcuts ?? true}
                 onNavigate={(href) => router.visit(href)}
+                notice={
+                    cdr?.state === 'up' && cdr.sandbox ? (
+                        <SandboxBand sandbox={cdr.sandbox} locale={locale ?? 'en'} />
+                    ) : undefined
+                }
             >
-                {cdr?.state === 'up' && cdr.sandbox ? (
-                    <SandboxBand sandbox={cdr.sandbox} locale={locale ?? 'en'} />
-                ) : null}
                 {children}
+                <footer className="mt-auto text-xs text-muted-foreground">
+                    {fill(t.foot.line, {
+                        version: build.version,
+                        manufacturer: build.manufacturer,
+                    })}
+                    {' · '}
+                    <Link href="/help#about" className="underline underline-offset-3 hover:text-foreground">
+                        {t.foot.about}
+                    </Link>
+                </footer>
             </AppShell>
         </LinkProvider>
     );

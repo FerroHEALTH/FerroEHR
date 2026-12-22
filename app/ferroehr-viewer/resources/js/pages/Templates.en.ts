@@ -1,0 +1,26 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+/** The words of `pages/Templates.tsx` in English. */
+export const templates = {
+    title: 'Templates',
+    line: 'The operational templates the CDR validates every composition against.',
+    search: 'Filter by id or concept',
+    caption: 'The templates of the CDR, by id',
+    id: 'Template id',
+    concept: 'Concept',
+    adl: 'ADL',
+    archetypes: 'Archetypes',
+    compositions: 'Compositions',
+    uploaded: 'Uploaded',
+    inUse: 'In use',
+    used: 'Used by a composition',
+    unused: 'Used by none',
+    clearFilter: 'Clear filter',
+    unknown: 'unknown',
+    unknownTitle: 'The CDR did not answer this count.',
+    open: 'Open template',
+    none: 'The CDR holds no template yet.',
+    noMatch: 'No template matches this filter.',
+    count: { one: '{count} template', other: '{count} templates' },
+};

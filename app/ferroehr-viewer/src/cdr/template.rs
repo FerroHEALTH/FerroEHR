@@ -162,12 +162,13 @@ fn accepting(path: String, accept: &str) -> Result<Request, CdrError> {
 }
 
 impl Cdr {
-    /// Reads the web template of the ADL 1.4 template `template_id`.
+    /// Reads the web template the CDR serves for the ADL 1.4 template
+    /// `template_id`.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
     /// template the CDR does not hold among them, and the errors of the call.
-    pub async fn web_template(
+    pub async fn web_template_document(
         &self,
         credential: &Credential,
         template_id: &str,

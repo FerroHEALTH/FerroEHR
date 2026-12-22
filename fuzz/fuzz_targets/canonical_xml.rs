@@ -36,10 +36,10 @@ fuzz_target!(|data: &[u8]| {
         return;
     }
 
-    let _ = openehr_its::xml::from_canonical_xml::<openehr_rm::prelude::Composition>(text);
-    let _ = openehr_its::xml::from_canonical_xml::<openehr_rm::prelude::EhrStatus>(text);
-    let _ = openehr_its::xml::from_canonical_xml::<openehr_rm::prelude::Folder>(text);
-    let _ = openehr_its::xml::from_canonical_xml::<openehr_rm::prelude::Contribution>(text);
+    let _ = openehr_its::xml::runtime::from_xml::<openehr_rm::prelude::Composition>(text);
+    let _ = openehr_its::xml::runtime::from_xml::<openehr_rm::prelude::EhrStatus>(text);
+    let _ = openehr_its::xml::runtime::from_xml::<openehr_rm::prelude::Folder>(text);
+    let _ = openehr_its::xml::runtime::from_xml::<openehr_rm::prelude::Contribution>(text);
     let _ = openehr_its::aom2::from_xml(text);
     let _ = openehr_its::aom2_model::from_xml(text);
 });

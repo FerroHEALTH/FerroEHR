@@ -17,16 +17,26 @@ export function failureOf(code: string): Failure {
     };
 }
 
-/** A write the CDR refused, in words, with its status where the CDR answered one. */
-export function RefusalAlert({ code }: Readonly<{ code: string | undefined }>) {
+/**
+ * A write the CDR refused, in words, with its status where the CDR answered one, and what that status
+ * means for this write when `explain` names it.
+ */
+export function RefusalAlert({
+    code,
+    explain,
+}: Readonly<{ code: string | undefined; explain?: Record<string, string> }>) {
     const t = useViewerMessages().failure;
     if (code === undefined) return null;
     const failure = failureOf(code);
+    const meaning = failure.status === null ? undefined : explain?.[String(failure.status)];
     return (
         <Alert variant="destructive">
             <AlertTitle>{t[`${failure.kind}Write`]}</AlertTitle>
             {failure.status === null ? null : (
-                <AlertDescription>{fill(t.status ?? '', { status: failure.status })}</AlertDescription>
+                <AlertDescription>
+                    {fill(t.status ?? '', { status: failure.status })}
+                    {meaning ? <p>{meaning}</p> : null}
+                </AlertDescription>
             )}
         </Alert>
     );

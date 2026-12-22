@@ -19,17 +19,58 @@ build your own EHR on the CDR.
   namespace and the CDR's status. No patient appears on it.
 - **[Patients](patients.md)**, at `/patients`: every EHR with its
   subject's name, date of birth and sex, and a search of them.
-- **[Stored queries](queries.md)**, at `/queries/stored`: the CDR's
-  stored queries, each with its AQL, its runs and its versions.
+- **[Parties](parties.md)**, at `/parties`: every party of the demographic
+  store with its kind, identifier, roles and relationships, and a search of
+  them.
 - **[Templates](templates.md)**, at `/templates`: the ADL 1.4 and ADL 2
   templates, the archetypes each uses and the compositions that use it.
+- **[Queries](queries.md)**, at `/queries/aql` and `/queries/stored`: an
+  AQL editor the CDR's parser checks as you write, and the CDR's stored
+  queries, each with its AQL, its runs and its versions.
+- **[Access policy](access.md)**, at `/access-policy/grants` and
+  `/access-policy/registers`: the roles and system agents that hold grants,
+  one role with its grants and versions, and the registers the policy reads.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they
-  implement, and the guides.
+  implement, and the guides. Its About section names the manufacturer,
+  Cadasto B.V., with its postal address, its contact address and its
+  website. A line at the foot of every signed-in page names the viewer's
+  release and the manufacturer, and links to About.
 - **Sign-in, sign-out and an expired session**, and the pages for a page
   that does not exist, a page the CDR does not grant you, and a CDR that does
   not answer.
+
+The product switcher at the top of the sidebar, the user menu at its foot and
+the command menu (`Ctrl K`) are on every signed-in page.
+
+![The product switcher open at the top of the sidebar](img/switcher.png)
+
+[The same page in the dark theme](img/switcher-dark.png)
+
+![The user menu open at the foot of the sidebar](img/user-menu.png)
+
+[The same page in the dark theme](img/user-menu-dark.png)
+
+![The command menu](img/command-menu.png)
+
+[The same page in the dark theme](img/command-menu-dark.png)
+
+![The help page: the viewer's and the CDR's releases, the standards they implement and the guides](img/help.png)
+
+[The same page in the dark theme](img/help-dark.png)
+
+![The page for an address that does not exist](img/not-found.png)
+
+[The same page in the dark theme](img/not-found-dark.png)
+
+![The page for a page the CDR does not grant you](img/forbidden.png)
+
+[The same page in the dark theme](img/forbidden-dark.png)
+
+![The page for a CDR that does not answer](img/unavailable.png)
+
+[The same page in the dark theme](img/unavailable-dark.png)
 
 ## The sandbox band
 
@@ -129,6 +170,18 @@ only the session cookie, an opaque id; a CDR credential or a token never
 reaches it. The routes are `/sign-in`, `/login` (the start of the OpenID
 Connect sign-in), `/auth/callback` and `/logout`.
 
+![The page shown after you sign out](img/signed-out.png)
+
+[The same page in the dark theme](img/signed-out-dark.png)
+
+![The page shown when your session has expired](img/session-expired.png)
+
+[The same page in the dark theme](img/session-expired-dark.png)
+
+![The page shown when a sign-in was stopped](img/sign-in-stopped.png)
+
+[The same page in the dark theme](img/sign-in-stopped-dark.png)
+
 ## Configuration
 
 The viewer reads the TOML file `FERROEHR_VIEWER_CONFIG` names, and
@@ -142,6 +195,7 @@ secret from that file.
 | `site.organisation` | empty | The organisation, under the product name in the sidebar. |
 | `site.profile_url` | none | The user's profile page, the user menu's **Profile**. |
 | `site.time_zone` | `UTC` | The IANA time zone dates are shown in for a user who chose none. A zone the time zone database does not hold is a startup error. |
+| `site.territory` | none | The country the site cares in, an ISO 3166-1 alpha-2 code (`NL`), which every composition the viewer writes records as its territory. Without it the viewer writes no composition. A code ISO 3166-1 does not hold is a startup error. |
 | `site.products` | empty | The other FerroHEALTH products the site runs, `{ id, url }` each, for the product switcher. |
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
 | `cdr.timeout` | `30s` | How long one call to the CDR may take. Zero is a startup error. |
