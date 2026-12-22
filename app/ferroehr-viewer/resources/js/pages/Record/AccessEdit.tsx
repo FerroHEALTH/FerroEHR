@@ -278,8 +278,8 @@ function EditForm({
                                                     }
                                                 />
                                             </TableCell>
-                                            <TableCell>{words.kind(directive.kind)}</TableCell>
-                                            <TableCell>
+                                            <TableCell oneLine>{words.kind(directive.kind)}</TableCell>
+                                            <TableCell oneLine>
                                                 <Badge
                                                     variant={directive.effect === 'deny' ? 'destructive' : 'secondary'}
                                                 >
@@ -310,7 +310,7 @@ function EditForm({
                                                     <span className="text-muted-foreground">{t.notApplicable}</span>
                                                 )}
                                             </TableCell>
-                                            <TableCell>
+                                            <TableCell oneLine>
                                                 <Button
                                                     type="button"
                                                     variant="ghost"

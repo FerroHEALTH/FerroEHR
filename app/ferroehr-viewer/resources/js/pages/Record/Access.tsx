@@ -82,7 +82,7 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                             .join(' · ')}
                     </CardDescription>
                 </CardHeader>
-                <CardContent className="overflow-x-auto">
+                <CardContent>
                     {shown.directives.length === 0 ? (
                         <p className="text-muted-foreground text-sm">{t.none}</p>
                     ) : (
@@ -103,8 +103,8 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                                 {shown.directives.map((directive, index) => (
                                     <TableRow key={`${index} ${directive.name}`}>
                                         <TableCell className="font-medium">{directive.name}</TableCell>
-                                        <TableCell>{words.kind(directive.kind)}</TableCell>
-                                        <TableCell>
+                                        <TableCell oneLine>{words.kind(directive.kind)}</TableCell>
+                                        <TableCell oneLine>
                                             <Badge variant={directive.effect === 'deny' ? 'destructive' : 'outline'}>
                                                 {words.effect(directive.effect)}
                                             </Badge>
@@ -112,7 +112,7 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                                         <TableCell>{words.covers(directive)}</TableCell>
                                         <TableCell>{words.names(directive)}</TableCell>
                                         <TableCell oneLine>{words.period(directive)}</TableCell>
-                                        <TableCell>{emergency(directive)}</TableCell>
+                                        <TableCell oneLine>{emergency(directive)}</TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>

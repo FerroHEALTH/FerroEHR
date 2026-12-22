@@ -119,7 +119,7 @@ export function QueryResult({
                         <TableBody>
                             {run.value.rows.map((row, index) => (
                                 <TableRow key={`${String(run.value.page)}:${String(index)}`}>
-                                    <TableCell className="text-muted-foreground tabular-nums">
+                                    <TableCell oneLine className="text-muted-foreground tabular-nums">
                                         {number(run.value.page * run.value.size + index + 1)}
                                     </TableCell>
                                     {row.map((value, column) => (

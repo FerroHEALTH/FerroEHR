@@ -65,7 +65,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                             <div className="flex min-w-0 flex-col gap-6">
                                 <section className="flex flex-col gap-3">
                                     <h2 className="text-base font-semibold">{t.permissions}</h2>
-                                    <Card className="overflow-x-auto py-0">
+                                    <Card className="overflow-clip py-0">
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>
@@ -91,7 +91,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                             )}
                                                         </TableCell>
                                                         <TableCell oneLine>{validity(grant.validity)}</TableCell>
-                                                        <TableCell>
+                                                        <TableCell oneLine>
                                                             <StatusBadge tone={grant.inForce ? 'ok' : 'neutral'}>
                                                                 {grant.inForce ? g.yes : g.ended}
                                                             </StatusBadge>
@@ -104,7 +104,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                 </section>
                                 <section className="flex flex-col gap-3">
                                     <h2 className="text-base font-semibold">{t.performer}</h2>
-                                    <Card className="overflow-x-auto py-0">
+                                    <Card className="overflow-clip py-0">
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>
@@ -126,7 +126,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                             </span>
                                                         )}
                                                     </TableCell>
-                                                    <TableCell>
+                                                    <TableCell oneLine>
                                                         {detail.performer.kind ? kinds[detail.performer.kind] : ''}
                                                     </TableCell>
                                                     <TableCell oneLine>{validity(detail.validity)}</TableCell>

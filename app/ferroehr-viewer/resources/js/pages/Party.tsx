@@ -85,14 +85,17 @@ type PartyProps = {
     details: Details | null;
 };
 
+/** A column: its title, and whether it holds short values on one line. */
+type Column = { title: string; oneLine?: boolean };
+
 /** A table of `head` over `rows`, the shape every list of this page takes. */
-function Rows({ caption, head, rows }: Readonly<{ caption: string; head: string[]; rows: ReactNode[][] }>) {
+function Rows({ caption, head, rows }: Readonly<{ caption: string; head: Column[]; rows: ReactNode[][] }>) {
     return (
         <Table>
             <TableCaption className="sr-only">{caption}</TableCaption>
             <TableHeader>
                 <TableRow>
-                    {head.map((title) => (
+                    {head.map(({ title }) => (
                         <TableHead key={title}>{title}</TableHead>
                     ))}
                 </TableRow>
@@ -102,7 +105,9 @@ function Rows({ caption, head, rows }: Readonly<{ caption: string; head: string[
                     // The rows are drawn once from the server's order and never reordered.
                     <TableRow key={row}>
                         {cells.map((cell, column) => (
-                            <TableCell key={column}>{cell}</TableCell>
+                            <TableCell key={column} oneLine={head[column]?.oneLine}>
+                                {cell}
+                            </TableCell>
                         ))}
                     </TableRow>
                 ))}
@@ -144,7 +149,12 @@ function Relationships({ part }: Readonly<{ part: Part<Relationship[]> }>) {
                 ) : (
                     <Rows
                         caption={t.relationships}
-                        head={[t.otherParty, t.relationship, t.direction, t.period]}
+                        head={[
+                            { title: t.otherParty },
+                            { title: t.relationship },
+                            { title: t.direction, oneLine: true },
+                            { title: t.period, oneLine: true },
+                        ]}
                         rows={rows.map((row) => [
                             <Link
                                 key="other"
@@ -204,7 +214,7 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
                         ) : (
                             <Rows
                                 caption={t.identifiers}
-                                head={[t.type, t.id, t.issuer]}
+                                head={[{ title: t.type }, { title: t.id }, { title: t.issuer }]}
                                 rows={details.identifiers.map((row) => [
                                     row.kind ?? '',
                                     person ? (
@@ -228,7 +238,11 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
                         ) : (
                             <Rows
                                 caption={t.versions}
-                                head={[t.version, t.saved, t.by]}
+                                head={[
+                                    { title: t.version, oneLine: true },
+                                    { title: t.saved, oneLine: true },
+                                    { title: t.by },
+                                ]}
                                 rows={details.versions.value.map((revision) => [
                                     revision.number === null ? '' : `v${revision.number}`,
                                     revision.commit ? moment(revision.commit.committed) : '',

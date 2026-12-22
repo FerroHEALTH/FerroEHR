@@ -1,1 +1,0 @@
-- The viewer runs on @ferrohealth/ui 0.34.3, so a wide table scrolls in its own block and a page is never wider than its screen.

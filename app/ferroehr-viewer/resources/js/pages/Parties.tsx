@@ -77,7 +77,6 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
         {
             id: 'identifier',
             header: t.identifier,
-            meta: { oneLine: true },
             enableSorting: false,
             cell: ({ row }) => {
                 const { issuer, identifier, identifierLast, uid, name } = row.original;

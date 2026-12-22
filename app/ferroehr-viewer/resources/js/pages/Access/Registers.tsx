@@ -36,8 +36,8 @@ export default function Registers({ registers }: Readonly<Props>) {
             <Head title={t.registersTitle} />
             <div className="flex flex-col gap-6">
                 <PageHeader title={t.registersTitle} description={t.registersLine} />
-                <Card className="overflow-x-auto py-0">
-                    <Table className="min-w-[720px]">
+                <Card className="overflow-clip py-0">
+                    <Table>
                         <TableCaption className="sr-only">{t.registersCaption}</TableCaption>
                         <TableHeader>
                             <TableRow>
@@ -57,13 +57,13 @@ export default function Registers({ registers }: Readonly<Props>) {
                                     <TableCell className="text-muted-foreground">{t.sources[register]}</TableCell>
                                     {held.state === 'read' ? (
                                         <>
-                                            <TableCell className="text-right tabular-nums">
+                                            <TableCell oneLine className="text-right tabular-nums">
                                                 {number(held.value.entries)}
                                             </TableCell>
                                             <TableCell oneLine className="text-muted-foreground">
                                                 {held.value.changed ? moment(held.value.changed) : t.never}
                                             </TableCell>
-                                            <TableCell>
+                                            <TableCell oneLine>
                                                 <StatusBadge tone="ok">{t.live}</StatusBadge>
                                             </TableCell>
                                         </>

@@ -9,11 +9,13 @@ const RECORD = '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821';
 const PAGES: [string, string][] = [
     ['patients', '/patients'],
     ['parties', '/parties'],
-    ['person', '/parties/1f00aa00-0000-4000-8000-000000000003'],
+    ['party', '/parties/1f00aa00-0000-4000-8000-000000000002'],
+    ['party-details', '/parties/1f00aa00-0000-4000-8000-000000000002/details'],
     ['stored-queries', '/queries/stored'],
     ['stored-query', '/queries/stored/org.example.vitals::latest_blood_pressure'],
     ['stored-query-versions', '/queries/stored/org.example.vitals::latest_blood_pressure/versions'],
     ['grants', '/access-policy/grants'],
+    ['role', '/access-policy/grants/3c00cc00-0000-4000-8000-000000000001'],
     ['registers', '/access-policy/registers'],
     ['audit', '/audit'],
     ['record-summary', RECORD],
@@ -21,8 +23,13 @@ const PAGES: [string, string][] = [
     ['record-medication', `${RECORD}/medication`],
     ['record-results', `${RECORD}/results`],
     ['record-compositions', `${RECORD}/compositions`],
+    [
+        'composition-versions',
+        `${RECORD}/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1/versions?version=2`,
+    ],
     ['record-contributions', `${RECORD}/contributions`],
     ['record-access', `${RECORD}/access`],
+    ['record-access-edit', `${RECORD}/access/edit`],
     ['record-access-log', `${RECORD}/access-log`],
     ['record-tags', `${RECORD}/tags`],
 ];
@@ -42,39 +49,52 @@ async function scrollToTheCorner(page: Page) {
     });
 }
 
-/** The tables on screen whose first column or header row the reader cannot see. */
+/** What the reader cannot see of the tables on screen: the first column or the header row. */
 function lost(page: Page): Promise<string[]> {
     return page.evaluate(() => {
         const found: string[] = [];
+        const drawn = (cell: Element | null, table: Element) => {
+            if (!cell) return true;
+            const box = cell.getBoundingClientRect();
+            const at = document.elementFromPoint(box.left + 6, box.top + box.height / 2);
+            return at !== null && table.contains(at);
+        };
         for (const table of document.querySelectorAll('table')) {
             const box = table.getBoundingClientRect();
-            if (box.width === 0 || box.bottom <= 120 || box.top >= innerHeight) continue;
-            const main = table.closest('main')?.getBoundingClientRect().left ?? 0;
-            const cell = table.querySelector('tbody tr > *')?.getBoundingClientRect();
-            if (cell && cell.left < main) found.push('its first column is out of sight');
-            const head = table.querySelector('thead')?.getBoundingClientRect();
-            if (head && head.top < 0) found.push('its header row is out of sight');
+            if (box.width === 0 || box.bottom < 240 || box.top > innerHeight - 80) continue;
+            if (!drawn(table.querySelector('thead th'), table)) {
+                found.push(`${table.caption?.textContent ?? 'a table'}: its header row or first column is hidden`);
+            }
         }
         return found;
     });
+}
+
+/** Captures `path` as it opens and scrolled to the corner, and holds its tables to the screen. */
+async function check(page: Page, path: string, name: string) {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('table').first()).toBeVisible();
+    await page.screenshot({ path: `screens/tables/${name}.png` });
+    await scrollToTheCorner(page);
+    await page.screenshot({ path: `screens/tables/${name}-scrolled.png` });
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect.soft(wide, 'the page is no wider than its screen').toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+    expect.soft(await lost(page)).toEqual([]);
 }
 
 test.describe('tables with real-size content', () => {
     for (const [name, path] of PAGES) {
         for (const width of WIDTHS) {
             test(`${name} at ${width} px`, async ({ page }, info) => {
-                test.skip(info.project.name !== 'desktop', 'the widths are the test');
+                test.skip(info.project.name !== 'desktop', 'the width is the test');
                 await page.setViewportSize({ width, height: 900 });
-                await page.goto(path);
-                await page.waitForLoadState('networkidle');
-                await expect(page.locator('table').first()).toBeVisible();
-                await page.screenshot({ path: `screens/tables/${name}-${width}.png` });
-                await scrollToTheCorner(page);
-                await page.screenshot({ path: `screens/tables/${name}-${width}-scrolled.png` });
-                const wide = await page.evaluate(() => document.documentElement.scrollWidth);
-                expect(wide, 'the page is no wider than the screen').toBeLessThanOrEqual(width);
-                expect(await lost(page)).toEqual([]);
+                await check(page, path, `${name}-${width}`);
             });
         }
+        test(`${name} on a phone`, async ({ page }, info) => {
+            test.skip(info.project.name !== 'phone', 'the phone is the test');
+            await check(page, path, `${name}-phone`);
+        });
     }
 });

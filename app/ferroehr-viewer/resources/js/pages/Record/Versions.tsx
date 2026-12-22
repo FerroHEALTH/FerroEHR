@@ -156,7 +156,7 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                     <FailureNote failure={revisions.failure} />
                 ) : (
                     <Card className="min-w-0">
-                        <CardContent className="overflow-x-auto">
+                        <CardContent>
                             <Table>
                                 <TableCaption className="sr-only">{t.caption}</TableCaption>
                                 <TableHeader>
@@ -175,6 +175,7 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                         return (
                                             <TableRow key={revision.uid} data-state={current ? 'selected' : undefined}>
                                                 <TableCell
+                                                    oneLine
                                                     className="font-medium tabular-nums"
                                                     under={
                                                         revision.commit
@@ -199,7 +200,7 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                                 </TableCell>
                                                 <TableCell phone="hide">{revision.commit?.committer ?? ''}</TableCell>
                                                 <TableCell phone="hide">{revision.commit?.change ?? ''}</TableCell>
-                                                <TableCell>
+                                                <TableCell oneLine>
                                                     {n <= 1 ? (
                                                         <span className="text-muted-foreground">{t.base}</span>
                                                     ) : current ? (

@@ -144,7 +144,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                             <TableCell oneLine className="text-right font-medium tabular-nums">
                                 {`${magnitude(row.value)} ${row.units ?? ''}`.trim()}
                             </TableCell>
-                            <TableCell>
+                            <TableCell oneLine>
                                 <FlagBadge flag={flagOf(row)} />
                             </TableCell>
                             <TableCell phone="hide">{row.laboratory ?? ''}</TableCell>
