@@ -33,7 +33,18 @@ import { FailureNote } from '@/components/FailureNote';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
-import type { Part, RefusedMessage } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** One identity message the CDR refused (`cdr::identity::Refused`). */
+type RefusedMessage = {
+    messageId: string;
+    reason: string;
+    receivedAt: string;
+    at: string;
+    attempts: number;
+    identities: number;
+    splits: { identifiers: number; subjects: number }[];
+};
 
 /** The page's props (`handlers::identity::index`). */
 type Props = { messages: Part<RefusedMessage[]> };

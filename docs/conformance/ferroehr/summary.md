@@ -11,8 +11,8 @@
 | Part | Passed | Failed | Warning | Errored | Skipped | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | BASE | 2615 | 3 | 0 | 1 | 81 | 2700 |
-| OPTIONS | 256 | 0 | 0 | 0 | 118 | 374 |
-| **Every row** | **2871** | **3** | **0** | **1** | **199** | **3074** |
+| OPTIONS | 254 | 2 | 0 | 0 | 118 | 374 |
+| **Every row** | **2869** | **5** | **0** | **1** | **199** | **3074** |
 
 > [!NOTE]
 > A **failed** row counts against the server. A **warning** row is a SHOULD the server did not follow, and it never counts against the server. An **errored** row is inconclusive when its record names the instrument, which could not judge it, and counts against the server when its record names the server or no one. A **skipped** row was not run.
@@ -92,9 +92,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Delete the COMPOSITION with a description in openehr-audit-details. |
 | **Expected** | status 204 |
 | **Received** | status 403 |
-| **Exchange** | `DELETE http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/cf93e45f-caaa-4e41-bcc4-ba4ff8376740/composition/01a23289-424c-71b6-b319-49c5c097ce95%3A%3Alocalhost%3A%3A1` answered 403, recording entry 282 |
+| **Exchange** | `DELETE http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/6bcb8235-12fe-42d5-98ab-984d3657fcae/composition/01a29dd3-0aa9-714c-b1ab-f383c825da22%3A%3Alocalhost%3A%3A1` answered 403, recording entry 282 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"cf93e45f-caaa-4e41-bcc4-ba4ff8376740"` (generated) |
+| **Inputs** | `ehr_id` = `"6bcb8235-12fe-42d5-98ab-984d3657fcae"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/specifications/responses/204\_version\_deleted.yaml, description](https://github.com/openEHR/specifications-ITS-REST/blob/24058992d5fa96e8dfbd855d9c133f328387fc09/specifications/responses/204_version_deleted.yaml)
 
@@ -131,9 +131,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Commit a CONTRIBUTION whose member committer is a PARTY\_RELATED, and keep its version\_uid. |
 | **Expected** | status 201 |
 | **Received** | status 403 |
-| **Exchange** | `POST http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/0f788e5f-fa7b-4da7-899b-bd02de2c65f0/contribution` answered 403, recording entry 5460 |
+| **Exchange** | `POST http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/2123fc79-d36d-4516-9a14-aa5e93914cf9/contribution` answered 403, recording entry 5460 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"0f788e5f-fa7b-4da7-899b-bd02de2c65f0"` (generated) |
+| **Inputs** | `ehr_id` = `"2123fc79-d36d-4516-9a14-aa5e93914cf9"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/specifications/responses/201\_CONTRIBUTION.yaml, description](https://github.com/openEHR/specifications-ITS-REST/blob/24058992d5fa96e8dfbd855d9c133f328387fc09/specifications/responses/201_CONTRIBUTION.yaml)
 
@@ -151,7 +151,7 @@ Rows to look at (open one for its explanation):
 | **Expected** | the control \`contribution\_create/commit\_contribution-committer\_related\` accepted |
 | **Received** | not judged: the control \`contribution\_create/commit\_contribution-committer\_related\` ended FAILED |
 | **Whose problem** | The instrument could not judge it. The row does not count against the server. |
-| **Inputs** | `ehr_id` = `"a97c1fb7-653f-4230-88e7-c1ae382d4e71"` (generated) |
+| **Inputs** | `ehr_id` = `"696827c2-d730-4674-a36a-beb72ec2314c"` (generated) |
 
 **Why it is required:** no citation resolved.
 
@@ -471,10 +471,10 @@ What the statement selected. Each option is labelled with its kind: **Recommende
 
 | Option | Kind | Selected arm | Passed | Failed | Warning | Errored | Skipped |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `composition-flat-read` | Recommended (SHOULD) | `composition-flat-supported` | 4 | 0 | 0 | 0 | 0 |
-| `composition-flat-write` | Recommended (SHOULD) | `composition-flat-write-accepted` | 109 | 0 | 0 | 0 | 0 |
-| `composition-structured-read` | Recommended (SHOULD) | `composition-structured-supported` | 2 | 0 | 0 | 0 | 0 |
-| `composition-structured-write` | Recommended (SHOULD) | `composition-structured-write-accepted` | 4 | 0 | 0 | 0 | 0 |
+| `composition-flat-read` | Recommended (SHOULD) | `composition-flat-supported` | 3 | 1 | 0 | 0 | 0 |
+| `composition-flat-write` | Recommended (SHOULD) | `composition-flat-write-accepted` | 108 | 1 | 0 | 0 | 0 |
+| `composition-structured-read` | Recommended (SHOULD) | `composition-structured-supported` | 1 | 1 | 0 | 0 | 0 |
+| `composition-structured-write` | Recommended (SHOULD) | `composition-structured-write-accepted` | 3 | 1 | 0 | 0 | 0 |
 | `contribution-flat-read` | Recommended (SHOULD) | `contribution-flat-supported` | 2 | 0 | 0 | 0 | 3 |
 | `contribution-flat-write` | Recommended (SHOULD) | `contribution-flat-write-accepted` | 1 | 0 | 0 | 0 | 2 |
 | `contribution-structured-read` | Recommended (SHOULD) | `contribution-structured-supported` | 2 | 0 | 0 | 0 | 3 |
@@ -499,6 +499,84 @@ What the statement selected. Each option is labelled with its kind: **Recommende
 - **`simplified-deprecated-write`** (Simplified Formats and Web Template): Whether the service still processes a COMPOSITION sent with the deprecated media types application/openehr.wt.flat.schema+json and application/openehr.wt.structured.schema+json. The release deprecates them in favour of their current equivalents, so a service may have dropped them and then answers 415.
 - **`simplified-legacy-read`** (Simplified Formats and Web Template): Whether the service serves a template example when a client asks for it with the legacy ECISFLAT media type application/openehr.nc.flat+json. The release names the format and does not define it, so the serving arm has no document; a service that does not serve it answers 406.
 - **`simplified-legacy-write`** (Simplified Formats and Web Template): Whether the service processes a COMPOSITION sent with the legacy ECISFLAT media type application/openehr.nc.flat+json. The release names the format and does not define it, so the accepting arm has no document; a service that does not process it answers 415.
+
+</details>
+
+Rows to look at (open one for its explanation):
+
+<details>
+<summary><b>Failed</b>: <code>flat_read/get_composition-flat-leaf_keys</code> row 0, option composition-flat-read</summary>
+
+| | |
+| --- | --- |
+| **Step** | `read` |
+| **What was checked** | Retrieve the COMPOSITION by its version\_uid in the Flat format. |
+| **Expected** | $response.body\#/vitals\~1body\_temperature:0\~1any\_event:0\~1temperature\|unit matches /^Cel$/ |
+| **Received** | $response.body\#/vitals\~1body\_temperature:0\~1any\_event:0\~1temperature\|unit is absent |
+| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/2157148f-a284-4e9d-86ce-5da4850d7b55/composition/01a29dd3-9a6b-76e0-963f-e436b8d1b682%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9091 |
+| **Whose problem** | The server. A failed row counts against the claimed capability. |
+| **Inputs** | `ehr_id` = `"2157148f-a284-4e9d-86ce-5da4850d7b55"` (generated) |
+
+**Why it is required:** [specs/openehr/ITS-REST/docs/simplified\_formats/master04-basic\_concepts.adoc, Flat format](https://github.com/openEHR/specifications-ITS-REST/blob/24058992d5fa96e8dfbd855d9c133f328387fc09/docs/simplified_formats/master04-basic_concepts.adoc)
+
+> Attribute suffixes MUST be separated by pipe (\`\|\`)
+
+</details>
+
+<details>
+<summary><b>Failed</b>: <code>flat_read/get_composition-flat-leaf_keys</code> row 0, option composition-flat-write</summary>
+
+| | |
+| --- | --- |
+| **Step** | `read` |
+| **What was checked** | Retrieve the COMPOSITION by its version\_uid in the Flat format. |
+| **Expected** | $response.body\#/vitals\~1body\_temperature:0\~1any\_event:0\~1temperature\|unit matches /^Cel$/ |
+| **Received** | $response.body\#/vitals\~1body\_temperature:0\~1any\_event:0\~1temperature\|unit is absent |
+| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/2157148f-a284-4e9d-86ce-5da4850d7b55/composition/01a29dd3-9a6b-76e0-963f-e436b8d1b682%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9091 |
+| **Whose problem** | The server. A failed row counts against the claimed capability. |
+| **Inputs** | `ehr_id` = `"2157148f-a284-4e9d-86ce-5da4850d7b55"` (generated) |
+
+**Why it is required:** [specs/openehr/ITS-REST/docs/simplified\_formats/master04-basic\_concepts.adoc, Flat format](https://github.com/openEHR/specifications-ITS-REST/blob/24058992d5fa96e8dfbd855d9c133f328387fc09/docs/simplified_formats/master04-basic_concepts.adoc)
+
+> Attribute suffixes MUST be separated by pipe (\`\|\`)
+
+</details>
+
+<details>
+<summary><b>Failed</b>: <code>structured_read/get_composition-structured-nested_arrays</code> row 0, option composition-structured-read</summary>
+
+| | |
+| --- | --- |
+| **Step** | `read` |
+| **What was checked** | Retrieve the COMPOSITION by its version\_uid in the Structured format. |
+| **Expected** | $response.body selects at least one node by $.vitals.body\_temperature\[\*\].any\_event\[\*\].temperature\[?@\['\|unit'\] == 'Cel'\] |
+| **Received** | $.vitals.body\_temperature\[\*\].any\_event\[\*\].temperature\[?@\['\|unit'\] == 'Cel'\] selects no node of $response.body |
+| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/f197d585-87c4-498e-ae9a-d46dfca85af2/composition/01a29dd3-9c76-747a-95be-dbe97534420c%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9228 |
+| **Whose problem** | The server. A failed row counts against the claimed capability. |
+| **Inputs** | `ehr_id` = `"f197d585-87c4-498e-ae9a-d46dfca85af2"` (generated) |
+
+**Why it is required:** [specs/openehr/ITS-REST/docs/simplified\_formats/master04-basic\_concepts.adoc, Structured format](https://github.com/openEHR/specifications-ITS-REST/blob/24058992d5fa96e8dfbd855d9c133f328387fc09/docs/simplified_formats/master04-basic_concepts.adoc)
+
+> Attribute suffixes MUST use pipe prefix
+
+</details>
+
+<details>
+<summary><b>Failed</b>: <code>structured_read/get_composition-structured-nested_arrays</code> row 0, option composition-structured-write</summary>
+
+| | |
+| --- | --- |
+| **Step** | `read` |
+| **What was checked** | Retrieve the COMPOSITION by its version\_uid in the Structured format. |
+| **Expected** | $response.body selects at least one node by $.vitals.body\_temperature\[\*\].any\_event\[\*\].temperature\[?@\['\|unit'\] == 'Cel'\] |
+| **Received** | $.vitals.body\_temperature\[\*\].any\_event\[\*\].temperature\[?@\['\|unit'\] == 'Cel'\] selects no node of $response.body |
+| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/f197d585-87c4-498e-ae9a-d46dfca85af2/composition/01a29dd3-9c76-747a-95be-dbe97534420c%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9228 |
+| **Whose problem** | The server. A failed row counts against the claimed capability. |
+| **Inputs** | `ehr_id` = `"f197d585-87c4-498e-ae9a-d46dfca85af2"` (generated) |
+
+**Why it is required:** [specs/openehr/ITS-REST/docs/simplified\_formats/master04-basic\_concepts.adoc, Structured format](https://github.com/openEHR/specifications-ITS-REST/blob/24058992d5fa96e8dfbd855d9c133f328387fc09/docs/simplified_formats/master04-basic_concepts.adoc)
+
+> Attribute suffixes MUST use pipe prefix
 
 </details>
 

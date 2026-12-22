@@ -2573,6 +2573,7 @@ dependencies = [
  "openehr-rm 0.20.0",
  "openehr-sdt",
  "openehr-term",
+ "rcgen",
  "reqwest",
  "rustls",
  "serde",

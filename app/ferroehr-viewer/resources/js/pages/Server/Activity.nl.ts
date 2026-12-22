@@ -20,3 +20,8 @@ export const serverActivity: typeof en.serverActivity = {
     idle: 'Vrij',
     note: 'Sessies en lopende queries staan er niet bij: het CDR houdt ze niet bij.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    serverActivity: 'Activiteit',
+};

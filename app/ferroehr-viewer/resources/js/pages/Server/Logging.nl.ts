@@ -21,3 +21,14 @@ export const serverLogging: typeof en.serverLogging = {
     boot: 'Ingesteld filter',
     save: 'Toepassen',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    serverLogging: 'Logging',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    filterSaved: 'Het CDR logt met het nieuwe filter.',
+    filterReset: 'Het CDR logt weer met het ingestelde filter.',
+};

@@ -19,3 +19,23 @@ export const serverLogging = {
     boot: 'Configured filter',
     save: 'Apply',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    serverLogging: 'Logging',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    filterSaved: 'The CDR logs with the new filter.',
+    filterReset: 'The CDR logs with its configured filter again.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        serverLogging: typeof serverLogging;
+    }
+    interface PageNav {
+        serverLogging: string;
+    }
+}

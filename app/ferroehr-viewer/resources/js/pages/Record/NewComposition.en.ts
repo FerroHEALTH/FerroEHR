@@ -49,3 +49,22 @@ export const newComposition = {
         '238': 'Other care',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    newComposition: 'New composition',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    compositionCreated: 'The CDR committed the composition.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        newComposition: typeof newComposition;
+    }
+    interface PageNav {
+        newComposition: string;
+    }
+}

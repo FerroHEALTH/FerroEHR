@@ -23,6 +23,7 @@ pub mod dashboard;
 pub mod directory;
 pub mod form;
 pub mod import;
+pub mod marks;
 pub mod metrics;
 pub mod part;
 pub mod parties;

@@ -29,7 +29,10 @@ import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { directives } from '@/lib/logging';
 import type { FrameProps } from '@/types/global';
-import type { Loggers, Part } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** The CDR's log filter (`cdr::server::Loggers`). */
+type Loggers = { filter: string; boot: string };
 
 /** The page's props (`handlers::logging::show`). */
 type Props = { loggers: Part<Loggers> };

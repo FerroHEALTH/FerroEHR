@@ -24,7 +24,17 @@ import { ActivityIcon } from 'lucide-react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
-import type { Part, ServerMetrics } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** What the Metrics page shows (`views::metrics::Metrics`). */
+type ServerMetrics = {
+    traffic: {
+        requests: number;
+        errors: number;
+        routes: { method: string; template: string; calls: number; p50: number | null; p95: number | null }[];
+    } | null;
+    gauges: { name: string; help: string | null; labels: string; value: number }[];
+};
 
 /** The page's props (`handlers::server::metrics`). */
 type Props = { metrics: Part<ServerMetrics>; prometheus: string | null };

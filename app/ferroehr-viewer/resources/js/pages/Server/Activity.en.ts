@@ -18,3 +18,17 @@ export const serverActivity = {
     idle: 'Idle',
     note: 'Sessions and running queries are not listed: the CDR keeps no record of them.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    serverActivity: 'Activity',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        serverActivity: typeof serverActivity;
+    }
+    interface PageNav {
+        serverActivity: string;
+    }
+}

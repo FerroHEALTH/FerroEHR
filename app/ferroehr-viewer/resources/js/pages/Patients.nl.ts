@@ -38,3 +38,8 @@ export const patients: typeof en.patients = {
     tooBroad: 'Deze zoekopdracht vindt te veel patiënten. Geef meer van de naam of de geboortedatum.',
     count: { one: '{count} EHR', other: '{count} EHR’s' },
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    patients: 'Patiënten',
+};

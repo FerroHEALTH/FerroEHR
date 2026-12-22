@@ -40,7 +40,8 @@ use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use openehr_rm::v1_2::demographic::person::Person;
 use openehr_rm::v1_2::demographic::role::Role;
 
-use crate::cdr::parties::{PartyKind, party_name, text_of};
+use crate::cdr::parties::{PartyKind, parts, text_of};
+use crate::cdr::party_name::{full_name_nodes, party_name, write_full_name};
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The namespace of a reference to a party of the demographic store.
@@ -118,10 +119,13 @@ pub enum Unwritable {
     /// type or identifier without dropping what they hold.
     #[error("the party's details are no item tree")]
     Details,
+    /// The stored party holds no tree where its archetype places the name.
+    #[error("the party holds no item tree for its name")]
+    Name,
 }
 
 /// A plain text.
-fn text(value: &str) -> DvText {
+pub(crate) fn text(value: &str) -> DvText {
     DvText::DvText(DvTextData {
         value: value.to_owned(),
         hyperlink: None,
@@ -133,7 +137,7 @@ fn text(value: &str) -> DvText {
 }
 
 /// An element named `name` holding `value`.
-fn element(node: &str, name: &str, value: DataValue) -> Item {
+pub(crate) fn element(node: &str, name: &str, value: DataValue) -> Item {
     Item::Element(Box::new(Element {
         name: text(name),
         archetype_node_id: node.to_owned(),
@@ -448,12 +452,16 @@ fn write_part_of(
 ///
 /// # Errors
 /// Returns [`Unwritable::Details`] when the type or the identifier has to
-/// go into details that are no tree, and [`Unwritable::NoPerformer`] when a
+/// go into details that are no tree, [`Unwritable::Name`] when the
+/// archetype places the name where the party holds no tree, and [`Unwritable::NoPerformer`] when a
 /// role would lose its performer.
 pub fn edited(mut party: Party, source: &Referred, written: &Written) -> Result<Party, Unwritable> {
     let rename = party_name(&party) != written.name;
+    let full = full_name_nodes(parts(&party).archetype);
     let held = editable(&mut party);
-    if rename {
+    if rename && let Some((identity_node, element_node)) = full {
+        write_full_name(held.identities, identity_node, element_node, &written.name)?;
+    } else if rename {
         let first = held.identities.iter_mut().next();
         if let Some(first) = first {
             *first = PartyIdentity {
@@ -552,8 +560,9 @@ mod tests {
     use openehr_rm::v1_2::demographic::party::Party;
 
     use super::{PART_OF, Referred, Unwritable, Written, edited, new_party};
-    use crate::cdr::parties::{PartyKind, elements, identifier, parts, party_name, text_of};
+    use crate::cdr::parties::{PartyKind, elements, identifier, parts, text_of};
     use crate::cdr::party::parties;
+    use crate::cdr::party_name::party_name;
 
     /// The invented party at `row` of the list fixture.
     fn stored(row: usize) -> Party {

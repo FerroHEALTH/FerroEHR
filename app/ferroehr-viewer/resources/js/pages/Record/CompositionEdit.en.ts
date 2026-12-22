@@ -35,3 +35,22 @@ export const compositionEdit = {
         '422': 'The template refuses the version: check the fields against it.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    editComposition: 'Edit as a new version',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    compositionSaved: 'The CDR saved the new version of the composition.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        compositionEdit: typeof compositionEdit;
+    }
+    interface PageNav {
+        editComposition: string;
+    }
+}

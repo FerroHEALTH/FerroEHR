@@ -22,7 +22,7 @@ import type { ReactNode } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
-import type { DatabasePool, Part } from '@/types/view';
+import type { Part } from '@/types/view';
 
 /** The page's props (`handlers::server::activity`). */
 type Props = {
@@ -33,6 +33,9 @@ type Props = {
     workers: Part<number>;
     memory: Part<number>;
 };
+
+/** One database pool's connections (`views::activity::Pool`). */
+type DatabasePool = { name: string; inUse: number; idle: number };
 
 /** One figure: its label, its value or the refusal of its read, and a caption. */
 function Figure<T>({

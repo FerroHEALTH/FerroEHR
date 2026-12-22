@@ -13,3 +13,17 @@ export const settings = {
     value: 'Value',
     unset: 'Not set',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    settings: 'Settings',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        settings: typeof settings;
+    }
+    interface PageNav {
+        settings: string;
+    }
+}

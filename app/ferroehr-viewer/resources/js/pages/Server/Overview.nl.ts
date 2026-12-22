@@ -56,3 +56,9 @@ export const server: typeof en.server = {
         unreleased: 'Geen release',
     } as Record<string, string>,
 };
+
+/** The page's names in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    server: 'Server',
+    serverOverview: 'Overzicht',
+};

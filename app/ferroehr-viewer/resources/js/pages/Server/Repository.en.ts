@@ -18,3 +18,17 @@ export const serverRepository = {
     templates: 'Templates',
     storedQueries: 'Stored queries',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    serverRepository: 'Repository',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        serverRepository: typeof serverRepository;
+    }
+    interface PageNav {
+        serverRepository: string;
+    }
+}

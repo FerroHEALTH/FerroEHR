@@ -21,7 +21,10 @@ import { FileTextIcon } from 'lucide-react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
-import type { Part, SettingsSection } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** One section of the CDR's configuration (`views::settings::Section`). */
+type SettingsSection = { name: string; entries: { key: string; value: string | null }[] };
 
 /** The page's props (`handlers::settings::show`). */
 type Props = { sections: Part<SettingsSection[]> };
