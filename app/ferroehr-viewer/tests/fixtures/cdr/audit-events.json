@@ -59,7 +59,7 @@
         "action": "R",
         "recorded": "2026-12-18T09:51:19.731Z",
         "outcome": "4",
-        "agent": [{ "who": { "display": "casey@acme.example" }, "requestor": true }],
+        "agent": [{ "who": { "identifier": { "value": "casey@acme.example" } }, "requestor": true }],
         "source": { "observer": { "display": "cdr.example.org" } },
         "entity": [
           { "type": { "system": "https://profiles.ihe.net/ITI/BALP/CodeSystem/BasicAuditEntityType", "code": "XrequestId" }, "what": { "identifier": { "value": "req-90c3e211" } } },

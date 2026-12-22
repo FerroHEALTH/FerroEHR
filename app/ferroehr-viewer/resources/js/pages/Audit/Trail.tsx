@@ -13,9 +13,8 @@ import {
     useLocale,
     type DataTableColumn,
     type PageSize,
-    type Tone,
 } from '@ferrohealth/ui';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
@@ -23,18 +22,14 @@ import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
 import { PatientCell, type Subject } from '@/components/PatientCell';
 import { useViewerMessages } from '@/lang';
+import { tones, type Action, type Outcome } from '@/lib/audit';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
-/** An `AuditEvent.action` (`cdr::audit::Action`). */
-type Action = 'C' | 'R' | 'U' | 'D' | 'E';
-
-/** An `AuditEvent.outcome` (`cdr::audit::Outcome`). */
-type Outcome = '0' | '4' | '8' | '12';
-
 /** One record of the page (`views::audit::Row`). */
 type Row = {
+    id: string | null;
     recorded: string;
     principal: string | null;
     operation: string | null;
@@ -56,9 +51,6 @@ type Filters = {
 
 /** The page's props (`views::audit::Trail`). */
 type Trail = { filters: Filters; listing: Part<{ rows: Row[]; total: number }> };
-
-/** The tone each outcome draws in. */
-const tones: Record<Outcome, Tone> = { '0': 'ok', '4': 'warn', '8': 'bad', '12': 'bad' };
 
 /** The actions the facet offers, in the order FHIR lists them. */
 const actions: readonly Action[] = ['C', 'R', 'U', 'D', 'E'];
@@ -98,7 +90,14 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
             header: t.time,
             meta: { oneLine: true },
             enableSorting: false,
-            cell: ({ row }) => <span className="tabular-nums">{moment(row.original.recorded)}</span>,
+            cell: ({ row }) =>
+                row.original.id ? (
+                    <Link href={`/audit/${row.original.id}`} className="font-medium tabular-nums hover:underline">
+                        {moment(row.original.recorded)}
+                    </Link>
+                ) : (
+                    <span className="tabular-nums">{moment(row.original.recorded)}</span>
+                ),
         },
         {
             id: 'principal',
@@ -169,7 +168,7 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                     caption={t.caption}
                     columns={columns}
                     rows={read?.rows ?? []}
-                    rowId={(row) => `${row.recorded}-${row.principal ?? ''}-${row.operation ?? ''}`}
+                    rowId={(row) => row.id ?? `${row.recorded}-${row.principal ?? ''}-${row.operation ?? ''}`}
                     page={{ index: filters.page, size: filters.size, total: read?.total ?? 0 }}
                     sorting={[]}
                     search={{

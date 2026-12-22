@@ -15,6 +15,7 @@ pub mod aql;
 pub mod archetype;
 pub mod archetypes;
 pub mod audit;
+pub mod audit_record;
 pub mod build;
 pub mod care;
 pub mod cohort;
