@@ -9201,6 +9201,88 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_directory/revision_history": {
+      "get": {
+        "tags": [
+          "DIRECTORY"
+        ],
+        "summary": "Read the revision history of an EHR's directory\n(`GET /ehr/{ehr_id}/versioned_directory/revision_history`).",
+        "description": "Our own extension: ITS-REST 1.1.0 and its development line serve the\ndirectory by version and at a time but no `VERSIONED_FOLDER`, so this\nroute answers the RM's `revision_history()` of the EHR's directory (RM\ncommon `versioned_object.adoc`) in the shape of\n`versioned_ehr_status_revision_history`.",
+        "operationId": "versioned_directory_revision_history",
+        "parameters": [
+          {
+            "name": "ehr_id",
+            "in": "path",
+            "description": "The EHR, by `EHR.ehr_id.value`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "7d44b88c-4199-4bad-97dc-d78268e01398"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The REVISION_HISTORY of the EHR's directory, one item per version with its commit audit, oldest first, as the other revision histories answer. A logically deleted directory keeps its history, the deletion its last item.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "`ehr_id` is not a UUID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The access evaluator, the role, scope or ABAC layer refuses the caller this EHR.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The CDR holds no EHR `ehr_id`, or the EHR has no directory.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "The `Accept` header names neither canonical JSON nor canonical XML.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_ehr_access": {
       "get": {
         "tags": [
