@@ -16,6 +16,7 @@ import {
     ContactIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
+    LockIcon,
     ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
@@ -92,6 +93,24 @@ function useNav(url: string): NavGroup[] {
                     href: '/audit',
                     icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
+                },
+                {
+                    title: t.accessPolicy,
+                    icon: <LockIcon aria-hidden="true" />,
+                    isActive: within(url, '/access-policy'),
+                    defaultOpen: within(url, '/access-policy'),
+                    items: [
+                        {
+                            title: t.grants,
+                            href: '/access-policy/grants',
+                            isActive: within(url, '/access-policy/grants'),
+                        },
+                        {
+                            title: t.registers,
+                            href: '/access-policy/registers',
+                            isActive: within(url, '/access-policy/registers'),
+                        },
+                    ],
                 },
             ],
         },
