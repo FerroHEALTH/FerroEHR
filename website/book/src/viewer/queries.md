@@ -1,4 +1,41 @@
-# Stored queries
+# Queries
+
+Queries in the sidebar holds the AQL editor and the stored queries.
+
+## AQL
+
+**AQL**, at `/queries/aql`, is an editor for one AQL query. As you write,
+the viewer checks the text with the CDR's own AQL parser and shows either
+that it is valid AQL with its `$` parameters, or each place it leaves the
+grammar by line and column. **New query** on the stored queries list opens
+it empty, and **Open in Query** on a stored query opens it with that query's
+latest AQL.
+
+The **Parameters** card has a field for each `$` parameter, bound as on a
+stored query's **Run** tab. **Run** sends `POST /query/aql` with the AQL
+and the values in the body, under your own credential, and the CDR logs
+every run. The result shows 25 rows a page with `offset` and `fetch`; a
+query with its own `LIMIT` or `TOP` is sent without them, because ITS-REST
+1.1.0 lets `fetch` not combine with `TOP`, and shows the rows it answered.
+A column whose path ends in `ehr_id/value` shows each patient's name, date
+of birth and sex from the CDR's patient list. When a column holds times
+and others hold numbers, **Chart** draws the numbers over time.
+
+![The AQL editor with a valid query, its parameter and one page of its rows](img/query-aql.png)
+
+[The same page in the dark theme](img/query-aql-dark.png)
+
+**Save to the CDR** stores the AQL as a new version of a stored query with
+`PUT /definition/query/{qualified_query_name}/{version}` and a `text/plain`
+body (ITS-REST 1.1.0 Definition API), then opens it. A name and version the
+CDR already holds are refused with `409` and the dialog asks for a higher
+version; the name `aql` is reserved.
+
+![The dialog that saves a query as a stored query version](img/save-query.png)
+
+[The same dialog in the dark theme](img/save-query-dark.png)
+
+## Stored queries
 
 **Stored queries** under Queries in the sidebar, at `/queries/stored`, lists
 every stored query the CDR holds, one row per qualified name: its namespace,
@@ -15,7 +52,7 @@ with your own credential.
 Each row's menu opens the query's run or its versions, copies its qualified
 name, or deletes its latest version.
 
-## One stored query
+### One stored query
 
 A stored query's page, at `/queries/stored/{qualified name}`, has three
 tabs. The versions come from `GET /definition/query/{qualified_query_name}`
@@ -31,8 +68,9 @@ page keeps only the versions of the name itself.
   `$` parameter of that version, and the AQL that runs. **Run** sends
   `POST /query/{qualified_query_name}[/{version}]` with the values as
   `query_parameters` in the body, so no value reaches an address or a log
-  line. A value written as a number is sent as a JSON number and any other
-  value as text; an empty field is left out. The result shows 25 rows a page,
+  line. A value written as a number is sent as a JSON number, a value in
+  double quotes as the text inside them, and any other value as text; an
+  empty field is left out. The result shows 25 rows a page,
   each page its own run with `offset` and `fetch`, and names the request it
   sent. The CDR logs every run.
 - **Versions:** every version, highest first, with when it was saved and a
@@ -51,7 +89,7 @@ page keeps only the versions of the name itself.
 
 [The same page in the dark theme](img/stored-query-versions-dark.png)
 
-## Deleting a version
+### Deleting a version
 
 **Delete this version** in a row's menu, or **Delete a version** on the
 Versions tab, asks you to type the version before it deletes it with the
