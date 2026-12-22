@@ -52,3 +52,5 @@ mod status;
 mod stored;
 #[cfg(test)]
 mod support;
+#[cfg(test)]
+mod tags;

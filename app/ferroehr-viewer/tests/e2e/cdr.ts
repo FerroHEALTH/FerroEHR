@@ -54,6 +54,7 @@ const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
 
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
+    if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time')) return 'tag-compositions.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
     if (aql.startsWith('SELECT DISTINCT c/composer')) return 'record-composers.json';
@@ -109,6 +110,15 @@ const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
 
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
+
+/** A record's item tags, below the root. */
+const TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/tags$/;
+
+/** The item tags of a composition or the status, below the root. */
+const TARGET_TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^/]+\/tags$/;
+
+/** The item tags under one key of a composition or the status, below the root. */
+const TAG_KEY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^/]+\/tags\/[^/]+$/;
 
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
@@ -519,6 +529,26 @@ const server = createServer((request, response) => {
             response.end(
                 readFileSync(new URL(base ? 'composition-version-1.json' : 'composition-version-2.json', fixtures)),
             );
+            return;
+        }
+        if (request.method === 'GET' && below !== null && TAGS.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('tags.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && TARGET_TAGS.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('target-tags.json', fixtures)));
+            return;
+        }
+        if (
+            below !== null &&
+            ((request.method === 'PUT' && TARGET_TAGS.test(below)) ||
+                (request.method === 'DELETE' && TAG_KEY.test(below)))
+        ) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
             return;
         }
         if (request.method === 'GET' && below !== null && COMPOSITION.test(below)) {
