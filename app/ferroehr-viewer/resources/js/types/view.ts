@@ -70,6 +70,28 @@ export type Revision = {
     later: number;
 };
 
+/** One reference of a folder (`views::directory::Reference`). */
+export type FolderReference = {
+    object: string | null;
+    /** The latest version of the composition, null for anything the record's compositions do not hold. */
+    version: string | null;
+    name: string | null;
+    template: string | null;
+    committed: string | null;
+};
+
+/** One folder of a directory, in document order (`views::directory::FolderRow`). */
+export type FolderRow = {
+    /** Its position in the tree (`0.1`), empty for the root. */
+    key: string;
+    name: string;
+    depth: number;
+    references: FolderReference[];
+};
+
+/** A version of a record's directory (`views::directory::Directory`). */
+export type DirectoryView = { version: string | null; number: number | null; folders: FolderRow[] };
+
 /** A problem or diagnosis of a record (`views::record::Problem`). */
 export type Problem = {
     composition: string | null;
