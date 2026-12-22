@@ -228,11 +228,12 @@ own id sequence, holds, seals and tag, unless it names one.
 The RESTful-ATNA **ITI-81 Retrieve ATNA Audit Event** transaction is a FHIR
 search on `AuditEvent`, so it is served at FerroEHR's FHIR R4 base,
 `/ferroehr/rest/fhir/r4`, beside the openEHR API rather than under it, where a
-FHIR client or an IHE Audit Consumer expects `[base]/AuditEvent`. It is the one
-FHIR route FerroEHR serves:
+FHIR client or an IHE Audit Consumer expects `[base]/AuditEvent`. It and the
+read of one record are the FHIR routes FerroEHR serves:
 
 ```text
 GET /ferroehr/rest/fhir/r4/AuditEvent
+GET /ferroehr/rest/fhir/r4/AuditEvent/{id}
 ```
 
 It returns a FHIR `searchset` Bundle of the matching records' `AuditEvent`
@@ -322,6 +323,15 @@ curl -u admin:pw \
 
 This is also the openEHR "record demerging" instrument: when data lands in
 the wrong EHR, the patient-filtered audit search shows exactly who read it.
+
+Every `AuditEvent` the search serves carries its logical `id`, stable for
+the record: the chain that holds it and its position there, as `system-<n>`
+or `access-log-<n>`. `GET /ferroehr/rest/fhir/r4/AuditEvent/{id}` reads
+that record alone, as the search serves it (FHIR R4 RESTful API `read`; IHE
+ITI TF-2 §3.81 names the search alone and leaves the read to the FHIR base).
+The read is admin-only, answers `404` for an id no record carries and when
+the local store is disabled, and is recorded as a read of the log naming the
+record and its EHR.
 
 > [!NOTE]
 > Audit records are themselves sensitive (they name patients, subjects and

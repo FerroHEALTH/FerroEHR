@@ -1,0 +1,75 @@
+{
+  "resourceType": "Bundle",
+  "type": "searchset",
+  "total": 3,
+  "link": [{ "relation": "self", "url": "AuditEvent?date=ge2026-12-17T23:00:00Z" }],
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "AuditEvent",
+        "type": { "system": "http://terminology.hl7.org/CodeSystem/audit-event-type", "code": "rest", "display": "Restful Operation" },
+        "subtype": [
+          { "system": "http://hl7.org/fhir/restful-interaction", "code": "update", "display": "update" },
+          { "system": "urn:openehr:its-rest:operation", "code": "ehr_status_update", "display": "ehr_status_update" }
+        ],
+        "action": "U",
+        "recorded": "2026-12-18T10:04:12.204Z",
+        "outcome": "0",
+        "agent": [
+          { "type": { "coding": [{ "system": "http://dicom.nema.org/resources/ontology/DCM", "code": "110153" }] }, "who": { "display": "cdr.example.org" }, "requestor": false },
+          { "who": { "display": "sam@acme.example" }, "requestor": true }
+        ],
+        "source": { "observer": { "display": "cdr.example.org" } },
+        "entity": [
+          { "type": { "system": "https://profiles.ihe.net/ITI/BALP/CodeSystem/BasicAuditEntityType", "code": "XrequestId" }, "what": { "identifier": { "value": "req-6d02b7e1" } } },
+          {
+            "type": { "system": "http://terminology.hl7.org/CodeSystem/audit-entity-type", "code": "1", "display": "Person" },
+            "role": { "system": "http://terminology.hl7.org/CodeSystem/object-role", "code": "1", "display": "Patient" },
+            "what": { "identifier": { "system": "urn:oid:2.999.7.1", "value": "SYN-000-4821" } }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AuditEvent",
+        "type": { "system": "http://terminology.hl7.org/CodeSystem/audit-event-type", "code": "rest", "display": "Restful Operation" },
+        "subtype": [
+          { "system": "http://hl7.org/fhir/restful-interaction", "code": "search-system", "display": "search-system" },
+          { "system": "urn:openehr:its-rest:operation", "code": "query_aql_post", "display": "query_aql_post" }
+        ],
+        "action": "E",
+        "recorded": "2026-12-18T09:44:55.010Z",
+        "outcome": "0",
+        "agent": [{ "who": { "display": "svc-ferrotask" }, "requestor": true }],
+        "source": { "observer": { "display": "cdr.example.org" } },
+        "entity": [
+          { "type": { "system": "https://profiles.ihe.net/ITI/BALP/CodeSystem/BasicAuditEntityType", "code": "XrequestId" }, "what": { "identifier": { "value": "req-1b44c9a0" } } }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AuditEvent",
+        "type": { "system": "http://terminology.hl7.org/CodeSystem/audit-event-type", "code": "rest", "display": "Restful Operation" },
+        "subtype": [
+          { "system": "http://hl7.org/fhir/restful-interaction", "code": "read", "display": "read" },
+          { "system": "urn:openehr:its-rest:operation", "code": "ehr_get", "display": "ehr_get" }
+        ],
+        "action": "R",
+        "recorded": "2026-12-18T09:51:19.731Z",
+        "outcome": "4",
+        "agent": [{ "who": { "display": "casey@acme.example" }, "requestor": true }],
+        "source": { "observer": { "display": "cdr.example.org" } },
+        "entity": [
+          { "type": { "system": "https://profiles.ihe.net/ITI/BALP/CodeSystem/BasicAuditEntityType", "code": "XrequestId" }, "what": { "identifier": { "value": "req-90c3e211" } } },
+          {
+            "type": { "system": "http://terminology.hl7.org/CodeSystem/audit-entity-type", "code": "1", "display": "Person" },
+            "role": { "system": "http://terminology.hl7.org/CodeSystem/object-role", "code": "1", "display": "Patient" },
+            "what": { "identifier": { "system": "urn:oid:2.999.7.1", "value": "SYN-000-9999" } }
+          }
+        ]
+      }
+    }
+  ]
+}

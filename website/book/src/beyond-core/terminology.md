@@ -40,7 +40,10 @@ serves:
 All paths are relative to the extensions root, `/ferroehr/rest/extensions/v1`,
 where FerroEHR serves its own extensions beside the openEHR API. An
 unknown terminology or value set is a `404`; a missing required query parameter
-is a `400`.
+is a `400`. Each member of a value set the terminology server
+expands names its code system in `code_system`: by the identifier openEHR content
+uses for the HL7 code systems of the access policy, such as
+`HL7_ParticipationType`, and by the URL the server gives for any other.
 
 ## The terminology server
 

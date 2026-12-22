@@ -114,8 +114,8 @@ sex, date of birth with the age, masked subject id with **Reveal**, and the EHR 
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
 list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
-**Compositions**, **Problems**, **Medication**, **Results**, **Status**,
-**Contributions**, **Access**, **Tags** and **Access log**. On a phone the
+**Compositions**, **Problems**, **Medication**, **Results**, **Directory**, **Status**,
+**Contributions**, **Tags**, **Access** and **Access log**. On a phone the
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
