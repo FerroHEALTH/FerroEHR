@@ -29,7 +29,7 @@ use serde_json::Value;
 use openehr_base::validate::InvariantViolation;
 use openehr_rm::draft::access_control::access_control::access_actor_scope::AccessActorScope;
 use openehr_rm::draft::access_control::access_control::access_policy::AccessPolicy;
-use openehr_rm::draft::access_control::terminology::{Confidentiality, ValueSetBinding};
+use openehr_rm::draft::access_control::terminology::{Confidentiality, ValueSetBinding, hl7};
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
 use crate::access_policy::care::CareFacts;
@@ -387,10 +387,10 @@ impl FerroEhrService {
                 ),
             ));
         };
-        match server
-            .value_set_validate(terminology, url, code, None)
-            .await
-        {
+        // NOTE: draft access control package, Terminology, Codes from Other Terminologies: an HL7
+        // code system goes to a FHIR server by its canonical URL, the uri `system` takes.
+        let system = hl7::canonical_url(terminology).unwrap_or(terminology);
+        match server.value_set_validate(system, url, code, None).await {
             Ok(true) => None,
             Ok(false) => Some(InvariantViolation::at(
                 path,

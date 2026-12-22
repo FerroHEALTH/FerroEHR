@@ -11,23 +11,32 @@
 //! its body never reaches a log or the browser.
 
 pub mod access_log;
+pub mod access_settings;
+pub mod audit;
+pub mod care;
+pub mod care_write;
+pub mod cohort;
 pub mod compose;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
+pub mod directory;
 pub mod ehrs;
 pub mod grants;
 pub mod parties;
 pub mod party;
+pub mod party_write;
 pub mod patients;
 pub mod query;
 pub mod record;
 pub mod registers;
+pub mod retention;
 pub mod server;
 pub mod status;
 pub mod stored;
 pub mod tags;
+pub mod units;
 
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;
@@ -231,6 +240,7 @@ pub struct Cdr {
     root: Url,
     api: Url,
     extensions: Url,
+    fhir: Url,
     management: Url,
 }
 
@@ -258,12 +268,14 @@ impl Cdr {
         };
         let api = below("openehr/v1/")?;
         let extensions = below("extensions/v1/")?;
+        let fhir = below("fhir/r4/")?;
         Ok(Self {
             transport,
             tls: settings.tls.clone(),
             root: settings.root.clone(),
             api,
             extensions,
+            fhir,
             management: settings.management.clone(),
         })
     }
