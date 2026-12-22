@@ -16,7 +16,7 @@ use http::StatusCode;
 
 use crate::common::{self, EXT};
 use crate::hospital::build::world;
-use crate::hospital::world::{PATIENTS, World, call, care, day, vo_of};
+use crate::hospital::world::{PATIENTS, World, addressed, call, care, day, vo_of};
 
 /// The parties the request `request_id` recorded as served, sorted, once
 /// `expected` many have landed or ten seconds have passed.
@@ -56,7 +56,7 @@ async fn a_read_records_each_source_and_each_subject_without_an_ehr() {
         "POST",
         &format!("{EXT}/demographic/person/{noor}/care_relationship"),
         None,
-        Some(&care("ATND", &noor, team, (&day(0), None))),
+        Some(&addressed(care("ATND", &noor, team, (&day(0), None)))),
     )
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);

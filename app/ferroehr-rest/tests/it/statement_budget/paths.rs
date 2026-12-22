@@ -898,9 +898,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        // NOTE: #7848, owner decision 2026-12-21: two MAXALIGN steps of headroom
-        // until the commit WAL count is deterministic.
-        wal: 162_322,
+        wal: 162_306,
         wire: 85_247,
     },
     Budget {

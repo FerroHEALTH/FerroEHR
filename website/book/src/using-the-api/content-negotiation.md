@@ -92,8 +92,8 @@ you intend to validate.
 
 ### If you validate responses against the published XSDs
 
-Both published bundles have a problem today, and knowing which one you are
-hitting saves a long debugging session.
+The two published bundles describe different releases of the Reference Model, and
+knowing which one you validate against saves a long debugging session.
 
 **The v1 bundle is frozen at an older Reference Model**, so it does not describe
 everything a current openEHR document may contain. It declares no schema at all
@@ -108,10 +108,8 @@ without asking has to be the one that models what the server actually emits.
 
 **The v2 bundle compiles.** FerroEHR vendors it at the ITS-XML development
 master, where the `archetypeNodeId` pattern is written in the XML Schema
-pattern language. Two documents still fail it today, because FerroEHR writes
-two members out of the schema's order: `ENTRY.workflow_id`, written after the
-entry's own members, and `DV_SCALE`, written with `symbol` before `value`.
-The fix is tracked in #7857.
+pattern language. FerroEHR writes each member in the order that bundle declares it,
+`ENTRY.workflow_id` and the `value` and `symbol` of a `DV_SCALE` included.
 
 > [!NOTE]
 > The `version` parameter is a FerroEHR extension: the openEHR REST
@@ -428,6 +426,13 @@ supplied description, committer, and system id land on that commit, and
 first version), so restating `249` is accepted while any other change type is
 rejected. A `DELETE` accepts the headers as well: a logical delete commits a
 `523|deleted|` version, and the audit metadata rides with it.
+
+A `PUT` that updates a resource commits `251|modification|` unless the client
+states `250|amendment|` or `253|unknown|`. A change type that contradicts the
+method (`249|creation|` or `523|deleted|` on an update) is refused with a **400**.
+So are `252|synthesis|`, `666|attestation|`, `816|restoration|` and
+`817|format conversion|` on any direct method: commit such a version through the
+CONTRIBUTION endpoint, whose audit states its change type explicitly.
 
 > [!NOTE]
 > openEHR itself deprecated an earlier spelling of these headers in

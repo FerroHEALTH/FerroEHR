@@ -16,7 +16,7 @@
 
 use openehr_base::prelude::CodePhrase;
 use openehr_its::opt14::types::{
-    CBoolean, CDvOrdinal, CDvQuantity, CInteger, CPrimitive, CReal, CString,
+    CBoolean, CDvOrdinal, CDvQuantity, CDvScale, CInteger, CPrimitive, CReal, CString,
 };
 
 use super::RuleViolation;
@@ -208,6 +208,28 @@ pub(super) fn check_dv_ordinal(c: &CDvOrdinal, node_id: &str) -> Result<(), Rule
             format!(
                 "node '{node_id}': the assumed DV_ORDINAL value {} is not one of the constrained \
                  ordinal values",
+                assumed.value
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// `C_DV_SCALE`, the ITS-XML extension beside `C_DV_ORDINAL`, held to the same
+/// `Assumed_value_valid`: the assumed scale is one of the constrained ones.
+pub(super) fn check_dv_scale(c: &CDvScale, node_id: &str) -> Result<(), RuleViolation> {
+    if let Some(assumed) = &c.assumed_value
+        && !c.list.is_empty()
+        && !c
+            .list
+            .iter()
+            .any(|s| s.value.total_cmp(&assumed.value).is_eq())
+    {
+        return Err(RuleViolation::new(
+            "Assumed_value_valid",
+            format!(
+                "node '{node_id}': the assumed DV_SCALE value {} is not one of the constrained \
+                 scale values",
                 assumed.value
             ),
         ));
@@ -431,6 +453,8 @@ mod tests {
             list: units
                 .iter()
                 .map(|u| CQuantityItem {
+                    units_system: None,
+                    units_display_name: None,
                     magnitude: None,
                     precision: None,
                     units: (*u).to_owned(),

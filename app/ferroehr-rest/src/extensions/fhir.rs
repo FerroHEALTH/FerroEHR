@@ -29,6 +29,7 @@ use utoipa_axum::routes;
 use ferroehr::error::ServiceError;
 use ferroehr::party_binding::grants::capabilities::Capabilities;
 use ferroehr::party_binding::grants::operation::Operation;
+use ferroehr::system_log::store::record_read::RecordId;
 use ferroehr::system_log::store::{AuditCriterion, AuditElement, AuditToken, AuditTokenSystem};
 
 use crate::api::{RequestParts, guarded_handler};
@@ -43,7 +44,9 @@ const FHIR_JSON: &str = "application/fhir+json";
 /// `/fhir/r4` and is nested under the REST root, beside the openEHR base path).
 /// Served through [`guarded_dispatch`](crate::api::guarded_dispatch).
 pub(crate) fn routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(audit_event_search))
+    OpenApiRouter::new()
+        .routes(routes!(audit_event_search))
+        .routes(routes!(audit_event_read))
 }
 
 guarded_handler! {
@@ -98,20 +101,11 @@ async fn audit_search(state: &AppState, parts: &RequestParts) -> Response {
     // Art. 9 never holds an admin credential (#3240, #5521). No openEHR spec
     // governs it.
     let mut subject_scoped = false;
-    if let Some(authz) = state.authz()
-        && let Some(rbac) = authz.rbac()
-    {
-        let roles = crate::extensions::access::authn::current_principal()
-            .map_or_default(|p| p.roles.clone());
-        if let RbacDecision::Deny(reason) = rbac.decide(
-            crate::extensions::access::authz::classify::OperationClass::Admin,
-            &roles,
-        ) {
-            if Capabilities::current().holds(Operation::ReadSubjectAudit) {
-                subject_scoped = true;
-            } else {
-                return operation_outcome(StatusCode::FORBIDDEN, IssueType::Forbidden, &reason);
-            }
+    if let Some(reason) = admin_refused(state) {
+        if Capabilities::current().holds(Operation::ReadSubjectAudit) {
+            subject_scoped = true;
+        } else {
+            return operation_outcome(StatusCode::FORBIDDEN, IssueType::Forbidden, &reason);
         }
     }
     // Gate 2: the local store must be on.
@@ -167,6 +161,90 @@ async fn audit_search(state: &AppState, parts: &RequestParts) -> Response {
                 });
             resp
         }
+        Err(e) => service_error_outcome(e),
+    }
+}
+
+/// Why the caller is refused the admin role, when RBAC is on and refuses it.
+fn admin_refused(state: &AppState) -> Option<String> {
+    let authz = state.authz()?;
+    let rbac = authz.rbac()?;
+    let roles =
+        crate::extensions::access::authn::current_principal().map_or_default(|p| p.roles.clone());
+    match rbac.decide(
+        crate::extensions::access::authz::classify::OperationClass::Admin,
+        &roles,
+    ) {
+        RbacDecision::Deny(reason) => Some(reason),
+        RbacDecision::Allow => None,
+    }
+}
+
+guarded_handler! {
+    /// The FHIR R4 **read** of one `AuditEvent` (`GET /fhir/r4/AuditEvent/{id}`):
+    /// the record of the local Audit Record Repository the id names, as the
+    /// ITI-81 search serves it. Gated by the local store (`[audit.store]`; 404
+    /// when off) and admin-only under RBAC, as the search; the read writes an
+    /// access record naming the record it served.
+    ///
+    /// OUR OWN EXTENSION as far as openEHR is concerned: no openEHR spec governs
+    /// this. IHE ITI TF-2 §3.81 names the search alone and leaves the read to
+    /// the FHIR base: FHIR R4 `RESTful` API `read` (`http.html#read`), whose
+    /// `404` answers an id no record carries.
+    #[utoipa::path(
+        get, path = "/fhir/r4/AuditEvent/{id}", tag = "audit",
+        params(
+            ("id" = String, Path, description = "The record's logical id, as `AuditEvent.id` of the ITI-81 search carries it.")
+        ),
+        responses(
+            (status = 200, description = "The AuditEvent resource.", content_type = "application/fhir+json"),
+            (status = 403, description = "Caller lacks the admin role (OperationOutcome).", content_type = "application/fhir+json"),
+            (status = 404, description = "No record carries the id, or the local audit record repository is disabled (OperationOutcome).", content_type = "application/fhir+json")
+        )
+    )]
+    audit_event_read => |state, parts| async move { Ok(audit_read(&state, &parts).await) }
+}
+
+/// `GET /fhir/r4/AuditEvent/{id}`: the FHIR R4 read of one record.
+async fn audit_read(state: &AppState, parts: &RequestParts) -> Response {
+    // NOTE: #2070, authorization precedes availability, as on the search.
+    if let Some(reason) = admin_refused(state) {
+        return operation_outcome(StatusCode::FORBIDDEN, IssueType::Forbidden, &reason);
+    }
+    if !state.backend().audit_search_enabled() {
+        return operation_outcome(
+            StatusCode::NOT_FOUND,
+            IssueType::NotSupported,
+            "the local audit record repository is disabled ([audit.store])",
+        );
+    }
+    let unknown = || {
+        operation_outcome(
+            StatusCode::NOT_FOUND,
+            IssueType::NotFound,
+            "no audit record carries this id",
+        )
+    };
+    let Some(Ok(id)) = parts.path.get("id").map(|id| id.parse::<RecordId>()) else {
+        return unknown();
+    };
+    match state.backend().audit_event_read(id).await {
+        Ok(Some(record)) => {
+            let mut resp = fhir_json(StatusCode::OK, &record.document);
+            // NOTE: DICOM PS3.15 A.5.3.2 "Audit Log Used", reading a record of the log is an access
+            // to the log, recorded with the EHR the record is about.
+            resp.extensions_mut()
+                .insert(crate::system_log::middleware::AuditObject {
+                    ehr_id: record.ehr_id,
+                    uid: Some(format!("AuditEvent/{id}")),
+                    result_count: Some(1),
+                    domain: Some(ferroehr::system_log::event::AccessDomain::System),
+                    entry: ferroehr::system_log::event::EntryScope::LogRead,
+                    ..crate::system_log::middleware::AuditObject::default()
+                });
+            resp
+        }
+        Ok(None) => unknown(),
         Err(e) => service_error_outcome(e),
     }
 }
