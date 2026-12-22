@@ -668,6 +668,11 @@ test.describe('signed out', () => {
         }
         await expect(page.getByText('Copied', { exact: true }).first(), 'the announcement').toBeVisible();
         await capture(page, 'sign-in-demo-copied', { fullPage: false });
+        if (info.project.name === 'phone') {
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await page.reload();
+            await capture(page, 'sign-in-demo-dark');
+        }
     });
 
     test('a CDR account signs in', async ({ page }) => {
