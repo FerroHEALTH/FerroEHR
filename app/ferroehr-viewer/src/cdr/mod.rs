@@ -12,6 +12,7 @@
 
 pub mod access_log;
 pub mod access_settings;
+pub mod audit;
 pub mod care;
 pub mod care_write;
 pub mod compose;
@@ -249,6 +250,7 @@ pub struct Cdr {
     root: Url,
     api: Url,
     extensions: Url,
+    fhir: Url,
     management: Url,
 }
 
@@ -276,6 +278,7 @@ impl Cdr {
         };
         let api = below("openehr/v1/")?;
         let extensions = below("extensions/v1/")?;
+        let fhir = below("fhir/r4/")?;
         // NOTE: no openEHR spec governs this: our own design; the CDR mounts its management
         // surface at `/management` on the API's origin unless `[management]` moves it.
         let management = below("/management/")?;
@@ -285,6 +288,7 @@ impl Cdr {
             root: settings.root.clone(),
             api,
             extensions,
+            fhir,
             management,
         })
     }

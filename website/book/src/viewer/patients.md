@@ -480,6 +480,10 @@ organisation in whose care the relationship is, and set the first day. A
 relationship without a last day stays open. The CDR names the record's subject
 as the source itself (`POST {extensions}/care_relationship`).
 
+![The sheet that adds a care relationship: the carer, the care role, the provider and the period](img/record-care-add.png)
+
+[The same page in the dark theme](img/record-care-add-dark.png)
+
 The care roles are the members of the value set the access policy binds for
 `care_role`, else HL7's `v3-ParticipationType`. The CDR reads them from your
 terminology server, so the list needs `FERROEHR__API__TERMINOLOGY=true` and a

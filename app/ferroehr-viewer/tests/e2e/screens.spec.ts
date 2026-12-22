@@ -657,6 +657,13 @@ test.describe('another CDR account', () => {
     });
 });
 
+test('a visit names the page it leaves', async ({ page }) => {
+    await page.goto('/preferences');
+    const visit = page.waitForRequest((request) => new URL(request.url()).pathname === '/help');
+    await page.getByRole('link', { name: 'About', exact: true }).click();
+    expect((await visit).headers()['x-viewer-page']).toBe('/preferences');
+});
+
 test('no response is stored by a cache', async ({ page }) => {
     const answer = await page.goto('/');
     expect(answer?.headers()['cache-control']).toBe('no-store');
@@ -705,6 +712,26 @@ test.describe('signed out', () => {
         await page.goto('/');
         await expect(page).toHaveURL(/\/sign-in$/);
     });
+});
+
+test('the audit trail', async ({ page }) => {
+    await page.goto('/audit');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+    await expect(page.getByText('Jordan Sample').first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('SYN-000-4821')).toHaveCount(0);
+    await expect(page.getByText('Reading the audit trail is itself logged.')).toBeVisible();
+    await capture(page, 'audit');
+});
+
+test('the audit trail narrowed to its failures', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByRole('button', { name: 'Outcome' }).click();
+    await page.getByRole('option', { name: 'Failures' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Minor failure').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    await capture(page, 'audit-failures');
 });
 
 test('the party list', async ({ page }) => {

@@ -4,6 +4,7 @@
 import { grants } from '@/pages/Access/Grants.en';
 import { registers } from '@/pages/Access/Registers.en';
 import { role } from '@/pages/Access/Role.en';
+import { audit } from '@/pages/Audit/Trail.en';
 import { dashboard } from '@/pages/Dashboard.en';
 import { error } from '@/pages/Error.en';
 import { help } from '@/pages/Help.en';
@@ -55,6 +56,7 @@ export const en = {
         accessLogEntry: 'Entry',
         accessPolicy: 'Access policy',
         aql: 'AQL',
+        audit: 'Audit trail',
         care: 'Care',
         compositions: 'Compositions',
         console: 'Console',
@@ -188,6 +190,7 @@ export const en = {
     access,
     accessLog,
     accessLogEntry,
+    audit,
     care,
     composition,
     compositionEdit,

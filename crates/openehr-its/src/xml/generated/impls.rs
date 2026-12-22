@@ -4899,9 +4899,6 @@ impl crate::xml::runtime::ToXml
             }
         }
         // NOTE: Hash<String, RESOURCE_DESCRIPTION_ITEM> field `details` is off the RM canonical-XML wire (resource metadata); not serialized.
-        if let Some(v) = &self.title {
-            v.write_xml(w, "title", Some("String"))?;
-        }
         if let Some(v) = &self.original_namespace {
             v.write_xml(w, "original_namespace", Some("String"))?;
         }
@@ -4934,6 +4931,9 @@ impl crate::xml::runtime::ToXml
             for (k, v) in m {
                 w.write_kv_element("conversion_details", k, v)?;
             }
+        }
+        if let Some(v) = &self.title {
+            v.write_xml(w, "title", Some("String"))?;
         }
         w.write_end(tag)?;
         Ok(())
@@ -6018,6 +6018,9 @@ impl crate::xml::runtime::ToXml for openehr_rm::v1_1::composition::content::entr
                 v.write_xml(w, "other_participations", Some("PARTICIPATION"))?;
             }
         }
+        if let Some(v) = &self.workflow_id {
+            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
+        }
         if let Some(v) = &self.protocol {
             v.write_xml(w, "protocol", Some("ITEM_STRUCTURE"))?;
         }
@@ -6031,9 +6034,6 @@ impl crate::xml::runtime::ToXml for openehr_rm::v1_1::composition::content::entr
             .write_xml(w, "ism_transition", Some("ISM_TRANSITION"))?;
         if let Some(v) = &self.instruction_details {
             v.write_xml(w, "instruction_details", Some("INSTRUCTION_DETAILS"))?;
-        }
-        if let Some(v) = &self.workflow_id {
-            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
         }
         w.write_end(tag)?;
         Ok(())
@@ -6664,10 +6664,10 @@ impl crate::xml::runtime::ToXml
                 v.write_xml(w, "other_participations", Some("PARTICIPATION"))?;
             }
         }
-        self.data.write_xml(w, "data", Some("ITEM_STRUCTURE"))?;
         if let Some(v) = &self.workflow_id {
             v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
         }
+        self.data.write_xml(w, "data", Some("ITEM_STRUCTURE"))?;
         w.write_end(tag)?;
         Ok(())
     }
@@ -11071,9 +11071,6 @@ impl crate::xml::runtime::ToXml for openehr_rm::v1_1::data_types::quantity::dv_s
             }
         }
         w.write_start(__e)?;
-        if let Some(v) = &self.normal_status {
-            v.write_xml(w, "normal_status", Some("CODE_PHRASE"))?;
-        }
         if let Some(v) = &self.normal_range {
             v.write_xml(w, "normal_range", Some("DV_INTERVAL"))?;
         }
@@ -11082,8 +11079,11 @@ impl crate::xml::runtime::ToXml for openehr_rm::v1_1::data_types::quantity::dv_s
                 v.write_xml(w, "other_reference_ranges", Some("REFERENCE_RANGE"))?;
             }
         }
-        self.symbol.write_xml(w, "symbol", Some("DV_CODED_TEXT"))?;
+        if let Some(v) = &self.normal_status {
+            v.write_xml(w, "normal_status", Some("CODE_PHRASE"))?;
+        }
         self.value.write_xml(w, "value", Some("Real"))?;
+        self.symbol.write_xml(w, "symbol", Some("DV_CODED_TEXT"))?;
         w.write_end(tag)?;
         Ok(())
     }
@@ -12387,6 +12387,9 @@ impl crate::xml::runtime::ToXml
                 v.write_xml(w, "other_participations", Some("PARTICIPATION"))?;
             }
         }
+        if let Some(v) = &self.workflow_id {
+            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
+        }
         if let Some(v) = &self.protocol {
             v.write_xml(w, "protocol", Some("ITEM_STRUCTURE"))?;
         }
@@ -12394,9 +12397,6 @@ impl crate::xml::runtime::ToXml
             v.write_xml(w, "guideline_id", Some("OBJECT_REF"))?;
         }
         self.data.write_xml(w, "data", Some("ITEM_STRUCTURE"))?;
-        if let Some(v) = &self.workflow_id {
-            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
-        }
         w.write_end(tag)?;
         Ok(())
     }
@@ -15670,6 +15670,9 @@ impl crate::xml::runtime::ToXml
                 v.write_xml(w, "other_participations", Some("PARTICIPATION"))?;
             }
         }
+        if let Some(v) = &self.workflow_id {
+            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
+        }
         if let Some(v) = &self.protocol {
             v.write_xml(w, "protocol", Some("ITEM_STRUCTURE"))?;
         }
@@ -15687,9 +15690,6 @@ impl crate::xml::runtime::ToXml
             for v in vs {
                 v.write_xml(w, "activities", Some("ACTIVITY"))?;
             }
-        }
-        if let Some(v) = &self.workflow_id {
-            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
         }
         w.write_end(tag)?;
         Ok(())
@@ -18280,6 +18280,9 @@ impl crate::xml::runtime::ToXml
                 v.write_xml(w, "other_participations", Some("PARTICIPATION"))?;
             }
         }
+        if let Some(v) = &self.workflow_id {
+            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
+        }
         if let Some(v) = &self.protocol {
             v.write_xml(w, "protocol", Some("ITEM_STRUCTURE"))?;
         }
@@ -18289,9 +18292,6 @@ impl crate::xml::runtime::ToXml
         self.data.write_xml(w, "data", Some("HISTORY"))?;
         if let Some(v) = &self.state {
             v.write_xml(w, "state", Some("HISTORY"))?;
-        }
-        if let Some(v) = &self.workflow_id {
-            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
         }
         w.write_end(tag)?;
         Ok(())
@@ -24070,6 +24070,9 @@ impl crate::xml::runtime::ToXml for openehr_rm::v1_2::composition::content::entr
                 v.write_xml(w, "other_participations", Some("PARTICIPATION"))?;
             }
         }
+        if let Some(v) = &self.workflow_id {
+            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
+        }
         if let Some(v) = &self.protocol {
             v.write_xml(w, "protocol", Some("ITEM_STRUCTURE"))?;
         }
@@ -24083,9 +24086,6 @@ impl crate::xml::runtime::ToXml for openehr_rm::v1_2::composition::content::entr
             .write_xml(w, "ism_transition", Some("ISM_TRANSITION"))?;
         if let Some(v) = &self.instruction_details {
             v.write_xml(w, "instruction_details", Some("INSTRUCTION_DETAILS"))?;
-        }
-        if let Some(v) = &self.workflow_id {
-            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
         }
         w.write_end(tag)?;
         Ok(())
@@ -24716,10 +24716,10 @@ impl crate::xml::runtime::ToXml
                 v.write_xml(w, "other_participations", Some("PARTICIPATION"))?;
             }
         }
-        self.data.write_xml(w, "data", Some("ITEM_STRUCTURE"))?;
         if let Some(v) = &self.workflow_id {
             v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
         }
+        self.data.write_xml(w, "data", Some("ITEM_STRUCTURE"))?;
         w.write_end(tag)?;
         Ok(())
     }
@@ -28853,9 +28853,6 @@ impl crate::xml::runtime::ToXml for openehr_rm::v1_2::data_types::quantity::dv_s
             }
         }
         w.write_start(__e)?;
-        if let Some(v) = &self.normal_status {
-            v.write_xml(w, "normal_status", Some("CODE_PHRASE"))?;
-        }
         if let Some(v) = &self.normal_range {
             v.write_xml(w, "normal_range", Some("DV_INTERVAL"))?;
         }
@@ -28864,8 +28861,11 @@ impl crate::xml::runtime::ToXml for openehr_rm::v1_2::data_types::quantity::dv_s
                 v.write_xml(w, "other_reference_ranges", Some("REFERENCE_RANGE"))?;
             }
         }
-        self.symbol.write_xml(w, "symbol", Some("DV_CODED_TEXT"))?;
+        if let Some(v) = &self.normal_status {
+            v.write_xml(w, "normal_status", Some("CODE_PHRASE"))?;
+        }
         self.value.write_xml(w, "value", Some("Real"))?;
+        self.symbol.write_xml(w, "symbol", Some("DV_CODED_TEXT"))?;
         w.write_end(tag)?;
         Ok(())
     }
@@ -30183,6 +30183,9 @@ impl crate::xml::runtime::ToXml
                 v.write_xml(w, "other_participations", Some("PARTICIPATION"))?;
             }
         }
+        if let Some(v) = &self.workflow_id {
+            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
+        }
         if let Some(v) = &self.protocol {
             v.write_xml(w, "protocol", Some("ITEM_STRUCTURE"))?;
         }
@@ -30190,9 +30193,6 @@ impl crate::xml::runtime::ToXml
             v.write_xml(w, "guideline_id", Some("OBJECT_REF"))?;
         }
         self.data.write_xml(w, "data", Some("ITEM_STRUCTURE"))?;
-        if let Some(v) = &self.workflow_id {
-            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
-        }
         if let Some(v) = &self.time_asserted {
             v.write_xml(w, "time_asserted", Some("DV_DATE_TIME"))?;
         }
@@ -33453,6 +33453,9 @@ impl crate::xml::runtime::ToXml
                 v.write_xml(w, "other_participations", Some("PARTICIPATION"))?;
             }
         }
+        if let Some(v) = &self.workflow_id {
+            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
+        }
         if let Some(v) = &self.protocol {
             v.write_xml(w, "protocol", Some("ITEM_STRUCTURE"))?;
         }
@@ -33470,9 +33473,6 @@ impl crate::xml::runtime::ToXml
             for v in vs {
                 v.write_xml(w, "activities", Some("ACTIVITY"))?;
             }
-        }
-        if let Some(v) = &self.workflow_id {
-            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
         }
         w.write_end(tag)?;
         Ok(())
@@ -36041,6 +36041,9 @@ impl crate::xml::runtime::ToXml
                 v.write_xml(w, "other_participations", Some("PARTICIPATION"))?;
             }
         }
+        if let Some(v) = &self.workflow_id {
+            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
+        }
         if let Some(v) = &self.protocol {
             v.write_xml(w, "protocol", Some("ITEM_STRUCTURE"))?;
         }
@@ -36050,9 +36053,6 @@ impl crate::xml::runtime::ToXml
         self.data.write_xml(w, "data", Some("HISTORY"))?;
         if let Some(v) = &self.state {
             v.write_xml(w, "state", Some("HISTORY"))?;
-        }
-        if let Some(v) = &self.workflow_id {
-            v.write_xml(w, "workflow_id", Some("OBJECT_REF"))?;
         }
         w.write_end(tag)?;
         Ok(())
