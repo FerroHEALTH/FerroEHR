@@ -18,8 +18,8 @@ use http::request::Parts;
 use laravel::http::IntoResponse as _;
 use laravel::inertia::{self, props};
 
-use crate::config::Settings;
 use crate::config::error::Error;
+use crate::config::{DemoAccount, Settings};
 
 /// The base name of the viewer's cookies.
 pub const COOKIES: &str = "ferroehr_viewer";
@@ -34,13 +34,16 @@ pub const SIGNED_OUT: &str = "/signed-out";
 pub const EXPIRED: &str = "/session-expired";
 
 /// The ways the sign-in page offers: the provider's button, the form for a
-/// CDR account, or both.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+/// CDR account, or both, and the account of a public demo.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Offer {
     /// Whether an OpenID Provider is configured.
     pub provider: bool,
     /// Whether the form for a CDR account is offered.
     pub basic: bool,
+    /// The demo account the page shows, where the operator configured one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub demo_account: Option<DemoAccount>,
 }
 
 /// The pages around the sign-in: a stopped sign-in is the Inertia page

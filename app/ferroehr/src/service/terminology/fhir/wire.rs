@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+//! The calls to the FHIR terminology server through `ferrobridge-term`.
+
 use ferrobridge_term::client::Client;
 use ferrobridge_term::config::WireVersion;
 use ferrobridge_term::error::{Error, UpstreamError};
@@ -13,7 +15,7 @@ use http::StatusCode;
 use openehr_rm::draft::access_control::terminology::hl7;
 
 use super::{
-    Absence, CHILD_RELATION, ENDPOINT_REFUSED, Expansion, FhirTerminologyProvider,
+    Absence, CHILD_RELATION, ENDPOINT_REFUSED, Expansion, FhirTerminologyProvider, Looked,
     TerminologyServerConfig,
 };
 // NOTE: our own design (#5774), a request keeps no connection while the server answers.
@@ -90,19 +92,35 @@ impl FhirTerminologyProvider {
         ServiceError::fault(INTERNAL_MESSAGE)
     }
 
-    /// `CodeSystem/$lookup`: the concept's display, or why it is absent.
+    /// `CodeSystem/$lookup`: the concept's display and properties, or why
+    /// it is absent.
     pub(super) async fn lookup(
         &self,
         system: &str,
         code: &str,
         at_date: Option<&str>,
-    ) -> Result<Result<String, Absence>, ServiceError> {
+    ) -> Result<Result<Looked, Absence>, ServiceError> {
         let answer = match at_date {
             Some(date) => handoff(self.wire.lookup_at(system, code, None, date)).await,
             None => handoff(self.wire.lookup(system, code, None)).await,
         };
         match answer {
-            Ok(LookupOutcome::Found { display, .. }) => Ok(Ok(display)),
+            Ok(LookupOutcome::Found {
+                display,
+                properties,
+                ..
+            }) => Ok(Ok(Looked {
+                display,
+                // NOTE: FHIR R4 CodeSystem/$lookup types property.value as Element; one
+                // that is no JSON string has no text form, so it names no attribute.
+                properties: properties
+                    .into_iter()
+                    .filter_map(|property| {
+                        let text = property.value.as_ref()?.as_str()?.to_owned();
+                        Some((property.code, text))
+                    })
+                    .collect(),
+            })),
             Ok(LookupOutcome::NotFound { outcome }) => {
                 Ok(Err(absence(&outcome).unwrap_or(Absence::Unclassified)))
             }
@@ -214,6 +232,7 @@ pub(super) fn collect(member: &ExpansionContains, out: &mut Expansion) {
                 text: text.clone(),
                 language: None,
                 is_preferred_term: None,
+                attributes: None,
             }),
             None => TermEntry::Bare(TermCode {
                 code: code.clone(),

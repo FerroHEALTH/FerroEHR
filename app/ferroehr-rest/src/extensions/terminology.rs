@@ -108,7 +108,8 @@ guarded_handler! {
     /// A term definition
     /// (`GET /terminology/{terminology_id}/term/{code}`).
     ///
-    /// The optional `at_date` selects an effective-dated definition. An unknown
+    /// The optional `at_date` selects an effective-dated definition, and each
+    /// `attribute` names a meta-model attribute the term carries. An unknown
     /// terminology or code maps to `404`.
     ///
     /// OUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST
@@ -119,10 +120,12 @@ guarded_handler! {
         params(
             ("terminology_id" = String, Path, description = "The terminology id."),
             ("code" = String, Path, description = "The term code."),
-            ("at_date" = Option<String>, Query, description = "Optional ISO-8601 effective date; absent means the current definition.")
+            ("at_date" = Option<String>, Query, description = "Optional ISO-8601 effective date; absent means the current definition."),
+            ("attribute" = Option<Vec<String>>, Query, description = "A meta-model attribute the term carries, by name, once per attribute: a property of the terminology server's `CodeSystem/$lookup` (UCUM's `printSymbol`). The term's `attributes` holds each one the server returned.")
         ),
         responses(
             (status = 200, description = "The term extract.", body = serde_json::Value),
+            (status = 400, description = "An `attribute` query parameter names no attribute.", body = serde_json::Value),
             (status = 404, description = "Unknown terminology or code, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).", body = serde_json::Value)
         )
     )]
@@ -250,9 +253,11 @@ pub(crate) async fn get_term(state: AppState, parts: RequestParts) -> Result<Res
     let tid = path_get(&parts, "terminology_id")?;
     let code = path_get(&parts, "code")?;
     let at_date = params::query_param(q, "at_date");
-    // NOTE: no specification governs this extension: our own design; no
-    // attribute allow-list is surfaced on the wire.
-    let extract = state.backend().get_term(&tid, &code, None, at_date).await?;
+    let attributes = attributes(q)?;
+    let extract = state
+        .backend()
+        .get_term(&tid, &code, &attributes, at_date)
+        .await?;
     Ok(negotiate::body::respond(h, ok, &extract))
 }
 
@@ -316,6 +321,24 @@ fn path_get(parts: &RequestParts, key: &str) -> Result<String, RestError> {
             "missing path parameter `{key}`"
         )))
     })
+}
+
+/// The meta-model attributes a term read names, each in its own `attribute`
+/// parameter; an empty name is a `400`. No specification governs this
+/// extension: our own design.
+fn attributes(query: Option<&str>) -> Result<Vec<String>, RestError> {
+    let names: Vec<String> = query
+        .map_or_else(Vec::new, params::query_pairs)
+        .into_iter()
+        .filter(|(key, _)| key == "attribute")
+        .map(|(_, name)| name)
+        .collect();
+    if names.iter().any(String::is_empty) {
+        return Err(RestError::from(ApiError::BadRequest(String::from(
+            "an `attribute` query parameter names no attribute",
+        ))));
+    }
+    Ok(names)
 }
 
 /// Read a required, non-empty query parameter → `400` when absent/blank.

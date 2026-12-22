@@ -16,7 +16,8 @@ and checked on the CI `console-screens` artifact.
 - `src/config/`: the file `FERROEHR_VIEWER_CONFIG` names. `[cdr] base_url`
   is the CDR's product root (`…/ferroehr/rest/`); the viewer derives
   `openehr/v1/` and `status` from it. `[sign_in] basic` offers the CDR
-  account form beside the provider's button.
+  account form beside the provider's button, and
+  `[sign_in.demo_account]` shows a public demo's account.
 - `src/cdr/`: the client over `openehr-its` and the typed `CdrError` and
   `Failure`; a page sees a kind and a status, never a body.
 - `src/views/`: the typed view model behind every page's props.

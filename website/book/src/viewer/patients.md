@@ -129,7 +129,10 @@ with the time of the latest reading and the NEWS2 total score
 (`news2.v1`, `at0028`) when the record holds one. A value is flagged
 *High* or *Low* by the normal status it carries (RM 1.2.0
 `DV_ORDERED.normal_status`); the viewer computes no flag of its own.
-Units are written as the CDR stores them, in UCUM. **Trends** opens the
+A unit is written by the print symbol UCUM gives it (`mm[Hg]` as
+"mm Hg", `Cel` as "°C"), as the CDR's terminology answers it from the
+terminology server; a unit it answers no symbol for, or a CDR whose terminology extension or
+terminology server is off, keeps the UCUM code the CDR stores. **Trends** opens the
 Results tab.
 
 The **Summary** shows the record's four latest compositions with their
@@ -241,7 +244,8 @@ the record's laboratory results
 AQL query. The analytes are listed with their latest value and flag; pick one
 to see its results over time with the upper end of its normal range as a
 dashed line, and a table of each result with its time, value, flag and
-receiving laboratory. The flag is the normal status the value carries or,
+receiving laboratory. Units are written by their UCUM print symbol, as on the
+Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
 (RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
 composition that holds it.

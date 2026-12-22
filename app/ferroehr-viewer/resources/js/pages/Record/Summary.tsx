@@ -26,6 +26,7 @@ import { RecordHeader } from '@/components/RecordHeader';
 import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
 import { isActiveOrder, isActiveProblem, useOnset } from '@/lib/clinical';
+import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
@@ -114,8 +115,15 @@ export default function RecordSummary({
     ehrId,
     record,
     summary,
+    units,
     now,
-}: Readonly<{ ehrId: string; record: Part<PatientRow>; summary: Summary; now: string }>) {
+}: Readonly<{
+    ehrId: string;
+    record: Part<PatientRow>;
+    summary: Summary;
+    units: Record<string, string>;
+    now: string;
+}>) {
     const t = useViewerMessages().summary;
     const { number, recent: written } = useFormat();
     const onset = useOnset();
@@ -162,7 +170,15 @@ export default function RecordSummary({
                 <RecordHeader ehrId={ehrId} record={record} active="summary" now={now} />
                 <div className="grid gap-6 lg:grid-cols-3">
                     <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
-                        <VitalSigns ehrId={ehrId} vitals={summary.vitals} now={now} />
+                        <VitalSigns
+                            ehrId={ehrId}
+                            vitals={
+                                summary.vitals.state === 'read'
+                                    ? { state: 'read', value: withPrintSymbols(summary.vitals.value, units) }
+                                    : summary.vitals
+                            }
+                            now={now}
+                        />
                         <Card className="min-w-0">
                             <CardHeader>
                                 <CardTitle>
