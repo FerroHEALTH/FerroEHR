@@ -1,0 +1,39 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import type { ChartPoint } from '@ferrohealth/ui';
+
+import type { StoredRan } from '@/types/view';
+
+/** An RFC 3339 instant or a calendar day, as AQL answers a date-time or a date. */
+const INSTANT = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
+
+/** The chart of a result over time: the column of instants, up to five numeric columns, oldest first. */
+export type ResultChart = { x: string; series: string[]; points: ChartPoint[] };
+
+/**
+ * The chart `ran` draws, or null: one column whose every value is an instant and at least one whose
+ * every value is a number, with two rows or more.
+ */
+export function chartOf(ran: StoredRan): ResultChart | null {
+    if (ran.rows.length < 2) return null;
+    const every = (column: number, test: (value: unknown) => boolean) => ran.rows.every((row) => test(row[column]));
+    const at = ran.columns.findIndex((_, column) =>
+        every(column, (value) => typeof value === 'string' && INSTANT.test(value)),
+    );
+    if (at < 0) return null;
+    const numeric = ran.columns
+        .map((name, column) => ({ name, column }))
+        .filter(({ column }) => column !== at && every(column, (value) => typeof value === 'number'))
+        .slice(0, 5);
+    if (numeric.length === 0) return null;
+    const x = ran.columns[at] ?? '';
+    const points = ran.rows
+        .map((row) => {
+            const point: ChartPoint = { [x]: String(row[at]) };
+            for (const { name, column } of numeric) point[name] = row[column] as number;
+            return point;
+        })
+        .sort((a, b) => String(a[x]).localeCompare(String(b[x])));
+    return { x, series: numeric.map(({ name }) => name), points };
+}

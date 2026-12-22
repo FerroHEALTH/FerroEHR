@@ -59,7 +59,7 @@ pub struct Listing {
 }
 
 /// The filters and the page the trail shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Filters {
     /// The first day, `YYYY-MM-DD`, in the site's time zone.
@@ -70,6 +70,8 @@ pub struct Filters {
     pub failures: bool,
     /// Only the records of this action.
     pub action: Option<Action>,
+    /// Only the records of this authenticated principal.
+    pub principal: Option<String>,
     /// The zero-based page.
     pub page: u32,
     /// The records a page holds.

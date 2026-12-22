@@ -427,6 +427,41 @@ test('the versions of a stored query compared', async ({ page }) => {
     await capture(page, 'stored-query-versions');
 });
 
+test('an AQL query is checked as it is written and runs with its parameters', async ({ page }) => {
+    await page.goto('/queries/aql');
+    const editor = page.getByRole('textbox', { name: 'AQL', exact: true });
+    await editor.fill('SELECT e/ehr_id/value AS ehr\nFORM EHR e');
+    await expect(page.getByText('FORM is not expected here.')).toBeVisible();
+    await editor.fill(
+        [
+            'SELECT e/ehr_id/value AS ehr, c/context/start_time/value AS time,',
+            '  o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS weight',
+            'FROM EHR e CONTAINS COMPOSITION c',
+            '  CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_weight.v2]',
+            'WHERE c/context/start_time/value >= $since',
+        ].join('\n'),
+    );
+    await expect(page.getByText('Valid AQL 1.1. One parameter: $since.')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Value of $since' }).fill('2026-11-01');
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByRole('cell', { name: /72\.4/ })).toBeVisible();
+    await capture(page, 'query-aql');
+});
+
+test('an AQL query is saved to the CDR as a stored query', async ({ page }) => {
+    await page.goto('/queries/aql?from=org.example.vitals::latest_blood_pressure');
+    await expect(page.getByText('Valid AQL 1.1. 2 parameters: $ehr_id, $since.')).toBeVisible();
+    await page.getByRole('button', { name: 'Save to the CDR' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Save to the CDR as a stored query' });
+    await dialog.getByRole('textbox', { name: 'Namespace', exact: true }).fill('org.example.vitals');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('latest_blood_pressure');
+    await dialog.getByRole('textbox', { name: 'Version', exact: true }).fill('1.2.0');
+    await expect(dialog.getByText('Saves as org.example.vitals::latest_blood_pressure 1.2.0')).toBeVisible();
+    await capture(page, 'save-query', { fullPage: false });
+    await dialog.getByRole('button', { name: 'Save query' }).click();
+    await expect(page).toHaveURL(/\/queries\/stored\/org\.example\.vitals::latest_blood_pressure$/);
+});
+
 test('the preferences page', async ({ page }) => {
     await page.goto('/preferences');
     await expect(page.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();
@@ -634,6 +669,30 @@ test('the audit trail narrowed to its failures', async ({ page }) => {
     await expect(page.getByText('Minor failure').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
     await capture(page, 'audit-failures');
+});
+
+test('the audit trail narrowed to one principal', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByPlaceholder('Principal…').fill('svc-lab-interface');
+    await page.getByPlaceholder('Principal…').press('Enter');
+    await expect(page).toHaveURL(/principal=svc-lab-interface/);
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    await expect(page.getByText('svc-lab-interface').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'audit-principal');
+});
+
+test('the audit trail exported as the FHIR Bundle of the CDR', async ({ page }) => {
+    await page.goto('/audit?failures=true');
+    const link = page.getByRole('link', { name: 'Export' });
+    const href = await link.getAttribute('href');
+    expect(href).toMatch(/^\/audit\/export\?.*failures=true/);
+    const answer = await page.request.get(href ?? '');
+    expect(answer.headers()['content-type']).toBe('application/fhir+json');
+    expect(answer.headers()['cache-control']).toBe('no-store');
+    expect((await answer.json()).resourceType).toBe('Bundle');
+    const downloaded = page.waitForEvent('download');
+    await link.click();
+    expect((await downloaded).suggestedFilename()).toMatch(/^audit-trail-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.json$/);
 });
 
 test('retention', async ({ page }) => {

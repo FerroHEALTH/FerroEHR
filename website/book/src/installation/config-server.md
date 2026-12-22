@@ -179,10 +179,12 @@ configuration is now refused at load. Set `client_auth = "required"` beside
 `ferroehr healthcheck` speaks TLS to a TLS listener over the loopback and
 accepts exactly the leaf certificate in `certificate_file`.
 
-The TLS 1.3 key exchange offers the post-quantum hybrid group
-X25519MLKEM768 (RFC 10024) first, then X25519, P-256 and P-384, so a client
-that offers the hybrid group agrees on it and a client without it still
-connects. Every client FerroEHR opens takes the same order. The
+A listener picks the TLS 1.3 key exchange group by its own rank, whatever
+order the client lists: the post-quantum hybrid group X25519MLKEM768
+(RFC 10024) first, then P-384, X25519 and P-256. A client that offers the
+hybrid group agrees on it, and a client without it still connects. Every
+client FerroEHR opens offers X25519MLKEM768 first, then X25519, P-256 and
+P-384. The
 [post-quantum inventory](https://github.com/FerroHEALTH/FerroEHR/blob/main/docs/post-quantum.md)
 lists every cryptographic use and whether it resists a quantum computer.
 
