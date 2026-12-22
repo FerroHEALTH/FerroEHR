@@ -139,19 +139,27 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{moment(row.original.recorded)}</span>,
         },
-        { id: 'principal', header: t.principal, enableSorting: false, cell: ({ row }) => row.original.principal ?? '' },
+        {
+            id: 'principal',
+            header: t.principal,
+            enableSorting: false,
+            cell: ({ row }) => row.original.principal ?? '',
+            meta: { phone: 'under' },
+        },
         {
             id: 'event',
             header: t.event,
             enableSorting: false,
             cell: ({ row }) =>
                 row.original.operation ? <code className="font-mono text-xs">{row.original.operation}</code> : '',
+            meta: { phone: 'hide' },
         },
         {
             id: 'action',
             header: t.action,
             enableSorting: false,
             cell: ({ row }) => (row.original.action ? t.actions[row.original.action] : ''),
+            meta: { phone: 'under' },
         },
         { id: 'patient', header: t.patient, enableSorting: false, cell: ({ row }) => patient(row.original.subject) },
         {
@@ -164,6 +172,7 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                 ) : (
                     ''
                 ),
+            meta: { phone: 'under' },
         },
     ];
 
