@@ -28,11 +28,11 @@ The filter box narrows either list by any part of a name, an operation or a
 qualifier. The lists are the CDR's AQL over `ROLE`, `AGENT` and
 `PARTY_RELATIONSHIP`; each performer and provider is named by its own read.
 
-![The roles that hold a grant, with their performer, grants, qualifiers, validity and whether they are in force](img/grants.png)
+![The roles with their performer, grants, qualifiers, validity and state](img/grants.png)
 
 [The same page in the dark theme](img/grants-dark.png)
 
-![The system agents with their client id, token issuer and the providers they act for](img/grants-agents.png)
+![The system agents with their client id, issuer and providers](img/grants-agents.png)
 
 [The same page in the dark theme](img/grants-agents-dark.png)
 
