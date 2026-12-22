@@ -1,0 +1,50 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import { readFileSync } from 'node:fs';
+
+import { aql, done, fixture, get, remove, type Answer, type Reply } from '../answer.ts';
+
+/** The CKM vital signs operational template of the corpus, the OPT of every other ADL 1.4 template. */
+const VITAL_SIGNS = new URL('../../../../../corpus/templates/ckm/vital-signs.opt', import.meta.url);
+
+/** The prescription template, whose elements take several kinds of value; any template named for one. */
+const PRESCRIPTION = new URL('../../../../../corpus/templates/ckm/eprescription-fhir.opt', import.meta.url);
+
+/** The ADL 1.4 template `id` as `accept` asks for it: its OPT, or its web template. */
+function adl14(id: string, accept: string): Reply {
+    return accept.startsWith('application/xml')
+        ? { type: 'application/xml', body: readFileSync(id.includes('prescription') ? PRESCRIPTION : VITAL_SIGNS) }
+        : fixture('web-template.json');
+}
+
+/** An ADL 2 template as `accept` asks for it: its source, or its operational template. */
+function adl2(accept: string): Reply {
+    return accept.startsWith('text/plain')
+        ? { ...fixture('template.adlt'), type: 'text/plain' }
+        : fixture('template-opt2.json');
+}
+
+/** One template in each form the pages read, its compositions and its deletion. */
+export const answers: Answer[] = [
+    get(/openehr\/v1\/definition\/template\/adl1\.4\/([^/]+)/, ({ parts, accept }) => adl14(parts[0] ?? '', accept)),
+    get(/openehr\/v1\/definition\/template\/adl2\/[^/]+/, ({ accept }) => adl2(accept)),
+    get(/openehr\/v1\/definition\/template\/adl1\.4\/[^/]+\/adl2/, fixture('template-adl2-conversion.json')),
+    get(/openehr\/v1\/definition\/template\/(?:adl1\.4|adl2)\/[^/]+\/example/, fixture('template-example.json')),
+    remove(/openehr\/v1\/admin\/template\/[^/]+/, done),
+    aql(
+        'of the compositions of a template',
+        (q) => q.startsWith('SELECT e/ehr_id/value, c/uid/value') && q.includes('$template'),
+        fixture('template-compositions.json'),
+    ),
+    aql(
+        'of the count of a template',
+        (q) => q.startsWith('SELECT COUNT(c/uid/value)') && q.includes('$template'),
+        ({ aql: query }) =>
+            fixture(
+                query?.parameters.from === undefined
+                    ? 'count-template-compositions.json'
+                    : 'count-template-compositions-today.json',
+            ),
+    ),
+];
