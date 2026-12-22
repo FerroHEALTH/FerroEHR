@@ -113,15 +113,25 @@ const AUDITED: [number, string, string, string, string, string | null][] = [
     [40, 'unknown-client', 'ehr_get', 'R', '8', null],
     [52, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-9034'],
     [64, 'casey@acme.example', 'directory_get', 'R', '0', 'SYN-000-5520'],
+    [
+        75,
+        'svc-regional-laboratory-results-interface-production@integration.acme-hospital.example',
+        'composition_create',
+        'C',
+        '0',
+        'SYN-000-1177',
+    ],
 ];
 
-/** A searchset of the invented audit records the search's `outcome` and `action` keep. */
+/** A searchset of the invented audit records the search's `outcome`, `action` and `agent` keep. */
 function auditBundle(search: URLSearchParams) {
     const outcomes = search.get('outcome')?.split(',');
     const action = search.get('action');
+    const agent = search.get('agent');
     const now = Date.now();
     const entry = AUDITED.filter(
-        ([, , , act, outcome]) => (!outcomes || outcomes.includes(outcome)) && (!action || act === action),
+        ([, who, , act, outcome]) =>
+            (!outcomes || outcomes.includes(outcome)) && (!action || act === action) && (!agent || who === agent),
     ).map(([minutes, who, operation, act, outcome, subject], index) => ({
         resource: {
             resourceType: 'AuditEvent',
