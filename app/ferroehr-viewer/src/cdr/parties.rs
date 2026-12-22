@@ -218,6 +218,8 @@ impl std::fmt::Debug for Listed {
 
 /// The parts of a party the viewer reads, whatever its class.
 pub(crate) struct Parts<'a> {
+    /// Its archetype id.
+    pub(crate) archetype: &'a str,
     /// Its class.
     pub(crate) class: PartyKind,
     /// Its own name.
@@ -243,6 +245,7 @@ pub(crate) fn parts(party: &Party) -> Parts<'_> {
     macro_rules! actor {
         ($class:expr, $actor:expr) => {
             Parts {
+                archetype: &$actor.archetype_node_id,
                 class: $class,
                 name: &$actor.name,
                 uid: $actor.uid.as_ref(),
@@ -261,6 +264,7 @@ pub(crate) fn parts(party: &Party) -> Parts<'_> {
         Party::Group(group) => actor!(PartyKind::Group, group),
         Party::Agent(agent) => actor!(PartyKind::Agent, agent),
         Party::Role(role) => Parts {
+            archetype: &role.archetype_node_id,
             class: PartyKind::Role,
             name: &role.name,
             uid: role.uid.as_ref(),
@@ -343,34 +347,57 @@ pub fn object_id(uid: &str) -> &str {
     uid.split("::").next().unwrap_or(uid)
 }
 
-/// The name of the element that holds a name in full, in the shipped `PERSON`
-/// definitions.
-const FULL_NAME: &str = "Full name";
-
-/// The name of `party`: the full name its first identity holds, else that
-/// identity's texts joined, else the party's own name.
+/// The element that holds a name in full, by `PERSON` archetype concept: the
+/// node id of the identity, then of the element, the same in every version
+/// of the CDR's default definitions.
 ///
-/// An identity may hold the name in full beside its parts, as the CDR's
-/// patient list reads it, so the parts are joined only without a full name.
+/// The patient's is the path the CDR's patient list reads its names at.
+const FULL_NAMES: [(&str, &str, &str); 2] = [
+    ("openEHR-DEMOGRAPHIC-PERSON.patient.v", "id6", "id8"),
+    (
+        "openEHR-DEMOGRAPHIC-PERSON.healthcare_professional.v",
+        "id4",
+        "id6",
+    ),
+];
+
+/// The full name `held` carries where its archetype puts one.
+fn full_name<'a>(held: &Parts<'a>) -> Option<&'a str> {
+    let (_, identity_node, element_node) = FULL_NAMES
+        .into_iter()
+        .find(|(concept, _, _)| held.archetype.starts_with(concept))?;
+    held.identities
+        .iter()
+        .filter(|identity| identity.archetype_node_id == identity_node)
+        .flat_map(|identity| elements(&identity.details))
+        .filter(|element| element.archetype_node_id == element_node)
+        .find_map(|element| match element.value.as_deref()? {
+            DataValue::DvText(text) => Some(text_of(text)),
+            _ => None,
+        })
+}
+
+/// The name of `party`: the full name its archetype holds, else the texts of
+/// its first identity joined, else its own name.
 #[must_use]
 pub fn party_name(party: &Party) -> String {
     let held = parts(party);
-    let texts: Vec<(&str, &str)> = held
+    if let Some(full) = full_name(&held) {
+        return full.to_owned();
+    }
+    let words: Vec<&str> = held
         .identities
         .first()
         .map_or_else(Vec::new, |identity| elements(&identity.details))
         .into_iter()
         .filter_map(|element| match element.value.as_deref()? {
-            DataValue::DvText(text) => Some((text_of(&element.name), text_of(text))),
+            DataValue::DvText(text) => Some(text_of(text)),
             _ => None,
         })
         .collect();
-    if let Some((_, full)) = texts.iter().find(|(name, _)| *name == FULL_NAME) {
-        (*full).to_owned()
-    } else if texts.is_empty() {
+    if words.is_empty() {
         text_of(held.name).to_owned()
     } else {
-        let words: Vec<&str> = texts.into_iter().map(|(_, text)| text).collect();
         words.join(" ")
     }
 }
@@ -463,7 +490,7 @@ mod tests {
     use openehr_query::parser::parse_str;
     use openehr_rm::v1_2::demographic::party::Party;
 
-    use super::{ItemStructure, Listed, Narrowing, PartyKind, party_name};
+    use super::{DvText, Item, ItemStructure, Listed, Narrowing, PartyKind, party_name};
 
     #[test]
     fn every_party_query_parses() {
@@ -561,6 +588,52 @@ mod tests {
             "Maximiliana Theodora van der Example-Sampleton tot Testveld en Demostein"
         );
         assert!(patients.contains(&format!("\"name\": \"{name}\"")));
+    }
+
+    /// The person of the invented page at `index`, of `archetype`, with each
+    /// element of its name called `called`.
+    fn person(index: usize, archetype: &str, called: &str) -> Party {
+        let Party::Person(mut person) = party(index) else {
+            panic!("the party is a person");
+        };
+        archetype.clone_into(&mut person.archetype_node_id);
+        for identity in &mut person.identities {
+            let ItemStructure::ItemTree(tree) = &mut identity.details else {
+                panic!("the name is a tree");
+            };
+            for item in tree.items.iter_mut().flatten() {
+                if let Item::Element(element) = item
+                    && let DvText::DvText(plain) = &mut element.name
+                {
+                    called.clone_into(&mut plain.value);
+                }
+            }
+        }
+        Party::Person(person)
+    }
+
+    #[test]
+    fn a_full_name_is_found_by_its_node_and_not_by_what_it_is_called() {
+        for version in ["v1.0.0", "v2.0.0", "v3", "v3.0.0"] {
+            let archetype = format!("openEHR-DEMOGRAPHIC-PERSON.patient.{version}");
+            assert_eq!(
+                party_name(&person(6, &archetype, "Volledige naam")),
+                party_name(&party(6)),
+                "{archetype}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_archetype_that_gives_no_full_name_node_has_its_texts_joined() {
+        assert_eq!(
+            party_name(&person(
+                2,
+                "openEHR-DEMOGRAPHIC-PERSON.person.v1",
+                "Full name"
+            )),
+            "Dr Pat Example"
+        );
     }
 
     #[test]

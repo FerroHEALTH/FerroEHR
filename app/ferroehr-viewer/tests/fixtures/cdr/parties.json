@@ -1214,7 +1214,7 @@
     [
       {
         "_type": "PERSON",
-        "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.person.v1",
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.patient.v3",
         "name": {
           "_type": "DV_TEXT",
           "value": "person"
@@ -1226,14 +1226,14 @@
         "identities": [
           {
             "_type": "PARTY_IDENTITY",
-            "archetype_node_id": "at0001",
+            "archetype_node_id": "id6",
             "name": {
               "_type": "DV_TEXT",
               "value": "identity"
             },
             "details": {
               "_type": "ITEM_TREE",
-              "archetype_node_id": "at0002",
+              "archetype_node_id": "id7",
               "name": {
                 "_type": "DV_TEXT",
                 "value": "details"
@@ -1241,7 +1241,7 @@
               "items": [
                 {
                   "_type": "ELEMENT",
-                  "archetype_node_id": "at0009",
+                  "archetype_node_id": "id8",
                   "name": {
                     "_type": "DV_TEXT",
                     "value": "Full name"
@@ -1253,7 +1253,7 @@
                 },
                 {
                   "_type": "ELEMENT",
-                  "archetype_node_id": "at0010",
+                  "archetype_node_id": "id9",
                   "name": {
                     "_type": "DV_TEXT",
                     "value": "Given name"
@@ -1265,7 +1265,7 @@
                 },
                 {
                   "_type": "ELEMENT",
-                  "archetype_node_id": "at0011",
+                  "archetype_node_id": "id10",
                   "name": {
                     "_type": "DV_TEXT",
                     "value": "Family name"
