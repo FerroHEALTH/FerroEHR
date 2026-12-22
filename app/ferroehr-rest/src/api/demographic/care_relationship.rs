@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 use axum::response::Response;
 use bytes::Bytes;
 use http::{HeaderMap, HeaderValue, StatusCode, header};
-use serde_json::{Value, json};
+use serde_json::Value;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -42,6 +42,7 @@ use ferroehr::service::demographic::precondition::Precondition;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 use ferroehr::versioning::object_version_id::parse_uid_based_id;
+use openehr_base::prelude::{HierObjectId, ObjectId, PartyRef};
 use openehr_its::rest::runtime::ApiError;
 use openehr_its::xml::LOCATABLE_ROOT;
 use openehr_rm::prelude::PartyRelationship;
@@ -459,10 +460,14 @@ fn addressed(h: &HeaderMap, body: &Bytes, person: Uuid) -> Result<PartyRelations
              no source",
         ));
     }
+    let source = PartyRef {
+        namespace: "demographic".to_owned(),
+        r#type: "PERSON".to_owned(),
+        id: ObjectId::HierObjectId(HierObjectId::from(person)),
+    };
     object.insert(
         "source".to_owned(),
-        json!({ "_type": "PARTY_REF", "namespace": "demographic", "type": "PERSON",
-                "id": { "_type": "HIER_OBJECT_ID", "value": person.to_string() } }),
+        openehr_its::json::to_canonical_value(&source),
     );
     openehr_its::json::from_canonical_value::<PartyRelationship>(&value).map_err(|error| {
         RestError::from(negotiate::decode::canonical_json_refusal(
