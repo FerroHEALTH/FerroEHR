@@ -3,8 +3,10 @@
 
 //! The viewer's handlers, one module per page.
 
+pub mod access_log;
 pub mod audit;
 pub mod auth;
+pub mod compose;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;

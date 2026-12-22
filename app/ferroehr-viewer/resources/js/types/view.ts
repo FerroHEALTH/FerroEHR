@@ -211,3 +211,94 @@ export type StoredRan = {
     more: boolean;
     request: string;
 };
+
+/** A coded value of the access log, its code and its rubric (`views::access_log::Coded`). */
+export type LogCoded = { code: string; rubric: string };
+
+/** Who accessed a record (`views::access_log::Who`). */
+export type LogAccessor = {
+    kind: LogCoded;
+    name: string | null;
+    login: string | null;
+    isSubject: boolean;
+    roles: string[];
+    provider: string | null;
+};
+
+/** One item an access reached (`views::access_log::Reached`). */
+export type LogReached = {
+    rmType: string | null;
+    template: string | null;
+    version: string | null;
+    delivered: boolean;
+};
+
+/** One entry of a record's access log (`views::access_log::Row`). */
+export type LogRow = {
+    uid: string;
+    recorded: string;
+    accessor: LogAccessor;
+    action: LogCoded;
+    reached: LogReached[];
+    outcome: LogCoded;
+    ground: 'justification' | 'emergency' | null;
+    ownLogRead: boolean;
+};
+
+/** One record of the access log list (`views::access_log::Listed`). */
+export type LogListed =
+    | ({ kind: 'entry' } & LogRow)
+    | { kind: 'tombstone'; uid: string; recorded: string; removed: string };
+
+/** The access log records of a window of days (`views::access_log::Window`). */
+export type LogWindow = { days: number; rows: LogListed[]; capped: boolean };
+
+/** One record of the access log, as its page draws it (`views::access_log::Record`). */
+export type LogRecord =
+    | ({
+          kind: 'entry';
+          operation: string | null;
+          refusal: LogCoded | null;
+          purposes: string[];
+          authorisations: LogCoded[];
+          careRole: LogCoded | null;
+          client: string | null;
+          requestId: string | null;
+      } & LogRow)
+    | { kind: 'tombstone'; uid: string; recorded: string; removed: string; grounds: string[] };
+
+/** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */
+export type Bounds = { min: number | null; max: number | null };
+
+/** The kind of an input's value (Simplified Formats `master04`, "Web Template Metadata"). */
+export type InputKind =
+    | 'TEXT'
+    | 'CODED_TEXT'
+    | 'DATE'
+    | 'TIME'
+    | 'DATETIME'
+    | 'BOOLEAN'
+    | 'INTEGER'
+    | 'DECIMAL'
+    | 'DURATION'
+    | 'QUANTITY'
+    | 'COUNT'
+    | 'PROPORTION';
+
+/** One input of a form's field, by the FLAT key it writes (`views::form::Input`). */
+export type FormInput = {
+    key: string;
+    suffix: string | null;
+    kind: InputKind;
+    choices: { value: string; label: string; bounds?: Bounds }[];
+    bounds?: Bounds;
+};
+
+/** One field of a form (`views::form::Field`). */
+export type FormField = { key: string; label: string; required: boolean; rmType: string; inputs: FormInput[] };
+
+/** The fields under one item of the composition (`views::form::Group`). */
+export type FormGroup = { name: string; archetype: string | null; fields: FormField[] };
+
+/** The form a template builds (`views::form::Form`). */
+export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
