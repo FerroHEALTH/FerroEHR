@@ -338,7 +338,7 @@ mod tests {
             .flat_map(|folder| &folder.references)
             .map(|reference| reference.name.as_deref())
             .collect();
-        assert_eq!(references, [Some("Admission note"), None, None]);
+        assert_eq!(references, [Some("Admission note"), None, None, None]);
     }
 
     #[test]
@@ -359,7 +359,7 @@ mod tests {
                 row("root", 0, 0),
                 row("Episodes", 1, 0),
                 row("Letters", 1, 1),
-                row("Admission", 2, 1),
+                row("Admission", 2, 2),
                 row("Research consent", 1, 0),
             ]
         );
