@@ -75,7 +75,7 @@ export default function RecordCare({ ehrId, record, care, at, today, all, now }:
             header: t.role,
             cell: ({ row }) =>
                 row.original.role ? (
-                    <span className="flex items-center gap-2">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         {row.original.role.text}
                         {row.original.role.code ? (
                             <Badge variant="outline" className="font-mono">
@@ -88,16 +88,18 @@ export default function RecordCare({ ehrId, record, care, at, today, all, now }:
         {
             id: 'period',
             header: t.period,
+            meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) =>
                 fill(t.span, {
                     from: row.original.from === null ? t.open : date(row.original.from),
                     until: day(row.original.until),
                 }),
         },
-        { id: 'path', header: t.path, cell: ({ row }) => t.paths[row.original.path] },
+        { id: 'path', header: t.path, meta: { phone: 'under' }, cell: ({ row }) => t.paths[row.original.path] },
         {
             id: 'state',
             header: t.state,
+            meta: { oneLine: true },
             cell: ({ row }) => (
                 <StatusBadge tone={tones[row.original.state]}>{t.states[row.original.state] ?? ''}</StatusBadge>
             ),

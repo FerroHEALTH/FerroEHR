@@ -419,6 +419,40 @@ test('the access log of a record and one entry', async ({ page }) => {
     await capture(page, 'record-access-log-entry');
 });
 
+test('the directory of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Directory', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Show one folder by path' }).fill('/Episodes/Admission 16 Dec 2026');
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Admission note' })).toBeVisible();
+    await expect(page).toHaveURL(/folder=0\.0$/);
+    await capture(page, 'record-directory');
+    await page.getByRole('button', { name: 'Restore…' }).first().click();
+    await expect(page.getByRole('alertdialog', { name: 'Restore version 2?' })).toHaveCSS('opacity', '1');
+    await capture(page, 'record-directory-restore');
+    await page.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(page.getByText('The CDR saved the older version as a new one.')).toBeVisible();
+});
+
+test('the directory of a record is edited', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/directory');
+    await page.getByRole('link', { name: 'Edit the directory' }).click();
+    const names = page.getByRole('textbox', { name: 'Folder name' });
+    await expect(names).toHaveCount(4);
+    await page.getByRole('button', { name: 'Move this folder: Correspondence', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Move up' }).click();
+    await expect(names.first()).toHaveValue('Correspondence');
+    await page.getByRole('button', { name: 'Add a top folder' }).click();
+    await page.getByRole('textbox', { name: 'Reason' }).fill('Added a folder for the research consent forms.');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page.getByText('Name this folder.')).toBeVisible();
+    await names.last().fill('Research consent');
+    await expect(page.getByText('Name this folder.')).toHaveCount(0);
+    await capture(page, 'record-directory-edit');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page.getByText('The CDR saved the new version of the directory.')).toBeVisible();
+});
+
 test('the care relationships of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
     await page.getByRole('link', { name: 'Care', exact: true }).click();
@@ -531,6 +565,30 @@ test('a query is built from a template and runs', async ({ page }) => {
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.getByRole('cell', { name: '131' })).toBeVisible();
     await capture(page, 'query-build');
+});
+
+test('a cohort is counted criterion by criterion', async ({ page }) => {
+    await page.goto('/queries/cohort');
+    await expect(page.getByText('of 12,408 EHRs')).toBeVisible();
+    const add = async (kind: string) => {
+        await page.getByRole('button', { name: 'Add a criterion' }).click();
+        await page.getByRole('menuitem', { name: kind }).click();
+    };
+    await add('Problem');
+    await page.getByRole('textbox', { name: 'SNOMED CT concept' }).fill('233604007');
+    await add('Result');
+    await page.getByRole('textbox', { name: 'Analyte' }).fill('CRP');
+    await page.getByRole('textbox', { name: 'Above' }).fill('100');
+    await page.getByRole('textbox', { name: 'Unit' }).fill('mg/L');
+    await add('Age');
+    await page.getByRole('button', { name: 'Count', exact: true }).click();
+    await expect(page.getByText('CRP above 100 mg/L in the last 30 days', { exact: false })).toBeVisible();
+    await expect(page.getByText('412', { exact: true })).toBeVisible();
+    await expect(page.getByText('38', { exact: true })).toBeVisible();
+    await expect(page.getByText('fewer than 10').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Show the AQL' }).click();
+    await expect(page.getByRole('region', { name: 'AQL' })).toContainText('COUNT(DISTINCT e/ehr_id/value)');
+    await capture(page, 'cohort');
 });
 
 test('an AQL query is checked as it is written and runs with its parameters', async ({ page }) => {
@@ -840,6 +898,16 @@ test('the audit trail exported as the FHIR Bundle of the CDR', async ({ page }) 
     expect((await downloaded).suggestedFilename()).toMatch(/^audit-trail-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.json$/);
 });
 
+test('retention', async ({ page }) => {
+    await page.goto('/retention');
+    await expect(page.getByRole('heading', { level: 1, name: 'Retention' })).toBeVisible();
+    await expect(page.getByText('WGBO art. 7:454 lid 3 BW, minors').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('30 years').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Jordan Sample' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Robin Example' })).toBeVisible();
+    await capture(page, 'retention');
+});
+
 test('the party list', async ({ page }) => {
     await page.goto('/parties');
     await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
@@ -941,6 +1009,23 @@ test('a person', async ({ page }) => {
     await expect(page.getByText('SYN-BIG-2210')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Ward 4' })).toBeVisible();
     await capture(page, 'person');
+});
+
+test('a role is given to a party with its days and reason', async ({ page }) => {
+    await page.goto('/access-policy/grants');
+    await page.getByRole('button', { name: 'Give a grant' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Give a grant' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('searchbox').fill('Lee');
+    await dialog.getByRole('searchbox').press('Enter');
+    await dialog.getByRole('button', { name: 'Lee Sample · Person' }).click();
+    await dialog.getByRole('combobox', { name: 'Role' }).click();
+    await page.getByRole('option', { name: 'Attending physician' }).click();
+    await dialog.getByLabel('From').fill('2027-01-01');
+    await dialog.getByLabel('Reason').fill('Joins Ward 4 from 1 January.');
+    await capture(page, 'give-grant', { fullPage: false });
+    await dialog.getByRole('button', { name: 'Give grant', exact: true }).click();
+    await expect(page.getByText('The CDR gave the role.')).toBeVisible();
 });
 
 test('a new party', async ({ page }) => {

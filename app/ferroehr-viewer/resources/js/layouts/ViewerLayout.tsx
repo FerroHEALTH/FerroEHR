@@ -14,6 +14,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import {
     BlocksIcon,
     BookmarkIcon,
+    ClockIcon,
     CodeIcon,
     ContactIcon,
     LayoutGridIcon,
@@ -22,6 +23,7 @@ import {
     ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
+    UsersRoundIcon,
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
@@ -92,6 +94,12 @@ function useNav(url: string): NavGroup[] {
                     isActive: within(url, '/queries/aql'),
                 },
                 {
+                    title: t.cohort,
+                    href: '/queries/cohort',
+                    icon: <UsersRoundIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/cohort'),
+                },
+                {
                     title: t.storedQueries,
                     href: '/queries/stored',
                     icon: <BookmarkIcon aria-hidden="true" />,
@@ -125,6 +133,12 @@ function useNav(url: string): NavGroup[] {
                             isActive: within(url, '/access-policy/registers'),
                         },
                     ],
+                },
+                {
+                    title: t.retention,
+                    href: '/retention',
+                    icon: <ClockIcon aria-hidden="true" />,
+                    isActive: within(url, '/retention'),
                 },
             ],
         },

@@ -24,6 +24,8 @@ const answers = new Map<string, string>([
     ['GET openehr/v1/definition/template/adl1.4', 'templates-adl1.4.json'],
     ['GET openehr/v1/definition/template/adl2', 'templates-adl2.json'],
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
+    ['GET extensions/v1/admin/retention/policy', 'retention-policy.json'],
+    ['GET extensions/v1/admin/retention/due', 'retention-due.json'],
     [
         'GET extensions/v1/terminology/HL7_ParticipationType/value_set/http:%2F%2Fterminology.hl7.org%2FValueSet%2Fv3-ParticipationType',
         'care-roles.json',
@@ -57,10 +59,17 @@ const STORED_RUN = /^openehr\/v1\/query\/(?!aql$)[^/]+(\/[^/]+)?$/;
 /** The deletion of one stored query version, below the root: the CDR's own admin route. */
 const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
 
+/** The cohort count of each step: the problem alone, then with a result over it. */
+const COHORT_COUNT = 'SELECT COUNT(DISTINCT e/ehr_id/value) AS n FROM EHR e';
+
+/** The cohort query below the root: the CDR's own extension. */
+const COHORT_QUERY = 'extensions/v1/query/cohort';
+
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
     if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time/value') && aql.endsWith('LIMIT 200'))
         return 'marks-compositions.json';
+    if (aql.includes('c/archetype_details/template_id/value, v/commit_audit')) return 'directory-compositions.json';
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
     if (aql.includes('c/archetype_details/template_id/value = $template')) return 'stored-query-run.json';
     if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time')) return 'tag-compositions.json';
@@ -393,6 +402,12 @@ const SAVED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::3';
 
 /** The revision history of an EHR's status, below the root. */
 const STATUS_HISTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history$/;
+
+/** The directory of an EHR, or one version of it, below the root. */
+const DIRECTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/directory(\/[^/]+)?$/;
+
+/** The versions of an EHR's directory, below the root. */
+const DIRECTORY_HISTORY = /^extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_directory\/revision_history$/;
 
 /** A composition's revision history, below the root. */
 const REVISIONS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/[0-9a-f-]+\/revision_history$/;
@@ -786,6 +801,22 @@ const server = createServer((request, response) => {
             );
             return;
         }
+        if (request.method === 'GET' && below !== null && DIRECTORY_HISTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('directory-history.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && DIRECTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('directory.json', fixtures)));
+            return;
+        }
+        if (request.method === 'PUT' && below !== null && DIRECTORY.test(below)) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
         if (request.method === 'GET' && below !== null && STATUS_HISTORY.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('ehr-status-history.json', fixtures)));
@@ -824,6 +855,12 @@ const server = createServer((request, response) => {
         if (request.method === 'GET' && history?.[1]?.startsWith(POLICY_ROLE)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('role-history.json', fixtures)));
+            return;
+        }
+        if (request.method === 'POST' && below === 'openehr/v1/demographic/role') {
+            await body(request);
+            response.writeHead(201, { 'cache-control': 'no-store' });
+            response.end();
             return;
         }
         if (request.method === 'GET' && below !== null && PARTY_HISTORY.test(below)) {
@@ -865,6 +902,12 @@ const server = createServer((request, response) => {
                 response.end(JSON.stringify(partyPage(query.q, query.query_parameters ?? {})));
                 return;
             }
+            if (query.q.startsWith(COHORT_COUNT)) {
+                const n = query.q.includes('laboratory_test_analyte') ? 38 : 412;
+                response.writeHead(200, headers);
+                response.end(JSON.stringify({ q: query.q, columns: [{ name: 'n', path: 'n' }], rows: [[n]] }));
+                return;
+            }
             const fixture = countFixture(query.q);
             const from = query.query_parameters?.from;
             response.writeHead(200, headers);
@@ -872,6 +915,19 @@ const server = createServer((request, response) => {
                 fixture === 'count-committed.json' && from
                     ? JSON.stringify({ columns: [{ name: 'count' }], rows: [[committedOn(from)]] })
                     : readFileSync(new URL(fixture, fixtures)),
+            );
+            return;
+        }
+        if (request.method === 'POST' && below === COHORT_QUERY) {
+            const query = JSON.parse(await body(request)) as { q: string };
+            response.writeHead(200, headers);
+            response.end(
+                JSON.stringify({
+                    meta: { cohort: { size: 4, served_ehrs: 0, suppressed: false, definition: 'e2e' } },
+                    q: query.q,
+                    columns: [{ name: 'n', path: 'n' }],
+                    rows: [[4]],
+                }),
             );
             return;
         }

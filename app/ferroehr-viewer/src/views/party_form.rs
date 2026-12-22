@@ -16,8 +16,9 @@ use openehr_rm::v1_2::demographic::party::Party;
 use serde::Serialize;
 
 use crate::cdr::parties::{
-    Listed, PartyKind, elements, id_text, identifier, object_id, parts, party_name, text_of,
+    Listed, PartyKind, elements, id_text, identifier, object_id, parts, text_of,
 };
+use crate::cdr::party_name::party_name;
 use crate::cdr::party_write::PART_OF;
 use crate::views::part::Part;
 use crate::views::parties::last_of;

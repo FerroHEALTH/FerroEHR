@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Alert,
+    AlertDescription,
+    AlertTitle,
     ConfirmDialog,
     LoggedNote,
     PageHeader,
@@ -15,7 +18,7 @@ import { router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
-import { RefusalAlert } from '@/components/RefusalAlert';
+import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
 import { SubjectMask } from '@/components/SubjectMask';
 import { useViewerMessages } from '@/lang';
 import { copyEhrId, recordHref } from '@/lib/ehr';
@@ -71,6 +74,25 @@ function Facts({ record, now }: Readonly<{ record: PatientRow; now: string }>) {
     );
 }
 
+/** A launch FerroSMART did not register, in words, with its status where it answered one. */
+function LaunchAlert({ code }: Readonly<{ code: string | undefined }>) {
+    const t = useViewerMessages();
+    if (code === undefined) return null;
+    const failure = code === 'unknown' ? null : failureOf(code);
+    return (
+        <Alert variant="destructive">
+            <AlertTitle>{t.record.launchFailed}</AlertTitle>
+            <AlertDescription>
+                {failure === null
+                    ? t.record.launchUnknown
+                    : failure.status === null
+                      ? t.failure.unreachableWrite
+                      : fill(t.failure.status ?? '', { status: failure.status })}
+            </AlertDescription>
+        </Alert>
+    );
+}
+
 /**
  * The head every page of a record shares: the patient's name, the status badges, the facts line with
  * the masked subject and Reveal, the line that the view is logged, the record's actions and its tabs.
@@ -91,7 +113,10 @@ export function RecordHeader({
 }>) {
     const messages = useViewerMessages();
     const t = messages.record;
-    const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
+    const { errors, launchApps } = usePage().props as {
+        errors?: Partial<Record<string, string>>;
+        launchApps?: { name: string; clientId: string }[];
+    };
     const [deleting, setDeleting] = useState(false);
     const [processing, setProcessing] = useState(false);
     const remove = () =>
@@ -124,6 +149,7 @@ export function RecordHeader({
     return (
         <div className="flex flex-col gap-4">
             <RefusalAlert code={errors?.cdr} />
+            <LaunchAlert code={errors?.launch} />
             <PageHeader
                 title={patient.name ?? t.noCard}
                 avatar={initials(patient.name)}
@@ -131,6 +157,11 @@ export function RecordHeader({
                 primary={primary}
                 more={[
                     { id: 'copy', label: t.copyEhrId, onSelect: () => copyEhrId(ehrId, t.copied) },
+                    ...(launchApps ?? []).map((app) => ({
+                        id: `launch-${app.clientId}`,
+                        label: fill(t.launch, { app: app.name }),
+                        onSelect: () => router.post(recordHref(ehrId, 'launch'), { app: app.clientId }),
+                    })),
                     { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
                 ]}
             >
