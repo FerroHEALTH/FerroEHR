@@ -28,6 +28,15 @@ use crate::views::patients::Row;
 use crate::views::record::{Analyte, Item, Order, Problem, Reading, Recent, Summary};
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}", summary);
+    route.delete("/patients/{ehr_id}", delete);
+    route.get("/patients/{ehr_id}/problems", problems);
+    route.get("/patients/{ehr_id}/medication", medication);
+    route.get("/patients/{ehr_id}/results", results);
+}
+
 /// `GET /patients/{ehr_id}`: the record's header and its summary.
 ///
 /// # Errors
