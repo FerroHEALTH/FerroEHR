@@ -206,8 +206,10 @@ test('the legal marks of a record', async ({ page }) => {
     const restrict = page.getByRole('alertdialog', { name: 'Place a restriction of processing' });
     await restrict.getByLabel('Covers').click();
     await page.getByRole('option', { name: /^Admission note/ }).click();
+    await expect(page.getByRole('listbox')).toBeHidden();
     await restrict.getByLabel('Ground').click();
     await page.getByRole('option', { name: 'Accuracy contested by the person' }).click();
+    await expect(page.getByRole('listbox')).toBeHidden();
     await restrict.getByLabel('Note').fill('Contested at the desk');
     await capture(page, 'record-legal-marks-restrict', { fullPage: false });
     await restrict.getByRole('button', { name: 'Place restriction' }).click();
@@ -217,6 +219,7 @@ test('the legal marks of a record', async ({ page }) => {
     const hold = page.getByRole('alertdialog', { name: 'Hold a composition from the person' });
     await hold.getByLabel('Composition').click();
     await page.getByRole('option', { name: /^Laboratory results/ }).click();
+    await expect(page.getByRole('listbox')).toBeHidden();
     await hold.getByLabel('Basis').fill('Result to be discussed in person');
     await hold.getByLabel('Until').fill('2026-12-21');
     await capture(page, 'record-legal-marks-hold', { fullPage: false });
