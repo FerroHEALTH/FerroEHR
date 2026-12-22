@@ -24,6 +24,11 @@ use crate::views::contributions::{Row, Window};
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}/contributions", index);
+}
+
 /// The days the page reaches back.
 const DAYS: u16 = 30;
 

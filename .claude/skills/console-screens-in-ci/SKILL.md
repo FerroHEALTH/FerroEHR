@@ -30,6 +30,12 @@ browser, a Playwright MCP server, `docker` or `podman`.
 
 - Every journey saves a screenshot of each state; CI uploads them as an
   artifact.
+- A full-page capture renders the page at scroll 0 and photographs past
+  the screen, so `PageHeader`'s sticky phone action bar would sit where the
+  first screen ends. Before capturing a phone page that is taller than the
+  screen and shows `[data-slot="page-actions"]`, set
+  the viewport to the page's `scrollHeight`, then restore it, so the bar
+  draws after the last card as on the canvas.
 - Before a pull request that moves a pixel merges, download the artifact
   (`gh run download <run> -n <artifact>`) and look at every screen it
   touches, in light and dark and at phone width, against the approved

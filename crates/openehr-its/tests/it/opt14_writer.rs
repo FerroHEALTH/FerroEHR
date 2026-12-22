@@ -390,12 +390,11 @@ fn the_library_order_does_not_change_the_bytes() {
     );
 }
 
-/// The ITS-XML 2.0.0 OPT 1.4 bundle declares `VALIDITY_KIND` twice
-/// (`AM/Release-1.4/Archetype.xsd` and `RM/Release-1.0.2/BaseTypes.xsd`, one
-/// target namespace), so no XSD processor compiles it. Pinned so a fixed
-/// re-vendor shows up here and gate 1 can validate against it too.
+/// The ITS-XML master OPT 1.4 bundle (the v2 namespace) compiles: an empty
+/// `template` probe meets a validity error and no compile error.
+// TODO(#7856): validate gate 1 against this bundle too.
 #[test]
-fn the_its_xml_2_0_0_release_1_4_bundle_does_not_compile() {
+fn the_its_xml_master_release_1_4_bundle_compiles() {
     let schema = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("schemas/xml/its-xml-2.0.0-nsv2/AM/Release-1.4/Template.xsd");
     let dir = scratch("v2-probe");
@@ -415,8 +414,8 @@ fn the_its_xml_2_0_0_release_1_4_bundle_does_not_compile() {
     std::fs::remove_dir_all(&dir).expect("remove scratch dir");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("failed to compile") && stderr.contains("VALIDITY_KIND"),
-        "the 2.0.0 Release-1.4 bundle now compiles; validate gate 1 against it: {stderr}"
+        !stderr.contains("failed to compile") && stderr.contains("Schemas validity error"),
+        "the master Release-1.4 bundle should compile and check the probe: {stderr}"
     );
 }
 

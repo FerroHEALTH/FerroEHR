@@ -23,6 +23,12 @@ use crate::views::part::Part;
 use crate::views::patients::Window;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}/compositions", index);
+    route.post("/patients/{ehr_id}/compositions", narrow);
+}
+
 /// A narrowing of the list.
 #[laravel::input]
 #[validate(anyone)]

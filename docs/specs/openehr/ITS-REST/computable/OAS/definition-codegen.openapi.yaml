@@ -1554,7 +1554,7 @@ components:
             - OBJECT_VERSION_ID
           type: string
       example:
-        value: 6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2
+        value: 6cb19121-4307-4648-9da0-d62e4d51f19b::org.example.ehr1::2
       x-discriminator-value: OBJECT_VERSION_ID
     Link:
       title: LINK
@@ -1741,7 +1741,7 @@ components:
       example:
         id:
           _type: OBJECT_VERSION_ID
-          value: fb458d9c-1323-42bc-b7f8-787f3660a0b5::openEHRSys.example.com::1
+          value: fb458d9c-1323-42bc-b7f8-787f3660a0b5::org.example.ehr1::1
         namespace: local
         type: COMPOSITION
       discriminator:
@@ -2835,7 +2835,7 @@ components:
           value: Vital Signs
         uid:
           _type: OBJECT_VERSION_ID
-          value: 8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1
+          value: 8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1
         archetype_details:
           archetype_id:
             value: openEHR-EHR-COMPOSITION.encounter.v1
@@ -2908,7 +2908,7 @@ components:
           value: EHR status
         uid:
           _type: OBJECT_VERSION_ID
-          value: 8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1
+          value: 8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1
         subject:
           _type: PARTY_SELF
         is_queryable: true
@@ -2941,7 +2941,7 @@ components:
           value: Directory
         uid:
           _type: OBJECT_VERSION_ID
-          value: 8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1
+          value: 8849182c-82ad-4088-a07f-48ead4180515::org.example.ehr1::1
         items: []
         folders: []
       x-discriminator-value: FOLDER
@@ -3263,7 +3263,7 @@ components:
       name: concept
       in: query
       description: |
-        PAttern for matching `concept` (supports wildcards `*`)
+        Pattern for matching `concept` (supports wildcards `*`)
       style: form
       schema:
         type: string

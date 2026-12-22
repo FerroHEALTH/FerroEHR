@@ -754,7 +754,7 @@ enum VersionPayloadError {
 /// [`VersionPayloadError`]; the caller renders it into the record's
 /// [`DumpLoadFailReport`].
 fn version_payload_of<T: FromXml + Serialize>(xml: &str) -> Result<Value, VersionPayloadError> {
-    let typed: OriginalVersion<T> = openehr_its::xml::from_canonical_xml(xml)?;
+    let typed: OriginalVersion<T> = openehr_its::xml::runtime::from_xml(xml)?;
     let data = typed.data.ok_or(VersionPayloadError::NoData)?;
     Ok(openehr_its::json::to_canonical_value(&data))
 }

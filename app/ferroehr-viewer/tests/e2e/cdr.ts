@@ -43,8 +43,18 @@ const VITALS: [string, string][] = [
     ['OBSERVATION.news2.v1', 'news2'],
 ];
 
+/** A stored query's versions, below the root (ITS-REST 1.1.0 Definition API). */
+const STORED_QUERY = /^openehr\/v1\/definition\/query\/(.+)$/;
+
+/** A run of a stored query, below the root (ITS-REST 1.1.0 Query API); `aql` is the ad hoc run. */
+const STORED_RUN = /^openehr\/v1\/query\/(?!aql$)[^/]+(\/[^/]+)?$/;
+
+/** The deletion of one stored query version, below the root: the CDR's own admin route. */
+const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
+
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
+    if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time')) return 'tag-compositions.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
     if (aql.startsWith('SELECT DISTINCT c/composer')) return 'record-composers.json';
@@ -84,6 +94,9 @@ function committedOn(from: string): number {
     return 2100 + ((day.getUTCDate() * 37) % 600) - (weekend ? 900 : 0);
 }
 
+/** The full status document of the CDR's management surface, on the API's origin. */
+const MANAGEMENT_STATUS = '/management/status';
+
 /** Where the CDR serves its patient list, below the root. */
 const PATIENT_LIST = 'extensions/v1/admin/patient-list';
 
@@ -92,14 +105,23 @@ const PATIENT_LIST = 'extensions/v1/admin/patient-list';
  * composition. */
 const IMPORT_CHECK = 'extensions/v1/message/import-check';
 
+/** The access-delay register, below the root: a hold is recorded. */
+const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
+
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
 
+/** A record's item tags, below the root. */
+const TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/tags$/;
+
+/** The item tags of a composition or the status, below the root. */
+const TARGET_TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^/]+\/tags$/;
+
+/** The item tags under one key of a composition or the status, below the root. */
+const TAG_KEY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^/]+\/tags\/[^/]+$/;
+
 /** The care relationships of a subject, below the root. */
 const CARE = 'extensions/v1/care_relationship';
-
-/** A carer, a person or a group of the Demographic API, below the root. */
-const CARER = /^openehr\/v1\/demographic\/(person|group)\/[0-9a-f-]+$/;
 
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
@@ -112,6 +134,95 @@ const CONTRIBUTION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/contribution\/(.+)$/;
 
 /** The invented status change, the one contribution that commits no composition. */
 const STATUS_CHANGE = 'f4d8a0b1-2c3d-4e5f-8a9b-0c1d2e3f02ac';
+
+/** A record's access log, below the root: the draft access log package's resource. */
+const ACCESS_LOG = /^openehr\/v1\/ehr\/[0-9a-f-]+\/access_log$/;
+
+/** One record of a record's access log, below the root. */
+const ACCESS_LOG_RECORD = /^openehr\/v1\/ehr\/[0-9a-f-]+\/access_log\/(.+)$/;
+
+/** A coded value of the access log. */
+function coded(terminology: string, code: string, value: string) {
+    return {
+        _type: 'DV_CODED_TEXT',
+        value,
+        defining_code: { terminology_id: { value: terminology }, code_string: code },
+    };
+}
+
+/** The `access action` terms the invented log uses, by code. */
+const LOG_ACTIONS: Record<string, [string, string]> = {
+    R: ['HL7_AuditEventAction', 'read'],
+    C: ['HL7_AuditEventAction', 'create'],
+    U: ['HL7_AuditEventAction', 'update'],
+};
+
+/**
+ * The invented accesses, newest first: hours before now, accessor (or `self` for the person),
+ * accessor kind, role, action, the template reached (`EHR` for the whole record), outcome and an
+ * exceptional ground.
+ */
+const ACCESSED: [number, string, string, string, string, string, string, string][] = [
+    [2, 'Sam Example', 'person', 'Nurse, Ward 4', 'R', 'example.vital_signs.v1', 'granted', ''],
+    [3, 'Sam Example', 'person', 'Nurse, Ward 4', 'C', 'example.vital_signs.v1', 'granted', ''],
+    [4, 'City Lab', 'system', 'Laboratory interface', 'C', 'example.laboratory_results.v1', 'granted', ''],
+    [
+        15,
+        'Dr Robin Test',
+        'person',
+        'Physician, Cardiology',
+        'R',
+        'example.medication_list.v1',
+        'granted',
+        'justification',
+    ],
+    [28, 'Dr Pat Example', 'person', 'Physician, Ward 4', 'U', 'example.admission_note.v1', 'granted', ''],
+    [42, 'Dr Alex Mock', 'person', 'Physician, Emergency department', 'R', 'EHR', 'granted', 'emergency'],
+    [44, 'Casey Demo', 'person', 'Administrative staff', 'R', 'EHR', 'refused', ''],
+    [70, 'self', 'datasubject', '', 'R', 'ACCESS_LOG_RECORD', 'granted', ''],
+];
+
+/** The log page of the invented accesses, dated back from now so the window always holds them. */
+function accessLogPage() {
+    const base = JSON.parse(readFileSync(new URL('access-log-entry.json', fixtures), 'utf8')) as Record<
+        string,
+        unknown
+    >;
+    const now = Date.now();
+    const entries = ACCESSED.map(([hours, who, kind, role, action, reached, outcome, ground], index) => {
+        const [terminology, rubric] = LOG_ACTIONS[action] ?? ['HL7_AuditEventAction', 'read'];
+        const subject = who === 'self';
+        const item =
+            reached === 'EHR' || reached === 'ACCESS_LOG_RECORD'
+                ? { _type: 'ACCESSED_ITEM', rm_type: reached, was_delivered: outcome === 'granted' }
+                : {
+                      _type: 'ACCESSED_ITEM',
+                      rm_type: 'COMPOSITION',
+                      template_id: { _type: 'TEMPLATE_ID', value: reached },
+                      was_delivered: true,
+                  };
+        return {
+            ...base,
+            uid: { _type: 'HIER_OBJECT_ID', value: `0193f1a2-7c1e-7b4a-9f00-${String(index).padStart(12, '0')}` },
+            time_recorded: { _type: 'DV_DATE_TIME', value: new Date(now - hours * 3_600_000).toISOString() },
+            action: coded(terminology, action, rubric),
+            outcome: { _type: 'ACCESS_OUTCOME', result: coded('openehr_access', outcome, outcome) },
+            accessor: {
+                _type: 'ACCESSOR',
+                kind: subject
+                    ? coded('HL7_SecurityRoleType', 'datasubject', 'subject of care')
+                    : coded('openehr_access', kind, kind),
+                party: subject ? { _type: 'PARTY_SELF' } : { _type: 'PARTY_IDENTIFIED', name: who },
+                ...(role ? { roles: [coded('local', 'role', role)] } : {}),
+            },
+            items: [item],
+            authorisations: ground
+                ? [{ _type: 'ACCESS_AUTHORISATION', kind: coded('openehr_access', ground, ground) }]
+                : undefined,
+        };
+    });
+    return { offset: 0, fetch: 1000, entries };
+}
 
 /** The invented contributions, newest first: hours before now, committer and change type. */
 const CONTRIBUTED: [number, string, string][] = [
@@ -150,6 +261,24 @@ function contributionPage() {
 /** An EHR, below the root. */
 const EHR = /^openehr\/v1\/ehr\/[0-9a-f-]+$/;
 
+/** An ADL 1.4 operational template, below the root: every one is answered with the corpus's CKM vital signs. */
+const TEMPLATE = /^openehr\/v1\/definition\/template\/adl1\.4\/.+$/;
+
+/** The CKM vital signs operational template of the corpus. */
+const VITAL_SIGNS = new URL('../../../../corpus/templates/ckm/vital-signs.opt', import.meta.url);
+
+/** A new composition of an EHR, below the root. */
+const NEW_COMPOSITION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/composition$/;
+
+/** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
+const REFUSED_MAGNITUDE = 999;
+
+/** The version id the stub gives a new composition: the invented base version. */
+const CREATED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1';
+
+/** The version id the stub gives a saved version of a composition. */
+const SAVED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::3';
+
 /** The revision history of an EHR's status, below the root. */
 const STATUS_HISTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history$/;
 
@@ -170,7 +299,7 @@ const documents = new Map<string, string>([
     ],
     [
         'application/openehr.wt.flat+json',
-        '{"vital_signs/pulse/rate|magnitude":104,"vital_signs/pulse/rate|unit":"/min"}',
+        '{"vital_signs2/body_temperature/any_event:0/temperature|magnitude":37.2,"vital_signs2/body_temperature/any_event:0/temperature|unit":"Cel","vital_signs2/composer|name":"Synthetic Clinician"}',
     ],
     [
         'application/openehr.wt.structured+json',
@@ -218,6 +347,69 @@ function patientPage(query: PatientQuery) {
     return { patients: all.slice(query.offset, query.offset + query.limit), total: all.length };
 }
 
+/** A party of the demographic store, below the root: a role from `roles.json`, else a party of the list. */
+const DEMOGRAPHIC = /^openehr\/v1\/demographic\/(person|organisation|group|agent|role)\/([0-9a-f-]+)$/;
+
+/** One party of the invented list, as much of it as the stub reads. */
+type Party = {
+    _type: string;
+    uid: { value: string };
+    identities: { details: { items?: { value?: { value?: string } }[] } }[];
+    relationships?: { target: { id: { value: string } } }[];
+};
+
+/** The invented parties a party query keeps: its root class, a name part and whether one has a relationship. */
+function partyPage(aql: string, parameters: Record<string, string>) {
+    const set = JSON.parse(readFileSync(new URL('parties.json', fixtures), 'utf8')) as {
+        columns: unknown[];
+        rows: [Party][];
+    };
+    const root = /CONTAINS (\w+) p|FROM (\w+) p/.exec(aql);
+    const kind = root?.[1] ?? root?.[2] ?? 'PARTY';
+    const part = (parameters.name ?? '').replaceAll('*', '').toLowerCase();
+    // A party page names its party, the parties that point to it and those it points to by their ids.
+    const ids = Object.entries(parameters)
+        .filter(([key]) => key === 'uid' || /^p\d+$/.test(key))
+        .map(([, value]) => value.replace('::*', ''));
+    if (ids.length > 0 || parameters.party) {
+        const named = set.rows.filter(([party]) =>
+            parameters.party
+                ? (party.relationships ?? []).some((relationship) => relationship.target.id.value === parameters.party)
+                : ids.some((id) => party.uid.value.startsWith(`${id}::`)),
+        );
+        return { columns: set.columns, rows: named };
+    }
+    const rows = set.rows.filter(([party]) => {
+        const words = (party.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');
+        return (
+            (kind === 'PARTY' || party._type === kind) &&
+            (part === '' || words.toLowerCase().includes(part)) &&
+            (!aql.includes('EXISTS p/relationships') || (party.relationships ?? []).length > 0)
+        );
+    });
+    if (aql.startsWith('SELECT COUNT')) {
+        const narrowed = kind !== 'PARTY' || part !== '' || aql.includes('EXISTS');
+        return { columns: [{ name: 'count' }], rows: [[narrowed ? rows.length : 1206]] };
+    }
+    return { columns: set.columns, rows };
+}
+
+/** The invented party `uid` of `kind`: a role, a party of the list or a carer, or none. */
+function demographicParty(kind: string, uid: string): unknown {
+    if (kind === 'role') {
+        return (JSON.parse(readFileSync(new URL('roles.json', fixtures), 'utf8')) as Record<string, unknown>)[uid];
+    }
+    const set = JSON.parse(readFileSync(new URL('parties.json', fixtures), 'utf8')) as { rows: [Party][] };
+    const party = set.rows.map(([row]) => row).find((one) => one.uid.value.startsWith(`${uid}::`));
+    if (party || (kind !== 'person' && kind !== 'group')) return party;
+    // The carers of `care-relationships.json` stand outside the party list.
+    const carer = JSON.parse(readFileSync(new URL(`carer-${kind}.json`, fixtures), 'utf8')) as Party;
+    return carer.uid.value.startsWith(`${uid}::`) ? carer : undefined;
+}
+
+/** A party's revision history, below the root. */
+const PARTY_HISTORY = /^openehr\/v1\/demographic\/versioned_party\/[0-9a-f-]+\/revision_history$/;
+
 /** The body of `request`, read whole. */
 async function body(request: IncomingMessage): Promise<string> {
     const chunks: Buffer[] = [];
@@ -235,6 +427,11 @@ const server = createServer((request, response) => {
         }
         const below = url.pathname.startsWith(ROOT) ? url.pathname.slice(ROOT.length) : null;
         const headers = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+        if (request.method === 'GET' && url.pathname === MANAGEMENT_STATUS) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('full-status.json', fixtures)));
+            return;
+        }
         const who = account(request);
         if (who === 'synthetic-refused' && `${request.method} ${below}` !== SIGN_IN_CHECK) {
             response.writeHead(503, headers);
@@ -265,6 +462,34 @@ const server = createServer((request, response) => {
             response.end(JSON.stringify(patientPage(JSON.parse(await body(request)) as PatientQuery)));
             return;
         }
+
+        const stored = below === null ? null : STORED_QUERY.exec(below);
+        if (request.method === 'GET' && stored) {
+            const name = decodeURIComponent(stored[1] ?? '').toLowerCase();
+            const versions = (
+                JSON.parse(readFileSync(new URL('stored-query.json', fixtures), 'utf8')) as { name: string }[]
+            ).filter((query) => query.name.toLowerCase().startsWith(name));
+            response.writeHead(200, headers);
+            response.end(JSON.stringify(versions));
+            return;
+        }
+        if (request.method === 'POST' && below !== null && STORED_RUN.test(below)) {
+            await body(request);
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('stored-query-run.json', fixtures)));
+            return;
+        }
+        if (request.method === 'DELETE' && below !== null && STORED_DELETE.test(below)) {
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
+        if (request.method === 'POST' && below === ACCESS_DELAY) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
         if (request.method === 'DELETE' && below !== null && ADMIN_EHR.test(below)) {
             response.writeHead(204, { 'cache-control': 'no-store' });
             response.end();
@@ -284,11 +509,58 @@ const server = createServer((request, response) => {
             );
             return;
         }
+        if (request.method === 'GET' && below !== null && TAGS.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('tags.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && TARGET_TAGS.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('target-tags.json', fixtures)));
+            return;
+        }
+        if (
+            below !== null &&
+            ((request.method === 'PUT' && TARGET_TAGS.test(below)) ||
+                (request.method === 'DELETE' && TAG_KEY.test(below)))
+        ) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
         if (request.method === 'GET' && below !== null && COMPOSITION.test(below)) {
             const accept = request.headers.accept ?? '';
             const document = documents.get(accept);
             response.writeHead(document ? 200 : 406, { 'content-type': accept, 'cache-control': 'no-store' });
             response.end(document ?? '');
+            return;
+        }
+        if (request.method === 'GET' && below !== null && TEMPLATE.test(below)) {
+            response.writeHead(200, { 'content-type': 'application/xml', 'cache-control': 'no-store' });
+            response.end(readFileSync(VITAL_SIGNS));
+            return;
+        }
+        if (request.method === 'POST' && below !== null && NEW_COMPOSITION.test(below)) {
+            const document = JSON.parse(await body(request)) as Record<string, unknown>;
+            if (Object.values(document).includes(REFUSED_MAGNITUDE)) {
+                response.writeHead(422, headers);
+                response.end(JSON.stringify({ message: 'the template refuses the composition' }));
+                return;
+            }
+            response.writeHead(201, { etag: `W/"${CREATED}"`, 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
+        if (request.method === 'PUT' && below !== null && COMPOSITION.test(below)) {
+            const document = JSON.parse(await body(request)) as Record<string, unknown>;
+            if (Object.values(document).includes(REFUSED_MAGNITUDE)) {
+                response.writeHead(412, headers);
+                response.end(JSON.stringify({ message: 'a newer version of the composition is saved' }));
+                return;
+            }
+            response.writeHead(204, { etag: `"${SAVED}"`, 'cache-control': 'no-store' });
+            response.end();
             return;
         }
         if (request.method === 'PUT' && below !== null && EHR_STATUS.test(below)) {
@@ -300,6 +572,16 @@ const server = createServer((request, response) => {
         if (request.method === 'GET' && below !== null && CONTRIBUTIONS.test(below)) {
             response.writeHead(200, headers);
             response.end(JSON.stringify(contributionPage()));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && ACCESS_LOG.test(below)) {
+            response.writeHead(200, headers);
+            response.end(JSON.stringify(accessLogPage()));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && ACCESS_LOG_RECORD.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('access-log-entry.json', fixtures)));
             return;
         }
         const contribution = below === null ? null : CONTRIBUTION.exec(below);
@@ -330,15 +612,21 @@ const server = createServer((request, response) => {
             response.end(JSON.stringify(relationships.filter((one) => all || one.time_validity.upper_unbounded)));
             return;
         }
-        const carer = below === null ? null : CARER.exec(below);
-        if (request.method === 'GET' && carer !== null) {
-            response.writeHead(200, headers);
-            response.end(readFileSync(new URL(`carer-${carer[1]}.json`, fixtures)));
-            return;
-        }
         if (request.method === 'GET' && below !== null && EHR_STATUS.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('ehr-status.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && PARTY_HISTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('party-history.json', fixtures)));
+            return;
+        }
+        const demographic = below === null ? null : DEMOGRAPHIC.exec(below);
+        if (request.method === 'GET' && demographic) {
+            const party = demographicParty(demographic[1] ?? '', demographic[2] ?? '');
+            response.writeHead(party ? 200 : 404, headers);
+            response.end(JSON.stringify(party ?? { message: 'the stub CDR holds no such party' }));
             return;
         }
         if (request.method === 'POST' && below === 'openehr/v1/query/aql') {
@@ -346,6 +634,11 @@ const server = createServer((request, response) => {
                 q: string;
                 query_parameters?: Record<string, string>;
             };
+            if (/ (VERSION v CONTAINS|FROM) (PARTY|PERSON|ORGANISATION|GROUP|AGENT|ROLE) p/.test(query.q)) {
+                response.writeHead(200, headers);
+                response.end(JSON.stringify(partyPage(query.q, query.query_parameters ?? {})));
+                return;
+            }
             const fixture = countFixture(query.q);
             const from = query.query_parameters?.from;
             response.writeHead(200, headers);

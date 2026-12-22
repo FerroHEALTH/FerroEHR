@@ -39,7 +39,9 @@ fn answer(name: &str) -> ResponseTemplate {
 async fn serve_status(viewer: &Viewer) {
     viewer.serve_record().await.expect("the record's reads");
     Mock::given(method("GET"))
-        .and(path(format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status")))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
+        )))
         .respond_with(answer("ehr-status.json"))
         .mount(&viewer.cdr)
         .await;
@@ -166,7 +168,9 @@ async fn a_status_the_cdr_refuses_fails_the_list_and_asks_for_no_relationship() 
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_record().await.expect("the record's reads");
     Mock::given(method("GET"))
-        .and(path(format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status")))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
+        )))
         .respond_with(ResponseTemplate::new(404))
         .mount(&viewer.cdr)
         .await;

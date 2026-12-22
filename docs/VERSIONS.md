@@ -361,8 +361,8 @@ a crate with `dep.workspace = true`; do not hand-pin a version at the crate
 level.
 
 The viewer's component library, `@ferrohealth/ui` (FerroUI), is pinned exactly
-in `app/ferroehr-viewer/package.json` (`0.23.0`), and the agent kit's rules,
-skills and hooks are copied verbatim from the matching tag (`v0.23.0`); the
+in `app/ferroehr-viewer/package.json` (`0.31.0`), and the agent kit's rules,
+skills and hooks are copied verbatim from the matching tag (`v0.31.0`); the
 viewer moves to a new FerroUI release in a change of its own. Its framework,
 `laravel-rust`, is pinned `=0.4.0` in the viewer's `Cargo.toml`.
 

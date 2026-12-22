@@ -167,7 +167,7 @@ where
             require_known_xml_lineage(headers)?;
             let xml = std::str::from_utf8(body)
                 .map_err(|e| ApiError::BadRequest(format!("body is not UTF-8: {e}")))?;
-            openehr_its::xml::from_canonical_xml(xml)
+            openehr_its::xml::runtime::from_xml(xml)
                 .map_err(|e| ApiError::BadRequest(format!("invalid canonical XML body: {e}")))
         }
         _ => Err(ApiError::UnsupportedMediaType(format!(

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    buttonVariants,
     DataTable,
     DataTableFacet,
     toast,
@@ -94,15 +95,23 @@ export default function RecordCompositions({
         {
             id: 'template',
             header: t.template,
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (
                 <span className="text-muted-foreground font-mono text-[13px]">{row.original.template ?? ''}</span>
             ),
         },
-        { id: 'composer', header: t.composer, enableSorting: false, cell: ({ row }) => row.original.composer ?? '' },
+        {
+            id: 'composer',
+            header: t.composer,
+            meta: { phone: 'hide' },
+            enableSorting: false,
+            cell: ({ row }) => row.original.composer ?? '',
+        },
         {
             id: 'start',
             header: t.start,
+            meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (
                 <span className="text-muted-foreground whitespace-nowrap">
@@ -113,6 +122,7 @@ export default function RecordCompositions({
         {
             id: 'version',
             header: t.version,
+            meta: { phone: 'hide' },
             enableSorting: false,
             cell: ({ row }) =>
                 row.original.version !== null ? (
@@ -128,7 +138,17 @@ export default function RecordCompositions({
         <>
             <Head title={title} />
             <div className="flex flex-col gap-6">
-                <RecordHeader ehrId={ehrId} record={record} active="compositions" now={now} />
+                <RecordHeader
+                    ehrId={ehrId}
+                    record={record}
+                    active="compositions"
+                    now={now}
+                    primary={
+                        <Link href={recordHref(ehrId, 'compositions/new')} className={buttonVariants()}>
+                            {t.newComposition}
+                        </Link>
+                    }
+                />
                 <DataTable
                     caption={t.caption}
                     columns={columns}

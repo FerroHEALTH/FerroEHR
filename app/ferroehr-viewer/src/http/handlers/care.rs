@@ -32,6 +32,11 @@ use crate::views::care::{Row, carer_name, object_of};
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}/care", index);
+}
+
 /// The day and the switch the list is read with.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
