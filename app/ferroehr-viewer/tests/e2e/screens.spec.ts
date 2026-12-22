@@ -179,6 +179,7 @@ test('the compositions of a record narrowed by a template', async ({ page }) => 
     await page.getByRole('option', { name: 'example.vital_signs.v2' }).click();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: /Template/ })).toHaveText(/Template\s*1/);
+    await expect(page.getByRole('link', { name: 'Vital signs' }).first()).toBeVisible();
     await capture(page, 'record-compositions-narrowed');
 });
 

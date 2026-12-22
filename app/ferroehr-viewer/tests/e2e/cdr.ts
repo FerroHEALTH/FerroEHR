@@ -71,7 +71,9 @@ function countFixture(aql: string): string {
         return 'marks-compositions.json';
     if (aql.includes('c/archetype_details/template_id/value, v/commit_audit')) return 'directory-compositions.json';
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
-    if (aql.includes('c/archetype_details/template_id/value = $template')) return 'stored-query-run.json';
+    // The query builder's runs span every EHR; a record's list narrowed by a template names its own.
+    if (aql.includes('c/archetype_details/template_id/value = $template') && !aql.includes('$ehr_id'))
+        return 'stored-query-run.json';
     if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time')) return 'tag-compositions.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';

@@ -172,7 +172,7 @@ async fn the_search_offers_actors_and_never_a_role() {
     let found: Found = serde_json::from_str(&answer.text()).expect("the actors");
     assert_eq!(
         found.actors.len(),
-        10,
+        11,
         "every actor the CDR found is offered"
     );
     assert!(

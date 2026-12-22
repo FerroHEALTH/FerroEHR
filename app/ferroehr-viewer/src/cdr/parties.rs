@@ -508,7 +508,7 @@ mod tests {
     #[test]
     fn every_kind_of_the_page_is_read() {
         let kinds: Vec<_> = page().into_iter().filter_map(|party| party.kind).collect();
-        assert_eq!(kinds.len(), 10);
+        assert_eq!(kinds.len(), 11);
         assert!(kinds.contains(&PartyKind::Agent));
         assert!(kinds.contains(&PartyKind::Organisation));
         assert!(kinds.contains(&PartyKind::Group));
