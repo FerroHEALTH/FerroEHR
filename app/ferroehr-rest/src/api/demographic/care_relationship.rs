@@ -29,8 +29,9 @@
 use std::collections::BTreeMap;
 
 use axum::response::Response;
+use bytes::Bytes;
 use http::{HeaderMap, HeaderValue, StatusCode, header};
-use serde_json::Value;
+use serde_json::{Value, json};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -111,8 +112,9 @@ guarded_handler! {
     /// (`POST /care_relationship?subject_id=&subject_namespace=`).
     ///
     /// **An extension of ITS-REST: no ITS-REST operation governs this.** The
-    /// body is an `under_care_of` `PARTY_RELATIONSHIP` whose source is the
-    /// `PERSON` the subject reference names; the commit is that of
+    /// body is an `under_care_of` `PARTY_RELATIONSHIP` in canonical JSON with no
+    /// `source`: the server sets it to the `PERSON` the subject reference
+    /// names, and refuses a body that carries one. The commit is that of
     /// `/demographic/party_relationship`.
     #[utoipa::path(
         post, path = "/care_relationship", tag = "demographic-relationship",
@@ -123,12 +125,13 @@ guarded_handler! {
             ("openehr-audit-details" = Option<String>, Header, description = "Committal AUDIT_DETAILS of the CONTRIBUTION."),
             ("openehr-version" = Option<String>, Header, description = "Committal metadata of the VERSION.")
         ),
-        request_body(content = serde_json::Value, description = "An under_care_of PARTY_RELATIONSHIP as canonical JSON or XML."),
+        request_body(content = serde_json::Value, description = "An under_care_of PARTY_RELATIONSHIP as canonical JSON with no source; the server sets source to the subject's PERSON."),
         responses(
             (status = 201, description = "Created; ETag and Location name the new version.", body = serde_json::Value),
-            (status = 400, description = "A malformed body or query.", body = serde_json::Value),
+            (status = 400, description = "A malformed body or query, or a body that carries source.", body = serde_json::Value),
             (status = 401, description = "Unauthenticated.", body = serde_json::Value),
             (status = 403, description = "The writer's authority does not cover the provider or the target kind.", body = serde_json::Value),
+            (status = 415, description = "A body in any form but canonical JSON.", body = serde_json::Value),
             (status = 422, description = "No care relationship of this subject, or a target, provider or bound it breaks.", body = serde_json::Value)
         )
     )]
@@ -235,20 +238,22 @@ guarded_handler! {
     /// (`POST /demographic/person/{uid_based_id}/care_relationship`).
     ///
     /// **An extension of ITS-REST: no ITS-REST operation governs this.** As
-    /// the create by subject reference, for the subject this `PERSON` is.
+    /// the create by subject reference, for the subject this `PERSON` is: the
+    /// body carries no `source`, and the server sets it to this `PERSON`.
     #[utoipa::path(
         post, path = "/demographic/person/{uid_based_id}/care_relationship", tag = "demographic-relationship",
         params(
             ("uid_based_id" = String, Path, description = "The subject's PERSON, by its container id."),
             ("Prefer" = Option<String>, Header, description = "`return=representation`, `return=identifier` or `return=minimal` (the default).")
         ),
-        request_body(content = serde_json::Value, description = "An under_care_of PARTY_RELATIONSHIP whose source is this PERSON."),
+        request_body(content = serde_json::Value, description = "An under_care_of PARTY_RELATIONSHIP as canonical JSON with no source; the server sets source to this PERSON."),
         responses(
             (status = 201, description = "Created; ETag and Location name the new version.", body = serde_json::Value),
-            (status = 400, description = "A malformed body or uid.", body = serde_json::Value),
+            (status = 400, description = "A malformed body or uid, or a body that carries source.", body = serde_json::Value),
             (status = 401, description = "Unauthenticated.", body = serde_json::Value),
             (status = 403, description = "The writer's authority does not cover the provider or the target kind.", body = serde_json::Value),
             (status = 404, description = "No PERSON has this id.", body = serde_json::Value),
+            (status = 415, description = "A body in any form but canonical JSON.", body = serde_json::Value),
             (status = 422, description = "No care relationship of this PERSON, or a target, provider or bound it breaks.", body = serde_json::Value)
         )
     )]
@@ -412,7 +417,7 @@ async fn created(
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
     crate::formats::dispatch::guard_non_templated(h)?;
-    let body = negotiate::decode::rm_value::<PartyRelationship>(h, &parts.body)?;
+    let body = addressed(h, &parts.body, person)?;
     let request = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
@@ -429,6 +434,42 @@ async fn created(
         (StatusCode::CREATED, StatusCode::CREATED),
         &resp,
     ))
+}
+
+/// The care relationship a create commits: the canonical-JSON `body` with
+/// its `source` set to the `PARTY_REF` of the subject's `PERSON` `person`,
+/// which the address names, so the body carries none.
+///
+/// # Errors
+/// `415` for a body in any form but canonical JSON; `400` for a body that is
+/// no JSON object or carries `source`; as [`negotiate::decode::rm_value`]
+/// for a body that is no `PARTY_RELATIONSHIP`.
+fn addressed(h: &HeaderMap, body: &Bytes, person: Uuid) -> Result<PartyRelationship, RestError> {
+    let mut value = negotiate::decode::json_value(h, body)?;
+    let Some(object) = value.as_object_mut() else {
+        return Err(malformed(
+            "the body is no canonical-JSON PARTY_RELATIONSHIP",
+        ));
+    };
+    // NOTE: RM Demographic IM, PARTY_RELATIONSHIP.source is the party whose relationships hold
+    // it (#7978); the address names that party, so a body that names it again is refused.
+    if object.contains_key("source") {
+        return Err(malformed(
+            "/source: the address names the subject, so a care relationship it creates carries \
+             no source",
+        ));
+    }
+    object.insert(
+        "source".to_owned(),
+        json!({ "_type": "PARTY_REF", "namespace": "demographic", "type": "PERSON",
+                "id": { "_type": "HIER_OBJECT_ID", "value": person.to_string() } }),
+    );
+    openehr_its::json::from_canonical_value::<PartyRelationship>(&value).map_err(|error| {
+        RestError::from(negotiate::decode::canonical_json_refusal(
+            &value.to_string(),
+            &error,
+        ))
+    })
 }
 
 /// The `PERSON` the `uid_based_id` of `parts` names.

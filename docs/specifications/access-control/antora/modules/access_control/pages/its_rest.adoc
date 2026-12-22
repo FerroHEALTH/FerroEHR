@@ -43,7 +43,7 @@ ITS-REST 1.1.0 has no resource for a relationship; its Demographic API (`x-statu
 |The care relationships of the subject, live ones by default; `at` a day, `all=true` with ended ones.
 
 |`POST` on the same
-|Adds a relationship. `201` with its uid. `422` when `target`, `provider` or `covers_for` names no party of its kind, or the relationship breaks the policy's bounds; `403` when the writer's authority does not cover the provider or the target kind (xref:decision_procedure.adoc#_writing_relationships[Writing Relationships]).
+|Adds a relationship. The body carries no `source`: the address names the subject, and the server sets `source` to its party. `201` with its uid. `400` when the body carries `source`; `422` when `target`, `provider` or `covers_for` names no party of its kind, or the relationship breaks the policy's bounds; `403` when the writer's authority does not cover the provider or the target kind (xref:decision_procedure.adoc#_writing_relationships[Writing Relationships]).
 
 |`GET`, `PUT` and `DELETE {baseUrl}/care_relationship/{relationship_uid}`
 |One relationship. `PUT` changes the role or the period; closing `time_validity` ends it. `DELETE` removes one written in error; its earlier versions keep it.
