@@ -1444,7 +1444,7 @@ mod tests {
     }
 
     // ── DV_SCALE generic (C_REAL value list + symbol C_CODE_PHRASE) ───────────
-    // AOM 1.4 has no C_DV_SCALE, so `symbol.defining_code` is a C_CODE_PHRASE
+    // Without the ITS-XML C_DV_SCALE, `symbol.defining_code` is a C_CODE_PHRASE
     // code_list (AOM 1.4 §C_CODE_PHRASE; RM §DV_SCALE).
 
     #[test]

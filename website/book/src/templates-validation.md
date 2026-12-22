@@ -91,21 +91,35 @@ that list:
 - A template with more than 200 violations reports the first 200 and a final
   `TRUNCATED` entry saying so.
 
-### What an OPT 1.4 export must carry
+### What an OPT 1.4 export may carry
 
-One requirement of the OPT 1.4 XML format catches exported templates. Inside a
-`C_DV_ORDINAL`, every `list` entry is a `DV_ORDINAL` whose `symbol` is a
-`DV_CODED_TEXT`, and a `DV_CODED_TEXT` carries a `<value>` element beside its
-`defining_code`. The element may be empty, `<value/>`: the rubric a user sees is
-resolved from the template's `term_definitions`, not from this text. CKM's
-exporter writes the empty element, so its templates load. Archetype Designer
-omits it, and such a template is refused with **400**, naming the `<symbol>`
-element, its line, and the fix. Add `<value/>` to each ordinal symbol and upload
-again.
+FerroEHR reads an OPT 1.4 as the AM Release-1.4 schemas of the ITS-XML
+development master define it, so exports from different modelling tools load as
+they are:
 
-Whether the schema should require the element on an ordinal symbol is a question
-for openEHR, tracked at
-<https://github.com/FerroHEALTH/FerroEHR/issues/3401>.
+- **Ordinal and scale symbols.** The `symbol` of a `C_DV_ORDINAL` or
+  `C_DV_SCALE` entry is a code. It is written with a `defining_code`, whose
+  `<value>` text may be filled, empty or absent, or as a bare `terminology_id`
+  and `code_string`. Without a text, the label a user sees comes from the
+  template's `term_definitions`.
+- **Scales.** `C_DV_SCALE` pairs each symbol with a decimal number, and a
+  committed `DV_SCALE` must match one of the pairs.
+- **Units.** A quantity's unit may name its `units_system` and
+  `units_display_name`; the Web Template labels the unit with the display name.
+- **Timezones.** `timezone_validity` is a word (`mandatory`, `optional`,
+  `prohibited`, `disallowed`) or one of the codes `1001`, `1002` and `1003`.
+- **`match_negated`.** Some tools still write this legacy element. `false` is
+  read past, and `true` is refused, because AOM 1.4 cannot express a negated
+  match.
+
+A template is judged by the schema of its own namespace. Two rules hold only for
+a template in the `http://schemas.openehr.org/v2` namespace, and an upload that
+breaks one is refused with **400**, naming the element:
+
+- Under the `development` profile, a `C_PRIMITIVE_OBJECT` must hold its `item`.
+- An ordinal or scale symbol must not carry an empty `formatting`.
+
+The upload makes these checks. A template that is already stored keeps working.
 
 ## Uploading ADL 2 artefacts
 

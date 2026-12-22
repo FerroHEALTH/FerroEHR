@@ -414,7 +414,7 @@ async fn the_logging_page_draws_the_filter_and_the_boot_filter() {
         .component("Server/Logging")
         .equals(
             "loggers.value.filter",
-            "info,ferroehr=info,ferroehr::aql=debug",
+            "info,ferroehr=info,ferroehr::aql=debug,ferroehr_server::http::handlers::openehr::versioned_composition::contribution=trace",
         )
         .equals("loggers.value.boot", "info,ferroehr=info");
 }

@@ -1,0 +1,1 @@
+- The viewer's **Access** tab on a record draws the person's access directives and the versions of the settings, and **Edit settings** commits the next version: rename, remove or add a directive and switch its emergency override, with a note as the audit description and `If-Match` on the version shown ([Patients](https://ferroehr.eu/docs/latest/viewer/patients.html#access)).

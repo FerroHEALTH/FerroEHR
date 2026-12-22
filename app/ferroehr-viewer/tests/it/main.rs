@@ -14,11 +14,23 @@ mod access;
 #[cfg(test)]
 mod access_log;
 #[cfg(test)]
+mod access_settings;
+#[cfg(test)]
 mod account;
 #[cfg(test)]
 mod amend;
 #[cfg(test)]
 mod aql;
+#[cfg(test)]
+mod audit;
+#[cfg(test)]
+mod build;
+#[cfg(test)]
+mod care;
+#[cfg(test)]
+mod care_add;
+#[cfg(test)]
+mod cohort;
 #[cfg(test)]
 mod compose;
 #[cfg(test)]
@@ -30,6 +42,8 @@ mod contributions;
 #[cfg(test)]
 mod dashboard;
 #[cfg(test)]
+mod directory;
+#[cfg(test)]
 mod ehrs;
 #[cfg(test)]
 mod help;
@@ -39,6 +53,7 @@ mod identity;
 mod parties;
 #[cfg(test)]
 mod party;
+mod party_form;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]
@@ -49,6 +64,8 @@ mod privacy;
 mod provider;
 #[cfg(test)]
 mod record;
+#[cfg(test)]
+mod retention;
 #[cfg(test)]
 mod sandbox;
 #[cfg(test)]
