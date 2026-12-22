@@ -17,6 +17,7 @@ import {
     ContactIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
+    LockIcon,
     SlidersHorizontalIcon,
     UsersIcon,
 } from 'lucide-react';
@@ -87,6 +88,29 @@ function useNav(url: string): NavGroup[] {
                     href: '/queries/aql',
                     icon: <CodeIcon aria-hidden="true" />,
                     isActive: within(url, '/queries/aql'),
+                },
+            ],
+        },
+        {
+            label: t.console,
+            items: [
+                {
+                    title: t.accessPolicy,
+                    icon: <LockIcon aria-hidden="true" />,
+                    isActive: within(url, '/access-policy'),
+                    defaultOpen: within(url, '/access-policy'),
+                    items: [
+                        {
+                            title: t.grants,
+                            href: '/access-policy/grants',
+                            isActive: within(url, '/access-policy/grants'),
+                        },
+                        {
+                            title: t.registers,
+                            href: '/access-policy/registers',
+                            isActive: within(url, '/access-policy/registers'),
+                        },
+                    ],
                 },
             ],
         },
