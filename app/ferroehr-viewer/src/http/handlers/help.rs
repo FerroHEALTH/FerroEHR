@@ -19,6 +19,11 @@ use crate::cdr::Cdr;
 use crate::manufacturer::MANUFACTURER;
 use crate::views::part::Part;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/help", show);
+}
+
 /// The CDR as About states it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
