@@ -280,7 +280,7 @@ export default function RecordLegalMarks({
             header: t.ground,
             cell: ({ row }) => t.grounds[row.original.ground] ?? row.original.ground,
         },
-        { id: 'covers', header: t.covers, cell: ({ row }) => coverage(row.original.covers) },
+        { id: 'covers', header: t.covers, meta: { phone: 'under' }, cell: ({ row }) => coverage(row.original.covers) },
         {
             id: 'placed',
             header: t.placed,
