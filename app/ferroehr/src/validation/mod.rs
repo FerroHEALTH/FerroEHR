@@ -43,8 +43,8 @@
 
 pub(crate) mod category;
 mod opt;
-pub(crate) mod ordinal_shape;
 pub(crate) mod structure;
+pub(crate) mod v2_schema;
 pub(crate) mod versioned;
 
 use openehr_its::opt14::types::OperationalTemplate;
