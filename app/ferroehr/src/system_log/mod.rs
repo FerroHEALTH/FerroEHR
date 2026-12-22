@@ -478,7 +478,34 @@ impl FerroEhrService {
             .await
             .map_err(|error| ServiceError::internal(SEARCH_FAULT, error))
     }
+
+    /// The FHIR R4 `read` of one `AuditEvent` beside the ITI-81 search: the
+    /// record `id` names, as the search serves it; `None` when the store
+    /// holds no such record.
+    ///
+    /// # Errors
+    /// [`ServiceError::BadRequest`] when no local store is wired, or a server
+    /// fault when the store read fails.
+    #[cfg(feature = "fhir")]
+    pub async fn audit_event_read(
+        &self,
+        id: store::record_read::RecordId,
+    ) -> Result<Option<store::record_read::ReadRecord>, ServiceError> {
+        let Some(audit_store) = &self.audit_store else {
+            return Err(ServiceError::precondition(
+                "the local audit record repository is not enabled ([audit.store])",
+            ));
+        };
+        audit_store
+            .read(id)
+            .await
+            .map_err(|error| ServiceError::internal(READ_FAULT, error))
+    }
 }
+
+/// What a failed read of one audit record was doing, for its server fault.
+#[cfg(feature = "fhir")]
+const READ_FAULT: &str = "read a record of the audit record repository";
 
 /// What a failed ITI-81 search was doing, for its server fault.
 #[cfg(feature = "fhir")]
