@@ -26,7 +26,7 @@ export const templateUpload = {
     howAudited: 'The upload is recorded in the audit trail with your name.',
     errors: {
         adl: 'Choose ADL 1.4 or ADL 2.',
-        template: 'Choose a template file.',
+        file: 'Choose a template file.',
         unread: 'The file could not be read. Choose it again.',
         held: 'The CDR already holds a template with this id.',
         refused: 'The CDR refused this file as a template of this release.',

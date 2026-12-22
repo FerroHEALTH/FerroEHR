@@ -3,6 +3,7 @@
 
 /** The words of `pages/Archetypes.tsx` in English. */
 export const archetypes = {
+    upload: 'Upload an archetype',
     title: 'Archetypes',
     line: 'The archetypes the CDR holds, ADL 1.4 and ADL 2.',
     search: 'Filter by id or concept',

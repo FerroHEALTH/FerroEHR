@@ -5,11 +5,11 @@
 //!
 //! `GET {api}definition/archetype/adl1.4` and `…/adl2` answer the stored
 //! archetype ids, `…/summaries` below each the archetypes with their facts,
-//! and `…/{archetype_id}` one source. All are the CDR's own extension: the
+//! and `…/{archetype_id}` one source; a `POST` to a list stores one. All are the CDR's own extension: the
 //! released Definition API puts no archetype on the wire.
 
-use http::{Method, StatusCode};
-use openehr_its::rest::client::{Request, path_segment};
+use http::{HeaderValue, Method, StatusCode};
+use openehr_its::rest::client::{ClientError, Request, path_segment};
 use serde::Deserialize;
 
 use crate::cdr::dashboard::Adl;
@@ -70,6 +70,33 @@ impl Cdr {
             credential,
         )
         .await
+    }
+
+    /// Uploads the ADL source `content` of an archetype of `adl` as
+    /// `text/plain`. The CDR replaces a stored ADL 1.4 archetype of the same
+    /// id and refuses a stored ADL 2 one.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `201`, among them the
+    /// `409` of an ADL 2 id the CDR holds and the `400` or `422` of a file it
+    /// refuses, and the errors of the call.
+    pub async fn upload_archetype(
+        &self,
+        credential: &Credential,
+        adl: Adl,
+        content: Vec<u8>,
+    ) -> Result<(), CdrError> {
+        let mut request = Request::new(
+            Method::POST,
+            format!("/definition/archetype/{}", adl.segment()),
+        );
+        request.raw_body(content, Some(HeaderValue::from_static("text/plain")));
+        request
+            .header("Accept", "application/json")
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        self.answer(&self.api, request, credential, StatusCode::CREATED)
+            .await
+            .map(drop)
     }
 
     /// Reads the ADL source of the archetype `archetype_id` of `adl`.

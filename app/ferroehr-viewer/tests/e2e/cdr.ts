@@ -34,6 +34,7 @@ const answers = new Map<string, string>([
 const created = new Map<string, string>([
     ['POST openehr/v1/ehr', 'ehr-created.json'],
     ['POST openehr/v1/definition/template/adl1.4', 'template-uploaded.json'],
+    ['POST openehr/v1/definition/archetype/adl2', 'archetype-uploaded.json'],
     ['POST extensions/v1/message/import', 'extract-imported.json'],
 ]);
 

@@ -5,6 +5,7 @@ import { grants } from '@/pages/Access/Grants.nl';
 import { registers } from '@/pages/Access/Registers.nl';
 import { role } from '@/pages/Access/Role.nl';
 import { archetype } from '@/pages/Archetype.nl';
+import { archetypeUpload } from '@/pages/ArchetypeUpload.nl';
 import { archetypes } from '@/pages/Archetypes.nl';
 import { dashboard } from '@/pages/Dashboard.nl';
 import { error } from '@/pages/Error.nl';
@@ -87,6 +88,7 @@ export const nl: Messages = {
         storedQueries: 'Opgeslagen queries',
         tags: 'Tags',
         templates: 'Templates',
+        uploadArchetype: 'Uploaden',
         uploadTemplate: 'Uploaden',
         versions: 'Versies',
     },
@@ -104,6 +106,7 @@ export const nl: Messages = {
         rule: 'Deze omgeving mag geen echte patiëntgegevens bevatten.',
     },
     notices: {
+        archetypeUploaded: 'Het CDR heeft het archetype opgeslagen.',
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
         compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
         compositionSaved: 'Het CDR heeft de nieuwe versie van de compositie opgeslagen.',
@@ -194,6 +197,7 @@ export const nl: Messages = {
     accessLog,
     accessLogEntry,
     archetype,
+    archetypeUpload,
     archetypes,
     composition,
     compositionEdit,

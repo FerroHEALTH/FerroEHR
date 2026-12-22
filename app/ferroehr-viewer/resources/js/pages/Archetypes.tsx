@@ -1,8 +1,17 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { DataTable, PageHeader, type DataTableColumn, type PageSize, useFormat, useLocale } from '@ferrohealth/ui';
+import {
+    buttonVariants,
+    DataTable,
+    PageHeader,
+    type DataTableColumn,
+    type PageSize,
+    useFormat,
+    useLocale,
+} from '@ferrohealth/ui';
 import { Head, Link, router } from '@inertiajs/react';
+import { UploadIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { DefinitionFilters } from '@/components/DefinitionFilters';
@@ -76,7 +85,16 @@ export default function ArchetypesPage({ archetypes }: Readonly<{ archetypes: Ar
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <PageHeader title={t.title} description={t.line} />
+                <PageHeader
+                    title={t.title}
+                    description={t.line}
+                    primary={
+                        <Link href="/archetypes/upload" className={buttonVariants()}>
+                            <UploadIcon aria-hidden="true" />
+                            {t.upload}
+                        </Link>
+                    }
+                />
                 <DataTable
                     caption={t.caption}
                     columns={columns}

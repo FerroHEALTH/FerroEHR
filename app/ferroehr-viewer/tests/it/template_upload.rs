@@ -113,7 +113,7 @@ async fn an_opt_is_uploaded_as_xml_and_opens_its_page() {
         .post("/templates/upload")
         .header("referer", "http://localhost/templates/upload")
         .form([("adl", "1.4")])
-        .attach("template", Attachment::from_data(opt, "vital-signs.opt"))
+        .attach("file", Attachment::from_data(opt, "vital-signs.opt"))
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_redirect_to("/templates/Example%20vital%20signs.v1");
@@ -140,7 +140,7 @@ async fn an_adl2_template_is_uploaded_as_text() {
         .post("/templates/upload")
         .header("referer", "http://localhost/templates/upload")
         .form([("adl", "2")])
-        .attach("template", Attachment::from_data(source, "problems.adlt"))
+        .attach("file", Attachment::from_data(source, "problems.adlt"))
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_redirect_to("/templates/openEHR-EHR-COMPOSITION.example_problem_list.v1.0.0");
@@ -160,7 +160,7 @@ async fn an_unknown_release_is_refused_before_the_cdr_is_asked() {
         .post("/templates/upload")
         .header("referer", "http://localhost/templates/upload")
         .form([("adl", "1.5")])
-        .attach("template", Attachment::from_data("<template/>", "t.opt"))
+        .attach("file", Attachment::from_data("<template/>", "t.opt"))
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_invalid_messages(&[("adl", "adl")]);
@@ -176,10 +176,10 @@ async fn a_held_id_is_drawn_on_the_file() {
         .post("/templates/upload")
         .header("referer", "http://localhost/templates/upload")
         .form([("adl", "1.4")])
-        .attach("template", Attachment::from_data("<template/>", "t.opt"))
+        .attach("file", Attachment::from_data("<template/>", "t.opt"))
         .cookie(SESSION_COOKIE, &session)
         .await
-        .assert_invalid_messages(&[("template", "held")]);
+        .assert_invalid_messages(&[("file", "held")]);
 }
 
 #[tokio::test]
@@ -192,10 +192,10 @@ async fn a_refused_file_is_drawn_on_the_file() {
         .post("/templates/upload")
         .header("referer", "http://localhost/templates/upload")
         .form([("adl", "1.4")])
-        .attach("template", Attachment::from_data("<template/>", "t.opt"))
+        .attach("file", Attachment::from_data("<template/>", "t.opt"))
         .cookie(SESSION_COOKIE, &session)
         .await
-        .assert_invalid_messages(&[("template", "refused")]);
+        .assert_invalid_messages(&[("file", "refused")]);
 }
 
 #[tokio::test]
@@ -209,7 +209,7 @@ async fn any_other_failure_comes_back_with_its_status() {
         .header("referer", "http://localhost/templates/upload")
         .form([("adl", "2")])
         .attach(
-            "template",
+            "file",
             Attachment::from_data("operational_template", "t.adlt"),
         )
         .cookie(SESSION_COOKIE, &session)

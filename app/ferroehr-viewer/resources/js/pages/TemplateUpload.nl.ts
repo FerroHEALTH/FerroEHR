@@ -28,7 +28,7 @@ export const templateUpload: typeof en.templateUpload = {
     howAudited: 'De upload wordt met uw naam vastgelegd in het auditspoor.',
     errors: {
         adl: 'Kies ADL 1.4 of ADL 2.',
-        template: 'Kies een templatebestand.',
+        file: 'Kies een templatebestand.',
         unread: 'Het bestand kon niet worden gelezen. Kies het opnieuw.',
         held: 'Het CDR heeft al een template met deze id.',
         refused: 'Het CDR weigerde dit bestand als template van deze release.',

@@ -5,6 +5,7 @@ import type * as en from './Archetypes.en';
 
 /** The words of `pages/Archetypes.tsx` in Dutch. */
 export const archetypes: typeof en.archetypes = {
+    upload: 'Een archetype uploaden',
     title: 'Archetypes',
     line: 'De archetypes in het CDR, ADL 1.4 en ADL 2.',
     search: 'Filter op id of concept',

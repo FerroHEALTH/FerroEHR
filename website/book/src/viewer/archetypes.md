@@ -35,3 +35,18 @@ extension):
 
 **Download ADL** saves the source as the CDR stores it, `.adl` for ADL 1.4
 and `.adls` for ADL 2.
+
+## Uploading an archetype
+
+**Upload an archetype** on the list opens `/archetypes/upload`. Choose ADL
+1.4 (`.adl`) or ADL 2 (`.adls`) and one file; the release follows the file's
+ending. Before anything is sent, the page reads the file in the browser and
+shows the archetype's id, concept, lifecycle state, parent and languages, and
+says when the CDR already stores the id.
+
+**Upload the archetype** posts the source as `text/plain` to
+`POST /definition/archetype/adl1.4` or `POST /definition/archetype/adl2`, the
+CDR's extension, and opens the list. The CDR validates the file. An ADL 1.4
+archetype replaces the one stored with the same id; an ADL 2 id the CDR
+already holds is refused (`409`). A refused file is drawn on the file field,
+and nothing is stored.

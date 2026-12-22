@@ -5,6 +5,7 @@ import { grants } from '@/pages/Access/Grants.en';
 import { registers } from '@/pages/Access/Registers.en';
 import { role } from '@/pages/Access/Role.en';
 import { archetype } from '@/pages/Archetype.en';
+import { archetypeUpload } from '@/pages/ArchetypeUpload.en';
 import { archetypes } from '@/pages/Archetypes.en';
 import { dashboard } from '@/pages/Dashboard.en';
 import { error } from '@/pages/Error.en';
@@ -85,6 +86,7 @@ export const en = {
         storedQueries: 'Stored queries',
         tags: 'Tags',
         templates: 'Templates',
+        uploadArchetype: 'Upload',
         uploadTemplate: 'Upload',
         versions: 'Versions',
     },
@@ -102,6 +104,7 @@ export const en = {
         rule: 'This deployment must not hold real patient data.',
     },
     notices: {
+        archetypeUploaded: 'The CDR stored the archetype.',
         compositionCreated: 'The CDR committed the composition.',
         compositionHeld: 'The CDR holds the composition from the person.',
         compositionSaved: 'The CDR saved the new version of the composition.',
@@ -192,6 +195,7 @@ export const en = {
     accessLog,
     accessLogEntry,
     archetype,
+    archetypeUpload,
     archetypes,
     composition,
     compositionEdit,
