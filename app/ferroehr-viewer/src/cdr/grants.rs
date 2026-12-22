@@ -34,7 +34,8 @@ use openehr_rm::v1_2::demographic::party::Party;
 use serde::Deserialize as _;
 use uuid::Uuid;
 
-use crate::cdr::parties::{PartyKind, elements, id_text, object_id, party_name, text_of};
+use crate::cdr::parties::{PartyKind, elements, id_text, object_id, text_of};
+use crate::cdr::party_name::party_name;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The draft access control terminology.

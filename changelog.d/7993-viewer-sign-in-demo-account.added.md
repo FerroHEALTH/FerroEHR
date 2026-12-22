@@ -1,0 +1,1 @@
+- The viewer's sign-in page can show the account of a public demo, with a copy button beside the user name and the password, a note and links. An operator turns it on with `[sign_in.demo_account]`, and the hosted sandbox does.

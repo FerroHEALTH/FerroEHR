@@ -22,6 +22,16 @@ base_url = "https://sandbox.ferroehr.eu/ferroehr/rest/"
 # The CDR account form, checked by the CDR with HTTP Basic.
 basic = true
 
+[sign_in.demo_account]
+# The account the public API takes, shown on the sign-in page to copy.
+username = "ferroehr"
+password = "ferroehr"
+note = "Demo data only, reset every night."
+links = [
+    { label = "API reference", href = "https://sandbox.ferroehr.eu/ferroehr/rest/swagger-ui" },
+    { label = "Documentation", href = "https://ferroehr.eu/docs/latest/" },
+]
+
 [session]
 # The sessions live in the viewer's process: one instance, and a restart
 # signs visitors out (#6721).

@@ -12,6 +12,7 @@ import {
     PageHeader,
     PageTabs,
     StatusBadge,
+    buttonVariants,
     Table,
     TableBody,
     TableCaption,
@@ -26,6 +27,7 @@ import {
     utcDay,
 } from '@ferrohealth/ui';
 import { Head, Link, usePage } from '@inertiajs/react';
+import { PencilIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -85,15 +87,20 @@ type PartyProps = {
     details: Details | null;
 };
 
+/** A column: its title, whether it holds short values on one line, and whether a phone writes it under the first cell. */
+type Column = { title: string; oneLine?: boolean; under?: boolean };
+
 /** A table of `head` over `rows`, the shape every list of this page takes. */
-function Rows({ caption, head, rows }: Readonly<{ caption: string; head: string[]; rows: ReactNode[][] }>) {
+function Rows({ caption, head, rows }: Readonly<{ caption: string; head: Column[]; rows: ReactNode[][] }>) {
     return (
         <Table>
             <TableCaption className="sr-only">{caption}</TableCaption>
             <TableHeader>
                 <TableRow>
-                    {head.map((title) => (
-                        <TableHead key={title}>{title}</TableHead>
+                    {head.map(({ title, under }) => (
+                        <TableHead key={title} phone={under ? 'under' : undefined}>
+                            {title}
+                        </TableHead>
                     ))}
                 </TableRow>
             </TableHeader>
@@ -102,7 +109,20 @@ function Rows({ caption, head, rows }: Readonly<{ caption: string; head: string[
                     // The rows are drawn once from the server's order and never reordered.
                     <TableRow key={row}>
                         {cells.map((cell, column) => (
-                            <TableCell key={column}>{cell}</TableCell>
+                            <TableCell
+                                key={column}
+                                oneLine={head[column]?.oneLine}
+                                phone={head[column]?.under ? 'under' : undefined}
+                                under={
+                                    column === 0
+                                        ? head.flatMap((other, at) =>
+                                              other.under ? [{ label: other.title, value: cells[at] }] : [],
+                                          )
+                                        : undefined
+                                }
+                            >
+                                {cell}
+                            </TableCell>
                         ))}
                     </TableRow>
                 ))}
@@ -144,7 +164,12 @@ function Relationships({ part }: Readonly<{ part: Part<Relationship[]> }>) {
                 ) : (
                     <Rows
                         caption={t.relationships}
-                        head={[t.otherParty, t.relationship, t.direction, t.period]}
+                        head={[
+                            { title: t.otherParty },
+                            { title: t.relationship },
+                            { title: t.direction, oneLine: true, under: true },
+                            { title: t.period, oneLine: true, under: true },
+                        ]}
                         rows={rows.map((row) => [
                             <Link
                                 key="other"
@@ -204,7 +229,7 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
                         ) : (
                             <Rows
                                 caption={t.identifiers}
-                                head={[t.type, t.id, t.issuer]}
+                                head={[{ title: t.type }, { title: t.id }, { title: t.issuer }]}
                                 rows={details.identifiers.map((row) => [
                                     row.kind ?? '',
                                     person ? (
@@ -228,7 +253,11 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
                         ) : (
                             <Rows
                                 caption={t.versions}
-                                head={[t.version, t.saved, t.by]}
+                                head={[
+                                    { title: t.version, oneLine: true },
+                                    { title: t.saved, oneLine: true },
+                                    { title: t.by },
+                                ]}
                                 rows={details.versions.value.map((revision) => [
                                     revision.number === null ? '' : `v${revision.number}`,
                                     revision.commit ? moment(revision.commit.committed) : '',
@@ -279,6 +308,12 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
             title={header.name ?? t.unnamed}
             avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
             description={description}
+            primary={
+                <Link href={partyHref(header.uid, 'edit')} className={buttonVariants()}>
+                    <PencilIcon aria-hidden="true" />
+                    {t.edit}
+                </Link>
+            }
         >
             <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge tone="neutral">{kinds[header.kind] ?? header.kind}</StatusBadge>

@@ -1,0 +1,419 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A record's access settings, drawn and changed.
+//!
+//! `GET /patients/{ehr_id}/access` draws the directives of the current
+//! `EHR_ACCESS` with the versions of it, `GET .../access/edit` the form that
+//! changes them, and `PUT /patients/{ehr_id}/access` commits the next
+//! version.
+//!
+//! The path holds the EHR id the CDR minted and nothing else. The CDR reads
+//! the settings only to the parties that may commit them, and answers the
+//! rest as if the record held none; the page draws that answer as the
+//! CDR's status. A commit keeps every member of the settings and of each
+//! kept directive it does not edit, so the controller's marking and
+//! exclusions travel unchanged, as the CDR's writer gate requires (draft
+//! access control, Reading and Writing the Settings). No directive name or
+//! note reaches a log line.
+
+use std::collections::BTreeSet;
+
+use axum::extract::Path;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::validation::invalid;
+use openehr_base::containers::NonEmptyVec;
+use openehr_base::serde_support::OpenSubtype;
+use openehr_base::v1_3::base_types::identification::terminology_id::TerminologyId;
+use openehr_rm::draft::access_control::access_control::access_directive::AccessDirective;
+use openehr_rm::v1_2::data_types::quantity::date_time::dv_date_time::DvDateTime;
+use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
+use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
+use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
+use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
+use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
+use uuid::Uuid;
+
+use crate::cdr::parties::text_of;
+use crate::cdr::status::{MODIFICATION, audit_details};
+use crate::cdr::{Cdr, CdrError};
+use crate::config::Site;
+use crate::http::handlers::record::header;
+use crate::http::handlers::status::version_refused;
+use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::views::access_settings::{ACCESS_DIRECTIVES, Settings, directive_settings};
+use crate::views::composition::revisions;
+use crate::views::part::Part;
+use crate::views::user::Signed;
+
+/// The access settings write, as the log names it.
+const SAVE_ACCESS: &str = "save the EHR access settings";
+
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}/access", show);
+    route.get("/patients/{ehr_id}/access/edit", edit);
+    route.put("/patients/{ehr_id}/access", update);
+}
+
+/// The kinds of directive the form adds, the `access directive kind` codes
+/// of a directive of an EHR (draft access control, `ACCESS_DIRECTIVE.kind`).
+const KINDS: [&str; 4] = ["consent", "restriction", "opt_out", "delegation"];
+
+/// One directive as the form posts it.
+#[laravel::input]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectiveInput {
+    /// The position of the stored directive the row keeps, `None` for a
+    /// directive the form adds.
+    #[serde(default)]
+    kept: Option<usize>,
+    /// The directive's name.
+    #[validate(required.message("name"))]
+    name: String,
+    /// The kind of an added directive.
+    #[serde(default)]
+    kind: Option<String>,
+    /// The effect of an added directive, `permit` or `deny`.
+    #[serde(default)]
+    effect: Option<String>,
+    /// The first day an added directive is in force.
+    #[serde(default)]
+    from: Option<Date>,
+    /// The last day an added directive is in force.
+    #[serde(default)]
+    until: Option<Date>,
+    /// `emergency_override`.
+    #[serde(default)]
+    emergency: bool,
+}
+
+/// The next version of the settings as the form posts it.
+#[laravel::input]
+#[serde(rename_all = "camelCase")]
+#[validate(anyone)]
+pub struct AccessInput {
+    /// The version the form was drawn from, the one the commit replaces.
+    #[validate(required.message("version"))]
+    version: String,
+    /// The directives of the next version, in their order.
+    #[serde(default)]
+    directives: Vec<DirectiveInput>,
+    /// Why the settings change, the version's audit description.
+    // NOTE: ITS-REST 1.1.0 overview, "openehr-audit-details": the reason travels as a quoted
+    // header value, which ends at a double quote and carries visible ASCII as text.
+    #[validate(
+        required.message("reason"),
+        max_length(500).message("reasonLength"),
+        regex(r"\A[ !#-~]*\z").message("reasonText")
+    )]
+    reason: String,
+}
+
+impl std::fmt::Debug for DirectiveInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DirectiveInput")
+            .field("kept", &self.kept)
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for AccessInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AccessInput")
+            .field("directives", &self.directives.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// `GET /patients/{ehr_id}/access`: the record's access directives and the
+/// versions of its `EHR_ACCESS`, newest first.
+///
+/// # Errors
+/// Fails with a `404` when the CDR holds no EHR `ehr_id`.
+pub async fn show(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path(ehr_id): Path<Uuid>,
+) -> laravel::Result<Page> {
+    let (head, access, history) = futures::join!(
+        cdr.record(&credential, ehr_id),
+        cdr.ehr_access(&credential, ehr_id),
+        cdr.ehr_access_history(&credential, ehr_id),
+    );
+    let record = header(head)?;
+    Ok(inertia::render(
+        "Record/Access",
+        props! {
+            ehrId => ehr_id,
+            record => record,
+            settings => Part::of("EHR access", read(access), |settings| settings),
+            revisions => Part::of("EHR access history", history, |history| revisions(&history)),
+            now => jiff::Timestamp::now().to_string(),
+        },
+    ))
+}
+
+/// `GET /patients/{ehr_id}/access/edit`: the form that commits the next
+/// version of the record's access directives.
+///
+/// # Errors
+/// Fails with a `404` when the CDR holds no EHR `ehr_id`.
+pub async fn edit(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path(ehr_id): Path<Uuid>,
+) -> laravel::Result<Page> {
+    let (head, access) = futures::join!(
+        cdr.record(&credential, ehr_id),
+        cdr.ehr_access(&credential, ehr_id),
+    );
+    let record = header(head)?;
+    Ok(inertia::render(
+        "Record/AccessEdit",
+        props! {
+            ehrId => ehr_id,
+            record => record,
+            settings => Part::of("EHR access", read(access), |settings| settings),
+            now => jiff::Timestamp::now().to_string(),
+        },
+    ))
+}
+
+/// The settings of `access` as the pages draw them; settings the view model
+/// cannot read are the CDR's answer of an unexpected shape.
+fn read(access: Result<EhrAccess, CdrError>) -> Result<Settings, CdrError> {
+    access.and_then(|access| Settings::of(&access).map_err(|_unread| CdrError::Shape))
+}
+
+/// `PUT /patients/{ehr_id}/access`: commits the posted directives as the
+/// version after the one the form was drawn from.
+///
+/// # Errors
+/// Fails validation with `version` when a newer version was saved since the
+/// form was drawn, with `directives` for a directive the form cannot commit,
+/// with `reason` for a reason no header carries, with `scheme` for settings
+/// of another scheme, and with `cdr` for any other refusal or failure of the
+/// CDR.
+pub async fn update(
+    cdr: Inject<Cdr>,
+    site: Inject<Site>,
+    Signed(credential): Signed,
+    Path(ehr_id): Path<Uuid>,
+    Valid(input): Valid<AccessInput>,
+) -> laravel::Result<Redirect> {
+    let Ok(audit) = audit_details(MODIFICATION, input.reason.trim()) else {
+        invalid!(reason => "reasonText");
+    };
+    let current = match cdr.ehr_access(&credential, ehr_id).await {
+        Ok(current) => current,
+        Err(error) => return version_refused(&error, SAVE_ACCESS),
+    };
+    let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
+    let access = edited(current, &input.directives, &zone)?;
+    match cdr
+        .update_ehr_access(&credential, ehr_id, &input.version, &access, &audit)
+        .await
+    {
+        Ok(()) => {
+            Ok(Redirect::to(format!("/patients/{ehr_id}/access")).with(NOTICE, "accessSaved"))
+        }
+        Err(error) => version_refused(&error, SAVE_ACCESS),
+    }
+}
+
+/// `access` with its directives replaced by `rows`: a kept row carries its
+/// stored directive with the name and emergency override the form posts, an
+/// added row a new directive, and every other member of the settings stays
+/// as stored.
+///
+/// # Errors
+/// Fails validation with `scheme` when `access` holds no access directive
+/// settings, and with `directives` for a row the form cannot commit.
+fn edited(
+    mut access: EhrAccess,
+    rows: &[DirectiveInput],
+    zone: &TimeZone,
+) -> laravel::Result<EhrAccess> {
+    let Some(Ok(mut settings)) = access
+        .settings
+        .as_ref()
+        .filter(|settings| settings.type_name() == ACCESS_DIRECTIVES)
+        .map(directive_settings)
+    else {
+        invalid!(scheme => "other");
+    };
+    let stored = settings
+        .directives
+        .take()
+        .map_or_default(NonEmptyVec::into_vec);
+    let node = stored.first().map_or_else(
+        || String::from("at0001"),
+        |directive| directive.archetype_node_id.clone(),
+    );
+    let mut kept = BTreeSet::new();
+    let mut directives = Vec::with_capacity(rows.len());
+    for row in rows {
+        let name = row.name.trim();
+        let directive = match row.kept {
+            Some(position) => {
+                let (Some(directive), true) = (stored.get(position), kept.insert(position)) else {
+                    invalid!(directives => "kept");
+                };
+                let mut directive = directive.clone();
+                if text_of(&directive.name).trim() != name {
+                    directive.name = text(name);
+                }
+                directive.emergency_override = row.emergency;
+                directive
+            }
+            None => added(row, name, &node, zone)?,
+        };
+        directives.push(directive);
+    }
+    settings.directives = NonEmptyVec::new(directives).ok();
+    let Ok(settings) = openehr_its::json::from_canonical_json::<OpenSubtype>(
+        &openehr_its::json::to_canonical_json(&settings),
+    ) else {
+        invalid!(scheme => "other");
+    };
+    access.settings = Some(settings);
+    Ok(access)
+}
+
+/// A `DV_TEXT` of `value`.
+fn text(value: &str) -> DvText {
+    DvText::DvText(DvTextData {
+        value: value.to_owned(),
+        hyperlink: None,
+        formatting: None,
+        mappings: None,
+        language: None,
+        encoding: None,
+    })
+}
+
+/// A `DV_CODED_TEXT` of `code` in `terminology`, its text the code.
+fn coded(code: &str, terminology: &str) -> DvCodedText {
+    DvCodedText {
+        value: code.to_owned(),
+        hyperlink: None,
+        formatting: None,
+        mappings: None,
+        language: None,
+        encoding: None,
+        defining_code: CodePhrase {
+            terminology_id: TerminologyId {
+                value: terminology.to_owned(),
+            },
+            code_string: code.to_owned(),
+            preferred_term: None,
+        },
+    }
+}
+
+/// The directive `row` adds, named `name`, at the archetype node `node`.
+///
+/// A restriction and an opt-out deny (`Restriction_denies`,
+/// `Opt_out_denies_whole_record`), and its period runs from the start of
+/// `from` to the end of `until` in the site's time zone `zone`.
+///
+/// # Errors
+/// Fails validation with `directives` for a kind or effect outside the
+/// codes, a restriction or opt-out that permits, or a period that ends
+/// before it starts.
+fn added(
+    row: &DirectiveInput,
+    name: &str,
+    node: &str,
+    zone: &TimeZone,
+) -> laravel::Result<AccessDirective> {
+    let Some(kind) = row.kind.as_deref().filter(|kind| KINDS.contains(kind)) else {
+        invalid!(directives => "kind");
+    };
+    let Some(effect) = row
+        .effect
+        .as_deref()
+        .filter(|effect| matches!(*effect, "permit" | "deny"))
+    else {
+        invalid!(directives => "effect");
+    };
+    if matches!(kind, "restriction" | "opt_out") && effect != "deny" {
+        invalid!(directives => "effect");
+    }
+    let time_validity = if row.from.is_some() || row.until.is_some() {
+        Some(period(row.from, row.until, zone)?)
+    } else {
+        None
+    };
+    Ok(AccessDirective {
+        name: text(name),
+        archetype_node_id: node.to_owned(),
+        uid: None,
+        links: None,
+        archetype_details: None,
+        feeder_audit: None,
+        kind: coded(kind, "openehr_access"),
+        effect: coded(effect, "HL7_ConsentProvisionType"),
+        applies_to: None,
+        operations: None,
+        purposes: None,
+        data: None,
+        time_validity,
+        emergency_override: row.emergency,
+        exceptions: None,
+        instructed_by: None,
+        instructed: None,
+        legal_grounds: None,
+        evidence: None,
+        identifiers: None,
+        details: None,
+    })
+}
+
+/// The `DV_INTERVAL<DV_DATE_TIME>` from the start of `from` to the end of
+/// `until` in `zone`, open where a day is not given.
+///
+/// # Errors
+/// Fails validation with `directives` when `until` is before `from` or a day
+/// has no start in `zone`.
+fn period(
+    from: Option<Date>,
+    until: Option<Date>,
+    zone: &TimeZone,
+) -> laravel::Result<DvInterval<DvDateTime>> {
+    if let (Some(from), Some(until)) = (from, until)
+        && until < from
+    {
+        invalid!(directives => "period");
+    }
+    let start = |day: Date| {
+        zone.to_timestamp(day.at(0, 0, 0, 0))
+            .map(|start| DvDateTime {
+                normal_status: None,
+                normal_range: None,
+                other_reference_ranges: None,
+                magnitude_status: None,
+                accuracy: None,
+                value: start.to_string(),
+            })
+    };
+    let Ok(lower) = from.map(start).transpose() else {
+        invalid!(directives => "period");
+    };
+    let Ok(upper) = until.map(|day| day.tomorrow().and_then(start)).transpose() else {
+        invalid!(directives => "period");
+    };
+    Ok(DvInterval {
+        lower_unbounded: lower.is_none(),
+        upper_unbounded: upper.is_none(),
+        lower_included: lower.is_some(),
+        upper_included: false,
+        lower,
+        upper,
+    })
+}

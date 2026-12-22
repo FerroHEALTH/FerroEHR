@@ -700,7 +700,13 @@ macro_rules! party_kind_handlers {
                      description = "Committal AUDIT_DETAILS for the CONTRIBUTION this update \
                                     commits, as an attribute-path list; the header MAY \
                                     repeat. `change_type`, `description`, `committer` and \
-                                    `system_id` MAY be supplied; \"The `time_committed` \
+                                    `system_id` MAY be supplied. `change_type` defaults to \
+                                    `251|modification|` and is client-overridable to \
+                                    `250|amendment|` or `253|unknown|`; every other \
+                                    audit_change_type code is a `400`, and `252|synthesis|`, \
+                                    `666|attestation|`, `816|restoration|` and \
+                                    `817|format conversion|` are committed through the \
+                                    CONTRIBUTION endpoint. \"The `time_committed` \
                                     attribute is always set by the server\", and an omitted \
                                     `system_id` MUST default to the server's configured \
                                     identifier (`Requests_and_responses.md` \

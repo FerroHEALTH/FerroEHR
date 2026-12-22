@@ -1,0 +1,363 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The party form over a `wiremock` CDR: a new party is a `POST` of the
+//! Demographic API and its "part of" the `PUT` after it, and an edit is a
+//! `PUT` with `If-Match` that keeps what the form does not hold (ITS-REST
+//! 1.1.0 Demographic API).
+
+use std::collections::BTreeMap;
+use std::error::Error;
+
+use laravel::testing::MakesHttpRequests as _;
+use openehr_its::rest::generated::query::ResultSet;
+use openehr_rm::v1_2::demographic::party::Party;
+use wiremock::matchers::{body_string_contains, header, method, path};
+use wiremock::{Mock, ResponseTemplate};
+
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+
+/// Where the CDR answers an ad hoc query.
+const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
+
+/// The Demographic API at the CDR.
+const DEMOGRAPHIC: &str = "/ferroehr/rest/openehr/v1/demographic";
+
+/// The invented hospital.
+const HOSPITAL: &str = "1f00aa00-0000-4000-8000-000000000001";
+
+/// The invented ward.
+const WARD: &str = "1f00aa00-0000-4000-8000-000000000002";
+
+/// The invented laboratory.
+const LAB: &str = "1f00aa00-0000-4000-8000-000000000006";
+
+/// The invented parties at `rows`.
+fn set_of(rows: &[usize]) -> Result<ResultSet, Box<dyn Error>> {
+    let mut set: ResultSet = serde_json::from_str(&fixture("parties.json")?)?;
+    let all = std::mem::take(&mut set.rows);
+    set.rows = rows
+        .iter()
+        .filter_map(|row| all.get(*row).cloned())
+        .collect();
+    Ok(set)
+}
+
+/// The invented party at `row`.
+fn party(row: usize) -> Result<Party, Box<dyn Error>> {
+    let set = set_of(&[row])?;
+    let cell = set
+        .rows
+        .first()
+        .and_then(|cells| cells.first())
+        .ok_or("no such row")?;
+    Ok(serde_json::from_value(serde_json::to_value(cell)?)?)
+}
+
+/// Answers the query whose text holds `marker` with the parties at `rows`.
+async fn answers(viewer: &Viewer, marker: &str, rows: &[usize]) -> Result<(), Box<dyn Error>> {
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(body_string_contains(marker))
+        .respond_with(ResponseTemplate::new(200).set_body_json(set_of(rows)?))
+        .mount(&viewer.cdr)
+        .await;
+    Ok(())
+}
+
+/// Serves the choices of "part of" and the ward.
+async fn serve_form(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
+    answers(viewer, "CONTAINS ORGANISATION p", &[0, 5]).await?;
+    answers(viewer, "CONTAINS PERSON p", &[2, 3]).await?;
+    answers(viewer, "LIKE $uid", &[1]).await
+}
+
+/// The form of a new laboratory that is part of the hospital.
+fn new_lab() -> BTreeMap<&'static str, String> {
+    BTreeMap::from([
+        ("kind", "ORGANISATION".to_owned()),
+        ("name", "City Lab".to_owned()),
+        ("kindText", "Laboratory".to_owned()),
+        ("issuer", "acme.org".to_owned()),
+        ("identifier", "LAB-07".to_owned()),
+        ("partOf", HOSPITAL.to_owned()),
+        ("partOfKind", "ORGANISATION".to_owned()),
+    ])
+}
+
+/// The ward's form with a new type and address.
+fn edited_ward() -> BTreeMap<&'static str, String> {
+    BTreeMap::from([
+        ("version", format!("{WARD}::example.cdr::3")),
+        ("name", "Ward 4".to_owned()),
+        ("kindText", "Day unit".to_owned()),
+        ("issuer", "acme.unit".to_owned()),
+        ("identifier", "W4".to_owned()),
+        ("address", "Building C".to_owned()),
+        ("partOf", HOSPITAL.to_owned()),
+        ("partOfKind", "ORGANISATION".to_owned()),
+    ])
+}
+
+#[tokio::test]
+async fn the_new_party_form_offers_organisations_and_persons() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await.expect("the CDR answers");
+    let page = viewer
+        .app
+        .get("/parties/new")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("PartyForm")
+        .equals("form.uid", serde_json::Value::Null)
+        .has_count("form.organisations.value", 2)
+        .equals("form.organisations.value.0.name", "Acme Hospital")
+        .equals("form.persons.value.0.kind", "PERSON");
+}
+
+#[tokio::test]
+async fn the_edit_form_shows_the_party_and_the_version_it_saves() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await.expect("the CDR answers");
+    let page = viewer
+        .app
+        .get(format!("/parties/{WARD}/edit"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("PartyForm")
+        .equals("form.uid", WARD)
+        .equals("form.draft.value.name", "Ward 4")
+        .equals("form.draft.value.kindText", "Care unit")
+        .equals("form.draft.value.partOf", HOSPITAL)
+        .equals("form.draft.value.next", 4);
+}
+
+#[tokio::test]
+async fn a_new_party_is_created_then_made_part_of_its_organisation() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(format!("{DEMOGRAPHIC}/organisation")))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .and(body_string_contains("LAB-07"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(party(5).expect("a party")))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(format!("{DEMOGRAPHIC}/organisation/{LAB}")))
+        .and(header(
+            "if-match",
+            format!("\"{LAB}::example.cdr::1\"").as_str(),
+        ))
+        .and(body_string_contains("Part of"))
+        .and(body_string_contains(HOSPITAL))
+        .respond_with(ResponseTemplate::new(200).set_body_json(party(5).expect("a party")))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .post("/parties/new")
+        .header("referer", "http://localhost/parties/new")
+        .form(new_lab())
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!("/parties/{LAB}"));
+}
+
+#[tokio::test]
+async fn a_party_of_no_kind_is_refused_on_the_form() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let mut form = new_lab();
+    form.insert("kind", "PATIENT".to_owned());
+    viewer
+        .app
+        .post("/parties/new")
+        .header("referer", "http://localhost/parties/new")
+        .form(form)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("kind", "kind")]);
+}
+
+#[tokio::test]
+async fn a_role_without_a_performer_is_refused_on_the_form() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let mut form = new_lab();
+    form.insert("kind", "ROLE".to_owned());
+    form.remove("partOf");
+    viewer
+        .app
+        .post("/parties/new")
+        .header("referer", "http://localhost/parties/new")
+        .form(form)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("partOf", "performer")]);
+}
+
+#[tokio::test]
+async fn a_party_the_cdr_refuses_carries_its_status() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(format!("{DEMOGRAPHIC}/organisation")))
+        .respond_with(ResponseTemplate::new(422))
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .post("/parties/new")
+        .header("referer", "http://localhost/parties/new")
+        .form(new_lab())
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("cdr", "refused:422")]);
+}
+
+#[tokio::test]
+async fn an_edit_puts_the_next_version_and_keeps_what_the_form_does_not_hold() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await.expect("the CDR answers");
+    Mock::given(method("PUT"))
+        .and(path(format!("{DEMOGRAPHIC}/group/{WARD}")))
+        .and(header(
+            "if-match",
+            format!("\"{WARD}::example.cdr::3\"").as_str(),
+        ))
+        .and(body_string_contains("Day unit"))
+        .and(body_string_contains("Building C"))
+        .and(body_string_contains("+31 20 555 0104"))
+        .and(body_string_contains("Consults"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(party(1).expect("a party")))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .put(format!("/parties/{WARD}"))
+        .header("referer", format!("http://localhost/parties/{WARD}/edit"))
+        .form(edited_ward())
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!("/parties/{WARD}/details"));
+}
+
+#[tokio::test]
+async fn a_newer_version_of_the_party_keeps_the_input_and_says_so() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await.expect("the CDR answers");
+    Mock::given(method("PUT"))
+        .and(path(format!("{DEMOGRAPHIC}/group/{WARD}")))
+        .respond_with(ResponseTemplate::new(412))
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .put(format!("/parties/{WARD}"))
+        .header("referer", format!("http://localhost/parties/{WARD}/edit"))
+        .form(edited_ward())
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("version", "stale")]);
+}
+
+/// Serves the ward and choices of "part of" that do not hold its hospital,
+/// as in a store of more organisations than the form offers.
+async fn serve_form_without_the_hospital(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
+    answers(viewer, "CONTAINS ORGANISATION p", &[5]).await?;
+    answers(viewer, "CONTAINS PERSON p", &[2, 3]).await?;
+    answers(viewer, "LIKE $uid", &[1]).await?;
+    answers(viewer, "LIKE $p0", &[0]).await
+}
+
+/// The ward's form as it is drawn, with `part_of` as its part of.
+fn untouched_ward(part_of: &str) -> BTreeMap<&'static str, String> {
+    BTreeMap::from([
+        ("version", format!("{WARD}::example.cdr::3")),
+        ("name", "Ward 4".to_owned()),
+        ("kindText", "Care unit".to_owned()),
+        ("issuer", "acme.unit".to_owned()),
+        ("identifier", "W4".to_owned()),
+        ("address", "Building B, floor 4".to_owned()),
+        ("partOf", part_of.to_owned()),
+        ("partOfKind", String::new()),
+    ])
+}
+
+/// The party the CDR is sent when the ward's form is saved as `form`.
+async fn saved(form: BTreeMap<&'static str, String>) -> Result<Party, Box<dyn Error>> {
+    let viewer = Viewer::start().await?;
+    let (session, _) = viewer.sign_in().await?;
+    serve_form_without_the_hospital(&viewer).await?;
+    Mock::given(method("PUT"))
+        .and(path(format!("{DEMOGRAPHIC}/group/{WARD}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(party(1)?))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .put(format!("/parties/{WARD}"))
+        .header("referer", format!("http://localhost/parties/{WARD}/edit"))
+        .form(form)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!("/parties/{WARD}/details"));
+    let received = viewer.cdr.received_requests().await.unwrap_or_default();
+    let sent = received
+        .iter()
+        .find(|request| request.method.as_str() == "PUT")
+        .ok_or("no PUT was sent")?;
+    Ok(openehr_its::json::from_canonical_slice(&sent.body)?)
+}
+
+#[tokio::test]
+async fn the_edit_form_names_a_part_of_its_choices_do_not_hold() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form_without_the_hospital(&viewer)
+        .await
+        .expect("the CDR answers");
+    viewer
+        .app
+        .get(format!("/parties/{WARD}/edit"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .has_count("form.organisations.value", 1)
+        .equals("form.draft.value.partOf", HOSPITAL)
+        .equals("form.draft.value.partOfName", "Acme Hospital")
+        .has_count("form.draft.value.fixed", 0);
+}
+
+#[tokio::test]
+async fn a_party_saved_untouched_is_sent_as_it_was_read() {
+    let stored = party(1).expect("a party");
+    let named = saved(untouched_ward(HOSPITAL)).await.expect("a save");
+    assert_eq!(named, stored);
+    let unnamed = saved(untouched_ward("")).await.expect("a save");
+    assert_eq!(
+        unnamed, stored,
+        "an answer that names no party removes none"
+    );
+}
+
+#[tokio::test]
+async fn part_of_is_removed_only_when_none_is_chosen() {
+    let kept = |party: &Party| format!("{party:?}").matches("Part of").count();
+    assert_eq!(kept(&party(1).expect("a party")), 1);
+    let without = saved(untouched_ward("none")).await.expect("a save");
+    assert_eq!(kept(&without), 0);
+}

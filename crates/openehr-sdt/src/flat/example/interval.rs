@@ -46,7 +46,7 @@ pub(super) fn emit_shared_limit(
         return false;
     };
     put(out, prefix, "magnitude", json!(magnitude));
-    put(out, prefix, "unit", json!(unit));
+    put(out, prefix, "units", json!(unit));
     true
 }
 

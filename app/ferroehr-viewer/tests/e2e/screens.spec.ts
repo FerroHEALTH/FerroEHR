@@ -179,6 +179,7 @@ test('the compositions of a record narrowed by a template', async ({ page }) => 
     await page.getByRole('option', { name: 'example.vital_signs.v2' }).click();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: /Template/ })).toHaveText(/Template\s*1/);
+    await expect(page.getByRole('link', { name: 'Vital signs' }).first()).toBeVisible();
     await capture(page, 'record-compositions-narrowed');
 });
 
@@ -195,15 +196,45 @@ test('a composition read by template path', async ({ page }) => {
     await capture(page, 'composition-document');
 });
 
-test('a composition held from the person', async ({ page }) => {
-    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
-    await page.getByRole('link', { name: 'Vital signs' }).first().click();
-    await page.getByRole('button', { name: 'Hold from the person' }).click();
-    await page.getByLabel('Basis').fill('Result to be discussed in person');
-    await page.getByLabel('Until').fill('2026-12-21');
-    await capture(page, 'composition-hold', { fullPage: false });
-    await page.getByRole('button', { name: 'Hold composition' }).click();
+test('the legal marks of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/legal-marks');
+    await expect(page.getByRole('heading', { name: 'Restriction of processing' })).toBeVisible();
+    await expect(page.getByText('Accuracy contested by the person')).toBeVisible();
+    await expect(page.getByText('Stands', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Laboratory results' })).toBeVisible();
+    await capture(page, 'record-legal-marks');
+    await page.getByRole('button', { name: 'Place a restriction' }).click();
+    const restrict = page.getByRole('alertdialog', { name: 'Place a restriction of processing' });
+    await restrict.getByLabel('Covers').click();
+    await page.getByRole('option', { name: /^Admission note/ }).click();
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await restrict.getByLabel('Ground').click();
+    await page.getByRole('option', { name: 'Accuracy contested by the person' }).click();
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await restrict.getByLabel('Note').fill('Contested at the desk');
+    await restrict.getByLabel('Ground').hover();
+    await capture(page, 'record-legal-marks-restrict', { fullPage: false });
+    await restrict.getByRole('button', { name: 'Place restriction' }).click();
+    await expect(page.getByText('The CDR placed the restriction.')).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toBeHidden();
+    await page.getByRole('button', { name: 'Hold a composition' }).click();
+    const hold = page.getByRole('alertdialog', { name: 'Hold a composition from the person' });
+    await hold.getByLabel('Composition').click();
+    await page.getByRole('option', { name: /^Laboratory results/ }).click();
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await hold.getByLabel('Basis').fill('Result to be discussed in person');
+    await hold.getByLabel('Until').fill('2026-12-21');
+    await capture(page, 'record-legal-marks-hold', { fullPage: false });
+    await hold.getByRole('button', { name: 'Hold composition' }).click();
     await expect(page.getByText('The CDR holds the composition from the person.')).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toBeHidden();
+    await page.getByRole('button', { name: 'Record an objection' }).click();
+    await page.getByRole('button', { name: 'Record objection' }).click();
+    await expect(page.getByText('The CDR recorded the objection.')).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toBeHidden();
+    await page.getByRole('button', { name: 'Release…' }).click();
+    await page.getByRole('button', { name: 'Release composition' }).click();
+    await expect(page.getByText('The CDR released the composition to the person.')).toBeVisible();
 });
 
 test('the versions of a composition', async ({ page }) => {
@@ -277,7 +308,7 @@ test('the status of a record and its versions', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'Status', exact: true }).click();
     await expect(page.getByText('Queryable set to yes')).toBeVisible();
-    await expect(page.getByText('example.cdr', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('example.cdr', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'record-status');
 });
 
@@ -306,6 +337,29 @@ test('the contributions of a record', async ({ page }) => {
     await expect(page.getByRole('listbox')).toHaveCount(0);
     await expect(page.getByRole('cell', { name: 'Dr Pat Example' })).toHaveCount(1);
     await capture(page, 'record-contributions-narrowed');
+});
+
+test('the access settings of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Access', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'Mental health notes hidden' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Restriction on mental health notes' })).toBeVisible();
+    await capture(page, 'record-access');
+});
+
+test('new access settings are committed with a note', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access');
+    await page.getByRole('link', { name: 'Edit settings' }).click();
+    await expect(page.getByRole('heading', { name: 'Commit new access settings' })).toBeVisible();
+    await page.getByRole('button', { name: 'Remove directive 2' }).click();
+    await page.getByRole('button', { name: 'Add a directive' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a directive' });
+    await dialog.getByLabel('Name').fill('Share everything with the GP');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByLabel('Note').fill('Patient asked on the phone to share everything with the GP.');
+    await capture(page, 'record-access-edit');
+    await page.getByRole('button', { name: 'Commit version 3' }).click();
+    await expect(page.getByText('The CDR saved the new version of the access settings.')).toBeVisible();
 });
 
 test('the tags of a record', async ({ page }) => {
@@ -364,6 +418,73 @@ test('the access log of a record and one entry', async ({ page }) => {
     await expect(page.getByRole('heading', { name: /^Read by Dr Pat Example/ })).toBeVisible();
     await expect(page.getByText('example-epd')).toBeVisible();
     await capture(page, 'record-access-log-entry');
+});
+
+test('the directory of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Directory', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Show one folder by path' }).fill('/Episodes/Admission 16 Dec 2026');
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Admission note' })).toBeVisible();
+    await expect(page).toHaveURL(/folder=0\.0$/);
+    await capture(page, 'record-directory');
+    await page.getByRole('button', { name: 'Restore…' }).first().click();
+    await expect(page.getByRole('alertdialog', { name: 'Restore version 2?' })).toHaveCSS('opacity', '1');
+    await capture(page, 'record-directory-restore');
+    await page.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(page.getByText('The CDR saved the older version as a new one.')).toBeVisible();
+});
+
+test('the directory of a record is edited', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/directory');
+    await page.getByRole('link', { name: 'Edit the directory' }).click();
+    const names = page.getByRole('textbox', { name: 'Folder name' });
+    await expect(names).toHaveCount(4);
+    await page.getByRole('button', { name: 'Move this folder: Correspondence', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Move up' }).click();
+    await expect(names.first()).toHaveValue('Correspondence');
+    await page.getByRole('button', { name: 'Add a top folder' }).click();
+    await page.getByRole('textbox', { name: 'Reason' }).fill('Added a folder for the research consent forms.');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page.getByText('Name this folder.')).toBeVisible();
+    await names.last().fill('Research consent');
+    await expect(page.getByText('Name this folder.')).toHaveCount(0);
+    await capture(page, 'record-directory-edit');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page.getByText('The CDR saved the new version of the directory.')).toBeVisible();
+});
+
+test('the care relationships of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Care', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'Ward 4 nursing team' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Consultant' })).toHaveCount(0);
+    await capture(page, 'record-care');
+    await page.getByRole('switch', { name: 'Ended ones too' }).click();
+    await expect(page.getByText('Ended', { exact: true })).toBeVisible();
+    await capture(page, 'record-care-ended');
+});
+
+test('a care relationship is added', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/care');
+    await page.getByRole('button', { name: 'Add a care relationship' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Add a care relationship' });
+    await sheet.getByRole('button', { name: 'Add relationship' }).click();
+    await expect(sheet.getByText('Choose a carer.')).toBeVisible();
+    await expect(sheet.getByText('Choose a provider.')).toBeVisible();
+    await sheet.getByRole('searchbox', { name: 'Carer' }).fill('Pat');
+    await sheet.getByRole('searchbox', { name: 'Carer' }).press('Enter');
+    await sheet.getByRole('list', { name: 'Carer' }).getByRole('button').first().click();
+    await sheet.getByRole('combobox', { name: 'Care role' }).click();
+    await page.getByRole('option', { name: 'consultant · CON' }).click();
+    await sheet.getByRole('searchbox', { name: 'Provider' }).fill('Acme');
+    await sheet.getByRole('searchbox', { name: 'Provider' }).press('Enter');
+    await sheet.getByRole('list', { name: 'Provider' }).getByRole('button').first().click();
+    await expect(sheet.getByText(/^Choose a /)).toHaveCount(0);
+    await capture(page, 'record-care-add');
+    await sheet.getByRole('button', { name: 'Add relationship' }).click();
+    await expect(page.getByText('The CDR added the care relationship.')).toBeVisible();
+    await expect(sheet).toHaveCount(0);
 });
 
 test('a record is deleted after its id is typed', async ({ page }) => {
@@ -425,6 +546,85 @@ test('the versions of a stored query compared', async ({ page }) => {
     await expect(page.getByRole('cell', { name: '1.0.0', exact: true })).toBeVisible();
     await expect(page.getByText('+ WHERE c/context/start_time/value >= $since')).toBeVisible();
     await capture(page, 'stored-query-versions');
+});
+
+test('a query is built from a template and runs', async ({ page }) => {
+    await page.goto('/queries/build');
+    await page.getByRole('combobox', { name: 'Template' }).click();
+    await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
+    await expect(page.getByRole('radio', { name: /Data points/ })).toBeChecked();
+    await page.getByRole('combobox', { name: 'Data point' }).first().click();
+    await page.getByRole('option', { name: /^Systolic/ }).click();
+    await page.getByRole('button', { name: 'Add a condition' }).click();
+    await page.getByRole('combobox', { name: 'Data point' }).nth(1).click();
+    await page.getByRole('option', { name: /^Systolic/ }).click();
+    await page.getByRole('textbox', { name: 'Value', exact: true }).fill('120');
+    await expect(
+        page.getByText('AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1'),
+    ).toBeVisible();
+    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByRole('cell', { name: '131' })).toBeVisible();
+    await capture(page, 'query-build');
+});
+
+test('a cohort is counted criterion by criterion', async ({ page }) => {
+    await page.goto('/queries/cohort');
+    await expect(page.getByText('of 12,408 EHRs')).toBeVisible();
+    const add = async (kind: string) => {
+        await page.getByRole('button', { name: 'Add a criterion' }).click();
+        await page.getByRole('menuitem', { name: kind }).click();
+    };
+    await add('Problem');
+    await page.getByRole('textbox', { name: 'SNOMED CT concept' }).fill('233604007');
+    await add('Result');
+    await page.getByRole('textbox', { name: 'Analyte' }).fill('CRP');
+    await page.getByRole('textbox', { name: 'Above' }).fill('100');
+    await page.getByRole('textbox', { name: 'Unit' }).fill('mg/L');
+    await add('Age');
+    await page.getByRole('button', { name: 'Count', exact: true }).click();
+    await expect(page.getByText('CRP above 100 mg/L in the last 30 days', { exact: false })).toBeVisible();
+    await expect(page.getByText('412', { exact: true })).toBeVisible();
+    await expect(page.getByText('38', { exact: true })).toBeVisible();
+    await expect(page.getByText('fewer than 10').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Show the AQL' }).click();
+    await expect(page.getByRole('region', { name: 'AQL' })).toContainText('COUNT(DISTINCT e/ehr_id/value)');
+    await capture(page, 'cohort');
+});
+
+test('an AQL query is checked as it is written and runs with its parameters', async ({ page }) => {
+    await page.goto('/queries/aql');
+    const editor = page.getByRole('textbox', { name: 'AQL', exact: true });
+    await editor.fill('SELECT e/ehr_id/value AS ehr\nFORM EHR e');
+    await expect(page.getByText('FORM is not expected here.')).toBeVisible();
+    await editor.fill(
+        [
+            'SELECT e/ehr_id/value AS ehr, c/context/start_time/value AS time,',
+            '  o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS weight',
+            'FROM EHR e CONTAINS COMPOSITION c',
+            '  CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_weight.v2]',
+            'WHERE c/context/start_time/value >= $since',
+        ].join('\n'),
+    );
+    await expect(page.getByText('Valid AQL 1.1. One parameter: $since.')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Value of $since' }).fill('2026-11-01');
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByRole('cell', { name: /72\.4/ })).toBeVisible();
+    await capture(page, 'query-aql');
+});
+
+test('an AQL query is saved to the CDR as a stored query', async ({ page }) => {
+    await page.goto('/queries/aql?from=org.example.vitals::latest_blood_pressure');
+    await expect(page.getByText('Valid AQL 1.1. 2 parameters: $ehr_id, $since.')).toBeVisible();
+    await page.getByRole('button', { name: 'Save to the CDR' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Save to the CDR as a stored query' });
+    await dialog.getByRole('textbox', { name: 'Namespace', exact: true }).fill('org.example.vitals');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('latest_blood_pressure');
+    await dialog.getByRole('textbox', { name: 'Version', exact: true }).fill('1.2.0');
+    await expect(dialog.getByText('Saves as org.example.vitals::latest_blood_pressure 1.2.0')).toBeVisible();
+    await capture(page, 'save-query', { fullPage: false });
+    await dialog.getByRole('button', { name: 'Save query' }).click();
+    await expect(page).toHaveURL(/\/queries\/stored\/org\.example\.vitals::latest_blood_pressure$/);
 });
 
 test('the preferences page', async ({ page }) => {
@@ -566,6 +766,13 @@ test.describe('another CDR account', () => {
     });
 });
 
+test('a visit names the page it leaves', async ({ page }) => {
+    await page.goto('/preferences');
+    const visit = page.waitForRequest((request) => new URL(request.url()).pathname === '/help');
+    await page.getByRole('link', { name: 'About', exact: true }).click();
+    expect((await visit).headers()['x-viewer-page']).toBe('/preferences');
+});
+
 test('no response is stored by a cache', async ({ page }) => {
     const answer = await page.goto('/');
     expect(answer?.headers()['cache-control']).toBe('no-store');
@@ -585,6 +792,38 @@ test.describe('signed out', () => {
         await page.goto('/sign-in');
         await expect(page.getByText('Continue with FerroSMART').first()).toBeVisible();
         await capture(page, 'sign-in');
+    });
+
+    test('the hosted sandbox shows its demo account, ready to copy', async ({ page, context }, info) => {
+        const sandbox = 'http://127.0.0.1:8010';
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: sandbox });
+        // The width of a common laptop window; the phone keeps its own.
+        if (info.project.name !== 'phone') await page.setViewportSize({ width: 1508, height: 900 });
+        await page.goto(`${sandbox}/sign-in`);
+        await expect(page.getByText('Demo data only, reset every night.')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'API reference' })).toHaveAttribute(
+            'href',
+            'https://sandbox.ferroehr.eu/ferroehr/rest/swagger-ui',
+        );
+        await expect(page.getByRole('link', { name: 'Documentation' })).toHaveAttribute(
+            'href',
+            'https://ferroehr.eu/docs/latest/',
+        );
+        await capture(page, 'sign-in-demo');
+        for (const name of ['Copy username', 'Copy password']) {
+            await page.evaluate(() => navigator.clipboard.writeText(''));
+            await page.getByRole('button', { name }).click();
+            await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), name).toBe('ferroehr');
+        }
+        const announced = page.locator('[data-sonner-toast][data-front="true"]');
+        await expect(announced).toContainText('Copied');
+        await expect(announced, 'the announcement has faded in').toHaveCSS('opacity', '1');
+        await capture(page, 'sign-in-demo-copied', { fullPage: false });
+        if (info.project.name === 'phone') {
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await page.reload();
+            await capture(page, 'sign-in-demo-dark');
+        }
     });
 
     test('a CDR account signs in', async ({ page }) => {
@@ -616,11 +855,65 @@ test.describe('signed out', () => {
     });
 });
 
+test('the audit trail', async ({ page }) => {
+    await page.goto('/audit');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+    await expect(page.getByText('Jordan Sample').first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('SYN-000-4821')).toHaveCount(0);
+    await expect(page.getByText('Reading the audit trail is itself logged.')).toBeVisible();
+    await capture(page, 'audit');
+});
+
+test('the audit trail narrowed to its failures', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByRole('button', { name: 'Outcome' }).click();
+    await page.getByRole('option', { name: 'Failures' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Minor failure').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    await capture(page, 'audit-failures');
+});
+
+test('the audit trail narrowed to one principal', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByPlaceholder('Principal…').fill('svc-lab-interface');
+    await page.getByPlaceholder('Principal…').press('Enter');
+    await expect(page).toHaveURL(/principal=svc-lab-interface/);
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    await expect(page.getByText('svc-lab-interface').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'audit-principal');
+});
+
+test('the audit trail exported as the FHIR Bundle of the CDR', async ({ page }) => {
+    await page.goto('/audit?failures=true');
+    const link = page.getByRole('link', { name: 'Export' });
+    const href = await link.getAttribute('href');
+    expect(href).toMatch(/^\/audit\/export\?.*failures=true/);
+    const answer = await page.request.get(href ?? '');
+    expect(answer.headers()['content-type']).toBe('application/fhir+json');
+    expect(answer.headers()['cache-control']).toBe('no-store');
+    expect((await answer.json()).resourceType).toBe('Bundle');
+    const downloaded = page.waitForEvent('download');
+    await link.click();
+    expect((await downloaded).suggestedFilename()).toMatch(/^audit-trail-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.json$/);
+});
+
+test('retention', async ({ page }) => {
+    await page.goto('/retention');
+    await expect(page.getByRole('heading', { level: 1, name: 'Retention' })).toBeVisible();
+    await expect(page.getByText('WGBO art. 7:454 lid 3 BW, minors').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('30 years').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Jordan Sample' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Robin Example' })).toBeVisible();
+    await capture(page, 'retention');
+});
+
 test('the party list', async ({ page }) => {
     await page.goto('/parties');
     await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
     await expect(page.locator('#main').getByText('Acme Hospital')).toBeVisible();
-    await expect(page.getByText('Healthcare provider')).toBeVisible();
+    await expect(page.getByText('Healthcare provider').filter({ visible: true })).toBeVisible();
     await expect(page.getByText('1,206 parties')).toBeVisible();
     await capture(page, 'parties');
 });
@@ -662,7 +955,7 @@ test('the registers of the access policy', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Registers' })).toBeVisible();
     await expect(page.getByText('Professionals')).toBeVisible();
     await expect(page.getByText('4,210')).toBeVisible();
-    await expect(page.getByText('Parties of kind Group')).toBeVisible();
+    await expect(page.getByText('Parties of kind Group').filter({ visible: true })).toBeVisible();
     await capture(page, 'registers');
 });
 
@@ -717,4 +1010,55 @@ test('a person', async ({ page }) => {
     await expect(page.getByText('SYN-BIG-2210')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Ward 4' })).toBeVisible();
     await capture(page, 'person');
+});
+
+test('a role is given to a party with its days and reason', async ({ page }) => {
+    await page.goto('/access-policy/grants');
+    await page.getByRole('button', { name: 'Give a grant' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Give a grant' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('searchbox').fill('Lee');
+    await dialog.getByRole('searchbox').press('Enter');
+    await dialog.getByRole('button', { name: 'Lee Sample · Person' }).click();
+    await dialog.getByRole('combobox', { name: 'Role' }).click();
+    await page.getByRole('option', { name: 'Attending physician' }).click();
+    await dialog.getByLabel('From').fill('2027-01-01');
+    await dialog.getByLabel('Reason').fill('Joins Ward 4 from 1 January.');
+    await capture(page, 'give-grant', { fullPage: false });
+    await dialog.getByRole('button', { name: 'Give grant', exact: true }).click();
+    await expect(page.getByText('The CDR gave the role.')).toBeVisible();
+});
+
+test('a name in several parts is locked on the edit form', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003/edit');
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit Dr Pat Example' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeDisabled();
+    await expect(
+        page.getByText('This party holds it in a form this page cannot change, so it stays as it is.'),
+    ).toBeVisible();
+    await capture(page, 'party-edit-locked');
+});
+
+test('a new party', async ({ page }) => {
+    await page.goto('/parties');
+    await page.getByRole('link', { name: 'New party' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'New party' })).toBeVisible();
+    await page.getByLabel('Name', { exact: true }).fill('Ward 5');
+    await page.getByLabel('Type').fill('Care unit');
+    await page.getByLabel('Identifier namespace').fill('acme.unit');
+    await page.getByLabel('Identifier', { exact: true }).fill('W5');
+    await capture(page, 'party-new');
+    await page.getByRole('button', { name: 'Create party' }).click();
+    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002$/);
+});
+
+test('editing a party', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002');
+    await page.getByRole('link', { name: 'Edit' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit Ward 4' })).toBeVisible();
+    await expect(page.getByLabel('Type')).toHaveValue('Care unit');
+    await expect(page.getByLabel('Part of')).toHaveText(/Acme Hospital/);
+    await capture(page, 'party-edit');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002\/details$/);
 });

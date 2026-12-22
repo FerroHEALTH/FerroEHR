@@ -22,13 +22,20 @@ import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { flagOf, type Flag } from '@/lib/clinical';
+import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { Analyte, Part, PatientRow } from '@/types/view';
 
 /** The page's props (`handlers::record::results`). */
-type Props = { ehrId: string; record: Part<PatientRow>; results: Part<Analyte[]>; now: string };
+type Props = {
+    ehrId: string;
+    record: Part<PatientRow>;
+    results: Part<Analyte[]>;
+    units: Record<string, string>;
+    now: string;
+};
 
 /** The results of one analyte, newest first. */
 type Series = { name: string; rows: Analyte[] };
@@ -130,7 +137,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                 <TableBody>
                     {series.rows.map((row, index) => (
                         <TableRow key={`${row.composition ?? ''}${row.time ?? ''}${index}`}>
-                            <TableCell className="text-muted-foreground whitespace-nowrap">
+                            <TableCell oneLine className="text-muted-foreground">
                                 {row.time === null ? (
                                     ''
                                 ) : row.composition ? (
@@ -141,10 +148,10 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                                     moment(row.time)
                                 )}
                             </TableCell>
-                            <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">
+                            <TableCell oneLine className="text-right font-medium tabular-nums">
                                 {`${magnitude(row.value)} ${row.units ?? ''}`.trim()}
                             </TableCell>
-                            <TableCell>
+                            <TableCell oneLine>
                                 <FlagBadge flag={flagOf(row)} />
                             </TableCell>
                             <TableCell phone="hide">{row.laboratory ?? ''}</TableCell>
@@ -161,10 +168,10 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
  * for the one picked its results over time against the upper reference limit and as a table. Each
  * result opens the composition that holds it.
  */
-export default function RecordResults({ ehrId, record, results, now }: Readonly<Props>) {
+export default function RecordResults({ ehrId, record, results, units, now }: Readonly<Props>) {
     const t = useViewerMessages().results;
     const { number, date } = useFormat();
-    const all = results.state === 'read' ? seriesOf(results.value, t.unnamed) : [];
+    const all = results.state === 'read' ? seriesOf(withPrintSymbols(results.value, units), t.unnamed) : [];
     const [picked, setPicked] = useState<string | null>(null);
     const shown = all.find((series) => series.name === picked) ?? all[0];
     return (

@@ -85,12 +85,8 @@ pub enum XmlError {
     /// A mandatory child element is absent from the element the reader just
     /// finished. Carries where that element sits in the document and which
     /// class attribute the child realises, so an author can find an element
-    /// that is not there by the element that should hold it, and the remedy
-    /// where the absent element has one.
-    #[error(
-        "{location} is missing mandatory child <{child}> ({owner}.{child}){}",
-        missing_child_remedy(.location, .owner, .child)
-    )]
+    /// that is not there by the element that should hold it.
+    #[error("{location} is missing mandatory child <{child}> ({owner}.{child})")]
     MissingChild {
         /// The element that should hold the child.
         location: Box<Location>,
@@ -131,17 +127,19 @@ pub enum XmlError {
         /// The undeclared element's name.
         child: String,
     },
-    /// A tool-emitted extension element no schema declares carries a value that
-    /// would change the constraint's meaning (a `match_negated` of `true`), which
-    /// this reader cannot honour.
-    #[error("<{element}> = {value:?} under {owner} is a tool extension no schema defines")]
-    UnsupportedExtension {
+    /// An element the schema declares with a `fixed` value carries another one
+    /// (XML Schema 1.1 Part 1 §3.3.4.3), such as a `match_negated` of `true`,
+    /// which AOM 1.4 cannot express.
+    #[error("<{element}> under {owner} is {value}, the schema fixes it to {fixed}")]
+    FixedValue {
         /// The type the element was found under.
         owner: String,
-        /// The extension element's name.
+        /// The element's name.
         element: String,
         /// The value it carried.
-        value: String,
+        value: bool,
+        /// The value the schema fixes.
+        fixed: bool,
     },
     /// The document's root element is not the global element the schema
     /// publishes for the type being read.
@@ -751,17 +749,6 @@ impl std::fmt::Display for Location {
     }
 }
 
-/// The fix for an absent mandatory child the document's author can act on,
-/// appended to the refusal, or the empty string where there is none.
-fn missing_child_remedy(location: &Location, owner: &str, child: &str) -> &'static str {
-    if location.element == "symbol" && owner == "DV_CODED_TEXT" && child == "value" {
-        ". Add <value/> (empty is valid; the rubric is resolved from term_definitions; \
-         the ITS-XML profile schema requires the element on an ordinal symbol, see #3401)"
-    } else {
-        ""
-    }
-}
-
 /// One open element while reading: what a [`Location`] is built from, plus
 /// the per-name count of the children seen so far, which gives each child its
 /// sibling ordinal. An element has few distinct child names, so the counts are
@@ -998,6 +985,25 @@ impl<'a> XmlReader<'a> {
         }
     }
 
+    /// The local name of the first child element of the element just opened,
+    /// without reading past it; `None` when it has none.
+    ///
+    /// # Errors
+    /// Propagates parse errors.
+    pub fn first_child_name(&self) -> Result<Option<String>, XmlError> {
+        let mut ahead = self.r.clone();
+        loop {
+            match ahead
+                .read_event()
+                .map_err(|e| XmlError::parse_source("reading the next XML event", e))?
+            {
+                Event::Start(e) => return Ok(Some(e.local_name().as_ref().to_owned())),
+                Event::End(_) | Event::Eof => return Ok(None),
+                _ => {}
+            }
+        }
+    }
+
     /// Consume the rest of the current element's subtree (its start already read).
     ///
     /// # Errors
@@ -1119,25 +1125,43 @@ pub fn read_value_wrapped(reader: &mut XmlReader, start: &StartTag) -> Result<St
     value.ok_or_else(|| reader.missing_child(&start.name, "value"))
 }
 
-/// Read a tool-emitted extension element whose only accepted value is `false`.
+/// Read an `xs:boolean` element the schema fixes to `fixed`. It says nothing
+/// a reader keeps, so only a different value matters.
 ///
 /// # Errors
-/// [`XmlError::UnsupportedExtension`] for any value other than `false`, and the
-/// parse errors of the text read.
-pub fn read_false_extension(
+/// [`XmlError::FixedValue`] for the other value, and the parse errors of the
+/// boolean read.
+pub fn read_fixed_boolean(
     reader: &mut XmlReader,
     start: &StartTag,
     owner: &str,
+    fixed: bool,
 ) -> Result<(), XmlError> {
-    let value = String::from_xml(reader, start)?;
-    if value.trim() == "false" {
+    let value = bool::from_xml(reader, start)?;
+    if value == fixed {
         return Ok(());
     }
-    Err(XmlError::UnsupportedExtension {
+    Err(XmlError::FixedValue {
         owner: owner.to_owned(),
         element: start.name.clone(),
-        value: value.trim().to_owned(),
+        value,
+        fixed,
     })
+}
+
+/// Read the text of an element whose simple type has `xs:minLength` 1.
+///
+/// # Errors
+/// [`XmlError::Content`] for an empty text, and the parse errors of the text
+/// read.
+pub fn read_nonempty_text(reader: &mut XmlReader, start: &StartTag) -> Result<String, XmlError> {
+    let text = String::from_xml(reader, start)?;
+    if text.is_empty() {
+        return Err(
+            reader.invalid_content("the text is empty, the schema requires at least one character")
+        );
+    }
+    Ok(text)
 }
 
 /// A value that deserializes from canonical openEHR XML. `from_xml` is called

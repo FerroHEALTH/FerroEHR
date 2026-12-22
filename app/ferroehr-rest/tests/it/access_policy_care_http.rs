@@ -384,6 +384,9 @@ async fn a_care_role_outside_the_bound_value_set_is_refused() {
             r#""name":"url","valueUri":"{CARE_ROLE_VS}""#
         )))
         .and(body_string_contains(r#""name":"code","valueCode":"RESP""#))
+        .and(body_string_contains(
+            r#""name":"system","valueUri":"http://terminology.hl7.org/CodeSystem/v3-ParticipationType""#,
+        ))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "resourceType": "Parameters",
             "parameter": [{ "name": "result", "valueBoolean": true }]

@@ -1,0 +1,40 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+/** The words of `pages/PartyForm.tsx` in English. */
+export const partyForm = {
+    title: 'New party',
+    line: 'Add a person, organisation, group, role or agent to the demographic store.',
+    editTitle: 'Edit {name}',
+    editLine: 'Saves as version {version}. The earlier version stays readable.',
+    kind: 'Kind',
+    name: 'Name',
+    namePlaceholder: 'Name',
+    type: 'Type',
+    typePlaceholder: 'Care unit, team, laboratory',
+    issuer: 'Identifier namespace',
+    issuerPlaceholder: 'acme.unit',
+    identifier: 'Identifier',
+    identifierPlaceholder: 'W5',
+    identifierKept: 'Leave it empty to keep the stored identifier.',
+    fixed: 'This party holds it in a form this page cannot change, so it stays as it is.',
+    address: 'Address',
+    addressPlaceholder: 'Building, floor',
+    partOf: 'Part of',
+    performer: 'Performed by',
+    none: 'None',
+    unnamed: 'No name',
+    create: 'Create party',
+    save: 'Save version {version}',
+    cancel: 'Cancel',
+    errors: {
+        name: 'Give the party a name.',
+        nameLength: 'A name holds at most 200 characters.',
+        kind: 'Choose the kind of party.',
+        fixed: 'This page cannot change it for this party.',
+        partOf: 'Choose the party from the list.',
+        performer: 'A role names the person who performs it.',
+        version: 'Reload the form to edit the latest version.',
+        stale: 'Someone saved a newer version since you opened the form. Reload it to edit that version.',
+    } as Record<string, string>,
+};

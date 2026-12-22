@@ -219,9 +219,9 @@ fn check_ordinal<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebTe
         );
         return;
     }
-    // AOM 1.4 has no `C_DV_SCALE`, so a DV_SCALE constrains only `symbol` as a
-    // `C_CODE_PHRASE` code list (RM `data_types` §`DV_SCALE`); the pair check below
-    // is for the C_DV_ORDINAL form.
+    // A DV_SCALE constrained without the ITS-XML `C_DV_SCALE` extension names only
+    // `symbol` codes (RM `data_types` §`DV_SCALE`); the pair check below is for a
+    // list that pairs each symbol with a number.
     if same_symbol
         .iter()
         .all(|cv| cv.scale.is_none() && cv.ordinal.is_none())
