@@ -1,0 +1,1 @@
+- Canonical XML writes `ENTRY.workflow_id` inside the ENTRY sequence and a `DV_SCALE` as `value` then `symbol`, the order the ITS-XML `RM/latest` schemas declare, so a composition carrying either validates against them. A member the RM adds over the older schemas now goes where the `latest` schemas place it.

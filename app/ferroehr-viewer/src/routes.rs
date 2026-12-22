@@ -13,7 +13,7 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers::{
-    access, access_log, access_settings, aql, auth, compose, composition, compositions,
+    access, access_log, access_settings, aql, audit, auth, compose, composition, compositions,
     contributions, dashboard, ehrs, errors, help, marks, parties, party, patients, preferences,
     record, status, stored, tags,
 };
@@ -39,6 +39,7 @@ pub fn web(route: &mut Router) {
         access_log::routes(route);
         access_settings::routes(route);
         aql::routes(route);
+        audit::routes(route);
         compose::routes(route);
         composition::routes(route);
         compositions::routes(route);

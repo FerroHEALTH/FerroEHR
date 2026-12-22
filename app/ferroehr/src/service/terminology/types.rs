@@ -41,6 +41,12 @@ pub struct TermCode {
     /// `code` (1..1) — a terminology code or post-coordinated code
     /// expression.
     pub code: String,
+    /// The code system the code is from when the extract holds a value set of
+    /// a terminology server, whose members may come from several: the
+    /// identifier of an HL7 code system the draft access control package
+    /// lists, else the `system` the server names (our own design).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_system: Option<String>,
 }
 
 /// A fully defined term within the terminology of the owning extract: a
@@ -49,6 +55,9 @@ pub struct TermCode {
 pub struct DefinedTerm {
     /// `Term_code.code` (inherited, 1..1).
     pub code: String,
+    /// The code system the code is from, as [`TermCode::code_system`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_system: Option<String>,
     /// `text` (1..1) — text of term.
     pub text: String,
     /// `language` (0..1) — code representing the language (ISO 639 / IETF
