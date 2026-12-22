@@ -60,6 +60,7 @@ const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
+    if (aql.includes('c/archetype_details/template_id/value = $template')) return 'stored-query-run.json';
     if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time')) return 'tag-compositions.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
