@@ -135,6 +135,7 @@ impl Viewer {
         .await
     }
 
+    /// A viewer whose site names no territory, so it writes no composition.
     pub(crate) async fn without_territory() -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
