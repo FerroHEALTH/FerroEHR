@@ -98,7 +98,7 @@ it, counted with the reads.
 | `EHR_STATUS` read | 0 | 1 | 1 | 1 | 1,110 | 2,240 |
 | `EHR_STATUS` read at time | 0 | 1 | 1 | 1 | 1,110 | 2,216 |
 | directory read | 0 | 1 | 1 | 1 | 1,110 | 2,246 |
-| contribution read | 5 | 2 | 2 | 0 | 1,254 | 1,972 |
+| contribution read | 5 | 1 | 1 | 1 | 1,254 | 1,972 |
 | commit JSON | 5 | 1 | 1 | 1 | 161,524 | 200,754 |
 | commit XML | 5 | 1 | 1 | 1 | 161,548 | 200,754 |
 | commit FLAT | 5 | 1 | 1 | 1 | 161,722 | 200,750 |
@@ -181,12 +181,11 @@ The `EHR_STATUS` read, at an instant or not, and the directory read have the
 same shape. The version read of the mix reads the first version of a
 composition its job updated, so it is the earlier-version case.
 
-The CONTRIBUTION read takes two round trips: the ride's own party read, then
-one statement that reads the audit, the versions, the content identities and
-the policy revisions (#7289). Its ride stage takes 51 µs against 6 to 8 µs on
-a read that rides its statement. Taking the party revisions on its statement,
-as #7212 did for the template example and the stored query reads: merge,
-#7745.
+The CONTRIBUTION read takes one round trip: one statement that reads the
+audit, the versions, the content identities and the policy revisions (#7289),
+and in a ride the party store's revisions through `party_door`, one nested
+statement, as the template example and the stored query reads do (#7212,
+#7745).
 
 ## Commits (composition create, update, delete, `CONTRIBUTION`)
 
@@ -383,7 +382,7 @@ run.
 
 | Stage | Verdict |
 |---|---|
-| caller and ride | required: ITS-REST `overview.md` §Security, SMART App Launch 2.x and the exact-reads rule (#5891). A ride that reads the party store on its own statement costs 48 to 51 µs against 6 to 8 µs on a read that rides its statement: the contribution read, merge, #7745; the template read, keep (0.1% of the mix) |
+| caller and ride | required: ITS-REST `overview.md` §Security, SMART App Launch 2.x and the exact-reads rule (#5891). A ride that reads the party store on its own statement costs 48 to 51 µs against 6 to 8 µs on a read that rides its statement: the template read, keep (0.1% of the mix) |
 | access | required: EHDS Art 9 and the access model; keep |
 | decode, encode | required: ITS-REST §Simplified Formats and the canonical XML schema; canonical JSON is served from the stored text with no conversion, and a repeated XML, FLAT or STRUCTURED read is served the version's kept rendering (#7696, #7701) |
 | handler | the operation's statements and its validation, per group above; a commit's handler is the IPS composition (128 KB, 402 nodes) |
@@ -487,6 +486,7 @@ The CPU split and the sampler (`148ddf2e79`) and the rest of the mix
 | #7212 | the ride's own party read on reads that have a clinical statement | template example, stored query read and list | done (#7535) |
 | #7213 | the frontier's second writing and parse of each entry | every path that writes an entry | done (#7218) |
 | #7289 | the CONTRIBUTION read's five statements | contribution read | done: 5 to 2 round trips |
+| #7745 | the ride's own party read on the CONTRIBUTION read | contribution read | done: 2 to 1 round trips, with one nested statement more |
 | #7290, #7295 | the JSON document between the simplified tree and STRUCTURED text | read and commit STRUCTURED | done |
 
 The overhead map and performance plan of 2026-12-12 (cdr-benchmark v0.24.0

@@ -1,6 +1,50 @@
 # Archetype 1.4
 
-openEHR https://specifications.openehr.org/releases/AM/Release-2.0.6/AOM1.4.html[Archetype 1.4] XML schema - part of openEHR Release-1.0.2.
+openEHR https://specifications.openehr.org/releases/AM/Release-2.0.6/AOM1.4.html[Archetype 1.4] XML schema - first published as part of openEHR Release-1.0.2.
+
+== Dependencies
+
+`Release-1.4` is not self-contained. `Resource.xsd` includes `../../RM/Release-1.1.0/Common.xsd`, which in turn includes the RM data types and, through `RM/Release-1.1.0/DataTypes.xsd`, `../../BASE/Release-1.2.0/BaseTypes.xsd`. The base types (for example `StringDictionaryItem`, `NonEmptyString`) are therefore taken from `BASE/Release-1.2.0`.
+
+`VALIDITY_KIND` is no longer defined here: it is the BASE type, whose values are the strings `mandatory`, `optional` and `prohibited`. The `timezone_validity` of `C_DATE`, `C_TIME` and `C_DATE_TIME` (`Archetype.xsd`) has the type `VALIDITY_KIND_AOM14`, which also accepts `disallowed`, the word AOM 1.4 uses for `prohibited` (deprecated in BASE), and the integer codes of the Release-1.0.2 schemas, `1001` (mandatory), `1002` (optional) and `1003` (disallowed). OPTs written to either schema therefore validate, and a reader should accept every form, since some readers in use accept only one of them.
+
+== Ordinal and scale constraints
+
+`C_DV_ORDINAL` and `C_DV_SCALE` (`OpenehrProfile.xsd`) list their allowed values as `ORDINAL` and `SCALE` objects (a `value` and a `symbol`), not as full `DV_ORDINAL` and `DV_SCALE` instances. The symbol of a `DV_ORDINAL` is a `DV_CODED_TEXT`, whose `DV_TEXT.value` is mandatory: right for data, meaningless in a constraint (https://openehr.atlassian.net/browse/SPECPR-492[SPECPR-492]).
+
+* `list` is optional. An absent list means that any value is allowed. `assumed_value` has the same type as a list entry.
+* `ORDINAL.value` is an `xs:int`, `SCALE.value` an `xs:float`; both are mandatory. In a `SCALE` the `value` and the `symbol` may come in either order (Archetype Designer writes the symbol first).
+* The symbol is a terminology code, in either of two shapes:
+** the `DV_CODED_TEXT` shape: `defining_code`, after the optional `DV_TEXT` elements. Its text `value` carries no meaning in a constraint and may be absent (Archetype Designer), empty (`<value/>`, as written by Ocean Template Designer, the Ocean OPT generator and the CKM archetype XML export) or any text. An empty or absent value means that no text is given.
+** a bare `CODE_PHRASE` (`terminology_id` and `code_string`), like the `ORDINAL` class in AOM 1.4 Appendix A, which the specification gives as an example, not as a normative definition.
+* The optional `DV_ORDERED` elements (`normal_range`, `other_reference_ranges`, `normal_status`) and `DV_TEXT` elements (`hyperlink`, `formatting`, `mappings`, `language`, `encoding`) are still accepted, so entries written in the full `DV_ORDINAL` / `DV_SCALE` shape remain valid.
+* Breaking change: `xsi:type="DV_ORDINAL"` or `xsi:type="DV_SCALE"` on a `list` or `assumed_value` element, and `xsi:type="DV_CODED_TEXT"` on a `symbol`, are no longer accepted, because these elements are no longer of those RM types.
+* `C_DV_SCALE` is an extension of this ITS. It is not defined in the AOM 1.4 or Archetype Profile specifications.
+
+== Quantity constraints
+
+A `C_QUANTITY_ITEM` (`OpenehrProfile.xsd`) gives one allowed unit of a `C_DV_QUANTITY`. After `units` it may carry the two elements RM 1.1.0 added to `DV_QUANTITY`, with the same types and meaning (https://openehr.atlassian.net/browse/SPECAM-109[SPECAM-109]):
+
+* `units_system` (`NonEmptyUri`): the system or terminology the `units` code comes from, for example `http://unitsofmeasure.org`. When it is absent, `units` is a UCUM code.
+* `units_display_name` (`NonEmptyString`): the units as displayed, for example `lb` for `[lb_av]`.
+
+Both are optional, so OPTs without them stay valid. Archetype Designer writes both in the OPTs it exports.
+
+== Validate an XML instance
+
+Use the `scripts/validate-template.sh` script in the root of this repository to validate an XML instance (for example an OPT) against `Template.xsd`:
+
+----
+./scripts/validate-template.sh /path/to/template.opt
+----
+
+An alternative XSD can be supplied as the second argument. The script requires `xmllint` (libxml2), which supports XSD 1.0 only: the schemas in `components/AM/latest` use XSD 1.1 and cannot be validated with it.
+
+`./scripts/validate-examples.sh` checks the examples in `examples/AOM1/operational`: the `.opt` files must validate, and each file in `invalid/` must be rejected.
+
+== Legacy `match_negated`
+
+Archetype Designer, and some tools that re-serialise its OPTs, write a `match_negated` element, always `false`, in every `C_SINGLE_ATTRIBUTE` and `C_MULTIPLE_ATTRIBUTE`. No AOM 1.4 or AOM 2 class has it: it held the cADL negated match (`~matches`) in an ADL 1.5 draft parser. `C_ATTRIBUTE` (`Archetype.xsd`) accepts it, fixed to `false`, in either place it is written: after `existence` (Archetype Designer) or before `rm_attribute_name`. It carries no meaning, so readers ignore it and writers should leave it out. A `true` value is refused, because AOM 1.4 cannot express a negated match.
 
 ### Acknowledgements
 Authored by https://www.oceanhealthsystems.com[Ocean Health Systems] - 2008.12.22

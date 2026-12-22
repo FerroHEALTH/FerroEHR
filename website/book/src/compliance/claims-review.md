@@ -43,6 +43,10 @@ The texts in scope, each release:
 - the OCI labels of the three images (`docker/Dockerfile`,
   `docker/viewer/Dockerfile`, `docker/postgres/Dockerfile`) and the Helm
   chart's description;
+- the viewer's About section of Help and the line at the foot of every
+  signed-in page, which name the manufacturer (the About section with its
+  postal address and contact, MDR Annex I section 23.2(c) and EHDS Art.
+  30(1)(g));
 - the public sandbox at `sandbox.ferroehr.eu`.
 
 Each claim about a function, a property, interoperability or security is

@@ -10,6 +10,12 @@ use laravel::prelude::*;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::preferences::{DateFormat, Density, Locale, Preferences, TimeZoneName};
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/preferences", show);
+    route.put("/preferences", update);
+}
+
 /// The language a user chose in the user menu.
 #[laravel::input]
 #[validate(anyone)]
