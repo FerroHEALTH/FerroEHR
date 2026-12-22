@@ -16,6 +16,7 @@ import { importExtract } from '@/pages/Patients/ImportExtract.en';
 import { newEhr } from '@/pages/Patients/NewEhr.en';
 import { preferences } from '@/pages/Preferences.en';
 import { query } from '@/pages/Queries/Aql.en';
+import { build } from '@/pages/Queries/Build.en';
 import { stored } from '@/pages/Queries/Stored.en';
 import { access } from '@/pages/Record/Access.en';
 import { accessLog } from '@/pages/Record/AccessLog.en';
@@ -59,6 +60,7 @@ export const en = {
         accessPolicy: 'Access policy',
         aql: 'AQL',
         audit: 'Audit trail',
+        build: 'Build',
         care: 'Care',
         compositions: 'Compositions',
         console: 'Console',
@@ -202,6 +204,7 @@ export const en = {
     accessLog,
     accessLogEntry,
     audit,
+    build,
     care,
     composition,
     compositionEdit,

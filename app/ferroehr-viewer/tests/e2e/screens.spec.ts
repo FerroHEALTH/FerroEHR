@@ -277,7 +277,7 @@ test('the status of a record and its versions', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'Status', exact: true }).click();
     await expect(page.getByText('Queryable set to yes')).toBeVisible();
-    await expect(page.getByText('example.cdr', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('example.cdr', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'record-status');
 });
 
@@ -515,6 +515,26 @@ test('the versions of a stored query compared', async ({ page }) => {
     await expect(page.getByRole('cell', { name: '1.0.0', exact: true })).toBeVisible();
     await expect(page.getByText('+ WHERE c/context/start_time/value >= $since')).toBeVisible();
     await capture(page, 'stored-query-versions');
+});
+
+test('a query is built from a template and runs', async ({ page }) => {
+    await page.goto('/queries/build');
+    await page.getByRole('combobox', { name: 'Template' }).click();
+    await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
+    await expect(page.getByRole('radio', { name: /Data points/ })).toBeChecked();
+    await page.getByRole('combobox', { name: 'Data point' }).first().click();
+    await page.getByRole('option', { name: /^Systolic/ }).click();
+    await page.getByRole('button', { name: 'Add a condition' }).click();
+    await page.getByRole('combobox', { name: 'Data point' }).nth(1).click();
+    await page.getByRole('option', { name: /^Systolic/ }).click();
+    await page.getByRole('textbox', { name: 'Value', exact: true }).fill('120');
+    await expect(
+        page.getByText('AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1'),
+    ).toBeVisible();
+    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByRole('cell', { name: '131' })).toBeVisible();
+    await capture(page, 'query-build');
 });
 
 test('an AQL query is checked as it is written and runs with its parameters', async ({ page }) => {
@@ -828,7 +848,7 @@ test('the party list', async ({ page }) => {
     await page.goto('/parties');
     await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
     await expect(page.locator('#main').getByText('Acme Hospital')).toBeVisible();
-    await expect(page.getByText('Healthcare provider')).toBeVisible();
+    await expect(page.getByText('Healthcare provider').filter({ visible: true })).toBeVisible();
     await expect(page.getByText('1,206 parties')).toBeVisible();
     await capture(page, 'parties');
 });
@@ -870,7 +890,7 @@ test('the registers of the access policy', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Registers' })).toBeVisible();
     await expect(page.getByText('Professionals')).toBeVisible();
     await expect(page.getByText('4,210')).toBeVisible();
-    await expect(page.getByText('Parties of kind Group')).toBeVisible();
+    await expect(page.getByText('Parties of kind Group').filter({ visible: true })).toBeVisible();
     await capture(page, 'registers');
 });
 

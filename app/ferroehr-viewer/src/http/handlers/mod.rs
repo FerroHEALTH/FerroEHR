@@ -9,6 +9,7 @@ pub mod access_settings;
 pub mod aql;
 pub mod audit;
 pub mod auth;
+pub mod build;
 pub mod care;
 pub mod care_offers;
 pub mod compose;

@@ -61,6 +61,7 @@ const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
 function countFixture(aql: string): string {
     if (aql.includes('c/archetype_details/template_id/value, v/commit_audit')) return 'directory-compositions.json';
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
+    if (aql.includes('c/archetype_details/template_id/value = $template')) return 'stored-query-run.json';
     if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time')) return 'tag-compositions.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
@@ -114,7 +115,14 @@ const AUDITED: [number, string, string, string, string, string | null][] = [
     [9, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-1177'],
     [16, 'casey@acme.example', 'ehr_get', 'R', '4', 'SYN-000-9034'],
     [22, 'svc-ferrotask', 'query_aql_post', 'E', '0', null],
-    [25, 'lee@acme.example', 'composition_update', 'U', '0', 'SYN-000-5520'],
+    [
+        25,
+        'maximiliane.vandenbergh-oosterhuis@regional-hospital-group.acme.example',
+        'composition_update',
+        'U',
+        '0',
+        'SYN-000-5520',
+    ],
     [31, 'sam@acme.example', 'ehr_status_get', 'R', '0', 'SYN-000-1177'],
     [40, 'unknown-client', 'ehr_get', 'R', '8', null],
     [52, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-9034'],

@@ -13,6 +13,7 @@ import {
     FieldError,
     FieldLabel,
     Input,
+    KeyText,
     Table,
     TableBody,
     TableCell,
@@ -137,7 +138,7 @@ function References({
                     {counted(locale, count, t.references, number(count))}
                 </span>
             </CardHeader>
-            <CardContent className="flex flex-col gap-3 overflow-x-auto">
+            <CardContent className="flex flex-col gap-3">
                 {unnamed ? <p className="text-muted-foreground text-sm">{t.unnamed}</p> : null}
                 {count === 0 ? (
                     <p className="text-muted-foreground text-sm">{t.noReferences}</p>
@@ -146,14 +147,24 @@ function References({
                         <TableHeader>
                             <TableRow>
                                 <TableHead>{t.composition}</TableHead>
-                                <TableHead>{t.template}</TableHead>
-                                <TableHead>{t.committed}</TableHead>
+                                <TableHead phone="under">{t.template}</TableHead>
+                                <TableHead phone="under">{t.committed}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {folder.references.map((reference, index) => (
                                 <TableRow key={`${reference.object ?? ''} ${index}`}>
-                                    <TableCell className="font-medium">
+                                    <TableCell
+                                        className="font-medium"
+                                        under={[
+                                            ...(reference.template
+                                                ? [{ label: t.template, value: <KeyText text={reference.template} /> }]
+                                                : []),
+                                            ...(reference.committed
+                                                ? [{ label: t.committed, value: moment(reference.committed) }]
+                                                : []),
+                                        ]}
+                                    >
                                         {reference.version ? (
                                             <Link
                                                 href={compositionHref(ehrId, reference.version)}
@@ -168,8 +179,10 @@ function References({
                                             </span>
                                         )}
                                     </TableCell>
-                                    <TableCell className="font-mono">{reference.template}</TableCell>
-                                    <TableCell className="whitespace-nowrap">
+                                    <TableCell phone="under" className="font-mono">
+                                        {reference.template ? <KeyText text={reference.template} /> : null}
+                                    </TableCell>
+                                    <TableCell phone="under" oneLine>
                                         {reference.committed ? moment(reference.committed) : ''}
                                     </TableCell>
                                 </TableRow>
@@ -219,15 +232,15 @@ function Versions({ ehrId, revisions }: Readonly<{ ehrId: string; revisions: Rev
                     </Button>
                 ) : null}
             </CardHeader>
-            <CardContent className="flex flex-col gap-3 overflow-x-auto">
+            <CardContent className="flex flex-col gap-3">
                 <RefusalAlert code={errors.cdr} />
                 {errors.version ? <FieldError>{t.stale}</FieldError> : null}
                 <Table>
                     <TableHeader>
                         <TableRow>
                             <TableHead>{t.versionHead}</TableHead>
-                            <TableHead>{t.committed}</TableHead>
-                            <TableHead>{t.committer}</TableHead>
+                            <TableHead phone="under">{t.committed}</TableHead>
+                            <TableHead phone="under">{t.committer}</TableHead>
                             <TableHead>
                                 <span className="sr-only">{t.actions}</span>
                             </TableHead>
@@ -236,7 +249,17 @@ function Versions({ ehrId, revisions }: Readonly<{ ehrId: string; revisions: Rev
                     <TableBody>
                         {shown.map((revision) => (
                             <TableRow key={revision.uid}>
-                                <TableCell className="font-medium tabular-nums">
+                                <TableCell
+                                    oneLine
+                                    className="font-medium tabular-nums"
+                                    under={[
+                                        {
+                                            label: t.committed,
+                                            value: revision.commit ? moment(revision.commit.committed) : '',
+                                        },
+                                        { label: t.committer, value: revision.commit?.committer ?? t.system },
+                                    ]}
+                                >
                                     {revision === current ? (
                                         <>
                                             v{revision.number} {t.currentMark}
@@ -250,11 +273,11 @@ function Versions({ ehrId, revisions }: Readonly<{ ehrId: string; revisions: Rev
                                         </Link>
                                     )}
                                 </TableCell>
-                                <TableCell className="whitespace-nowrap">
+                                <TableCell phone="under" oneLine>
                                     {revision.commit ? moment(revision.commit.committed) : ''}
                                 </TableCell>
-                                <TableCell>{revision.commit?.committer ?? t.system}</TableCell>
-                                <TableCell className="text-right">
+                                <TableCell phone="under">{revision.commit?.committer ?? t.system}</TableCell>
+                                <TableCell oneLine className="text-right">
                                     {revision === current || revision.commit?.change === 'deleted' ? null : (
                                         <Button variant="outline" size="sm" onClick={() => setRestoring(revision)}>
                                             {t.restore}

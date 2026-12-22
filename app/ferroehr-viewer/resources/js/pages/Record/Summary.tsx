@@ -215,7 +215,7 @@ export default function RecordSummary({
                                             {recent.value.map((row, index) => (
                                                 <TableRow key={row.composition ?? index}>
                                                     <TableCell
-                                                        className="font-medium whitespace-normal"
+                                                        className="font-medium"
                                                         under={[
                                                             {
                                                                 label: t.time,
@@ -236,10 +236,7 @@ export default function RecordSummary({
                                                         )}
                                                     </TableCell>
                                                     <TableCell phone="under">{row.composer ?? ''}</TableCell>
-                                                    <TableCell
-                                                        phone="under"
-                                                        className="text-muted-foreground whitespace-nowrap"
-                                                    >
+                                                    <TableCell phone="under" oneLine className="text-muted-foreground">
                                                         {row.start ? written(row.start, now) : ''}
                                                     </TableCell>
                                                 </TableRow>
