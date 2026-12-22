@@ -13,6 +13,7 @@ import { patients } from '@/pages/Patients.nl';
 import { importExtract } from '@/pages/Patients/ImportExtract.nl';
 import { newEhr } from '@/pages/Patients/NewEhr.nl';
 import { preferences } from '@/pages/Preferences.nl';
+import { query } from '@/pages/Queries/Aql.nl';
 import { stored } from '@/pages/Queries/Stored.nl';
 import { accessLog } from '@/pages/Record/AccessLog.nl';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.nl';
@@ -51,6 +52,7 @@ export const nl: Messages = {
         accessLog: 'Toegangslog',
         accessLogEntry: 'Vermelding',
         accessPolicy: 'Toegangsbeleid',
+        aql: 'AQL',
         compositions: 'Composities',
         console: 'Console',
         contributions: 'Bijdragen',
@@ -69,6 +71,7 @@ export const nl: Messages = {
         preferences: 'Voorkeuren',
         problems: 'Problemen',
         queries: 'Queries',
+        query: 'Query',
         record: 'Dossier',
         records: 'Dossiers',
         registers: 'Registers',
@@ -100,6 +103,7 @@ export const nl: Messages = {
         extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
         preferencesSaved: 'Uw voorkeuren zijn in deze browser bewaard.',
+        querySaved: 'Het CDR heeft de opgeslagen query opgeslagen.',
         queryVersionDeleted: 'Het CDR heeft de versie van de opgeslagen query verwijderd.',
         statusSaved: 'Het CDR heeft de nieuwe versie van de EHR-status opgeslagen.',
         tagRemoved: 'Het CDR heeft de tag verwijderd.',
@@ -196,6 +200,7 @@ export const nl: Messages = {
     patients,
     preferences,
     problems,
+    query,
     registers,
     results,
     role,

@@ -5,12 +5,14 @@ import {
     DataTable,
     DataTableFacet,
     PageHeader,
+    buttonVariants,
     useFormat,
     useLocale,
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
 import { Head, Link, usePage } from '@inertiajs/react';
+import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { DeleteQueryVersion } from '@/components/DeleteQueryVersion';
@@ -99,7 +101,16 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <RefusalAlert code={errors?.cdr} />
-                <PageHeader title={t.title} description={t.line} />
+                <PageHeader
+                    title={t.title}
+                    description={t.line}
+                    primary={
+                        <Link href="/queries/aql" className={buttonVariants()}>
+                            <PlusIcon aria-hidden="true" />
+                            {t.newQuery}
+                        </Link>
+                    }
+                />
                 <DataTable
                     caption={t.caption}
                     columns={columns}
