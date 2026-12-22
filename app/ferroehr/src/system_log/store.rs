@@ -660,7 +660,16 @@ impl AuditStore {
     ) -> Result<Option<serde_json::Value>, AuditError> {
         match self.row_at(chain, chain_seq).await? {
             Some(row) => {
-                value_of(&self.resource(&row, row.try_get("shared_part")?).await?).map(Some)
+                let mut value = value_of(&self.resource(&row, row.try_get("shared_part")?).await?)?;
+                let id = record_read::RecordId::of_row(&row)?.to_string();
+                value
+                    .as_object_mut()
+                    .ok_or(AuditError::Unreadable {
+                        chain_seq,
+                        reason: "it renders as no JSON object",
+                    })?
+                    .insert("id".to_owned(), id.into());
+                Ok(Some(value))
             }
             None => Ok(None),
         }
