@@ -19,6 +19,11 @@ use crate::views::patients::{Person, Subject};
 use crate::views::retention::{DueList, DueRecord, Retention, Rule};
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/retention", index);
+}
+
 /// `GET /retention`: the register and the due list.
 ///
 /// # Errors

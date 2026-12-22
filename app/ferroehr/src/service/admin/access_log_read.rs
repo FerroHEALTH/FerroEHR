@@ -128,6 +128,19 @@ impl FerroEhrService {
             .map_err(|error| ServiceError::internal(LOG_STORE, error))
     }
 
+    /// How many records of the whole access log `query` selects, its paging
+    /// left aside, for review.
+    ///
+    /// # Errors
+    /// - `conflict` (`409`): the local audit store is off.
+    /// - `exception`: the store failed.
+    pub async fn access_log_count(&self, query: &LogQuery) -> Result<i64, ServiceError> {
+        let log = self.access_log_store()?;
+        log.count(query)
+            .await
+            .map_err(|error| ServiceError::internal(LOG_STORE, error))
+    }
+
     /// The seals of the windows that cover an access-log entry id from
     /// `from` to `to`, for a verifier (#6242).
     ///

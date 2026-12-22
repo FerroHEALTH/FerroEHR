@@ -132,7 +132,7 @@ services:
   # pinned PostgreSQL image for its `openssl`, with no network, and discards
   # the CA's key, so nothing can sign another certificate under it.
   db-tls:
-    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
     entrypoint: ["sh", "/db-tls.sh"]
     network_mode: none
     environment:
@@ -417,7 +417,7 @@ services:
   # The sealing key of FerroPIX's identifier columns, the base64 of 32 random
   # bytes, written once into its own volume, so this file carries no key.
   ferropix-key:
-    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
     entrypoint: ["sh", "-c", "umask 077; [ -s /key/data-key ] || head -c 32 /dev/urandom | base64 > /key/data-key; chown 65532:65532 /key/data-key"]
     volumes:
       - ferropix-key:/key
@@ -432,7 +432,7 @@ services:
   # boot gate requires. The password is a quickstart default on a database that
   # publishes no port.
   ferropix-postgres:
-    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
     environment:
       POSTGRES_DB: ferropix
       POSTGRES_PASSWORD: ${FERROPIX_POSTGRES_PASSWORD:-postgres}

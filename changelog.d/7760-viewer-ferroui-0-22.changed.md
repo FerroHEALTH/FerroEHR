@@ -1,1 +1,0 @@
-- The viewer runs on @ferrohealth/ui 0.22.0: a record's header draws the patient's initials in an avatar, the record tabs scroll in one row on a phone, and the delete dialog names what to type.

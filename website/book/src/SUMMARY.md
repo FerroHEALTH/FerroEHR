@@ -66,6 +66,9 @@
   - [Overview](viewer/overview.md)
   - [Patients](viewer/patients.md)
   - [Audit trail](viewer/audit.md)
+  - [Parties](viewer/parties.md)
+  - [Stored queries](viewer/queries.md)
+  - [Access policy](viewer/access.md)
   - [Retention](viewer/retention.md)
   - [Preferences](viewer/preferences.md)
 

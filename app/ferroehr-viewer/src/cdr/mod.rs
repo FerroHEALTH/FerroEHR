@@ -10,17 +10,25 @@
 //! a typed [`CdrError`] carrying the CDR's status, never an empty answer, and
 //! its body never reaches a log or the browser.
 
+pub mod access_log;
 pub mod audit;
+pub mod compose;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
 pub mod ehrs;
+pub mod grants;
+pub mod parties;
+pub mod party;
 pub mod patients;
 pub mod query;
 pub mod record;
+pub mod registers;
 pub mod retention;
 pub mod status;
+pub mod stored;
+pub mod tags;
 
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;
@@ -87,6 +95,13 @@ pub enum CdrError {
     /// The CDR answered a result set that is not the one the call asked for.
     #[error("the CDR answered a result set of another shape")]
     Shape,
+    /// The CDR answered an operational template that gives no form.
+    #[error("the CDR answered a template the viewer cannot build a form from")]
+    Template {
+        /// Why it gives none.
+        #[source]
+        source: compose::TemplateError,
+    },
 }
 
 /// How a failed call is drawn and logged: a kind and a status, never a body.
@@ -143,7 +158,8 @@ impl CdrError {
                 Self::Call {
                     source: ClientError::Body { .. },
                 }
-                | Self::Shape,
+                | Self::Shape
+                | Self::Template { .. },
                 None,
             ) => FailureKind::Unreadable,
             _ => FailureKind::Unreachable,
@@ -170,7 +186,9 @@ impl CdrError {
             Self::Call {
                 source: ClientError::Forbidden { .. },
             } => Some(StatusCode::FORBIDDEN),
-            Self::Transport { .. } | Self::Call { .. } | Self::Shape => None,
+            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
+                None
+            }
         }
     }
 }
@@ -185,6 +203,41 @@ pub struct PublicStatus {
     pub server_version: String,
     /// The ITS-REST release it implements.
     pub openehr_rest_api_version: String,
+    /// The deployment the CDR declares.
+    pub deployment: Deployment,
+}
+
+/// The `deployment` block of the public status document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Deployment {
+    /// The profile the CDR was configured with.
+    pub profile: Profile,
+}
+
+/// A CDR's deployment profile, as its status document names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Profile {
+    /// A deployment that must not hold real patient data.
+    Sandbox,
+    /// A deployment that refuses to start with a production safeguard open.
+    Production,
+}
+
+/// The full status document the CDR's management surface serves at
+/// `{origin}/management/status`, typed over what the viewer reads of it.
+#[derive(Debug, Deserialize)]
+pub struct FullStatus {
+    /// The declared posture.
+    pub deployment: Posture,
+}
+
+/// The `deployment` block of the full status document.
+#[derive(Debug, Deserialize)]
+pub struct Posture {
+    /// The production safeguards this deployment has not put in place, each
+    /// counted and none read.
+    pub gaps: Vec<serde::de::IgnoredAny>,
 }
 
 /// The CDR the viewer is a client of.
@@ -196,6 +249,7 @@ pub struct Cdr {
     api: Url,
     extensions: Url,
     fhir: Url,
+    management: Url,
 }
 
 impl Cdr {
@@ -223,6 +277,9 @@ impl Cdr {
         let api = below("openehr/v1/")?;
         let extensions = below("extensions/v1/")?;
         let fhir = below("fhir/r4/")?;
+        // NOTE: no openEHR spec governs this: our own design; the CDR mounts its management
+        // surface at `/management` on the API's origin unless `[management]` moves it.
+        let management = below("/management/")?;
         Ok(Self {
             transport,
             tls: settings.tls.clone(),
@@ -230,6 +287,7 @@ impl Cdr {
             api,
             extensions,
             fhir,
+            management,
         })
     }
 
@@ -249,6 +307,23 @@ impl Cdr {
             .await
             .map_err(|source| CdrError::Call { source })?;
         decode(&answered(answer, StatusCode::OK)?)
+    }
+
+    /// Reads the CDR's full status document as the user
+    /// (`GET {origin}/management/status`), which names the production
+    /// safeguards the deployment has not put in place.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
+    /// management surface that is off and the `403` of a user who may not
+    /// read it among them, and the errors of the call.
+    pub async fn full_status(&self, credential: &Credential) -> Result<FullStatus, CdrError> {
+        let request = Request::new(Method::GET, String::from("/status"));
+        decode(
+            &self
+                .answer(&self.management, request, credential, StatusCode::OK)
+                .await?,
+        )
     }
 
     /// Checks a CDR account's user name and password with a read every

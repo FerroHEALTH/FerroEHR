@@ -12,17 +12,22 @@ import {
 } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
-    ArchiveIcon,
+    BookmarkIcon,
+    ClockIcon,
+    ContactIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
-    ScrollTextIcon,
+    LockIcon,
+    ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
+import { SandboxBand } from '@/components/SandboxBand';
 import { languages, useViewerMessages } from '@/lang';
 import { product, siblings } from '@/lib/brand';
+import { fill } from '@/lib/format';
 import { changeLanguage, isSignedIn, signOut } from '@/lib/session';
 import { generalShortcuts, goToKeys } from '@/lib/shortcuts';
 import type { FrameCrumb } from '@/types/global';
@@ -62,6 +67,23 @@ function useNav(url: string): NavGroup[] {
                     icon: <UsersIcon aria-hidden="true" />,
                     isActive: within(url, '/patients'),
                 },
+                {
+                    title: t.parties,
+                    href: '/parties',
+                    icon: <ContactIcon aria-hidden="true" />,
+                    isActive: within(url, '/parties'),
+                },
+            ],
+        },
+        {
+            label: t.queries,
+            items: [
+                {
+                    title: t.storedQueries,
+                    href: '/queries/stored',
+                    icon: <BookmarkIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/stored'),
+                },
             ],
         },
         {
@@ -70,13 +92,31 @@ function useNav(url: string): NavGroup[] {
                 {
                     title: t.audit,
                     href: '/audit',
-                    icon: <ScrollTextIcon aria-hidden="true" />,
+                    icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
+                },
+                {
+                    title: t.accessPolicy,
+                    icon: <LockIcon aria-hidden="true" />,
+                    isActive: within(url, '/access-policy'),
+                    defaultOpen: within(url, '/access-policy'),
+                    items: [
+                        {
+                            title: t.grants,
+                            href: '/access-policy/grants',
+                            isActive: within(url, '/access-policy/grants'),
+                        },
+                        {
+                            title: t.registers,
+                            href: '/access-policy/registers',
+                            isActive: within(url, '/access-policy/registers'),
+                        },
+                    ],
                 },
                 {
                     title: t.retention,
                     href: '/retention',
-                    icon: <ArchiveIcon aria-hidden="true" />,
+                    icon: <ClockIcon aria-hidden="true" />,
                     isActive: within(url, '/retention'),
                 },
             ],
@@ -91,8 +131,20 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
         heading: group.label ?? '',
         entries: group.items.flatMap((item) =>
             item.items
-                ? item.items.map((entry) => ({ id: entry.href, title: entry.title, href: entry.href, icon: item.icon }))
-                : [{ id: item.href, title: item.title, href: item.href, icon: item.icon }],
+                ? item.items.map((entry) => ({
+                      id: entry.href,
+                      title: entry.title,
+                      href: entry.href,
+                      icon: item.icon,
+                  }))
+                : [
+                      {
+                          id: item.href,
+                          title: item.title,
+                          href: item.href,
+                          icon: item.icon,
+                      },
+                  ],
         ),
     }));
     return [
@@ -106,7 +158,12 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
                     href: '/preferences',
                     icon: <SlidersHorizontalIcon aria-hidden="true" />,
                 },
-                { id: '/help', title: t.help, href: '/help', icon: <LifeBuoyIcon aria-hidden="true" /> },
+                {
+                    id: '/help',
+                    title: t.help,
+                    href: '/help',
+                    icon: <LifeBuoyIcon aria-hidden="true" />,
+                },
             ],
         },
     ];
@@ -115,7 +172,7 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
 /** The viewer frame around every page of a signed-in user. */
 export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: FrameCrumb[]; children: ReactNode }>) {
     const page = usePage();
-    const { user, session, locale, site, preferences, notice, cdr } = page.props;
+    const { user, session, locale, site, preferences, notice, cdr, product: build } = page.props;
     const t = useViewerMessages();
     const nav = useNav(page.url);
     useEffect(() => {
@@ -142,7 +199,10 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                     viewer: user
                         ? {
                               kind: 'person',
-                              user: { name: user.name ?? t.via[user.via], role: t.via[user.via] },
+                              user: {
+                                  name: user.name ?? t.via[user.via],
+                                  role: t.via[user.via],
+                              },
                               profileHref: site?.profile_url ?? '/preferences',
                               signOut: signOut(),
                           }
@@ -164,12 +224,32 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                     title: 'nav' in crumb ? t.nav[crumb.nav] : crumb.title,
                 }))}
                 commands={useCommands(nav)}
-                shortcuts={[{ heading: t.shortcuts.general, shortcuts: generalShortcuts(t.shortcuts) }]}
+                shortcuts={[
+                    {
+                        heading: t.shortcuts.general,
+                        shortcuts: generalShortcuts(t.shortcuts),
+                    },
+                ]}
                 goTo={goToKeys(t.shortcuts)}
                 singleKeyShortcuts={preferences?.singleKeyShortcuts ?? true}
                 onNavigate={(href) => router.visit(href)}
+                notice={
+                    cdr?.state === 'up' && cdr.sandbox ? (
+                        <SandboxBand sandbox={cdr.sandbox} locale={locale ?? 'en'} />
+                    ) : undefined
+                }
             >
                 {children}
+                <footer className="mt-auto text-xs text-muted-foreground">
+                    {fill(t.foot.line, {
+                        version: build.version,
+                        manufacturer: build.manufacturer,
+                    })}
+                    {' · '}
+                    <Link href="/help#about" className="underline underline-offset-3 hover:text-foreground">
+                        {t.foot.about}
+                    </Link>
+                </footer>
             </AppShell>
         </LinkProvider>
     );
