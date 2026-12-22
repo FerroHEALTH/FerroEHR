@@ -18,6 +18,8 @@ mod account;
 #[cfg(test)]
 mod amend;
 #[cfg(test)]
+mod aql;
+#[cfg(test)]
 mod compose;
 #[cfg(test)]
 mod composition;
@@ -33,7 +35,9 @@ mod ehrs;
 mod help;
 #[cfg(test)]
 mod marks;
+#[cfg(test)]
 mod parties;
+#[cfg(test)]
 mod party;
 #[cfg(test)]
 mod patients;

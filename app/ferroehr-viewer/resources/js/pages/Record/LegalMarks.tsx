@@ -135,7 +135,7 @@ function PlaceRestriction({
             onConfirm={submit}
             processing={form.processing}
         >
-            <FieldGroup className="text-foreground">
+            <FieldGroup>
                 <RefusalAlert code={errors.cdr} />
                 <Field>
                     <FieldLabel htmlFor="restriction-covers">{t.covers}</FieldLabel>

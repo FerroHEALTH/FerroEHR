@@ -354,6 +354,19 @@ export type FormGroup = { name: string; archetype: string | null; fields: FormFi
 
 /** The form a template builds (`views::form::Form`). */
 export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
+/** A patient a result names by EHR id (`views::aql::Named`). */
+export type NamedPatient = { ehrId: string; name: string | null; birthDate: string | null; sex: string | null };
+
+/** Where an AQL text leaves its grammar (`views::aql::Diagnostic`). */
+export type AqlDiagnostic = {
+    fault: 'token' | 'unexpected' | 'ended' | 'tooDeep';
+    line: number;
+    column: number;
+    found: string | null;
+};
+
+/** The check of an AQL text with the CDR's own parser (`views::aql::Checked`). */
+export type AqlChecked = { diagnostics: AqlDiagnostic[]; parameters: string[]; windowed: boolean };
 
 /** A register of the access policy (`cdr::registers::Register`). */
 export type RegisterKey = 'professionals' | 'careUnits' | 'agents';

@@ -1,0 +1,15 @@
+{
+  "meta": { "_type": "RESULTSET", "_schema_version": "1.0.0", "_created": "2026-12-18T10:42:00Z" },
+  "q": "SELECT e/ehr_id/value AS ehr, c/context/start_time/value AS time, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS weight FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_weight.v2]",
+  "columns": [
+    { "name": "ehr", "path": "e/ehr_id/value" },
+    { "name": "time", "path": "c/context/start_time/value" },
+    { "name": "weight", "path": "o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude" }
+  ],
+  "rows": [
+    ["7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821", "2026-12-18T10:42:00Z", 72.4],
+    ["7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821", "2026-12-04T09:00:00Z", 72.9],
+    ["7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821", "2026-11-20T08:15:00Z", 73.3],
+    ["7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821", "2026-11-02T11:15:00Z", 73.8]
+  ]
+}

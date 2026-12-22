@@ -63,7 +63,7 @@ export function HoldComposition({
             onConfirm={submit}
             processing={form.processing}
         >
-            <FieldGroup className="text-foreground">
+            <FieldGroup>
                 <RefusalAlert code={errors.cdr} />
                 <Field data-invalid={errors.composition ? true : undefined}>
                     <FieldLabel htmlFor="hold-composition">{t.composition}</FieldLabel>

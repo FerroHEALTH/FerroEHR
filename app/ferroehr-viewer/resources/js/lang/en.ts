@@ -13,6 +13,7 @@ import { patients } from '@/pages/Patients.en';
 import { importExtract } from '@/pages/Patients/ImportExtract.en';
 import { newEhr } from '@/pages/Patients/NewEhr.en';
 import { preferences } from '@/pages/Preferences.en';
+import { query } from '@/pages/Queries/Aql.en';
 import { stored } from '@/pages/Queries/Stored.en';
 import { accessLog } from '@/pages/Record/AccessLog.en';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.en';
@@ -50,6 +51,7 @@ export const en = {
         accessLog: 'Access log',
         accessLogEntry: 'Entry',
         accessPolicy: 'Access policy',
+        aql: 'AQL',
         compositions: 'Compositions',
         console: 'Console',
         contributions: 'Contributions',
@@ -69,6 +71,7 @@ export const en = {
         preferences: 'Preferences',
         problems: 'Problems',
         queries: 'Queries',
+        query: 'Query',
         record: 'Record',
         records: 'Records',
         registers: 'Registers',
@@ -102,6 +105,7 @@ export const en = {
         objectionRecorded: 'The CDR recorded the objection.',
         pageExpired: 'The page expired. Please try again.',
         preferencesSaved: 'Your preferences are saved in this browser.',
+        querySaved: 'The CDR saved the stored query.',
         queryVersionDeleted: 'The CDR deleted the stored query version.',
         restrictionLifted: 'The CDR lifted the restriction.',
         restrictionPlaced: 'The CDR placed the restriction.',
@@ -202,6 +206,7 @@ export const en = {
     patients,
     preferences,
     problems,
+    query,
     registers,
     results,
     role,
