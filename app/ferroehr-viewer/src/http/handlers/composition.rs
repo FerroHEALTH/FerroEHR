@@ -38,7 +38,7 @@ use crate::views::user::Signed;
 const NEARBY: u16 = 12;
 
 /// The version uid of a path, or a `404`.
-fn version_uid(text: &str) -> laravel::Result<VersionUid> {
+pub(crate) fn version_uid(text: &str) -> laravel::Result<VersionUid> {
     match text.parse() {
         Ok(uid) => Ok(uid),
         Err(_) => laravel::abort!(404),

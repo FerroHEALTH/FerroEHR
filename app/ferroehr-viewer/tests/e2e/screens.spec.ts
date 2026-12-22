@@ -246,6 +246,33 @@ test('a composition the template refuses keeps its input', async ({ page }) => {
     await capture(page, 'composition-new-refused');
 });
 
+test('a composition edited as a new version', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2',
+    );
+    await page.getByRole('link', { name: 'Edit as a new version' }).click();
+    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('37.2');
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.9');
+    await page
+        .getByRole('textbox', { name: 'Reason for the change' })
+        .fill('Temperature was entered in the wrong field');
+    await capture(page, 'composition-edit');
+    await page.getByRole('button', { name: 'Save version 3' }).click();
+    await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
+});
+
+test('a newer version keeps the edited input', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2/edit',
+    );
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
+    await page.getByRole('textbox', { name: 'Reason for the change' }).fill('Corrected the reading');
+    await page.getByRole('button', { name: 'Save version 3' }).click();
+    await expect(page.getByText(/Someone saved a newer version/)).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('999');
+    await capture(page, 'composition-edit-stale');
+});
+
 test('the status of a record and its versions', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'Status', exact: true }).click();

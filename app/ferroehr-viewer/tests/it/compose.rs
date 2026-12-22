@@ -28,10 +28,11 @@ const TEMPLATE: &str = "Vital signs";
 const CREATED: &str = "8c1e5a37-2d4f-4b6a-9e0c-1f2a3b4c5d6e::example.cdr::1";
 
 /// The temperature's magnitude, as the form names it.
-const TEMPERATURE: &str = "vital_signs2/body_temperature/any_event:0/temperature|magnitude";
+pub(crate) const TEMPERATURE: &str =
+    "vital_signs2/body_temperature/any_event:0/temperature|magnitude";
 
 /// The temperature's unit, as the form names it.
-const UNIT: &str = "vital_signs2/body_temperature/any_event:0/temperature|unit";
+pub(crate) const UNIT: &str = "vital_signs2/body_temperature/any_event:0/temperature|unit";
 
 /// The new composition page of the invented EHR.
 fn page() -> String {
@@ -39,7 +40,7 @@ fn page() -> String {
 }
 
 /// The CKM vital signs operational template of the corpus.
-fn vital_signs() -> String {
+pub(crate) fn vital_signs() -> String {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../corpus/templates/ckm/vital-signs.opt");
     std::fs::read_to_string(file).expect("the corpus holds the vital signs template")
