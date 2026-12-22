@@ -603,6 +603,33 @@ pub(super) async fn column_sizes(
     rows.into_iter().collect()
 }
 
+/// The heap records of `relation` between `from` and `to` in the order they
+/// were written, each with its kind, length and page image: the row, by its
+/// place, whose record moved when no column of it did (#7848).
+pub(super) async fn heap_records(
+    pool: &PgPool,
+    relation: &str,
+    from: &str,
+    to: &str,
+) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT /* statement_budget_own */ format('%s %s B, image %s B %s, row data %s B', \
+                split_part(record_type, '+', 1), record_length, block_fpi_length, \
+                coalesce(block_fpi_info::text, '{}'), block_data_length) \
+           FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn) \
+          WHERE resource_manager = 'Heap' \
+            AND relfilenode = pg_relation_filenode($3::regclass) \
+            AND reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+          ORDER BY start_lsn, block_id",
+    )
+    .bind(from)
+    .bind(to)
+    .bind(relation)
+    .fetch_all(pool)
+    .await
+    .expect("pg_walinspect reads the relation's records")
+}
+
 /// Whether `relation` holds what an entry costs once: the entry, its hold,
 /// the shared parts, their indexes and sequences.
 fn entry_relation(relation: &str) -> bool {

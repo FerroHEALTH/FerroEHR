@@ -2297,6 +2297,9 @@ async fn row_records(
                 for line in resized(&rows, n) {
                     writeln!(ledger, "      {line}").unwrap();
                 }
+                for line in shifted(pool, marks, n).await {
+                    writeln!(ledger, "      {line}").unwrap();
+                }
             }
         }
     }
@@ -2374,6 +2377,28 @@ fn resized(rows: &[BTreeMap<String, String>], n: usize) -> Vec<String> {
             let is = this.get(key).map_or("absent", String::as_str);
             (was != is).then(|| format!("{key}: {was} to {is}"))
         })
+        .collect()
+}
+
+/// The heap records of `clinical.node_hot` that differ between the first
+/// request of `marks` and request `n`, by their place in the request (#7848).
+async fn shifted(pool: &PgPool, marks: &[String], n: usize) -> Vec<String> {
+    let mut requests = Vec::new();
+    for at in [0, n] {
+        let Some([before, after]) = marks.get(at..at + 2) else {
+            return Vec::new();
+        };
+        requests.push(super::wal::heap_records(pool, "clinical.node_hot", before, after).await);
+    }
+    let [first, this] = requests.as_slice() else {
+        return Vec::new();
+    };
+    first
+        .iter()
+        .zip(this)
+        .enumerate()
+        .filter(|(_, (was, is))| was != is)
+        .map(|(row, (was, is))| format!("node record {row}: {was} to {is}"))
         .collect()
 }
 
