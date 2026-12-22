@@ -110,11 +110,6 @@ function useNav(url: string): NavGroup[] {
                             isActive: within(url, '/server/integrity'),
                         },
                         {
-                            title: t.serverIntegrity,
-                            href: '/server/integrity',
-                            isActive: within(url, '/server/integrity'),
-                        },
-                        {
                             title: t.serverRepository,
                             href: '/server/repository',
                             isActive: within(url, '/server/repository'),
