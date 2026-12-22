@@ -10,7 +10,9 @@
 //! version from a body in the Simplified Formats FLAT media type,
 //! `application/openehr.wt.flat+json`, with the template it is an instance
 //! of in the `openehr-template-id` header (ITS-REST overview, "Simplified
-//! Formats"), and answers its version id in the `ETag`.
+//! Formats"), and answers its version id in the `ETag`; `PUT {api}ehr/
+//! {ehr_id}/composition/{versioned_object_uid}` commits its next version
+//! with `If-Match` the version it replaces.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -25,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::cdr::composition::{Format, VersionUid};
+use crate::cdr::status::AUDIT_DETAILS;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// One value of a FLAT document: a JSON string, number or boolean
@@ -118,10 +121,71 @@ impl Cdr {
         template_id: &str,
         document: &FlatDocument,
     ) -> Result<VersionUid, CdrError> {
+        let request = Request::new(Method::POST, format!("/ehr/{ehr_id}/composition"));
+        self.commit_flat(
+            credential,
+            request,
+            template_id,
+            document,
+            StatusCode::CREATED,
+        )
+        .await
+    }
+
+    /// Commits `document`, a FLAT document of the template `template_id`, as
+    /// the next version of the composition whose latest version is
+    /// `replaces`, with `audit` as its `openehr-audit-details`, and answers
+    /// the version id the CDR gave it
+    /// (`PUT {api}ehr/{ehr_id}/composition/{versioned_object_uid}` with
+    /// `If-Match` naming `replaces`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `204`, among them the
+    /// `412` of a version that is no longer the latest, the `400` of a
+    /// document the CDR cannot read and the `422` of one the template
+    /// refuses, [`CdrError::Shape`] for an answer without the version id in
+    /// its `ETag`, and the errors of the call.
+    pub async fn update_composition(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        replaces: &VersionUid,
+        template_id: &str,
+        document: &FlatDocument,
+        audit: &str,
+    ) -> Result<VersionUid, CdrError> {
+        let mut request = Request::new(
+            Method::PUT,
+            format!("/ehr/{ehr_id}/composition/{}", replaces.object()),
+        );
+        request
+            .header("If-Match", &format!("\"{replaces}\""))
+            .and_then(|()| request.header(AUDIT_DETAILS, audit))
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        self.commit_flat(
+            credential,
+            request,
+            template_id,
+            document,
+            StatusCode::NO_CONTENT,
+        )
+        .await
+    }
+
+    /// Sends `request` with `document` as its FLAT body, of the template
+    /// `template_id`, and reads the committed version's id from the `ETag`
+    /// of the `expected` answer.
+    async fn commit_flat(
+        &self,
+        credential: &Credential,
+        mut request: Request,
+        template_id: &str,
+        document: &FlatDocument,
+        expected: StatusCode,
+    ) -> Result<VersionUid, CdrError> {
         let body = serde_json::to_vec(document).map_err(|source| CdrError::Call {
             source: ClientError::Serialize { source },
         })?;
-        let mut request = Request::new(Method::POST, format!("/ehr/{ehr_id}/composition"));
         request.raw_body(
             body,
             Some(HeaderValue::from_static(Format::Flat.media_type())),
@@ -131,15 +195,35 @@ impl Cdr {
             .and_then(|()| request.header("Prefer", "return=minimal"))
             .map_err(|source: ClientError| CdrError::Call { source })?;
         let answer = self
-            .answer(&self.api, request, credential, StatusCode::CREATED)
+            .answer(&self.api, request, credential, expected)
             .await?;
         // NOTE: ITS-REST 1.1.0 overview, "ETag and Last-Modified": the ETag of a
-        // created version is its VERSION.uid.value, an OBJECT_VERSION_ID.
+        // committed version is its VERSION.uid.value, an OBJECT_VERSION_ID.
         answer
             .header("etag")
             .and_then(|etag| etag.parse::<EntityTag>().ok())
             .and_then(|etag| etag.tag().parse::<VersionUid>().ok())
             .ok_or(CdrError::Shape)
+    }
+
+    /// Reads the version `uid` of a composition of the EHR `ehr_id` as a
+    /// FLAT document (`GET {api}ehr/{ehr_id}/composition/{uid}` as
+    /// `application/openehr.wt.flat+json`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`,
+    /// [`CdrError::Shape`] for a body that is no FLAT document, and the
+    /// errors of the call.
+    pub async fn flat_composition(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        uid: &VersionUid,
+    ) -> Result<FlatDocument, CdrError> {
+        let text = self
+            .composition_text(credential, ehr_id, uid, Format::Flat)
+            .await?;
+        serde_json::from_str(&text).map_err(|_not_flat| CdrError::Shape)
     }
 }
 

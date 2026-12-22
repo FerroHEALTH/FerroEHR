@@ -8,6 +8,7 @@
 //! and no error body. No specification governs the shape: our own design.
 
 pub mod access;
+pub mod access_log;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;

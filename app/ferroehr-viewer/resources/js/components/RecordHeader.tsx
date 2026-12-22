@@ -31,7 +31,8 @@ type RecordView =
     | 'results'
     | 'status'
     | 'contributions'
-    | 'access';
+    | 'access'
+    | 'accessLog';
 
 /** The whole years from the calendar day `birthDate` to the day of the instant `now`, in UTC. */
 function age(birthDate: string, now: string): number {
@@ -131,6 +132,11 @@ export function RecordHeader({
                     isActive: active === 'contributions',
                 },
                 { title: t.access, href: recordHref(ehrId, 'access'), isActive: active === 'access' },
+                {
+                    title: t.accessLog,
+                    href: recordHref(ehrId, 'access-log'),
+                    isActive: active === 'accessLog',
+                },
             ]}
         />
     );
