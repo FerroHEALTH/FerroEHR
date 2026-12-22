@@ -54,6 +54,25 @@ members do not.
 
 [The same page in the dark theme](img/role-dark.png)
 
+## Give a grant
+
+**Give a grant** on Roles and grants, or **Give this role** on one role, opens
+a dialog that gives a role to another party. Search for the party by name or
+identifier; the search offers persons, organisations, groups and agents,
+since a role is performed by an actor (RM `ROLE.performer`). Choose the role,
+its first day and, if it ends, its last day, and write the reason.
+
+The CDR writes a new `ROLE` that the party performs, holding the chosen
+role's capabilities and so its grants, through the Demographic API
+(`POST /demographic/role`, ITS-REST 1.1.0). The days are its `time_validity`,
+and the reason travels as the version's audit description
+(`openehr-audit-details`), so the access policy's history says why. The grant
+applies to the next request. A refusal shows the CDR's status in the dialog.
+
+![The dialog that gives a role to a party, with its days and reason](img/give-grant.png)
+
+[The same dialog in the dark theme](img/give-grant-dark.png)
+
 ## Registers
 
 **Registers**, at `/access-policy/registers`, lists the registers the access

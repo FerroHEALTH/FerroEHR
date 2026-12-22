@@ -13,6 +13,7 @@ pub mod contributions;
 pub mod dashboard;
 pub mod ehrs;
 pub mod errors;
+pub mod give;
 pub mod help;
 pub mod parties;
 pub mod patients;

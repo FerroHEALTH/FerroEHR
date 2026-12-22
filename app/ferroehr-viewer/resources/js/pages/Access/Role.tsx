@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     Card,
     CardContent,
     CardHeader,
@@ -19,8 +20,10 @@ import {
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
 import { ChevronLeftIcon } from 'lucide-react';
+import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { GiveGrant } from '@/components/GiveGrant';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { useValidity, written } from '@/lib/grants';
@@ -45,6 +48,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
     const commit = (made: Commit) =>
         made.committer ? fill(t.by, { at: moment(made.committed), who: made.committer }) : moment(made.committed);
     const detail = role.state === 'read' ? role.value : null;
+    const [giving, setGiving] = useState(false);
     return (
         <>
             <Head title={detail?.name ?? t.grantsTitle} />
@@ -58,7 +62,17 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                 </Link>
                 {detail ? (
                     <>
-                        <PageHeader title={detail.name} description={t.roleLine} />
+                        <PageHeader
+                            title={detail.name}
+                            description={t.roleLine}
+                            primary={<Button onClick={() => setGiving(true)}>{t.giveRole}</Button>}
+                        />
+                        <GiveGrant
+                            roles={[{ id: detail.id, name: detail.name }]}
+                            role={detail.id}
+                            open={giving}
+                            onOpenChange={setGiving}
+                        />
                         <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                             <div className="flex min-w-0 flex-col gap-6">
                                 <section className="flex flex-col gap-3">

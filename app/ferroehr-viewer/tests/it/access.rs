@@ -25,7 +25,7 @@ use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
 
 /// The role of the invented policy the role page reads.
-const ROLE: &str = "3c00cc00-0000-4000-8000-000000000001";
+pub(super) const ROLE: &str = "3c00cc00-0000-4000-8000-000000000001";
 
 /// The part of an ad hoc query's body a mock matches: its AQL.
 #[derive(serde::Serialize)]
@@ -116,7 +116,7 @@ async fn serves_grants(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
 }
 
 /// Answers the role [`ROLE`] and its versions.
-async fn serves_role(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
+pub(super) async fn serves_role(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
     let roles: ResultSet = serde_json::from_str(&fixture("grant-roles.json")?)?;
     let first = roles
         .rows

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     DataTable,
     DataTableFacet,
     PageHeader,
@@ -15,6 +16,7 @@ import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { GiveGrant } from '@/components/GiveGrant';
 import { useViewerMessages } from '@/lang';
 import { useValidity, written } from '@/lib/grants';
 import { fill } from '@/lib/format';
@@ -52,6 +54,7 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
     const { number } = useFormat();
     const validity = useValidity();
     const [shown, setShown] = useState<Shown>('roles');
+    const [giving, setGiving] = useState(false);
     const [filter, setFilter] = useState('');
     const [inForce, setInForce] = useState<string[]>([]);
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
@@ -161,7 +164,18 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
         <>
             <Head title={t.grantsTitle} />
             <div className="flex flex-col gap-6">
-                <PageHeader title={t.grantsTitle} description={t.grantsLine} />
+                <PageHeader
+                    title={t.grantsTitle}
+                    description={t.grantsLine}
+                    primary={
+                        allRoles.length > 0 ? <Button onClick={() => setGiving(true)}>{t.give}</Button> : undefined
+                    }
+                />
+                <GiveGrant
+                    roles={allRoles.map((row) => ({ id: row.id, name: row.name }))}
+                    open={giving}
+                    onOpenChange={setGiving}
+                />
                 {unnamed ? (
                     <p className="text-muted-foreground text-sm" role="status">
                         {fill(t.namesFailed, { status: unnamed.status ?? '' })}

@@ -692,3 +692,20 @@ test('a role with its grants and its performer', async ({ page }) => {
     await expect(page.getByText('Records office', { exact: false })).toBeVisible();
     await capture(page, 'role');
 });
+
+test('a role is given to a party with its days and reason', async ({ page }) => {
+    await page.goto('/access-policy/grants');
+    await page.getByRole('button', { name: 'Give a grant' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Give a grant' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('searchbox').fill('Lee');
+    await dialog.getByRole('searchbox').press('Enter');
+    await dialog.getByRole('button', { name: 'Lee Sample · Person' }).click();
+    await dialog.getByRole('combobox', { name: 'Role' }).click();
+    await page.getByRole('option', { name: 'Attending physician' }).click();
+    await dialog.getByLabel('From').fill('2027-01-01');
+    await dialog.getByLabel('Reason').fill('Joins Ward 4 from 1 January.');
+    await capture(page, 'give-grant', { fullPage: false });
+    await dialog.getByRole('button', { name: 'Give grant', exact: true }).click();
+    await expect(page.getByText('The CDR gave the role.')).toBeVisible();
+});

@@ -30,6 +30,8 @@ mod dashboard;
 #[cfg(test)]
 mod ehrs;
 #[cfg(test)]
+mod give;
+#[cfg(test)]
 mod help;
 mod parties;
 #[cfg(test)]

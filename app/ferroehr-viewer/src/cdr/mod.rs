@@ -17,6 +17,7 @@ pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
 pub mod ehrs;
+pub mod give;
 pub mod grants;
 pub mod parties;
 pub mod patients;
