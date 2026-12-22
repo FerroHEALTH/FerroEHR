@@ -13,6 +13,8 @@
 //! governs this: our own design; IHE ITI TF-2 §3.81 names the search alone
 //! and leaves the read to FHIR R4 (`http.html#read`).
 
+use std::fmt::Write as _;
+
 use sqlx::Row as _;
 use sqlx::postgres::PgRow;
 
@@ -30,6 +32,9 @@ pub struct RecordId {
 }
 
 impl RecordId {
+    /// The octets of the longest id: `access-log-` and the digits of [`i64::MAX`].
+    const LONGEST: usize = 30;
+
     /// The chain as an id writes it.
     const fn chain_word(chain: AuditChain) -> &'static str {
         match chain {
@@ -57,6 +62,16 @@ impl RecordId {
 impl std::fmt::Display for RecordId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}-{}", Self::chain_word(self.chain), self.chain_seq)
+    }
+}
+
+impl From<RecordId> for String {
+    /// The id as `Display` writes it, in one allocation, since a page of the
+    /// search writes one per record.
+    fn from(id: RecordId) -> Self {
+        let mut text = Self::with_capacity(RecordId::LONGEST);
+        let _written = write!(text, "{id}");
+        text
     }
 }
 
@@ -116,7 +131,7 @@ impl AuditStore {
         let mut document =
             crate::system_log::fhir::to_resource(&event, &policy.context, subject.as_deref())?
                 .into_resource();
-        document.id = Some(id.to_string());
+        document.id = Some(id.into());
         Ok(Some(ReadRecord {
             document,
             ehr_id: event.ehr_id,
@@ -137,6 +152,12 @@ mod tests {
             };
             assert_eq!(id.to_string().parse::<RecordId>(), Ok(id));
         }
+        let longest = String::from(RecordId {
+            chain: AuditChain::AccessLog,
+            chain_seq: i64::MAX,
+        });
+        assert_eq!(longest.len(), RecordId::LONGEST);
+        assert_eq!(longest, "access-log-9223372036854775807");
         assert_eq!(
             RecordId {
                 chain: AuditChain::AccessLog,

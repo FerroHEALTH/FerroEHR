@@ -88,7 +88,7 @@ impl AuditStore {
             if shown >= skip && documents.len() < take {
                 let mut document =
                     to_resource(&event, &policy.context, subject.as_deref())?.into_resource();
-                document.id = Some(RecordId::of_row(row)?.to_string());
+                document.id = Some(RecordId::of_row(row)?.into());
                 documents.push(document);
             }
             shown = shown.saturating_add(1);

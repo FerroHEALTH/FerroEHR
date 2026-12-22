@@ -344,13 +344,13 @@ impl AuditStore {
     ) -> Result<(Arc<CompiledPolicy>, StoredRecord), AuditError> {
         if row.try_get::<Option<&str>, _>("entry_type")?.is_none() {
             let (digest, stored) = stored_record(row)?;
-            let policy = self.policy(stored.chain_seq, &digest).await?;
+            let policy = self.policy(stored.chain_seq, digest).await?;
             return Ok((policy, stored));
         }
         let chain_seq: i64 = row.try_get("chain_seq")?;
         let entry: AccessLogEntry = crate::access_log::store::stored_with(row, shared)?;
-        let digest: Vec<u8> = row.try_get("render_policy")?;
-        let policy = self.policy(chain_seq, &digest).await?;
+        let digest: &[u8] = row.try_get("render_policy")?;
+        let policy = self.policy(chain_seq, digest).await?;
         let stored = crate::access_log::recorded::stored(&entry, chain_seq)?;
         Ok((policy, stored))
     }
@@ -383,29 +383,28 @@ impl AuditStore {
         &self,
         rows: &[PgRow],
     ) -> Result<Vec<fhir_types::r4::audit_event::AuditEvent>, AuditError> {
-        let mut parts: std::collections::BTreeMap<Vec<u8>, String> =
-            std::collections::BTreeMap::new();
+        let mut parts: std::collections::BTreeMap<&[u8], &str> = std::collections::BTreeMap::new();
         let mut documents = Vec::with_capacity(rows.len());
         for row in rows {
-            let digest: Option<Vec<u8>> = row.try_get("shared_digest")?;
-            let carried: Option<String> = row.try_get("shared_part")?;
+            let digest: Option<&[u8]> = row.try_get("shared_digest")?;
+            let carried: Option<&str> = row.try_get("shared_part")?;
             let part = match digest {
-                None => carried.as_deref(),
+                None => carried,
                 Some(digest) => {
                     if let Some(text) = carried {
-                        parts.insert(digest.clone(), text);
+                        parts.insert(digest, text);
                     }
-                    let Some(text) = parts.get(&digest) else {
+                    let Some(text) = parts.get(digest).copied() else {
                         return Err(AuditError::Unreadable {
                             chain_seq: row.try_get("chain_seq")?,
                             reason: "its shared part is on no earlier record of the page",
                         });
                     };
-                    Some(text.as_str())
+                    Some(text)
                 }
             };
             let mut document = self.resource(row, part).await?.into_resource();
-            document.id = Some(super::record_read::RecordId::of_row(row)?.to_string());
+            document.id = Some(super::record_read::RecordId::of_row(row)?.into());
             documents.push(document);
         }
         Ok(documents)
