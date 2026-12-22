@@ -11,6 +11,7 @@
 [site]
 organisation = "FerroEHR sandbox"
 time_zone = "Europe/Amsterdam"
+territory = "NL"
 
 [cdr]
 # The public product root: the viewer calls the same origin a visitor's own

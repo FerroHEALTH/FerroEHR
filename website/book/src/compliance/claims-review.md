@@ -43,6 +43,10 @@ The texts in scope, each release:
 - the OCI labels of the three images (`docker/Dockerfile`,
   `docker/viewer/Dockerfile`, `docker/postgres/Dockerfile`) and the Helm
   chart's description;
+- the viewer's About section of Help and the line at the foot of every
+  signed-in page, which name the manufacturer (the About section with its
+  postal address and contact, MDR Annex I section 23.2(c) and EHDS Art.
+  30(1)(g));
 - the public sandbox at `sandbox.ferroehr.eu`.
 
 Each claim about a function, a property, interoperability or security is
@@ -1875,6 +1879,35 @@ The facts added since 6.0.0-rc10, checked in every text in scope:
 - Every other text in scope makes no claim these changes affect.
 
 ### Left open on 2026-12-17, for 6.0.0-rc11
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-21, for 6.0.0-rc12
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc12.
+The facts added since 6.0.0-rc11, checked in every text in scope:
+
+- **The viewer as a Laravel for Rust app** (#7761) with its pages for the patients, a record, a composition and a new one from its template's form, the parties and the stored queries (#7788 to #7860, #7802); [the viewer](../viewer/index.md) shows each screen from CI's captures and names `APP_KEY`, `viewer.url` and `viewer.appKey` as the chart and the quickstart read them, the [integrations on Kubernetes](../installation/kubernetes-integrations.md) name the Secret, the image label describes the app, and the README shows the record summary.
+- **The later viewer pages** (a record's item tags and access log, a party's page, the access policy's registers and roles, About with the manufacturer, a composition edited from its form; #7834, #7838, #7874, #7870, #7778, #7802), **the directory revision history** (#7843), **the access log review counts** (#7883), **the CONTRIBUTION read's party revisions in its one statement** (#7745) and **rustls 0.23.49** with its key exchange group rank (#7933); [the viewer](../viewer/index.md), [the access log](../access-log.md) and `docs/post-quantum.md` say so as the changes wrote them, and the server configuration is changed below.
+- **The patient list, the dry run of an import, the one-`EXTRACT` export and the `EHR_ACCESS` update** (#7762, #7791, #7794, #7891); no text in scope claims an export answers more than one `EXTRACT`.
+- **The development masters of ITS-REST, ITS-XML, QUERY, BASE, RM, TERM and LANG** (#7825, #7821, #7829) and **`/_time_asserted` in FLAT and STRUCTURED** (#7829); two pages still named ITS-REST Release-1.1.0 as what the API serves, changed below.
+- **The commit answers built from the commit, the head-row EHR read and the once-per-page ITI-81 reads** (#7743, #7749, #7721, #7722); no text in scope states a figure these change.
+- **The `ferroehr-postgres` image on the re-pointed `postgres:19.0`** with the SQLite and shadow findings judged (#7813, #6611), **FerroSMART 0.13.0** in the overlays (#7727) and **FerroAUDIT 0.50.0**.
+- **The `openehr-*` crates at 0.20.0**, a break since 0.19.0, since `openehr_its::xml::from_canonical_xml` and `ProposalKind::DecisionMove` are removed; the crate READMEs name no removed item.
+- **Chart 45.0.0-rc12** carries `appVersion` 6.0.0-rc12; the major version follows the viewer's values, which replace `publicBaseUrl` and `telemetry` with `url`, `appKey`, `signIn` and `log` (#7761).
+
+### Changed on 2026-12-21, for 6.0.0-rc12
+
+- **The listener's key exchange order:** the [server configuration](../installation/config-server.md) said a listener offers X25519MLKEM768, X25519, P-256 and P-384 in the clients' order; on rustls 0.23.49 a listener ranks the groups itself, X25519MLKEM768 first, then P-384, X25519 and P-256 (#7933), and the page now says so.
+- **The ITS-REST pin:** [using the API](../using-the-api/index.md) and the [architecture](../concepts/architecture.md) diagram said the openEHR REST API serves ITS-REST Release-1.1.0; they now name the development master FerroEHR pins. The pages that cite an operation by its 1.1.0 section keep the citation, since each operation is unchanged at master.
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 45.0.0-rc12 and image 6.0.0-rc12.
+
+### Read and kept on 2026-12-21, for 6.0.0-rc12
+
+- Every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-21, for 6.0.0-rc12
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory.

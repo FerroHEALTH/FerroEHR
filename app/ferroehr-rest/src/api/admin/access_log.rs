@@ -32,10 +32,12 @@ use utoipa_axum::routes;
 use openehr_its::rest::runtime::ApiError;
 
 use ferroehr::access_log::checkpoint::{Checkpoints, Verification};
+use ferroehr::access_log::search::LogQuery;
 use ferroehr::access_log::store::AccessLogError;
 use ferroehr::access_log::transfer::TransferError;
 use ferroehr::access_log::view::{LogReader, Restrictions};
 use ferroehr::versioning::signature::signer::AttestError;
+use openehr_rm::draft::access_control::terminology::log::{Authorisation, Outcome};
 
 use super::body::{AdminRefusal, required_query};
 use crate::api::access_log_query::{REVIEW_PARAMETERS, log_query, page, recorded};
@@ -93,8 +95,10 @@ guarded_handler! {
         ),
         responses(
             (status = 200, description = "`offset`, `fetch` and `entries`, each record, entry \
-                                          or tombstone, in its ITS-JSON form with its link. \
-                                          No total count.",
+                                          or tombstone, in its ITS-JSON form with its link; \
+                                          `total`, the records the filter selects, and \
+                                          `counts`, those of them an emergency admitted \
+                                          (`emergency`) and those refused (`refused`).",
              body = serde_json::Value),
             (status = 400, description = "A parameter the route does not take, or a value \
                                           outside its form.", body = serde_json::Value),
@@ -260,16 +264,36 @@ const MAX_SPAN: i64 = 10_000;
 async fn review(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
     let answered = async {
         let filter = log_query(parts.query.as_deref(), REVIEW_PARAMETERS)?;
-        let records = state.backend().access_log_search(&filter).await?;
-        Ok((
-            page(
-                &records,
-                &filter,
-                LogReader::Reviewer,
-                &Restrictions::default(),
-            )?,
-            Some(records.len()),
-        ))
+        let backend = state.backend();
+        let emergency = LogQuery {
+            justification: Some(Authorisation::Emergency),
+            ..filter.clone()
+        };
+        let refused = LogQuery {
+            outcome: Some(Outcome::Refused),
+            ..filter.clone()
+        };
+        // NOTE: our own design (#5879), a request holds one connection of a pool at a time, so
+        // the four reads run in turn.
+        let records = backend.access_log_search(&filter).await?;
+        let total = backend.access_log_count(&filter).await?;
+        let emergency = backend.access_log_count(&emergency).await?;
+        let refused = backend.access_log_count(&refused).await?;
+        let mut answer = page(
+            &records,
+            &filter,
+            LogReader::Reviewer,
+            &Restrictions::default(),
+        )?;
+        // NOTE: `page` answers an object, so the members always join it.
+        if let Some(members) = answer.as_object_mut() {
+            members.insert("total".to_owned(), json!(total));
+            members.insert(
+                "counts".to_owned(),
+                json!({ "emergency": emergency, "refused": refused }),
+            );
+        }
+        Ok((answer, Some(records.len())))
     }
     .await;
     let query = parts.query.as_deref();
