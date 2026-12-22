@@ -60,6 +60,8 @@ pub mod outbox;
 #[cfg(feature = "fhir")]
 pub(crate) mod page_shapes;
 #[cfg(feature = "fhir")]
+pub mod record_read;
+#[cfg(feature = "fhir")]
 mod review;
 #[cfg(feature = "fhir")]
 pub mod search_page;

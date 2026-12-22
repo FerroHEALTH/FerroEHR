@@ -404,7 +404,9 @@ impl AuditStore {
                     Some(text.as_str())
                 }
             };
-            documents.push(self.resource(row, part).await?.into_resource());
+            let mut document = self.resource(row, part).await?.into_resource();
+            document.id = Some(super::record_read::RecordId::of_row(row)?.to_string());
+            documents.push(document);
         }
         Ok(documents)
     }
