@@ -20,6 +20,7 @@ use ferroehr::system_log::event::{
 use ferroehr::system_log::fhir;
 use ferroehr::system_log::message::AuditContext;
 use ferroehr::system_log::render::RenderPolicy;
+use ferroehr::system_log::store::record_read::RecordId;
 use ferroehr::system_log::store::{AuditRecord, AuditSearchFilter, AuditStore};
 
 fn policy() -> RenderPolicy {
@@ -42,7 +43,9 @@ fn store_over(pool: &sqlx::PgPool) -> AuditStore {
     AuditStore::new(pool.clone()).with_render_policy(policy())
 }
 
-/// Every stored record's FHIR document as the store serves it, oldest first.
+/// Every stored record's FHIR document as the store serves it, oldest first,
+/// less the logical id the store names each record by: the drain renders the
+/// rest, and each served id must parse as a record id.
 async fn served(store: &AuditStore) -> Vec<serde_json::Value> {
     let mut documents = store
         .search(&AuditSearchFilter {
@@ -55,7 +58,18 @@ async fn served(store: &AuditStore) -> Vec<serde_json::Value> {
     documents.reverse();
     documents
         .iter()
-        .map(|document| serde_json::to_value(document).expect("a served document"))
+        .map(|document| {
+            let mut value = serde_json::to_value(document).expect("a served document");
+            let id = value
+                .as_object_mut()
+                .and_then(|object| object.remove("id"))
+                .expect("every served record carries its id");
+            id.as_str()
+                .expect("the id is a string")
+                .parse::<RecordId>()
+                .expect("the id names a record");
+            value
+        })
         .collect()
 }
 
