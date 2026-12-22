@@ -12,6 +12,7 @@ pub mod auth;
 pub mod build;
 pub mod care;
 pub mod care_offers;
+pub mod cohort;
 pub mod compose;
 pub mod composition;
 pub mod compositions;

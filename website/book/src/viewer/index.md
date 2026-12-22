@@ -25,10 +25,11 @@ build your own EHR on the CDR.
 - **[Parties](parties.md)**, at `/parties`: every party of the demographic
   store with its kind, identifier, roles and relationships, and a search of
   them.
-- **[Queries](queries.md)**, at `/queries/build`, `/queries/aql` and
-  `/queries/stored`: a query builder over a template's data points, an AQL
-  editor the CDR's parser checks as you write, and the CDR's stored
-  queries, each with its AQL, its runs and its versions.
+- **[Queries](queries.md)**, at `/queries/build`, `/queries/aql`,
+  `/queries/cohort` and `/queries/stored`: a query builder over a
+  template's data points, an AQL editor the CDR's parser checks as you
+  write, a cohort count by criteria, and the CDR's stored queries, each
+  with its AQL, its runs and its versions.
 - **[Access policy](access.md)**, at `/access-policy/grants` and
   `/access-policy/registers`: the roles and system agents that hold grants,
   one role with its grants and versions, and the registers the policy reads.

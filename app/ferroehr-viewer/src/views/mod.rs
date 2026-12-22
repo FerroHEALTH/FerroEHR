@@ -14,6 +14,7 @@ pub mod aql;
 pub mod audit;
 pub mod build;
 pub mod care;
+pub mod cohort;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;

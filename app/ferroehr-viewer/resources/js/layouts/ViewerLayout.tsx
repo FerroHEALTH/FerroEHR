@@ -23,6 +23,7 @@ import {
     ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
+    UsersRoundIcon,
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
@@ -91,6 +92,12 @@ function useNav(url: string): NavGroup[] {
                     href: '/queries/aql',
                     icon: <CodeIcon aria-hidden="true" />,
                     isActive: within(url, '/queries/aql'),
+                },
+                {
+                    title: t.cohort,
+                    href: '/queries/cohort',
+                    icon: <UsersRoundIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/cohort'),
                 },
                 {
                     title: t.storedQueries,

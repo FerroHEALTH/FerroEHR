@@ -17,6 +17,7 @@ import { newEhr } from '@/pages/Patients/NewEhr.nl';
 import { preferences } from '@/pages/Preferences.nl';
 import { query } from '@/pages/Queries/Aql.nl';
 import { build } from '@/pages/Queries/Build.nl';
+import { cohort } from '@/pages/Queries/Cohort.nl';
 import { stored } from '@/pages/Queries/Stored.nl';
 import { access } from '@/pages/Record/Access.nl';
 import { accessLog } from '@/pages/Record/AccessLog.nl';
@@ -65,6 +66,7 @@ export const nl: Messages = {
         audit: 'Audittrail',
         build: 'Bouwen',
         care: 'Zorg',
+        cohort: 'Cohort',
         compositions: 'Composities',
         console: 'Console',
         contributions: 'Bijdragen',
@@ -210,6 +212,7 @@ export const nl: Messages = {
     audit,
     build,
     care,
+    cohort,
     composition,
     compositionEdit,
     compositions,

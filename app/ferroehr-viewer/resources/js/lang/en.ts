@@ -17,6 +17,7 @@ import { newEhr } from '@/pages/Patients/NewEhr.en';
 import { preferences } from '@/pages/Preferences.en';
 import { query } from '@/pages/Queries/Aql.en';
 import { build } from '@/pages/Queries/Build.en';
+import { cohort } from '@/pages/Queries/Cohort.en';
 import { stored } from '@/pages/Queries/Stored.en';
 import { access } from '@/pages/Record/Access.en';
 import { accessLog } from '@/pages/Record/AccessLog.en';
@@ -63,6 +64,7 @@ export const en = {
         audit: 'Audit trail',
         build: 'Build',
         care: 'Care',
+        cohort: 'Cohort',
         compositions: 'Compositions',
         console: 'Console',
         contributions: 'Contributions',
@@ -208,6 +210,7 @@ export const en = {
     audit,
     build,
     care,
+    cohort,
     composition,
     compositionEdit,
     compositions,
