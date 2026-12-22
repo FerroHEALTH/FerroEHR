@@ -120,6 +120,23 @@ list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
+Before a page of a record is drawn, the viewer asks the CDR for its status
+(`GET /ehr/{ehr_id}/ehr_status`). When the CDR refuses, because you may not
+read the record or because its processing is restricted (GDPR Art. 18), the
+page says so with the refusal's code and shows no part of the record: a
+refused record is never drawn as an empty one. **Status**, **Care**,
+**Access**, **Legal marks** and **Access log** show no recorded content and
+draw a refusal of their own.
+
+Each list is read by AQL that names the EHR in the `openehr-ehr-id` header
+(ITS-REST 1.1.0 Query API), so a record that is not queryable shows its
+content too. The CDR leaves out of a query what you may not read and does not
+say so, because the fact that a person restricted access must not be visible
+to you (Regulation (EU) 2025/327 Art. 8). An empty list therefore reads "The
+CDR returned no …" and every record carries the line that something may be
+left out. A list shows at most its newest 200 entries (500 laboratory
+results) and says when the record holds more.
+
 On the **Summary**, **Vital signs** leads with the latest reading of each vital sign the
 record holds, each read by AQL ordered by its event time with `LIMIT 1`:
 blood pressure (`openEHR-EHR-OBSERVATION.blood_pressure.v2`, `at0004` over

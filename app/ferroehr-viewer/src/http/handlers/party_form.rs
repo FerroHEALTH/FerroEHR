@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::cdr::parties::{Listed, Narrowing, PartyKind, parts};
 use crate::cdr::party_edit::edited;
 use crate::cdr::party_write::{Field, PartOf, Referred, Unwritable, Written, new_party};
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::party::read;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -128,7 +129,7 @@ async fn choices(cdr: &Cdr, credential: &Credential, kind: PartyKind) -> Part<Ve
     };
     let (query, parameters) = narrowing.page(0, MOST_CHOICES);
     let read = cdr
-        .query(credential, &query, &parameters)
+        .query(credential, Scope::Population, &query, &parameters)
         .await
         .and_then(|set| Listed::of(&set));
     Part::of("party choices", read, Choice::of)

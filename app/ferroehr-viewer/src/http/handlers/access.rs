@@ -25,6 +25,7 @@ use crate::cdr::grants::{
     ACTS_FOR, AGENTS, MOST, MOST_NAMED, ROLES, RoleGrant, acts_for_of, agents_of, roles_of,
 };
 use crate::cdr::party;
+use crate::cdr::query::Scope;
 use crate::cdr::registers::Register;
 use crate::cdr::{Cdr, CdrError, Failure, FailureKind};
 use crate::views::access::{AgentRow, History, Listing, RegisterRow, RoleDetail, RoleRow};
@@ -91,9 +92,9 @@ pub async fn registers(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel:
 pub async fn grants(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Result<Page> {
     let none = BTreeMap::<&str, String>::new();
     let (roles, agents, links) = tokio::join!(
-        cdr.query(&credential, ROLES, &none),
-        cdr.query(&credential, AGENTS, &none),
-        cdr.query(&credential, ACTS_FOR, &none),
+        cdr.query(&credential, Scope::Population, ROLES, &none),
+        cdr.query(&credential, Scope::Population, AGENTS, &none),
+        cdr.query(&credential, Scope::Population, ACTS_FOR, &none),
     );
     if roles.as_ref().is_err_and(forbidden) {
         laravel::abort!(403);

@@ -32,6 +32,7 @@ import { directory } from '@/pages/Record/Directory.nl';
 import { medication } from '@/pages/Record/Medication.nl';
 import { newComposition } from '@/pages/Record/NewComposition.nl';
 import { problems } from '@/pages/Record/Problems.nl';
+import { refused } from '@/pages/Record/Refused.nl';
 import { results } from '@/pages/Record/Results.nl';
 import { ehrStatus } from '@/pages/Record/Status.nl';
 import { summary } from '@/pages/Record/Summary.nl';
@@ -176,6 +177,8 @@ export const nl: Messages = {
         modifiable: 'Wijzigbaar',
         notModifiable: 'Niet wijzigbaar',
         logged: 'Uw inzage wordt vastgelegd',
+        readable: 'U ziet wat u van het CDR mag lezen. Het meldt niet wanneer het iets weglaat.',
+        cut: 'Alleen de nieuwste {count} staan hier. Het dossier bevat er meer.',
         copyEhrId: 'EHR-id kopiëren',
         copied: 'Het EHR-id staat op het klembord.',
         delete: 'EHR verwijderen…',
@@ -246,6 +249,7 @@ export const nl: Messages = {
     preferences,
     problems,
     query,
+    refused,
     registers,
     results,
     retention,

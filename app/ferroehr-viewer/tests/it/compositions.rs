@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 use app::cdr::compositions::{COMPOSERS, Narrowing, TEMPLATES};
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
-use uuid::Uuid;
 use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -36,13 +35,16 @@ struct Posted<'a> {
     composer: &'a [&'a str],
 }
 
-/// The invented EHR's id.
-fn ehr() -> Uuid {
-    EHR.parse().expect("a uuid")
+/// `parameters` with the EHR id a query over one record always compares.
+fn of_the_ehr(parameters: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut all = parameters.clone();
+    all.insert(String::from("ehr_id"), EHR.to_owned());
+    all
 }
 
 /// Mounts `name` as the answer to `aql` with `parameters`, expected once.
 async fn answer(viewer: &Viewer, aql: &str, parameters: &BTreeMap<String, String>, name: &str) {
+    let parameters = &of_the_ehr(parameters);
     Mock::given(method("POST"))
         .and(path("/ferroehr/rest/openehr/v1/query/aql"))
         .and(body_partial_json(Asked {
@@ -62,7 +64,7 @@ async fn answer(viewer: &Viewer, aql: &str, parameters: &BTreeMap<String, String
 /// record's header, the narrowed count and the two filters' values.
 async fn serve_beside(viewer: &Viewer, narrowing: &Narrowing) {
     viewer.serve_record().await.expect("the record's reads");
-    let (count, parameters) = narrowing.count(ehr());
+    let (count, parameters) = narrowing.count();
     answer(
         viewer,
         &count,
@@ -70,9 +72,9 @@ async fn serve_beside(viewer: &Viewer, narrowing: &Narrowing) {
         "count-record-compositions.json",
     )
     .await;
-    let only_ehr = BTreeMap::from([(String::from("ehr_id"), EHR.to_owned())]);
-    answer(viewer, TEMPLATES, &only_ehr, "record-templates.json").await;
-    answer(viewer, COMPOSERS, &only_ehr, "record-composers.json").await;
+    let none = BTreeMap::new();
+    answer(viewer, TEMPLATES, &none, "record-templates.json").await;
+    answer(viewer, COMPOSERS, &none, "record-composers.json").await;
 }
 
 #[tokio::test]
@@ -90,7 +92,7 @@ async fn a_page_reads_the_compositions_the_count_and_the_filters() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     let narrowing = Narrowing::default();
-    let (page, parameters) = narrowing.page(ehr(), 50, 50);
+    let (page, parameters) = narrowing.page(50, 50);
     answer(&viewer, &page, &parameters, "record-compositions.json").await;
     serve_beside(&viewer, &narrowing).await;
     let response = viewer
@@ -132,7 +134,7 @@ async fn a_narrowing_travels_as_parameters_of_the_query() {
         templates: vec![String::from("example.vital_signs.v2")],
         composers: vec![String::from("Sam Example"), String::from("Lee Sample")],
     };
-    let (page, parameters) = narrowing.page(ehr(), 0, 25);
+    let (page, parameters) = narrowing.page(0, 25);
     answer(&viewer, &page, &parameters, "record-compositions.json").await;
     serve_beside(&viewer, &narrowing).await;
     let response = viewer
@@ -159,12 +161,12 @@ async fn a_page_the_cdr_refuses_is_drawn_as_its_failure() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     let narrowing = Narrowing::default();
-    let (page, parameters) = narrowing.page(ehr(), 0, 25);
+    let (page, parameters) = narrowing.page(0, 25);
     Mock::given(method("POST"))
         .and(path("/ferroehr/rest/openehr/v1/query/aql"))
         .and(body_partial_json(Asked {
             q: &page,
-            query_parameters: &parameters,
+            query_parameters: &of_the_ehr(&parameters),
         }))
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
