@@ -20,6 +20,7 @@ import { stored } from '@/pages/Queries/Stored.nl';
 import { access } from '@/pages/Record/Access.nl';
 import { accessLog } from '@/pages/Record/AccessLog.nl';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.nl';
+import { care } from '@/pages/Record/Care.nl';
 import { composition } from '@/pages/Record/Composition.nl';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.nl';
 import { compositions } from '@/pages/Record/Compositions.nl';
@@ -59,6 +60,7 @@ export const nl: Messages = {
         accessPolicy: 'Toegangsbeleid',
         aql: 'AQL',
         audit: 'Audittrail',
+        care: 'Zorg',
         compositions: 'Composities',
         console: 'Console',
         contributions: 'Bijdragen',
@@ -104,6 +106,7 @@ export const nl: Messages = {
     },
     notices: {
         accessSaved: 'Het CDR heeft de nieuwe versie van de toegangsinstellingen opgeslagen.',
+        careAdded: 'Het CDR heeft de zorgrelatie toegevoegd.',
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
         compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
         compositionSaved: 'Het CDR heeft de nieuwe versie van de compositie opgeslagen.',
@@ -196,6 +199,7 @@ export const nl: Messages = {
     accessLog,
     accessLogEntry,
     audit,
+    care,
     composition,
     compositionEdit,
     compositions,
