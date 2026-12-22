@@ -1,0 +1,1 @@
+- The viewer lists the access policy's roles and system agents that hold grants, shows one role with its grants, its performer and its versions, and lists the registers the policy reads professionals, care units and devices from.

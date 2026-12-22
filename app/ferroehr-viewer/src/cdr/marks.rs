@@ -255,7 +255,7 @@ impl Cdr {
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, the `405` of a CDR
     /// whose admin API is off among them, and the errors of the call.
-    pub async fn register<T: serde::de::DeserializeOwned>(
+    pub async fn legal_register<T: serde::de::DeserializeOwned>(
         &self,
         credential: &Credential,
         register: Register,

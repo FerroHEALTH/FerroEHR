@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+import { grants } from '@/pages/Access/Grants.en';
+import { registers } from '@/pages/Access/Registers.en';
+import { role } from '@/pages/Access/Role.en';
 import { dashboard } from '@/pages/Dashboard.en';
 import { error } from '@/pages/Error.en';
 import { help } from '@/pages/Help.en';
@@ -46,10 +49,13 @@ export const en = {
     nav: {
         accessLog: 'Access log',
         accessLogEntry: 'Entry',
+        accessPolicy: 'Access policy',
         compositions: 'Compositions',
+        console: 'Console',
         contributions: 'Contributions',
         dashboard: 'Overview',
         editComposition: 'Edit as a new version',
+        grants: 'Roles and grants',
         help: 'Help',
         importExtract: 'Import EHR Extract',
         legalMarks: 'Legal marks',
@@ -65,6 +71,7 @@ export const en = {
         queries: 'Queries',
         record: 'Record',
         records: 'Records',
+        registers: 'Registers',
         results: 'Results',
         status: 'Status',
         storedQueries: 'Stored queries',
@@ -183,6 +190,7 @@ export const en = {
     dashboard,
     ehrStatus,
     error,
+    grants,
     help,
     importExtract,
     legalMarks,
@@ -194,7 +202,9 @@ export const en = {
     patients,
     preferences,
     problems,
+    registers,
     results,
+    role,
     stored,
     summary,
     tags,

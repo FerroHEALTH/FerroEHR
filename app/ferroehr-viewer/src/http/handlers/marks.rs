@@ -66,11 +66,11 @@ pub async fn show(
     let (head, named, restricted, objection, delayed, anchor, holds) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.named_compositions(&credential, ehr_id),
-        cdr.register::<Restrictions>(&credential, Register::Restriction, ehr_id),
-        cdr.register::<Objection>(&credential, Register::Objection, ehr_id),
-        cdr.register::<Delays>(&credential, Register::AccessDelay, ehr_id),
-        cdr.register::<Anchored>(&credential, Register::Anchor, ehr_id),
-        cdr.register::<DisposalHolds>(&credential, Register::DisposalHolds, ehr_id),
+        cdr.legal_register::<Restrictions>(&credential, Register::Restriction, ehr_id),
+        cdr.legal_register::<Objection>(&credential, Register::Objection, ehr_id),
+        cdr.legal_register::<Delays>(&credential, Register::AccessDelay, ehr_id),
+        cdr.legal_register::<Anchored>(&credential, Register::Anchor, ehr_id),
+        cdr.legal_register::<DisposalHolds>(&credential, Register::DisposalHolds, ehr_id),
     );
     let record = header(head)?;
     // NOTE: a failed list only leaves each mark's object unnamed and the dialogs without a
