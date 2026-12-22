@@ -1,0 +1,30 @@
+# Access log
+
+**Access log**, under Console at `/access-log`, lists every access to every
+record across the CDR for the privacy officer, the last seven days by
+default. The viewer reads it with your credential (`GET
+/ferroehr/rest/extensions/v1/admin/access-log`). Without the CDR's admin
+role you meet the no-access page; a CDR whose audit store is off answers a
+refusal the page shows with its status.
+
+- **The cards** count the accesses your filters select, those an emergency
+  admitted and those the CDR refused.
+- **Each access** shows its time, who accessed with their roles and
+  organisation, the patient, the ground the decision relied on, the action
+  and the outcome. **Open** draws the entry as the patient's own access log
+  does. An entry whose retention ended is shown as removed.
+- **The patient** is shown by name, sex, date of birth and the last
+  characters of the subject id, which the viewer reads from the patient
+  list. A record the patient list does not hold is shown as such.
+- **Days, Outcome and Ground** narrow the log: a range of days, the refused
+  accesses, and those a justification or an emergency admitted. They travel
+  in the page's address; no patient and no accessor ever does.
+
+**Verify the chain** asks the CDR to recompute the log's chain and check it
+against its newest signed checkpoint (`POST
+/ferroehr/rest/extensions/v1/admin/access-log/verify`). The page says
+whether the log is intact, does not verify, or has no checkpoint to verify
+against.
+
+The CDR logs every search here, each patient a page names, and every entry
+you open.

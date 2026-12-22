@@ -17,6 +17,7 @@ const PAGES: [string, string][] = [
     ['grants', '/access-policy/grants'],
     ['role', '/access-policy/grants/3c00cc00-0000-4000-8000-000000000001'],
     ['registers', '/access-policy/registers'],
+    ['access-log', '/access-log'],
     ['audit', '/audit'],
     ['retention', '/retention'],
     ['record-summary', RECORD],

@@ -14,3 +14,18 @@ test('retention', async ({ page }) => {
     await expect(page.getByRole('link', { name: 'Robin Example' })).toBeVisible();
     await capture(page, 'retention');
 });
+
+test('a retention rule is added from the sheet', async ({ page }) => {
+    await page.goto('/retention');
+    await page.getByRole('button', { name: 'Add a rule' }).click();
+    await expect(page.getByRole('dialog', { name: 'Add a retention rule' })).toBeVisible();
+    await page.getByLabel('Jurisdiction').fill('NL');
+    await page.getByRole('radio', { name: 'Compositions' }).click();
+    await page.getByLabel('Category').fill('Medical-Imaging');
+    await page.getByLabel('Keeps, in years').fill('15');
+    await page.getByLabel('Ground').fill('Example hospital imaging policy');
+    await capture(page, 'retention-rule', { fullPage: false });
+    await page.getByRole('button', { name: 'Add rule', exact: true }).click();
+    await expect(page.getByText('The CDR added the retention rule.')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Add a retention rule' })).toBeHidden();
+});

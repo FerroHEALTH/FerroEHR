@@ -17,6 +17,7 @@ import {
     ClockIcon,
     CodeIcon,
     ContactIcon,
+    FileClockIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
     LockIcon,
@@ -115,6 +116,12 @@ function useNav(url: string): NavGroup[] {
                     href: '/audit',
                     icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
+                },
+                {
+                    title: t.accessLog,
+                    href: '/access-log',
+                    icon: <FileClockIcon aria-hidden="true" />,
+                    isActive: within(url, '/access-log'),
                 },
                 {
                     title: t.accessPolicy,

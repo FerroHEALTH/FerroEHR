@@ -66,6 +66,7 @@
   - [Overview](viewer/overview.md)
   - [Patients](viewer/patients.md)
   - [Audit trail](viewer/audit.md)
+  - [Access log](viewer/access-log.md)
   - [Parties](viewer/parties.md)
   - [Queries](viewer/queries.md)
   - [Access policy](viewer/access.md)
