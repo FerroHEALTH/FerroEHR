@@ -16,7 +16,7 @@ import {
     ContactIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
-    ScrollTextIcon,
+    ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
 } from 'lucide-react';
@@ -90,7 +90,7 @@ function useNav(url: string): NavGroup[] {
                 {
                     title: t.audit,
                     href: '/audit',
-                    icon: <ScrollTextIcon aria-hidden="true" />,
+                    icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
                 },
             ],
