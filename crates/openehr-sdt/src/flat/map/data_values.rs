@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use super::{code_phrase_obj, family, parties, wt_coded_value, wt_terminology};
 use crate::flat::error::FlatError;
 use crate::flat::sim::SimNode;
+use crate::flat::sim::flat::DEPRECATED_UNITS_SUFFIX;
 use crate::flat::typed::{self, Build, Obj, o, s};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
@@ -333,7 +334,8 @@ pub(super) fn build_code_phrase(node: &SimNode) -> Result<Option<Obj>, FlatError
 }
 
 /// Apply the shared amount/ordered reverse extras (master05 note): rebuild
-/// `normal_status` as a CODE_PHRASE in the implicit `openehr` terminology.
+/// `normal_status` as a CODE_PHRASE in the implicit `openehr_normal_statuses`
+/// terminology.
 fn apply_amount_extras(
     o: &mut dyn RmObject,
     node: &SimNode,
@@ -353,7 +355,7 @@ fn apply_amount_extras(
     if let Some(code) = attr_str(node, "normal_status") {
         o.put(
             "normal_status",
-            typed::o(typed::code_phrase("openehr", code)?),
+            typed::o(typed::code_phrase("openehr_normal_statuses", code)?),
         )?;
     }
     Ok(())
@@ -365,10 +367,18 @@ fn build_quantity(node: &SimNode) -> Result<Option<Obj>, FlatError> {
     };
     let mut o = access::construct("DV_QUANTITY")?;
     o.put_datum("magnitude", magnitude)?;
+    // NOTE: ITS-REST master05 §DV_QUANTITY: `|unit` is a deprecated alias a server MUST accept.
+    if let Some(units) = attr(node, "units").or_else(|| attr(node, DEPRECATED_UNITS_SUFFIX)) {
+        o.put_datum("units", units)?;
+    }
     put_suffixes(
         &mut *o,
         node,
-        &[("unit", "units"), ("precision", "precision")],
+        &[
+            ("precision", "precision"),
+            ("units_system", "units_system"),
+            ("units_display_name", "units_display_name"),
+        ],
     )?;
     apply_amount_extras(&mut *o, node, true)?;
     Ok(Some(o))
@@ -614,35 +624,75 @@ mod tests {
         n
     }
 
-    // master05 §DV_QUANTITY: `|magnitude`/`|unit` + the amount extras round-trip.
+    // ITS-REST master05 §DV_QUANTITY: the writer gives `|units` and every amount extra.
     #[test]
-    fn quantity_roundtrip() {
+    fn quantity_emits_units_and_extras() {
         let dv = json!({
             "_type": "DV_QUANTITY", "magnitude": 65.9, "units": "unit",
             "precision": 1, "magnitude_status": "~", "accuracy": 50.5,
-            "accuracy_is_percent": true,
+            "accuracy_is_percent": true, "units_system": "UCUM",
+            "units_display_name": "unit name",
             "normal_status": {"_type": "CODE_PHRASE",
-                "terminology_id": {"_type": "TERMINOLOGY_ID", "value": "openehr"},
+                "terminology_id": {"_type": "TERMINOLOGY_ID", "value": "openehr_normal_statuses"},
                 "code_string": "N"}
         });
         let mut out = SimNode::default();
         emit_leaf(&dv, "DV_QUANTITY", None, &mut out);
         assert_eq!(out.attrs.get("magnitude"), Some(&json!(65.9)));
-        assert_eq!(out.attrs.get("unit"), Some(&json!("unit")));
+        assert_eq!(out.attrs.get("units"), Some(&json!("unit")));
+        assert_eq!(
+            out.attrs.get("unit"),
+            None,
+            "the deprecated alias is never written"
+        );
+        assert_eq!(out.attrs.get("precision"), Some(&json!(1)));
+        assert_eq!(out.attrs.get("units_system"), Some(&json!("UCUM")));
+        assert_eq!(
+            out.attrs.get("units_display_name"),
+            Some(&json!("unit name"))
+        );
         assert_eq!(out.attrs.get("normal_status"), Some(&json!("N")));
+    }
 
+    // ITS-REST master05 §DV_QUANTITY: `|units` and the RM 1.2.0 fields read back.
+    #[test]
+    fn quantity_reads_units_and_extras() {
         let node = leaf(&[
             ("magnitude", json!(65.9)),
-            ("unit", json!("unit")),
+            ("units", json!("unit")),
+            ("precision", json!(1)),
+            ("units_system", json!("UCUM")),
+            ("units_display_name", json!("unit name")),
             ("accuracy", json!(50.5)),
-            ("normal_status", json!("N")),
         ]);
         let rm = canon(&build_leaf(&node, "DV_QUANTITY", None).unwrap().unwrap());
         assert_eq!(rm["units"], json!("unit"));
+        assert_eq!(rm["precision"], json!(1));
+        assert_eq!(rm["units_system"], json!("UCUM"));
+        assert_eq!(rm["units_display_name"], json!("unit name"));
+    }
+
+    // ITS-REST master05 §DV_QUANTITY: "servers MUST accept" the deprecated `|unit` on input.
+    #[test]
+    fn quantity_reads_the_deprecated_unit_alias() {
+        let node = leaf(&[("magnitude", json!(65.9)), ("unit", json!("unit"))]);
+        let rm = canon(&build_leaf(&node, "DV_QUANTITY", None).unwrap().unwrap());
+        assert_eq!(rm["units"], json!("unit"));
+    }
+
+    // ITS-REST master05 §DV_QUANTITY: the implied terminology of `|normal_status`.
+    #[test]
+    fn quantity_normal_status_reads_in_openehr_normal_statuses() {
+        let node = leaf(&[
+            ("magnitude", json!(65.9)),
+            ("units", json!("unit")),
+            ("normal_status", json!("N")),
+        ]);
+        let rm = canon(&build_leaf(&node, "DV_QUANTITY", None).unwrap().unwrap());
         assert_eq!(rm["normal_status"]["code_string"], json!("N"));
         assert_eq!(
             rm["normal_status"]["terminology_id"]["value"],
-            json!("openehr")
+            json!("openehr_normal_statuses")
         );
     }
 
@@ -774,14 +824,14 @@ mod tests {
     // master05 §DV_QUANTITY `/_normal_range` value-internal family (build side).
     #[test]
     fn quantity_normal_range_attach() {
-        let mut node = leaf(&[("magnitude", json!(65.9)), ("unit", json!("unit"))]);
+        let mut node = leaf(&[("magnitude", json!(65.9)), ("units", json!("unit"))]);
         let nr = node.occurrence_mut("_normal_range", None);
         nr.occurrence_mut("lower", None)
             .attrs
             .insert("magnitude".into(), json!(20.5));
         nr.occurrence_mut("lower", None)
             .attrs
-            .insert("unit".into(), json!("unit"));
+            .insert("units".into(), json!("unit"));
         let rm = canon(&build_leaf(&node, "DV_QUANTITY", None).unwrap().unwrap());
         assert_eq!(rm["normal_range"]["lower"]["magnitude"], json!(20.5));
         assert_eq!(rm["normal_range"]["lower"]["units"], json!("unit"));

@@ -12,13 +12,13 @@ with them.
 | Badge | Count | The rest | Record |
 |---|---|---|---|
 | openEHR BASE released | 2615 of 2619 rows passed | 4 red by deliberate deviation (the authenticated committer, EHDS Annex II 3.1); 81 not run | [the released record](ferroehr/summary.md), by veredictum 0.4.1 |
-| openEHR OPTIONS released | 256 of 256 rows passed | 118 not run | [the released record](ferroehr/summary.md), by veredictum 0.4.1 |
+| openEHR OPTIONS released | 254 of 256 rows passed | 2 red by deliberate deviation (the unit suffix of ITS-REST master, SPECPR-526); 118 not run | [the released record](ferroehr/summary.md), by veredictum 0.4.1 |
 | openEHR BASE development | 2583 of 2587 rows passed | 4 red by deliberate deviation (the authenticated committer, EHDS Annex II 3.1); 3 not run | [the development record](ferroehr/development/summary.md), by veredictum 0.4.1 |
-| openEHR OPTIONS development | 365 of 365 rows passed | 119 not run | [the development record](ferroehr/development/summary.md), by veredictum 0.4.1 |
+| openEHR OPTIONS development | 363 of 365 rows passed | 2 red by deliberate deviation (the unit suffix of ITS-REST master, SPECPR-526); 119 not run | [the development record](ferroehr/development/summary.md), by veredictum 0.4.1 |
 | IHE ATNA interoperability | 3 of 3 transactions agree, measured 2026-10-29 | no disagreement, ITI-20 FHIR feed against HAPI FHIR `v8.12.0-2`, validator with IHE BALP 1.1.4: 71 of 71 records delivered; 0 failed validation<br>ITI-20 syslog (RFC 5425 TLS, RFC 5424, DICOM PS3.15 A.5) against syslog-ng `4.11.0`, libxml2: 72 messages received; 0 problems<br>ITI-81 retrieval against HAPI FHIR AuditEvent search over the delivered records: 10 searches compared | [the run](interop/atna/2026-10-29.md) |
 | EHDS Art. 28 claims review | 2026-12-22, for 6.0.0-rc13 | 3 texts changed, 2 left open | [the review](https://ferroehr.eu/docs/dev/compliance/claims-review.html) |
 
-## The deviation
+## The deviations
 
 The red BASE rows, in the released and the development record, are one
 deliberate deviation: the server records the authenticated caller as the
@@ -28,3 +28,9 @@ Annex II 3.1 and Art. 13(4), the decision
 [#5002](https://github.com/FerroHEALTH/FerroEHR/issues/5002) and the upstream
 report [#5019](https://github.com/FerroHEALTH/FerroEHR/issues/5019)
 ([Known deviations](https://ferroehr.eu/docs/latest/conformance.html#known-deviations)).
+
+The red OPTIONS rows, in both records, are another: the server writes the unit
+of a quantity in FLAT and STRUCTURED as `|units`, the suffix ITS-REST master
+gives it (SPECPR-526), where Release-1.1.0 reads `|unit`. The decision is
+[#7825](https://github.com/FerroHEALTH/FerroEHR/issues/7825) and the upstream
+report [#8012](https://github.com/FerroHEALTH/FerroEHR/issues/8012).
