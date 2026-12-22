@@ -8,11 +8,12 @@ stored queries.
 **Build**, at `/queries/build`, writes an AQL query from one operational
 template. Pick the template, then what the query returns: data points (one
 row per value), compositions, a count, or the EHRs that match. The data
-points come from the template's web template
-(`GET /definition/template/adl1.4/{template_id}` with
-`Accept: application/openehr.wt+json`, ITS-REST 1.1.0 Definition API), each
-under its archetype root. Add the data points to read and the conditions on
-them, match all or any of the conditions, and set the order and the limit.
+points come from the Web Template the viewer builds from the operational
+template (`GET /definition/template/adl1.4/{template_id}` as
+`application/xml`, ITS-REST 1.1.0 Definition API), the one the composition
+form is built from, each under its archetype root. Add the data points to
+read and the conditions on them, match all or any of the conditions, and
+set the order and the limit.
 
 The AQL beside the form is what **Run** sends with `POST /query/aql`. It
 keeps to the template with `$template`, and every value a condition compares

@@ -31,13 +31,13 @@ pub const fn base_for(profile: crate::config::profile::SpecProfile) -> &'static 
 /// `/management/info` name the package version and the commit apart.
 pub const SERVER_VERSION: &str = env!("FERROEHR_SERVER_VERSION");
 
-/// The openEHR ITS-REST contract version this server implements.
+/// The openEHR ITS-REST release this server reports.
 ///
-/// The released `Release-1.1.0`, 19-Jul-2026; the vendored `-codegen` OAS at
-/// `crates/openehr-its/vendor/rest-oas/PROVENANCE.md` pins that release.
-/// Reported by management `/info`, the System Options manifest
-/// (`restapi_specs_version` — a plain version string, per the System API OAS
-/// example `restapi_specs_version: 1.1.0`), and `/status`.
+/// The latest ITS-REST release, 1.1.0 (19-Jul-2026). FerroEHR implements the
+/// 1.2.0 development master (`crates/openehr-its/vendor/rest-oas/PROVENANCE.md`),
+/// and the System API `Options.restapi_specs_version` names "a release number
+/// without prefix", which 1.2.0 is not yet. Reported by management `/info`, the
+/// System Options manifest and `/status`.
 pub const ITS_REST: &str = openehr_its::SPEC_VERSION;
 /// The AQL (QUERY) specification version.
 pub const AQL: &str = openehr_query::SPEC_VERSION;

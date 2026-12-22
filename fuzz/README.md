@@ -19,7 +19,7 @@ to catch.
 | target | reads | entry points |
 |---|---|---|
 | `canonical_json` | every REST write body | `openehr_its::json` typed reader, the negotiation wire door, the RM/terminology validators |
-| `canonical_xml` | the same writes via content negotiation, plus archetype XML | `openehr_its::xml::runtime::XmlReader`, `from_canonical_xml`, `openehr_its::aom2`/`aom2_model` |
+| `canonical_xml` | the same writes via content negotiation, plus archetype XML | `openehr_its::xml::runtime::XmlReader`, `runtime::from_xml`, `openehr_its::aom2`/`aom2_model` |
 | `aql_query` | arbitrary query text from any authenticated caller | `openehr_query::parser::parse_str`, plus the printer's documented `parse(to_aql(ast)) == ast` invariant |
 | `simplified_formats` | FLAT / STRUCTURED composition bodies | `openehr_sdt::flat::sim`, `openehr_sdt::flat::convert` |
 | `adl2_source` | archetype uploads, both dialects | `openehr_adl::source::parse_source` |

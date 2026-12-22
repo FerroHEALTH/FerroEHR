@@ -27,6 +27,16 @@ use crate::views::result::Ran;
 use crate::views::stored::{Detail, listed};
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/queries/stored", index);
+    route.get("/queries/stored/{name}", definition);
+    route.get("/queries/stored/{name}/run", run_form);
+    route.post("/queries/stored/{name}/run", run);
+    route.get("/queries/stored/{name}/versions", versions);
+    route.delete("/queries/stored/{name}/versions/{version}", delete);
+}
+
 /// The rows a page of a run holds.
 const PAGE_ROWS: u16 = 25;
 

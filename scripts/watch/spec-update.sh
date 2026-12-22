@@ -12,11 +12,9 @@
 #      provenance record, and adl-antlr from the grammar vendor scripts), the
 #      commits on the default branch past the vendored pin. Each commit is
 #      classified by the paths it touches (commit_class): machine-readable,
-#      normative text or other. A master pin reports "ahead of the vendored
-#      pin"; a Release-* pin, which the next re-vendor moves to master
-#      (docs/VERSIONS.md, spec version policy), reports "unreleased commits
-#      past the vendored release". Both are re-vendor triage,
-#      `spec-version:current`. The rolling issue lists the delta's commits by
+#      normative text or other. Every pin follows master (docs/VERSIONS.md,
+#      spec version policy), so each delta reports "ahead of the vendored
+#      pin", re-vendor triage labelled `spec-version:current`. The rolling issue lists the delta's commits by
 #      class and the Jira keys the delta carries, inside a marked block that a
 #      re-run replaces; the rest of the body is the triager's. A delta of
 #      "other" commits alone opens no issue.
@@ -43,8 +41,8 @@
 # Routing: a key from A or B whose change lands in a MASTER-pinned
 # component's repository files no issue of its own, because that component's
 # rolling issue is the work item (the pin follows master) and lists the key.
-# A key that lands only in a release-pinned repository gets its own issue,
-# labelled `spec-version:current`, since that pin moves to master too.
+# A key that lands in no watched repository gets its own issue, labelled
+# `spec-version:current`.
 #
 # Dedup / watermark: the issue board itself — a key already present in ANY
 # issue title (open or closed, searched with `--state all`) is never
@@ -103,13 +101,12 @@ LANG_GRAMMARS="scripts/vendor/lang-grammars.sh"
 # The pin kind of a ref that follows a branch, as `pin_kind` prints it.
 BRANCH_KIND="branch"
 
-# The kind of a human pin ref: `master…` is a branch pin, `Release-…` a
-# release-tag pin; any other ref word fails, so a mislabelled pin cannot land
-# silently in either class.
+# The kind of a human pin ref: `master…` is a branch pin. Every pin follows
+# master (docs/VERSIONS.md, spec version policy), so any other ref word, a
+# `Release-…` tag included, fails and a mislabelled pin cannot land silently.
 pin_kind() {
   case "$1" in
     master*) echo "$BRANCH_KIND" ;;
-    Release-*) echo "release" ;;
     *) return 1 ;;
   esac
 }
@@ -118,7 +115,6 @@ pin_kind() {
 version_label() {
   case "$1" in
     branch) echo "spec-version:current" ;;
-    release) echo "spec-version:current" ;;
     *) return 1 ;;
   esac
 }
@@ -164,13 +160,12 @@ rolling_rows() {
   printf 'ADL-ANTLR|adl-antlr|master (AM and LANG grammars)|%s|%s, %s\n' "$sha" "$adl_script" "$lang_script"
 }
 
-# The stable title of a component's rolling issue. The branch-pin title is the
-# one this watcher has always used, so existing issues keep deduping.
+# The stable title of a component's rolling issue, the one this watcher has
+# always used, so existing issues keep deduping.
 rolling_title() {
   local kind="$1" component="$2"
   case "$kind" in
     branch) echo "[spec-update] $component spec repo is ahead of the vendored pin" ;;
-    release) echo "[spec-update] $component has unreleased commits past the vendored release" ;;
     *) return 1 ;;
   esac
 }
@@ -181,7 +176,6 @@ rolling_count_line() {
   local kind=$1 ahead=$2 ref=$3 sha=$4 default=$5 head_sha=$6
   case "$kind" in
     branch) echo "**Commits ahead of the pin:** $ahead (pin \`${sha:0:9}\`, upstream $default @ \`${head_sha:0:9}\`)" ;;
-    release) echo "**Commits past the release:** $ahead (release \`${ref%% *}\` @ \`${sha:0:9}\`, upstream $default @ \`${head_sha:0:9}\`)" ;;
     *) return 1 ;;
   esac
 }
@@ -296,28 +290,10 @@ replace_block() {
   '
 }
 
-# The rolling issue body. Args: kind comp repo sha default record block_file.
+# The rolling issue body. Args: comp repo sha default record block_file.
 rolling_body() {
-  local kind=$1 comp=$2 repo=$3 sha=$4 default=$5 record=$6 block=$7
-  if [[ "$kind" = "release" ]]; then
-    cat <<BODY
-Upstream \`openEHR/$repo\` ($comp) has commits on $default past the release we vendor. FerroEHR follows the master of every openEHR specifications repository (\`docs/VERSIONS.md\`, spec version policy), so the next re-vendor moves this pin to master and this delta is its triage.
-
-- **Compare:** https://github.com/openEHR/$repo/compare/${sha}...${default}
-- **Vendored pin:** \`$record\`
-
-$(cat "$block")
-
-### Triage checklist
-
-- [ ] Triage every commit in the delta: wire-visible / prose / machine-readable codegen input
-- [ ] File a tracker issue for each behaviour change the delta brings, blocked by the re-vendor
-- [ ] Re-vendor at master (\`scripts/vendor/spec-docs.sh\`, and \`scripts/vendor/codegen-inputs.sh\` where this component feeds codegen)
-
-_The spec-update watcher replaces only the block between its markers as the delta grows, and closes the issue when a re-vendor catches the pin up; the rest of this body is the triager's._
-BODY
-  else
-    cat <<BODY
+  local comp=$1 repo=$2 sha=$3 default=$4 record=$5 block=$6
+  cat <<BODY
 Upstream \`openEHR/$repo\` ($comp) has moved past our vendored pin — commit-delta triage needed (the per-commit triage pattern that closed #341).
 
 - **Compare:** https://github.com/openEHR/$repo/compare/${sha}...${default}
@@ -335,7 +311,6 @@ $(cat "$block")
 
 _The spec-update watcher replaces only the block between its markers as the delta grows, and closes the issue when a re-vendor catches the pin up; the rest of this body is the triager's._
 BODY
-  fi
 }
 
 # Offline checks of the helpers over fixtures: no network, no gh.
@@ -345,7 +320,7 @@ self_test() {
   cat > "$dir/spec-docs.sh" <<'FIXTURE'
 COMPONENTS=(
   "RM|specifications-RM|master (RM 1.2.0)|1111111111111111111111111111111111111111"
-  "ITS-REST|specifications-ITS-REST|Release-1.1.0 (released 19-Jul-2026)|2222222222222222222222222222222222222222"
+  "ITS-REST|specifications-ITS-REST|master (ITS-REST 1.2.0)|2222222222222222222222222222222222222222"
 )
 KNOWN_DANGLING=(
   "RM|UML/diagrams/not-a-pin.svg"
@@ -370,7 +345,7 @@ FIXTURE
   }
   rows=$(rolling_rows "$dir/spec-docs.sh" "$dir/PROVENANCE.md" "$dir/adl.sh" "$dir/lang.sh")
   check "rows" "$rows" "RM|specifications-RM|master (RM 1.2.0)|1111111111111111111111111111111111111111|$dir/spec-docs.sh
-ITS-REST|specifications-ITS-REST|Release-1.1.0 (released 19-Jul-2026)|2222222222222222222222222222222222222222|$dir/spec-docs.sh
+ITS-REST|specifications-ITS-REST|master (ITS-REST 1.2.0)|2222222222222222222222222222222222222222|$dir/spec-docs.sh
 ITS-BMM|specifications-ITS-BMM|master|3333333333333333333333333333333333333333|$dir/PROVENANCE.md
 ADL-ANTLR|adl-antlr|master (AM and LANG grammars)|5555555555555555555555555555555555555555|$dir/adl.sh, $dir/lang.sh"
   if rolling_rows "$dir/spec-docs-bad.sh" "$dir/PROVENANCE.md" "$dir/adl.sh" "$dir/lang.sh" 2>/dev/null >/dev/null; then
@@ -394,19 +369,17 @@ ADL-ANTLR|adl-antlr|master (AM and LANG grammars)|555555555555555555555555555555
     fail=1
   fi
   check "branch kind" "$(pin_kind "master (RM 1.2.0)")" "branch"
-  check "release kind" "$(pin_kind "Release-1.1.0 (released)")" "release"
   check "grammars kind" "$(pin_kind "master (AM and LANG grammars)")" "branch"
   if pin_kind "development" >/dev/null; then
     echo "self-test: an unknown ref word was classified" >&2
     fail=1
   fi
+  if pin_kind "Release-1.1.0 (released)" >/dev/null; then
+    echo "self-test: a Release-* tag pin was classified" >&2
+    fail=1
+  fi
   check "branch label" "$(version_label branch)" "spec-version:current"
-  check "release label" "$(version_label release)" "spec-version:current"
   check "branch title" "$(rolling_title branch ITS-BMM)" "[spec-update] ITS-BMM spec repo is ahead of the vendored pin"
-  check "release title" "$(rolling_title release ITS-REST)" "[spec-update] ITS-REST has unreleased commits past the vendored release"
-  check "release count" \
-    "$(rolling_count_line release 6 "Release-1.1.0 (released 19-Jul-2026)" 2222222222222222222222222222222222222222 master 4444444444444444444444444444444444444444)" \
-    "**Commits past the release:** 6 (release \`Release-1.1.0\` @ \`222222222\`, upstream master @ \`444444444\`)"
   check "branch count" \
     "$(rolling_count_line branch 6 master 3333333333333333333333333333333333333333 master 4444444444444444444444444444444444444444)" \
     "**Commits ahead of the pin:** 6 (pin \`333333333\`, upstream master @ \`444444444\`)"
@@ -496,7 +469,7 @@ FIXTURE
   replace_block "$dir/block" < "$dir/bare" > "$dir/appended"
   check "appended keeps text" "$(sed -n 1p "$dir/appended")" "A body a triager rewrote."
   check "appended block" "$(grep -c -xF "$BLOCK_BEGIN" "$dir/appended")" "1"
-  rolling_body branch RM specifications-RM 1111 master "$dir/spec-docs.sh" "$dir/block" > "$dir/full"
+  rolling_body RM specifications-RM 1111 master "$dir/spec-docs.sh" "$dir/block" > "$dir/full"
   check "body carries block" "$(grep -c -xF "$BLOCK_END" "$dir/full")" "1"
   replace_block "$dir/block" < "$dir/full" > "$dir/again"
   check "replace is idempotent" "$(cmp -s "$dir/full" "$dir/again" && echo same)" "same"
@@ -636,7 +609,7 @@ rolling_rows scripts/vendor/spec-docs.sh "$BMM_PROVENANCE" "$ADL_GRAMMARS" "$LAN
 while IFS='|' read -r comp repo ref sha record; do
   [[ -n "$comp" ]] || continue
   kind=$(pin_kind "$ref") ||
-    { echo "spec-update-watcher: $comp ref '$ref' names neither master nor a Release-* tag ($record)" >&2; exit 1; }
+    { echo "spec-update-watcher: $comp ref '$ref' names no master branch ($record)" >&2; exit 1; }
   echo "$kind" > "$tmp/delta/$comp.kind"
   default=$(gh api "repos/openEHR/$repo" --jq '.default_branch') ||
     { echo "spec-update-watcher: failed to read openEHR/$repo default branch" >&2; exit 1; }
@@ -736,7 +709,7 @@ while IFS='|' read -r comp repo ref sha record; do
         echo "  $comp is $ahead commit(s) ahead ($kind pin), none machine-readable or normative — nothing filed"
         continue
       fi
-      rolling_body "$kind" "$comp" "$repo" "$sha" "$default" "$record" "$tmp/block.md" > "$tmp/ahead-body.md"
+      rolling_body "$comp" "$repo" "$sha" "$default" "$record" "$tmp/block.md" > "$tmp/ahead-body.md"
     fi
     labels="spec-update,chore,$(version_label "$kind")"
     lbl=$(label_for_component "$comp" || true)
@@ -934,8 +907,8 @@ while IFS="$US" read -r key component summary source resolved fixv comps status 
     short_summary="${short_summary:0:87}..."
   fi
   title="[spec-update] $key — $short_summary"
-  # A per-key issue is a change past a release pin, which moves to master.
-  labels="spec-update,chore,$(version_label release)"
+  # A per-key issue is a change in a repository no pin watches.
+  labels="spec-update,chore,$(version_label "$BRANCH_KIND")"
   lbl=$([[ -n "$component" ]] && label_for_component "$component" || true)
   [[ -n "${lbl:-}" ]] && labels="$labels,$lbl"
 

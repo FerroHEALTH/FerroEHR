@@ -106,20 +106,12 @@ FerroEHR does not drop clinical content to fit the older bundle. That content ga
 is why **v2 is the default**: the lineage a schema-validating client receives
 without asking has to be the one that models what the server actually emits.
 
-**The v2 bundle currently cannot be compiled at all.** One of its base
-simple types constrains `archetypeNodeId` with a Perl-flavoured pattern (using
-`(?:…)` non-capturing groups), and the XML Schema pattern language admits no
-such construct, so a conformant XSD processor rejects the schema set rather
-than the document. The defect sits in every v2 Reference Model folder, not just
-the newest, and it is upstream: nothing in a response can work around it.
-
-> [!WARNING]
-> As a result there is no bundle today that both compiles *and* models current
-> RM content. If you must schema-validate right now, request `version=1` and
-> accept that it will reject valid content it never modelled; otherwise validate
-> structurally against your own profile and treat the published XSDs as
-> documentation. FerroEHR tracks the v2 defect and will say so here when
-> upstream fixes the facet.
+**The v2 bundle compiles.** FerroEHR vendors it at the ITS-XML development
+master, where the `archetypeNodeId` pattern is written in the XML Schema
+pattern language. Two documents still fail it today, because FerroEHR writes
+two members out of the schema's order: `ENTRY.workflow_id`, written after the
+entry's own members, and `DV_SCALE`, written with `symbol` before `value`.
+The fix is tracked in #7857.
 
 > [!NOTE]
 > The `version` parameter is a FerroEHR extension: the openEHR REST

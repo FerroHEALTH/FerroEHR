@@ -25,6 +25,12 @@ use crate::views::part::Part;
 use crate::views::result::Ran;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/queries/build", show);
+    route.post("/queries/build", run);
+}
+
 /// The template the builder starts from: `?template={template_id}`.
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]

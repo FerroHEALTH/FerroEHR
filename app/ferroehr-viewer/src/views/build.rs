@@ -5,9 +5,8 @@
 //! points of one, each with its archetype root and its path from there.
 
 use openehr_its::rest::generated::definition::TemplateMetadata;
+use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 use serde::Serialize;
-
-use crate::cdr::template::{Node, WebTemplate};
 
 /// The data value types a data point may have, each with the attribute an
 /// AQL path compares; the builder offers no other node.
@@ -91,7 +90,7 @@ pub struct Built {
 }
 
 /// The name of `node` in the template.
-fn label(node: &Node) -> String {
+fn label(node: &WebTemplateNode) -> String {
     node.localized_name
         .clone()
         .or_else(|| node.name.clone())
@@ -99,15 +98,15 @@ fn label(node: &Node) -> String {
 }
 
 /// Whether `node` is an archetype root.
-fn is_root(node: &Node) -> bool {
-    node.at_code
+fn is_root(node: &WebTemplateNode) -> bool {
+    node.node_id
         .as_deref()
         .is_some_and(|id| id.starts_with("openEHR-"))
 }
 
 /// Collects the data points under `node`, whose nearest archetype root is
 /// `root` at the template path `at`.
-fn collect(node: &Node, root: &Root, at: &str, points: &mut Vec<Point>) {
+fn collect(node: &WebTemplateNode, root: &Root, at: &str, points: &mut Vec<Point>) {
     if node.in_context == Some(true) || node.id == "null_flavour" {
         return;
     }
@@ -115,7 +114,7 @@ fn collect(node: &Node, root: &Root, at: &str, points: &mut Vec<Point>) {
         (
             Root {
                 rm_type: node.rm_type.clone(),
-                archetype_id: node.at_code.clone().unwrap_or_default(),
+                archetype_id: node.node_id.clone().unwrap_or_default(),
                 label: label(node),
             },
             node.aql_path.as_str(),
@@ -161,7 +160,7 @@ impl From<WebTemplate> for Built {
         let tree = template.tree;
         let root = Root {
             rm_type: tree.rm_type.clone(),
-            archetype_id: tree.at_code.clone().unwrap_or_default(),
+            archetype_id: tree.node_id.clone().unwrap_or_default(),
             label: label(&tree),
         };
         let mut points = Vec::new();
@@ -179,14 +178,16 @@ impl From<WebTemplate> for Built {
 #[cfg(test)]
 mod tests {
     use super::Built;
-    use crate::cdr::template::WebTemplate;
+    use openehr_its::opt14;
+    use openehr_sdt::flat::webtemplate::builder::build_web_template;
 
     #[test]
     fn the_points_lie_under_their_nearest_archetype_root() {
-        let template: WebTemplate =
-            serde_json::from_str(include_str!("../../tests/fixtures/cdr/web-template.json"))
-                .expect("a web template");
-        let built = Built::from(template);
+        let opt = opt14::from_xml(include_str!(
+            "../../../../corpus/templates/ckm/vital-signs.opt"
+        ))
+        .expect("the corpus vital signs template reads as OPT 1.4");
+        let built = Built::from(build_web_template(&opt).expect("a web template"));
         assert_eq!(built.composition, "openEHR-EHR-COMPOSITION.encounter.v1");
         let systolic = built
             .points

@@ -20,6 +20,12 @@ use crate::views::cohort::{Counted, Criterion, counting};
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/queries/cohort", show);
+    route.post("/queries/cohort", count);
+}
+
 /// The longest a result looks back, in days.
 const LONGEST: u16 = 3650;
 
