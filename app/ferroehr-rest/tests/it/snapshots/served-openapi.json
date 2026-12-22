@@ -10950,6 +10950,47 @@
         }
       }
     },
+    "/ferroehr/rest/fhir/r4/AuditEvent/{id}": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "The FHIR R4 **read** of one `AuditEvent` (`GET /fhir/r4/AuditEvent/{id}`):\nthe record of the local Audit Record Repository the id names, as the\nITI-81 search serves it. Gated by the local store (`[audit.store]`; 404\nwhen off) and admin-only under RBAC, as the search; the read writes an\naccess record naming the record it served.",
+        "description": "OUR OWN EXTENSION as far as openEHR is concerned: no openEHR spec governs\nthis. IHE ITI TF-2 §3.81 names the search alone and leaves the read to\nthe FHIR base: FHIR R4 `RESTful` API `read` (`http.html#read`), whose\n`404` answers an id no record carries.",
+        "operationId": "audit_event_read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The record's logical id, as `AuditEvent.id` of the ITI-81 search carries it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The AuditEvent resource.",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "403": {
+            "description": "Caller lacks the admin role (OperationOutcome).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "404": {
+            "description": "No record carries the id, or the local audit record repository is disabled (OperationOutcome).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/openehr/v1": {
       "options": {
         "tags": [
