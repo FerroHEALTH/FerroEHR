@@ -22,6 +22,8 @@ mod amend;
 #[cfg(test)]
 mod aql;
 #[cfg(test)]
+mod audit;
+#[cfg(test)]
 mod build;
 #[cfg(test)]
 mod compose;
