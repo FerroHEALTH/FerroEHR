@@ -49,25 +49,38 @@ pub(super) fn build_leaf(
     rm_type: &str,
     wt_node: Option<&WebTemplateNode>,
 ) -> Result<Option<Obj>, FlatError> {
-    let base = base_name(rm_type);
-    let built = match build_core(base, rm_type, node, wt_node)? {
-        Some(v) => Some(v),
-        None => match infer_type(node).filter(|t| *t != base) {
-            Some(t) => build_core(t, t, node, wt_node)?,
-            None => None,
-        },
-    };
-    let Some(mut value) = built else {
+    let Some(mut value) = build_datum(node, rm_type, wt_node)? else {
         return Ok(None);
     };
-    attach_value_internal(&mut *value, base, node)?;
+    attach_value_internal(&mut *value, base_name(rm_type), node)?;
     Ok(Some(value))
 }
 
-/// Build the value-internal families onto an already-built core value. Used by
-/// [`build_leaf`]; [`super::structures::build_rm_attr`] builds the same families
-/// on demand when a walker routes a `_`-child to it instead.
-fn attach_value_internal(
+/// Build the value of `node` from its suffixes alone, without its `_`
+/// families. `Ok(None)` as for [`build_leaf`].
+///
+/// # Errors
+/// [`FlatError::Rm`] for a datum the RM attribute refuses.
+pub(super) fn build_datum(
+    node: &SimNode,
+    rm_type: &str,
+    wt_node: Option<&WebTemplateNode>,
+) -> Result<Option<Obj>, FlatError> {
+    let base = base_name(rm_type);
+    if let Some(value) = build_core(base, rm_type, node, wt_node)? {
+        return Ok(Some(value));
+    }
+    match infer_type(node).filter(|t| *t != base) {
+        Some(t) => build_core(t, t, node, wt_node),
+        None => Ok(None),
+    }
+}
+
+/// Build the value-internal families onto an already-built core value, for a
+/// leaf no template walk reaches. The walk applies a template leaf's `_`
+/// children itself, through [`super::structures::build_rm_attr`], so a value
+/// takes its families from one of the two (#8024).
+pub(super) fn attach_value_internal(
     map: &mut dyn RmObject,
     base: &str,
     node: &SimNode,
