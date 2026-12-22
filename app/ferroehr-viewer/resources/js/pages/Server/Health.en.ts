@@ -17,3 +17,17 @@ export const serverHealth = {
     check: 'Check',
     detail: 'Detail',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    serverHealth: 'Health',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        serverHealth: typeof serverHealth;
+    }
+    interface PageNav {
+        serverHealth: string;
+    }
+}

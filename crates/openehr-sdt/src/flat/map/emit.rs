@@ -99,10 +99,12 @@ pub(crate) fn emit_leaf<'a, I: Instance<'a>>(
             put(out, "terminology", term);
             put(out, "preferred_term", pref);
         }
-        // master05 §DV_QUANTITY (RM `units` field → the `|unit` suffix).
+        // master05 §DV_QUANTITY (RM `units` field → the `|units` suffix).
         "DV_QUANTITY" => {
             put(out, "magnitude", rm.attr("magnitude"));
-            put(out, "unit", rm.attr("units"));
+            put(out, "units", rm.attr("units"));
+            put(out, "units_system", rm.attr("units_system"));
+            put(out, "units_display_name", rm.attr("units_display_name"));
             put(out, "precision", rm.attr("precision"));
             emit_quantified_extras(rm, out, true);
         }

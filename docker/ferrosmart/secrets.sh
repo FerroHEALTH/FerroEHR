@@ -70,7 +70,7 @@ if ! keep viewer_client.json; then
     token_endpoint_auth_method: "private_key_jwt",
     jwks: {keys: [{kty: "AKP", kid: "ferroehr-viewer", alg: "ML-DSA-65", use: "sig", pub: $pub}]},
     redirect_uris: ["http://localhost:3000/auth/callback"],
-    scope: "openid user/composition-*.rs user/aql-*.rs user/template-*.r",
+    scope: "openid user/composition-*.rs user/aql-*.rs user/template-*.r system/launch.c",
     grant_types: ["authorization_code"],
     resources: ["http://localhost:8080/ferroehr/rest/openehr/v1"]
   }' > "$dir/viewer_client.json"

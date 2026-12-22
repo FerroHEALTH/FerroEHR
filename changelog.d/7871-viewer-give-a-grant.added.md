@@ -1,0 +1,1 @@
+- The viewer gives a role of the access policy to a party, with its days and reason, from Roles and grants and from one role.

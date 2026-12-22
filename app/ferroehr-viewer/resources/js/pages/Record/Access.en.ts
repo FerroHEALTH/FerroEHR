@@ -93,3 +93,24 @@ export const access = {
         reasonText: 'The note takes letters without accents, digits and punctuation, and no double quote.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    access: 'Access',
+    accessEdit: 'Edit access settings',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    accessSaved: 'The CDR saved the new version of the access settings.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        access: typeof access;
+    }
+    interface PageNav {
+        access: string;
+        accessEdit: string;
+    }
+}

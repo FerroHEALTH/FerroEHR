@@ -2494,7 +2494,7 @@ fn master05_dv_identifier() {
     );
 }
 
-/// master05 §DV_QUANTITY — 8 rows.
+/// master05 §DV_QUANTITY at ITS-REST master (SPECPR-526): 11 rows.
 #[test]
 fn master05_dv_quantity() {
     let mut value = json!({
@@ -2502,9 +2502,12 @@ fn master05_dv_quantity() {
         "magnitude": 65.9,
         "units": "unit",
         "magnitude_status": "=",
-        "normal_status": code_phrase("openehr", "N"),
+        "normal_status": code_phrase("openehr_normal_statuses", "N"),
         "accuracy": 0.5,
         "accuracy_is_percent": false,
+        "precision": 1,
+        "units_system": "UCUM",
+        "units_display_name": "unit name",
     });
     merge(&mut value, reference_ranges(quantity(70.5), quantity(77.6)));
     let flat = flat_leaf("DV_QUANTITY", value);
@@ -2512,14 +2515,14 @@ fn master05_dv_quantity() {
                     flat build REJECTS a quantity leaf without `|magnitude` \
                     (`FlatError::InvalidValue`)";
     let mut rows = vec![
-        // The table's Flat type column swaps the two: it types `|magnitude` as
-        // String and `|unit` as Real. The section's example block
-        // (`|magnitude: 65.9`, `|unit: "unit"`) is the wire authority.
         row("|magnitude", At(Real), "yes", enforced),
-        row("|unit", At(Str), "yes", enforced),
+        row("|units", At(Str), "yes", enforced),
         row("|magnitude_status", At(Str), "no", ""),
         row("|accuracy", At(Real), "no", ""),
         row("|accuracy_is_percent", At(Bool), "no", ""),
+        row("|precision", At(Int), "no", ""),
+        row("|units_system", At(Str), "no", ""),
+        row("|units_display_name", At(Str), "no", ""),
     ];
     rows.extend(ordered_rows(SubNum("/lower|magnitude")));
     check(&flat, LEAF, &rows);

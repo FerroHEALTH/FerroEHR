@@ -183,6 +183,36 @@ export type ContributionWindow = {
     total: number;
 };
 
+/** What a legal mark covers (`views::marks::Covers`). */
+export type MarkCovers = { kind: 'whole' } | { kind: 'object'; voId: string; name: string | null; uid: string | null };
+
+/** One request of the restriction register (`views::marks::RestrictionRow`). */
+export type RestrictionRow = { covers: MarkCovers; ground: string; placed: string; lifted: string | null };
+
+/** The objection to research processing (`views::marks::ObjectionView`). */
+export type ObjectionView = { stands: boolean; objected: string | null; overridden: string | null };
+
+/** One hold of the access-delay register (`views::marks::DelayRow`). */
+export type DelayRow = {
+    covers: MarkCovers;
+    basis: string;
+    note: string | null;
+    ends: string;
+    released: string | null;
+};
+
+/** The retention facts of a record (`views::marks::Retention`). */
+export type RetentionFacts = {
+    jurisdiction: string | null;
+    anchored: string | null;
+    hold: string | null;
+    holdGround: string | null;
+    objectsHeld: number;
+};
+
+/** A composition a legal mark's dialog offers (`views::marks::Choice`). */
+export type MarkChoice = { voId: string; name: string; start: string | null };
+
 /** One care relationship of a record (`views::care::Row`). */
 export type CareRow = {
     uid: string | null;

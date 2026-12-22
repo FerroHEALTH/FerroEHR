@@ -233,18 +233,18 @@ fn demo_vitals_flat_key_shape() {
     assert!(flat.contains_key("ctx/language"), "ctx/language present");
     assert!(flat.contains_key("ctx/territory"), "ctx/territory present");
 
-    // A DV_QUANTITY leaf uses |magnitude + |unit (singular).
+    // A DV_QUANTITY leaf uses |magnitude + |units (ITS-REST master05 §DV_QUANTITY).
     let has_magnitude = flat.keys().any(|k| k.ends_with("|magnitude"));
-    let has_unit = flat.keys().any(|k| k.ends_with("|unit"));
+    let has_units = flat.keys().any(|k| k.ends_with("|units"));
     assert!(
         has_magnitude,
         "expected a |magnitude key: {:?}",
         flat.keys().collect::<Vec<_>>()
     );
-    assert!(has_unit, "expected a |unit key (singular)");
+    assert!(has_units, "expected a |units key");
     assert!(
-        !flat.keys().any(|k| k.ends_with("|units")),
-        "|unit must be singular, not |units"
+        !flat.keys().any(|k| k.ends_with("|unit")),
+        "the deprecated |unit alias is never written"
     );
 
     // A coded leaf uses |code.
@@ -1559,7 +1559,7 @@ fn a_flat_round_trip_through_an_element_with_an_open_value_is_stable() {
     let wt = any_element_value_wt();
     let text_key = format!("{TEST_METHOD}/text_value");
     let magnitude_key = format!("{METHOD_DETAIL}/quantity_value|magnitude");
-    let unit_key = format!("{METHOD_DETAIL}/quantity_value|unit");
+    let unit_key = format!("{METHOD_DETAIL}/quantity_value|units");
     let flat = any_element_flat(&[
         (
             text_key.as_str(),
