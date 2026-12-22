@@ -32,7 +32,17 @@ import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
-import type { IntegrityReport, Part } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** The CDR's integrity sweep report (`cdr::integrity::Report`). */
+type IntegrityReport = {
+    checked: number;
+    withBody: number;
+    mismatchCount: number;
+    mismatches: { object: string; version: number; kind: string; defect: string }[];
+    truncated: boolean;
+    elapsedMs: number;
+};
 
 /** The page's props (`handlers::integrity`). */
 type Props = { report: Part<IntegrityReport> | null };

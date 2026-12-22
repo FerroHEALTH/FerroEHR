@@ -44,6 +44,28 @@
       "deviation": "The EHR create names committer.name=\"Dr Chart\" in openehr-audit-details, a committer the authenticated, bound caller is not; FerroEHR refuses it with 403 instead of merging it.",
       "decision": "https://github.com/FerroHEALTH/FerroEHR/issues/5002",
       "upstream_report": "https://github.com/FerroHEALTH/FerroEHR/issues/5019"
+    },
+    {
+      "case": "flat_read/get_composition-flat-leaf_keys",
+      "clause": {
+        "source": "specs/openehr/ITS-REST/docs/simplified_formats/master05-rm_mapping.adoc",
+        "section": "DV_QUANTITY (Release-1.1.0)",
+        "quote": "`\\|unit`"
+      },
+      "deviation": "The FLAT answer names a quantity's unit |units, the corrected suffix of ITS-REST master (SPECPR-526, openEHR/specifications-ITS-REST#139), where the released text and the catalogue read |unit. FerroEHR still accepts |unit on input.",
+      "decision": "https://github.com/FerroHEALTH/FerroEHR/issues/7825",
+      "upstream_report": "https://github.com/FerroHEALTH/FerroEHR/issues/8012"
+    },
+    {
+      "case": "structured_read/get_composition-structured-nested_arrays",
+      "clause": {
+        "source": "specs/openehr/ITS-REST/docs/simplified_formats/master05-rm_mapping.adoc",
+        "section": "DV_QUANTITY (Release-1.1.0)",
+        "quote": "`\\|unit`"
+      },
+      "deviation": "The STRUCTURED answer names a quantity's unit |units, the corrected suffix of ITS-REST master (SPECPR-526, openEHR/specifications-ITS-REST#139), where the released text and the catalogue read |unit. FerroEHR still accepts |unit on input.",
+      "decision": "https://github.com/FerroHEALTH/FerroEHR/issues/7825",
+      "upstream_report": "https://github.com/FerroHEALTH/FerroEHR/issues/8012"
     }
   ]
 }

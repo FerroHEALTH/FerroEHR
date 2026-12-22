@@ -13,10 +13,6 @@ The overview at `/server` reads the full status (`GET /management/status`),
 the readiness with each indicator's detail (`GET /management/health`) and the
 build (`GET /management/info`) at once.
 
-![The Server overview: the production safeguards, the CDR's readiness and profile, its components, and its build and licence](img/server.png)
-
-[The same page in the dark theme](img/server-dark.png)
-
 - **Production safeguards.** Every separation a production deployment is
   expected to have made. One the CDR reports as not made is **Open**, one the
   configuration accepts by name is **Accepted**, and the rest are **Closed**.
@@ -41,10 +37,6 @@ A degraded dependency still passes; a dependency that is down makes the CDR
 not ready, and the CDR then answers `503` with the same document, which the
 page still draws. **Check again** reads both once more.
 
-![The health page: whether the CDR answers, its readiness and phase, and each check with its state and detail](img/server-health.png)
-
-[The same page in the dark theme](img/server-health-dark.png)
-
 ## Repository
 
 The repository page at `/server/repository` names the repository's system id,
@@ -53,10 +45,6 @@ the redacted effective configuration (`GET /admin/config`), and counts what it
 holds: EHRs and compositions with AQL counts, composition versions and
 contributions with the admin reports (`GET /admin/report/{report}/count`),
 and the templates and stored queries the CDR lists.
-
-![The repository page: its identity and what it holds](img/server-repository.png)
-
-[The same page in the dark theme](img/server-repository-dark.png)
 
 ## Identity feed
 
@@ -68,10 +56,6 @@ The CDR answers no identifier value, so the page shows none. Retry applies a
 message again; Settle closes it unapplied, keeping its splits or lifting
 them, with your reason.
 
-![The identity feed: the refused messages with Retry and Settle](img/server-identity.png)
-
-[The same page in the dark theme](img/server-identity-dark.png)
-
 ## Integrity
 
 The integrity page at `/server/integrity` runs the CDR's storage sweep
@@ -79,10 +63,6 @@ The integrity page at `/server/integrity` runs the CDR's storage sweep
 version or one EHR's. The sweep compares each version's stored body with the
 rows the query engine reads, and the page shows the result, the counts, the
 time it took and each version whose two copies disagree.
-
-![The integrity page: a sweep with one mismatch](img/server-integrity.png)
-
-[The same page in the dark theme](img/server-integrity-dark.png)
 
 ## API and SMART
 
@@ -92,10 +72,6 @@ base paths the viewer reaches them at, and links the CDR's OpenAPI document.
 Below them it shows the SMART discovery document
 (`GET /.well-known/smart-configuration`, SMART App Launch 2.2.0): the issuer,
 the grant types, the PKCE methods, the scopes and the capabilities.
-
-![The API and SMART page](img/server-api.png)
-
-[The same page in the dark theme](img/server-api-dark.png)
 
 ## Metrics
 
@@ -107,7 +83,3 @@ started, each route's p50 and p95 read from its buckets. Every gauge follows
 with its labels and value. The page links the Prometheus endpoint
 (`GET /management/prometheus`), where your metrics stack keeps the series
 over time.
-
-![The metrics page: traffic, the slowest routes and the gauges](img/server-metrics.png)
-
-[The same page in the dark theme](img/server-metrics-dark.png)

@@ -22,3 +22,17 @@ export const serverMetrics = {
     value: 'Value',
     noGauges: 'The CDR exports no gauge.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    serverMetrics: 'Metrics',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        serverMetrics: typeof serverMetrics;
+    }
+    interface PageNav {
+        serverMetrics: string;
+    }
+}

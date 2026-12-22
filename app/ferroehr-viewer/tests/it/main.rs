@@ -46,9 +46,14 @@ mod directory;
 #[cfg(test)]
 mod ehrs;
 #[cfg(test)]
-mod help;
+mod give;
 #[cfg(test)]
+mod help;
 mod identity;
+#[cfg(test)]
+mod launch;
+#[cfg(test)]
+mod marks;
 #[cfg(test)]
 mod parties;
 #[cfg(test)]

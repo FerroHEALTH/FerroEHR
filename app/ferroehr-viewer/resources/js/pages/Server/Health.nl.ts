@@ -19,3 +19,8 @@ export const serverHealth: typeof en.serverHealth = {
     check: 'Controle',
     detail: 'Detail',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    serverHealth: 'Gezondheid',
+};

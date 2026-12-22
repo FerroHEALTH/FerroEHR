@@ -20,3 +20,8 @@ export const serverRepository: typeof en.serverRepository = {
     templates: 'Templates',
     storedQueries: 'Opgeslagen queries',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    serverRepository: 'Repository',
+};

@@ -1,0 +1,14 @@
+{
+  "access_delays": [
+    {
+      "id": "5a7c9e1b-3d5f-4a7c-9e1b-3d5f7a9c0001",
+      "ehr_id": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+      "vo_id": "2b3c4d5e-1f2a-4b3c-9d4e-5f6a7b8c9d0e",
+      "basis": "professional",
+      "withheld_at": "2026-12-18T09:55:00Z",
+      "withheld_until": "2026-12-22T00:00:00Z",
+      "released_at": null,
+      "note": "Result to be discussed in person"
+    }
+  ]
+}

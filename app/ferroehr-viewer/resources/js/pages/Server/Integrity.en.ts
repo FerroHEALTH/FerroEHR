@@ -26,3 +26,17 @@ export const serverIntegrity = {
     truncated: (shown: number, total: number) => `Showing ${String(shown)} of ${String(total)}; the CDR logs each one.`,
     note: 'A failed check names each version whose two copies disagree; the CDR keeps serving reads.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    serverIntegrity: 'Integrity',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        serverIntegrity: typeof serverIntegrity;
+    }
+    interface PageNav {
+        serverIntegrity: string;
+    }
+}

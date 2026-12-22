@@ -25,3 +25,23 @@ export const serverIdentity = {
     confirm: 'Settle',
     note: 'A merge never moves compositions between EHRs on its own; an administrator decides when both subjects have a record.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    serverIdentity: 'Identity feed',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    messageRetried: 'The CDR applies the message again.',
+    messageSettled: 'The message is settled.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        serverIdentity: typeof serverIdentity;
+    }
+    interface PageNav {
+        serverIdentity: string;
+    }
+}

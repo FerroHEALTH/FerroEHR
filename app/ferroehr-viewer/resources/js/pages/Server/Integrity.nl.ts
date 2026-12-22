@@ -29,3 +29,8 @@ export const serverIntegrity: typeof en.serverIntegrity = {
         `${String(shown)} van ${String(total)} getoond; het CDR logt elk verschil.`,
     note: 'Een mislukte controle noemt elke versie waarvan de twee kopieën verschillen; het CDR blijft lezingen bedienen.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    serverIntegrity: 'Integriteit',
+};

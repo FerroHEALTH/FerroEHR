@@ -30,7 +30,21 @@ import { useLogWords } from '@/lib/access-log';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { LogRecord, Part, PatientRow } from '@/types/view';
+import type { LogCoded, LogRow, Part, PatientRow } from '@/types/view';
+
+/** One record of the access log, as its page draws it (`views::access_log::Record`). */
+type LogRecord =
+    | ({
+          kind: 'entry';
+          operation: string | null;
+          refusal: LogCoded | null;
+          purposes: string[];
+          authorisations: LogCoded[];
+          careRole: LogCoded | null;
+          client: string | null;
+          requestId: string | null;
+      } & LogRow)
+    | { kind: 'tombstone'; uid: string; recorded: string; removed: string; grounds: string[] };
 
 /** The page's props (`handlers::access_log::show`). */
 type Props = {

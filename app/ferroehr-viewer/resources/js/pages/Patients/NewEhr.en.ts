@@ -25,3 +25,22 @@ export const newEhr = {
         held: 'The CDR already holds an EHR for this subject or with this EHR id.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    newEhr: 'New EHR',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    ehrCreated: 'The CDR created the EHR.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        newEhr: typeof newEhr;
+    }
+    interface PageNav {
+        newEhr: string;
+    }
+}

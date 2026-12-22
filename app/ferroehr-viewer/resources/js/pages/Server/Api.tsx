@@ -22,8 +22,27 @@ import { FileJsonIcon } from 'lucide-react';
 import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
+import type { ServerBuild } from '@/lib/server';
 import type { FrameProps } from '@/types/global';
-import type { Part, ServerBases, ServerBuild, SmartDiscovery } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** The base paths of the CDR's interfaces (`cdr::server::Bases`). */
+type ServerBases = {
+    openehr: string;
+    extensions: string;
+    management: string;
+    openapi: string | null;
+    prometheus: string | null;
+};
+
+/** The SMART discovery document's shown parts (`cdr::server::Discovery`). */
+type SmartDiscovery = {
+    issuer: string;
+    grantTypes: string[];
+    challengeMethods: string[];
+    scopes: string[];
+    capabilities: string[];
+};
 
 /** The page's props (`handlers::server::api`). */
 type Props = { bases: ServerBases; build: Part<ServerBuild>; smart: Part<SmartDiscovery> };

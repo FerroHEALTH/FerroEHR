@@ -24,3 +24,8 @@ export const serverMetrics: typeof en.serverMetrics = {
     value: 'Waarde',
     noGauges: 'Het CDR exporteert geen meter.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    serverMetrics: 'Metrieken',
+};

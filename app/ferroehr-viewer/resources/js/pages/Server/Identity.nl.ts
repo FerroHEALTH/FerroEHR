@@ -27,3 +27,14 @@ export const serverIdentity: typeof en.serverIdentity = {
     confirm: 'Afhandelen',
     note: 'Een samenvoeging verplaatst nooit zelf composities tussen EPD’s; een beheerder beslist wanneer beide personen een dossier hebben.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    serverIdentity: 'Identiteitsfeed',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    messageRetried: 'Het CDR past het bericht opnieuw toe.',
+    messageSettled: 'Het bericht is afgehandeld.',
+};

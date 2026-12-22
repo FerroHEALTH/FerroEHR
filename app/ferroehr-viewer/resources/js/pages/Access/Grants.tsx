@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     DataTable,
     DataTableFacet,
     PageHeader,
@@ -16,11 +17,26 @@ import { useState } from 'react';
 
 import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
+import { GiveGrant } from '@/components/GiveGrant';
 import { useViewerMessages } from '@/lang';
 import { useValidity, written } from '@/lib/grants';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { AgentRow, Failure, GrantRoleRow, Listing, Part } from '@/types/view';
+import type { Failure, Listing, Part, Performer, Qualifier, Validity } from '@/types/view';
+
+/** One system agent (`views::access::AgentRow`). */
+type AgentRow = { id: string; name: string; clientId: string; issuer: string; actsFor: string[] };
+
+/** One role that holds a grant (`views::access::RoleRow`). */
+type GrantRoleRow = {
+    id: string;
+    name: string;
+    performer: Performer;
+    operations: string[];
+    qualifiers: Qualifier[];
+    validity: Validity;
+    inForce: boolean;
+};
 
 /** The page's props (`handlers::access::grants`). */
 type Props = {
@@ -53,6 +69,7 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
     const { number } = useFormat();
     const validity = useValidity();
     const [shown, setShown] = useState<Shown>('roles');
+    const [giving, setGiving] = useState(false);
     const [filter, setFilter] = useState('');
     const [inForce, setInForce] = useState<string[]>([]);
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
@@ -173,7 +190,18 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
         <>
             <Head title={t.grantsTitle} />
             <div className="flex flex-col gap-6">
-                <PageHeader title={t.grantsTitle} description={t.grantsLine} />
+                <PageHeader
+                    title={t.grantsTitle}
+                    description={t.grantsLine}
+                    primary={
+                        allRoles.length > 0 ? <Button onClick={() => setGiving(true)}>{t.give}</Button> : undefined
+                    }
+                />
+                <GiveGrant
+                    roles={allRoles.map((row) => ({ id: row.id, name: row.name }))}
+                    open={giving}
+                    onOpenChange={setGiving}
+                />
                 {unnamed ? (
                     <p className="text-muted-foreground text-sm" role="status">
                         {fill(t.namesFailed, { status: unnamed.status ?? '' })}

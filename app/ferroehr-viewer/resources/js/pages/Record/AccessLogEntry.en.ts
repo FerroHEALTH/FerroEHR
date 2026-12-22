@@ -34,3 +34,17 @@ export const accessLogEntry = {
         'The entry recorded {recorded} was removed {removed}, when its retention ended. The log keeps its place.',
     removalGrounds: 'Grounds',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    accessLogEntry: 'Entry',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        accessLogEntry: typeof accessLogEntry;
+    }
+    interface PageNav {
+        accessLogEntry: string;
+    }
+}

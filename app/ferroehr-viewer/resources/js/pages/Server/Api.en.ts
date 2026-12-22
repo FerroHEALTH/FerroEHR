@@ -25,3 +25,17 @@ export const serverApi = {
     capabilities: 'Capabilities',
     discovery: '/.well-known/smart-configuration',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    serverApi: 'API and SMART',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        serverApi: typeof serverApi;
+    }
+    interface PageNav {
+        serverApi: string;
+    }
+}

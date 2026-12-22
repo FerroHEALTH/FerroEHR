@@ -8,7 +8,10 @@ import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
-import type { Part, RepositoryIdentity } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** The repository's identity (`cdr::server::Identity`). */
+type RepositoryIdentity = { systemId: string | null; profile: string | null };
 
 /** The page's props (`handlers::server::repository`). */
 type Props = {

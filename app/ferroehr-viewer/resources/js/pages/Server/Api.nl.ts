@@ -27,3 +27,8 @@ export const serverApi: typeof en.serverApi = {
     capabilities: 'Mogelijkheden',
     discovery: '/.well-known/smart-configuration',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    serverApi: 'API en SMART',
+};

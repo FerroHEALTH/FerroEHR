@@ -54,3 +54,19 @@ export const server = {
         unreleased: 'Not a release',
     } as Record<string, string>,
 };
+
+/** The page's names in the sidebar and the breadcrumbs. */
+export const nav = {
+    server: 'Server',
+    serverOverview: 'Overview',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        server: typeof server;
+    }
+    interface PageNav {
+        server: string;
+        serverOverview: string;
+    }
+}

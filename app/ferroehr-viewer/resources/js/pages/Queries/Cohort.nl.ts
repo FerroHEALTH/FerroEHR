@@ -41,3 +41,8 @@ export const cohort: typeof en.cohort = {
         invalid: 'Vul dit in.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    cohort: 'Cohort',
+};
