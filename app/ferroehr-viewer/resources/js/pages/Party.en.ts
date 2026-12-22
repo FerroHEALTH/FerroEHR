@@ -4,6 +4,7 @@
 /** The words of `pages/Party.tsx` in English. */
 export const party = {
     title: 'Party',
+    edit: 'Edit',
     views: 'Views of this party',
     unnamed: 'No name',
     versionLine: 'version {version}',
@@ -36,3 +37,17 @@ export const party = {
     versionsNote: 'Parties are versioned like compositions; an older version stays readable.',
     logged: 'Your view of this party is logged.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    party: 'Party',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        party: typeof party;
+    }
+    interface PageNav {
+        party: string;
+    }
+}

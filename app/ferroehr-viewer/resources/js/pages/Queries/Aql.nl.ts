@@ -61,3 +61,13 @@ export const query: typeof en.query = {
         refused: 'Het CDR weigerde deze AQL.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    aql: 'AQL',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    querySaved: 'Het CDR heeft de opgeslagen query opgeslagen.',
+};

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     DataTable,
     DataTableFacet,
     PageHeader,
@@ -14,12 +15,28 @@ import {
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
+import { GiveGrant } from '@/components/GiveGrant';
 import { useViewerMessages } from '@/lang';
 import { useValidity, written } from '@/lib/grants';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { AgentRow, Failure, GrantRoleRow, Listing, Part } from '@/types/view';
+import type { Failure, Listing, Part, Performer, Qualifier, Validity } from '@/types/view';
+
+/** One system agent (`views::access::AgentRow`). */
+type AgentRow = { id: string; name: string; clientId: string; issuer: string; actsFor: string[] };
+
+/** One role that holds a grant (`views::access::RoleRow`). */
+type GrantRoleRow = {
+    id: string;
+    name: string;
+    performer: Performer;
+    operations: string[];
+    qualifiers: Qualifier[];
+    validity: Validity;
+    inForce: boolean;
+};
 
 /** The page's props (`handlers::access::grants`). */
 type Props = {
@@ -52,6 +69,7 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
     const { number } = useFormat();
     const validity = useValidity();
     const [shown, setShown] = useState<Shown>('roles');
+    const [giving, setGiving] = useState(false);
     const [filter, setFilter] = useState('');
     const [inForce, setInForce] = useState<string[]>([]);
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
@@ -104,31 +122,40 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
         {
             id: 'performer',
             header: t.performedBy,
+            meta: { phone: 'under' },
             cell: ({ row }) =>
                 row.original.performer.name ?? <span className="text-muted-foreground">{t.unnamed}</span>,
         },
         {
             id: 'grants',
             header: t.grants,
-            cell: ({ row }) => <span className="font-mono text-sm">{row.original.operations.join(', ')}</span>,
-        },
-        {
-            id: 'qualifier',
-            header: t.qualifier,
             cell: ({ row }) => (
-                <span className="text-muted-foreground font-mono text-sm">
-                    {row.original.qualifiers.map(written).join(', ')}
+                <span className="font-mono text-sm">
+                    <Codes codes={row.original.operations} />
                 </span>
             ),
         },
         {
+            id: 'qualifier',
+            header: t.qualifier,
+            meta: { phone: 'under' },
+            cell: ({ row }) =>
+                row.original.qualifiers.length > 0 ? (
+                    <span className="text-muted-foreground font-mono text-sm">
+                        <Codes codes={row.original.qualifiers.map(written)} />
+                    </span>
+                ) : null,
+        },
+        {
             id: 'valid',
             header: t.valid,
-            cell: ({ row }) => <span className="whitespace-nowrap">{validity(row.original.validity)}</span>,
+            meta: { oneLine: true, phone: 'under' },
+            cell: ({ row }) => validity(row.original.validity),
         },
         {
             id: 'inForce',
             header: t.inForce,
+            meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) => (
                 <StatusBadge tone={row.original.inForce ? 'ok' : 'neutral'}>
                     {row.original.inForce ? t.yes : t.ended}
@@ -142,11 +169,13 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
         {
             id: 'client',
             header: t.clientId,
+            meta: { phone: 'under' },
             cell: ({ row }) => <span className="font-mono text-sm">{row.original.clientId}</span>,
         },
         {
             id: 'issuer',
             header: t.issuer,
+            meta: { phone: 'under' },
             cell: ({ row }) => <span className="text-muted-foreground font-mono text-sm">{row.original.issuer}</span>,
         },
         { id: 'actsFor', header: t.actsFor, cell: ({ row }) => row.original.actsFor.join(', ') },
@@ -161,7 +190,18 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
         <>
             <Head title={t.grantsTitle} />
             <div className="flex flex-col gap-6">
-                <PageHeader title={t.grantsTitle} description={t.grantsLine} />
+                <PageHeader
+                    title={t.grantsTitle}
+                    description={t.grantsLine}
+                    primary={
+                        allRoles.length > 0 ? <Button onClick={() => setGiving(true)}>{t.give}</Button> : undefined
+                    }
+                />
+                <GiveGrant
+                    roles={allRoles.map((row) => ({ id: row.id, name: row.name }))}
+                    open={giving}
+                    onOpenChange={setGiving}
+                />
                 {unnamed ? (
                     <p className="text-muted-foreground text-sm" role="status">
                         {fill(t.namesFailed, { status: unnamed.status ?? '' })}

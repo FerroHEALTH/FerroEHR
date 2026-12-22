@@ -36,4 +36,43 @@ export const grants = {
     until: 'Until {date}',
     range: '{from} to {until}',
     always: 'Always',
+    give: 'Give a grant',
+    giveRole: 'Give this role',
+    giveTitle: 'Give a grant',
+    giveLine: 'The CDR writes the role for the party to the access policy, and it applies to the next request.',
+    giveTo: 'To',
+    giveSearch: 'Search by name or identifier',
+    giveNoMatch: 'No party matches.',
+    giveSearchFailed: 'The CDR did not search the parties ({status}).',
+    giveRoleLabel: 'Role',
+    giveFrom: 'From',
+    giveUntil: 'Until',
+    giveUntilLine: 'Leave empty for no last day.',
+    giveReason: 'Reason',
+    giveConfirm: 'Give grant',
+    giveCancel: 'Cancel',
+    giveToError: 'Choose who the role goes to.',
+    giveRoleError: 'Choose a role.',
+    giveFromError: 'Choose the first day.',
+    giveUntilError: 'The last day comes on or after the first.',
+    giveReasonError: 'Write the reason as plain text without double quotes.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    grants: 'Roles and grants',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    grantGiven: 'The CDR gave the role.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        grants: typeof grants;
+    }
+    interface PageNav {
+        grants: string;
+    }
+}

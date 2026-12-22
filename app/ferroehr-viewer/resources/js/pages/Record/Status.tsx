@@ -35,7 +35,10 @@ import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { EhrFacts, EhrStatusView, Part, PatientRow, Revision } from '@/types/view';
+import type { EhrStatusView, Part, PatientRow, Revision } from '@/types/view';
+
+/** The facts of a record's `EHR` (`views::status::EhrFacts`). */
+type EhrFacts = { created: string; system: string };
 
 /** The page's props (`handlers::status::show`). */
 type Props = {

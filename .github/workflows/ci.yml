@@ -2806,11 +2806,15 @@ jobs:
   # already gated on the pull request. The fragment and structure checks are
   # whole-tree checks, but they are not worth a second job for a queue that
   # cannot change the files between the pull request and the merge.
-  # A release PR is checked against the tree it merges into (#4361): on a
-  # change that moves the workspace version this job runs the plan's own
-  # fragment check at the merge ref or the merge group. It runs on a push to
-  # main too (#4803), so a release commit merged past the queue turns main red
-  # and names the missing fragments before anyone tags.
+  # A release PR is checked against the tree it merges into (#4361). On a
+  # change that moves the workspace to a stable version this job runs the
+  # plan's own fragment check at the merge ref or the merge group, so a
+  # fragment merged ahead of the stable release PR fails it. A pre-release
+  # takes no changelog section, since its notes are composed from the
+  # fragments at its tag (#7981): its change may touch neither changelog.d/
+  # nor CHANGELOG.md, so a fragment merged ahead of it never fails it. It
+  # runs on a push to main too (#4803), so a release commit merged past the
+  # queue turns main red before anyone tags.
   release-fragments:
     name: release-fragments
     runs-on: ubuntu-latest
@@ -2824,7 +2828,7 @@ jobs:
           fetch-depth: 2
       - name: The plan proves its fragment check
         run: bash scripts/release/plan.sh --self-test
-      - name: A release change carries every fragment of the tree it merges into
+      - name: A release change leaves the fragments to its tag, or assembles every one at a stable cut
         run: |
           set -euo pipefail
           version() { git show "$1:Cargo.toml" | sed -nE 's/^version = "(.*)"$/\1/p' | sed -n 1p; }
@@ -2835,7 +2839,18 @@ jobs:
             exit 0
           fi
           echo "the workspace version moves from $old to $new"
-          bash scripts/release/plan.sh fragments "v$new"
+          case "$new" in
+          *-*)
+            touched="$(git diff --name-only HEAD^1 HEAD -- changelog.d CHANGELOG.md)"
+            if [ -n "$touched" ]; then
+              echo "::error::a pre-release takes no changelog section and keeps every fragment; its notes are composed at its tag. This change touches:"
+              echo "$touched"
+              exit 1
+            fi
+            echo "a pre-release change leaves changelog.d/ and CHANGELOG.md alone"
+            ;;
+          *) bash scripts/release/plan.sh fragments "v$new" ;;
+          esac
 
   changelog:
     name: changelog-guard

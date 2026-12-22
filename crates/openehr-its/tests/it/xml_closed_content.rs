@@ -93,10 +93,8 @@ fn negated(value: &str) -> String {
     )
 }
 
-/// `match_negated` is written by modelling tools and declared by no ITS-XML
-/// schema (the CNF Robot `valid_templates/cache/case.opt` carries it): `false`
-/// states the default and is read, `true` would negate a constraint no schema
-/// defines and is refused.
+/// ITS-XML `AM/Release-1.4/Archetype.xsd` fixes `C_ATTRIBUTE.match_negated` to
+/// `false` (SPECPR-516): that value is read past, and `true` is refused.
 #[test]
 fn a_false_match_negated_is_read_and_a_true_one_refused() {
     let opt = openehr_its::opt14::from_xml(&negated("false"))
@@ -104,9 +102,9 @@ fn a_false_match_negated_is_read_and_a_true_one_refused() {
     assert_eq!(opt.definition.attributes.len(), 1);
 
     let err = openehr_its::opt14::from_xml(&negated("true"))
-        .expect_err("a negated match no schema defines is refused");
+        .expect_err("the schema fixes match_negated to false");
     assert!(
-        matches!(&err, XmlError::UnsupportedExtension { element, value, .. } if element == "match_negated" && value == "true"),
+        matches!(&err, XmlError::FixedValue { element, value: true, fixed: false, .. } if element == "match_negated"),
         "got {err:?}"
     );
 }

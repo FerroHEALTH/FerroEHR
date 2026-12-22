@@ -39,3 +39,8 @@ export const contributions: typeof en.contributions = {
         unknown: 'Onbekend',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    contributions: 'Bijdragen',
+};

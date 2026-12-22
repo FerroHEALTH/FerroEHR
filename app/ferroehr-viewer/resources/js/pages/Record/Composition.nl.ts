@@ -5,7 +5,6 @@ import type * as en from './Composition.en';
 
 /** The words of `pages/Record/Composition.tsx` in Dutch. */
 export const composition: typeof en.composition = {
-    hold: 'Achterhouden voor de persoon',
     nearby: 'Composities van dit dossier',
     reading: 'Lezen',
     document: 'Document',

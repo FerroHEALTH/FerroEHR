@@ -58,3 +58,22 @@ export const newContribution = {
         '422': 'A template refuses one of the changes. Nothing was committed.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    newContribution: 'Commit several changes',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    contributionCommitted: 'The CDR committed every change as one contribution.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        newContribution: typeof newContribution;
+    }
+    interface PageNav {
+        newContribution: string;
+    }
+}

@@ -6,6 +6,7 @@ import type * as en from './Party.en';
 /** The words of `pages/Party.tsx` in Dutch. */
 export const party: typeof en.party = {
     title: 'Partij',
+    edit: 'Bewerken',
     views: 'Weergaven van deze partij',
     unnamed: 'Geen naam',
     versionLine: 'versie {version}',
@@ -37,4 +38,9 @@ export const party: typeof en.party = {
     by: 'Door',
     versionsNote: 'Partijen hebben versies zoals composities; een oudere versie blijft leesbaar.',
     logged: 'Uw inzage van deze partij wordt gelogd.',
+};
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    party: 'Partij',
 };

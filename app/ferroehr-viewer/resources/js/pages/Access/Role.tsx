@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     Card,
     CardContent,
     CardHeader,
@@ -19,13 +20,27 @@ import {
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
 import { ChevronLeftIcon } from 'lucide-react';
+import { useState } from 'react';
 
+import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
+import { GiveGrant } from '@/components/GiveGrant';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { useValidity, written } from '@/lib/grants';
 import type { FrameProps } from '@/types/global';
-import type { Commit, Failure, Part, RoleDetail } from '@/types/view';
+import type { Commit, Failure, GrantView, Part, Performer, Validity } from '@/types/view';
+
+/** One role with its grants, its performer and its versions (`views::access::RoleDetail`). */
+type RoleDetail = {
+    id: string;
+    name: string;
+    grants: GrantView[];
+    performer: Performer;
+    validity: Validity;
+    inForce: boolean;
+    history: Part<{ versions: number; created: Commit; changed: Commit }>;
+};
 
 /** The page's props (`handlers::access::role`). */
 type Props = { role: Part<RoleDetail>; unnamed: Failure | null };
@@ -47,6 +62,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
     const commit = (made: Commit) =>
         made.committer ? fill(t.by, { at: moment(made.committed), who: made.committer }) : moment(made.committed);
     const detail = role.state === 'read' ? role.value : null;
+    const [giving, setGiving] = useState(false);
     return (
         <>
             <Head title={detail?.name ?? g.grantsTitle} />
@@ -60,12 +76,22 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                 </Link>
                 {detail ? (
                     <>
-                        <PageHeader title={detail.name} description={t.roleLine} />
+                        <PageHeader
+                            title={detail.name}
+                            description={t.roleLine}
+                            primary={<Button onClick={() => setGiving(true)}>{g.giveRole}</Button>}
+                        />
+                        <GiveGrant
+                            roles={[{ id: detail.id, name: detail.name }]}
+                            role={detail.id}
+                            open={giving}
+                            onOpenChange={setGiving}
+                        />
                         <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                             <div className="flex min-w-0 flex-col gap-6">
                                 <section className="flex flex-col gap-3">
                                     <h2 className="text-base font-semibold">{t.permissions}</h2>
-                                    <Card className="overflow-x-auto py-0">
+                                    <Card className="overflow-clip py-0">
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>
@@ -79,7 +105,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                 {detail.grants.map((grant, index) => (
                                                     <TableRow key={`${grant.operation}-${index}`}>
                                                         <TableCell className="font-mono text-sm">
-                                                            {grant.operation}
+                                                            <Codes codes={[grant.operation]} />
                                                         </TableCell>
                                                         <TableCell className="font-mono text-sm">
                                                             {grant.qualifiers.length === 0 ? (
@@ -87,13 +113,11 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                                     {t.noCondition}
                                                                 </span>
                                                             ) : (
-                                                                grant.qualifiers.map(written).join(', ')
+                                                                <Codes codes={grant.qualifiers.map(written)} />
                                                             )}
                                                         </TableCell>
-                                                        <TableCell className="whitespace-nowrap">
-                                                            {validity(grant.validity)}
-                                                        </TableCell>
-                                                        <TableCell>
+                                                        <TableCell oneLine>{validity(grant.validity)}</TableCell>
+                                                        <TableCell oneLine>
                                                             <StatusBadge tone={grant.inForce ? 'ok' : 'neutral'}>
                                                                 {grant.inForce ? g.yes : g.ended}
                                                             </StatusBadge>
@@ -106,7 +130,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                 </section>
                                 <section className="flex flex-col gap-3">
                                     <h2 className="text-base font-semibold">{t.performer}</h2>
-                                    <Card className="overflow-x-auto py-0">
+                                    <Card className="overflow-clip py-0">
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>
@@ -128,12 +152,10 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                             </span>
                                                         )}
                                                     </TableCell>
-                                                    <TableCell>
+                                                    <TableCell oneLine>
                                                         {detail.performer.kind ? kinds[detail.performer.kind] : ''}
                                                     </TableCell>
-                                                    <TableCell className="whitespace-nowrap">
-                                                        {validity(detail.validity)}
-                                                    </TableCell>
+                                                    <TableCell oneLine>{validity(detail.validity)}</TableCell>
                                                 </TableRow>
                                             </TableBody>
                                         </Table>

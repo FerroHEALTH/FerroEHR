@@ -122,7 +122,7 @@ fn a_value_on_an_alternative_commits_and_round_trips() {
     let wt = web_template();
     let doc = flat(&[
         ("choice/quantity_value|magnitude", json!(5.0)),
-        ("choice/quantity_value|unit", json!("g")),
+        ("choice/quantity_value|units", json!("g")),
     ]);
     let composition =
         composition_from_flat(&doc, &wt, NOW).unwrap_or_else(|e| panic!("FLAT builds: {e}"));
@@ -131,7 +131,7 @@ fn a_value_on_an_alternative_commits_and_round_trips() {
     let back = composition_to_flat(&composition, &wt).expect("FLAT emits");
     for key in [
         "choice/quantity_value|magnitude",
-        "choice/quantity_value|unit",
+        "choice/quantity_value|units",
     ] {
         assert_eq!(
             back.get(&format!("{HEADING}/{key}")),

@@ -5,6 +5,7 @@ import {
     Badge,
     DataTable,
     DataTableFacet,
+    KeyText,
     Label,
     Switch,
     useFormat,
@@ -22,7 +23,13 @@ import { useLogWords } from '@/lib/access-log';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { LogListed, LogRow, LogWindow, Part, PatientRow } from '@/types/view';
+import type { LogRow, Part, PatientRow } from '@/types/view';
+
+/** One record of the access log list (`views::access_log::Listed`). */
+type LogListed = ({ kind: 'entry' } & LogRow) | { kind: 'tombstone'; uid: string; recorded: string; removed: string };
+
+/** The access log records of a window of days (`views::access_log::Window`). */
+type LogWindow = { days: number; rows: LogListed[]; capped: boolean };
 
 /** The page's props (`handlers::access_log::index`). */
 type Props = {
@@ -88,7 +95,8 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
         {
             id: 'recorded',
             header: t.recorded,
-            cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{moment(row.original.recorded)}</span>,
+            meta: { oneLine: true },
+            cell: ({ row }) => <span className="tabular-nums">{moment(row.original.recorded)}</span>,
         },
         {
             id: 'accessor',
@@ -113,18 +121,19 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
         {
             id: 'action',
             header: t.action,
+            meta: { oneLine: true, phone: 'under' },
             cell: entryCell((row) => words.action(row.action)),
-            meta: { phone: 'under' },
         },
         {
             id: 'reached',
             header: t.reached,
-            cell: entryCell((row) => <span className="whitespace-normal">{words.reached(row.reached)}</span>),
+            cell: entryCell((row) => <KeyText text={words.reached(row.reached)} />),
             meta: { phone: 'hide' },
         },
         {
             id: 'outcome',
             header: t.outcome,
+            meta: { oneLine: true, phone: 'under' },
             cell: entryCell((row) => (
                 <span className="inline-flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5">
@@ -141,7 +150,6 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
                     ) : null}
                 </span>
             )),
-            meta: { phone: 'under' },
         },
         {
             id: 'open',

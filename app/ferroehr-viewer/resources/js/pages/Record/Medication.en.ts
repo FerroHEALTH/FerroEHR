@@ -21,3 +21,17 @@ export const medication = {
     unnamed: 'Unnamed',
     source: 'Read from openEHR-EHR-INSTRUCTION.medication_order.v3. A stopped order keeps its row.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    medication: 'Medication',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        medication: typeof medication;
+    }
+    interface PageNav {
+        medication: string;
+    }
+}

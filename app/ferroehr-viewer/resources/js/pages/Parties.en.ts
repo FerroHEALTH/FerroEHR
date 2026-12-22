@@ -4,6 +4,7 @@
 /** The words of `pages/Parties.tsx` in English. */
 export const parties = {
     title: 'Parties',
+    newParty: 'New party',
     line: 'The demographic parties the CDR holds: persons, organisations, groups, roles and agents. Every read is logged.',
     search: 'Search by name or identifier',
     caption: 'The parties of the CDR, newest first',
@@ -31,3 +32,17 @@ export const parties = {
     noMatch: 'No party matches this search.',
     count: { one: '{count} party', other: '{count} parties' },
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    parties: 'Parties',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        parties: typeof parties;
+    }
+    interface PageNav {
+        parties: string;
+    }
+}

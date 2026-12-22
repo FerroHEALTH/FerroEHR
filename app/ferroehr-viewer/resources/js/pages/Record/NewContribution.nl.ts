@@ -60,3 +60,13 @@ export const newContribution: typeof en.newContribution = {
         '422': 'Een template weigert een van de wijzigingen. Er is niets vastgelegd.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    newContribution: 'Meerdere wijzigingen vastleggen',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    contributionCommitted: 'Het CDR heeft elke wijziging als één bijdrage vastgelegd.',
+};

@@ -1,0 +1,40 @@
+{
+  "policies": [
+    {
+      "kind": "EHR",
+      "jurisdiction": "NL",
+      "period": "20 years",
+      "anchor": "last_commit",
+      "source": "WGBO art. 7:454 lid 3 BW",
+      "category": null,
+      "origin": null
+    },
+    {
+      "kind": "EHR",
+      "jurisdiction": "NL",
+      "period": "20 years",
+      "anchor": "majority",
+      "source": "WGBO art. 7:454 lid 3 BW, minors",
+      "category": null,
+      "origin": null
+    },
+    {
+      "kind": "COMPOSITION",
+      "jurisdiction": "NL",
+      "period": "15 years",
+      "anchor": "last_commit",
+      "source": "Example hospital imaging policy",
+      "category": "medical_images",
+      "origin": null
+    },
+    {
+      "kind": "COMPOSITION",
+      "jurisdiction": "NL",
+      "period": "30 years",
+      "anchor": "last_commit",
+      "source": "Example regional hospital network retention policy for occupational exposure records",
+      "category": "occupational_exposure_surveillance",
+      "origin": null
+    }
+  ]
+}

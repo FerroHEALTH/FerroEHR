@@ -37,3 +37,17 @@ export const contributions = {
         unknown: 'Unknown',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    contributions: 'Contributions',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        contributions: typeof contributions;
+    }
+    interface PageNav {
+        contributions: string;
+    }
+}

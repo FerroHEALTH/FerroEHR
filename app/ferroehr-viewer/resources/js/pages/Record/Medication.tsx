@@ -41,7 +41,7 @@ export default function RecordMedication({ ehrId, record, orders, now }: Readonl
                 row.original.composition ? (
                     <Link
                         href={compositionHref(ehrId, row.original.composition)}
-                        className="font-medium whitespace-normal hover:underline"
+                        className="font-medium hover:underline"
                     >
                         {row.original.medication ?? t.unnamed}
                     </Link>
@@ -53,14 +53,19 @@ export default function RecordMedication({ ehrId, record, orders, now }: Readonl
             id: 'directions',
             header: t.directions,
             meta: { phone: 'under' },
-            cell: ({ row }) => <span className="whitespace-normal">{row.original.directions ?? ''}</span>,
+            cell: ({ row }) => row.original.directions ?? '',
         },
-        { id: 'route', header: t.route, meta: { phone: 'hide' }, cell: ({ row }) => row.original.route ?? '' },
+        {
+            id: 'route',
+            header: t.route,
+            meta: { oneLine: true, phone: 'hide' },
+            cell: ({ row }) => row.original.route ?? '',
+        },
         {
             id: 'period',
             header: t.period,
-            meta: { phone: 'under' },
-            cell: ({ row }) => <span className="whitespace-nowrap">{period(row.original)}</span>,
+            meta: { oneLine: true, phone: 'under' },
+            cell: ({ row }) => period(row.original),
         },
         {
             id: 'prescriber',
@@ -71,7 +76,7 @@ export default function RecordMedication({ ehrId, record, orders, now }: Readonl
         {
             id: 'status',
             header: t.status,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) =>
                 isActiveOrder(row.original, now) ? (
                     <StatusBadge tone="ok">{t.active}</StatusBadge>

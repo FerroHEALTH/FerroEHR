@@ -9,13 +9,13 @@ use crate::analyze::reemit::{augment_with_reemit, cross_schema_reemit};
 use crate::generated_tree::{declare_hand_written_modules, remove_generated_files_except};
 use crate::load::bmm::BmmSchema;
 use crate::load::impls::SiblingImpls;
-use crate::load::{oas, xsd};
+use crate::load::{oas, xsd, xsd_files};
 use crate::plan::composition::{self, ComposedGeneration, ComposedUnit, compose};
 use crate::render::emit::{CrateGeneration, GenFile, RenderUnit, emit_composed, type_module_path};
 use crate::render::emit_templates;
 use crate::render::{
-    emit, emit_json, emit_opt, emit_rest, emit_rm_model, emit_validate, emit_xml, model_query,
-    naming, spdx,
+    emit, emit_json, emit_opt, emit_opt_shapes, emit_rest, emit_rm_model, emit_validate, emit_xml,
+    model_query, naming, spdx,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -271,7 +271,7 @@ pub(crate) fn render_xml_files() -> Result<XsdEmission, Box<dyn std::error::Erro
     // The lineages differ only by the root `xmlns`. The v1 `ALL/` bundle lacks
     // `Ehr.xsd` and the demographic schema, so the v2 schemas follow it,
     // first wins.
-    let v1 = xsd::XsdModel::parse_files(&xsd::xml_emit_files(
+    let v1 = xsd::XsdModel::parse_files(&xsd_files::xml_emit_files(
         Path::new(XSD_V1_DIR),
         Path::new(XSD_V2_DIR),
     ))?;
@@ -286,7 +286,7 @@ pub(crate) fn render_xml_files() -> Result<XsdEmission, Box<dyn std::error::Erro
         })
         .collect();
     // The v2 `latest` documents order a member or a type the merged input lacks.
-    let order = xsd::XsdModel::parse_files(&xsd::v2_latest_files(Path::new(XSD_V2_DIR)))?;
+    let order = xsd::XsdModel::parse_files(&xsd_files::v2_latest_files(Path::new(XSD_V2_DIR)))?;
     let mut unmatched = Vec::new();
     let body = emit_xml::emit_file(&schemas, &v1, &order, &mut unmatched)?;
 
@@ -468,18 +468,20 @@ fn declare_json_serde_module(
 
 /// Renders one XSD-driven constraint-model module (`types.rs`, `impls.rs`,
 /// `mod.rs`) for `crates/openehr-its/src/<dir>`; shared types resolve to the
-/// generated `openehr-base`/`openehr-rm` impls.
+/// generated `openehr-base`/`openehr-rm` impls. `older` is the closure of an
+/// earlier namespace the module also reads.
 ///
 /// # Errors
 /// Returns an error if the XSD closure cannot be parsed.
 fn render_xsd_model(
     paths: &SpecPaths,
     files: &[PathBuf],
+    older: &[PathBuf],
     dir: &str,
     target: &'static emit_opt::ModelTarget,
     module: &emit_opt::ModuleSpec,
 ) -> Result<XsdEmission, Box<dyn std::error::Error>> {
-    let xsd = xsd::XsdModel::parse_files(files)?;
+    let xsd = emit_opt_shapes::load_closure(files, older)?;
     let model = emit_opt::OptModel::new(&xsd, &paths.base, &paths.rm, target);
     let mut unmatched = Vec::new();
     let bodies = [
@@ -513,7 +515,8 @@ pub(crate) fn cmd_emit_opt() -> Result<(), Box<dyn std::error::Error>> {
 pub(crate) fn render_opt_files() -> Result<XsdEmission, Box<dyn std::error::Error>> {
     render_xsd_model(
         &current_spec_paths()?,
-        &xsd::am_files_v1(Path::new(XSD_V1_DIR)),
+        &xsd_files::am_files(Path::new(XSD_V2_DIR)),
+        &xsd_files::am_files_v1(Path::new(XSD_V1_DIR)),
         "opt14",
         &emit_opt::OPT_TARGET,
         &emit_opt::OPT_MODULE,
@@ -524,7 +527,7 @@ pub(crate) fn render_opt_files() -> Result<XsdEmission, Box<dyn std::error::Erro
 /// (`P_Archetype.xsd`), and `aom2_model`, the model form (`Archetype.xsd`).
 ///
 /// Two closures, since both schemas declare a top-level `archetype` element
-/// with different types ([`xsd::AOM2_FILES`], [`xsd::AOM2_MODEL_FILES`]).
+/// with different types ([`xsd_files::AOM2_FILES`], [`xsd_files::AOM2_MODEL_FILES`]).
 pub(crate) fn cmd_emit_aom2() -> Result<(), Box<dyn std::error::Error>> {
     write_xsd_emission("emit-aom2", &render_aom2_files()?)
 }
@@ -539,14 +542,16 @@ pub(crate) fn render_aom2_files() -> Result<XsdEmission, Box<dyn std::error::Err
     let aom2_dir = Path::new(XSD_AOM2_DIR);
     let mut persistent = render_xsd_model(
         &paths,
-        &xsd::aom2_files(aom2_dir),
+        &xsd_files::aom2_files(aom2_dir),
+        &[],
         "aom2",
         &emit_opt::AOM2_TARGET,
         &emit_opt::AOM2_MODULE,
     )?;
     let mut model = render_xsd_model(
         &paths,
-        &xsd::aom2_model_files(aom2_dir),
+        &xsd_files::aom2_model_files(aom2_dir),
+        &[],
         "aom2_model",
         &emit_opt::AOM2_MODEL_TARGET,
         &emit_opt::AOM2_MODEL_MODULE,
@@ -711,7 +716,7 @@ fn inject_rm_model(files: &mut Vec<GenFile>, mut model_files: Vec<GenFile>, modu
 /// Diagnostic: parse the vendored v1 RM-instance XSDs and print a summary +
 /// a couple of flattened views, to validate the XSD reader.
 pub(crate) fn cmd_check_xsd() -> Result<(), Box<dyn std::error::Error>> {
-    let files = xsd::v1_files(Path::new(XSD_V1_DIR));
+    let files = xsd_files::v1_files(Path::new(XSD_V1_DIR));
     let model = xsd::XsdModel::parse_files(&files)?;
     println!(
         "✓ v1 XSDs: namespace={} types={}",

@@ -10,6 +10,8 @@ export const audit: typeof en.audit = {
     caption: 'Auditrecords',
     time: 'Tijd',
     principal: 'Gebruiker',
+    principalSearch: 'Gebruiker…',
+    export: 'Exporteren',
     event: 'Gebeurtenis',
     action: 'Actie',
     patient: 'Patiënt',
@@ -26,4 +28,9 @@ export const audit: typeof en.audit = {
     count: { one: '{count} record', other: '{count} records' },
     countOn: '{count} op {days}.',
     logged: 'Het lezen van de audittrail wordt zelf ook gelogd.',
+};
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    audit: 'Audittrail',
 };
