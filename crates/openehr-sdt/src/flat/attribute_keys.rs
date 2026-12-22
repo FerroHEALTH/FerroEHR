@@ -87,6 +87,7 @@ pub const ATTRIBUTE_KEYS: &[AttributeKey] = &[
         Example,
     ),
     row("CARE_ENTRY", "guideline_id", "_guideline_id", Step, Table),
+    row("EVALUATION", "time_asserted", "_time_asserted", Step, Table),
     row("INSTRUCTION", "narrative", "narrative", Step, Table),
     row("INSTRUCTION", "expiry_time", "_expiry_time", Step, Table),
     row(

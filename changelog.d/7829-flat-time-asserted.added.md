@@ -1,0 +1,1 @@
+- **FLAT and STRUCTURED carry an EVALUATION's `time_asserted` as `/_time_asserted`** (ITS-REST master05, SPECPR-548), written when the composition holds it and read into the RM 1.2 development model.

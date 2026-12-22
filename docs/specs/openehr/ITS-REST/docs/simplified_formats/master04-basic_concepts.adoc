@@ -497,7 +497,7 @@ The Simplified Formats use hierarchical field identifiers composed of:
 1. **Node IDs**: Generated from archetype node names
 2. **Path separators**: Forward slash (`/`) between hierarchy levels
 3. **Instance indicators**: Colon notation (`:0`, `:1`, etc.) for repeating elements
-4. **Attribute suffixes**: Pipe notation (`|magnitude`, `|unit`, etc.) for RM attributes
+4. **Attribute suffixes**: Pipe notation (`|magnitude`, `|units`, etc.) for RM attributes
 5. **RM attribute prefix**: Underscore (`_`) for optional RM attributes not in template
 6. **Raw canonical JSON**: Use of `|raw` attribute to embed openEHR canonical JSON
 
@@ -606,7 +606,7 @@ Example of such attributes:
 |===
 |RM Type |Suffix |Description
 |<<DV_QUANTITY,DV_QUANTITY>>           |`\|magnitude`      |Numeric value
-|<<DV_QUANTITY,DV_QUANTITY>>           |`\|unit`           |Unit of measure
+|<<DV_QUANTITY,DV_QUANTITY>>           |`\|units`          |Unit of measure (`\|unit` is a deprecated alias)
 |<<DV_CODED_TEXT,DV_CODED_TEXT>>       |`\|code`           |Terminology code
 |<<DV_CODED_TEXT,DV_CODED_TEXT>>       |`\|value`          |Display term
 |<<DV_CODED_TEXT,DV_CODED_TEXT>>       |`\|terminology`    |Terminology identifier
@@ -634,19 +634,18 @@ Examples:
 {
   "path/observation:0/_link:0|type": "problem",
   "path/observation:0/_link:0|target": "ehr://problem-123",
-  "path/observation:0/_link:0|meaning|code": "related_to",
-  "path/observation:0/_link:0|meaning|value": "Related to"
+  "path/observation:0/_link:0|meaning": "Related to"
 }
 ----
 [source,json]
 ----
 {
   "vital_signs/temperature:0/value|magnitude": 37.5,
-  "vital_signs/temperature:0/value|unit": "°C",
+  "vital_signs/temperature:0/value|units": "°C",
   "vital_signs/temperature:0/value/_normal_range/lower|magnitude": 36.0,
-  "vital_signs/temperature:0/value/_normal_range/lower|unit": "°C",
+  "vital_signs/temperature:0/value/_normal_range/lower|units": "°C",
   "vital_signs/temperature:0/value/_normal_range/upper|magnitude": 37.8,
-  "vital_signs/temperature:0/value/_normal_range/upper|unit": "°C"
+  "vital_signs/temperature:0/value/_normal_range/upper|units": "°C"
 }
 ----
 
@@ -665,7 +664,7 @@ This feature allows incorporating fully-formed openEHR Reference Model (RM) obje
   "vital_signs/blood_pressure:0/any_event:0/systolic|raw": {
     "_type": "DV_QUANTITY",
     "magnitude": 120,
-    "unit": "mm[Hg]"
+    "units": "mm[Hg]"
   }
 }
 ----
@@ -722,16 +721,16 @@ Example:
   "ctx/composer_name": "Dr. Smith",
   "ctx/time": "2024-01-15T10:30:00Z",
   "vital_signs/body_temperature:0/any_event:0/temperature|magnitude": 37.5,
-  "vital_signs/body_temperature:0/any_event:0/temperature|unit": "°C",
+  "vital_signs/body_temperature:0/any_event:0/temperature|units": "°C",
   "vital_signs/body_temperature:0/any_event:0/temperature/_normal_range/lower|magnitude": 36.0,
-  "vital_signs/body_temperature:0/any_event:0/temperature/_normal_range/lower|unit": "°C",
+  "vital_signs/body_temperature:0/any_event:0/temperature/_normal_range/lower|units": "°C",
   "vital_signs/body_temperature:0/any_event:0/temperature/_normal_range/upper|magnitude": 37.8,
-  "vital_signs/body_temperature:0/any_event:0/temperature/_normal_range/upper|unit": "°C",
+  "vital_signs/body_temperature:0/any_event:0/temperature/_normal_range/upper|units": "°C",
   "vital_signs/body_temperature:0/any_event:0/time": "2024-01-15T10:30:00Z",
   "vital_signs/blood_pressure:0/any_event:0/systolic|magnitude": 120,
-  "vital_signs/blood_pressure:0/any_event:0/systolic|unit": "mm[Hg]",
+  "vital_signs/blood_pressure:0/any_event:0/systolic|units": "mm[Hg]",
   "vital_signs/blood_pressure:0/any_event:0/diastolic|magnitude": 80,
-  "vital_signs/blood_pressure:0/any_event:0/diastolic|unit": "mm[Hg]",
+  "vital_signs/blood_pressure:0/any_event:0/diastolic|units": "mm[Hg]",
   "vital_signs/blood_pressure:0/any_event:0/time": "2024-01-15T10:30:00Z"
 }
 ----
@@ -773,7 +772,7 @@ Syntax Rules:
             "temperature": [
               {
                 "|magnitude": 37.5,
-                "|unit": "°C"
+                "|units": "°C"
               }
             ],
             "time": [
@@ -790,13 +789,13 @@ Syntax Rules:
             "systolic": [
               {
                 "|magnitude": 120,
-                "|unit": "mm[Hg]"
+                "|units": "mm[Hg]"
               }
             ],
             "diastolic": [
               {
                 "|magnitude": 80,
-                "|unit": "mm[Hg]"
+                "|units": "mm[Hg]"
               }
             ],
             "time": [

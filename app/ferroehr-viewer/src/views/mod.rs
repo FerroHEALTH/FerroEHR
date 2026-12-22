@@ -7,10 +7,12 @@
 //! its page shows and nothing the CDR sent beside it: no token, no password
 //! and no error body. No specification governs the shape: our own design.
 
+pub mod access_log;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
+pub mod form;
 pub mod import;
 pub mod part;
 pub mod parties;
@@ -19,4 +21,5 @@ pub mod patients;
 pub mod record;
 pub mod status;
 pub mod stored;
+pub mod tags;
 pub mod user;

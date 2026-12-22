@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The key exchange of the outbound HTTPS clients FerroEHR builds: each
-//! prefers the hybrid X25519MLKEM768 (RFC 10024) and agrees on X25519 with a
-//! peer that lacks it. The outbound integration client is the one the ITI-20
-//! feed, the PIXm query, the PMIR subscription and the viewer build with
-//! `OutboundClient::build`; the S3 client is the multimedia store's own. The
-//! peer's certificate is trusted by no root, so each call ends after the key
-//! exchange. The outbound integration client also verifies an ML-DSA chain
-//! (RFC 9881) to its trust roots and presents an ML-DSA client identity.
+//! offers the hybrid X25519MLKEM768 (RFC 10024) first, then X25519, P-256
+//! and P-384, agrees on X25519MLKEM768 with a peer that has it, and on the
+//! classical group a peer without it picks. The outbound integration client
+//! is the one the ITI-20 feed, the PIXm query, the PMIR subscription and the
+//! viewer build with `OutboundClient::build`; the S3 client is the
+//! multimedia store's own. The peer's certificate is trusted by no root, so
+//! each call ends after the key exchange. The outbound integration client
+//! also verifies an ML-DSA chain (RFC 9881) to its trust roots and presents
+//! an ML-DSA client identity.
+
+use std::sync::Arc;
 
 use ferroehr_ext::multimedia::blob::backend::{BackendSettings, S3Settings};
 use ferroehr_ext::multimedia::blob::{BlobKey, BlobStore, BlobStoreParams, Limits};
@@ -19,6 +23,15 @@ use ferrohealth_smart::config::endpoint::EndpointSection;
 use rustls::NamedGroup;
 use rustls::crypto::SupportedKxGroup;
 use rustls::crypto::aws_lc_rs::kx_group;
+
+/// The groups every client offers, in the order of
+/// `ferrohealth_server::tls::provider`.
+const FAMILY_OFFER: [NamedGroup; 4] = [
+    NamedGroup::X25519MLKEM768,
+    NamedGroup::X25519,
+    NamedGroup::secp256r1,
+    NamedGroup::secp384r1,
+];
 
 /// The peer groups of the two cases: one that offers the hybrid after the
 /// classical group, so the client's preference decides, and one that offers
@@ -33,8 +46,17 @@ fn peers() -> [(Vec<&'static dyn SupportedKxGroup>, NamedGroup); 2] {
     ]
 }
 
-/// The group the outbound integration client agreed on with `peer`.
-async fn agreed_by_the_outbound_client(peer: &KxPeer) -> Option<NamedGroup> {
+/// The groups the first connection to `peer` offered, and the group it
+/// agreed on.
+fn seen(peer: &KxPeer) -> (Vec<NamedGroup>, Option<NamedGroup>) {
+    (
+        peer.offered(0).expect("the connection is recorded"),
+        peer.agreed(0).expect("the connection is recorded"),
+    )
+}
+
+/// What the outbound integration client offered `peer` and agreed on.
+async fn seen_by_the_outbound_client(peer: &KxPeer) -> (Vec<NamedGroup>, Option<NamedGroup>) {
     let url = format!("https://{}/", peer.address());
     let endpoint = EndpointSection {
         url: ferrohealth_secret::secret_url::SecretUrl::new(&url),
@@ -47,11 +69,11 @@ async fn agreed_by_the_outbound_client(peer: &KxPeer) -> Option<NamedGroup> {
         answer.is_err(),
         "the peer's certificate is trusted by no root"
     );
-    peer.agreed(0).expect("the connection is recorded")
+    seen(peer)
 }
 
-/// The group the multimedia store's S3 client agreed on with `peer`.
-async fn agreed_by_the_s3_client(peer: &KxPeer) -> Option<NamedGroup> {
+/// What the multimedia store's S3 client offered `peer` and agreed on.
+async fn seen_by_the_s3_client(peer: &KxPeer) -> (Vec<NamedGroup>, Option<NamedGroup>) {
     let store = BlobStore::from_params(BlobStoreParams {
         backend: BackendSettings::S3(S3Settings {
             endpoint: Some(
@@ -71,22 +93,33 @@ async fn agreed_by_the_s3_client(peer: &KxPeer) -> Option<NamedGroup> {
         answer.is_err(),
         "the peer's certificate is trusted by no root"
     );
-    peer.agreed(0).expect("the connection is recorded")
+    seen(peer)
 }
 
 #[tokio::test]
 async fn the_outbound_client_prefers_x25519mlkem768_and_falls_back_to_x25519() {
     for (groups, want) in peers() {
         let peer = KxPeer::start(groups).expect("the peer starts");
-        assert_eq!(Some(want), agreed_by_the_outbound_client(&peer).await);
+        assert_eq!(
+            (FAMILY_OFFER.to_vec(), Some(want)),
+            seen_by_the_outbound_client(&peer).await
+        );
     }
 }
 
 #[tokio::test]
 async fn the_s3_client_prefers_x25519mlkem768_and_falls_back_to_x25519() {
+    // NOTE: ferrohealth-server `run::Run`; the run path installs the family provider as the
+    // process default before the S3 client is built.
+    drop(rustls::crypto::CryptoProvider::install_default(
+        Arc::unwrap_or_clone(ferrohealth_server::tls::provider()),
+    ));
     for (groups, want) in peers() {
         let peer = KxPeer::start(groups).expect("the peer starts");
-        assert_eq!(Some(want), agreed_by_the_s3_client(&peer).await);
+        assert_eq!(
+            (FAMILY_OFFER.to_vec(), Some(want)),
+            seen_by_the_s3_client(&peer).await
+        );
     }
 }
 
@@ -94,10 +127,10 @@ async fn the_s3_client_prefers_x25519mlkem768_and_falls_back_to_x25519() {
 #[derive(Debug, clap::Parser)]
 struct Cli {}
 
-// NOTE: rustls `server/hs.rs`; the peer takes the first group of the client's list it supports,
-// so an S3 client over rustls 0.23.48's default order would agree on P-384 here.
+// NOTE: rustls 0.23.49 `server/hs.rs`; a rustls server picks the group of the lowest
+// `NamedGroup::rank` both sides support, so P-384 here, whatever order the client offers.
 #[test]
-fn the_s3_client_over_the_run_path_defaults_falls_back_to_x25519() {
+fn the_s3_client_over_the_run_path_falls_back_to_a_classical_group() {
     let peer = KxPeer::start(vec![
         kx_group::SECP384R1,
         kx_group::X25519,
@@ -106,8 +139,8 @@ fn the_s3_client_over_the_run_path_defaults_falls_back_to_x25519() {
     .expect("the peer starts");
     let code = ferrohealth_server::run::Run::new("ferroehr").run(["ferroehr"], |_: Cli| async {
         assert_eq!(
-            Some(NamedGroup::X25519),
-            agreed_by_the_s3_client(&peer).await
+            (FAMILY_OFFER.to_vec(), Some(NamedGroup::secp384r1)),
+            seen_by_the_s3_client(&peer).await
         );
         Ok(std::process::ExitCode::SUCCESS)
     });

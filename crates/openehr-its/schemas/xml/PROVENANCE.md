@@ -21,7 +21,7 @@ vendored as the upstream `components/` tree, verbatim:
 | Vendored dir | Repo ref | Namespace | What it is |
 |---|---|---|---|
 | `its-xml-1.0.2-nsv1/` | tag `Release-1.0.2v2` @ `f7a937778bf9ea43b01b0f9d8a616e47f35017c1` | `http://schemas.openehr.org/v1` | The STABLE pre-2.0.0 bundle: flat `ALL/` (11 XSDs) + `AOM2/` (6 XSDs + examples). |
-| `its-xml-2.0.0-nsv2/` | tag `Release-2.0.0v2` @ `de8b37ba6c9a5e126623a063cafba3b58ebf1107` (also repo HEAD at vendoring) | `http://schemas.openehr.org/v2` | The 2.0.0 release (TRIAL upstream): full `components/` — RM (1.0.2/1.0.3/1.0.4/1.1.0/latest), BASE (1.1.0/1.2.0/latest), AM (1.4/latest), OET (1.0.1/latest), QUERY/latest (70 XSDs). |
+| `its-xml-2.0.0-nsv2/` | master @ `0a627802ac47cf179bbb9e7351ac1a7a7106fd8d` (2026-12-21; SPECPR-492, SPECPR-432, SPECPR-47, SPECPR-340 with SPECITS-101, SPECAM-109 and SPECPR-516 past tag `Release-2.0.0v2` @ `de8b37ba`) | `http://schemas.openehr.org/v2` | The 2.0.0 release (TRIAL upstream): full `components/` — RM (1.0.2/1.0.3/1.0.4/1.1.0/latest), BASE (1.1.0/1.2.0/latest), AM (1.4/latest), OET (1.0.1/latest), QUERY/latest (70 XSDs). |
 
 Fetched: 2026-07-04. (The `openEHR/v1/Template` namespace in the OET/Template
 schemas is the separate template-document namespace, not the RM namespace.)
@@ -45,10 +45,10 @@ generates from. Concretely, measured mechanically by the gate
   `ISM_TRANSITION.reason` and the EHR-Extract members (nsv2
   `RM/Release-1.0.3`); `ENTRY.workflow_id`, which every nsv2 RM release folder
   declares and nsv1 never does.
-- The nsv2 lineage **cannot be compiled by a conformant XSD processor**: its
-  `archetypeNodeId` `pattern` facet uses Perl `(?:…)` groups, which XML Schema
-  Part 2 Appendix F (<https://www.w3.org/TR/xmlschema-2/#regexs>) does not
-  define.
+- The nsv2 lineage compiles: at master its `archetypeNodeId` `pattern` facet
+  is written for XML Schema Part 2 Appendix F
+  (<https://www.w3.org/TR/xmlschema-2/#regexs>), with no Perl `(?:…)` group
+  (`1edd3ad`, SPECPR-492).
 
 The full per-attribute adjudication is pinned in that gate and in
 Veredictum's `artifacts/registers/ambiguities.yaml` AMB-185. A served v1
@@ -58,7 +58,7 @@ does not trim the RM model to fit an older schema packaging.
 ## Which namespace does the CDR serve? — v1 default, v2 negotiated
 
 - Upstream marks 2.0.0 **TRIAL** and directs stable consumers to
-  `Release-1.0.2` (`docs/specs/openehr/ITS-XML/README.adoc` §Releases and IM
+  `Release-1.0.2` (`docs/specs/openehr/ITS-XML/README.md` §Releases and IM
   Versions), so the **v1** namespace is the released-STABLE lineage and the
   served default under the released-spec policy (`docs/VERSIONS.md`).
 - Owner ruling 2026-07-28 (#196): the **v2** namespace is served **on
