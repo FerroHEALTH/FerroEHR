@@ -19,11 +19,15 @@ build your own EHR on the CDR.
   namespace and the CDR's status. No patient appears on it.
 - **[Patients](patients.md)**, at `/patients`: every EHR with its
   subject's name, date of birth and sex, and a search of them.
+- **[Audit trail](audit.md)**, at `/audit`: the CDR's audit records of a
+  range of days through IHE ITI-81, each patient by name, sex and date of
+  birth.
 - **[Parties](parties.md)**, at `/parties`: every party of the demographic
   store with its kind, identifier, roles and relationships, and a search of
   them.
-- **[Stored queries](queries.md)**, at `/queries/stored`: the CDR's
-  stored queries, each with its AQL, its runs and its versions.
+- **[Queries](queries.md)**, at `/queries/aql` and `/queries/stored`: an
+  AQL editor the CDR's parser checks as you write, and the CDR's stored
+  queries, each with its AQL, its runs and its versions.
 - **[Access policy](access.md)**, at `/access-policy/grants` and
   `/access-policy/registers`: the roles and system agents that hold grants,
   one role with its grants and versions, and the registers the policy reads.

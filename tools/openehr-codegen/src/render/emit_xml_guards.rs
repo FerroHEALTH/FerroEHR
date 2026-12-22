@@ -7,7 +7,7 @@
 use crate::load::xsd::XsdModel;
 use crate::plan::XmlType;
 use crate::plan::xml_overrides::{XML_ANCESTOR_SHAPES, xml_ancestor_shape, xml_bmm_only_allowed};
-use crate::render::emit_xml::{attr_names, bmm_only_fields};
+use crate::render::emit_xml::{attr_names, bmm_only_fields, xsd_shape};
 
 /// What the guards observed over the emitted types.
 #[derive(Debug, Default)]
@@ -16,17 +16,30 @@ pub(crate) struct Guards {
     locatable: Vec<String>,
     /// BMM fields with no XSD slot and no allowlist entry.
     bmm_only: Vec<String>,
-    /// Allowlisted BMM-only fields appended as trailing elements.
+    /// Allowlisted BMM-only fields the order model does not declare either,
+    /// written as trailing elements.
     appended: Vec<String>,
 }
 
 impl Guards {
-    /// Records what `ty` trips.
-    pub(crate) fn observe(&mut self, ty: &XmlType, xsd: &XsdModel) {
+    /// Records what `ty` trips; `order` is the model a BMM-only field is
+    /// placed by.
+    pub(crate) fn observe(&mut self, ty: &XmlType, xsd: &XsdModel, order: &XsdModel) {
         check_locatable_attr(ty, xsd, &mut self.locatable);
         check_bmm_field_coverage(ty, xsd, &mut self.bmm_only);
         if let XmlType::Struct { spec, fields, .. } = ty {
+            let declared: Vec<String> = xsd_shape(spec, order).map_or_default(|shape| {
+                order
+                    .flattened(shape)
+                    .1
+                    .into_iter()
+                    .map(|e| e.name)
+                    .collect()
+            });
             for f in bmm_only_fields(spec, fields, xsd) {
+                if declared.contains(&f.wire_name) {
+                    continue;
+                }
                 self.appended.push(format!("{spec}.{}", f.wire_name));
             }
         }
@@ -40,8 +53,8 @@ impl Guards {
     pub(crate) fn verdict(self, xsd: &XsdModel) -> Result<(), String> {
         if !self.appended.is_empty() {
             eprintln!(
-                "emit-xml: {} allowlisted BMM-only field(s) appended as trailing \
-                 canonical-XML elements (RM/BASE model vs vendored ITS-XML skew): {}",
+                "emit-xml: {} allowlisted BMM-only field(s) the v2 `latest` bundle does not \
+                 declare either, written as trailing canonical-XML elements: {}",
                 self.appended.len(),
                 self.appended.join(", ")
             );
