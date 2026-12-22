@@ -24,12 +24,17 @@ const answers = new Map<string, string>([
     ['GET openehr/v1/definition/template/adl1.4', 'templates-adl1.4.json'],
     ['GET openehr/v1/definition/template/adl2', 'templates-adl2.json'],
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
+    [
+        'GET extensions/v1/terminology/HL7_ParticipationType/value_set/http:%2F%2Fterminology.hl7.org%2FValueSet%2Fv3-ParticipationType',
+        'care-roles.json',
+    ],
 ]);
 
 /** The fixture each write is answered with, `201`, by method and path below the root. */
 const created = new Map<string, string>([
     ['POST openehr/v1/ehr', 'ehr-created.json'],
     ['POST extensions/v1/message/import', 'extract-imported.json'],
+    ['POST extensions/v1/care_relationship', 'care-relationships.json'],
 ]);
 
 /** The vital sign each archetype of the summary's strip holds, by the fixture it names. */
@@ -199,6 +204,9 @@ const TARGET_TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^
 
 /** The item tags under one key of a composition or the status, below the root. */
 const TAG_KEY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^/]+\/tags\/[^/]+$/;
+
+/** The care relationships of a subject, below the root. */
+const CARE = 'extensions/v1/care_relationship';
 
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
@@ -479,7 +487,7 @@ function partyPage(aql: string, parameters: Record<string, string>) {
     return { columns: set.columns, rows };
 }
 
-/** The invented party `uid` of `kind`, or none. */
+/** The invented party `uid` of `kind`: a role, a party of the list or a carer, or none. */
 function demographicParty(kind: string, uid: string): unknown {
     if (kind === 'role' && uid.startsWith(POLICY_ROLE)) {
         const roles = JSON.parse(readFileSync(new URL('grant-roles.json', fixtures), 'utf8')) as { rows: [Party][] };
@@ -489,7 +497,11 @@ function demographicParty(kind: string, uid: string): unknown {
         return (JSON.parse(readFileSync(new URL('roles.json', fixtures), 'utf8')) as Record<string, unknown>)[uid];
     }
     const set = JSON.parse(readFileSync(new URL('parties.json', fixtures), 'utf8')) as { rows: [Party][] };
-    return set.rows.map(([party]) => party).find((party) => party.uid.value.startsWith(`${uid}::`));
+    const party = set.rows.map(([row]) => row).find((one) => one.uid.value.startsWith(`${uid}::`));
+    if (party || !['person', 'group', 'organisation'].includes(kind)) return party;
+    // The carers of `care-relationships.json` stand outside the party list.
+    const carer = JSON.parse(readFileSync(new URL(`carer-${kind}.json`, fixtures), 'utf8')) as Party;
+    return carer.uid.value.startsWith(`${uid}::`) ? carer : undefined;
 }
 
 /** The versions of a party, below the root (ITS-REST 1.1.0 Demographic API). */
@@ -743,6 +755,15 @@ const server = createServer((request, response) => {
         if (request.method === 'GET' && below !== null && EHR.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('ehr.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below === CARE) {
+            response.writeHead(200, headers);
+            const relationships = JSON.parse(readFileSync(new URL('care-relationships.json', fixtures), 'utf8')) as {
+                time_validity: { upper_unbounded: boolean };
+            }[];
+            const all = url.searchParams.get('all') === 'true';
+            response.end(JSON.stringify(relationships.filter((one) => all || one.time_validity.upper_unbounded)));
             return;
         }
         if (request.method === 'GET' && below !== null && EHR_ACCESS.test(below)) {
