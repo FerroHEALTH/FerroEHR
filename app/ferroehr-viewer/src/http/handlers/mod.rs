@@ -5,6 +5,7 @@
 
 pub mod access;
 pub mod access_log;
+pub mod aql;
 pub mod audit;
 pub mod auth;
 pub mod compose;
