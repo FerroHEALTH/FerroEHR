@@ -1241,14 +1241,26 @@
               "items": [
                 {
                   "_type": "ELEMENT",
-                  "archetype_node_id": "at0010",
+                  "archetype_node_id": "at0009",
                   "name": {
                     "_type": "DV_TEXT",
-                    "value": "name part"
+                    "value": "Full name"
                   },
                   "value": {
                     "_type": "DV_TEXT",
-                    "value": "Lee"
+                    "value": "Maximiliana Theodora van der Example-Sampleton tot Testveld en Demostein"
+                  }
+                },
+                {
+                  "_type": "ELEMENT",
+                  "archetype_node_id": "at0010",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Given name"
+                  },
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Maximiliana Theodora"
                   }
                 },
                 {
@@ -1256,11 +1268,11 @@
                   "archetype_node_id": "at0011",
                   "name": {
                     "_type": "DV_TEXT",
-                    "value": "name part"
+                    "value": "Family name"
                   },
                   "value": {
                     "_type": "DV_TEXT",
-                    "value": "Sample"
+                    "value": "van der Example-Sampleton tot Testveld en Demostein"
                   }
                 }
               ]

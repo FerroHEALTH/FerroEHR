@@ -343,23 +343,34 @@ pub fn object_id(uid: &str) -> &str {
     uid.split("::").next().unwrap_or(uid)
 }
 
-/// The name of `party`: the texts of its first identity, else its own name.
+/// The name of the element that holds a name in full, in the shipped `PERSON`
+/// definitions.
+const FULL_NAME: &str = "Full name";
+
+/// The name of `party`: the full name its first identity holds, else that
+/// identity's texts joined, else the party's own name.
+///
+/// An identity may hold the name in full beside its parts, as the CDR's
+/// patient list reads it, so the parts are joined only without a full name.
 #[must_use]
 pub fn party_name(party: &Party) -> String {
     let held = parts(party);
-    let words: Vec<&str> = held
+    let texts: Vec<(&str, &str)> = held
         .identities
         .first()
         .map_or_else(Vec::new, |identity| elements(&identity.details))
         .into_iter()
         .filter_map(|element| match element.value.as_deref()? {
-            DataValue::DvText(text) => Some(text_of(text)),
+            DataValue::DvText(text) => Some((text_of(&element.name), text_of(text))),
             _ => None,
         })
         .collect();
-    if words.is_empty() {
+    if let Some((_, full)) = texts.iter().find(|(name, _)| *name == FULL_NAME) {
+        (*full).to_owned()
+    } else if texts.is_empty() {
         text_of(held.name).to_owned()
     } else {
+        let words: Vec<&str> = texts.into_iter().map(|(_, text)| text).collect();
         words.join(" ")
     }
 }
@@ -452,7 +463,7 @@ mod tests {
     use openehr_query::parser::parse_str;
     use openehr_rm::v1_2::demographic::party::Party;
 
-    use super::{Listed, Narrowing, PartyKind, party_name};
+    use super::{ItemStructure, Listed, Narrowing, PartyKind, party_name};
 
     #[test]
     fn every_party_query_parses() {
@@ -527,6 +538,47 @@ mod tests {
         assert!(kinds.contains(&PartyKind::Agent));
         assert!(kinds.contains(&PartyKind::Organisation));
         assert!(kinds.contains(&PartyKind::Group));
+    }
+
+    /// The party of the invented page at `index`.
+    fn party(index: usize) -> Party {
+        let set: ResultSet =
+            serde_json::from_str(include_str!("../../tests/fixtures/cdr/parties.json"))
+                .expect("a result set");
+        crate::cdr::party::parties(&set)
+            .expect("a page of parties")
+            .into_iter()
+            .nth(index)
+            .expect("a party")
+    }
+
+    #[test]
+    fn a_full_name_beside_its_parts_is_the_name_the_patient_list_writes() {
+        let patients = include_str!("../../tests/fixtures/cdr/patients.json");
+        let name = party_name(&party(6));
+        assert_eq!(
+            name,
+            "Maximiliana Theodora van der Example-Sampleton tot Testveld en Demostein"
+        );
+        assert!(patients.contains(&format!("\"name\": \"{name}\"")));
+    }
+
+    #[test]
+    fn the_parts_of_a_name_are_joined_without_a_full_name() {
+        assert_eq!(party_name(&party(2)), "Dr Pat Example");
+    }
+
+    #[test]
+    fn a_party_whose_identity_holds_no_text_goes_by_its_own_name() {
+        let Party::Person(mut person) = party(2) else {
+            panic!("the third party is a person");
+        };
+        for identity in &mut person.identities {
+            if let ItemStructure::ItemTree(tree) = &mut identity.details {
+                tree.items = None;
+            }
+        }
+        assert_eq!(party_name(&Party::Person(person)), "person");
     }
 
     #[test]
