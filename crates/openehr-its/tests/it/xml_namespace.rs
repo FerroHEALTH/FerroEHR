@@ -5,7 +5,7 @@
 #![expect(clippy::expect_used, reason = "test assertions/diagnostics/fixtures")]
 //! The two published ITS-XML wire lineages over ONE generated codec.
 //!
-//! `docs/specs/openehr/ITS-XML/README.adoc` §"Releases and IM Versions"
+//! `docs/specs/openehr/ITS-XML/README.md` §"Releases and IM Versions"
 //! describes the `Release-2.0.0` change to the DOCUMENTS: it is "a major
 //! version" in which "the internal namespace used in the schemas is also
 //! changed to `http://schemas.openehr.org/v2`", with the older STABLE bundle
@@ -25,8 +25,8 @@
 //! `xml_xsd_validity`; the assertions below deliberately
 //! stay scoped to the serializer, which is all they ever proved.
 
-use openehr_its::xml::from_canonical_xml;
 use openehr_its::xml::runtime::Namespace;
+use openehr_its::xml::runtime::from_xml;
 use openehr_its::xml::runtime::to_xml;
 use openehr_rm::prelude::Composition;
 
@@ -77,7 +77,7 @@ fn v2_selection_changes_only_the_root_namespace() {
 #[test]
 fn v2_document_round_trips() {
     let v2 = to_xml(&fixture(), "composition", Namespace::V2).expect("serialize v2");
-    let back: Composition = from_canonical_xml(&v2).expect("parse the v2 document");
+    let back: Composition = from_xml(&v2).expect("parse the v2 document");
     assert_eq!(
         to_xml(&back, "composition", Namespace::V2).expect("re-serialize v2"),
         v2,

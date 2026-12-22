@@ -215,6 +215,64 @@ test('the versions of a composition', async ({ page }) => {
     await capture(page, 'composition-versions');
 });
 
+test('the new composition form', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
+    await page.getByRole('link', { name: 'New composition' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'New composition' })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Template' }).click();
+    await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
+    await expect(page.getByText('OBSERVATION.body_temperature.v2')).toBeVisible();
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
+    await capture(page, 'composition-new');
+});
+
+test('a new composition is committed and opens', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20vital%20signs.v1',
+    );
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
+    await page.getByRole('button', { name: 'Commit composition' }).click();
+    await expect(page.getByText('The CDR committed the composition.')).toBeVisible();
+});
+
+test('a composition the template refuses keeps its input', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20vital%20signs.v1',
+    );
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
+    await page.getByRole('button', { name: 'Commit composition' }).click();
+    await expect(page.getByText('The template refuses the composition: check the fields against it.')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('999');
+    await capture(page, 'composition-new-refused');
+});
+
+test('a composition edited as a new version', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2',
+    );
+    await page.getByRole('link', { name: 'Edit as a new version' }).click();
+    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('37.2');
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.9');
+    await page
+        .getByRole('textbox', { name: 'Reason for the change' })
+        .fill('Temperature was entered in the wrong field');
+    await capture(page, 'composition-edit');
+    await page.getByRole('button', { name: 'Save version 3' }).click();
+    await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
+});
+
+test('a newer version keeps the edited input', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2/edit',
+    );
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
+    await page.getByRole('textbox', { name: 'Reason for the change' }).fill('Corrected the reading');
+    await page.getByRole('button', { name: 'Save version 3' }).click();
+    await expect(page.getByText(/Someone saved a newer version/)).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('999');
+    await capture(page, 'composition-edit-stale');
+});
+
 test('the status of a record and its versions', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'Status', exact: true }).click();
@@ -245,8 +303,67 @@ test('the contributions of a record', async ({ page }) => {
     await page.getByRole('button', { name: 'Change type' }).click();
     await page.getByRole('option', { name: /Amendment/ }).click();
     await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
     await expect(page.getByRole('cell', { name: 'Dr Pat Example' })).toHaveCount(1);
     await capture(page, 'record-contributions-narrowed');
+});
+
+test('the tags of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Tags', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'research-consent' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'EHR status v3' })).toBeVisible();
+    await capture(page, 'record-tags');
+    await page.getByPlaceholder('Filter by key or value').fill('lab');
+    await expect(page.getByRole('cell', { name: 'source' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'review' })).toHaveCount(0);
+    await capture(page, 'record-tags-filtered');
+});
+
+test('a tag is set on a composition from the dialog', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/tags');
+    await page.getByRole('button', { name: 'Set a tag' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Set a tag' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel('Key', { exact: true }).fill('follow-up');
+    await dialog.getByLabel('Value', { exact: true }).fill('cardiology');
+    await capture(page, 'record-tags-set', { fullPage: false });
+    await page.getByRole('button', { name: 'Set tag', exact: true }).click();
+    await expect(page.getByText('The CDR set the tag.')).toBeVisible();
+    await capture(page, 'record-tags-saved', { fullPage: false });
+});
+
+test('a tag is removed after its removal is confirmed', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/tags');
+    await page.getByRole('button', { name: 'Row actions' }).first().click();
+    await page.getByRole('menuitem', { name: 'Remove tag' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Remove the tag review?' })).toBeVisible();
+    await capture(page, 'record-tags-remove', { fullPage: false });
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(page.getByText('The CDR removed the tag.')).toBeVisible();
+});
+
+test('the access log of a record and one entry', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/contributions');
+    await page.getByRole('link', { name: 'Access log', exact: true }).click();
+    await expect(page.getByText('7 accesses, last 30 days')).toBeVisible();
+    await expect(page.getByText('Dr Alex Mock')).toBeVisible();
+    await capture(page, 'record-access-log');
+    await page.getByRole('switch', { name: 'Include the person’s own reads' }).click();
+    await expect(page.getByText('8 accesses, last 30 days')).toBeVisible();
+    await page.getByRole('button', { name: 'Outcome' }).click();
+    await page.getByRole('option', { name: /Refused/ }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('1 access, last 30 days')).toBeVisible();
+    await capture(page, 'record-access-log-narrowed');
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access-log');
+    await page
+        .getByRole('link', { name: /^Open the entry recorded/ })
+        .first()
+        .click();
+    await expect(page.getByRole('heading', { name: /^Read by Dr Pat Example/ })).toBeVisible();
+    await expect(page.getByText('example-epd')).toBeVisible();
+    await capture(page, 'record-access-log-entry');
 });
 
 test('a record is deleted after its id is typed', async ({ page }) => {
@@ -260,6 +377,54 @@ test('a record is deleted after its id is typed', async ({ page }) => {
     await page.getByRole('button', { name: 'Delete EHR', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
     await expect(page.getByText('The CDR deleted the EHR.')).toBeVisible();
+});
+
+test('the stored queries', async ({ page }) => {
+    await page.goto('/queries/stored');
+    await expect(page.getByRole('heading', { level: 1, name: 'Stored queries' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'latest_blood_pressure', exact: true })).toBeVisible();
+    await expect(page.getByText('4 stored queries in 3 namespaces')).toBeVisible();
+    await capture(page, 'stored-queries');
+});
+
+test('a stored query version is deleted after its version is typed', async ({ page }) => {
+    await page.goto('/queries/stored');
+    await page.getByRole('button', { name: 'Row actions' }).nth(2).click();
+    await page.getByRole('menuitem', { name: 'Delete this version…' }).click();
+    await expect(
+        page.getByRole('alertdialog', { name: 'Delete org.example.vitals::latest_blood_pressure 1.1.0?' }),
+    ).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('textbox').fill('1.1.0');
+    await capture(page, 'delete-query-version', { fullPage: false });
+    await page.getByRole('button', { name: 'Delete version', exact: true }).click();
+    await expect(page.getByText('The CDR deleted the stored query version.')).toBeVisible();
+});
+
+test('a stored query and its definition', async ({ page }) => {
+    await page.goto('/queries/stored');
+    await page.getByRole('link', { name: 'latest_blood_pressure', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'latest_blood_pressure' })).toBeVisible();
+    await expect(page.getByText('AQL, version 1.1.0')).toBeVisible();
+    await capture(page, 'stored-query');
+});
+
+test('a stored query runs with its parameters', async ({ page }) => {
+    await page.goto('/queries/stored/org.example.vitals::latest_blood_pressure/run');
+    await page.getByRole('radio', { name: /Version prefix/ }).click();
+    await page.getByRole('textbox', { name: 'Version' }).fill('1.1');
+    await page.getByRole('textbox', { name: 'Value of $ehr_id' }).fill('7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
+    await page.getByRole('textbox', { name: 'Value of $since' }).fill('2026-11-01');
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByRole('cell', { name: '131' })).toBeVisible();
+    await expect(page.getByText('POST /query/org.example.vitals::latest_blood_pressure/1.1')).toBeVisible();
+    await capture(page, 'stored-query-run');
+});
+
+test('the versions of a stored query compared', async ({ page }) => {
+    await page.goto('/queries/stored/org.example.vitals::latest_blood_pressure/versions');
+    await expect(page.getByRole('cell', { name: '1.0.0', exact: true })).toBeVisible();
+    await expect(page.getByText('+ WHERE c/context/start_time/value >= $since')).toBeVisible();
+    await capture(page, 'stored-query-versions');
 });
 
 test('the preferences page', async ({ page }) => {
@@ -440,4 +605,45 @@ test.describe('signed out', () => {
         await page.goto('/');
         await expect(page).toHaveURL(/\/sign-in$/);
     });
+});
+
+test('the party list', async ({ page }) => {
+    await page.goto('/parties');
+    await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
+    await expect(page.locator('#main').getByText('Acme Hospital')).toBeVisible();
+    await expect(page.getByText('Healthcare provider')).toBeVisible();
+    await expect(page.getByText('1,206 parties')).toBeVisible();
+    await capture(page, 'parties');
+});
+
+test('a party search', async ({ page }) => {
+    await page.goto('/parties');
+    await page.getByRole('searchbox', { name: 'Search by name or identifier' }).fill('example');
+    await page
+        .getByRole('search', { name: 'Search by name or identifier' })
+        .getByRole('button', { name: 'Search', exact: true })
+        .click();
+    await expect(page.getByText('Dr Pat Example')).toBeVisible();
+    await expect(page.locator('#main').getByText('Acme Hospital')).toHaveCount(0);
+    await capture(page, 'parties-search');
+});
+
+test('the party list narrowed to one kind', async ({ page }) => {
+    await page.goto('/parties');
+    await page.getByRole('button', { name: 'Kind' }).click();
+    await page.getByRole('option', { name: 'Group' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(page.getByText('Ward 4')).toBeVisible();
+    await expect(page.locator('#main').getByText('Acme Hospital')).toHaveCount(0);
+});
+
+test("a person's revealed identifier", async ({ page }) => {
+    await page.goto('/parties');
+    await page
+        .getByRole('button', { name: /Reveal/ })
+        .first()
+        .click();
+    await expect(page.getByText('SYN-BIG-2210')).toBeVisible();
+    await capture(page, 'parties-reveal', { fullPage: false });
 });
