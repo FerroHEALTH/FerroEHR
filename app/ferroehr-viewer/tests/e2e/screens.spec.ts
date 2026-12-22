@@ -722,7 +722,7 @@ test('a person', async ({ page }) => {
 test('a role is given to a party with its days and reason', async ({ page }) => {
     await page.goto('/access-policy/grants');
     await page.getByRole('button', { name: 'Give a grant' }).click();
-    const dialog = page.getByRole('alertdialog', { name: 'Give a grant' });
+    const dialog = page.getByRole('dialog', { name: 'Give a grant' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('searchbox').fill('Lee');
     await dialog.getByRole('searchbox').press('Enter');

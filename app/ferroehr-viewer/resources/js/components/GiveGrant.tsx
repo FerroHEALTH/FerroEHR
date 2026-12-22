@@ -3,7 +3,6 @@
 
 import {
     Button,
-    ConfirmDialog,
     Field,
     FieldDescription,
     FieldError,
@@ -15,10 +14,17 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetFooter,
+    SheetHeader,
+    SheetTitle,
     Textarea,
 } from '@ferrohealth/ui';
 import { useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { SearchIcon } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
 
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
@@ -65,13 +71,16 @@ export function GiveGrant({
     const [chosen, setChosen] = useState<Actor | null>(null);
     const search = () => {
         if (term.trim() === '') return;
+        setChosen(null);
+        form.setData((data) => ({ ...data, to: '', kind: '' }));
         void searchActors(term.trim()).then(setFound);
     };
     const choose = (actor: Actor) => {
         setChosen(actor);
         form.setData((data) => ({ ...data, to: actor.id, kind: actor.kind }));
     };
-    const submit = () =>
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
         form.post('/access-policy/grants', {
             preserveScroll: true,
             onSuccess: () => {
@@ -82,29 +91,19 @@ export function GiveGrant({
                 onOpenChange(false);
             },
         });
+    };
     const label = (actor: Actor) => `${actor.name ?? actor.id} · ${kinds[actor.kind]}`;
     return (
-        <ConfirmDialog
-            open={open}
-            onOpenChange={onOpenChange}
-            title={t.giveTitle}
-            description={t.giveLine}
-            confirmLabel={t.giveConfirm}
-            onConfirm={submit}
-            processing={form.processing}
-        >
-            <FieldGroup>
-                <Field data-invalid={form.errors.to ? true : undefined}>
-                    <FieldLabel htmlFor="give-to">{t.giveTo}</FieldLabel>
-                    {chosen ? (
-                        <div className="flex items-center justify-between gap-2">
-                            <p className="text-sm">{label(chosen)}</p>
-                            <Button variant="ghost" size="sm" onClick={() => setChosen(null)}>
-                                {t.giveSearch}
-                            </Button>
-                        </div>
-                    ) : (
-                        <>
+        <Sheet open={open} onOpenChange={onOpenChange}>
+            <SheetContent size="md">
+                <form onSubmit={submit} noValidate className="flex h-full flex-col">
+                    <SheetHeader>
+                        <SheetTitle>{t.giveTitle}</SheetTitle>
+                        <SheetDescription>{t.giveLine}</SheetDescription>
+                    </SheetHeader>
+                    <FieldGroup className="flex-1 overflow-y-auto px-4">
+                        <Field data-invalid={form.errors.to ? true : undefined}>
+                            <FieldLabel htmlFor="give-to">{t.giveTo}</FieldLabel>
                             <div className="flex gap-2">
                                 <Input
                                     id="give-to"
@@ -120,11 +119,19 @@ export function GiveGrant({
                                     }}
                                     aria-invalid={form.errors.to ? true : undefined}
                                 />
-                                <Button variant="outline" onClick={search}>
-                                    {t.giveSearch}
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    aria-label={t.giveSearch}
+                                    onClick={search}
+                                >
+                                    <SearchIcon aria-hidden="true" />
                                 </Button>
                             </div>
-                            {found?.failure ? (
+                            {chosen ? (
+                                <FieldDescription>{label(chosen)}</FieldDescription>
+                            ) : found?.failure ? (
                                 <p className="text-muted-foreground text-sm" role="status">
                                     {fill(t.giveSearchFailed, { status: found.failure.status ?? '' })}
                                 </p>
@@ -137,6 +144,7 @@ export function GiveGrant({
                                     {found.actors.map((actor) => (
                                         <li key={actor.id}>
                                             <Button
+                                                type="button"
                                                 variant="ghost"
                                                 size="sm"
                                                 className="w-full justify-start"
@@ -148,74 +156,82 @@ export function GiveGrant({
                                     ))}
                                 </ul>
                             ) : null}
-                        </>
-                    )}
-                    {form.errors.to || form.errors.kind ? <FieldError>{t.giveToError}</FieldError> : null}
-                </Field>
-                <Field data-invalid={form.errors.role ? true : undefined}>
-                    <FieldLabel htmlFor="give-role">{t.giveRoleLabel}</FieldLabel>
-                    <Select
-                        items={roles.map((item) => ({ value: item.id, label: item.name }))}
-                        value={form.data.role}
-                        onValueChange={(next: string | null) => next !== null && form.setData('role', next)}
-                    >
-                        <SelectTrigger
-                            id="give-role"
-                            aria-label={t.giveRoleLabel}
-                            className="w-full"
-                            aria-invalid={form.errors.role ? true : undefined}
-                        >
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {roles.map((item) => (
-                                <SelectItem key={item.id} value={item.id}>
-                                    {item.name}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    {form.errors.role ? <FieldError>{t.giveRoleError}</FieldError> : null}
-                </Field>
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <Field data-invalid={form.errors.from ? true : undefined}>
-                        <FieldLabel htmlFor="give-from">{t.giveFrom}</FieldLabel>
-                        <Input
-                            id="give-from"
-                            type="date"
-                            value={form.data.from}
-                            onChange={(event) => form.setData('from', event.target.value)}
-                            required
-                            aria-invalid={form.errors.from ? true : undefined}
-                        />
-                        {form.errors.from ? <FieldError>{t.giveFromError}</FieldError> : null}
-                    </Field>
-                    <Field data-invalid={form.errors.until ? true : undefined}>
-                        <FieldLabel htmlFor="give-until">{t.giveUntil}</FieldLabel>
-                        <Input
-                            id="give-until"
-                            type="date"
-                            value={form.data.until}
-                            onChange={(event) => form.setData('until', event.target.value)}
-                            aria-invalid={form.errors.until ? true : undefined}
-                        />
-                        <FieldDescription>{t.giveUntilLine}</FieldDescription>
-                        {form.errors.until ? <FieldError>{t.giveUntilError}</FieldError> : null}
-                    </Field>
-                </div>
-                <Field data-invalid={form.errors.reason ? true : undefined}>
-                    <FieldLabel htmlFor="give-reason">{t.giveReason}</FieldLabel>
-                    <Textarea
-                        id="give-reason"
-                        value={form.data.reason}
-                        onChange={(event) => form.setData('reason', event.target.value)}
-                        maxLength={500}
-                        required
-                        aria-invalid={form.errors.reason ? true : undefined}
-                    />
-                    {form.errors.reason ? <FieldError>{t.giveReasonError}</FieldError> : null}
-                </Field>
-            </FieldGroup>
-        </ConfirmDialog>
+                            {form.errors.to || form.errors.kind ? <FieldError>{t.giveToError}</FieldError> : null}
+                        </Field>
+                        <Field data-invalid={form.errors.role ? true : undefined}>
+                            <FieldLabel htmlFor="give-role">{t.giveRoleLabel}</FieldLabel>
+                            <Select
+                                items={roles.map((item) => ({ value: item.id, label: item.name }))}
+                                value={form.data.role}
+                                onValueChange={(next: string | null) => next !== null && form.setData('role', next)}
+                            >
+                                <SelectTrigger
+                                    id="give-role"
+                                    aria-label={t.giveRoleLabel}
+                                    className="w-full"
+                                    aria-invalid={form.errors.role ? true : undefined}
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {roles.map((item) => (
+                                        <SelectItem key={item.id} value={item.id}>
+                                            {item.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            {form.errors.role ? <FieldError>{t.giveRoleError}</FieldError> : null}
+                        </Field>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field data-invalid={form.errors.from ? true : undefined}>
+                                <FieldLabel htmlFor="give-from">{t.giveFrom}</FieldLabel>
+                                <Input
+                                    id="give-from"
+                                    type="date"
+                                    value={form.data.from}
+                                    onChange={(event) => form.setData('from', event.target.value)}
+                                    required
+                                    aria-invalid={form.errors.from ? true : undefined}
+                                />
+                                {form.errors.from ? <FieldError>{t.giveFromError}</FieldError> : null}
+                            </Field>
+                            <Field data-invalid={form.errors.until ? true : undefined}>
+                                <FieldLabel htmlFor="give-until">{t.giveUntil}</FieldLabel>
+                                <Input
+                                    id="give-until"
+                                    type="date"
+                                    value={form.data.until}
+                                    onChange={(event) => form.setData('until', event.target.value)}
+                                    aria-invalid={form.errors.until ? true : undefined}
+                                />
+                                <FieldDescription>{t.giveUntilLine}</FieldDescription>
+                                {form.errors.until ? <FieldError>{t.giveUntilError}</FieldError> : null}
+                            </Field>
+                        </div>
+                        <Field data-invalid={form.errors.reason ? true : undefined}>
+                            <FieldLabel htmlFor="give-reason">{t.giveReason}</FieldLabel>
+                            <Textarea
+                                id="give-reason"
+                                value={form.data.reason}
+                                onChange={(event) => form.setData('reason', event.target.value)}
+                                maxLength={500}
+                                required
+                                aria-invalid={form.errors.reason ? true : undefined}
+                            />
+                            {form.errors.reason ? <FieldError>{t.giveReasonError}</FieldError> : null}
+                        </Field>
+                    </FieldGroup>
+                    <SheetFooter className="flex-row">
+                        <Button type="submit" disabled={form.processing}>
+                            {t.giveConfirm}
+                        </Button>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                            {t.giveCancel}
+                        </Button>
+                    </SheetFooter>
+                </form>
+            </SheetContent>
+        </Sheet>
     );
 }

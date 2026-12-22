@@ -50,6 +50,7 @@ export const grants = {
     giveUntilLine: 'Leave empty for no last day.',
     giveReason: 'Reason',
     giveConfirm: 'Give grant',
+    giveCancel: 'Cancel',
     giveToError: 'Choose who the role goes to.',
     giveRoleError: 'Choose a role.',
     giveFromError: 'Choose the first day.',

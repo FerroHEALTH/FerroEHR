@@ -52,6 +52,7 @@ export const grants: typeof en.grants = {
     giveUntilLine: 'Laat leeg voor geen laatste dag.',
     giveReason: 'Reden',
     giveConfirm: 'Recht geven',
+    giveCancel: 'Annuleren',
     giveToError: 'Kies aan wie de rol gaat.',
     giveRoleError: 'Kies een rol.',
     giveFromError: 'Kies de eerste dag.',
