@@ -1,0 +1,1 @@
+- The viewer runs on @ferrohealth/ui 0.34.0, whose confirm dialog draws a form control inside it in the foreground colour, so it keeps its contrast in the dark theme.

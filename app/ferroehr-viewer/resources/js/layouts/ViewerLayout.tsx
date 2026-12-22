@@ -13,6 +13,7 @@ import {
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     BookmarkIcon,
+    CodeIcon,
     ContactIcon,
     LayersIcon,
     LayoutGridIcon,
@@ -93,6 +94,12 @@ function useNav(url: string): NavGroup[] {
                     href: '/queries/stored',
                     icon: <BookmarkIcon aria-hidden="true" />,
                     isActive: within(url, '/queries/stored'),
+                },
+                {
+                    title: t.aql,
+                    href: '/queries/aql',
+                    icon: <CodeIcon aria-hidden="true" />,
+                    isActive: within(url, '/queries/aql'),
                 },
             ],
         },

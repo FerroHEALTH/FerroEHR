@@ -24,8 +24,9 @@ build your own EHR on the CDR.
   them.
 - **[Templates](templates.md)**, at `/templates`: the ADL 1.4 and ADL 2
   templates, the archetypes each uses and the compositions that use it.
-- **[Stored queries](queries.md)**, at `/queries/stored`: the CDR's
-  stored queries, each with its AQL, its runs and its versions.
+- **[Queries](queries.md)**, at `/queries/aql` and `/queries/stored`: an
+  AQL editor the CDR's parser checks as you write, and the CDR's stored
+  queries, each with its AQL, its runs and its versions.
 - **[Access policy](access.md)**, at `/access-policy/grants` and
   `/access-policy/registers`: the roles and system agents that hold grants,
   one role with its grants and versions, and the registers the policy reads.
