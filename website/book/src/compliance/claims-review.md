@@ -1928,6 +1928,7 @@ The facts added since 6.0.0-rc12, checked in every text in scope:
 - **Canonical XML in the ITS-XML latest order** (#7857); [content negotiation](../using-the-api/content-negotiation.md) says so.
 - **OPT 1.4 templates read as the ITS-XML development master defines them** (#5039); [templates and validation](../templates-validation.md) states what an export may carry and which two rules hold for the v2 namespace alone.
 - **A direct `PUT` refuses the change types that belong to a CONTRIBUTION** (#5033); content negotiation says which it takes and where the others go.
+- **A quantity's unit is written `|units` in FLAT and STRUCTURED** (#7825), as the ITS-REST development master has it, with `|unit` still read; the [conformance](../conformance.md) page and the record list the two OPTIONS cases this fails under Veredictum 0.4.1 as a deliberate deviation, with the decision and the upstream report (#8012).
 - **Chart 45.0.0-rc13** carries `appVersion` 6.0.0-rc13; its values are those of 45.0.0-rc12. The `openehr-*` crates stay stamped at 0.20.0, and a pre-release publishes none.
 
 ### Changed on 2026-12-22, for 6.0.0-rc13
