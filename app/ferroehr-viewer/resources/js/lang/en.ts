@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+import { grants } from '@/pages/Access/Grants.en';
+import { registers } from '@/pages/Access/Registers.en';
+import { role } from '@/pages/Access/Role.en';
 import { dashboard } from '@/pages/Dashboard.en';
 import { error } from '@/pages/Error.en';
 import { help } from '@/pages/Help.en';
@@ -10,6 +13,7 @@ import { patients } from '@/pages/Patients.en';
 import { importExtract } from '@/pages/Patients/ImportExtract.en';
 import { newEhr } from '@/pages/Patients/NewEhr.en';
 import { preferences } from '@/pages/Preferences.en';
+import { query } from '@/pages/Queries/Aql.en';
 import { stored } from '@/pages/Queries/Stored.en';
 import { accessLog } from '@/pages/Record/AccessLog.en';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.en';
@@ -52,11 +56,14 @@ export const en = {
     nav: {
         accessLog: 'Access log',
         accessLogEntry: 'Entry',
+        accessPolicy: 'Access policy',
+        aql: 'AQL',
         compositions: 'Compositions',
         console: 'Console',
         contributions: 'Contributions',
         dashboard: 'Overview',
         editComposition: 'Edit as a new version',
+        grants: 'Roles and grants',
         help: 'Help',
         importExtract: 'Import EHR Extract',
         medication: 'Medication',
@@ -69,8 +76,10 @@ export const en = {
         preferences: 'Preferences',
         problems: 'Problems',
         queries: 'Queries',
+        query: 'Query',
         record: 'Record',
         records: 'Records',
+        registers: 'Registers',
         results: 'Results',
         server: 'Server',
         serverApi: 'API and SMART',
@@ -110,6 +119,7 @@ export const en = {
         messageSettled: 'The message is settled.',
         pageExpired: 'The page expired. Please try again.',
         preferencesSaved: 'Your preferences are saved in this browser.',
+        querySaved: 'The CDR saved the stored query.',
         queryVersionDeleted: 'The CDR deleted the stored query version.',
         statusSaved: 'The CDR saved the new version of the EHR status.',
         tagRemoved: 'The CDR removed the tag.',
@@ -195,6 +205,7 @@ export const en = {
     dashboard,
     ehrStatus,
     error,
+    grants,
     help,
     importExtract,
     medication,
@@ -205,7 +216,10 @@ export const en = {
     patients,
     preferences,
     problems,
+    query,
+    registers,
     results,
+    role,
     server,
     serverApi,
     serverHealth,

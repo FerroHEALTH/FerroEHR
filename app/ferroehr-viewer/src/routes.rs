@@ -13,9 +13,9 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers::{
-    access_log, auth, compose, composition, compositions, contributions, dashboard, ehrs, errors,
-    help, identity, integrity, parties, party, patients, preferences, record, server, status,
-    stored, tags,
+    access, access_log, aql, auth, compose, composition, compositions, contributions, dashboard,
+    ehrs, errors, help, identity, integrity, parties, party, patients, preferences, record, server,
+    status, stored, tags,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
@@ -35,7 +35,9 @@ pub fn web(route: &mut Router) {
     route.put("/language", preferences::language);
     route.middleware(signed_in).group(|route| {
         // Each page module declares its own routes; one line per module, in name order.
+        access::routes(route);
         access_log::routes(route);
+        aql::routes(route);
         compose::routes(route);
         composition::routes(route);
         compositions::routes(route);
