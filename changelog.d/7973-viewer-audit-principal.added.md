@@ -1,0 +1,1 @@
+- The viewer's audit trail narrows to the records of one principal, and Export downloads the records it selects as the CDR's FHIR Bundle.

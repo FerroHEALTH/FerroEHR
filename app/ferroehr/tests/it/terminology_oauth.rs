@@ -75,7 +75,7 @@ async fn the_disabled_default_calls_nothing() {
         "the openEHR bundle still answers with no terminology server"
     );
     let unknown = service
-        .get_term("http://snomed.info/sct", "38341003", None, None)
+        .get_term("http://snomed.info/sct", "38341003", &[], None)
         .await;
     assert!(
         unknown.is_err(),
@@ -141,7 +141,7 @@ async fn oauth2_client_credentials_token_is_obtained_and_reused() {
 
     for _ in 0..2 {
         service
-            .get_term(SNOMED, "38341003", None, None)
+            .get_term(SNOMED, "38341003", &[], None)
             .await
             .expect("an authenticated lookup succeeds");
     }
@@ -195,7 +195,7 @@ async fn a_refused_grant_is_a_typed_error_not_an_anonymous_request() {
     let service = service_with(server_cfg(&ts.uri(), Some(grant))).await;
 
     let err = service
-        .get_term(SNOMED, "38341003", None, None)
+        .get_term(SNOMED, "38341003", &[], None)
         .await
         .expect_err("a refused grant must fail the call");
     // The refused grant is a TYPED failure — never an anonymous retry — while
@@ -260,7 +260,7 @@ async fn client_secret_post_sends_credentials_in_the_body() {
     };
     let service = service_with(server_cfg(&ts.uri(), Some(grant))).await;
     service
-        .get_term(SNOMED, "38341003", None, None)
+        .get_term(SNOMED, "38341003", &[], None)
         .await
         .expect("the post-form grant authenticates the lookup");
     assert_eq!(idp.received_requests().await.unwrap().len(), 1);
@@ -325,7 +325,7 @@ async fn a_refused_token_is_renewed_once() {
     };
     let service = service_with(server_cfg(&ts.uri(), Some(grant))).await;
     service
-        .get_term(SNOMED, "38341003", None, None)
+        .get_term(SNOMED, "38341003", &[], None)
         .await
         .expect("the lookup succeeds under the renewed token");
     assert_eq!(

@@ -24,6 +24,12 @@ const answers = new Map<string, string>([
     ['GET openehr/v1/definition/template/adl1.4', 'templates-adl1.4.json'],
     ['GET openehr/v1/definition/template/adl2', 'templates-adl2.json'],
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
+    ['GET extensions/v1/admin/retention/policy', 'retention-policy.json'],
+    ['GET extensions/v1/admin/retention/due', 'retention-due.json'],
+    [
+        'GET extensions/v1/terminology/HL7_ParticipationType/value_set/http:%2F%2Fterminology.hl7.org%2FValueSet%2Fv3-ParticipationType',
+        'care-roles.json',
+    ],
     ['GET extensions/v1/admin/config', 'admin-config.json'],
     ['GET extensions/v1/admin/report/contribution/count', 'report-contributions.json'],
     ['GET extensions/v1/admin/report/composition_version/count', 'report-composition-versions.json'],
@@ -47,6 +53,7 @@ const MANAGEMENT = new Map<string, string>([
 const created = new Map<string, string>([
     ['POST openehr/v1/ehr', 'ehr-created.json'],
     ['POST extensions/v1/message/import', 'extract-imported.json'],
+    ['POST extensions/v1/care_relationship', 'care-relationships.json'],
 ]);
 
 /** The vital sign each archetype of the summary's strip holds, by the fixture it names. */
@@ -69,9 +76,17 @@ const STORED_RUN = /^openehr\/v1\/query\/(?!aql$)[^/]+(\/[^/]+)?$/;
 /** The deletion of one stored query version, below the root: the CDR's own admin route. */
 const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
 
+/** The cohort count of each step: the problem alone, then with a result over it. */
+const COHORT_COUNT = 'SELECT COUNT(DISTINCT e/ehr_id/value) AS n FROM EHR e';
+
+/** The cohort query below the root: the CDR's own extension. */
+const COHORT_QUERY = 'extensions/v1/query/cohort';
+
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
+    if (aql.includes('c/archetype_details/template_id/value, v/commit_audit')) return 'directory-compositions.json';
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
+    if (aql.includes('c/archetype_details/template_id/value = $template')) return 'stored-query-run.json';
     if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time')) return 'tag-compositions.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
@@ -112,6 +127,79 @@ function committedOn(from: string): number {
     return 2100 + ((day.getUTCDate() * 37) % 600) - (weekend ? 900 : 0);
 }
 
+/** The ITI-81 search, below the root. */
+const AUDIT_EVENTS = 'fhir/r4/AuditEvent';
+
+/**
+ * The invented audit records, newest first: minutes before now, principal, ITS-REST operation,
+ * action, outcome and the subject id the record names, if any.
+ */
+const AUDITED: [number, string, string, string, string, string | null][] = [
+    [3, 'sam@acme.example', 'ehr_status_update', 'U', '0', 'SYN-000-4821'],
+    [4, 'sam@acme.example', 'composition_get', 'R', '0', 'SYN-000-4821'],
+    [9, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-1177'],
+    [16, 'casey@acme.example', 'ehr_get', 'R', '4', 'SYN-000-9034'],
+    [22, 'svc-ferrotask', 'query_aql_post', 'E', '0', null],
+    [
+        25,
+        'maximiliane.vandenbergh-oosterhuis@regional-hospital-group.acme.example',
+        'composition_update',
+        'U',
+        '0',
+        'SYN-000-5520',
+    ],
+    [31, 'sam@acme.example', 'ehr_status_get', 'R', '0', 'SYN-000-1177'],
+    [40, 'unknown-client', 'ehr_get', 'R', '8', null],
+    [52, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-9034'],
+    [64, 'casey@acme.example', 'directory_get', 'R', '0', 'SYN-000-5520'],
+    [
+        75,
+        'svc-regional-laboratory-results-interface-production@integration.acme-hospital.example',
+        'composition_create',
+        'C',
+        '0',
+        'SYN-000-1177',
+    ],
+];
+
+/** A searchset of the invented audit records the search's `outcome`, `action` and `agent` keep. */
+function auditBundle(search: URLSearchParams) {
+    const outcomes = search.get('outcome')?.split(',');
+    const action = search.get('action');
+    const agent = search.get('agent');
+    const now = Date.now();
+    const entry = AUDITED.filter(
+        ([, who, , act, outcome]) =>
+            (!outcomes || outcomes.includes(outcome)) && (!action || act === action) && (!agent || who === agent),
+    ).map(([minutes, who, operation, act, outcome, subject], index) => ({
+        resource: {
+            resourceType: 'AuditEvent',
+            type: { system: 'http://terminology.hl7.org/CodeSystem/audit-event-type', code: 'rest' },
+            subtype: [{ system: 'urn:openehr:its-rest:operation', code: operation }],
+            action: act,
+            recorded: new Date(now - minutes * 60_000).toISOString(),
+            outcome,
+            agent: [{ who: { display: who }, requestor: true }],
+            source: { observer: { display: 'cdr.example.org' } },
+            entity: [
+                {
+                    type: { code: 'XrequestId' },
+                    what: { identifier: { value: `req-${(0x6d02b7e1 - index * 7919).toString(16)}` } },
+                },
+                ...(subject
+                    ? [
+                          {
+                              type: { code: '1' },
+                              role: { code: '1' },
+                              what: { identifier: { system: 'urn:oid:2.999.7.1', value: subject } },
+                          },
+                      ]
+                    : []),
+            ],
+        },
+    }));
+    return { resourceType: 'Bundle', type: 'searchset', total: entry.length, entry };
+}
 /** The full status document of the CDR's management surface, on the API's origin. */
 const MANAGEMENT_STATUS = '/management/status';
 
@@ -123,6 +211,13 @@ const PATIENT_LIST = 'extensions/v1/admin/patient-list';
  * composition. */
 const IMPORT_CHECK = 'extensions/v1/message/import-check';
 
+/** A UCUM unit's term, below the root, read with the attributes it names. */
+const UCUM_TERM = /^extensions\/v1\/terminology\/http:%2F%2Funitsofmeasure\.org\/term\/(.+)$/;
+
+/** The print symbols the stub's terminology answers, as FerroTERM answers UCUM `$lookup`; any other
+ * unit is unknown to it, so the page keeps its code. */
+const PRINT_SYMBOLS: Record<string, string> = { 'mm[Hg]': 'mm\u00a0Hg', Cel: '°C' };
+
 /** The access-delay register, below the root: a hold is recorded. */
 const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
 
@@ -132,6 +227,12 @@ const PMIR_ACTION = /^extensions\/v1\/admin\/pmir\/messages\/[0-9a-f-]+\/(retry|
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
 
+/** An EHR's access settings, below the root. */
+const EHR_ACCESS = /^extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access$/;
+
+/** The revision history of an EHR's access settings, below the root. */
+const EHR_ACCESS_HISTORY = /^extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/revision_history$/;
+
 /** A record's item tags, below the root. */
 const TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/tags$/;
 
@@ -140,6 +241,9 @@ const TARGET_TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^
 
 /** The item tags under one key of a composition or the status, below the root. */
 const TAG_KEY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^/]+\/tags\/[^/]+$/;
+
+/** The care relationships of a subject, below the root. */
+const CARE = 'extensions/v1/care_relationship';
 
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
@@ -300,6 +404,12 @@ const SAVED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::3';
 /** The revision history of an EHR's status, below the root. */
 const STATUS_HISTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history$/;
 
+/** The directory of an EHR, or one version of it, below the root. */
+const DIRECTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/directory(\/[^/]+)?$/;
+
+/** The versions of an EHR's directory, below the root. */
+const DIRECTORY_HISTORY = /^extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_directory\/revision_history$/;
+
 /** A composition's revision history, below the root. */
 const REVISIONS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/[0-9a-f-]+\/revision_history$/;
 
@@ -330,6 +440,7 @@ type PatientQuery = {
     name?: string;
     birth_date?: string;
     ehr_id?: string;
+    subject_id?: string;
     needs_attention?: boolean;
     committed_since?: string;
     compositions_over?: number;
@@ -340,6 +451,7 @@ type PatientQuery = {
 /** One invented patient of the fixture. */
 type Patient = {
     ehr_id: string;
+    subject_id?: string;
     name?: string;
     birth_date?: string;
     is_queryable: boolean;
@@ -357,6 +469,7 @@ function patientPage(query: PatientQuery) {
             (!query.name || (patient.name ?? '').toLowerCase().includes(query.name.toLowerCase())) &&
             (!query.birth_date || patient.birth_date === query.birth_date) &&
             (!query.ehr_id || patient.ehr_id === query.ehr_id) &&
+            (!query.subject_id || (patient.subject_id ?? '').slice(-4) === query.subject_id.slice(-4)) &&
             (!query.needs_attention || !(patient.is_queryable && patient.is_modifiable)) &&
             (!query.committed_since ||
                 (patient.last_committed !== null && patient.last_committed >= query.committed_since)) &&
@@ -417,7 +530,7 @@ function partyPage(aql: string, parameters: Record<string, string>) {
     return { columns: set.columns, rows };
 }
 
-/** The invented party `uid` of `kind`, or none. */
+/** The invented party `uid` of `kind`: a role, a party of the list or a carer, or none. */
 function demographicParty(kind: string, uid: string): unknown {
     if (kind === 'role' && uid.startsWith(POLICY_ROLE)) {
         const roles = JSON.parse(readFileSync(new URL('grant-roles.json', fixtures), 'utf8')) as { rows: [Party][] };
@@ -427,7 +540,11 @@ function demographicParty(kind: string, uid: string): unknown {
         return (JSON.parse(readFileSync(new URL('roles.json', fixtures), 'utf8')) as Record<string, unknown>)[uid];
     }
     const set = JSON.parse(readFileSync(new URL('parties.json', fixtures), 'utf8')) as { rows: [Party][] };
-    return set.rows.map(([party]) => party).find((party) => party.uid.value.startsWith(`${uid}::`));
+    const party = set.rows.map(([row]) => row).find((one) => one.uid.value.startsWith(`${uid}::`));
+    if (party || !['person', 'group', 'organisation'].includes(kind)) return party;
+    // The carers of `care-relationships.json` stand outside the party list.
+    const carer = JSON.parse(readFileSync(new URL(`carer-${kind}.json`, fixtures), 'utf8')) as Party;
+    return carer.uid.value.startsWith(`${uid}::`) ? carer : undefined;
 }
 
 /** The versions of a party, below the root (ITS-REST 1.1.0 Demographic API). */
@@ -500,12 +617,35 @@ const server = createServer((request, response) => {
             );
             return;
         }
+        const ucum = request.method === 'GET' ? UCUM_TERM.exec(below ?? '') : null;
+        if (ucum?.[1]) {
+            const code = decodeURIComponent(ucum[1]);
+            const symbol = PRINT_SYMBOLS[code];
+            if (symbol === undefined || !url.searchParams.getAll('attribute').includes('printSymbol')) {
+                response.writeHead(404, headers);
+                response.end(JSON.stringify({ message: 'unknown term' }));
+                return;
+            }
+            response.writeHead(200, headers);
+            response.end(
+                JSON.stringify({
+                    terminology_id: 'http://unitsofmeasure.org',
+                    terms: { [code]: { code, text: code, attributes: { printSymbol: symbol } } },
+                }),
+            );
+            return;
+        }
         if (request.method === 'POST' && below === IMPORT_CHECK) {
             const missing = (await body(request)).includes('Invented.Absent.v1');
             response.writeHead(200, headers);
             response.end(
                 readFileSync(new URL(missing ? 'extract-check-missing.json' : 'extract-checked.json', fixtures)),
             );
+            return;
+        }
+        if (request.method === 'GET' && below === AUDIT_EVENTS) {
+            response.writeHead(200, { ...headers, 'content-type': 'application/fhir+json' });
+            response.end(JSON.stringify(auditBundle(url.searchParams)));
             return;
         }
         if (request.method === 'POST' && below === PATIENT_LIST) {
@@ -630,7 +770,7 @@ const server = createServer((request, response) => {
             response.end();
             return;
         }
-        if (request.method === 'PUT' && below !== null && EHR_STATUS.test(below)) {
+        if (request.method === 'PUT' && below !== null && (EHR_STATUS.test(below) || EHR_ACCESS.test(below))) {
             await body(request);
             response.writeHead(204, { 'cache-control': 'no-store' });
             response.end();
@@ -660,6 +800,22 @@ const server = createServer((request, response) => {
             );
             return;
         }
+        if (request.method === 'GET' && below !== null && DIRECTORY_HISTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('directory-history.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && DIRECTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('directory.json', fixtures)));
+            return;
+        }
+        if (request.method === 'PUT' && below !== null && DIRECTORY.test(below)) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
         if (request.method === 'GET' && below !== null && STATUS_HISTORY.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('ehr-status-history.json', fixtures)));
@@ -668,6 +824,25 @@ const server = createServer((request, response) => {
         if (request.method === 'GET' && below !== null && EHR.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('ehr.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below === CARE) {
+            response.writeHead(200, headers);
+            const relationships = JSON.parse(readFileSync(new URL('care-relationships.json', fixtures), 'utf8')) as {
+                time_validity: { upper_unbounded: boolean };
+            }[];
+            const all = url.searchParams.get('all') === 'true';
+            response.end(JSON.stringify(relationships.filter((one) => all || one.time_validity.upper_unbounded)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && EHR_ACCESS.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('ehr-access.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && EHR_ACCESS_HISTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('ehr-access-history.json', fixtures)));
             return;
         }
         if (request.method === 'GET' && below !== null && EHR_STATUS.test(below)) {
@@ -693,6 +868,17 @@ const server = createServer((request, response) => {
             response.end(JSON.stringify(party ?? { message: 'the stub CDR holds no such party' }));
             return;
         }
+        // A write of a party answers the invented ward, which the party page then reads.
+        const written =
+            below === null
+                ? null
+                : /^openehr\/v1\/demographic\/(person|organisation|group|agent|role)(\/[0-9a-f-]+)?$/.exec(below);
+        if (written && ((request.method === 'POST' && !written[2]) || (request.method === 'PUT' && written[2]))) {
+            await body(request);
+            response.writeHead(request.method === 'POST' ? 201 : 200, headers);
+            response.end(JSON.stringify(demographicParty('group', '1f00aa00-0000-4000-8000-000000000002')));
+            return;
+        }
         if (request.method === 'POST' && below === 'openehr/v1/query/aql') {
             const query = JSON.parse(await body(request)) as {
                 q: string;
@@ -707,6 +893,12 @@ const server = createServer((request, response) => {
             if (/ (VERSION v CONTAINS|FROM) (PARTY|PERSON|ORGANISATION|GROUP|AGENT|ROLE) p/.test(query.q)) {
                 response.writeHead(200, headers);
                 response.end(JSON.stringify(partyPage(query.q, query.query_parameters ?? {})));
+                return;
+            }
+            if (query.q.startsWith(COHORT_COUNT)) {
+                const n = query.q.includes('laboratory_test_analyte') ? 38 : 412;
+                response.writeHead(200, headers);
+                response.end(JSON.stringify({ q: query.q, columns: [{ name: 'n', path: 'n' }], rows: [[n]] }));
                 return;
             }
             const fixture = countFixture(query.q);
@@ -729,6 +921,19 @@ const server = createServer((request, response) => {
             await body(request);
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('management-loggers.json', fixtures)));
+            return;
+        }
+        if (request.method === 'POST' && below === COHORT_QUERY) {
+            const query = JSON.parse(await body(request)) as { q: string };
+            response.writeHead(200, headers);
+            response.end(
+                JSON.stringify({
+                    meta: { cohort: { size: 4, served_ehrs: 0, suppressed: false, definition: 'e2e' } },
+                    q: query.q,
+                    columns: [{ name: 'n', path: 'n' }],
+                    rows: [[4]],
+                }),
+            );
             return;
         }
         const write = below === null ? undefined : created.get(`${request.method} ${below}`);

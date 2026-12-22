@@ -23,7 +23,7 @@ use ferroehr::db::pool::SESSION_SETUP_SPAN;
 
 use crate::common::{self, BASE, EXT};
 use crate::hospital::world::{
-    PATIENTS, PURPOSE, World, call, care, credential, day, party_ref, text,
+    PATIENTS, PURPOSE, World, addressed, call, care, credential, day, party_ref, text,
 };
 
 /// The subjects put in another team's care between the two measurements.
@@ -141,7 +141,7 @@ async fn census(world: &World) {
             "POST",
             &format!("{EXT}/demographic/person/{person}/care_relationship"),
             None,
-            Some(&relationship),
+            Some(&addressed(relationship)),
         )
         .await;
         assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
