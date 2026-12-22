@@ -27,7 +27,8 @@ use uuid::Uuid;
 
 use crate::cdr::care::{Span, subject_of};
 use crate::cdr::care_write::{CareRole, NewCare};
-use crate::cdr::parties::{PartyKind, id_text, object_id, party_name};
+use crate::cdr::parties::{PartyKind, id_text, object_id};
+use crate::cdr::party_name::party_name;
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::config::Site;
 use crate::http::handlers::record::header;

@@ -24,7 +24,8 @@ use openehr_rm::v1_2::demographic::party::Party;
 use serde::Deserialize as _;
 use uuid::Uuid;
 
-use crate::cdr::parties::{object_id, party_name};
+use crate::cdr::parties::object_id;
+use crate::cdr::party_name::party_name;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The party whose versions match `$uid`.
