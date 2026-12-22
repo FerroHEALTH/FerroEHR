@@ -44,6 +44,16 @@ const GROUNDS: [&str; 5] = [
     "national",
 ];
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}/legal-marks", show);
+    route.post("/patients/{ehr_id}/legal-marks/restriction", restrict);
+    route.post("/patients/{ehr_id}/legal-marks/restriction/lift", lift);
+    route.post("/patients/{ehr_id}/legal-marks/objection", object);
+    route.post("/patients/{ehr_id}/legal-marks/hold", hold);
+    route.post("/patients/{ehr_id}/legal-marks/release", release);
+}
+
 /// `GET /patients/{ehr_id}/legal-marks`: the four marks of the record.
 ///
 /// # Errors

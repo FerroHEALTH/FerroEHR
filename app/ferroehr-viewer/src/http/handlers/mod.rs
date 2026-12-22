@@ -15,6 +15,7 @@ pub mod errors;
 pub mod help;
 pub mod marks;
 pub mod parties;
+pub mod party;
 pub mod patients;
 pub mod preferences;
 pub mod record;

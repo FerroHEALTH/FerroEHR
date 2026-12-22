@@ -20,20 +20,8 @@ import { SubjectMask } from '@/components/SubjectMask';
 import { useViewerMessages } from '@/lang';
 import { copyEhrId, recordHref } from '@/lib/ehr';
 import { fill, initials } from '@/lib/format';
+import { recordTabs, type RecordView } from '@/lib/record-tabs';
 import type { Part, PatientRow } from '@/types/view';
-
-/** The views of a record that are built, each its own page. */
-type RecordView =
-    | 'summary'
-    | 'compositions'
-    | 'problems'
-    | 'medication'
-    | 'results'
-    | 'status'
-    | 'contributions'
-    | 'legalMarks'
-    | 'tags'
-    | 'accessLog';
 
 /** The whole years from the calendar day `birthDate` to the day of the instant `now`, in UTC. */
 function age(birthDate: string, now: string): number {
@@ -101,7 +89,8 @@ export function RecordHeader({
     /** The one primary action of the view, drawn in the header. */
     primary?: ReactNode;
 }>) {
-    const t = useViewerMessages().record;
+    const messages = useViewerMessages();
+    const t = messages.record;
     const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
     const [deleting, setDeleting] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -116,34 +105,11 @@ export function RecordHeader({
     const tabs = (
         <PageTabs
             label={t.views}
-            tabs={[
-                { title: t.summary, href: recordHref(ehrId), isActive: active === 'summary' },
-                {
-                    title: t.compositions,
-                    href: recordHref(ehrId, 'compositions'),
-                    isActive: active === 'compositions',
-                },
-                { title: t.problems, href: recordHref(ehrId, 'problems'), isActive: active === 'problems' },
-                { title: t.medication, href: recordHref(ehrId, 'medication'), isActive: active === 'medication' },
-                { title: t.results, href: recordHref(ehrId, 'results'), isActive: active === 'results' },
-                { title: t.status, href: recordHref(ehrId, 'status'), isActive: active === 'status' },
-                {
-                    title: t.contributions,
-                    href: recordHref(ehrId, 'contributions'),
-                    isActive: active === 'contributions',
-                },
-                { title: t.tags, href: recordHref(ehrId, 'tags'), isActive: active === 'tags' },
-                {
-                    title: t.legalMarks,
-                    href: recordHref(ehrId, 'legal-marks'),
-                    isActive: active === 'legalMarks',
-                },
-                {
-                    title: t.accessLog,
-                    href: recordHref(ehrId, 'access-log'),
-                    isActive: active === 'accessLog',
-                },
-            ]}
+            tabs={recordTabs.map((tab) => ({
+                title: tab.title(messages),
+                href: recordHref(ehrId, tab.view),
+                isActive: active === tab.key,
+            }))}
         />
     );
     if (record.state === 'failed') {

@@ -19,6 +19,7 @@ pub mod dashboard;
 pub mod ehrs;
 pub mod marks;
 pub mod parties;
+pub mod party;
 pub mod patients;
 pub mod query;
 pub mod record;
