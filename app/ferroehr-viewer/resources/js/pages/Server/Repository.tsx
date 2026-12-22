@@ -36,8 +36,9 @@ function Count({ part }: Readonly<{ part: Part<number> }>) {
  * own read of the CDR.
  */
 export default function Repository(props: Readonly<Props>) {
-    const t = useViewerMessages().server;
-    const r = t.repository;
+    const messages = useViewerMessages();
+    const t = messages.server;
+    const r = messages.serverRepository;
     const { identity } = props;
     return (
         <>

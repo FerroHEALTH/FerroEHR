@@ -39,7 +39,7 @@ type Props = { report: Part<IntegrityReport> | null };
 
 /** The sweep's report: its outcome, counts and the versions whose two copies disagree. */
 function Result({ report }: Readonly<{ report: IntegrityReport }>) {
-    const t = useViewerMessages().server.integrity;
+    const t = useViewerMessages().serverIntegrity;
     const { number, duration } = useFormat();
     return (
         <div className="flex flex-col gap-4">
@@ -104,7 +104,7 @@ function Result({ report }: Readonly<{ report: IntegrityReport }>) {
  * page draws the report the CDR answers.
  */
 export default function Integrity({ report }: Readonly<Props>) {
-    const t = useViewerMessages().server.integrity;
+    const t = useViewerMessages().serverIntegrity;
     const form = useForm({ ehr: '' });
     const [scope, setScope] = useState<'everything' | 'ehr'>('everything');
     const verify = () => {

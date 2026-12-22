@@ -1,0 +1,20 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+/** The words of `pages/Server/Repository.tsx` in English. */
+export const serverRepository = {
+    title: 'Repository',
+    line: "The repository's identity and what it holds.",
+    identity: 'Identity',
+    systemId: 'System id',
+    notSet: 'Not set',
+    versionScheme: 'Version id scheme',
+    profile: 'Profile',
+    contents: 'Contents',
+    ehrs: 'EHRs',
+    compositions: 'Compositions',
+    versions: 'Composition versions',
+    contributions: 'Contributions',
+    templates: 'Templates',
+    storedQueries: 'Stored queries',
+};

@@ -31,7 +31,8 @@ FerroEHR stores, versions and queries the structured health records of one
 healthcare provider, and serves them to the software that provider's health
 professionals and patients use. It holds each record as openEHR compositions
 with their full version history, and serves them through the openEHR REST API
-(ITS-REST Release-1.1.0) and the Archetype Query Language (AQL 1.1). It has no
+(ITS-REST 1.2.0, development) and the Archetype Query Language (AQL 1.2,
+development). It has no
 clinical user interface of its own: health professionals reach it through the
 clinical applications the provider connects to it.
 
