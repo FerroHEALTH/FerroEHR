@@ -277,7 +277,7 @@ test('the status of a record and its versions', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'Status', exact: true }).click();
     await expect(page.getByText('Queryable set to yes')).toBeVisible();
-    await expect(page.getByText('example.cdr', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('example.cdr', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'record-status');
 });
 
@@ -838,7 +838,7 @@ test('the party list', async ({ page }) => {
     await page.goto('/parties');
     await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
     await expect(page.locator('#main').getByText('Acme Hospital')).toBeVisible();
-    await expect(page.getByText('Healthcare provider')).toBeVisible();
+    await expect(page.getByText('Healthcare provider').filter({ visible: true })).toBeVisible();
     await expect(page.getByText('1,206 parties')).toBeVisible();
     await capture(page, 'parties');
 });
@@ -880,7 +880,7 @@ test('the registers of the access policy', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Registers' })).toBeVisible();
     await expect(page.getByText('Professionals')).toBeVisible();
     await expect(page.getByText('4,210')).toBeVisible();
-    await expect(page.getByText('Parties of kind Group')).toBeVisible();
+    await expect(page.getByText('Parties of kind Group').filter({ visible: true })).toBeVisible();
     await capture(page, 'registers');
 });
 

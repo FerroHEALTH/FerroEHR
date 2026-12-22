@@ -21,6 +21,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
@@ -136,6 +137,7 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
         {
             id: 'time',
             header: t.time,
+            meta: { oneLine: true },
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{moment(row.original.recorded)}</span>,
         },
@@ -151,20 +153,27 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
             header: t.event,
             enableSorting: false,
             cell: ({ row }) =>
-                row.original.operation ? <code className="font-mono text-xs">{row.original.operation}</code> : '',
+                row.original.operation ? (
+                    <code className="font-mono text-xs">
+                        <Codes codes={[row.original.operation]} />
+                    </code>
+                ) : (
+                    ''
+                ),
             meta: { phone: 'hide' },
         },
         {
             id: 'action',
             header: t.action,
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (row.original.action ? t.actions[row.original.action] : ''),
-            meta: { phone: 'under' },
         },
         { id: 'patient', header: t.patient, enableSorting: false, cell: ({ row }) => patient(row.original.subject) },
         {
             id: 'outcome',
             header: t.outcome,
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) =>
                 row.original.outcome ? (
@@ -172,7 +181,6 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                 ) : (
                     ''
                 ),
-            meta: { phone: 'under' },
         },
     ];
 
