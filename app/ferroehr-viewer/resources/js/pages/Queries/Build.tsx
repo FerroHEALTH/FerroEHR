@@ -125,13 +125,15 @@ function ConditionRow({
     const units = point?.rmType === 'DV_QUANTITY' ? point.units : [];
     return (
         <div className="flex flex-wrap items-center gap-2">
-            <PointSelect
-                id={`condition-${String(index)}-point`}
-                label={t.point}
-                points={points}
-                value={condition.key}
-                onChange={(key) => onChange({ ...condition, key, unit: '' })}
-            />
+            <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+                <PointSelect
+                    id={`condition-${String(index)}-point`}
+                    label={t.point}
+                    points={points}
+                    value={condition.key}
+                    onChange={(key) => onChange({ ...condition, key, unit: '' })}
+                />
+            </div>
             <Select value={condition.op} onValueChange={(picked) => onChange({ ...condition, op: picked as Operator })}>
                 <SelectTrigger aria-label={t.operator} className="w-20 font-mono">
                     <SelectValue />
@@ -195,7 +197,7 @@ function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; on
                 <RadioGroup
                     value={spec.shape}
                     onValueChange={(value) => onChange({ ...spec, shape: value as Shape })}
-                    className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3"
+                    className="grid grid-cols-2 gap-3"
                 >
                     {SHAPES.map((shape) => (
                         <FieldLabel key={shape} htmlFor={`shape-${shape}`}>

@@ -6,7 +6,7 @@ import type * as en from './Build.en';
 /** The words of `pages/Queries/Build.tsx` in Dutch. */
 export const build: typeof en.build = {
     title: 'Bouwen',
-    line: 'Bouw AQL vanuit een template. De AQL rechts is wat Uitvoeren verstuurt.',
+    line: 'Bouw AQL vanuit een template. De getoonde AQL is wat Uitvoeren verstuurt.',
     template: 'Template',
     pickTemplate: 'Kies een template',
     templateLine: 'Operationeel template, ADL 1.4',

@@ -4,7 +4,7 @@
 /** The words of `pages/Queries/Build.tsx` in English. */
 export const build = {
     title: 'Build',
-    line: 'Build AQL from a template. The AQL on the right is what Run sends.',
+    line: 'Build AQL from a template. The AQL shown is what Run sends.',
     template: 'Template',
     pickTemplate: 'Pick a template',
     templateLine: 'Operational template, ADL 1.4',
