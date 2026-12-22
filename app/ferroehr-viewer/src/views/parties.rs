@@ -51,9 +51,10 @@ impl fmt::Debug for Row {
     }
 }
 
-/// The last [`UNMASKED`] characters of `id`, empty for an id no longer
+/// The last `UNMASKED` characters of `id`, empty for an id no longer
 /// than that.
-fn last_of(id: &str) -> String {
+#[must_use]
+pub fn last_of(id: &str) -> String {
     let count = id.chars().count();
     if count <= UNMASKED {
         return String::new();
