@@ -71,6 +71,10 @@ export const en = {
         up: 'CDR up',
         down: 'CDR not answering',
     },
+    foot: {
+        line: 'FerroEHR Viewer {version}, made by {manufacturer}',
+        about: 'About',
+    },
     sandbox: {
         title: 'Sandbox:',
         open: { one: '{count} production safeguard is open.', other: '{count} production safeguards are open.' },

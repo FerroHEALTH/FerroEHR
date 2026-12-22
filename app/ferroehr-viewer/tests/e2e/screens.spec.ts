@@ -437,7 +437,16 @@ test('the help page states the build and the CDR', async ({ page }) => {
     await page.goto('/help');
     await expect(page.getByText('laravel-rust')).toBeVisible();
     await expect(page.getByText('FerroEHR 6.0.0, ITS-REST 1.1.0').first()).toBeVisible();
+    await expect(page.getByText('Comeniusstraat 2d, 1817 MS Alkmaar, The Netherlands', { exact: true })).toBeVisible();
     await capture(page, 'help');
+});
+
+test('every page reaches the manufacturer and About', async ({ page }) => {
+    await page.goto('/patients');
+    await expect(page.getByText(/made by Cadasto B\.V\./)).toBeVisible();
+    await page.getByRole('link', { name: 'About', exact: true }).click();
+    await expect(page).toHaveURL(/\/help#about$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'About' })).toBeVisible();
 });
 
 test('the keyboard shortcuts dialog', async ({ page }, info) => {

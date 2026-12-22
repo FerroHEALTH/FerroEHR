@@ -73,6 +73,10 @@ export const nl: Messages = {
         up: 'CDR bereikbaar',
         down: 'CDR antwoordt niet',
     },
+    foot: {
+        line: 'FerroEHR Viewer {version}, gemaakt door {manufacturer}',
+        about: 'Over',
+    },
     sandbox: {
         title: 'Sandbox:',
         open: { one: '{count} productiewaarborg staat open.', other: '{count} productiewaarborgen staan open.' },

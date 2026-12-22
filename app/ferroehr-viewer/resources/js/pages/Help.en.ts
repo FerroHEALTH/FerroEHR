@@ -6,6 +6,7 @@ export const help = {
     about: 'Help',
     viewer: 'FerroEHR Viewer',
     version: 'Version',
+    state: 'Status',
     commit: 'Commit',
     built: 'Built',
     unnamed: 'Not named by this build',
@@ -18,6 +19,11 @@ export const help = {
     cdrVersion: 'FerroEHR {version}, ITS-REST {rest}',
     unreachable: 'Not reachable',
     components: 'Components',
+    manufacturer: 'Manufacturer',
+    name: 'Name',
+    address: 'Postal address',
+    contact: 'Contact',
+    website: 'Website',
     noNotes: 'The changelog has no summary of this release yet.',
     tasks: {
         dashboard: {

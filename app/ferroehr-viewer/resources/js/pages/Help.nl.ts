@@ -8,6 +8,7 @@ export const help: typeof en.help = {
     about: 'Help',
     viewer: 'FerroEHR Viewer',
     version: 'Versie',
+    state: 'Status',
     commit: 'Commit',
     built: 'Gebouwd',
     unnamed: 'Niet genoemd door deze build',
@@ -20,6 +21,11 @@ export const help: typeof en.help = {
     cdrVersion: 'FerroEHR {version}, ITS-REST {rest}',
     unreachable: 'Niet bereikbaar',
     components: 'Componenten',
+    manufacturer: 'Fabrikant',
+    name: 'Naam',
+    address: 'Postadres',
+    contact: 'Contact',
+    website: 'Website',
     noNotes: 'De changelog heeft nog geen samenvatting van deze release.',
     tasks: {
         dashboard: {
