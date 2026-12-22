@@ -23,6 +23,7 @@ pub mod query;
 pub mod record;
 pub mod status;
 pub mod stored;
+pub mod tags;
 pub mod units;
 
 use ferrohealth_secret::secret::Secret;

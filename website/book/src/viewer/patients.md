@@ -114,7 +114,8 @@ sex, date of birth with the age, masked subject id with **Reveal**, and the EHR 
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
 list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
-**Compositions**, **Problems**, **Medication**, **Results**, **Status**, **Contributions** and **Access log**. On a phone the
+**Compositions**, **Problems**, **Medication**, **Results**, **Status**,
+**Contributions**, **Tags** and **Access log**. On a phone the
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
@@ -332,6 +333,10 @@ newest first, with its commit time, committer and the reason given for the
 change (ITS-REST 1.1.0, `GET /ehr/{ehr_id}/ehr_status`,
 `.../versioned_ehr_status/revision_history` and `GET /ehr/{ehr_id}`).
 
+![A record's Status tab: the current EHR status with its facts, and its versions with commit time, committer and change](img/record-status.png)
+
+[The same page in the dark theme](img/record-status-dark.png)
+
 **Edit status** opens a sheet with the two switches, the subject namespace,
 a new subject id and the reason for the change. The page never receives the
 stored subject id: leave the field empty to keep it. **Save** commits the
@@ -362,8 +367,8 @@ record's contributions of the last 30 days, newest first: each one's commit
 time, committer, change type and the versions it commits, named by the
 composition they hold or as the EHR status, the access settings or the
 directory, with their count. A chart above the list counts them per day.
-Narrow the list by **Change type** and **Committer**; the narrowing runs in
-your browser, so no name reaches an address. The list is the CDR's own
+Filter the list by text, and narrow it by **Change type** and
+**Committer**; the filtering runs in your browser, so no name reaches an address. The list is the CDR's own
 extension (`GET /ehr/{ehr_id}/contribution` below the extensions path), each
 contribution's versions are ITS-REST 1.1.0's
 `GET /ehr/{ehr_id}/contribution/{uid}`, and the composition names are one AQL
@@ -377,6 +382,37 @@ contributions lists the newest 200 and says so.
 ![A record's contributions narrowed to one change type](img/record-contributions-narrowed.png)
 
 [The same page in the dark theme](img/record-contributions-narrowed-dark.png)
+
+## Tags
+
+The **Tags** tab at `/patients/{ehr_id}/tags` lists every item tag of the
+record: its key, its value and the object it is on, a composition by its name
+or the EHR status, with the version number when the tag is on one version
+rather than on the versioned object. The tag's path inside the object is an
+optional column under **View**. Filter the list by key or value and by
+**Tagged object**; the filtering runs in your browser. A tag names its object
+by uid alone (RM 1.2.0, `ITEM_TAG.target`), so the page reads the EHR's
+references and the names of the record's compositions with one AQL query, and
+when either read fails the list shows that failure instead of a guess.
+
+**Set a tag** opens a dialog: choose the composition or the EHR status, then
+a key of letters, digits, dot and hyphen and an optional value. The tag goes
+on the versioned object, so it stays across versions, and it commits no
+version. Setting a key the object already carries without a path replaces
+that tag. Each row's **Remove tag** removes every tag under its key from its
+object after you confirm. The reads and writes are ITS-REST 1.1.0's item tag
+resources: `GET /ehr/{ehr_id}/tags`, and `GET`, `PUT` and `DELETE` on
+`/ehr/{ehr_id}/composition/{uid_based_id}/tags` and
+`/ehr/{ehr_id}/ehr_status/{uid_based_id}/tags`. A refusal shows the CDR's
+status.
+
+![A record's Tags tab: each tag's key and value, what it is on and the object, with the filter by key or value and by tagged object](img/record-tags.png)
+
+[The same page in the dark theme](img/record-tags-dark.png)
+
+![The confirmation before a tag is removed](img/record-tags-remove.png)
+
+[The same dialog in the dark theme](img/record-tags-remove-dark.png)
 
 **Delete EHR…** in the header's More menu asks you to type the first eight
 characters of the EHR id, then deletes the EHR and everything it holds for
