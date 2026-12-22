@@ -179,7 +179,7 @@ export const nl: Messages = {
         notModifiable: 'Niet wijzigbaar',
         logged: 'Uw inzage wordt vastgelegd',
         readable: 'U ziet wat u van het CDR mag lezen. Het meldt niet wanneer het iets weglaat.',
-        cut: 'Alleen de nieuwste {count} staan hier. Het dossier bevat er meer.',
+        cut: 'Alleen de nieuwste {count} zijn gelezen. Het dossier bevat er meer.',
         holds: 'U opende dit dossier met een reden, tot {until}',
         holdsLine: 'Doel: {purpose}. Elke inzage tot dan wordt met uw reden vastgelegd.',
         holdsEnd: 'Nu beëindigen',

@@ -918,6 +918,27 @@ test('a record the CDR refuses is its refusal, never an empty record', async ({ 
     await capture(page, 'record-refused');
 });
 
+test('a record under restriction says so, and offers no way in', async ({ page }) => {
+    await page.goto('/patients/5c0d8e17-3a9f-4b2e-8c7d-6f1e0a2b3368');
+    await expect(page.getByRole('heading', { level: 1, name: 'You may not read this record' })).toBeVisible();
+    await expect(page.getByText('Processing of this record is restricted (GDPR Art. 18).')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Open this record on a justification' })).toHaveCount(0);
+    await expect(page.getByText('The CDR returned no')).toHaveCount(0);
+    await capture(page, 'record-restricted');
+});
+
+test('a list longer than the viewer reads says that the record holds more', async ({ page }) => {
+    const note = page.getByRole('note').filter({ hasText: 'Only the newest 200 were read. The record holds more.' });
+    await page.goto('/patients/0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034');
+    await expect(note).toHaveCount(1);
+    await capture(page, 'record-summary-cut');
+    await page.goto('/patients/0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034/problems');
+    await expect(note).toBeVisible();
+    await page.getByRole('tab', { name: 'All 200' }).click();
+    await expect(page.getByText('Appendicitis').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'record-problems-cut');
+});
+
 test('a refused record opens on a purpose and a reason, and closes again', async ({ page }) => {
     const record = '/patients/a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177';
     await page.goto(record);

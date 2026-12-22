@@ -6,7 +6,7 @@ import { useFormat } from '@ferrohealth/ui';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 
-/** That a list of a record shows its first `count` entries and the record holds more; nothing for a whole list. */
+/** That the viewer read the newest `count` entries of a list and the record holds more; nothing for a whole list. */
 export function CutNote({ cut, count }: Readonly<{ cut: boolean; count: number }>) {
     const t = useViewerMessages().record;
     const { number } = useFormat();

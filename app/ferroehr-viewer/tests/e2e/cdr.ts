@@ -242,6 +242,26 @@ const RECORD = /^openehr\/v1\/ehr\/([0-9a-f-]{36})\/ehr_status$/;
 /** An invented record the stub refuses the user, as a CDR does without a care relationship. */
 const REFUSED_EHR = 'a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177';
 
+/** An invented record whose processing is restricted (GDPR Art. 18), which the stub refuses at every read. */
+const RESTRICTED_EHR = '5c0d8e17-3a9f-4b2e-8c7d-6f1e0a2b3368';
+
+/** An invented record with more problems than the viewer reads, none of them active. */
+const LONG_EHR = '0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034';
+
+/** The answer to the problem list of `LONG_EHR`: 201 resolved problems, one more than the viewer reads. */
+function manyProblems(): string {
+    const list = JSON.parse(readFileSync(new URL('record-problems.json', fixtures), 'utf8')) as {
+        columns: unknown[];
+        rows: (string | null)[][];
+    };
+    const resolved = list.rows.filter((row) => row.at(-1) !== null);
+    const rows = Array.from({ length: 201 }, (_, index) => {
+        const uid = `4d5e6f7a-0000-4d5e-9f0a-${String(index).padStart(12, '0')}::example.cdr::1`;
+        return [uid, ...(resolved[index % resolved.length] ?? []).slice(1)];
+    });
+    return JSON.stringify({ ...list, rows });
+}
+
 const TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/tags$/;
 
 /** The item tags of a composition or the status, below the root. */
@@ -728,6 +748,17 @@ const server = createServer((request, response) => {
         }
         const ehr = request.method === 'GET' && below !== null ? RECORD.exec(below) : null;
         if (ehr) {
+            if (ehr[1] === RESTRICTED_EHR) {
+                response.writeHead(403, { ...headers, 'content-type': 'application/problem+json' });
+                response.end(
+                    JSON.stringify({
+                        type: 'https://example.org/problems/processing-restricted',
+                        title: 'Processing of this record is restricted',
+                        status: 403,
+                    }),
+                );
+                return;
+            }
             // The access policy of the invented CDR admits a treatment with a reason, and no emergency.
             const admitted = request.headers['x-purpose-of-use'] === 'TREAT' && request.headers['x-access-reason'];
             const refused = ehr[1] === REFUSED_EHR && !admitted;
@@ -945,6 +976,10 @@ const server = createServer((request, response) => {
             const fixture = countFixture(query.q);
             const from = query.query_parameters?.from;
             response.writeHead(200, headers);
+            if (fixture === 'record-problems.json' && query.query_parameters?.ehr_id === LONG_EHR) {
+                response.end(manyProblems());
+                return;
+            }
             response.end(
                 fixture === 'count-committed.json' && from
                     ? JSON.stringify({ columns: [{ name: 'count' }], rows: [[committedOn(from)]] })
