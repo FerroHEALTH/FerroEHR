@@ -27,7 +27,10 @@ build your own EHR on the CDR.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they
-  implement, and the guides.
+  implement, and the guides. Its About section names the manufacturer,
+  Cadasto B.V., with its postal address, its contact address and its
+  website. A line at the foot of every signed-in page names the viewer's
+  release and the manufacturer, and links to About.
 - **Sign-in, sign-out and an expired session**, and the pages for a page
   that does not exist, a page the CDR does not grant you, and a CDR that does
   not answer.

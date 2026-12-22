@@ -15,6 +15,9 @@ pub mod cdr;
 pub mod config;
 pub mod healthcheck;
 pub mod http;
+// The viewer links no application crate, so it compiles the manufacturer's one source file itself.
+#[path = "../../ferroehr/src/manufacturer.rs"]
+pub mod manufacturer;
 pub mod preferences;
 pub mod routes;
 pub mod sign_in;

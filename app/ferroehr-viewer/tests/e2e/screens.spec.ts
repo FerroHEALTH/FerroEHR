@@ -437,7 +437,16 @@ test('the help page states the build and the CDR', async ({ page }) => {
     await page.goto('/help');
     await expect(page.getByText('laravel-rust')).toBeVisible();
     await expect(page.getByText('FerroEHR 6.0.0, ITS-REST 1.1.0').first()).toBeVisible();
+    await expect(page.getByText('Comeniusstraat 2d, 1817 MS Alkmaar, The Netherlands', { exact: true })).toBeVisible();
     await capture(page, 'help');
+});
+
+test('every page reaches the manufacturer and About', async ({ page }) => {
+    await page.goto('/patients');
+    await expect(page.getByText(/made by Cadasto B\.V\./)).toBeVisible();
+    await page.getByRole('link', { name: 'About', exact: true }).click();
+    await expect(page).toHaveURL(/\/help#about$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'About' })).toBeVisible();
 });
 
 test('the keyboard shortcuts dialog', async ({ page }, info) => {
@@ -646,4 +655,30 @@ test("a person's revealed identifier", async ({ page }) => {
         .click();
     await expect(page.getByText('SYN-BIG-2210')).toBeVisible();
     await capture(page, 'parties-reveal', { fullPage: false });
+});
+
+test("a party's relationships", async ({ page }) => {
+    await page.goto('/parties');
+    await page.getByRole('link', { name: 'Ward 4' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ward 4' })).toBeVisible();
+    await expect(page.getByText('7, of which 6 live')).toBeVisible();
+    await expect(page.getByRole('cell', { name: /\d{4} to open/ }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Dr Pat Example' })).toBeVisible();
+    await capture(page, 'party');
+});
+
+test("a party's details", async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002');
+    await page.getByRole('link', { name: 'Details' }).click();
+    await expect(page.getByText('Building B, floor 4')).toBeVisible();
+    await expect(page.getByText('v3')).toBeVisible();
+    await capture(page, 'party-details');
+});
+
+test('a person', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003');
+    await expect(page.getByRole('heading', { level: 1, name: 'Dr Pat Example' })).toBeVisible();
+    await expect(page.getByText('SYN-BIG-2210')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Ward 4' })).toBeVisible();
+    await capture(page, 'person');
 });

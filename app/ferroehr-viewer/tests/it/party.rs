@@ -1,0 +1,200 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A party's page over a `wiremock` CDR: the party is read by its id with
+//! demographic AQL, its relationships run both ways with the other ends
+//! named, its details carry its versions, and a person's identifier never
+//! reaches the page whole.
+
+use std::error::Error;
+
+use laravel::testing::MakesHttpRequests as _;
+use openehr_its::rest::generated::query::ResultSet;
+use wiremock::matchers::{body_string_contains, header, method, path};
+use wiremock::{Mock, ResponseTemplate};
+
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+
+/// Where the CDR answers an ad hoc query.
+const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
+
+/// The invented ward.
+const WARD: &str = "1f00aa00-0000-4000-8000-000000000002";
+
+/// The invented physician.
+const PERSON: &str = "1f00aa00-0000-4000-8000-000000000003";
+
+/// A result set of the invented parties at `rows`.
+fn set_of(rows: &[usize]) -> Result<ResultSet, Box<dyn Error>> {
+    let mut set: ResultSet = serde_json::from_str(&fixture("parties.json")?)?;
+    let all = std::mem::take(&mut set.rows);
+    set.rows = rows
+        .iter()
+        .filter_map(|row| all.get(*row).cloned())
+        .collect();
+    Ok(set)
+}
+
+/// Answers the query whose text holds `marker` and whose body holds `value`
+/// with the parties at `rows`.
+async fn answers(
+    viewer: &Viewer,
+    marker: &str,
+    value: &str,
+    rows: &[usize],
+) -> Result<(), Box<dyn Error>> {
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .and(body_string_contains(marker))
+        .and(body_string_contains(value))
+        .respond_with(ResponseTemplate::new(200).set_body_json(set_of(rows)?))
+        .mount(&viewer.cdr)
+        .await;
+    Ok(())
+}
+
+/// Serves the ward, the members that hold a relationship with it and the
+/// names of the parties it points to.
+async fn serves_ward(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
+    answers(viewer, "LIKE $uid", &format!("{WARD}::*"), &[1]).await?;
+    answers(viewer, "relationships/target/id/value", WARD, &[2, 3, 6]).await?;
+    answers(viewer, "LIKE $p0", "::*", &[0, 4, 5, 7]).await
+}
+
+#[tokio::test]
+async fn a_party_page_is_behind_the_sign_in() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    viewer
+        .app
+        .get(format!("/parties/{WARD}"))
+        .await
+        .assert_redirect_to("/sign-in");
+}
+
+#[tokio::test]
+async fn a_party_shows_its_relationships_both_ways() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serves_ward(&viewer).await.expect("the CDR answers");
+    let page = viewer
+        .app
+        .get(format!("/parties/{WARD}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Party")
+        .equals("party.tab", "relationships")
+        .equals("party.header.value.name", "Ward 4")
+        .equals("party.header.value.kind", "GROUP")
+        .equals("party.header.value.identifier", "W4")
+        .equals("party.header.value.version", 3)
+        .has_count("party.relationships.value", 7)
+        .equals("party.relationships.value.0.otherName", "Acme Hospital")
+        .equals("party.relationships.value.0.direction", "outgoing")
+        .equals("party.relationships.value.0.from", "2012-01-01")
+        .equals("party.relationships.value.4.otherName", "Dr Pat Example")
+        .equals("party.relationships.value.4.direction", "incoming");
+}
+
+#[tokio::test]
+async fn a_party_shows_its_details_and_versions() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    answers(&viewer, "LIKE $uid", WARD, &[1])
+        .await
+        .expect("the CDR answers");
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/demographic/versioned_party/{WARD}/revision_history"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("party-history.json").expect("a fixture"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get(format!("/parties/{WARD}/details"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("party.tab", "details")
+        .equals("party.details.values.0.label", "Type")
+        .equals("party.details.values.0.value", "Care unit")
+        .equals("party.details.identifiers.0.id", "W4")
+        .equals("party.details.contacts.0.value", "Building B, floor 4")
+        .equals("party.details.languages.1", "en")
+        .has_count("party.details.versions.value", 3)
+        .equals("party.details.versions.value.0.number", 3);
+}
+
+#[tokio::test]
+async fn a_persons_identifier_never_reaches_the_page_whole() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    answers(&viewer, "LIKE $uid", PERSON, &[2])
+        .await
+        .expect("the CDR answers");
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get(format!("/parties/{PERSON}/details"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("party.header.value.identifierLast", "2210")
+        .equals("party.details.identifiers.0.last", "2210")
+        .equals("party.details.versions.state", "failed")
+        .equals("party.details.versions.failure.status", 403);
+    assert!(
+        !page.text().contains("SYN-BIG-2210"),
+        "a person's identifier reached the page"
+    );
+}
+
+#[tokio::test]
+async fn a_party_the_cdr_does_not_hold_is_its_not_found() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    answers(&viewer, "LIKE $uid", WARD, &[])
+        .await
+        .expect("the CDR answers");
+    let page = viewer
+        .app
+        .get(format!("/parties/{WARD}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("party.header.state", "failed")
+        .equals("party.header.failure.status", 404);
+}
+
+#[tokio::test]
+async fn a_refused_party_read_is_drawn_with_its_status() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get(format!("/parties/{WARD}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("party.header.failure.kind", "forbidden")
+        .equals("party.header.failure.status", 403);
+}

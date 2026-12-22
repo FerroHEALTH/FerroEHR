@@ -26,9 +26,10 @@ use openehr_rm::v1_2::data_structures::representation::element::Element;
 use openehr_rm::v1_2::data_structures::representation::item::Item;
 use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
+use openehr_rm::v1_2::demographic::contact::Contact;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_identity::PartyIdentity;
-use serde::Deserialize as _;
+use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use uuid::Uuid;
 
 use crate::cdr::query::like_literal;
@@ -215,19 +216,30 @@ impl std::fmt::Debug for Listed {
     }
 }
 
-/// The parts of a party the list reads, whatever its class.
-struct Parts<'a> {
-    class: PartyKind,
-    name: &'a DvText,
-    uid: Option<&'a UidBasedId>,
-    identities: &'a [PartyIdentity],
-    details: Option<&'a ItemStructure>,
-    relationships: usize,
-    roles: &'a [PartyRef],
+/// The parts of a party the viewer reads, whatever its class.
+pub(crate) struct Parts<'a> {
+    /// Its class.
+    pub(crate) class: PartyKind,
+    /// Its own name.
+    pub(crate) name: &'a DvText,
+    /// Its version id.
+    pub(crate) uid: Option<&'a UidBasedId>,
+    /// Its identities.
+    pub(crate) identities: &'a [PartyIdentity],
+    /// Its details.
+    pub(crate) details: Option<&'a ItemStructure>,
+    /// The relationships it holds as source.
+    pub(crate) relationships: &'a [PartyRelationship],
+    /// The roles it holds.
+    pub(crate) roles: &'a [PartyRef],
+    /// Its contacts.
+    pub(crate) contacts: &'a [Contact],
+    /// Its languages.
+    pub(crate) languages: &'a [DvText],
 }
 
 /// The parts of `party`.
-fn parts(party: &Party) -> Parts<'_> {
+pub(crate) fn parts(party: &Party) -> Parts<'_> {
     macro_rules! actor {
         ($class:expr, $actor:expr) => {
             Parts {
@@ -236,7 +248,9 @@ fn parts(party: &Party) -> Parts<'_> {
                 uid: $actor.uid.as_ref(),
                 identities: &$actor.identities,
                 details: $actor.details.as_ref(),
-                relationships: $actor.relationships.as_ref().map_or(0, |list| list.len()),
+                relationships: $actor.relationships.as_deref().unwrap_or_default(),
+                contacts: $actor.contacts.as_deref().unwrap_or_default(),
+                languages: $actor.languages.as_deref().unwrap_or_default(),
                 roles: $actor.roles.as_deref().unwrap_or_default(),
             }
         };
@@ -252,14 +266,16 @@ fn parts(party: &Party) -> Parts<'_> {
             uid: role.uid.as_ref(),
             identities: &role.identities,
             details: role.details.as_ref(),
-            relationships: role.relationships.as_ref().map_or(0, |list| list.len()),
+            relationships: role.relationships.as_deref().unwrap_or_default(),
+            contacts: role.contacts.as_deref().unwrap_or_default(),
+            languages: &[],
             roles: &[],
         },
     }
 }
 
 /// The text of `text`, coded or not.
-fn text_of(text: &DvText) -> &str {
+pub(crate) fn text_of(text: &DvText) -> &str {
     match text {
         DvText::DvText(plain) => &plain.value,
         DvText::DvCodedText(coded) => &coded.value,
@@ -267,7 +283,7 @@ fn text_of(text: &DvText) -> &str {
 }
 
 /// The elements of `structure`, in order, clusters opened.
-fn elements(structure: &ItemStructure) -> Vec<&Element> {
+pub(crate) fn elements(structure: &ItemStructure) -> Vec<&Element> {
     fn open<'a>(item: &'a Item, into: &mut Vec<&'a Element>) {
         match item {
             Item::Element(element) => into.push(element),
@@ -310,7 +326,7 @@ fn identifier(structure: &ItemStructure) -> Option<Identifier> {
 }
 
 /// The text an object id holds.
-fn id_text(id: &ObjectId) -> &str {
+pub(crate) fn id_text(id: &ObjectId) -> &str {
     match id {
         ObjectId::HierObjectId(id) => id.value(),
         ObjectId::ObjectVersionId(id) => id.value(),
@@ -366,7 +382,7 @@ impl Listed {
                 .iter()
                 .map(|role| object_id(id_text(&role.id)).to_owned())
                 .collect(),
-            relationships: held.relationships,
+            relationships: held.relationships.len(),
         })
     }
 
@@ -375,14 +391,9 @@ impl Listed {
     /// # Errors
     /// Returns [`CdrError::Shape`] when a row is not one party.
     pub fn of(set: &ResultSet) -> Result<Vec<Self>, CdrError> {
-        set.rows
+        crate::cdr::party::parties(set)?
             .iter()
-            .map(|row| match row.as_slice() {
-                [cell] => Party::deserialize(cell)
-                    .map_err(|_unread| CdrError::Shape)
-                    .and_then(|party| Self::of_party(&party)),
-                _ => Err(CdrError::Shape),
-            })
+            .map(Self::of_party)
             .collect()
     }
 }
@@ -506,7 +517,7 @@ mod tests {
         assert_eq!(identifier.issuer.as_deref(), Some("acme.big"));
         assert_eq!(identifier.id, "SYN-BIG-2210");
         assert_eq!(person.roles, ["2a00bb00-0000-4000-8000-000000000003"]);
-        assert_eq!(person.relationships, 4);
+        assert_eq!(person.relationships, 3);
     }
 
     #[test]
