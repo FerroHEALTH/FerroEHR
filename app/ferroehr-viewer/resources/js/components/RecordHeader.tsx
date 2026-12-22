@@ -32,6 +32,7 @@ type RecordView =
     | 'status'
     | 'contributions'
     | 'access'
+    | 'tags'
     | 'accessLog';
 
 /** The whole years from the calendar day `birthDate` to the day of the instant `now`, in UTC. */
@@ -132,6 +133,7 @@ export function RecordHeader({
                     isActive: active === 'contributions',
                 },
                 { title: t.access, href: recordHref(ehrId, 'access'), isActive: active === 'access' },
+                { title: t.tags, href: recordHref(ehrId, 'tags'), isActive: active === 'tags' },
                 {
                     title: t.accessLog,
                     href: recordHref(ehrId, 'access-log'),
