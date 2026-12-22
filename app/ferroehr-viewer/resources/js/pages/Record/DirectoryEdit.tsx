@@ -3,6 +3,7 @@
 
 import {
     Button,
+    buttonVariants,
     Card,
     CardContent,
     CardHeader,
@@ -57,7 +58,13 @@ function Editor({ ehrId, directory }: Readonly<{ ehrId: string; directory: Direc
     });
     const rows = form.data.folders;
     const errors: Partial<Record<string, string>> = form.errors;
-    const change = (folders: EditRow[]) => form.setData('folders', folders);
+    // An error names a row by its place, so a change of the rows takes every folder error with it.
+    const change = (folders: EditRow[], corrected?: string) => {
+        form.setData('folders', folders);
+        const named = Object.keys(errors).filter((key) => key === 'folders' || key.startsWith('folders.'));
+        const cleared = corrected === undefined ? named : named.filter((key) => key === corrected);
+        if (cleared.length > 0) form.clearErrors(...(cleared as 'folders'[]));
+    };
     const add = (parent?: number) => {
         next.current += 1;
         change(added(rows, `new-${next.current}`, parent));
@@ -161,6 +168,7 @@ function Editor({ ehrId, directory }: Readonly<{ ehrId: string; directory: Direc
                                                             ? { ...other, name: event.target.value }
                                                             : other,
                                                     ),
+                                                    `folders.${index}.name`,
                                                 )
                                             }
                                             aria-invalid={invalid ? true : undefined}
@@ -217,7 +225,10 @@ function Editor({ ehrId, directory }: Readonly<{ ehrId: string; directory: Direc
                             id="directory-reason"
                             rows={3}
                             value={form.data.reason}
-                            onChange={(event) => form.setData('reason', event.target.value)}
+                            onChange={(event) => {
+                                form.setData('reason', event.target.value);
+                                form.clearErrors('reason');
+                            }}
                             aria-invalid={reasonError ? true : undefined}
                         />
                         {reasonError ? <FieldError>{reasonError}</FieldError> : null}
@@ -226,13 +237,9 @@ function Editor({ ehrId, directory }: Readonly<{ ehrId: string; directory: Direc
                         <Button type="submit" disabled={form.processing}>
                             {directory.number === null ? t.saveNew : fill(t.save, { number: directory.number + 1 })}
                         </Button>
-                        <Button
-                            variant="outline"
-                            nativeButton={false}
-                            render={<Link href={recordHref(ehrId, 'directory')} />}
-                        >
+                        <Link href={recordHref(ehrId, 'directory')} className={buttonVariants({ variant: 'outline' })}>
                             {t.cancel}
-                        </Button>
+                        </Link>
                     </div>
                 </CardContent>
             </Card>

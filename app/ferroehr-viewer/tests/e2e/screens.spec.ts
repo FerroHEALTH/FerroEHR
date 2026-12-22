@@ -417,6 +417,7 @@ test('the directory of a record is edited', async ({ page }) => {
     await page.getByRole('button', { name: 'Save version 4' }).click();
     await expect(page.getByText('Name this folder.')).toBeVisible();
     await names.last().fill('Research consent');
+    await expect(page.getByText('Name this folder.')).toHaveCount(0);
     await capture(page, 'record-directory-edit');
     await page.getByRole('button', { name: 'Save version 4' }).click();
     await expect(page.getByText('The CDR saved the new version of the directory.')).toBeVisible();

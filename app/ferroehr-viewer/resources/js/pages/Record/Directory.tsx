@@ -3,6 +3,7 @@
 
 import {
     Button,
+    buttonVariants,
     Card,
     CardContent,
     CardHeader,
@@ -308,9 +309,9 @@ export default function RecordDirectory(props: Readonly<Props>) {
                     now={now}
                     primary={
                         view && !older ? (
-                            <Button nativeButton={false} render={<Link href={`${base}/edit`} />}>
+                            <Link href={`${base}/edit`} className={buttonVariants()}>
                                 {t.edit}
-                            </Button>
+                            </Link>
                         ) : undefined
                     }
                 />
