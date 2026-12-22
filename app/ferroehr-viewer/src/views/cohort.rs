@@ -139,12 +139,13 @@ pub fn counting(criteria: &[Criterion], since: &dyn Fn(u16) -> String) -> Counti
     match contained.as_slice() {
         [] => {}
         [one] => parts.push(format!("CONTAINS {one}")),
-        many => parts.push(format!("CONTAINS ({})", many.join(" AND "))),
+        many => parts.push(format!("CONTAINS ({})", many.join("\n  AND "))),
     }
     if !clauses.is_empty() {
-        parts.push(format!("WHERE {}", clauses.join(" AND ")));
+        parts.push(format!("WHERE {}", clauses.join("\n  AND ")));
     }
-    let aql = parts.join(" ");
+    // One clause a line, so the page shows the AQL without a long scroll.
+    let aql = parts.join("\n");
     Counting {
         aql,
         parameters,

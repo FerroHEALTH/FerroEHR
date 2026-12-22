@@ -275,7 +275,7 @@ export default function Cohort({ criteria, steps, total, aql }: Readonly<Props>)
     return (
         <>
             <Head title={t.title} />
-            <div className="flex flex-col gap-6">
+            <div className="flex min-w-0 flex-col gap-6">
                 <PageHeader
                     title={t.title}
                     description={t.line}
@@ -369,7 +369,7 @@ export default function Cohort({ criteria, steps, total, aql }: Readonly<Props>)
                     <Counts criteria={criteria} steps={steps} total={total} />
                 </div>
                 {aql && showing ? (
-                    <Card>
+                    <Card className="min-w-0">
                         <CardHeader className="flex flex-row items-center justify-between gap-2">
                             <CardTitle>{t.aql}</CardTitle>
                             <CopyButton text={aql} label={useViewerMessages().build.copy} />
