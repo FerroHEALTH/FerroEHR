@@ -151,7 +151,7 @@ fn template_path(adl: Adl, template_id: &str) -> String {
 }
 
 /// A `GET` of `path` that accepts `accept`.
-fn accepting(path: String, accept: &str) -> Result<Request, CdrError> {
+pub(super) fn accepting(path: String, accept: &str) -> Result<Request, CdrError> {
     let mut request = Request::new(Method::GET, path);
     request
         .header("Accept", accept)

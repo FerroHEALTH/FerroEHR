@@ -1,0 +1,9 @@
+[
+  {
+    "archetype_id": "openEHR-EHR-CLUSTER.anatomical_location.v1.0.0",
+    "concept": "Anatomical location",
+    "lifecycle_state": "in_development",
+    "created_timestamp": "2026-10-02T13:05:00Z",
+    "templates": []
+  }
+]

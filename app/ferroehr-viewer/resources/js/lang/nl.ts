@@ -4,6 +4,8 @@
 import { grants } from '@/pages/Access/Grants.nl';
 import { registers } from '@/pages/Access/Registers.nl';
 import { role } from '@/pages/Access/Role.nl';
+import { archetype } from '@/pages/Archetype.nl';
+import { archetypes } from '@/pages/Archetypes.nl';
 import { dashboard } from '@/pages/Dashboard.nl';
 import { error } from '@/pages/Error.nl';
 import { help } from '@/pages/Help.nl';
@@ -56,6 +58,7 @@ export const nl: Messages = {
         accessLogEntry: 'Vermelding',
         accessPolicy: 'Toegangsbeleid',
         aql: 'AQL',
+        archetypes: 'Archetypes',
         compositions: 'Composities',
         console: 'Console',
         contributions: 'Bijdragen',
@@ -190,6 +193,8 @@ export const nl: Messages = {
     // The words of each page, from the page's own file, in name order.
     accessLog,
     accessLogEntry,
+    archetype,
+    archetypes,
     composition,
     compositionEdit,
     compositions,

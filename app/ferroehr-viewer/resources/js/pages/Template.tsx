@@ -29,9 +29,10 @@ import { NodeTree } from '@/components/NodeTree';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
+import { rangeText } from '@/lib/range';
 import { buildHref, templateHref } from '@/lib/template';
 import type { FrameProps } from '@/types/global';
-import type { Part, Span, TemplateNode, TemplateRow } from '@/types/view';
+import type { Part, TemplateNode, TemplateRow } from '@/types/view';
 
 /** The facts of a web template (`views::template::WebFacts`). */
 type WebFacts = { templateId: string; version: string | null; defaultLanguage: string | null; languages: string[] };
@@ -48,12 +49,6 @@ type TemplatePage = {
     web: WebFacts | null;
     source: Part<Source> | null;
 };
-
-/** The text of a range, `min to max`, with an open end left out. */
-function spanText(span: Span, to: string): string {
-    if (span.min !== null && span.max !== null) return `${span.min} ${to} ${span.max}`;
-    return span.min ?? span.max ?? '';
-}
 
 /** A path of the selected node, in a block of its own. */
 function PathFact({ label, path }: Readonly<{ label: string; path: string }>) {
@@ -89,22 +84,22 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
 
     const constraint = (node: TemplateNode) => {
         const parts = [
-            node.units.length > 0 && node.range ? `${spanText(node.range, t.to)} ${node.units[0]}` : null,
+            node.units.length > 0 && node.range ? `${rangeText(node.range, t.to)} ${node.units[0]}` : null,
             node.units.length > 0 && !node.range ? node.units.join(', ') : null,
-            node.units.length === 0 && node.range ? spanText(node.range, t.to) : null,
+            node.units.length === 0 && node.range ? rangeText(node.range, t.to) : null,
             node.codes.length > 0 ? node.codes.join(', ') : null,
         ].filter((part): part is string => part !== null);
         return parts.length > 0 ? parts.join(' · ') : t.noConstraint;
     };
     const unitOrValues = (node: TemplateNode) => {
         if (node.units.length > 0) {
-            const range = node.range ? `, ${spanText(node.range, t.to)}` : '';
+            const range = node.range ? `, ${rangeText(node.range, t.to)}` : '';
             return `${node.units.join(', ')}${range}`;
         }
         if (node.codes.length > 0)
             return fill(node.codes.length === 1 ? t.code : t.codes, { count: number(node.codes.length) });
         if (node.rmType === 'DV_TEXT') return t.freeText;
-        return node.range ? spanText(node.range, t.to) : '';
+        return node.range ? rangeText(node.range, t.to) : '';
     };
     const line = row
         ? [
@@ -186,7 +181,13 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
                         <Card className="py-2">
                             <CardContent className="px-2">
                                 <NodeTree
-                                    nodes={nodes}
+                                    nodes={nodes.map((held) => ({
+                                        key: held.flatPath,
+                                        depth: held.depth,
+                                        name: held.name,
+                                        type: held.rmType,
+                                        occurrences: held.occurrences,
+                                    }))}
                                     label={t.treeLabel}
                                     selected={selected}
                                     onSelect={setSelected}

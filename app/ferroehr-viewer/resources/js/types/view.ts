@@ -210,6 +210,16 @@ export type TemplateRow = {
     uploaded: string;
 };
 
+/** One archetype of the archetype list (`views::archetypes::Row`). */
+export type ArchetypeRow = {
+    id: string;
+    concept: string | null;
+    adl: Adl;
+    templates: number;
+    lifecycle: string | null;
+    uploaded: string;
+};
+
 /** A range as text (`views::template::Span`). */
 export type Span = { min: string | null; max: string | null };
 

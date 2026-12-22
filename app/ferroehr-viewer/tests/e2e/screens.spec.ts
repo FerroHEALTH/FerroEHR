@@ -826,3 +826,29 @@ test("a template's example is downloaded and the template deleted after its id i
     await dialog.getByRole('button', { name: 'Delete template', exact: true }).click();
     await expect(page.getByText('The CDR deleted the template.')).toBeVisible();
 });
+
+test('the archetype list', async ({ page }) => {
+    await page.goto('/archetypes');
+    await expect(page.getByRole('heading', { level: 1, name: 'Archetypes' })).toBeVisible();
+    await expect(page.getByText('In development')).toBeVisible();
+    await capture(page, 'archetypes');
+});
+
+test('the archetype list narrowed to ADL 2', async ({ page }) => {
+    await page.goto('/archetypes?adl=2');
+    await expect(page.getByText('openEHR-EHR-CLUSTER.anatomical_location.v1.0.0')).toBeVisible();
+    await expect(page.getByText('openEHR-EHR-OBSERVATION.pulse.v2')).toHaveCount(0);
+});
+
+test("an archetype's page", async ({ page }) => {
+    await page.goto('/archetypes');
+    await page.getByRole('link', { name: 'openEHR-EHR-OBSERVATION.blood_pressure.v2' }).click();
+    await expect(
+        page.getByRole('heading', { level: 1, name: 'openEHR-EHR-OBSERVATION.blood_pressure.v2' }),
+    ).toBeVisible();
+    await page.getByRole('treeitem', { name: /Systolic/ }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'at0004 Systolic' })).toBeVisible();
+    await expect(page.getByText('≥ 0, < 1000')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Example vital signs.v1' })).toBeVisible();
+    await capture(page, 'archetype');
+});

@@ -104,10 +104,10 @@ pub struct Row {
 /// A page of the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Listing {
-    /// The page's templates.
-    pub rows: Vec<Row>,
-    /// How many templates the narrowing keeps.
+pub struct Listing<R> {
+    /// The page's rows.
+    pub rows: Vec<R>,
+    /// How many rows the narrowing keeps.
     pub total: usize,
     /// The zero-based page.
     pub index: u32,
@@ -117,7 +117,7 @@ pub struct Listing {
 
 /// The page of `kept` in `window`.
 #[must_use]
-pub fn page(kept: Vec<Held>, window: Window) -> (Vec<Held>, usize) {
+pub fn page<R>(kept: Vec<R>, window: Window) -> (Vec<R>, usize) {
     let total = kept.len();
     let skip = usize::try_from(window.index)
         .unwrap_or(usize::MAX)
@@ -142,7 +142,7 @@ pub struct Templates {
     /// Whether it keeps the templates in use, or those not in use.
     pub in_use: Option<bool>,
     /// The page.
-    pub listing: Part<Listing>,
+    pub listing: Part<Listing<Row>>,
 }
 
 #[cfg(test)]

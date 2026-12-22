@@ -25,6 +25,8 @@ const answers = new Map<string, string>([
     ['GET openehr/v1/definition/template/adl2', 'templates-adl2.json'],
     ['GET openehr/v1/definition/archetype/adl1.4', 'archetypes-adl1.4.json'],
     ['GET openehr/v1/definition/archetype/adl2', 'archetypes-adl2.json'],
+    ['GET openehr/v1/definition/archetype/adl1.4/summaries', 'archetype-summaries-adl1.4.json'],
+    ['GET openehr/v1/definition/archetype/adl2/summaries', 'archetype-summaries-adl2.json'],
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
 ]);
 
@@ -271,6 +273,15 @@ const TEMPLATE = /^openehr\/v1\/definition\/template\/adl1\.4\/.+$/;
 
 /** The CKM vital signs operational template of the corpus. */
 const VITAL_SIGNS = new URL('../../../../corpus/templates/ckm/vital-signs.opt', import.meta.url);
+
+/** One archetype's source, below the root: the CKM blood pressure for ADL 1.4, the invented one for ADL 2. */
+const ARCHETYPE = /^openehr\/v1\/definition\/archetype\/(adl1\.4|adl2)\/(?!summaries$)[^/]+$/;
+
+/** The CKM blood pressure archetype of the corpus. */
+const BLOOD_PRESSURE = new URL(
+    '../../../../corpus/archetypes/ckm/adl14/openEHR-EHR-OBSERVATION.blood_pressure.v2.adl',
+    import.meta.url,
+);
 
 /** A new composition of an EHR, below the root. */
 const NEW_COMPOSITION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/composition$/;
@@ -588,6 +599,12 @@ const server = createServer((request, response) => {
         if (request.method === 'GET' && below !== null && TEMPLATE.test(below)) {
             response.writeHead(200, { 'content-type': 'application/xml', 'cache-control': 'no-store' });
             response.end(readFileSync(VITAL_SIGNS));
+            return;
+        }
+        const archetype = below === null ? null : ARCHETYPE.exec(below);
+        if (request.method === 'GET' && archetype) {
+            response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+            response.end(readFileSync(archetype[1] === 'adl2' ? new URL('archetype.adls', fixtures) : BLOOD_PRESSURE));
             return;
         }
         if (request.method === 'POST' && below !== null && NEW_COMPOSITION.test(below)) {

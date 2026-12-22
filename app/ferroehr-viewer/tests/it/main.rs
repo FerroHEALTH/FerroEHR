@@ -20,6 +20,8 @@ mod amend;
 #[cfg(test)]
 mod aql;
 #[cfg(test)]
+mod archetypes;
+#[cfg(test)]
 mod compose;
 #[cfg(test)]
 mod composition;

@@ -4,7 +4,6 @@
 import {
     buttonVariants,
     DataTable,
-    DataTableFacet,
     PageHeader,
     type DataTableColumn,
     type PageSize,
@@ -15,6 +14,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { UploadIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { DefinitionFilters } from '@/components/DefinitionFilters';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted } from '@/lib/format';
@@ -118,39 +118,11 @@ export default function TemplatesPage({ templates }: Readonly<{ templates: Templ
                         placeholder: t.search,
                     }}
                     filters={
-                        <>
-                            <DataTableFacet
-                                title={t.adl}
-                                options={[
-                                    { value: '1.4', label: 'ADL 1.4' },
-                                    { value: '2', label: 'ADL 2' },
-                                ]}
-                                selected={adl ? [adl] : []}
-                                onChange={(selected) => {
-                                    // One release at a time, so the newest choice replaces the last.
-                                    const chosen = (selected.find((value) => value !== adl) ?? null) as Adl | null;
-                                    visit(search, 0, read?.size, { adl: chosen, inUse });
-                                }}
-                                clearLabel={t.clearFilter}
-                            />
-                            <DataTableFacet
-                                title={t.inUse}
-                                options={[
-                                    { value: 'yes', label: t.used },
-                                    { value: 'no', label: t.unused },
-                                ]}
-                                selected={inUse === null ? [] : [inUse ? 'yes' : 'no']}
-                                onChange={(selected) => {
-                                    const was = inUse === null ? null : inUse ? 'yes' : 'no';
-                                    const chosen = selected.find((value) => value !== was) ?? null;
-                                    visit(search, 0, read?.size, {
-                                        adl,
-                                        inUse: chosen === null ? null : chosen === 'yes',
-                                    });
-                                }}
-                                clearLabel={t.clearFilter}
-                            />
-                        </>
+                        <DefinitionFilters
+                            filter={{ adl, inUse }}
+                            words={t}
+                            onChange={(filter) => visit(search, 0, read?.size, filter)}
+                        />
                     }
                     rowActions={(row) => [{ id: 'open', label: t.open, href: templateHref(row.id) }]}
                     onSortingChange={() => undefined}

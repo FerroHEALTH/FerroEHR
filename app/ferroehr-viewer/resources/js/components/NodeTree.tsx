@@ -4,16 +4,29 @@
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 
-import type { TemplateNode } from '@/types/view';
+/** One node of a tree, in tree order. */
+export type TreeNode = {
+    /** What tells it from every other node. */
+    key: string;
+    /** How deep it lies, the root at `0`. */
+    depth: number;
+    name: string;
+    /** Its code, drawn before the name. */
+    code?: string;
+    /** Its type, drawn after the name. */
+    type: string;
+    /** Its occurrences, drawn last. */
+    occurrences?: string;
+};
 
 /** The index of the parent of the node at `index`, or `-1` at the root. */
-function parentOf(nodes: readonly TemplateNode[], index: number): number {
+function parentOf(nodes: readonly TreeNode[], index: number): number {
     const depth = nodes[index]?.depth ?? 0;
     return nodes.findLastIndex((node, at) => at < index && node.depth < depth);
 }
 
 /**
- * The nodes of a template as a tree after the WAI-ARIA Authoring Practices' tree view: one tab stop,
+ * The nodes of a template or an archetype as a tree after the WAI-ARIA Authoring Practices' tree view: one tab stop,
  * Up, Down, Home and End to move the selection, Right to open a node or enter it, and Left to close
  * it or reach its parent. The chevron opens and closes a node with a click.
  */
@@ -24,7 +37,7 @@ export function NodeTree({
     onSelect,
 }: Readonly<{
     /** Every node in tree order. */
-    nodes: readonly TemplateNode[];
+    nodes: readonly TreeNode[];
     label: string;
     selected: number;
     onSelect: (index: number) => void;
@@ -88,7 +101,7 @@ export function NodeTree({
                 const Chevron = closed.has(index) ? ChevronRightIcon : ChevronDownIcon;
                 return (
                     <li
-                        key={node.flatPath}
+                        key={node.key}
                         data-node={index}
                         role="treeitem"
                         aria-level={node.depth + 1}
@@ -114,11 +127,16 @@ export function NodeTree({
                         >
                             {parent ? <Chevron className="size-4" /> : null}
                         </span>
+                        {node.code === undefined ? null : (
+                            <span className="text-muted-foreground w-14 shrink-0 font-mono text-xs">{node.code}</span>
+                        )}
                         <span className={parent ? 'truncate font-medium' : 'truncate'}>{node.name}</span>
-                        <span className="text-muted-foreground ml-auto font-mono text-xs">{node.rmType}</span>
-                        <span className="text-muted-foreground w-11 shrink-0 text-right text-xs tabular-nums">
-                            {node.occurrences}
-                        </span>
+                        <span className="text-muted-foreground ml-auto font-mono text-xs">{node.type}</span>
+                        {node.occurrences === undefined ? null : (
+                            <span className="text-muted-foreground w-11 shrink-0 text-right text-xs tabular-nums">
+                                {node.occurrences}
+                            </span>
+                        )}
                     </li>
                 );
             })}

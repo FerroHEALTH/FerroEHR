@@ -6,6 +6,8 @@
 pub mod access;
 pub mod access_log;
 pub mod aql;
+pub mod archetype;
+pub mod archetypes;
 pub mod auth;
 pub mod compose;
 pub mod composition;

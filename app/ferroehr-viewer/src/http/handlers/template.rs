@@ -190,16 +190,16 @@ async fn release(cdr: &Cdr, credential: &Credential, template_id: &str) -> larav
 }
 
 /// The `502` of a file whose read `error` failed.
-fn unread<T>(read: &'static str, error: &CdrError) -> laravel::Result<T> {
+pub(crate) fn unread<T>(read: &'static str, error: &CdrError) -> laravel::Result<T> {
     let failure = error.failure();
     tracing::warn!(read, kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
     laravel::abort!(502);
 }
 
-/// `text` as a file of `media`, named after the template `template_id`
+/// `text` as a file of `media`, named after the definition `id`
 /// with `ending`.
-fn file(template_id: &str, ending: &str, media: &'static str, text: String) -> Response {
-    let name: String = template_id
+pub(crate) fn file(id: &str, ending: &str, media: &'static str, text: String) -> Response {
+    let name: String = id
         .chars()
         .map(|character| {
             if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {

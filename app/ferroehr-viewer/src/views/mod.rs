@@ -10,6 +10,8 @@
 pub mod access;
 pub mod access_log;
 pub mod aql;
+pub mod archetype;
+pub mod archetypes;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;

@@ -25,22 +25,22 @@ use crate::views::templates::{Held, Listing, Narrowing, Row, Templates, page};
 use crate::views::user::Signed;
 
 /// The templates of a page whose counts are read at once.
-const AT_ONCE: usize = 8;
+pub(crate) const AT_ONCE: usize = 8;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/templates", index);
 }
 
-/// The list a `GET` asks for.
+/// The list of templates or archetypes a `GET` asks for.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
-pub struct TemplateQuery {
+pub struct DefinitionQuery {
     /// A part of the id or the concept.
     pub q: Option<String>,
     /// One ADL release, `1.4` or `2`.
     pub adl: Option<String>,
-    /// Only the templates in use, or only those not in use.
+    /// Only the definitions in use, or only those not in use.
     pub in_use: Option<bool>,
     /// The zero-based page.
     pub page: Option<u32>,
@@ -80,7 +80,7 @@ async fn listing(
     credential: &Credential,
     narrowing: &Narrowing,
     window: Window,
-) -> Result<Listing, CdrError> {
+) -> Result<Listing<Row>, CdrError> {
     let (adl14, adl2, in_use) = try_join3(
         cdr.templates(credential, Adl::Adl14),
         cdr.templates(credential, Adl::Adl2),
@@ -112,7 +112,7 @@ async fn listing(
 pub async fn index(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
-    Query(query): Query<TemplateQuery>,
+    Query(query): Query<DefinitionQuery>,
 ) -> Page {
     let window = Window::new(query.page, query.size);
     let term = query.q.unwrap_or_default().trim().to_owned();
