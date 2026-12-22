@@ -31,6 +31,11 @@ use crate::views::part::Part;
 use crate::views::patients::PAGE_SIZES;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/audit", index);
+}
+
 /// What a page of the trail asks for: a range of days, two filters and a
 /// page.
 #[derive(Debug, Default, Deserialize)]

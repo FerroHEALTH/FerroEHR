@@ -411,7 +411,7 @@ type Party = {
     _type: string;
     uid: { value: string };
     identities: { details: { items?: { value?: { value?: string } }[] } }[];
-    relationships?: unknown[];
+    relationships?: { target: { id: { value: string } } }[];
 };
 
 /** The invented parties a party query keeps: its root class, a name part and whether one has a relationship. */
@@ -423,6 +423,18 @@ function partyPage(aql: string, parameters: Record<string, string>) {
     const root = /CONTAINS (\w+) p|FROM (\w+) p/.exec(aql);
     const kind = root?.[1] ?? root?.[2] ?? 'PARTY';
     const part = (parameters.name ?? '').replaceAll('*', '').toLowerCase();
+    // A party page names its party, the parties that point to it and those it points to by their ids.
+    const ids = Object.entries(parameters)
+        .filter(([key]) => key === 'uid' || /^p\d+$/.test(key))
+        .map(([, value]) => value.replace('::*', ''));
+    if (ids.length > 0 || parameters.party) {
+        const named = set.rows.filter(([party]) =>
+            parameters.party
+                ? (party.relationships ?? []).some((relationship) => relationship.target.id.value === parameters.party)
+                : ids.some((id) => party.uid.value.startsWith(`${id}::`)),
+        );
+        return { columns: set.columns, rows: named };
+    }
     const rows = set.rows.filter(([party]) => {
         const words = (party.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');
         return (
@@ -446,6 +458,9 @@ function demographicParty(kind: string, uid: string): unknown {
     const set = JSON.parse(readFileSync(new URL('parties.json', fixtures), 'utf8')) as { rows: [Party][] };
     return set.rows.map(([party]) => party).find((party) => party.uid.value.startsWith(`${uid}::`));
 }
+
+/** A party's revision history, below the root. */
+const PARTY_HISTORY = /^openehr\/v1\/demographic\/versioned_party\/[0-9a-f-]+\/revision_history$/;
 
 /** The body of `request`, read whole. */
 async function body(request: IncomingMessage): Promise<string> {
@@ -648,6 +663,11 @@ const server = createServer((request, response) => {
         if (request.method === 'GET' && below !== null && EHR_STATUS.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('ehr-status.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && PARTY_HISTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('party-history.json', fixtures)));
             return;
         }
         const demographic = below === null ? null : DEMOGRAPHIC.exec(below);

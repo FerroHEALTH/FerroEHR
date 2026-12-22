@@ -33,6 +33,7 @@ mod ehrs;
 mod help;
 #[cfg(test)]
 mod parties;
+mod party;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]
