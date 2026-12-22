@@ -86,6 +86,14 @@ services:
     environment: *hospital-env
   ferrosmart-clients:
     command: [client, apply, $(hs_document_paths)]
+  # The viewer launches the hospital's app from a record (#7779), through
+  # FerroSMART's EHR launch under its own client.
+  ferroehr-viewer:
+    environment:
+      FERROEHR_VIEWER__LAUNCH__RESOURCE: 
+      FERROEHR_VIEWER__LAUNCH__APP__0__NAME: Hospital app
+      FERROEHR_VIEWER__LAUNCH__APP__0__CLIENT_ID: 
+      FERROEHR_VIEWER__LAUNCH__APP__0__LAUNCH_URL: 
   # Grants the SCIM client \`hospital-scim\` scim_provision in the CDR for
   # FerroSMART's binding issuer, on the operator's authority, as the
   # quickstart's ferroehr-grant does for its own client.
@@ -126,24 +134,26 @@ hospital_files() {
     -f "$(hospital_overlay "$PROBE_TMP/hospital.yml")")
 }
 
-hdc() { dc "${HOSPITAL_FILES[@]}" --profile replicas --profile s3 "$@"; }
+hdc() { dc "${HOSPITAL_FILES[@]}" --profile replicas --profile s3 --profile viewer "$@"; }
 
 # Brings the whole stack up on fresh volumes, its EHR subjects named in
 # `namespace` for FerroSMART's picker: the upstream provider, FerroSMART, both
-# instances, the bucket, the provisioning of the Basic user and
+# instances, the viewer, the bucket, the provisioning of the Basic user and
 # the grant of the SCIM client, all at once, since an instance reads
 # FerroSMART's metadata in the background and is ready once it has.
 hospital_up() {
   local namespace="${1:-demographic}"
   export FERROEHR_REPLICA_PORT="$HOSPITAL_REPLICA_PORT"
   hs_export "$namespace"
+  FERROEHR_VIEWER_APP_KEY="$(openssl rand -base64 32)"
+  export FERROEHR_VIEWER_APP_KEY
   # The overlay changes the identity issuer that both instances share a
   # network namespace with, so the quickstart goes down first, its volumes
   # with it: the hospital starts on a database of its own.
   hdc down -v --remove-orphans >/dev/null 2>&1 || true
   hs_prepare "$namespace" || return 1
   # shellcheck disable=SC2046 # one word per service
-  hdc up -d --wait $(hs_upstream_services) ferrosmart ferroehr ferroehr-2 \
+  hdc up -d --wait $(hs_upstream_services) ferrosmart ferroehr ferroehr-2 ferroehr-viewer \
     seaweedfs seaweedfs-init ferroehr-provision >/dev/null 2>&1
   hdc up ferroehr-grant-ferrosmart >/dev/null 2>&1
   wait_http "$HS_ISSUER/.well-known/smart-configuration" 60 \
@@ -1135,6 +1145,7 @@ probes_hospital() {
   hospital_care_and_consent
   hospital_scim_lifecycle
   hospital_portal
+  hospital_ehr_launch
   hospital_log
   hospital_pixm
 
@@ -1497,6 +1508,58 @@ hospital_portal() {
   h_read 1 "pt:frank:$eva" "$eva" c_vitals "" 200 "" "Frank reads Eva's vital signs"
   h_read 2 "pt:frank:$eva" "$eva" c_mental "" 403 refused-consent-denied "Frank reads Eva's mental-health note"
   h_read 1 "pt:frank:$eva" "$gina" c_gina "" 403 refused-not-represented "Frank reads Gina's record"
+  probe_done
+}
+
+# The EHR launch from a record in the viewer (#7779): Dr. Jansen signs in to
+# the viewer through FerroSMART, and the record's Open in item registers Eva's
+# EHR at FerroSMART's launch API and sends the browser to the app with `iss`
+# and `launch` (SMART App Launch 2.2.0, Launch App: EHR Launch); the app then
+# takes her through FerroSMART, and the token response carries the EHR in
+# context (FerroSMART docs/architecture.md §13.17).
+hospital_ehr_launch() {
+  probe "P-HOSP-EHR-LAUNCH" "$PROBE_WORKING" "server" "#7779 #5832" \
+    "a record's Open in item in the viewer launches the app for Eva's EHR, and its token response carries that EHR"
+  local eva viewer location code launch iss answer response
+  eva="$(hv ehr_eva)"
+  viewer="http://localhost:${FERROEHR_VIEWER_PORT:-3000}"
+  HS_JAR="$(mktemp "$PROBE_TMP/viewer.XXXXXX")"
+  location="$(hs_redirect "$viewer/login")"
+  if ! location="$(hs_authorize anna "$location")"; then
+    probe_fail "Dr. Jansen signed in to the viewer" "the sign-in stopped"
+    rm -f "$HS_JAR" "$HS_JAR".*
+    probe_done
+    return 0
+  fi
+  hs_redirect "$location" >/dev/null
+  code="$(curl -s -o "$PROBE_TMP/launch-body" -D "$PROBE_TMP/launch-headers" -w '%{http_code}' \
+    -c "$HS_JAR" -b "$HS_JAR" -H 'Sec-Fetch-Site: same-origin' -H 'X-Inertia: true' \
+    -H 'X-Requested-With: XMLHttpRequest' --data-urlencode "app=$HS_APP" "$viewer/patients/$eva/launch")"
+  rm -f "$HS_JAR" "$HS_JAR".*
+  assert_eq 409 "$code" "the launch answers an Inertia external visit: $(head -c 300 "$PROBE_TMP/launch-body")"
+  if [[ "$code" != 409 ]]; then
+    local service
+    for service in ferroehr-viewer ferrosmart; do
+      echo "      log of $service:"
+      hdc logs --no-color --tail 10 "$service" 2>&1 | sed 's/^/        /'
+    done
+  fi
+  location="$(sed -nE 's/^[Xx]-[Ii]nertia-[Ll]ocation: *//p' "$PROBE_TMP/launch-headers" | tr -d '\r')"
+  assert_contains "$location" "$HS_LAUNCH_URL?" "the browser goes to the app's launch URL"
+  iss="$(hs_param iss "$location")"
+  launch="$(hs_param launch "$location")"
+  assert_eq "$HS_BASE" "$iss" "the launch names the openEHR base as iss"
+  if [[ -z "$launch" ]]; then
+    probe_fail "a launch value" "none in ${location:0:200}"
+    probe_done
+    return 0
+  fi
+  answer="$(hs_code_flow anna "launch openid patient/composition-*.rs" "$launch")"
+  response="$(jq -c '{ehrId, patient, scope}' <<<"$answer" 2>/dev/null)"
+  assert_eq "$eva" "$(jq -r '.ehrId // empty' <<<"$answer" 2>/dev/null)" \
+    "the app's token response carries Eva's EHR: ${response:-${answer:0:300}}"
+  assert_contains "$(jq -r '.scope // empty' <<<"$answer" 2>/dev/null)" "launch" \
+    "the app keeps the launch scope"
   probe_done
 }
 
