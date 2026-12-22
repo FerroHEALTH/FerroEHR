@@ -20,6 +20,7 @@ import {
 import { Head, Link } from '@inertiajs/react';
 import { ChevronLeftIcon } from 'lucide-react';
 
+import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
@@ -79,7 +80,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                 {detail.grants.map((grant, index) => (
                                                     <TableRow key={`${grant.operation}-${index}`}>
                                                         <TableCell className="font-mono text-sm">
-                                                            {grant.operation}
+                                                            <Codes codes={[grant.operation]} />
                                                         </TableCell>
                                                         <TableCell className="font-mono text-sm">
                                                             {grant.qualifiers.length === 0 ? (
@@ -87,7 +88,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                                     {t.noCondition}
                                                                 </span>
                                                             ) : (
-                                                                grant.qualifiers.map(written).join(', ')
+                                                                <Codes codes={grant.qualifiers.map(written)} />
                                                             )}
                                                         </TableCell>
                                                         <TableCell oneLine>{validity(grant.validity)}</TableCell>

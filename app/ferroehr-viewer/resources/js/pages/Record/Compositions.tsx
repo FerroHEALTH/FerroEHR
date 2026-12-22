@@ -14,6 +14,7 @@ import {
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -98,7 +99,9 @@ export default function RecordCompositions({
             meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (
-                <span className="text-muted-foreground font-mono text-[13px]">{row.original.template ?? ''}</span>
+                <span className="text-muted-foreground font-mono text-[13px]">
+                    <Codes codes={row.original.template ? [row.original.template] : []} />
+                </span>
             ),
         },
         {

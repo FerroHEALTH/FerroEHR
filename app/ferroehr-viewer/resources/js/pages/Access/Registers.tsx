@@ -42,25 +42,48 @@ export default function Registers({ registers }: Readonly<Props>) {
                         <TableHeader>
                             <TableRow>
                                 <TableHead scope="col">{t.register}</TableHead>
-                                <TableHead scope="col">{t.source}</TableHead>
+                                <TableHead scope="col" phone="under">
+                                    {t.source}
+                                </TableHead>
                                 <TableHead scope="col" className="text-right">
                                     {t.entries}
                                 </TableHead>
-                                <TableHead scope="col">{t.changed}</TableHead>
+                                <TableHead scope="col" phone="under">
+                                    {t.changed}
+                                </TableHead>
                                 <TableHead scope="col">{t.state}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {registers.map(({ register, held }) => (
                                 <TableRow key={register}>
-                                    <TableCell className="font-medium">{t.registers[register]}</TableCell>
-                                    <TableCell className="text-muted-foreground">{t.sources[register]}</TableCell>
+                                    <TableCell
+                                        className="font-medium"
+                                        under={[
+                                            { label: t.source, value: t.sources[register] },
+                                            ...(held.state === 'read'
+                                                ? [
+                                                      {
+                                                          label: t.changed,
+                                                          value: held.value.changed
+                                                              ? moment(held.value.changed)
+                                                              : t.never,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ]}
+                                    >
+                                        {t.registers[register]}
+                                    </TableCell>
+                                    <TableCell phone="under" className="text-muted-foreground">
+                                        {t.sources[register]}
+                                    </TableCell>
                                     {held.state === 'read' ? (
                                         <>
                                             <TableCell oneLine className="text-right tabular-nums">
                                                 {number(held.value.entries)}
                                             </TableCell>
-                                            <TableCell oneLine className="text-muted-foreground">
+                                            <TableCell phone="under" oneLine className="text-muted-foreground">
                                                 {held.value.changed ? moment(held.value.changed) : t.never}
                                             </TableCell>
                                             <TableCell oneLine>

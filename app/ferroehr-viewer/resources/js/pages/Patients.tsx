@@ -142,7 +142,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         {
             id: 'lastCommit',
             header: t.lastCommit,
-            meta: { oneLine: true, phone: 'hide' },
+            meta: { phone: 'hide' },
             enableSorting: false,
             cell: ({ row }) => (row.original.lastCommitted ? recent(row.original.lastCommitted, patients.now) : ''),
         },
@@ -204,7 +204,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                         </>
                     }
                     optionalColumns={['born', 'sex', 'subject', 'ehr', 'compositions', 'lastCommit']}
-                    hiddenColumns={[]}
+                    hiddenColumns={['ehr']}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
                     rowActions={(row) => [

@@ -5,6 +5,7 @@ import {
     Badge,
     DataTable,
     DataTableFacet,
+    KeyText,
     Label,
     Switch,
     useFormat,
@@ -120,7 +121,7 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
         {
             id: 'reached',
             header: t.reached,
-            cell: entryCell((row) => words.reached(row.reached)),
+            cell: entryCell((row) => <KeyText text={words.reached(row.reached)} />),
             meta: { phone: 'hide' },
         },
         {

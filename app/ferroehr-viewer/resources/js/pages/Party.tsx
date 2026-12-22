@@ -85,8 +85,10 @@ type PartyProps = {
     details: Details | null;
 };
 
-/** A column: its title, and whether it holds short values on one line. */
-type Column = { title: string; oneLine?: boolean };
+/**
+ * A column: its title, whether it holds short values on one line, and whether a phone writes
+ * it under the first cell. */
+type Column = { title: string; oneLine?: boolean; under?: boolean };
 
 /** A table of `head` over `rows`, the shape every list of this page takes. */
 function Rows({ caption, head, rows }: Readonly<{ caption: string; head: Column[]; rows: ReactNode[][] }>) {
@@ -95,8 +97,10 @@ function Rows({ caption, head, rows }: Readonly<{ caption: string; head: Column[
             <TableCaption className="sr-only">{caption}</TableCaption>
             <TableHeader>
                 <TableRow>
-                    {head.map(({ title }) => (
-                        <TableHead key={title}>{title}</TableHead>
+                    {head.map(({ title, under }) => (
+                        <TableHead key={title} phone={under ? 'under' : undefined}>
+                            {title}
+                        </TableHead>
                     ))}
                 </TableRow>
             </TableHeader>
@@ -105,7 +109,18 @@ function Rows({ caption, head, rows }: Readonly<{ caption: string; head: Column[
                     // The rows are drawn once from the server's order and never reordered.
                     <TableRow key={row}>
                         {cells.map((cell, column) => (
-                            <TableCell key={column} oneLine={head[column]?.oneLine}>
+                            <TableCell
+                                key={column}
+                                oneLine={head[column]?.oneLine}
+                                phone={head[column]?.under ? 'under' : undefined}
+                                under={
+                                    column === 0
+                                        ? head.flatMap((other, at) =>
+                                              other.under ? [{ label: other.title, value: cells[at] }] : [],
+                                          )
+                                        : undefined
+                                }
+                            >
                                 {cell}
                             </TableCell>
                         ))}

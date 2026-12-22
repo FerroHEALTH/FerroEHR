@@ -14,6 +14,7 @@ import {
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { useValidity, written } from '@/lib/grants';
@@ -104,33 +105,39 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
         {
             id: 'performer',
             header: t.performedBy,
+            meta: { phone: 'under' },
             cell: ({ row }) =>
                 row.original.performer.name ?? <span className="text-muted-foreground">{t.unnamed}</span>,
         },
         {
             id: 'grants',
             header: t.grants,
-            cell: ({ row }) => <span className="font-mono text-sm">{row.original.operations.join(', ')}</span>,
+            cell: ({ row }) => (
+                <span className="font-mono text-sm">
+                    <Codes codes={row.original.operations} />
+                </span>
+            ),
         },
         {
             id: 'qualifier',
             header: t.qualifier,
+            meta: { phone: 'under' },
             cell: ({ row }) => (
                 <span className="text-muted-foreground font-mono text-sm">
-                    {row.original.qualifiers.map(written).join(', ')}
+                    <Codes codes={row.original.qualifiers.map(written)} />
                 </span>
             ),
         },
         {
             id: 'valid',
             header: t.valid,
-            meta: { oneLine: true },
+            meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) => validity(row.original.validity),
         },
         {
             id: 'inForce',
             header: t.inForce,
-            meta: { oneLine: true },
+            meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) => (
                 <StatusBadge tone={row.original.inForce ? 'ok' : 'neutral'}>
                     {row.original.inForce ? t.yes : t.ended}
@@ -144,11 +151,13 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
         {
             id: 'client',
             header: t.clientId,
+            meta: { phone: 'under' },
             cell: ({ row }) => <span className="font-mono text-sm">{row.original.clientId}</span>,
         },
         {
             id: 'issuer',
             header: t.issuer,
+            meta: { phone: 'under' },
             cell: ({ row }) => <span className="text-muted-foreground font-mono text-sm">{row.original.issuer}</span>,
         },
         { id: 'actsFor', header: t.actsFor, cell: ({ row }) => row.original.actsFor.join(', ') },

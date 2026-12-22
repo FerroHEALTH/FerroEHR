@@ -18,6 +18,7 @@ import {
 } from '@ferrohealth/ui';
 import { Head, router, usePage } from '@inertiajs/react';
 
+import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
@@ -136,7 +137,13 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
             header: t.event,
             enableSorting: false,
             cell: ({ row }) =>
-                row.original.operation ? <code className="font-mono text-xs">{row.original.operation}</code> : '',
+                row.original.operation ? (
+                    <code className="font-mono text-xs">
+                        <Codes codes={[row.original.operation]} />
+                    </code>
+                ) : (
+                    ''
+                ),
             meta: { phone: 'hide' },
         },
         {

@@ -40,21 +40,31 @@ export function VersionsCard({ revisions, system }: Readonly<{ revisions: Part<R
                         <TableHeader>
                             <TableRow>
                                 <TableHead>{t.version}</TableHead>
-                                <TableHead>{t.committed}</TableHead>
-                                <TableHead>{t.committer}</TableHead>
+                                <TableHead phone="under">{t.committed}</TableHead>
+                                <TableHead phone="under">{t.committer}</TableHead>
                                 <TableHead>{t.change}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {revisions.value.map((revision) => (
                                 <TableRow key={revision.uid}>
-                                    <TableCell oneLine className="font-medium tabular-nums">
+                                    <TableCell
+                                        oneLine
+                                        className="font-medium tabular-nums"
+                                        under={[
+                                            {
+                                                label: t.committed,
+                                                value: revision.commit ? moment(revision.commit.committed) : '',
+                                            },
+                                            { label: t.committer, value: revision.commit?.committer ?? system },
+                                        ]}
+                                    >
                                         {revision.number === null ? '' : `v${revision.number}`}
                                     </TableCell>
-                                    <TableCell oneLine>
+                                    <TableCell phone="under" oneLine>
                                         {revision.commit ? moment(revision.commit.committed) : ''}
                                     </TableCell>
-                                    <TableCell>{revision.commit?.committer ?? system}</TableCell>
+                                    <TableCell phone="under">{revision.commit?.committer ?? system}</TableCell>
                                     <TableCell>
                                         {revision.commit
                                             ? (revision.commit.description ??

@@ -112,13 +112,19 @@ export default function RecordContributions({ ehrId, record, contributions, now 
         {
             id: 'committed',
             header: t.committed,
-            meta: { oneLine: true },
+            meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) => moment(row.original.committed),
         },
-        { id: 'committer', header: t.committer, cell: ({ row }) => committerOf(row.original) },
+        {
+            id: 'committer',
+            header: t.committer,
+            meta: { phone: 'under' },
+            cell: ({ row }) => committerOf(row.original),
+        },
         {
             id: 'change',
             header: t.changeColumn,
+            meta: { phone: 'under' },
             cell: ({ row }) => t.changes[row.original.change] ?? row.original.change,
         },
         {
@@ -134,7 +140,7 @@ export default function RecordContributions({ ehrId, record, contributions, now 
         {
             id: 'count',
             header: t.count,
-            meta: { oneLine: true },
+            meta: { oneLine: true, phone: 'hide' },
             cell: ({ row }) =>
                 row.original.versions.state === 'read' ? (
                     <span className="tabular-nums">{number(row.original.versions.value.length)}</span>

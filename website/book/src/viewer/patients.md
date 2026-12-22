@@ -14,7 +14,8 @@ Each row shows:
   characters masked. **Reveal** reads the whole id from the EHR's
   `EHR_STATUS` (ITS-REST 1.1.0, `GET /ehr/{ehr_id}/ehr_status`) and masks it
   again after 15 seconds.
-- **EHR id:** its first eight characters; the whole id is in the tooltip.
+- **EHR id:** its first eight characters, an optional column under **View**;
+  the whole id is in the tooltip.
 - **Compositions and Last commit:** the compositions the EHR holds and when
   one was last committed.
 - **Status:** *Queryable*, or *Not queryable* or *Not modifiable* as the
@@ -38,7 +39,7 @@ own credential, so it needs the CDR's admin API (`api.admin`) and, with
 reveal to its access log, with each EHR listed and each `PERSON` shown; see
 [the patient list](../operations-admin-apis.md#the-patient-list).
 
-![The patient list: each EHR with its patient, date of birth, sex, masked subject, EHR id, compositions, last commit and status](img/patients.png)
+![The patient list: each EHR with its patient, date of birth, sex, masked subject, compositions, last commit and status](img/patients.png)
 
 [The same page in the dark theme](img/patients-dark.png)
 
