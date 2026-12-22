@@ -69,6 +69,7 @@ PAGE=docs/conformance/badges.md
 ground_of() {
   case "$1" in
     https://github.com/FerroHEALTH/FerroEHR/issues/5002) echo "the authenticated committer, EHDS Annex II 3.1" ;;
+    https://github.com/FerroHEALTH/FerroEHR/issues/7825) echo "the unit suffix of ITS-REST master, SPECPR-526" ;;
     *) return 1 ;;
   esac
 }
@@ -99,7 +100,8 @@ instrument_of() {
 }
 
 # Prints the case of each red row the summary $1 details under its heading
-# `## $2`, one per line.
+# `## $2`, one per line. A row that several options select is detailed under
+# each of them and counted once in the Summary table, so it is printed once.
 red_cases() {
   local summary="$1" part="$2"
   awk -v part="## $part" '
@@ -107,8 +109,11 @@ red_cases() {
     inside && /<summary><b>(Failed|Errored|Inconclusive)<\/b>: <code>/ {
       line = $0
       sub(/.*<code>/, "", line)
+      row = line
       sub(/<\/code>.*/, "", line)
-      print line
+      sub(/.*<\/code> row /, "", row)
+      sub(/[^0-9].*/, "", row)
+      if (!seen[line, row]++) print line
     }
   ' "$summary"
 }
@@ -249,7 +254,7 @@ render() {
     printf 'with them.\n\n'
     printf '| Badge | Count | The rest | Record |\n|---|---|---|---|\n'
     cat "$rows"
-    printf '\n## The deviation\n\n'
+    printf '\n## The deviations\n\n'
     printf 'The red BASE rows, in the released and the development record, are one\n'
     printf 'deliberate deviation: the server records the authenticated caller as the\n'
     printf 'committer and refuses a stated committer that names someone else, where\n'
@@ -257,7 +262,12 @@ render() {
     printf 'Annex II 3.1 and Art. 13(4), the decision\n'
     printf '[#5002](https://github.com/FerroHEALTH/FerroEHR/issues/5002) and the upstream\n'
     printf 'report [#5019](https://github.com/FerroHEALTH/FerroEHR/issues/5019)\n'
-    printf '([Known deviations](https://ferroehr.eu/docs/latest/conformance.html#known-deviations)).\n'
+    printf '([Known deviations](https://ferroehr.eu/docs/latest/conformance.html#known-deviations)).\n\n'
+    printf 'The red OPTIONS rows, in both records, are another: the server writes the unit\n'
+    printf 'of a quantity in FLAT and STRUCTURED as `|units`, the suffix ITS-REST master\n'
+    printf 'gives it (SPECPR-526), where Release-1.1.0 reads `|unit`. The decision is\n'
+    printf '[#7825](https://github.com/FerroHEALTH/FerroEHR/issues/7825) and the upstream\n'
+    printf 'report [#8012](https://github.com/FerroHEALTH/FerroEHR/issues/8012).\n'
   } > "$dir/badges.md"
   rm -f "$rows"
 }
@@ -308,6 +318,10 @@ if [[ "$mode" == self-test ]]; then
   grep -qF '| 1 failed beside the deviations |' "$tmp/rows" ||
     { echo "self-test: the development OPTIONS page row names no other failure" >&2; exit 1; }
   [[ "$(jq -r .label "$tmp/devoptions.json")" == "OPTIONS development" ]] || { echo "self-test: the development label" >&2; exit 1; }
+  sed 's|^<summary><b>Failed</b>: <code>c/y</code> row 0, option z</summary>$|&\
+<summary><b>Failed</b>: <code>c/y</code> row 0, option w</summary>|' "$tmp/dev.md" > "$tmp/twice.md"
+  [[ "$(red_cases "$tmp/twice.md" OPTIONS)" == "c/y" && "$(red_cases "$tmp/summary.md" BASE | wc -l | tr -d " ")" == 2 ]] ||
+    { echo "self-test: a row two options select is not one row, or two rows of a case are not two" >&2; exit 1; }
   printf '{"deviations":[{"case":"a/x","decision":"https://example.org/other"}]}' > "$tmp/other.json"
   if openehr_badge "$tmp/x.json" BASE "$tmp/summary.md" "$tmp/other.json" released "$tmp/rows" r.md 2> /dev/null; then
     echo "self-test: a deviation with an unknown ground passed" >&2
