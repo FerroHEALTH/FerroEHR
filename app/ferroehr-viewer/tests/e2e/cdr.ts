@@ -24,6 +24,7 @@ const answers = new Map<string, string>([
     ['GET openehr/v1/definition/template/adl1.4', 'templates-adl1.4.json'],
     ['GET openehr/v1/definition/template/adl2', 'templates-adl2.json'],
     ['GET openehr/v1/definition/query', 'stored-queries.json'],
+    ['GET extensions/v1/access/purposes', 'access-purposes.json'],
     ['GET extensions/v1/admin/retention/policy', 'retention-policy.json'],
     ['GET extensions/v1/admin/retention/due', 'retention-due.json'],
     [
@@ -727,7 +728,9 @@ const server = createServer((request, response) => {
         }
         const ehr = request.method === 'GET' && below !== null ? RECORD.exec(below) : null;
         if (ehr) {
-            const refused = ehr[1] === REFUSED_EHR;
+            // The access policy of the invented CDR admits a treatment with a reason, and no emergency.
+            const admitted = request.headers['x-purpose-of-use'] === 'TREAT' && request.headers['x-access-reason'];
+            const refused = ehr[1] === REFUSED_EHR && !admitted;
             response.writeHead(refused ? 403 : 200, headers);
             response.end(
                 refused

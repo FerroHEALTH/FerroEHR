@@ -3,7 +3,9 @@
 
 //! The gate in front of every page: a request without a live session goes
 //! to the sign-in page, or to the session-expired page when its cookie
-//! named a session that ended. A request with one carries the user's
+//! named a session that ended.
+//!
+//! A request with one carries the user's
 //! credential on, with the purpose of use they chose and, on the pages of a
 //! record they stated a reason for, that reason.
 
