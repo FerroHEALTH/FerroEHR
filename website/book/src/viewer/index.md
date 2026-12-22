@@ -28,14 +28,14 @@ build your own EHR on the CDR.
 - **[Access policy](access.md)**, at `/access-policy/grants` and
   `/access-policy/registers`: the roles and system agents that hold grants,
   one role with its grants and versions, and the registers the policy reads.
-- **[Server](server.md)**, at `/server`, `/server/health` and
+- **[Server](server.md)**, at `/server`, `/server/health`,
   `/server/api`, `/server/metrics`, `/server/activity`, `/server/logging`,
   `/server/repository`, `/server/identity` and `/server/integrity`: the
   CDR's production safeguards, readiness, components, build and licence,
   each check of its readiness probe, its interfaces and SMART configuration,
-  its traffic and gauges, what it does now, its log filter with Apply and Reset, the repository's identity and
-  contents, the refused patient identity messages with Retry and Settle, and
-  the storage integrity sweep.
+  its traffic and gauges, what it does now, its log filter with Apply and
+  Reset, the repository's identity and contents, the refused patient
+  identity messages with Retry and Settle, and the storage integrity sweep.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they
