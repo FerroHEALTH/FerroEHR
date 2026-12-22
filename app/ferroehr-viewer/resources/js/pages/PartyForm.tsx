@@ -11,6 +11,8 @@ import {
     FieldError,
     FieldGroup,
     FieldLabel,
+    FieldLegend,
+    FieldSet,
     Input,
     PageHeader,
     SegmentedChoice,
@@ -126,8 +128,14 @@ function Fields({
             <FieldGroup>
                 <RefusalAlert code={errors.cdr} />
                 {errors.version ? <FieldError>{t.errors[errors.version]}</FieldError> : null}
-                {uid ? null : (
-                    <Field data-invalid={errors.kind ? true : undefined}>
+                {uid ? (
+                    <Field className="sm:max-w-[calc(50%-0.5rem)]">
+                        <FieldLabel htmlFor="kind">{t.kind}</FieldLabel>
+                        <Input id="kind" disabled value={kinds[form.data.kind] ?? form.data.kind} />
+                    </Field>
+                ) : (
+                    <FieldSet data-invalid={errors.kind ? true : undefined} className="items-start">
+                        <FieldLegend variant="label">{t.kind}</FieldLegend>
                         <SegmentedChoice
                             label={t.kind}
                             name="kind"
@@ -136,7 +144,7 @@ function Fields({
                             onChange={(kind) => form.setData({ ...form.data, kind: kind as Kind, partOf: '' })}
                         />
                         {errors.kind ? <FieldError>{t.errors.kind}</FieldError> : null}
-                    </Field>
+                    </FieldSet>
                 )}
                 <div className="grid gap-4 sm:grid-cols-2">
                     {field('name', t.name, t.namePlaceholder)}
