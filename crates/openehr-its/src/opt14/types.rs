@@ -757,7 +757,7 @@ pub struct CPrimitiveObject {
     /// The `node_id` attribute/element of the OPT `C_PRIMITIVE_OBJECT` XSD type.
     pub node_id: String,
     /// The `item` attribute/element of the OPT `C_PRIMITIVE_OBJECT` XSD type.
-    pub item: Box<CPrimitive>,
+    pub item: Option<Box<CPrimitive>>,
 }
 
 /// openEHR AOM/OPT `C_QUANTITY_ITEM`.

@@ -112,8 +112,14 @@ they are:
   read past, and `true` is refused, because AOM 1.4 cannot express a negated
   match.
 
-A `C_PRIMITIVE_OBJECT` must hold its `item`. A template without one is refused
-with **400**, naming the element and its line.
+A template is judged by the schema of its own namespace. Two rules hold only for
+a template in the `http://schemas.openehr.org/v2` namespace, and an upload that
+breaks one is refused with **400**, naming the element:
+
+- Under the `development` profile, a `C_PRIMITIVE_OBJECT` must hold its `item`.
+- An ordinal or scale symbol must not carry an empty `formatting`.
+
+The upload makes these checks. A template that is already stored keeps working.
 
 ## Uploading ADL 2 artefacts
 

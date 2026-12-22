@@ -97,6 +97,22 @@ pub(crate) fn am_files(v2_root: &Path) -> Vec<std::path::PathBuf> {
     AM_FILES.iter().map(|f| v2_root.join(f)).collect()
 }
 
+/// The AM/OPT 1.4 closure of the v1 bundle, whose documents the same model
+/// reads.
+const AM_FILES_V1: &[&str] = &[
+    "Template.xsd",
+    "OpenehrProfile.xsd",
+    "Archetype.xsd",
+    "Resource.xsd",
+    "BaseTypes.xsd",
+];
+
+/// Resolve the v1 AM/OPT 1.4 closure under the `ALL/` bundle dir.
+#[must_use]
+pub(crate) fn am_files_v1(all_dir: &Path) -> Vec<std::path::PathBuf> {
+    AM_FILES_V1.iter().map(|f| all_dir.join(f)).collect()
+}
+
 /// The type names the files under a directory named `dir` declare, for a
 /// closure that includes whole RM and BASE documents beside its own.
 ///

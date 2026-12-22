@@ -468,18 +468,20 @@ fn declare_json_serde_module(
 
 /// Renders one XSD-driven constraint-model module (`types.rs`, `impls.rs`,
 /// `mod.rs`) for `crates/openehr-its/src/<dir>`; shared types resolve to the
-/// generated `openehr-base`/`openehr-rm` impls.
+/// generated `openehr-base`/`openehr-rm` impls. `older` is the closure of an
+/// earlier namespace the module also reads.
 ///
 /// # Errors
 /// Returns an error if the XSD closure cannot be parsed.
 fn render_xsd_model(
     paths: &SpecPaths,
     files: &[PathBuf],
+    older: &[PathBuf],
     dir: &str,
     target: &'static emit_opt::ModelTarget,
     module: &emit_opt::ModuleSpec,
 ) -> Result<XsdEmission, Box<dyn std::error::Error>> {
-    let xsd = emit_opt_shapes::load_closure(files)?;
+    let xsd = emit_opt_shapes::load_closure(files, older)?;
     let model = emit_opt::OptModel::new(&xsd, &paths.base, &paths.rm, target);
     let mut unmatched = Vec::new();
     let bodies = [
@@ -514,6 +516,7 @@ pub(crate) fn render_opt_files() -> Result<XsdEmission, Box<dyn std::error::Erro
     render_xsd_model(
         &current_spec_paths()?,
         &xsd_files::am_files(Path::new(XSD_V2_DIR)),
+        &xsd_files::am_files_v1(Path::new(XSD_V1_DIR)),
         "opt14",
         &emit_opt::OPT_TARGET,
         &emit_opt::OPT_MODULE,
@@ -540,6 +543,7 @@ pub(crate) fn render_aom2_files() -> Result<XsdEmission, Box<dyn std::error::Err
     let mut persistent = render_xsd_model(
         &paths,
         &xsd_files::aom2_files(aom2_dir),
+        &[],
         "aom2",
         &emit_opt::AOM2_TARGET,
         &emit_opt::AOM2_MODULE,
@@ -547,6 +551,7 @@ pub(crate) fn render_aom2_files() -> Result<XsdEmission, Box<dyn std::error::Err
     let mut model = render_xsd_model(
         &paths,
         &xsd_files::aom2_model_files(aom2_dir),
+        &[],
         "aom2_model",
         &emit_opt::AOM2_MODEL_TARGET,
         &emit_opt::AOM2_MODEL_MODULE,

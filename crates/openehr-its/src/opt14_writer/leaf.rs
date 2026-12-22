@@ -34,7 +34,13 @@ pub(super) fn narrows(
     let check = Check { site };
     match (archetype, given) {
         (CObject::CPrimitiveObject(archetype), CObject::CPrimitiveObject(given)) => {
-            check.primitive(&archetype.item, &given.item)
+            match (archetype.item.as_deref(), given.item.as_deref()) {
+                (None, _) => Ok(()),
+                (Some(archetype), Some(given)) => check.primitive(archetype, given),
+                (Some(archetype), None) => {
+                    Err(check.widening("leaf constraint", "any".to_owned(), kind_of(archetype)))
+                }
+            }
         }
         (CObject::CCodePhrase(archetype), CObject::CCodePhrase(given)) => {
             check.code_phrase(archetype, given)

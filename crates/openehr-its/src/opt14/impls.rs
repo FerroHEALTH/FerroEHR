@@ -2917,7 +2917,9 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::CPrimitiveObject {
         self.occurrences
             .write_xml(w, "occurrences", Some("IntervalOfInteger"))?;
         self.node_id.write_xml(w, "node_id", Some(""))?;
-        self.item.write_xml(w, "item", Some("C_PRIMITIVE"))?;
+        if let Some(v) = &self.item {
+            v.write_xml(w, "item", Some("C_PRIMITIVE"))?;
+        }
         w.write_end(tag)?;
         Ok(())
     }
@@ -2976,7 +2978,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CPrimitiveObject {
                 upper: Some(1),
             }),
             node_id: __node_id.unwrap_or(String::new()),
-            item: __item.ok_or_else(|| reader.missing_child("C_PRIMITIVE_OBJECT", "item"))?,
+            item: __item,
         })
     }
 }
@@ -5105,7 +5107,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::OrdinalSymbolCodedTex
                         __hyperlink = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "formatting" => {
-                        __formatting = Some(crate::xml::runtime::read_nonempty_text(reader, &__c)?);
+                        __formatting = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "mappings" => {
                         __mappings.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);

@@ -120,7 +120,7 @@ pub(crate) fn string_constraint(co: &CObject) -> Option<Box<WebTemplateInput>> {
     let CObject::CPrimitiveObject(p) = co else {
         return None;
     };
-    let item = p.item.as_ref();
+    let item = p.item.as_deref()?;
     let CPrimitive::CString(cs) = item else {
         return None;
     };
@@ -699,7 +699,7 @@ pub(crate) fn attribute_children(a: &CAttribute) -> &[CObject] {
 /// The first `C_PRIMITIVE` constrained under the named attribute.
 pub(crate) fn primitive_under<'a>(co: &'a CObject, name: &str) -> Option<&'a CPrimitive> {
     attr_children(co, name).find_map(|child| match child {
-        CObject::CPrimitiveObject(p) => Some(p.item.as_ref()),
+        CObject::CPrimitiveObject(p) => p.item.as_deref(),
         _ => None,
     })
 }

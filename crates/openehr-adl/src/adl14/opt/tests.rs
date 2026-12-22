@@ -323,7 +323,7 @@ fn temporal_range_and_pattern_both_carried() {
         rm_type_name: "DURATION".to_owned(),
         occurrences: unbounded_occurrences(),
         node_id: String::new(),
-        item: Box::new(opt14::types::CPrimitive::CDuration(
+        item: Some(Box::new(opt14::types::CPrimitive::CDuration(
             opt14::types::CDuration {
                 pattern: Some("PTH".to_owned()),
                 range: Some(opt14::types::Intervalofduration {
@@ -336,7 +336,7 @@ fn temporal_range_and_pattern_both_carried() {
                 }),
                 assumed_value: Some("PT1H".to_owned()),
             },
-        )),
+        ))),
     };
     let mut cx = test_cx();
     let CObject::CDuration(d) = map_primitive_object(&node, &mut cx) else {
@@ -362,19 +362,21 @@ fn date_pattern_plus_range_keeps_range_and_reports() {
         rm_type_name: "DATE".to_owned(),
         occurrences: unbounded_occurrences(),
         node_id: String::new(),
-        item: Box::new(opt14::types::CPrimitive::CDate(opt14::types::CDate {
-            pattern: Some("yyyy-??-??".to_owned()),
-            timezone_validity: None,
-            range: Some(opt14::types::Intervalofdate {
-                lower_included: Some(true),
-                upper_included: Some(true),
-                lower_unbounded: false,
-                upper_unbounded: false,
-                lower: Some("2004-01-01".to_owned()),
-                upper: Some("2004-12-31".to_owned()),
-            }),
-            assumed_value: None,
-        })),
+        item: Some(Box::new(opt14::types::CPrimitive::CDate(
+            opt14::types::CDate {
+                pattern: Some("yyyy-??-??".to_owned()),
+                timezone_validity: None,
+                range: Some(opt14::types::Intervalofdate {
+                    lower_included: Some(true),
+                    upper_included: Some(true),
+                    lower_unbounded: false,
+                    upper_unbounded: false,
+                    lower: Some("2004-01-01".to_owned()),
+                    upper: Some("2004-12-31".to_owned()),
+                }),
+                assumed_value: None,
+            },
+        ))),
     };
     let mut cx = test_cx();
     let CObject::CDate(d) = map_primitive_object(&node, &mut cx) else {
@@ -393,12 +395,14 @@ fn date_pattern_plus_range_keeps_range_and_reports() {
     );
     // A pattern-only date keeps its pattern unreported.
     let pattern_only = opt14::types::CPrimitiveObject {
-        item: Box::new(opt14::types::CPrimitive::CDate(opt14::types::CDate {
-            pattern: Some("yyyy-??-??".to_owned()),
-            timezone_validity: None,
-            range: None,
-            assumed_value: None,
-        })),
+        item: Some(Box::new(opt14::types::CPrimitive::CDate(
+            opt14::types::CDate {
+                pattern: Some("yyyy-??-??".to_owned()),
+                timezone_validity: None,
+                range: None,
+                assumed_value: None,
+            },
+        ))),
         ..node
     };
     let mut cx = test_cx();
@@ -422,11 +426,13 @@ fn integer_and_real_lists_become_point_intervals() {
         rm_type_name: "INTEGER".to_owned(),
         occurrences: unbounded_occurrences(),
         node_id: String::new(),
-        item: Box::new(opt14::types::CPrimitive::CInteger(opt14::types::CInteger {
-            list: vec![1, 2, 3],
-            range: None,
-            assumed_value: None,
-        })),
+        item: Some(Box::new(opt14::types::CPrimitive::CInteger(
+            opt14::types::CInteger {
+                list: vec![1, 2, 3],
+                range: None,
+                assumed_value: None,
+            },
+        ))),
     };
     let mut cx = test_cx();
     let CObject::CInteger(i) = map_primitive_object(&node, &mut cx) else {
@@ -437,11 +443,13 @@ fn integer_and_real_lists_become_point_intervals() {
 
     let real = opt14::types::CPrimitiveObject {
         rm_type_name: "REAL".to_owned(),
-        item: Box::new(opt14::types::CPrimitive::CReal(opt14::types::CReal {
-            list: vec![0.5, 1.5],
-            range: None,
-            assumed_value: None,
-        })),
+        item: Some(Box::new(opt14::types::CPrimitive::CReal(
+            opt14::types::CReal {
+                list: vec![0.5, 1.5],
+                range: None,
+                assumed_value: None,
+            },
+        ))),
         ..node
     };
     let CObject::CReal(r) = map_primitive_object(&real, &mut cx) else {
@@ -459,66 +467,57 @@ fn integer_and_real_lists_become_point_intervals() {
     assert_eq!(points, vec![Some(0.5), Some(1.5)]);
 }
 
-/// A `C_PRIMITIVE_OBJECT` whose item states no constraint converts to the
-/// unconstrained constraint of that item's type.
+/// An item-less `C_PRIMITIVE_OBJECT` converts to the unconstrained
+/// constraint of the primitive type its `rm_type_name` names, never to a
+/// `C_STRING` for a non-string type.
 #[test]
-fn unconstrained_primitive_keeps_its_type() {
-    use opt14::types::CPrimitive;
-    let node = |rm: &str, item: CPrimitive| opt14::types::CPrimitiveObject {
+fn itemless_primitive_keeps_its_type() {
+    let node = |rm: &str| opt14::types::CPrimitiveObject {
         rm_type_name: rm.to_owned(),
         occurrences: unbounded_occurrences(),
         node_id: String::new(),
-        item: Box::new(item),
+        item: None,
     };
-    let integer = CPrimitive::CInteger(opt14::types::CInteger {
-        list: Vec::new(),
-        range: None,
-        assumed_value: None,
-    });
-    let date = CPrimitive::CDate(opt14::types::CDate {
-        pattern: None,
-        timezone_validity: None,
-        range: None,
-        assumed_value: None,
-    });
-    let boolean = CPrimitive::CBoolean(opt14::types::CBoolean {
-        true_valid: true,
-        false_valid: true,
-        assumed_value: None,
-    });
-    let string = CPrimitive::CString(opt14::types::CString {
-        pattern: None,
-        list: Vec::new(),
-        list_open: None,
-        assumed_value: None,
-    });
     let mut cx = test_cx();
-    let CObject::CInteger(i) = map_primitive_object(&node("INTEGER", integer), &mut cx) else {
-        panic!("an unconstrained INTEGER must convert to a C_INTEGER");
+    let CObject::CInteger(i) = map_primitive_object(&node("INTEGER"), &mut cx) else {
+        panic!("an item-less INTEGER must convert to a C_INTEGER");
     };
     assert_eq!(i.rm_type_name, "INTEGER");
     assert!(i.constraint.as_ref().is_none_or(Vec::is_empty));
     assert!(i.assumed_value.is_none());
 
-    let CObject::CDate(d) = map_primitive_object(&node("DATE", date), &mut cx) else {
-        panic!("an unconstrained DATE must convert to a C_DATE");
+    let CObject::CDate(d) = map_primitive_object(&node("DATE"), &mut cx) else {
+        panic!("an item-less DATE must convert to a C_DATE");
     };
     assert_eq!(d.rm_type_name, "DATE");
     assert!(d.constraint.as_ref().is_none_or(Vec::is_empty));
     assert!(d.pattern_constraint.is_none());
 
-    let CObject::CBoolean(b) = map_primitive_object(&node("BOOLEAN", boolean), &mut cx) else {
-        panic!("an unconstrained BOOLEAN must convert to a C_BOOLEAN");
+    let CObject::CBoolean(b) = map_primitive_object(&node("BOOLEAN"), &mut cx) else {
+        panic!("an item-less BOOLEAN must convert to a C_BOOLEAN");
     };
     assert_eq!(b.constraint.as_deref(), Some([true, false].as_slice()));
 
     assert!(matches!(
-        map_primitive_object(&node("STRING", string), &mut cx),
+        map_primitive_object(&node("STRING"), &mut cx),
         CObject::CString(_)
     ));
     assert!(
         cx.notes.is_empty(),
         "a known primitive type is not reported"
+    );
+
+    // A name that is no AOM 1.4 primitive type: an unconstrained object of
+    // that type, reported in conversion_details.
+    let CObject::CComplexObject(_) = map_primitive_object(&node("DV_TEXT"), &mut cx) else {
+        panic!("an unknown primitive type must convert to an unconstrained object");
+    };
+    assert!(
+        cx.notes
+            .keys()
+            .any(|k| k.starts_with("primitive_without_item.DV_TEXT")),
+        "{:?}",
+        cx.notes
     );
 }
 
@@ -707,12 +706,14 @@ fn string_node(list: &[&str], pattern: Option<&str>) -> opt14::types::CPrimitive
         rm_type_name: "STRING".to_owned(),
         occurrences: unbounded_occurrences(),
         node_id: String::new(),
-        item: Box::new(opt14::types::CPrimitive::CString(opt14::types::CString {
-            pattern: pattern.map(str::to_owned),
-            list: list.iter().map(|s| (*s).to_owned()).collect(),
-            list_open: None,
-            assumed_value: None,
-        })),
+        item: Some(Box::new(opt14::types::CPrimitive::CString(
+            opt14::types::CString {
+                pattern: pattern.map(str::to_owned),
+                list: list.iter().map(|s| (*s).to_owned()).collect(),
+                list_open: None,
+                assumed_value: None,
+            },
+        ))),
     }
 }
 

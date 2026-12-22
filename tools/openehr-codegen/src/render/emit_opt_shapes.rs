@@ -4,7 +4,7 @@
 //! What the names of the generated constraint models rest on: the variants of
 //! a facet enum and the shapes of a choice content model.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::load::xsd::{XsdElem, XsdEnumFacet, XsdModel, XsdSimpleType, XsdType};
 use crate::load::xsd_files::declared_names;
@@ -63,17 +63,64 @@ const CHOICE_SHAPES: &[(&str, &[(&str, &str)])] = &[(
 /// Loads the closure a target is generated from: every schema type it reads,
 /// with the branches of each choice content model named. A closure that
 /// includes RM and BASE documents keeps only the types its `AM` ones lead to.
+/// `older` is the closure of an earlier namespace the same model reads, empty
+/// for none ([`admit_older`]).
 ///
 /// # Errors
 /// A schema file that cannot be read or resolved, or an unnamed choice.
-pub(crate) fn load_closure(files: &[std::path::PathBuf]) -> Result<XsdModel, String> {
+pub(crate) fn load_closure(
+    files: &[std::path::PathBuf],
+    older: &[std::path::PathBuf],
+) -> Result<XsdModel, String> {
     let mut xsd = XsdModel::parse_files(files)?;
     let own = declared_names(files, "AM")?;
     if !own.is_empty() {
         xsd.retain_reachable(&own);
     }
     name_choice_shapes(&mut xsd)?;
+    if !older.is_empty() {
+        admit_older(&mut xsd, &XsdModel::parse_files(older)?);
+    }
     Ok(xsd)
+}
+
+/// The type an earlier schema gives the place of a [`CHOICE_SHAPES`] branch.
+///
+/// NOTE: ITS-XML Release-1.0.2 `BaseTypes.xsd`, `DV_ORDINAL`: `symbol` is a
+/// `DV_CODED_TEXT`.
+const OLDER_SHAPES: &[(&str, &str)] = &[("ORDINAL_SYMBOL_CODED_TEXT", "DV_CODED_TEXT")];
+
+/// Lets `xsd` read what `older` allows in the elements both declare: one that
+/// may be absent there is optional, and a text that may be empty there may be
+/// empty. A document is valid by the schema of its own namespace, and one
+/// model reads both.
+fn admit_older(xsd: &mut XsdModel, older: &XsdModel) {
+    let XsdModel {
+        types,
+        simple_types,
+        ..
+    } = xsd;
+    for ty in types.values_mut() {
+        let name = OLDER_SHAPES
+            .iter()
+            .find(|(shape, _)| *shape == ty.name)
+            .map_or(ty.name.as_str(), |(_, older)| *older);
+        let declared = older.flattened(name).1;
+        for element in &mut ty.elements {
+            let Some(before) = declared.iter().find(|e| e.name == element.name) else {
+                continue;
+            };
+            element.optional |= before.optional;
+            let refuses_empty = |types: &BTreeMap<String, XsdSimpleType>, name: &str| {
+                types.get(name).is_some_and(|t| t.refuses_empty)
+            };
+            if refuses_empty(simple_types, &element.type_name)
+                && !refuses_empty(&older.simple_types, &before.type_name)
+            {
+                element.type_name.clone_from(&before.type_name);
+            }
+        }
+    }
 }
 
 /// Gives every branch of a choice content model its type, adding the branches

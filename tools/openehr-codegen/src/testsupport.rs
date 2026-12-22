@@ -1890,7 +1890,7 @@ pub fn untyped_enumeration_facets() -> Result<Vec<UntypedFacet>, Error> {
     let empty = BTreeMap::new();
     let mut out = Vec::new();
     for ((name, files), target) in xsd_closures().into_iter().zip(targets) {
-        let xsd = crate::render::emit_opt_shapes::load_closure(&files).map_err(Error::from)?;
+        let xsd = crate::render::emit_opt_shapes::load_closure(&files, &[]).map_err(Error::from)?;
         let model = crate::render::emit_opt::OptModel::new(&xsd, &empty, &empty, target);
         let emitted = model.emit_types();
         let faceted: BTreeMap<&str, String> = xsd

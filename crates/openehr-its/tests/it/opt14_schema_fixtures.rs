@@ -146,7 +146,7 @@ fn timezone_validity_reads_words_and_codes() {
     let kinds: Vec<ValidityKindAom14> = leaves(&opt.definition.attributes)
         .into_iter()
         .filter_map(|leaf| match leaf {
-            CObject::CPrimitiveObject(p) => match p.item.as_ref() {
+            CObject::CPrimitiveObject(p) => match p.item.as_deref()? {
                 CPrimitive::CDate(c) => c.timezone_validity,
                 CPrimitive::CTime(c) => c.timezone_validity,
                 CPrimitive::CDateTime(c) => c.timezone_validity,
@@ -243,19 +243,30 @@ fn an_empty_units_system_is_refused() {
     assert!(matches!(err, XmlError::Content { .. }), "got {err:?}");
 }
 
-/// A `C_PRIMITIVE_OBJECT` without its `item` is refused: AOM 1.4
-/// `C_PRIMITIVE_OBJECT.item` is 1..1, and the schema says so too (SPECPR-432).
+/// A `C_PRIMITIVE_OBJECT` without its `item` reads and is written back
+/// without one: the item is optional in the v1 `Archetype.xsd` and mandatory
+/// in the v2 one (SPECPR-432), and the reader takes what either allows.
 #[test]
-fn a_primitive_object_without_its_item_is_refused() {
+fn a_primitive_object_without_its_item_reads() {
     let valid = source("timezone_validity_minimal.v0.opt");
     let (head, rest) = valid.split_once("<item ").expect("the fixture has an item");
     let (_, tail) = rest.split_once("</item>").expect("the item closes");
-    let err =
-        openehr_its::opt14::from_xml(&format!("{head}{tail}")).expect_err("the item is mandatory");
-    assert!(
-        matches!(&err, XmlError::MissingChild { owner, child, .. } if owner == "C_PRIMITIVE_OBJECT" && child == "item"),
-        "got {err:?}"
-    );
+    let opt = openehr_its::opt14::from_xml(&format!("{head}{tail}")).expect("the item is optional");
+    let written = openehr_its::opt14::to_xml(&opt).expect("the template serializes");
+    let items = |xml: &str| xml.matches("<item ").count();
+    assert_eq!(items(&written), items(&valid) - 1, "no item is made up");
+}
+
+/// An empty `formatting` on an ordinal symbol reads: the v1 `BaseTypes.xsd`
+/// types it `xs:string`, the v2 schemas `NonEmptyString`.
+#[test]
+fn an_empty_symbol_formatting_reads() {
+    let valid = source("ordinal_scale_minimal.v0.opt");
+    let (head, tail) = valid
+        .split_once("<defining_code>")
+        .expect("the fixture has a coded symbol");
+    openehr_its::opt14::from_xml(&format!("{head}<formatting/><defining_code>{tail}"))
+        .expect("the v1 schema allows an empty formatting");
 }
 
 /// A constraint binding that is no RFC 3986 URI reads:

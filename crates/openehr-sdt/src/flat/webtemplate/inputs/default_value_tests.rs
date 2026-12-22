@@ -70,7 +70,7 @@ fn primitive(rm_type: &str, item: CPrimitive) -> CObject {
         rm_type_name: rm_type.to_owned(),
         occurrences: one(),
         node_id: String::new(),
-        item: Box::new(item),
+        item: Some(Box::new(item)),
     })
 }
 

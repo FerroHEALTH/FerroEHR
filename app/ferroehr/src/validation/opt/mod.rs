@@ -372,7 +372,9 @@ fn walk_object(obj: &CObject, ctx: &Ctx, f: &mut Findings) {
             f.record(invariants::check_constraint_ref(r, ctx));
         }
         CObject::CPrimitiveObject(p) => {
-            f.record(primitive::check_primitive(&p.item, view.node_id));
+            if let Some(item) = &p.item {
+                f.record(primitive::check_primitive(item, view.node_id));
+            }
         }
         CObject::CCodePhrase(c) => {
             f.record_all(invariants::check_code_list(&c.code_list, view.node_id));

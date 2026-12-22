@@ -464,11 +464,11 @@ fn c_boolean_unsatisfiable() {
         rm_type_name: "BOOLEAN".to_owned(),
         occurrences: occ.clone(),
         node_id: String::new(),
-        item: Box::new(CPrimitive::CBoolean(CBoolean {
+        item: Some(Box::new(CPrimitive::CBoolean(CBoolean {
             true_valid: false,
             false_valid: false,
             assumed_value: None,
-        })),
+        }))),
     });
     opt.definition.attributes.push(CAttribute::CSingleAttribute(
         opt14::types::CSingleAttribute {
@@ -497,12 +497,12 @@ fn assumed_value_outside_closed_list() {
         rm_type_name: "STRING".to_owned(),
         occurrences: occ,
         node_id: String::new(),
-        item: Box::new(CPrimitive::CString(CString {
+        item: Some(Box::new(CPrimitive::CString(CString {
             pattern: None,
             list: vec!["red".to_owned(), "green".to_owned()],
             list_open: None,
             assumed_value: Some("blue".to_owned()),
-        })),
+        }))),
     });
     opt.definition.attributes.push(CAttribute::CSingleAttribute(
         opt14::types::CSingleAttribute {
@@ -532,12 +532,12 @@ fn pattern_validity_rejects_nonmonotonic_temporal_pattern() {
         rm_type_name: "DATE".to_owned(),
         occurrences: occ,
         node_id: String::new(),
-        item: Box::new(CPrimitive::CDate(CDate {
+        item: Some(Box::new(CPrimitive::CDate(CDate {
             pattern: Some("yyyy-XX-dd".to_owned()),
             timezone_validity: None,
             range: None,
             assumed_value: None,
-        })),
+        }))),
     });
     opt.definition.attributes.push(CAttribute::CSingleAttribute(
         opt14::types::CSingleAttribute {
