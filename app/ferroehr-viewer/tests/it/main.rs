@@ -14,6 +14,10 @@ mod access;
 #[cfg(test)]
 mod access_log;
 #[cfg(test)]
+mod access_policy;
+#[cfg(test)]
+mod access_policy_edit;
+#[cfg(test)]
 mod access_settings;
 #[cfg(test)]
 mod account;

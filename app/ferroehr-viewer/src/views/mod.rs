@@ -9,6 +9,7 @@
 
 pub mod access;
 pub mod access_log;
+pub mod access_policy;
 pub mod access_settings;
 pub mod aql;
 pub mod audit;
@@ -28,6 +29,7 @@ pub mod parties;
 pub mod party;
 pub mod party_form;
 pub mod patients;
+pub mod policy_changes;
 pub mod record;
 pub mod result;
 pub mod retention;
