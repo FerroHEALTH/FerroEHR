@@ -28,9 +28,11 @@ pub mod grants;
 pub mod marks;
 pub mod parties;
 pub mod party;
+pub mod party_edit;
 pub mod party_name;
 pub mod party_write;
 pub mod patients;
+mod purpose;
 pub mod query;
 pub mod record;
 pub mod registers;
@@ -260,6 +262,7 @@ pub struct Cdr {
     extensions: Url,
     fhir: Url,
     management: Url,
+    purpose: Option<purpose::Purpose>,
 }
 
 impl Cdr {
@@ -298,6 +301,7 @@ impl Cdr {
             extensions,
             fhir,
             management,
+            purpose: settings.purpose_of_use.clone().map(purpose::Purpose::new),
         })
     }
 
@@ -365,10 +369,24 @@ impl Cdr {
         )
     }
 
-    /// Sends `request` below `base` as the user and returns its answer when
-    /// the CDR answered `expected`; any other status is a
-    /// [`CdrError::Status`].
+    /// Sends `request` below `base` as the user, declaring the configured
+    /// purpose of use, and returns its answer when the CDR answered
+    /// `expected`; any other status is a [`CdrError::Status`].
     async fn answer(
+        &self,
+        base: &Url,
+        mut request: Request,
+        credential: &Credential,
+        expected: StatusCode,
+    ) -> Result<Answer, CdrError> {
+        self.declare(&mut request, credential).await?;
+        self.exchange(base, request, credential, expected).await
+    }
+
+    /// Sends `request` as it is below `base` as the user and returns its
+    /// answer when the CDR answered `expected`; any other status is a
+    /// [`CdrError::Status`].
+    async fn exchange(
         &self,
         base: &Url,
         request: Request,
