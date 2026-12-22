@@ -29,6 +29,14 @@ use crate::views::part::Part;
 use crate::views::result::Ran;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/queries/aql", show);
+    route.post("/queries/aql", run);
+    route.post("/queries/aql/check", check_text);
+    route.put("/queries/stored", save);
+}
+
 /// The rows a page of a run holds.
 const PAGE_ROWS: u16 = 25;
 

@@ -32,6 +32,7 @@ mod ehrs;
 #[cfg(test)]
 mod help;
 mod parties;
+mod party;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]
@@ -52,3 +53,5 @@ mod status;
 mod stored;
 #[cfg(test)]
 mod support;
+#[cfg(test)]
+mod tags;

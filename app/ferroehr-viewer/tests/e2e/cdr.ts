@@ -55,6 +55,7 @@ const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
+    if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time')) return 'tag-compositions.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
     if (aql.startsWith('SELECT DISTINCT c/composer')) return 'record-composers.json';
@@ -110,6 +111,15 @@ const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
 
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
+
+/** A record's item tags, below the root. */
+const TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/tags$/;
+
+/** The item tags of a composition or the status, below the root. */
+const TARGET_TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^/]+\/tags$/;
+
+/** The item tags under one key of a composition or the status, below the root. */
+const TAG_KEY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/(composition|ehr_status)\/[^/]+\/tags\/[^/]+$/;
 
 /** An EHR's status, below the root. */
 const EHR_STATUS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_status$/;
@@ -343,7 +353,7 @@ type Party = {
     _type: string;
     uid: { value: string };
     identities: { details: { items?: { value?: { value?: string } }[] } }[];
-    relationships?: unknown[];
+    relationships?: { target: { id: { value: string } } }[];
 };
 
 /** The invented parties a party query keeps: its root class, a name part and whether one has a relationship. */
@@ -355,6 +365,18 @@ function partyPage(aql: string, parameters: Record<string, string>) {
     const root = /CONTAINS (\w+) p|FROM (\w+) p/.exec(aql);
     const kind = root?.[1] ?? root?.[2] ?? 'PARTY';
     const part = (parameters.name ?? '').replaceAll('*', '').toLowerCase();
+    // A party page names its party, the parties that point to it and those it points to by their ids.
+    const ids = Object.entries(parameters)
+        .filter(([key]) => key === 'uid' || /^p\d+$/.test(key))
+        .map(([, value]) => value.replace('::*', ''));
+    if (ids.length > 0 || parameters.party) {
+        const named = set.rows.filter(([party]) =>
+            parameters.party
+                ? (party.relationships ?? []).some((relationship) => relationship.target.id.value === parameters.party)
+                : ids.some((id) => party.uid.value.startsWith(`${id}::`)),
+        );
+        return { columns: set.columns, rows: named };
+    }
     const rows = set.rows.filter(([party]) => {
         const words = (party.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');
         return (
@@ -378,6 +400,9 @@ function demographicParty(kind: string, uid: string): unknown {
     const set = JSON.parse(readFileSync(new URL('parties.json', fixtures), 'utf8')) as { rows: [Party][] };
     return set.rows.map(([party]) => party).find((party) => party.uid.value.startsWith(`${uid}::`));
 }
+
+/** A party's revision history, below the root. */
+const PARTY_HISTORY = /^openehr\/v1\/demographic\/versioned_party\/[0-9a-f-]+\/revision_history$/;
 
 /** The body of `request`, read whole. */
 async function body(request: IncomingMessage): Promise<string> {
@@ -484,6 +509,26 @@ const server = createServer((request, response) => {
             );
             return;
         }
+        if (request.method === 'GET' && below !== null && TAGS.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('tags.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && TARGET_TAGS.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('target-tags.json', fixtures)));
+            return;
+        }
+        if (
+            below !== null &&
+            ((request.method === 'PUT' && TARGET_TAGS.test(below)) ||
+                (request.method === 'DELETE' && TAG_KEY.test(below)))
+        ) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
         if (request.method === 'GET' && below !== null && COMPOSITION.test(below)) {
             const accept = request.headers.accept ?? '';
             const document = documents.get(accept);
@@ -561,6 +606,11 @@ const server = createServer((request, response) => {
         if (request.method === 'GET' && below !== null && EHR_STATUS.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('ehr-status.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && PARTY_HISTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('party-history.json', fixtures)));
             return;
         }
         const demographic = below === null ? null : DEMOGRAPHIC.exec(below);

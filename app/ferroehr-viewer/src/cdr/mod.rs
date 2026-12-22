@@ -18,11 +18,13 @@ pub mod contributions;
 pub mod dashboard;
 pub mod ehrs;
 pub mod parties;
+pub mod party;
 pub mod patients;
 pub mod query;
 pub mod record;
 pub mod status;
 pub mod stored;
+pub mod tags;
 
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;

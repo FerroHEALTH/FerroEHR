@@ -351,6 +351,8 @@ struct Budget {
 // counts the record's whole write, its row and its search indexes, at the measured figure.
 // NOTE: owner-delegated decision of 2026-12-14 (#7212), the template example and the stored query
 // read and list carry the party door's call, one nested statement, for one round trip fewer.
+// NOTE: owner-delegated decision of 2026-12-21 (#7745), the CONTRIBUTION read carries the party
+// door's call, one nested statement, for one round trip fewer.
 // NOTE: owner decision of 2026-12-16 (#7667), the ITI-81 least allocations rise to Linux's figure.
 // NOTE: owner decision of 2026-12-13 (#7611), a window measures its costs with the
 // `sqlx::query` events off, as a server pays them, and its round trips in a pass of their own.
@@ -920,9 +922,9 @@ const BUDGETS: [Budget; 46] = [
         least: 987,
         allocations: 1059,
         peak_bytes: 130_617,
-        round_trips: 2,
-        pings: 2,
-        nested: 0,
+        round_trips: 1,
+        pings: 1,
+        nested: 1,
         notifies: 0,
         wal: 1270,
         wire: 1947,
