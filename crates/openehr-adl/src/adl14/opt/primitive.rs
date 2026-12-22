@@ -75,32 +75,13 @@ macro_rules! range_facets {
     };
 }
 
-/// Maps a `C_PRIMITIVE_OBJECT` to its `v2_4` primitive constraint; one without
-/// `item` is [`unconstrained_primitive`], and an unknown type name is reported.
+/// Maps a `C_PRIMITIVE_OBJECT` to its `v2_4` primitive constraint.
 pub(super) fn map_primitive_object(c: &opt14::types::CPrimitiveObject, cx: &mut RootCx) -> CObject {
     let rm = c.rm_type_name.as_str();
     let node_id = c.node_id.as_str();
     let occ = &c.occurrences;
-    let Some(item) = c.item.as_deref() else {
-        if let Some(item) = unconstrained_primitive(rm) {
-            let with_item = opt14::types::CPrimitiveObject {
-                item: Some(Box::new(item)),
-                ..c.clone()
-            };
-            return map_primitive_object(&with_item, cx);
-        }
-        cx.note(
-            format!("primitive_without_item.{rm}.{node_id}"),
-            format!(
-                "C_PRIMITIVE_OBJECT node {node_id:?} carries no item and its rm_type_name \
-                 {rm:?} names no AOM 1.4 primitive type; it converts to an unconstrained \
-                 {rm} object"
-            ),
-        );
-        return complex(rm, node_id, occ, Vec::new());
-    };
     let node = object_node(rm, node_id, occ);
-    match item {
+    match c.item.as_ref() {
         opt14::types::CPrimitive::CBoolean(p) => {
             let mut constraint = Vec::new();
             if p.true_valid {
@@ -160,61 +141,6 @@ pub(super) fn map_primitive_object(c: &opt14::types::CPrimitiveObject, cx: &mut 
             p.assumed_value.clone().map(|value| Iso8601Time { value }),
         )),
     }
-}
-
-/// The unconstrained `C_PRIMITIVE` of the AOM 1.4 primitive type `rm_type_name`
-/// names, case-insensitively (`Archetype.xsd` `C_PRIMITIVE_OBJECT`;
-/// `AOM1.4/master06-primitive_package.adoc`).
-pub(super) fn unconstrained_primitive(rm_type_name: &str) -> Option<opt14::types::CPrimitive> {
-    use opt14::types::CPrimitive;
-    let name = rm_type_name.to_ascii_uppercase();
-    Some(match name.as_str() {
-        "BOOLEAN" => CPrimitive::CBoolean(opt14::types::CBoolean {
-            true_valid: true,
-            false_valid: true,
-            assumed_value: None,
-        }),
-        "STRING" => CPrimitive::CString(opt14::types::CString {
-            pattern: None,
-            list: Vec::new(),
-            list_open: None,
-            assumed_value: None,
-        }),
-        "INTEGER" => CPrimitive::CInteger(opt14::types::CInteger {
-            list: Vec::new(),
-            range: None,
-            assumed_value: None,
-        }),
-        "REAL" => CPrimitive::CReal(opt14::types::CReal {
-            list: Vec::new(),
-            range: None,
-            assumed_value: None,
-        }),
-        "DATE" => CPrimitive::CDate(opt14::types::CDate {
-            pattern: None,
-            timezone_validity: None,
-            range: None,
-            assumed_value: None,
-        }),
-        "DATE_TIME" => CPrimitive::CDateTime(opt14::types::CDateTime {
-            pattern: None,
-            timezone_validity: None,
-            range: None,
-            assumed_value: None,
-        }),
-        "TIME" => CPrimitive::CTime(opt14::types::CTime {
-            pattern: None,
-            timezone_validity: None,
-            range: None,
-            assumed_value: None,
-        }),
-        "DURATION" => CPrimitive::CDuration(opt14::types::CDuration {
-            pattern: None,
-            range: None,
-            assumed_value: None,
-        }),
-        _ => return None,
-    })
 }
 
 /// A date or time constraint keeps its range over its pattern, since ADL2 mixes

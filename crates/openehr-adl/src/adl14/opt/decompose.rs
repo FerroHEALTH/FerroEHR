@@ -20,7 +20,7 @@ use super::primitive::{complex, map_primitive_object, terminology_code};
 use super::slot::{archetype_id_include, map_code_reference, map_slot_assertions};
 use super::tuple::{
     binding_uri, dv_state_loose, first_ac_num, map_constraint_ref, ordinal_tuple, quantity_tuple,
-    single_valued,
+    scale_tuple, single_valued,
 };
 use super::value::{code_constraint, map_cardinality, map_mult, map_term};
 use super::{FillEdge, RawUnit, RootCx};
@@ -295,6 +295,7 @@ impl Decomposer<'_> {
             opt14::types::CObject::CCodeReference(c) => map_code_reference(c, cx),
             opt14::types::CObject::ConstraintRef(r) => map_constraint_ref(r, cx),
             opt14::types::CObject::CDvOrdinal(c) => ordinal_tuple(c, cx),
+            opt14::types::CObject::CDvScale(c) => scale_tuple(c, cx),
             opt14::types::CObject::CDvQuantity(c) => quantity_tuple(c, cx),
             opt14::types::CObject::CDvState(c) => dv_state_loose(c, cx),
             opt14::types::CObject::CPrimitiveObject(c) => map_primitive_object(c, cx),
@@ -588,6 +589,7 @@ pub(super) fn max_at_num_obj(obj: &opt14::types::CObject) -> i64 {
         opt14::types::CObject::CCodePhrase(c) => at_num(&c.node_id),
         opt14::types::CObject::CCodeReference(c) => at_num(&c.node_id),
         opt14::types::CObject::CDvOrdinal(c) => at_num(&c.node_id),
+        opt14::types::CObject::CDvScale(c) => at_num(&c.node_id),
         opt14::types::CObject::CDvQuantity(c) => at_num(&c.node_id),
         opt14::types::CObject::CDvState(c) => at_num(&c.node_id),
         opt14::types::CObject::CPrimitiveObject(c) => at_num(&c.node_id),

@@ -63,7 +63,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ProportionKind {
     }
 }
 
-impl crate::xml::runtime::ToXml for crate::opt14::types::ValidityKind {
+impl crate::xml::runtime::ToXml for crate::opt14::types::ValidityKindAom14 {
     fn write_xml(
         &self,
         w: &mut crate::xml::runtime::XmlWriter,
@@ -74,14 +74,14 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::ValidityKind {
     }
 }
 
-impl crate::xml::runtime::FromXml for crate::opt14::types::ValidityKind {
+impl crate::xml::runtime::FromXml for crate::opt14::types::ValidityKindAom14 {
     fn from_xml(
         reader: &mut crate::xml::runtime::XmlReader,
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let __s = <::std::string::String as crate::xml::runtime::FromXml>::from_xml(reader, start)?;
-        crate::opt14::types::ValidityKind::from_wire(__s.trim()).map_err(|__e| {
-            crate::xml::runtime::XmlError::parse_source("element text of VALIDITY_KIND", __e)
+        crate::opt14::types::ValidityKindAom14::from_wire(__s.as_str()).map_err(|__e| {
+            crate::xml::runtime::XmlError::parse_source("element text of VALIDITY_KIND_AOM14", __e)
         })
     }
 }
@@ -329,6 +329,7 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::ArchetypeConstraint {
             crate::opt14::types::ArchetypeConstraint::CDefinedObject(x) => x.xml_type_name(),
             crate::opt14::types::ArchetypeConstraint::CDvOrdinal(x) => x.xml_type_name(),
             crate::opt14::types::ArchetypeConstraint::CDvQuantity(x) => x.xml_type_name(),
+            crate::opt14::types::ArchetypeConstraint::CDvScale(x) => x.xml_type_name(),
             crate::opt14::types::ArchetypeConstraint::CDvState(x) => x.xml_type_name(),
             crate::opt14::types::ArchetypeConstraint::CMultipleAttribute(x) => x.xml_type_name(),
             crate::opt14::types::ArchetypeConstraint::CPrimitiveObject(x) => x.xml_type_name(),
@@ -373,6 +374,7 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::ArchetypeConstraint {
             crate::opt14::types::ArchetypeConstraint::CDvQuantity(x) => {
                 x.write_xml(w, tag, declared)
             }
+            crate::opt14::types::ArchetypeConstraint::CDvScale(x) => x.write_xml(w, tag, declared),
             crate::opt14::types::ArchetypeConstraint::CDvState(x) => x.write_xml(w, tag, declared),
             crate::opt14::types::ArchetypeConstraint::CMultipleAttribute(x) => {
                 x.write_xml(w, tag, declared)
@@ -434,6 +436,9 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeConstraint {
                 crate::xml::runtime::FromXml::from_xml(reader, start)?,
             )),
             Some("C_DV_QUANTITY") => Ok(crate::opt14::types::ArchetypeConstraint::CDvQuantity(
+                crate::xml::runtime::FromXml::from_xml(reader, start)?,
+            )),
+            Some("C_DV_SCALE") => Ok(crate::opt14::types::ArchetypeConstraint::CDvScale(
                 crate::xml::runtime::FromXml::from_xml(reader, start)?,
             )),
             Some("C_DV_STATE") => Ok(crate::opt14::types::ArchetypeConstraint::CDvState(
@@ -2019,6 +2024,7 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::CDomainType {
             crate::opt14::types::CDomainType::CCodeReference(x) => x.xml_type_name(),
             crate::opt14::types::CDomainType::CDvOrdinal(x) => x.xml_type_name(),
             crate::opt14::types::CDomainType::CDvQuantity(x) => x.xml_type_name(),
+            crate::opt14::types::CDomainType::CDvScale(x) => x.xml_type_name(),
             crate::opt14::types::CDomainType::CDvState(x) => x.xml_type_name(),
         }
     }
@@ -2033,6 +2039,7 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::CDomainType {
             crate::opt14::types::CDomainType::CCodeReference(x) => x.write_xml(w, tag, declared),
             crate::opt14::types::CDomainType::CDvOrdinal(x) => x.write_xml(w, tag, declared),
             crate::opt14::types::CDomainType::CDvQuantity(x) => x.write_xml(w, tag, declared),
+            crate::opt14::types::CDomainType::CDvScale(x) => x.write_xml(w, tag, declared),
             crate::opt14::types::CDomainType::CDvState(x) => x.write_xml(w, tag, declared),
         }
     }
@@ -2054,6 +2061,9 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDomainType {
                 crate::xml::runtime::FromXml::from_xml(reader, start)?,
             )),
             Some("C_DV_QUANTITY") => Ok(crate::opt14::types::CDomainType::CDvQuantity(
+                crate::xml::runtime::FromXml::from_xml(reader, start)?,
+            )),
+            Some("C_DV_SCALE") => Ok(crate::opt14::types::CDomainType::CDvScale(
                 crate::xml::runtime::FromXml::from_xml(reader, start)?,
             )),
             Some("C_DV_STATE") => Ok(crate::opt14::types::CDomainType::CDvState(
@@ -2168,10 +2178,10 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::CDvOrdinal {
             .write_xml(w, "occurrences", Some("IntervalOfInteger"))?;
         self.node_id.write_xml(w, "node_id", Some(""))?;
         if let Some(v) = &self.assumed_value {
-            v.write_xml(w, "assumed_value", Some("DV_ORDINAL"))?;
+            v.write_xml(w, "assumed_value", Some("ORDINAL"))?;
         }
         for v in &self.list {
-            v.write_xml(w, "list", Some("DV_ORDINAL"))?;
+            v.write_xml(w, "list", Some("ORDINAL"))?;
         }
         w.write_end(tag)?;
         Ok(())
@@ -2341,6 +2351,102 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvQuantity {
             node_id: __node_id.unwrap_or(String::new()),
             assumed_value: __assumed_value,
             property: __property,
+            list: __list,
+        })
+    }
+}
+
+impl crate::xml::runtime::ToXml for crate::opt14::types::CDvScale {
+    fn xml_type_name(&self) -> &'static str {
+        "C_DV_SCALE"
+    }
+    fn write_xml(
+        &self,
+        w: &mut crate::xml::runtime::XmlWriter,
+        tag: &str,
+        declared: Option<&str>,
+    ) -> Result<(), crate::xml::runtime::XmlError> {
+        let mut __e = quick_xml::events::BytesStart::new(tag);
+        if let Some(d) = declared {
+            if d != "C_DV_SCALE" {
+                __e.push_attribute(("xsi:type", "C_DV_SCALE"));
+            }
+        }
+        w.write_start(__e)?;
+        self.rm_type_name.write_xml(w, "rm_type_name", Some(""))?;
+        self.occurrences
+            .write_xml(w, "occurrences", Some("IntervalOfInteger"))?;
+        self.node_id.write_xml(w, "node_id", Some(""))?;
+        if let Some(v) = &self.assumed_value {
+            v.write_xml(w, "assumed_value", Some("SCALE"))?;
+        }
+        for v in &self.list {
+            v.write_xml(w, "list", Some("SCALE"))?;
+        }
+        w.write_end(tag)?;
+        Ok(())
+    }
+}
+
+impl crate::xml::runtime::FromXml for crate::opt14::types::CDvScale {
+    #[inline(never)]
+    fn from_xml(
+        reader: &mut crate::xml::runtime::XmlReader,
+        start: &crate::xml::runtime::StartTag,
+    ) -> Result<Self, crate::xml::runtime::XmlError> {
+        let mut __rm_type_name = None;
+        let mut __occurrences = None;
+        let mut __node_id = None;
+        let mut __assumed_value = None;
+        let mut __list = Vec::new();
+        loop {
+            match reader.read()? {
+                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                    "rm_type_name" => {
+                        __rm_type_name =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "occurrences" => {
+                        __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "node_id" => {
+                        __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "assumed_value" => {
+                        __assumed_value =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "list" => {
+                        __list.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    _ => {
+                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                            owner: "C_DV_SCALE".to_owned(),
+                            child: __c.name.clone(),
+                        });
+                    }
+                },
+                crate::xml::runtime::XmlEvent::End => break,
+                crate::xml::runtime::XmlEvent::Text(_) => {}
+                crate::xml::runtime::XmlEvent::Eof => {
+                    return Err(crate::xml::runtime::XmlError::Parse(
+                        "unexpected EOF".into(),
+                    ));
+                }
+            }
+        }
+        Ok(crate::opt14::types::CDvScale {
+            rm_type_name: __rm_type_name.unwrap_or(String::new()),
+            occurrences: __occurrences.unwrap_or(crate::opt14::types::Intervalofinteger {
+                lower_included: Some(true),
+                upper_included: Some(true),
+                lower_unbounded: false,
+                upper_unbounded: false,
+                lower: Some(0),
+                upper: Some(1),
+            }),
+            node_id: __node_id.unwrap_or(String::new()),
+            assumed_value: __assumed_value,
             list: __list,
         })
     }
@@ -2574,11 +2680,11 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CMultipleAttribute {
                     "cardinality" => {
                         __cardinality = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    // NOTE: As for C_SINGLE_ATTRIBUTE: the tools write it on both C_ATTRIBUTE subtypes.
-                    "match_negated" => crate::xml::runtime::read_false_extension(
+                    "match_negated" => crate::xml::runtime::read_fixed_boolean(
                         reader,
                         &__c,
                         "C_MULTIPLE_ATTRIBUTE",
+                        false,
                     )?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
@@ -2627,6 +2733,7 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::CObject {
             crate::opt14::types::CObject::CDefinedObject(x) => x.xml_type_name(),
             crate::opt14::types::CObject::CDvOrdinal(x) => x.xml_type_name(),
             crate::opt14::types::CObject::CDvQuantity(x) => x.xml_type_name(),
+            crate::opt14::types::CObject::CDvScale(x) => x.xml_type_name(),
             crate::opt14::types::CObject::CDvState(x) => x.xml_type_name(),
             crate::opt14::types::CObject::CPrimitiveObject(x) => x.xml_type_name(),
             crate::opt14::types::CObject::TComplexObject(x) => x.xml_type_name(),
@@ -2649,6 +2756,7 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::CObject {
             crate::opt14::types::CObject::CDefinedObject(x) => x.write_xml(w, tag, declared),
             crate::opt14::types::CObject::CDvOrdinal(x) => x.write_xml(w, tag, declared),
             crate::opt14::types::CObject::CDvQuantity(x) => x.write_xml(w, tag, declared),
+            crate::opt14::types::CObject::CDvScale(x) => x.write_xml(w, tag, declared),
             crate::opt14::types::CObject::CDvState(x) => x.write_xml(w, tag, declared),
             crate::opt14::types::CObject::CPrimitiveObject(x) => x.write_xml(w, tag, declared),
             crate::opt14::types::CObject::TComplexObject(x) => x.write_xml(w, tag, declared),
@@ -2692,6 +2800,9 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CObject {
                 crate::xml::runtime::FromXml::from_xml(reader, start)?,
             )),
             Some("C_DV_QUANTITY") => Ok(crate::opt14::types::CObject::CDvQuantity(
+                crate::xml::runtime::FromXml::from_xml(reader, start)?,
+            )),
+            Some("C_DV_SCALE") => Ok(crate::opt14::types::CObject::CDvScale(
                 crate::xml::runtime::FromXml::from_xml(reader, start)?,
             )),
             Some("C_DV_STATE") => Ok(crate::opt14::types::CObject::CDvState(
@@ -2806,9 +2917,7 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::CPrimitiveObject {
         self.occurrences
             .write_xml(w, "occurrences", Some("IntervalOfInteger"))?;
         self.node_id.write_xml(w, "node_id", Some(""))?;
-        if let Some(v) = &self.item {
-            v.write_xml(w, "item", Some("C_PRIMITIVE"))?;
-        }
+        self.item.write_xml(w, "item", Some("C_PRIMITIVE"))?;
         w.write_end(tag)?;
         Ok(())
     }
@@ -2867,7 +2976,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CPrimitiveObject {
                 upper: Some(1),
             }),
             node_id: __node_id.unwrap_or(String::new()),
-            item: __item,
+            item: __item.ok_or_else(|| reader.missing_child("C_PRIMITIVE_OBJECT", "item"))?,
         })
     }
 }
@@ -2896,6 +3005,12 @@ impl crate::xml::runtime::ToXml for crate::opt14::types::CQuantityItem {
             v.write_xml(w, "precision", Some("IntervalOfInteger"))?;
         }
         self.units.write_xml(w, "units", Some(""))?;
+        if let Some(v) = &self.units_system {
+            v.write_xml(w, "units_system", Some(""))?;
+        }
+        if let Some(v) = &self.units_display_name {
+            v.write_xml(w, "units_display_name", Some(""))?;
+        }
         w.write_end(tag)?;
         Ok(())
     }
@@ -2910,6 +3025,8 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CQuantityItem {
         let mut __magnitude = None;
         let mut __precision = None;
         let mut __units = None;
+        let mut __units_system = None;
+        let mut __units_display_name = None;
         loop {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
@@ -2921,6 +3038,14 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CQuantityItem {
                     }
                     "units" => {
                         __units = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "units_system" => {
+                        __units_system =
+                            Some(crate::xml::runtime::read_nonempty_text(reader, &__c)?);
+                    }
+                    "units_display_name" => {
+                        __units_display_name =
+                            Some(crate::xml::runtime::read_nonempty_text(reader, &__c)?);
                     }
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
@@ -2942,6 +3067,8 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CQuantityItem {
             magnitude: __magnitude,
             precision: __precision,
             units: __units.ok_or_else(|| reader.missing_child("C_QUANTITY_ITEM", "units"))?,
+            units_system: __units_system,
+            units_display_name: __units_display_name,
         })
     }
 }
@@ -3074,11 +3201,11 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CSingleAttribute {
                     "children" => {
                         __children.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    // NOTE: Not in ITS-XML 1.0.2 Archetype.xsd/Template.xsd nor ITS-XML 2.0.0 AM/Release-1.4/Template.xsd; carried by the CNF Robot valid_templates cache/case.opt, cache/case2.opt and all_types/ehrn_vital_signs.v2.opt.
-                    "match_negated" => crate::xml::runtime::read_false_extension(
+                    "match_negated" => crate::xml::runtime::read_fixed_boolean(
                         reader,
                         &__c,
                         "C_SINGLE_ATTRIBUTE",
+                        false,
                     )?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
@@ -4466,6 +4593,108 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervaloftime {
     }
 }
 
+impl crate::xml::runtime::ToXml for crate::opt14::types::Multiplicityinterval {
+    fn xml_type_name(&self) -> &'static str {
+        "MultiplicityInterval"
+    }
+    fn write_xml(
+        &self,
+        w: &mut crate::xml::runtime::XmlWriter,
+        tag: &str,
+        declared: Option<&str>,
+    ) -> Result<(), crate::xml::runtime::XmlError> {
+        let mut __e = quick_xml::events::BytesStart::new(tag);
+        if let Some(d) = declared {
+            if d != "MultiplicityInterval" {
+                __e.push_attribute(("xsi:type", "MultiplicityInterval"));
+            }
+        }
+        w.write_start(__e)?;
+        if let Some(v) = &self.lower_included {
+            v.write_xml(w, "lower_included", Some(""))?;
+        }
+        if let Some(v) = &self.upper_included {
+            v.write_xml(w, "upper_included", Some(""))?;
+        }
+        self.lower_unbounded
+            .write_xml(w, "lower_unbounded", Some(""))?;
+        self.upper_unbounded
+            .write_xml(w, "upper_unbounded", Some(""))?;
+        if let Some(v) = &self.lower {
+            v.write_xml(w, "lower", Some(""))?;
+        }
+        if let Some(v) = &self.upper {
+            v.write_xml(w, "upper", Some(""))?;
+        }
+        w.write_end(tag)?;
+        Ok(())
+    }
+}
+
+impl crate::xml::runtime::FromXml for crate::opt14::types::Multiplicityinterval {
+    #[inline(never)]
+    fn from_xml(
+        reader: &mut crate::xml::runtime::XmlReader,
+        start: &crate::xml::runtime::StartTag,
+    ) -> Result<Self, crate::xml::runtime::XmlError> {
+        let mut __lower_included = None;
+        let mut __upper_included = None;
+        let mut __lower_unbounded = None;
+        let mut __upper_unbounded = None;
+        let mut __lower = None;
+        let mut __upper = None;
+        loop {
+            match reader.read()? {
+                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                    "lower_included" => {
+                        __lower_included =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "upper_included" => {
+                        __upper_included =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "lower_unbounded" => {
+                        __lower_unbounded =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "upper_unbounded" => {
+                        __upper_unbounded =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "lower" => {
+                        __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "upper" => {
+                        __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    _ => {
+                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                            owner: "MultiplicityInterval".to_owned(),
+                            child: __c.name.clone(),
+                        });
+                    }
+                },
+                crate::xml::runtime::XmlEvent::End => break,
+                crate::xml::runtime::XmlEvent::Text(_) => {}
+                crate::xml::runtime::XmlEvent::Eof => {
+                    return Err(crate::xml::runtime::XmlError::Parse(
+                        "unexpected EOF".into(),
+                    ));
+                }
+            }
+        }
+        Ok(crate::opt14::types::Multiplicityinterval {
+            lower_included: __lower_included,
+            upper_included: __upper_included,
+            lower_unbounded: __lower_unbounded.unwrap_or(false),
+            upper_unbounded: __upper_unbounded.unwrap_or(false),
+            lower: __lower,
+            upper: __upper,
+        })
+    }
+}
+
 impl crate::xml::runtime::ToXml for crate::opt14::types::NonTerminalState {
     fn xml_type_name(&self) -> &'static str {
         "NON_TERMINAL_STATE"
@@ -4686,6 +4915,237 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::OperationalTemplate {
             annotations: __annotations,
             constraints: __constraints,
             view: __view,
+        })
+    }
+}
+
+impl crate::xml::runtime::ToXml for crate::opt14::types::Ordinal {
+    fn xml_type_name(&self) -> &'static str {
+        "ORDINAL"
+    }
+    fn write_xml(
+        &self,
+        w: &mut crate::xml::runtime::XmlWriter,
+        tag: &str,
+        declared: Option<&str>,
+    ) -> Result<(), crate::xml::runtime::XmlError> {
+        let mut __e = quick_xml::events::BytesStart::new(tag);
+        if let Some(d) = declared {
+            if d != "ORDINAL" {
+                __e.push_attribute(("xsi:type", "ORDINAL"));
+            }
+        }
+        w.write_start(__e)?;
+        if let Some(v) = &self.normal_range {
+            v.write_xml(w, "normal_range", Some("DV_INTERVAL"))?;
+        }
+        for v in &self.other_reference_ranges {
+            v.write_xml(w, "other_reference_ranges", Some("REFERENCE_RANGE"))?;
+        }
+        if let Some(v) = &self.normal_status {
+            v.write_xml(w, "normal_status", Some("CODE_PHRASE"))?;
+        }
+        self.value.write_xml(w, "value", Some(""))?;
+        self.symbol.write_xml(w, "symbol", Some("ORDINAL_SYMBOL"))?;
+        w.write_end(tag)?;
+        Ok(())
+    }
+}
+
+impl crate::xml::runtime::FromXml for crate::opt14::types::Ordinal {
+    #[inline(never)]
+    fn from_xml(
+        reader: &mut crate::xml::runtime::XmlReader,
+        start: &crate::xml::runtime::StartTag,
+    ) -> Result<Self, crate::xml::runtime::XmlError> {
+        let mut __normal_range = None;
+        let mut __other_reference_ranges = Vec::new();
+        let mut __normal_status = None;
+        let mut __value = None;
+        let mut __symbol = None;
+        loop {
+            match reader.read()? {
+                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                    "normal_range" => {
+                        __normal_range =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "other_reference_ranges" => {
+                        __other_reference_ranges
+                            .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "normal_status" => {
+                        __normal_status =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "value" => {
+                        __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "symbol" => {
+                        __symbol = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    _ => {
+                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                            owner: "ORDINAL".to_owned(),
+                            child: __c.name.clone(),
+                        });
+                    }
+                },
+                crate::xml::runtime::XmlEvent::End => break,
+                crate::xml::runtime::XmlEvent::Text(_) => {}
+                crate::xml::runtime::XmlEvent::Eof => {
+                    return Err(crate::xml::runtime::XmlError::Parse(
+                        "unexpected EOF".into(),
+                    ));
+                }
+            }
+        }
+        Ok(crate::opt14::types::Ordinal {
+            normal_range: __normal_range,
+            other_reference_ranges: __other_reference_ranges,
+            normal_status: __normal_status,
+            value: __value.ok_or_else(|| reader.missing_child("ORDINAL", "value"))?,
+            symbol: __symbol.ok_or_else(|| reader.missing_child("ORDINAL", "symbol"))?,
+        })
+    }
+}
+
+impl crate::xml::runtime::ToXml for crate::opt14::types::OrdinalSymbol {
+    fn write_xml(
+        &self,
+        w: &mut crate::xml::runtime::XmlWriter,
+        tag: &str,
+        _declared: Option<&str>,
+    ) -> Result<(), crate::xml::runtime::XmlError> {
+        match self {
+            Self::CodedText(v) => v.write_xml(w, tag, None),
+            Self::CodePhrase(v) => v.write_xml(w, tag, None),
+        }
+    }
+}
+
+impl crate::xml::runtime::FromXml for crate::opt14::types::OrdinalSymbol {
+    fn from_xml(
+        reader: &mut crate::xml::runtime::XmlReader,
+        start: &crate::xml::runtime::StartTag,
+    ) -> Result<Self, crate::xml::runtime::XmlError> {
+        match reader.first_child_name()?.as_deref() {
+            Some("terminology_id" | "code_string" | "preferred_term") => Ok(Self::CodePhrase(
+                crate::xml::runtime::FromXml::from_xml(reader, start)?,
+            )),
+            _ => Ok(Self::CodedText(crate::xml::runtime::FromXml::from_xml(
+                reader, start,
+            )?)),
+        }
+    }
+}
+
+impl crate::xml::runtime::ToXml for crate::opt14::types::OrdinalSymbolCodedText {
+    fn xml_type_name(&self) -> &'static str {
+        "ORDINAL_SYMBOL_CODED_TEXT"
+    }
+    fn write_xml(
+        &self,
+        w: &mut crate::xml::runtime::XmlWriter,
+        tag: &str,
+        declared: Option<&str>,
+    ) -> Result<(), crate::xml::runtime::XmlError> {
+        let mut __e = quick_xml::events::BytesStart::new(tag);
+        if let Some(d) = declared {
+            if d != "ORDINAL_SYMBOL_CODED_TEXT" {
+                __e.push_attribute(("xsi:type", "ORDINAL_SYMBOL_CODED_TEXT"));
+            }
+        }
+        w.write_start(__e)?;
+        if let Some(v) = &self.value {
+            v.write_xml(w, "value", Some(""))?;
+        }
+        if let Some(v) = &self.hyperlink {
+            v.write_xml(w, "hyperlink", Some("DV_URI"))?;
+        }
+        if let Some(v) = &self.formatting {
+            v.write_xml(w, "formatting", Some(""))?;
+        }
+        for v in &self.mappings {
+            v.write_xml(w, "mappings", Some("TERM_MAPPING"))?;
+        }
+        if let Some(v) = &self.language {
+            v.write_xml(w, "language", Some("CODE_PHRASE"))?;
+        }
+        if let Some(v) = &self.encoding {
+            v.write_xml(w, "encoding", Some("CODE_PHRASE"))?;
+        }
+        self.defining_code
+            .write_xml(w, "defining_code", Some("CODE_PHRASE"))?;
+        w.write_end(tag)?;
+        Ok(())
+    }
+}
+
+impl crate::xml::runtime::FromXml for crate::opt14::types::OrdinalSymbolCodedText {
+    #[inline(never)]
+    fn from_xml(
+        reader: &mut crate::xml::runtime::XmlReader,
+        start: &crate::xml::runtime::StartTag,
+    ) -> Result<Self, crate::xml::runtime::XmlError> {
+        let mut __value = None;
+        let mut __hyperlink = None;
+        let mut __formatting = None;
+        let mut __mappings = Vec::new();
+        let mut __language = None;
+        let mut __encoding = None;
+        let mut __defining_code = None;
+        loop {
+            match reader.read()? {
+                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                    "value" => {
+                        __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "hyperlink" => {
+                        __hyperlink = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "formatting" => {
+                        __formatting = Some(crate::xml::runtime::read_nonempty_text(reader, &__c)?);
+                    }
+                    "mappings" => {
+                        __mappings.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "language" => {
+                        __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "encoding" => {
+                        __encoding = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "defining_code" => {
+                        __defining_code =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    _ => {
+                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                            owner: "ORDINAL_SYMBOL_CODED_TEXT".to_owned(),
+                            child: __c.name.clone(),
+                        });
+                    }
+                },
+                crate::xml::runtime::XmlEvent::End => break,
+                crate::xml::runtime::XmlEvent::Text(_) => {}
+                crate::xml::runtime::XmlEvent::Eof => {
+                    return Err(crate::xml::runtime::XmlError::Parse(
+                        "unexpected EOF".into(),
+                    ));
+                }
+            }
+        }
+        Ok(crate::opt14::types::OrdinalSymbolCodedText {
+            value: __value,
+            hyperlink: __hyperlink,
+            formatting: __formatting,
+            mappings: __mappings,
+            language: __language,
+            encoding: __encoding,
+            defining_code: __defining_code.ok_or_else(|| {
+                reader.missing_child("ORDINAL_SYMBOL_CODED_TEXT", "defining_code")
+            })?,
         })
     }
 }
@@ -4958,6 +5418,97 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescriptionIt
             } else {
                 Some(__other_details)
             },
+        })
+    }
+}
+
+impl crate::xml::runtime::ToXml for crate::opt14::types::Scale {
+    fn xml_type_name(&self) -> &'static str {
+        "SCALE"
+    }
+    fn write_xml(
+        &self,
+        w: &mut crate::xml::runtime::XmlWriter,
+        tag: &str,
+        declared: Option<&str>,
+    ) -> Result<(), crate::xml::runtime::XmlError> {
+        let mut __e = quick_xml::events::BytesStart::new(tag);
+        if let Some(d) = declared {
+            if d != "SCALE" {
+                __e.push_attribute(("xsi:type", "SCALE"));
+            }
+        }
+        w.write_start(__e)?;
+        if let Some(v) = &self.normal_range {
+            v.write_xml(w, "normal_range", Some("DV_INTERVAL"))?;
+        }
+        for v in &self.other_reference_ranges {
+            v.write_xml(w, "other_reference_ranges", Some("REFERENCE_RANGE"))?;
+        }
+        if let Some(v) = &self.normal_status {
+            v.write_xml(w, "normal_status", Some("CODE_PHRASE"))?;
+        }
+        self.value.write_xml(w, "value", Some(""))?;
+        self.symbol.write_xml(w, "symbol", Some("ORDINAL_SYMBOL"))?;
+        w.write_end(tag)?;
+        Ok(())
+    }
+}
+
+impl crate::xml::runtime::FromXml for crate::opt14::types::Scale {
+    #[inline(never)]
+    fn from_xml(
+        reader: &mut crate::xml::runtime::XmlReader,
+        start: &crate::xml::runtime::StartTag,
+    ) -> Result<Self, crate::xml::runtime::XmlError> {
+        let mut __normal_range = None;
+        let mut __other_reference_ranges = Vec::new();
+        let mut __normal_status = None;
+        let mut __value = None;
+        let mut __symbol = None;
+        loop {
+            match reader.read()? {
+                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                    "normal_range" => {
+                        __normal_range =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "other_reference_ranges" => {
+                        __other_reference_ranges
+                            .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "normal_status" => {
+                        __normal_status =
+                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "value" => {
+                        __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    "symbol" => {
+                        __symbol = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                    }
+                    _ => {
+                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                            owner: "SCALE".to_owned(),
+                            child: __c.name.clone(),
+                        });
+                    }
+                },
+                crate::xml::runtime::XmlEvent::End => break,
+                crate::xml::runtime::XmlEvent::Text(_) => {}
+                crate::xml::runtime::XmlEvent::Eof => {
+                    return Err(crate::xml::runtime::XmlError::Parse(
+                        "unexpected EOF".into(),
+                    ));
+                }
+            }
+        }
+        Ok(crate::opt14::types::Scale {
+            normal_range: __normal_range,
+            other_reference_ranges: __other_reference_ranges,
+            normal_status: __normal_status,
+            value: __value.ok_or_else(|| reader.missing_child("SCALE", "value"))?,
+            symbol: __symbol.ok_or_else(|| reader.missing_child("SCALE", "symbol"))?,
         })
     }
 }

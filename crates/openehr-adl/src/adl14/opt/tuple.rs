@@ -99,6 +99,28 @@ pub(super) fn map_constraint_ref(r: &opt14::types::ConstraintRef, cx: &mut RootC
     }
 }
 
+/// `C_DV_SCALE` → the same `[value, symbol]` tuple as [`ordinal_tuple`], its
+/// values Real.
+pub(super) fn scale_tuple(c: &opt14::types::CDvScale, cx: &mut RootCx) -> CObject {
+    if let Some(a) = &c.assumed_value {
+        cx.note(
+            format!("assumed_value.{}", c.node_id),
+            format!(
+                "C_DV_SCALE {} assumed_value (scale {}) has no AOM2 tuple representation; \
+                 recorded here",
+                c.node_id, a.value
+            ),
+        );
+    }
+    let node = object_node(&c.rm_type_name, &c.node_id, &c.occurrences);
+    symbol_tuple(
+        node,
+        c.list
+            .iter()
+            .map(|s| (tuple_real(Some(point_interval(s.value))), &s.symbol)),
+    )
+}
+
 /// `C_DV_ORDINAL` → the AOM2 `[value, symbol]` attribute tuple
 /// (`master04.4-cadl_second_order.adoc` §Tuple Constraints). A 1.4
 /// `assumed_value` has no per-tuple AOM2 slot — recorded in
@@ -114,18 +136,31 @@ pub(super) fn ordinal_tuple(c: &opt14::types::CDvOrdinal, cx: &mut RootCx) -> CO
             ),
         );
     }
-    let tuples = c
-        .list
-        .iter()
-        .map(|o| CPrimitiveTuple {
-            // A `[value, symbol]` ordinal row always has two members, so the
-            // `1..*` bound of `C_PRIMITIVE_TUPLE.members` holds by construction.
+    let node = object_node(&c.rm_type_name, &c.node_id, &c.occurrences);
+    symbol_tuple(
+        node,
+        c.list
+            .iter()
+            .map(|o| (tuple_integer(Some(o.value), None), &o.symbol)),
+    )
+}
+
+/// The object node of a `[value, symbol]` tuple with one row per entry, or an
+/// unconstrained one for no entries.
+fn symbol_tuple<'a>(
+    node: ObjectNode,
+    entries: impl Iterator<Item = (CPrimitiveObject, &'a opt14::types::OrdinalSymbol)>,
+) -> CObject {
+    let tuples = entries
+        .map(|(value, symbol)| CPrimitiveTuple {
+            // A `[value, symbol]` row always has two members, so the `1..*`
+            // bound of `C_PRIMITIVE_TUPLE.members` holds by construction.
             members: {
-                let mut row =
-                    openehr_base::containers::NonEmptyVec::of(tuple_integer(Some(o.value), None));
+                let code = symbol.code();
+                let mut row = openehr_base::containers::NonEmptyVec::of(value);
                 row.push(tuple_code(
-                    Some(o.symbol.defining_code.terminology_id.value.as_str()),
-                    &o.symbol.defining_code.code_string,
+                    Some(code.terminology_id.value.as_str()),
+                    &code.code_string,
                 ));
                 row
             },
@@ -142,13 +177,11 @@ pub(super) fn ordinal_tuple(c: &opt14::types::CDvOrdinal, cx: &mut RootCx) -> CO
             tuples: openehr_base::containers::present(tuples),
         }]
     };
-    CObject::CComplexObject(CComplexObject::CComplexObject(
-        object_node(&c.rm_type_name, &c.node_id, &c.occurrences).c_complex_object(
-            Vec::new(),
-            attribute_tuples,
-            None,
-        ),
-    ))
+    CObject::CComplexObject(CComplexObject::CComplexObject(node.c_complex_object(
+        Vec::new(),
+        attribute_tuples,
+        None,
+    )))
 }
 
 /// `C_DV_QUANTITY` → a `property` terminology-code attribute, which the
@@ -167,6 +200,18 @@ pub(super) fn quantity_tuple(c: &opt14::types::CDvQuantity, cx: &mut RootCx) -> 
                 c.node_id
             ),
         );
+    }
+    for item in &c.list {
+        if item.units_system.is_some() || item.units_display_name.is_some() {
+            cx.note(
+                format!("quantity_units.{}.{}", c.node_id, item.units),
+                format!(
+                    "C_DV_QUANTITY {} units {:?}: units_system {:?} and units_display_name {:?} \
+                     are not carried into the AOM2 tuple; recorded here",
+                    c.node_id, item.units, item.units_system, item.units_display_name
+                ),
+            );
+        }
     }
     let mut attributes = Vec::new();
     if let Some(p) = &c.property {
@@ -339,6 +384,7 @@ pub(super) fn occurrences_mut(
         opt14::types::CObject::CComplexObject(o) => &mut o.occurrences,
         opt14::types::CObject::CDefinedObject(o) => &mut o.occurrences,
         opt14::types::CObject::CDvOrdinal(o) => &mut o.occurrences,
+        opt14::types::CObject::CDvScale(o) => &mut o.occurrences,
         opt14::types::CObject::CDvQuantity(o) => &mut o.occurrences,
         opt14::types::CObject::CDvState(o) => &mut o.occurrences,
         opt14::types::CObject::CPrimitiveObject(o) => &mut o.occurrences,

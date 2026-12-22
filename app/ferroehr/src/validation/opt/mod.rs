@@ -165,6 +165,7 @@ impl<'a> NodeView<'a> {
             },
             CObject::CDefinedObject(o) => Self::leaf(&o.rm_type_name, &o.node_id, &o.occurrences),
             CObject::CDvOrdinal(o) => Self::leaf(&o.rm_type_name, &o.node_id, &o.occurrences),
+            CObject::CDvScale(o) => Self::leaf(&o.rm_type_name, &o.node_id, &o.occurrences),
             CObject::CDvQuantity(o) => Self::leaf(&o.rm_type_name, &o.node_id, &o.occurrences),
             CObject::CDvState(o) => Self::leaf(&o.rm_type_name, &o.node_id, &o.occurrences),
             CObject::CPrimitiveObject(o) => Self::leaf(&o.rm_type_name, &o.node_id, &o.occurrences),
@@ -371,9 +372,7 @@ fn walk_object(obj: &CObject, ctx: &Ctx, f: &mut Findings) {
             f.record(invariants::check_constraint_ref(r, ctx));
         }
         CObject::CPrimitiveObject(p) => {
-            if let Some(item) = &p.item {
-                f.record(primitive::check_primitive(item, view.node_id));
-            }
+            f.record(primitive::check_primitive(&p.item, view.node_id));
         }
         CObject::CCodePhrase(c) => {
             f.record_all(invariants::check_code_list(&c.code_list, view.node_id));
@@ -393,6 +392,9 @@ fn walk_object(obj: &CObject, ctx: &Ctx, f: &mut Findings) {
         }
         CObject::CDvOrdinal(c) => {
             f.record(primitive::check_dv_ordinal(c, view.node_id));
+        }
+        CObject::CDvScale(c) => {
+            f.record(primitive::check_dv_scale(c, view.node_id));
         }
         CObject::CDvQuantity(c) => {
             f.record(primitive::check_dv_quantity(c, view.node_id));

@@ -59,12 +59,12 @@ fn constrain_first_text(attributes: &mut [CAttribute], pattern: &str) -> bool {
                             rm_type_name: "STRING".to_owned(),
                             occurrences: c.occurrences.clone(),
                             node_id: String::new(),
-                            item: Some(Box::new(CPrimitive::CString(CString {
+                            item: Box::new(CPrimitive::CString(CString {
                                 pattern: Some(pattern.to_owned()),
                                 list: Vec::new(),
                                 list_open: None,
                                 assumed_value: None,
-                            }))),
+                            })),
                         })],
                     }));
                 true

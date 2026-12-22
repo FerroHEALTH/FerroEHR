@@ -6,11 +6,10 @@
 use indexmap::IndexMap;
 use openehr_base::v1_3::base_types::identification::terminology_id::TerminologyId;
 use openehr_its::opt14::types::{
-    CAttribute, CBoolean, CCodePhrase, CComplexObject, CDate, CDuration, CDvOrdinal, CDvQuantity,
+    CAttribute, CBoolean, CCodePhrase, CComplexObject, CDate, CDuration, CDvOrdinal, CDvQuantity, CDvScale, Ordinal, OrdinalSymbol, Scale,
     CInteger, CObject, CPrimitive, CPrimitiveObject, CQuantityItem, CSingleAttribute, CString,
     Intervalofinteger, Intervalofreal,
 };
-use openehr_rm::v1_2::data_types::quantity::dv_ordinal::DvOrdinal;
 use openehr_rm::v1_2::data_types::quantity::dv_quantity::DvQuantity;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
@@ -72,7 +71,7 @@ fn primitive(rm_type: &str, item: CPrimitive) -> CObject {
         rm_type_name: rm_type.to_owned(),
         occurrences: one(),
         node_id: String::new(),
-        item: Some(Box::new(item)),
+        item: Box::new(item),
     })
 }
 
@@ -158,6 +157,8 @@ fn quantity(assumed_magnitude: f64) -> CObject {
         }),
         property: None,
         list: vec![CQuantityItem {
+            units_system: None,
+            units_display_name: None,
             magnitude: Some(from_zero()),
             precision: None,
             units: "mg".to_owned(),
@@ -267,27 +268,26 @@ fn duration_fields_take_the_assumed_components() {
     );
 }
 
+/// A symbol in the bare `CODE_PHRASE` shape.
+fn symbol(code: &str) -> OrdinalSymbol {
+    OrdinalSymbol::CodePhrase(
+        openehr_base::v1_3::base_types::terminology::code_phrase::CodePhrase {
+            terminology_id: TerminologyId {
+                value: "local".to_owned(),
+            },
+            code_string: code.to_owned(),
+            preferred_term: None,
+        },
+    )
+}
+
 #[test]
 fn ordinal_offers_a_listed_assumed_symbol() {
-    let entry = |code: &str, value: i32| DvOrdinal {
+    let entry = |code: &str, value: i32| Ordinal {
         normal_status: None,
         normal_range: None,
-        other_reference_ranges: None,
-        symbol: DvCodedText {
-            value: code.to_owned(),
-            hyperlink: None,
-            formatting: None,
-            mappings: None,
-            language: None,
-            encoding: None,
-            defining_code: openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase {
-                terminology_id: TerminologyId {
-                    value: "local".to_owned(),
-                },
-                code_string: code.to_owned(),
-                preferred_term: None,
-            },
-        },
+        other_reference_ranges: Vec::new(),
+        symbol: symbol(code),
         value,
     };
     let co = CObject::CDvOrdinal(CDvOrdinal {
@@ -298,6 +298,32 @@ fn ordinal_offers_a_listed_assumed_symbol() {
         list: vec![entry("at1", 1), entry("at2", 2)],
     });
     assert_eq!(defaults("DV_ORDINAL", &co), vec![some(None, Some("at2"))]);
+}
+
+#[test]
+fn scale_offers_each_pair_and_a_listed_assumed_symbol() {
+    let entry = |code: &str, value: f64| Scale {
+        normal_status: None,
+        normal_range: None,
+        other_reference_ranges: Vec::new(),
+        symbol: symbol(code),
+        value,
+    };
+    let co = CObject::CDvScale(CDvScale {
+        rm_type_name: "DV_SCALE".to_owned(),
+        occurrences: one(),
+        node_id: String::new(),
+        assumed_value: Some(entry("at2", 0.5)),
+        list: vec![entry("at1", -1.0), entry("at2", 0.5)],
+    });
+    assert_eq!(defaults("DV_SCALE", &co), vec![some(None, Some("at2"))]);
+    let input = super::ordinal_input(&co, &NoLabels, true);
+    let pairs: Vec<(&str, Option<f64>)> = input
+        .list
+        .iter()
+        .map(|cv| (cv.value.as_str(), cv.scale))
+        .collect();
+    assert_eq!(pairs, vec![("at1", Some(-1.0)), ("at2", Some(0.5))]);
 }
 
 /// An externally bound coded text with an assumed code serializes the string

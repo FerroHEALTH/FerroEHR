@@ -479,7 +479,7 @@ fn render_xsd_model(
     target: &'static emit_opt::ModelTarget,
     module: &emit_opt::ModuleSpec,
 ) -> Result<XsdEmission, Box<dyn std::error::Error>> {
-    let xsd = xsd::XsdModel::parse_files(files)?;
+    let xsd = emit_opt::load_closure(files)?;
     let model = emit_opt::OptModel::new(&xsd, &paths.base, &paths.rm, target);
     let mut unmatched = Vec::new();
     let bodies = [
@@ -513,7 +513,7 @@ pub(crate) fn cmd_emit_opt() -> Result<(), Box<dyn std::error::Error>> {
 pub(crate) fn render_opt_files() -> Result<XsdEmission, Box<dyn std::error::Error>> {
     render_xsd_model(
         &current_spec_paths()?,
-        &xsd::am_files_v1(Path::new(XSD_V1_DIR)),
+        &xsd::am_files(Path::new(XSD_V2_DIR)),
         "opt14",
         &emit_opt::OPT_TARGET,
         &emit_opt::OPT_MODULE,

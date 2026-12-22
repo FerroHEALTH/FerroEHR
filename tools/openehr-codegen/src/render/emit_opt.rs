@@ -12,13 +12,14 @@
 //! | `aom2_model` | `emit-aom2` | `Archetype.xsd` + includes | `<archetype>` = `AUTHORED_ARCHETYPE` |
 //!
 //! A complexType `openehr-base`/`openehr-rm` export resolves to that crate;
-//! every other is generated. An `xs:enumeration` simple type is a closed enum.
+//! every other is generated. An `xs:enumeration` simple type is a closed enum,
+//! and a content model that is a choice of shapes an enum over them.
 //!
 //! NOTE: `opt14` regenerates the AOM 1.4 `C_*` tree beside `openehr-am::v1_4`,
 //! since the OPT-XML shape and the AOM 1.4 BMM are not structurally
 //! reconcilable; `crates/openehr-its/tests/opt14_v1_4_divergence.rs` tracks it.
 
-use crate::load::xsd::{XsdEnumFacet, XsdModel, XsdSimpleType};
+use crate::load::xsd::{XsdElem, XsdEnumFacet, XsdModel, XsdSimpleType, XsdType, declared_names};
 use crate::plan::{XmlField, XmlType, XmlVariant};
 use crate::render::emit_xml::{XmlShapes, emit_from_xml, emit_to_xml};
 use crate::render::naming;
@@ -117,11 +118,206 @@ fn lenient_default(field_name: &str, type_name: &str, prelude: &str) -> Option<S
 /// The Rust name of the error a refusing facet reader returns, one per module.
 const FACET_ERROR: &str = "UnknownFacetValue";
 
-/// Whether a facet reader over this `xs:restriction` base trims the element
-/// text: every built-in but `xs:string` collapses whitespace
-/// (<https://www.w3.org/TR/xmlschema11-2/#rf-whiteSpace>).
-fn facet_base_collapses_whitespace(base: &str) -> bool {
-    !matches!(base, "xs:string" | "xsd:string")
+/// One variant of an enum generated from an `xs:union`: values of its members
+/// that name one thing.
+struct UnionVariant {
+    ident: &'static str,
+    /// The value written.
+    writes: &'static str,
+    /// The other values read as this variant.
+    also_reads: &'static [&'static str],
+}
+
+/// The variants of each `xs:union` of enumerations.
+///
+/// NOTE: ITS-XML `AM/Release-1.4/Archetype.xsd`, `VALIDITY_KIND_AOM14`: 1001,
+/// 1002 and 1003 are mandatory, optional and disallowed, `prohibited` is the
+/// BASE word for the last, and both published schemas accept the codes.
+const UNION_VARIANTS: &[(&str, &[UnionVariant])] = &[(
+    "VALIDITY_KIND_AOM14",
+    &[
+        UnionVariant {
+            ident: "Mandatory",
+            writes: "1001",
+            also_reads: &["mandatory"],
+        },
+        UnionVariant {
+            ident: "Optional",
+            writes: "1002",
+            also_reads: &["optional"],
+        },
+        UnionVariant {
+            ident: "Disallowed",
+            writes: "1003",
+            also_reads: &["prohibited", "disallowed"],
+        },
+    ],
+)];
+
+/// The shape each branch of a choice content model takes, as
+/// `(variant, spec name)`: a type of the closure with those elements, or a
+/// name for the branch itself.
+///
+/// NOTE: ITS-XML `AM/Release-1.4/OpenehrProfile.xsd`, `ORDINAL_SYMBOL`: the
+/// `DV_CODED_TEXT` shape with an optional `value`, or a bare `CODE_PHRASE`.
+const CHOICE_SHAPES: &[(&str, &[(&str, &str)])] = &[(
+    "ORDINAL_SYMBOL",
+    &[
+        ("CodedText", "ORDINAL_SYMBOL_CODED_TEXT"),
+        ("CodePhrase", "CODE_PHRASE"),
+    ],
+)];
+
+/// Loads the closure a target is generated from: every schema type it reads,
+/// with the branches of each choice content model named. A closure that
+/// includes RM and BASE documents keeps only the types its `AM` ones lead to.
+///
+/// # Errors
+/// A schema file that cannot be read or resolved, or an unnamed choice.
+pub(crate) fn load_closure(files: &[std::path::PathBuf]) -> Result<XsdModel, String> {
+    let mut xsd = XsdModel::parse_files(files)?;
+    let own = declared_names(files, "AM")?;
+    if !own.is_empty() {
+        xsd.retain_reachable(&own);
+    }
+    name_choice_shapes(&mut xsd)?;
+    Ok(xsd)
+}
+
+/// Gives every branch of a choice content model its type, adding the branches
+/// that are no type of the closure.
+///
+/// # Errors
+/// A choice [`CHOICE_SHAPES`] does not name, or a branch whose elements differ
+/// from those of the closure type it is said to be.
+fn name_choice_shapes(xsd: &mut XsdModel) -> Result<(), String> {
+    let choices: Vec<(String, Vec<Vec<XsdElem>>)> = xsd
+        .types
+        .values()
+        .filter(|t| !t.alternatives.is_empty())
+        .map(|t| (t.name.clone(), t.alternatives.clone()))
+        .collect();
+    for (name, branches) in choices {
+        let shapes = choice_shapes(&name)
+            .filter(|s| s.len() == branches.len())
+            .ok_or_else(|| {
+                format!("complexType {name:?}: its choice of shapes is not in CHOICE_SHAPES")
+            })?;
+        for ((_, shape), elements) in shapes.iter().zip(branches) {
+            if xsd.types.contains_key(*shape) {
+                let declared = xsd.flattened(shape).1;
+                let same = declared.len() == elements.len()
+                    && declared
+                        .iter()
+                        .zip(&elements)
+                        .all(|(a, b)| a.name == b.name && a.type_name == b.type_name);
+                if !same {
+                    return Err(format!(
+                        "complexType {name:?}: a branch is not the shape of {shape}"
+                    ));
+                }
+                continue;
+            }
+            xsd.types.insert(
+                (*shape).to_owned(),
+                XsdType {
+                    name: (*shape).to_owned(),
+                    is_abstract: false,
+                    base: None,
+                    attributes: Vec::new(),
+                    elements,
+                    alternatives: Vec::new(),
+                },
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The shapes [`CHOICE_SHAPES`] gives the choice content model of `spec`.
+fn choice_shapes(spec: &str) -> Option<&'static [(&'static str, &'static str)]> {
+    CHOICE_SHAPES
+        .iter()
+        .find(|(name, _)| *name == spec)
+        .map(|(_, shapes)| *shapes)
+}
+
+/// One variant of a generated facet enum: the value it writes and every facet
+/// it is read from.
+struct FacetVariant<'a> {
+    ident: String,
+    writes: &'a XsdEnumFacet,
+    reads: Vec<&'a XsdEnumFacet>,
+}
+
+/// The variants of one faceted simple type: one per facet, or for a union the
+/// [`UNION_VARIANTS`] ones.
+///
+/// # Panics
+/// When two facets name one variant, or a union's facets are not exactly the
+/// values its [`UNION_VARIANTS`] entry lists.
+fn facet_variants(st: &XsdSimpleType) -> Vec<FacetVariant<'_>> {
+    let variants: Vec<FacetVariant<'_>> = if st.members.is_empty() {
+        st.enumerations
+            .iter()
+            .map(|f| FacetVariant {
+                ident: facet_variant_ident(f),
+                writes: f,
+                reads: vec![f],
+            })
+            .collect()
+    } else {
+        union_facet_variants(st)
+    };
+    let mut seen = BTreeSet::new();
+    for v in &variants {
+        assert!(
+            seen.insert(v.ident.clone()),
+            "xs:simpleType {:?}: two xs:enumeration facets name the same Rust variant \
+             {:?} (facet value {:?}) — the schema's own facet ids no longer \
+             distinguish its values",
+            st.name,
+            v.ident,
+            v.writes.value
+        );
+    }
+    variants
+}
+
+/// The variants of a union of enumerations, checked against its facets.
+///
+/// # Panics
+/// When the facets are not exactly the values the [`UNION_VARIANTS`] entry
+/// lists.
+fn union_facet_variants(st: &XsdSimpleType) -> Vec<FacetVariant<'_>> {
+    let entry = UNION_VARIANTS
+        .iter()
+        .find(|(name, _)| *name == st.name)
+        .map_or(&[][..], |(_, variants)| *variants);
+    let listed: BTreeSet<&str> = entry
+        .iter()
+        .flat_map(|v| std::iter::once(v.writes).chain(v.also_reads.iter().copied()))
+        .collect();
+    let declared: BTreeSet<&str> = st.enumerations.iter().map(|f| f.value.as_str()).collect();
+    assert!(
+        listed == declared,
+        "xs:union {:?} declares {declared:?}, UNION_VARIANTS lists {listed:?}",
+        st.name
+    );
+    entry
+        .iter()
+        .filter_map(|v| {
+            let facet = |value: &str| st.enumerations.iter().find(|f| f.value == value);
+            let writes = facet(v.writes)?;
+            let mut reads = vec![writes];
+            reads.extend(v.also_reads.iter().filter_map(|value| facet(value)));
+            Some(FacetVariant {
+                ident: v.ident.to_owned(),
+                writes,
+                reads,
+            })
+        })
+        .collect()
 }
 
 /// The Rust variant identifier for one `xs:enumeration` facet: its `id`
@@ -147,6 +343,12 @@ fn rust_str_literal(s: &str) -> String {
     let escaped = s.replace('\\', "\\\\").replace('"', "\\\"");
     format!("\"{escaped}\"")
 }
+
+/// The generic RM types, whose schema slots are filled with any `DV_ORDERED`.
+///
+/// NOTE: ITS-XML `RM/Release-1.1.0/DataTypes.xsd`: `DV_INTERVAL.lower` and
+/// `upper` are typed `DV_ORDERED`, and `REFERENCE_RANGE.range` `DV_INTERVAL`.
+const ORDERED_GENERICS: &[&str] = &["DV_INTERVAL", "REFERENCE_RANGE"];
 
 /// How a referenced XSD type name resolves for a generated field.
 enum Resolved {
@@ -284,7 +486,12 @@ impl<'a> OptModel<'a> {
                 return Resolved::Base(format!("{path}::{rust}"));
             }
             if let Some(path) = self.rm_paths.get(type_name) {
-                return Resolved::Rm(format!("{path}::{rust}"));
+                let argument = ORDERED_GENERICS
+                    .contains(&type_name)
+                    .then(|| self.rm_paths.get("DV_ORDERED"))
+                    .flatten()
+                    .map_or_else(String::new, |p| format!("<{p}::DvOrdered>"));
+                return Resolved::Rm(format!("{path}::{rust}{argument}"));
             }
         }
         // An `xs:enumeration`-faceted simple type is a closed value space.
@@ -360,7 +567,8 @@ impl<'a> OptModel<'a> {
                 decl_type,
             });
         }
-        for e in &elems {
+        // A fixed element says nothing: the reader checks its value.
+        for e in elems.iter().filter(|e| e.fixed.is_none()) {
             out.push(self.element_field(e));
         }
         out
@@ -368,7 +576,7 @@ impl<'a> OptModel<'a> {
 
     /// One element's generated field: its declared Rust type and its XML view; a
     /// single reference to a generated enum is boxed, since those slots recurse.
-    fn element_field(&self, e: &crate::load::xsd::XsdElem) -> OptField {
+    fn element_field(&self, e: &XsdElem) -> OptField {
         let res = self.resolve(&e.type_name);
         let rust_name = naming::field_ident(&e.name);
         let (base, target) = Self::base_decl(&res, &e.type_name);
@@ -399,7 +607,7 @@ impl<'a> OptModel<'a> {
 
     /// The generated field for an `xs:anyType` hash element: a string map,
     /// never boxed and never defaulted.
-    fn hash_field(e: &crate::load::xsd::XsdElem, rust_name: String, base: String) -> OptField {
+    fn hash_field(e: &XsdElem, rust_name: String, base: String) -> OptField {
         let decl_type = if e.optional {
             format!("Option<{base}>")
         } else {
@@ -422,7 +630,7 @@ impl<'a> OptModel<'a> {
 
     /// Wraps an element's inner type in the container its XSD multiplicity and
     /// optionality call for.
-    fn declared_type(e: &crate::load::xsd::XsdElem, inner: String) -> String {
+    fn declared_type(e: &XsdElem, inner: String) -> String {
         if e.multiple {
             format!("Vec<{inner}>")
         } else if e.optional {
@@ -434,7 +642,7 @@ impl<'a> OptModel<'a> {
 
     /// The wire default for a mandatory scalar element, if it has one: `false` for
     /// a bool, else [`lenient_default`].
-    fn scalar_default(&self, e: &crate::load::xsd::XsdElem, res: &Resolved) -> Option<String> {
+    fn scalar_default(&self, e: &XsdElem, res: &Resolved) -> Option<String> {
         if e.optional || e.multiple {
             return None;
         }
@@ -475,34 +683,42 @@ impl<'a> OptModel<'a> {
     /// outside the set (<https://www.w3.org/TR/xmlschema11-2/#rf-enumeration>).
     fn emit_facet_enum(&self, b: &mut String, st: &XsdSimpleType) {
         let rust = naming::type_name(&st.name);
-        let variants: Vec<(String, &XsdEnumFacet)> = st
-            .enumerations
-            .iter()
-            .map(|f| (facet_variant_ident(f), f))
-            .collect();
-        let mut seen = BTreeSet::new();
-        for (ident, facet) in &variants {
-            assert!(
-                seen.insert(ident.clone()),
-                "xs:simpleType {:?}: two xs:enumeration facets name the same Rust variant \
-                 {ident:?} (facet value {:?}) — the schema's own facet ids no longer \
-                 distinguish its values",
-                st.name,
-                facet.value
-            );
-        }
+        let variants = facet_variants(st);
+        let restricts = if st.members.is_empty() {
+            format!("restricting `{}`", st.base)
+        } else {
+            format!("joining `{}` and further values", st.members.join("`, `"))
+        };
         let _ = write!(
             b,
             "/// openEHR {} `{}` — an `xs:enumeration`-faceted XSD simple type\n\
-             /// restricting `{}`.\n\
+             /// {restricts}.\n\
              ///\n\
              /// The wire form is the facet value verbatim; text outside the declared set\n\
              /// is refused by [`{rust}::from_wire`].\n\
              #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\n\
              pub enum {rust} {{\n",
-            self.target.type_label, st.name, st.base
+            self.target.type_label, st.name
         );
-        for (ident, facet) in &variants {
+        for FacetVariant {
+            ident,
+            writes: facet,
+            reads,
+        } in &variants
+        {
+            if let [_, also @ ..] = reads.as_slice()
+                && !also.is_empty()
+            {
+                let also: Vec<String> = also.iter().map(|f| format!("`{}`", f.value)).collect();
+                let _ = writeln!(
+                    b,
+                    "    /// The `{}` facet value, also read from {}.",
+                    facet.value,
+                    also.join(" and ")
+                );
+                let _ = writeln!(b, "    {ident},");
+                continue;
+            }
             match &facet.id {
                 Some(id) => {
                     let _ = writeln!(
@@ -526,8 +742,13 @@ impl<'a> OptModel<'a> {
              pub const fn as_wire(&self) -> &'static str {{\n\
              match self {{\n"
         );
-        for (ident, facet) in &variants {
-            let _ = writeln!(b, "Self::{ident} => {},", rust_str_literal(&facet.value));
+        for v in &variants {
+            let _ = writeln!(
+                b,
+                "Self::{} => {},",
+                v.ident,
+                rust_str_literal(&v.writes.value)
+            );
         }
         b.push_str("}\n}\n\n");
         let _ = write!(
@@ -540,18 +761,36 @@ impl<'a> OptModel<'a> {
              match text {{\n",
             st.name
         );
-        for (ident, facet) in &variants {
-            let _ = writeln!(
-                b,
-                "{} => Ok(Self::{ident}),",
-                rust_str_literal(&facet.value)
-            );
+        // A union's member types differ in whitespace handling, so its collapsing
+        // values are matched trimmed and the others exactly.
+        let is_union = !st.members.is_empty();
+        let arms = |b: &mut String, collapsing: Option<bool>| {
+            for v in &variants {
+                for facet in v
+                    .reads
+                    .iter()
+                    .filter(|f| collapsing.is_none_or(|c| f.collapses_whitespace == c))
+                {
+                    let _ = writeln!(
+                        b,
+                        "{} => Ok(Self::{}),",
+                        rust_str_literal(&facet.value),
+                        v.ident
+                    );
+                }
+            }
+        };
+        arms(b, is_union.then_some(false));
+        if is_union {
+            b.push_str("_ => match text.trim() {\n");
+            arms(b, Some(true));
         }
         let _ = write!(
             b,
             "_ => Err({FACET_ERROR} {{ simple_type: {}, value: text.to_owned() }}),\n\
-             }}\n}}\n}}\n\n",
-            rust_str_literal(&st.name)
+             }}\n{}}}\n}}\n\n",
+            rust_str_literal(&st.name),
+            if is_union { "}\n" } else { "" }
         );
         let _ = write!(
             b,
@@ -593,7 +832,9 @@ impl<'a> OptModel<'a> {
              fn write_xml(&self, w: &mut crate::xml::runtime::XmlWriter, tag: &str, _declared: Option<&str>) -> Result<(), crate::xml::runtime::XmlError> {{\n\
              w.write_text_element(tag, self.as_wire())\n}}\n}}\n\n"
         );
-        let read = if facet_base_collapses_whitespace(&st.base) {
+        let collapses =
+            st.members.is_empty() && st.enumerations.iter().all(|f| f.collapses_whitespace);
+        let read = if collapses {
             "__s.trim()"
         } else {
             "__s.as_str()"
@@ -607,6 +848,56 @@ impl<'a> OptModel<'a> {
              }}\n}}\n\n",
             rust_str_literal(&format!("element text of {}", st.name))
         );
+    }
+
+    /// The Rust type of one branch shape of a choice content model.
+    fn shape_type(&self, shape: &str) -> String {
+        Self::base_decl(&self.resolve(shape), shape).0
+    }
+
+    /// Emits `ToXml`/`FromXml` for a choice content model: the shape writes the
+    /// element, and the first child says which shape is read. Each shape's own
+    /// reader refuses the other's children, so the two cannot be mixed.
+    fn emit_choice_impls(&self, b: &mut String, spec: &str, shapes: &[(&str, &str)]) {
+        let rust = format!("{}::{}", self.target.prelude, naming::type_name(spec));
+        let _ = write!(
+            b,
+            "impl crate::xml::runtime::ToXml for {rust} {{\n\
+             fn write_xml(&self, w: &mut crate::xml::runtime::XmlWriter, tag: &str, _declared: Option<&str>) -> Result<(), crate::xml::runtime::XmlError> {{\n\
+             match self {{\n"
+        );
+        for (ident, _) in shapes {
+            let _ = writeln!(b, "Self::{ident}(v) => v.write_xml(w, tag, None),");
+        }
+        let _ = write!(
+            b,
+            "}}\n}}\n}}\n\n\
+             impl crate::xml::runtime::FromXml for {rust} {{\n\
+             fn from_xml(reader: &mut crate::xml::runtime::XmlReader, start: &crate::xml::runtime::StartTag) -> Result<Self, crate::xml::runtime::XmlError> {{\n\
+             match reader.first_child_name()?.as_deref() {{\n"
+        );
+        // The first shape is the fallback, so its reader names what is wrong.
+        for (ident, shape) in shapes.iter().skip(1) {
+            let names: Vec<String> = self
+                .xsd
+                .flattened(shape)
+                .1
+                .iter()
+                .map(|e| rust_str_literal(&e.name))
+                .collect();
+            let _ = writeln!(
+                b,
+                "Some({}) => Ok(Self::{ident}(crate::xml::runtime::FromXml::from_xml(reader, start)?)),",
+                names.join(" | ")
+            );
+        }
+        if let Some((ident, _)) = shapes.first() {
+            let _ = writeln!(
+                b,
+                "_ => Ok(Self::{ident}(crate::xml::runtime::FromXml::from_xml(reader, start)?)),"
+            );
+        }
+        b.push_str("}\n}\n}\n\n");
     }
 
     /// Build the [`XmlType`] for a generated spec (for the `emit_xml` impls).
@@ -701,7 +992,16 @@ impl<'a> OptModel<'a> {
                 );
                 doc = String::new();
             }
-            if self.enum_specs.contains(spec) {
+            if let Some(shapes) = choice_shapes(spec) {
+                b.push_str(&doc);
+                b.push_str("#[derive(Debug, Clone, PartialEq)]\n");
+                let _ = writeln!(b, "pub enum {rust} {{");
+                for (ident, shape) in shapes {
+                    let _ = writeln!(b, "    /// The `{shape}` shape of `{spec}`.");
+                    let _ = writeln!(b, "    {ident}({}),", self.shape_type(shape));
+                }
+                b.push_str("}\n\n");
+            } else if self.enum_specs.contains(spec) {
                 let descendants = self.xsd.descendants(spec);
                 b.push_str(&doc);
                 // These are XML-only models (`ToXml`/`FromXml`); they carry no
@@ -770,7 +1070,9 @@ impl<'a> OptModel<'a> {
             self.emit_facet_impls(&mut b, st);
         }
         for spec in &self.generate {
-            if let Some(ty) = self.xml_type(spec) {
+            if let Some(shapes) = choice_shapes(spec) {
+                self.emit_choice_impls(&mut b, spec, shapes);
+            } else if let Some(ty) = self.xml_type(spec) {
                 emit_to_xml(
                     &mut b,
                     &ty,
