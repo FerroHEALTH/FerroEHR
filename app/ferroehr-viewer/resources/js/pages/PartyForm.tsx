@@ -148,11 +148,11 @@ function Fields({
                         {errors.kind ? <FieldError>{t.errors.kind}</FieldError> : null}
                     </FieldSet>
                 )}
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-x-4 gap-y-7 sm:grid-cols-2">
                     {field('name', t.name, t.namePlaceholder)}
                     {field('kindText', t.type, t.typePlaceholder)}
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-x-4 gap-y-7 sm:grid-cols-2">
                     {field('issuer', t.issuer, t.issuerPlaceholder, true)}
                     <div className="flex flex-col gap-2">
                         {field(

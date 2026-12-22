@@ -10,12 +10,12 @@ store, newest first: persons, organisations, groups, roles and agents.
 
 Each row shows:
 
-- **Party:** the text its first identity holds, such as a person's given
-  and family names, or the party's own name when its identity holds no
-  text.
+- **Party:** the full name, where the CDR's default patient and healthcare
+  professional definitions place one; else the texts of its first identity
+  joined, such as a given and a family name; else the party's own name.
 - **Kind:** its class, `PERSON`, `ORGANISATION`, `GROUP`, `ROLE` or `AGENT`.
-- **Identifier:** the first `DV_IDENTIFIER` of its details, after who issued
-  it. A person's identifier shows only its last four characters;
+- **Identifier:** the first `DV_IDENTIFIER` of its details, with who issued
+  it beneath. A person's identifier shows only its last four characters;
   **Reveal** reads the person again
   (`GET /demographic/person/{uid_based_id}`) and masks it again after 15
   seconds. Another party's identifier is shown whole.
@@ -95,6 +95,9 @@ contacts, languages, roles) stays as it was. A person's identifier is shown
 masked; leave the field empty to keep it. If someone saved a newer version
 since you opened the form, the CDR answers `412` and the form says to reload.
 The kind is shown but cannot change, because the update names it in its path.
+A new name for a patient or a healthcare professional is written as the full
+name. The given and the family name stay when the new name still holds their
+words, and are removed when it does not.
 
 ![Editing a group: the form holds what the party holds, and saves it as the next version](img/party-edit.png)
 
