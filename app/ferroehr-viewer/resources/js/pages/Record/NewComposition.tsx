@@ -11,7 +11,6 @@ import {
     FieldDescription,
     FieldError,
     FieldLabel,
-    Input,
     Select,
     SelectContent,
     SelectItem,
@@ -22,12 +21,15 @@ import {
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
 
+import { EventFields } from '@/components/EventFields';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
-import { postedValues, startingValues, TemplateFields, type Values } from '@/components/TemplateFields';
+import { TemplateFields } from '@/components/TemplateFields';
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
+import { instant, localMinute } from '@/lib/minute';
+import { postedValues, startingValues, type Values } from '@/lib/template-values';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow, TemplateForm } from '@/types/view';
 
@@ -41,19 +43,6 @@ type Props = {
     settings: { chosen: string; codes: string[] };
     now: string;
 };
-
-/** The instant `iso` as a `datetime-local` value in this browser's time zone, to the minute. */
-function localMinute(iso: string): string {
-    const at = new Date(iso);
-    const pad = (value: number) => String(value).padStart(2, '0');
-    return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
-}
-
-/** The `datetime-local` value `local` as an RFC 3339 instant, or empty when it names none. */
-function instant(local: string): string {
-    const at = new Date(local);
-    return local === '' || Number.isNaN(at.getTime()) ? '' : at.toISOString();
-}
 
 /** The template picker: a pick reloads the page with the form of the template picked. */
 function TemplatePicker({
@@ -124,7 +113,6 @@ function Compose({
     };
     const setValue = (key: string, value: string) =>
         form.setData('values', { ...form.data.values, [key]: value } as Values);
-    const settingItems = settings.codes.map((code) => ({ value: code, label: t.settings[code] ?? code }));
     const language = new Intl.DisplayNames([locale], { type: 'language' }).of(templateForm.language);
     const contextError = ['territory', 'composer', 'values', 'template']
         .map((key) => (errors[key] ? (t.errors[key === 'values' ? errors[key] : key] ?? errors[key]) : undefined))
@@ -136,37 +124,12 @@ function Compose({
                 <Card>
                     <CardContent className="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4">
                         {picker}
-                        <Field data-invalid={errors.start ? true : undefined}>
-                            <FieldLabel htmlFor="start">{t.start}</FieldLabel>
-                            <Input
-                                id="start"
-                                type="datetime-local"
-                                aria-invalid={errors.start ? true : undefined}
-                                value={form.data.start}
-                                onChange={(event) => form.setData('start', event.target.value)}
-                            />
-                            {errors.start ? <FieldError>{t.errors.start}</FieldError> : null}
-                        </Field>
-                        <Field data-invalid={errors.setting ? true : undefined}>
-                            <FieldLabel htmlFor="setting">{t.setting}</FieldLabel>
-                            <Select
-                                items={settingItems}
-                                value={form.data.setting}
-                                onValueChange={(next: string | null) => next !== null && form.setData('setting', next)}
-                            >
-                                <SelectTrigger id="setting" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {settingItems.map((item) => (
-                                        <SelectItem key={item.value} value={item.value}>
-                                            {item.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            {errors.setting ? <FieldError>{t.errors.setting}</FieldError> : null}
-                        </Field>
+                        <EventFields
+                            event={form.data}
+                            settings={settings.codes}
+                            errors={errors}
+                            onChange={(change) => form.setData((data) => ({ ...data, ...change }))}
+                        />
                     </CardContent>
                 </Card>
                 <TemplateFields form={templateForm} values={form.data.values} errors={errors} onChange={setValue} />

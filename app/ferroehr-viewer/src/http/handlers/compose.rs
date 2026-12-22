@@ -66,7 +66,7 @@ pub struct TemplateQuery {
 /// The care settings the form offers, each by its code in the openEHR
 /// terminology's `setting` group.
 #[derive(Debug, Serialize)]
-struct Settings {
+pub(super) struct Settings {
     /// The code the form starts on: `238` other care, the setting master06
     /// writes when a client names none.
     chosen: &'static str,
@@ -75,7 +75,8 @@ struct Settings {
 }
 
 impl Settings {
-    fn all() -> Self {
+    /// Every setting of the group.
+    pub(super) fn all() -> Self {
         Self {
             chosen: Setting::OtherCare.code(),
             codes: Setting::ALL.iter().map(|setting| setting.code()).collect(),
@@ -152,31 +153,70 @@ pub async fn new(
     ))
 }
 
+/// A posted field that gives no document, with the code its form names it by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Refused {
+    /// The field, as the form's errors name it.
+    pub(super) field: String,
+    /// The code.
+    pub(super) code: &'static str,
+}
+
+impl Refused {
+    /// The refusal of `field` with `code`.
+    fn new(field: impl Into<String>, code: &'static str) -> Self {
+        Self {
+            field: field.into(),
+            code,
+        }
+    }
+
+    /// The form error of the refusal.
+    ///
+    /// # Errors
+    /// Fails validation with the field and its code, always.
+    fn raise<T>(self) -> laravel::Result<T> {
+        invalid!(self.field => self.code)
+    }
+}
+
+/// The care event a new composition records: its start and its setting, as
+/// the form posts them.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Event<'a> {
+    /// The start, an RFC 3339 instant.
+    pub(super) start: &'a str,
+    /// The setting, a code of the openEHR `setting` group.
+    pub(super) setting: &'a str,
+}
+
 /// The `ctx/` keys of a composition the user writes now (Simplified
 /// Formats `master06`, "Context Information").
 ///
 /// # Errors
-/// Fails validation with `territory` when the site names none, `composer`
-/// when the user has no name, `setting` for a code of no setting, and
-/// `start` for a start that is no instant.
-fn context(
+/// Refuses `territory` when the site names none, `composer` when the user
+/// has no name, `setting` for a code of no setting, and `start` for a start
+/// that is no instant.
+pub(super) fn context(
     site: &Site,
     user: Option<&User>,
     language: &str,
-    input: &NewCompositionInput,
-) -> laravel::Result<FlatDocument> {
-    let Some(territory) = site.territory.clone() else {
-        invalid!(territory => "none");
-    };
-    let Some(composer) = user.and_then(|user| user.name.clone()) else {
-        invalid!(composer => "none");
-    };
-    let Some(setting) = Setting::from_code(&input.setting) else {
-        invalid!(setting => "setting");
-    };
-    let Ok(start) = input.start.trim().parse::<jiff::Timestamp>() else {
-        invalid!(start => "start");
-    };
+    event: Event<'_>,
+) -> Result<FlatDocument, Refused> {
+    let territory = site
+        .territory
+        .clone()
+        .ok_or_else(|| Refused::new("territory", "none"))?;
+    let composer = user
+        .and_then(|user| user.name.clone())
+        .ok_or_else(|| Refused::new("composer", "none"))?;
+    let setting =
+        Setting::from_code(event.setting).ok_or_else(|| Refused::new("setting", "setting"))?;
+    let start = event
+        .start
+        .trim()
+        .parse::<jiff::Timestamp>()
+        .map_err(|_no_instant| Refused::new("start", "start"))?;
     let mut context = FlatDocument::from([
         (
             String::from("ctx/language"),
@@ -199,11 +239,12 @@ fn context(
     Ok(context)
 }
 
-/// The form error of a posted form that gives no FLAT document.
-fn unwritten<T>(unwritten: Unwritten) -> laravel::Result<T> {
-    match unwritten {
-        Unwritten::Unknown => invalid!(values => "unknown"),
-        Unwritten::Value { key, refusal } => invalid!(format!("values.{key}") => refusal.code()),
+impl From<Unwritten> for Refused {
+    fn from(unwritten: Unwritten) -> Self {
+        match unwritten {
+            Unwritten::Unknown => Self::new("values", "unknown"),
+            Unwritten::Value { key, refusal } => Self::new(format!("values.{key}"), refusal.code()),
+        }
     }
 }
 
@@ -229,11 +270,13 @@ pub async fn create(
         Ok(wt) => Form::of(&wt),
         Err(error) => return refused(CREATE, &error),
     };
-    let context = context(&site, User::of(&held).as_ref(), &form.language, &input)?;
-    let document = match form.document(&input.values, context) {
-        Ok(document) => document,
-        Err(error) => return unwritten(error),
+    let event = Event {
+        start: &input.start,
+        setting: &input.setting,
     };
+    let document = context(&site, User::of(&held).as_ref(), &form.language, event)
+        .and_then(|context| Ok(form.document(&input.values, context)?))
+        .or_else(Refused::raise)?;
     match cdr
         .create_composition(&credential, ehr_id, template, &document)
         .await
@@ -263,7 +306,7 @@ fn refused<T>(write: &'static str, error: &CdrError) -> laravel::Result<T> {
 /// A version of a composition as its edit page draws it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Edited {
+pub(super) struct Edited {
     /// The version id, the one a save replaces.
     uid: String,
     /// The version's trunk number.
@@ -273,6 +316,21 @@ struct Edited {
     /// The template the composition is an instance of, `None` when it
     /// names none or the version is deleted.
     template: Option<String>,
+}
+
+impl Edited {
+    /// The version `uid` as its form names it.
+    pub(super) fn of(uid: &VersionUid, version: &OriginalVersion<Composition>) -> Self {
+        Self {
+            uid: uid.to_string(),
+            number: uid.number(),
+            name: version
+                .data
+                .as_ref()
+                .map(|composition| text(&composition.name).to_owned()),
+            template: template_of(version),
+        }
+    }
 }
 
 impl std::fmt::Debug for Edited {
@@ -285,14 +343,14 @@ impl std::fmt::Debug for Edited {
 
 /// The template the composition of `version` is an instance of
 /// (RM 1.2.0, `LOCATABLE.archetype_details.template_id`).
-fn template_of(version: &OriginalVersion<Composition>) -> Option<String> {
+pub(super) fn template_of(version: &OriginalVersion<Composition>) -> Option<String> {
     let details = version.data.as_ref()?.archetype_details.as_ref()?;
     details.template_id.as_ref().map(|id| id.value.clone())
 }
 
 /// The change types a new version offers: amendment, the form's first,
 /// and modification (openEHR terminology, group "audit change type").
-const CHANGE_TYPES: [AuditChangeType; 2] =
+pub(super) const CHANGE_TYPES: [AuditChangeType; 2] =
     [AuditChangeType::Amendment, AuditChangeType::Modification];
 
 /// `GET /patients/{ehr_id}/compositions/{uid}/edit`: the form of the
@@ -333,14 +391,8 @@ pub async fn edit(
         Some(Part::Read { value }) => value.filled(&document),
         _ => BTreeMap::new(),
     });
-    let edited = Part::of("composition version", version, |version| Edited {
-        uid: uid.to_string(),
-        number: uid.number(),
-        name: version
-            .data
-            .as_ref()
-            .map(|composition| text(&composition.name).to_owned()),
-        template: template.clone(),
+    let edited = Part::of("composition version", version, |version| {
+        Edited::of(&uid, &version)
     });
     Ok(inertia::render(
         "Record/CompositionEdit",
@@ -427,7 +479,9 @@ pub async fn update(
         Ok(wt) => Form::of(&wt),
         Err(error) => return refused(WRITE, &error),
     };
-    let document = form.amended(&input.values, document).or_else(unwritten)?;
+    let document = form
+        .amended(&input.values, document)
+        .or_else(|unwritten| Refused::from(unwritten).raise())?;
     match cdr
         .update_composition(&credential, ehr_id, &uid, &template, &document, &audit)
         .await

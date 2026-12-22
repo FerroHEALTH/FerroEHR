@@ -122,6 +122,14 @@ export type Analyte = {
     laboratory: string | null;
 };
 
+/** A version of a composition a form edits (`handlers::compose::Edited`). */
+export type EditedVersion = {
+    uid: string;
+    number: number | null;
+    name: string | null;
+    template: string | null;
+};
+
 /** A record's current `EHR_STATUS` (`views::status::Status`); the subject id itself never arrives. */
 export type EhrStatusView = {
     version: string | null;

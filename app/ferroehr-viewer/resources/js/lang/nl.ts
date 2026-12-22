@@ -23,6 +23,7 @@ import { compositions } from '@/pages/Record/Compositions.nl';
 import { contributions } from '@/pages/Record/Contributions.nl';
 import { medication } from '@/pages/Record/Medication.nl';
 import { newComposition } from '@/pages/Record/NewComposition.nl';
+import { newContribution } from '@/pages/Record/NewContribution.nl';
 import { problems } from '@/pages/Record/Problems.nl';
 import { results } from '@/pages/Record/Results.nl';
 import { ehrStatus } from '@/pages/Record/Status.nl';
@@ -63,6 +64,7 @@ export const nl: Messages = {
         importExtract: 'EHR Extract importeren',
         medication: 'Medicatie',
         newComposition: 'Nieuwe compositie',
+        newContribution: 'Meerdere wijzigingen vastleggen',
         newEhr: 'Nieuw EHR',
         overview: 'Overzicht',
         parties: 'Partijen',
@@ -98,6 +100,7 @@ export const nl: Messages = {
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
         compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
         compositionSaved: 'Het CDR heeft de nieuwe versie van de compositie opgeslagen.',
+        contributionCommitted: 'Het CDR heeft elke wijziging als één bijdrage vastgelegd.',
         ehrCreated: 'Het CDR heeft het EHR gemaakt.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
         extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
@@ -194,6 +197,7 @@ export const nl: Messages = {
     importExtract,
     medication,
     newComposition,
+    newContribution,
     newEhr,
     parties,
     party,

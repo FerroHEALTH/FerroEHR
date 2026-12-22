@@ -13,34 +13,28 @@ import {
     FieldDescription,
     FieldError,
     FieldLabel,
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
     Textarea,
 } from '@ferrohealth/ui';
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
+import { CodeSelect } from '@/components/CodeSelect';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
-import { postedValues, startingValues, TemplateFields, type Values } from '@/components/TemplateFields';
+import { TemplateFields } from '@/components/TemplateFields';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
+import { postedValues, startingValues, type Values } from '@/lib/template-values';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow, TemplateForm } from '@/types/view';
-
-/** The version the page edits (`handlers::compose::Edited`). */
-type Edited = { uid: string; number: number | null; name: string | null; template: string | null };
+import type { EditedVersion, Part, PatientRow, TemplateForm } from '@/types/view';
 
 /** The page's props (`handlers::compose::edit`). */
 type Props = {
     ehrId: string;
     record: Part<PatientRow>;
-    version: Part<Edited>;
+    version: Part<EditedVersion>;
     form: Part<TemplateForm> | null;
     filled: Part<Record<string, string>>;
     changeTypes: string[];
@@ -62,7 +56,7 @@ function Amend({
     changeTypes,
 }: Readonly<{
     ehrId: string;
-    version: Edited;
+    version: EditedVersion;
     form: TemplateForm;
     filled: Record<string, string>;
     changeTypes: string[];
@@ -83,7 +77,6 @@ function Amend({
     };
     const setValue = (key: string, value: string) =>
         form.setData('values', { ...form.data.values, [key]: value } as Values);
-    const changeItems = changeTypes.map((code) => ({ value: code, label: t.changeTypes[code] ?? code }));
     const formError = ['template', 'values']
         .map((key) => (errors[key] ? (t.errors[key === 'values' ? errors[key] : key] ?? errors[key]) : undefined))
         .find((message) => message !== undefined);
@@ -116,29 +109,16 @@ function Amend({
                             },
                         ]}
                     />
-                    <Field data-invalid={errors.changeType ? true : undefined}>
-                        <FieldLabel htmlFor="change-type">{t.changeType}</FieldLabel>
-                        <Select
-                            items={changeItems}
-                            value={form.data.changeType}
-                            onValueChange={(value: string | null) =>
-                                value !== null && form.setData('changeType', value)
-                            }
-                        >
-                            <SelectTrigger id="change-type" className="w-full">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {changeItems.map((item) => (
-                                    <SelectItem key={item.value} value={item.value}>
-                                        {item.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        <FieldDescription>{t.changeTypeLine}</FieldDescription>
-                        {errors.changeType ? <FieldError>{t.errors.changeType}</FieldError> : null}
-                    </Field>
+                    <CodeSelect
+                        id="change-type"
+                        label={t.changeType}
+                        description={t.changeTypeLine}
+                        codes={changeTypes}
+                        words={t.changeTypes}
+                        value={form.data.changeType}
+                        error={errors.changeType ? t.errors.changeType : undefined}
+                        onChange={(code) => form.setData('changeType', code)}
+                    />
                     <Field data-invalid={errors.reason ? true : undefined}>
                         <FieldLabel htmlFor="reason">{t.reason}</FieldLabel>
                         <Textarea

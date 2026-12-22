@@ -268,8 +268,11 @@ const VITAL_SIGNS = new URL('../../../../corpus/templates/ckm/vital-signs.opt', 
 /** A new composition of an EHR, below the root. */
 const NEW_COMPOSITION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/composition$/;
 
-/** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
+/** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`, in a contribution too. */
 const REFUSED_MAGNITUDE = 999;
+
+/** The commit of several changes of an EHR, below the root. */
+const COMMIT = /^openehr\/v1\/ehr\/[0-9a-f-]+\/contribution$/;
 
 /** The version id the stub gives a new composition: the invented base version. */
 const CREATED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1';
@@ -297,7 +300,7 @@ const documents = new Map<string, string>([
     ],
     [
         'application/openehr.wt.flat+json',
-        '{"vital_signs2/body_temperature/any_event:0/temperature|magnitude":37.2,"vital_signs2/body_temperature/any_event:0/temperature|unit":"Cel","vital_signs2/composer|name":"Synthetic Clinician"}',
+        '{"vital_signs2/body_temperature/any_event:0/temperature|magnitude":37.2,"vital_signs2/body_temperature/any_event:0/temperature|unit":"Cel","vital_signs2/composer|name":"Synthetic Clinician","vital_signs2/language|code":"en","vital_signs2/language|terminology":"ISO_639-1","vital_signs2/territory|code":"NL","vital_signs2/territory|terminology":"ISO_3166-1","vital_signs2/context/start_time":"2026-12-16T08:30:00Z","vital_signs2/context/setting|code":"232","vital_signs2/context/setting|value":"secondary medical care","vital_signs2/context/setting|terminology":"openehr"}',
     ],
     [
         'application/openehr.wt.structured+json',
@@ -598,6 +601,13 @@ const server = createServer((request, response) => {
             }
             response.writeHead(204, { etag: `"${SAVED}"`, 'cache-control': 'no-store' });
             response.end();
+            return;
+        }
+        if (request.method === 'POST' && below !== null && COMMIT.test(below)) {
+            const committed = await body(request);
+            const stale = new RegExp(`"magnitude":\\b`).test(committed);
+            response.writeHead(stale ? 412 : 201, headers);
+            response.end(stale ? JSON.stringify({ message: 'a newer version of the composition is saved' }) : '');
             return;
         }
         if (request.method === 'PUT' && below !== null && EHR_STATUS.test(below)) {

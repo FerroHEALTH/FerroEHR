@@ -10,6 +10,7 @@ pub mod auth;
 pub mod compose;
 pub mod composition;
 pub mod compositions;
+pub mod contribute;
 pub mod contributions;
 pub mod dashboard;
 pub mod ehrs;

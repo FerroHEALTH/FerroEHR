@@ -23,6 +23,7 @@ import { compositions } from '@/pages/Record/Compositions.en';
 import { contributions } from '@/pages/Record/Contributions.en';
 import { medication } from '@/pages/Record/Medication.en';
 import { newComposition } from '@/pages/Record/NewComposition.en';
+import { newContribution } from '@/pages/Record/NewContribution.en';
 import { problems } from '@/pages/Record/Problems.en';
 import { results } from '@/pages/Record/Results.en';
 import { ehrStatus } from '@/pages/Record/Status.en';
@@ -61,6 +62,7 @@ export const en = {
         importExtract: 'Import EHR Extract',
         medication: 'Medication',
         newComposition: 'New composition',
+        newContribution: 'Commit several changes',
         newEhr: 'New EHR',
         overview: 'Overview',
         parties: 'Parties',
@@ -96,6 +98,7 @@ export const en = {
         compositionCreated: 'The CDR committed the composition.',
         compositionHeld: 'The CDR holds the composition from the person.',
         compositionSaved: 'The CDR saved the new version of the composition.',
+        contributionCommitted: 'The CDR committed every change as one contribution.',
         ehrCreated: 'The CDR created the EHR.',
         ehrDeleted: 'The CDR deleted the EHR.',
         extractImported: 'The CDR imported the EHR Extract.',
@@ -192,6 +195,7 @@ export const en = {
     importExtract,
     medication,
     newComposition,
+    newContribution,
     newEhr,
     parties,
     party,
