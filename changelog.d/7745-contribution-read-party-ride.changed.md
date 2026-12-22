@@ -1,0 +1,1 @@
+- The CONTRIBUTION read (`GET /ehr/{ehr_id}/contribution/{contribution_uid}`) reads the party store's revisions inside its one statement, so it sends one database round trip fewer and takes one pooled connection fewer per request.

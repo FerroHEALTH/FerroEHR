@@ -21,8 +21,8 @@
 
 use std::path::{Path, PathBuf};
 
-use openehr_its::xml::from_canonical_xml;
 use openehr_its::xml::runtime::Namespace;
+use openehr_its::xml::runtime::from_xml;
 use openehr_its::xml::runtime::to_xml;
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::composition::composition::Composition;
@@ -106,7 +106,7 @@ fn the_attested_version_round_trips_through_canonical_xml() {
         "the attestations reach the XML wire: {xml}"
     );
 
-    let back: OriginalVersion<Composition> = from_canonical_xml(&xml).expect("re-read");
+    let back: OriginalVersion<Composition> = from_xml(&xml).expect("re-read");
     assert_eq!(
         to_xml(&back, "original_version", Namespace::V2).expect("re-serialize"),
         to_xml(&typed, "original_version", Namespace::V2).expect("serialize"),

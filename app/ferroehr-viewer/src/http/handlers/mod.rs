@@ -3,7 +3,9 @@
 
 //! The viewer's handlers, one module per page.
 
+pub mod access_log;
 pub mod auth;
+pub mod compose;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
@@ -14,9 +16,12 @@ pub mod help;
 pub mod identity;
 pub mod integrity;
 pub mod logging;
+pub mod parties;
+pub mod party;
 pub mod patients;
 pub mod preferences;
 pub mod record;
 pub mod server;
 pub mod status;
 pub mod stored;
+pub mod tags;

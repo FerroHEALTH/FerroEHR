@@ -23,6 +23,16 @@ use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::import::Check;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/new", new);
+    route.post("/patients/new", create);
+    route.get("/patients/import", import_form);
+    route.post("/patients/import", import);
+    route.get("/patients/import/check", import_form);
+    route.post("/patients/import/check", check);
+}
+
 /// A new EHR as its form posts it.
 #[laravel::input]
 #[serde(rename_all = "camelCase")]

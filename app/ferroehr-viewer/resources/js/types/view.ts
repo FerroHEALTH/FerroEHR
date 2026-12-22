@@ -42,7 +42,12 @@ export type CompositionRow = {
 };
 
 /** How a version was committed (`views::composition::Commit`). */
-export type Commit = { committed: string; committer: string | null; change: string; description: string | null };
+export type Commit = {
+    committed: string;
+    committer: string | null;
+    change: string;
+    description: string | null;
+};
 
 /** One version of a composition (`views::composition::Shown`). */
 export type ShownVersion = {
@@ -58,7 +63,12 @@ export type ShownVersion = {
 };
 
 /** One version of a revision history (`views::composition::Revision`). */
-export type Revision = { uid: string; number: number | null; commit: Commit | null; later: number };
+export type Revision = {
+    uid: string;
+    number: number | null;
+    commit: Commit | null;
+    later: number;
+};
 
 /** A problem or diagnosis of a record (`views::record::Problem`). */
 export type Problem = {
@@ -151,6 +161,42 @@ export type ContributionWindow = {
     total: number;
 };
 
+/** One party of the party list (`views::parties::Row`). */
+export type PartyRow = {
+    uid: string;
+    name: string | null;
+    kind: 'PERSON' | 'ORGANISATION' | 'GROUP' | 'AGENT' | 'ROLE' | null;
+    issuer: string | null;
+    /** The whole identifier of a party that is no person. */
+    identifier: string | null;
+    /** The last characters of a person's identifier; the server sends nothing more. */
+    identifierLast: string | null;
+    roles: string[];
+    relationships: number;
+};
+
+/** What an item tag is on (`views::tags::Kind`). */
+export type TagKind = 'composition' | 'ehrStatus' | 'directory' | 'unknown';
+
+/** One item tag of a record (`views::tags::Row`). */
+export type TagRow = {
+    key: string;
+    value: string | null;
+    path: string | null;
+    on: TagKind;
+    name: string | null;
+    number: number | null;
+    target: string;
+};
+
+/** An object a new tag may be set on (`views::tags::Choice`). */
+export type TagChoice = {
+    on: 'composition' | 'ehrStatus';
+    uid: string;
+    name: string | null;
+    start: string | null;
+};
+
 /** One production safeguard (`views::server::Safeguard`). */
 export type Safeguard = { token: string; standing: 'open' | 'accepted' | 'closed' };
 
@@ -194,10 +240,20 @@ export type StoredListed = {
 };
 
 /** One version of a stored query (`views::stored::Revision`). */
-export type StoredRevision = { version: string; saved: string; aql: string; parameters: string[] };
+export type StoredRevision = {
+    version: string;
+    saved: string;
+    aql: string;
+    parameters: string[];
+};
 
 /** One stored query with its versions, highest first (`views::stored::Detail`). */
-export type StoredDetail = { qualified: string; name: string; kind: string; versions: StoredRevision[] };
+export type StoredDetail = {
+    qualified: string;
+    name: string;
+    kind: string;
+    versions: StoredRevision[];
+};
 
 /** One page of the rows a run answered (`views::stored::Ran`). */
 export type StoredRan = {
@@ -263,3 +319,94 @@ export type ServerMetrics = {
 
 /** The CDR's log filter (`cdr::server::Loggers`). */
 export type Loggers = { filter: string; boot: string };
+
+/** A coded value of the access log, its code and its rubric (`views::access_log::Coded`). */
+export type LogCoded = { code: string; rubric: string };
+
+/** Who accessed a record (`views::access_log::Who`). */
+export type LogAccessor = {
+    kind: LogCoded;
+    name: string | null;
+    login: string | null;
+    isSubject: boolean;
+    roles: string[];
+    provider: string | null;
+};
+
+/** One item an access reached (`views::access_log::Reached`). */
+export type LogReached = {
+    rmType: string | null;
+    template: string | null;
+    version: string | null;
+    delivered: boolean;
+};
+
+/** One entry of a record's access log (`views::access_log::Row`). */
+export type LogRow = {
+    uid: string;
+    recorded: string;
+    accessor: LogAccessor;
+    action: LogCoded;
+    reached: LogReached[];
+    outcome: LogCoded;
+    ground: 'justification' | 'emergency' | null;
+    ownLogRead: boolean;
+};
+
+/** One record of the access log list (`views::access_log::Listed`). */
+export type LogListed =
+    | ({ kind: 'entry' } & LogRow)
+    | { kind: 'tombstone'; uid: string; recorded: string; removed: string };
+
+/** The access log records of a window of days (`views::access_log::Window`). */
+export type LogWindow = { days: number; rows: LogListed[]; capped: boolean };
+
+/** One record of the access log, as its page draws it (`views::access_log::Record`). */
+export type LogRecord =
+    | ({
+          kind: 'entry';
+          operation: string | null;
+          refusal: LogCoded | null;
+          purposes: string[];
+          authorisations: LogCoded[];
+          careRole: LogCoded | null;
+          client: string | null;
+          requestId: string | null;
+      } & LogRow)
+    | { kind: 'tombstone'; uid: string; recorded: string; removed: string; grounds: string[] };
+
+/** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */
+export type Bounds = { min: number | null; max: number | null };
+
+/** The kind of an input's value (Simplified Formats `master04`, "Web Template Metadata"). */
+export type InputKind =
+    | 'TEXT'
+    | 'CODED_TEXT'
+    | 'DATE'
+    | 'TIME'
+    | 'DATETIME'
+    | 'BOOLEAN'
+    | 'INTEGER'
+    | 'DECIMAL'
+    | 'DURATION'
+    | 'QUANTITY'
+    | 'COUNT'
+    | 'PROPORTION';
+
+/** One input of a form's field, by the FLAT key it writes (`views::form::Input`). */
+export type FormInput = {
+    key: string;
+    suffix: string | null;
+    kind: InputKind;
+    choices: { value: string; label: string; bounds?: Bounds }[];
+    bounds?: Bounds;
+};
+
+/** One field of a form (`views::form::Field`). */
+export type FormField = { key: string; label: string; required: boolean; rmType: string; inputs: FormInput[] };
+
+/** The fields under one item of the composition (`views::form::Group`). */
+export type FormGroup = { name: string; archetype: string | null; fields: FormField[] };
+
+/** The form a template builds (`views::form::Form`). */
+export type TemplateForm = { template: string; language: string; groups: FormGroup[] };

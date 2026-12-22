@@ -40,7 +40,7 @@ type Props = { messages: Part<RefusedMessage[]> };
 
 /** The dialog that settles one refused message with a decision and a reason. */
 function SettleDialog({ id, onClose }: Readonly<{ id: string | null; onClose: () => void }>) {
-    const t = useViewerMessages().server.identity;
+    const t = useViewerMessages().serverIdentity;
     const form = useForm({ decision: 'discard', reason: '' });
     const submit = () =>
         form.post(`/server/identity/${id ?? ''}/settle`, {
@@ -100,7 +100,7 @@ function SettleDialog({ id, onClose }: Readonly<{ id: string | null; onClose: ()
  * value is shown: the CDR answers none.
  */
 export default function Identity({ messages }: Readonly<Props>) {
-    const t = useViewerMessages().server.identity;
+    const t = useViewerMessages().serverIdentity;
     const { moment } = useFormat();
     const errors = usePage().props.errors as Partial<Record<string, string>>;
     const [settling, setSettling] = useState<string | null>(null);
