@@ -1029,6 +1029,16 @@ test('a role is given to a party with its days and reason', async ({ page }) => 
     await expect(page.getByText('The CDR gave the role.')).toBeVisible();
 });
 
+test('a name in several parts is locked on the edit form', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003/edit');
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit Dr Pat Example' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeDisabled();
+    await expect(
+        page.getByText('This party holds it in a form this page cannot change, so it stays as it is.'),
+    ).toBeVisible();
+    await capture(page, 'party-edit-locked');
+});
+
 test('a new party', async ({ page }) => {
     await page.goto('/parties');
     await page.getByRole('link', { name: 'New party' }).click();
@@ -1047,6 +1057,7 @@ test('editing a party', async ({ page }) => {
     await page.getByRole('link', { name: 'Edit' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Edit Ward 4' })).toBeVisible();
     await expect(page.getByLabel('Type')).toHaveValue('Care unit');
+    await expect(page.getByLabel('Part of')).toHaveText(/Acme Hospital/);
     await capture(page, 'party-edit');
     await page.getByRole('button', { name: 'Save version 4' }).click();
     await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002\/details$/);
