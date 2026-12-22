@@ -134,7 +134,7 @@ function Fields({
                         <Input id="kind" disabled value={kinds[form.data.kind] ?? form.data.kind} />
                     </Field>
                 ) : (
-                    <FieldSet data-invalid={errors.kind ? true : undefined} className="items-start">
+                    <FieldSet data-invalid={errors.kind ? true : undefined} className="min-w-0 items-start">
                         <FieldLegend variant="label">{t.kind}</FieldLegend>
                         <div className="max-w-full overflow-x-auto">
                             <SegmentedChoice
