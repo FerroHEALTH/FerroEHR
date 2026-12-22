@@ -3,6 +3,9 @@
 
 //! The user's sign-in and the gate in front of every page.
 
+use std::collections::BTreeMap;
+
+use app::config::Config;
 use laravel::testing::MakesHttpRequests as _;
 
 use crate::support::{SESSION_COOKIE, Viewer};
@@ -30,6 +33,36 @@ async fn the_sign_in_page_is_its_inertia_page() {
     let page = viewer.app.get("/sign-in").await;
     page.assert_ok();
     page.assert_inertia().component("Auth/SignIn");
+}
+
+#[tokio::test]
+async fn the_sign_in_page_shows_no_account_an_operator_did_not_configure() {
+    let viewer = Viewer::offering(true).await.expect("the viewer starts");
+    let page = viewer.app.get("/sign-in").await;
+    let page = page.assert_inertia();
+    page.equals("offer.basic", true);
+    page.missing("offer.demo_account");
+}
+
+#[tokio::test]
+async fn the_hosted_sandbox_shows_its_demo_account() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../deploy/hosted/ferroehr-viewer.sandbox.toml");
+    let text = std::fs::read_to_string(file).expect("the posture reads");
+    let posture = Config::from_sources(Some(&text), &BTreeMap::new()).expect("the posture loads");
+    let viewer = Viewer::signing_in(posture.sign_in)
+        .await
+        .expect("the viewer starts");
+    let page = viewer.app.get("/sign-in").await;
+    page.assert_inertia()
+        .equals("offer.demo_account.username", "ferroehr")
+        .equals("offer.demo_account.password", "ferroehr")
+        .equals(
+            "offer.demo_account.note",
+            "Demo data only, reset every night.",
+        )
+        .equals("offer.demo_account.links.0.label", "API reference")
+        .equals("offer.demo_account.links.1.label", "Documentation");
 }
 
 #[tokio::test]

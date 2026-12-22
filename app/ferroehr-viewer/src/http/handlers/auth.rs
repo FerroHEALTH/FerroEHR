@@ -23,7 +23,7 @@ pub async fn sign_in(offer: Inject<Offer>, request: Request) -> laravel::Result<
     if matches!(request.extension::<Held>(), Some(Held::SignedIn(_))) {
         return Ok(Redirect::to("/").into_response());
     }
-    Ok(inertia::render("Auth/SignIn", props! { offer => *offer }).into_response())
+    Ok(inertia::render("Auth/SignIn", props! { offer => &*offer }).into_response())
 }
 
 /// The user name and password of a CDR account.

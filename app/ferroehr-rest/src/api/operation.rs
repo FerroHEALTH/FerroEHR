@@ -213,6 +213,7 @@ static OPERATIONS: &[Operation] = operations! {
     "agent_tags_update" => Update, Clinical, Demographic, None;
     "agent_update" => Update, Clinical, Demographic, None;
     crate::api::ehr::access_delay::RELEASE => Update, None, Composition, Read;
+    "audit_event_read" => Read, None, ApplicationActivity, None;
     "audit_event_search" => Search, None, ApplicationActivity, None;
     "care_relationship_create" => Create, None, Demographic, None;
     "care_relationship_delete" => Delete, None, Demographic, None;

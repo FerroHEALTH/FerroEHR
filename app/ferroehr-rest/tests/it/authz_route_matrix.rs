@@ -564,8 +564,12 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
 
 /// The ITI-81 audit retrieval: the node's security-surveillance record, so the
 /// handler enforces the admin role itself because the coarse gate would class
-/// this FHIR-rooted path `Clinical` (`extensions::fhir::audit_search`).
-const HANDLER_ADMIN_READ: &[(&str, &str)] = &[("GET", "/fhir/r4/AuditEvent")];
+/// this FHIR-rooted path `Clinical` (`extensions::fhir::audit_search` and
+/// `audit_read`).
+const HANDLER_ADMIN_READ: &[(&str, &str)] = &[
+    ("GET", "/fhir/r4/AuditEvent"),
+    ("GET", "/fhir/r4/AuditEvent/{id}"),
+];
 
 /// The reads any authenticated caller makes, a roleless one included: the
 /// accepted purposes of use, which name no personal data (#6105). Our own

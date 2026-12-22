@@ -114,8 +114,9 @@ sex, date of birth with the age, masked subject id with **Reveal**, and the EHR 
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
 list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
-**Compositions**, **Problems**, **Medication**, **Results**, **Status**,
-**Contributions**, **Tags** and **Access log**. On a phone the
+**Compositions**, **Problems**, **Medication**, **Results**, **Directory**,
+**Status**, **Contributions**, **Tags**, **Care**, **Access**, **Legal marks** and
+**Access log**. On a phone the
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
@@ -129,7 +130,10 @@ with the time of the latest reading and the NEWS2 total score
 (`news2.v1`, `at0028`) when the record holds one. A value is flagged
 *High* or *Low* by the normal status it carries (RM 1.2.0
 `DV_ORDERED.normal_status`); the viewer computes no flag of its own.
-Units are written as the CDR stores them, in UCUM. **Trends** opens the
+A unit is written by the print symbol UCUM gives it (`mm[Hg]` as
+"mm Hg", `Cel` as "°C"), as the CDR's terminology answers it from the
+terminology server; a unit it answers no symbol for, or a CDR whose terminology extension or
+terminology server is off, keeps the UCUM code the CDR stores. **Trends** opens the
 Results tab.
 
 The **Summary** shows the record's four latest compositions with their
@@ -241,7 +245,8 @@ the record's laboratory results
 AQL query. The analytes are listed with their latest value and flag; pick one
 to see its results over time with the upper end of its normal range as a
 dashed line, and a table of each result with its time, value, flag and
-receiving laboratory. The flag is the normal status the value carries or,
+receiving laboratory. Units are written by their UCUM print symbol, as on the
+Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
 (RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
 composition that holds it.
@@ -295,14 +300,6 @@ shows the CDR's status.
 
 [The same page in the dark theme](img/composition-edit-stale-dark.png)
 
-**Hold from the person** holds the composition from the person's own
-access under EHDS Art. 3(3) until a professional releases it. You give the
-basis, which the access-delay register shows, and optionally the last day
-of the hold; the hold ends when that day ends in the site's time zone, and
-without one the CDR's limit (`access_delay.hours`) decides. The viewer
-posts it to the CDR's own extension `POST /admin/access-delay`, which needs
-`[privacy.access_delay]` on; a refusal shows the CDR's status on the record.
-
 ![A composition drawn as its sections and values](img/composition.png)
 
 [The same page in the dark theme](img/composition-dark.png)
@@ -315,9 +312,38 @@ posts it to the CDR's own extension `POST /admin/access-delay`, which needs
 
 [The same page in the dark theme](img/composition-versions-dark.png)
 
-![The dialog that holds a composition, with its reason](img/composition-hold.png)
+## Directory
 
-[The same page in the dark theme](img/composition-hold-dark.png)
+The **Directory** tab at `/patients/{ehr_id}/directory` draws the record's
+folder tree, each folder with the number of its own references. Select a
+folder to list its references: each composition by name, with its template and
+its commit time. A reference to anything else shows its id. **Show one folder
+by path** takes the folder names from the root, such as
+`/Episodes/Admission 16 Dec 2026`. The address names the selected folder by
+its position in the tree, so no folder name reaches a URL.
+
+**Directory versions** lists the versions, newest first. Open an older one to
+read it, or **Restore** it: the viewer writes its folders back as a new
+version, and the versions in between stay.
+
+![The Directory tab: the folder tree, the references of one folder and the directory versions](img/record-directory.png)
+
+[The same page in the dark theme](img/record-directory-dark.png)
+
+**Edit the directory** opens the editor. Add a top folder or a subfolder,
+rename a folder, or remove it with everything below it. Drag a folder to move
+it, or use the menu on its handle. References move with their folder, and
+removing a folder never deletes a composition. Give a reason and save: the CDR
+commits one new version, and refuses it when someone saved a newer one since
+you opened the editor.
+
+![The directory editor: each folder with its name, its handle and its buttons, and the reason for the new version](img/record-directory-edit.png)
+
+[The same page in the dark theme](img/record-directory-edit-dark.png)
+
+The reads and writes are ITS-REST 1.1.0's `GET` and `PUT` on
+`/ehr/{ehr_id}/directory`; the versions are FerroEHR's extension
+`GET {extensions}/ehr/{ehr_id}/versioned_directory/revision_history`.
 
 ## Status
 
@@ -421,6 +447,76 @@ id on the clipboard.
 
 [The same page in the dark theme](img/delete-ehr-dark.png)
 
+## Access
+
+The **Access** tab at `/patients/{ehr_id}/access` shows the person's access
+settings, the record's `EHR_ACCESS`: each directive with its kind (a
+consent, restriction, opt-out or delegation), whether it permits or denies,
+the data it covers, whom it names, its period and whether an emergency
+overrides it, and the rule that holds where no directive applies. Below it,
+**Versions** lists every version of the settings. The CDR shows the settings
+only to the parties that may commit them, and settings of another scheme are
+named and not drawn (`GET /ehr/{ehr_id}/ehr_access` and
+`.../versioned_ehr_access/revision_history` below the extensions path).
+
+![The Access tab: three directives with their kind, effect, coverage, names, period and emergency override, and the versions of the settings](img/record-access.png)
+
+[The same page in the dark theme](img/record-access-dark.png)
+
+**Edit settings** opens the form that commits the next version on the
+person's instruction. Rename a directive, switch its emergency override,
+remove it, or **Add a directive**: a new directive covers the whole record
+and binds everyone, with its kind, its effect and an optional period from
+one day to another in the site's time zone. A restriction and an opt-out
+always deny. Every other part of a kept directive stays as stored. The
+**Note** is the version's audit description. **Commit version N** sends the
+settings with `If-Match` naming the version the form showed, change type
+modification (`PUT /ehr/{ehr_id}/ehr_access` below the extensions path, the
+CDR's own extension; no ITS-REST endpoint governs it). When someone
+committed newer settings since the form opened, the form keeps your input
+and says so; any other refusal shows the CDR's status.
+
+![The access settings form: the directives with their names, one removed and one added, and the note](img/record-access-edit.png)
+
+[The same page in the dark theme](img/record-access-edit-dark.png)
+
+## Care
+
+The **Care** tab at `/patients/{ehr_id}/care` lists the care relationships of
+the record's subject: each carer with the care role, the period, the path the
+carer holds it by (direct or through the team) and its state. The list opens
+on the relationships live today. Choose another day under **Live on**, or turn
+on **Ended ones too** for every relationship. A record whose status names no
+subject has none. The list is FerroEHR's extension
+`GET {extensions}/care_relationship`, and each carer's name comes from the
+Demographic API. The subject id stays on the server.
+
+![The Care tab: two live care relationships with their carer, care role, period, path and state](img/record-care.png)
+
+[The same page in the dark theme](img/record-care-dark.png)
+
+![The Care tab with the ended relationships shown too](img/record-care-ended.png)
+
+[The same page in the dark theme](img/record-care-ended-dark.png)
+
+**Add a care relationship** opens a sheet. Search the carer, a person, a group
+or an organisation, by a part of its name or its whole identifier; the
+record's own subject is left out. Choose the care role, search the
+organisation in whose care the relationship is, and set the first day. A
+relationship without a last day stays open. The CDR names the record's subject
+as the source itself (`POST {extensions}/care_relationship`).
+
+![The sheet that adds a care relationship: the carer, the care role, the provider and the period](img/record-care-add.png)
+
+[The same page in the dark theme](img/record-care-add-dark.png)
+
+The care roles are the members of the value set the access policy binds for
+`care_role`, else HL7's `v3-ParticipationType`. The CDR reads them from your
+terminology server, so the list needs `FERROEHR__API__TERMINOLOGY=true` and a
+configured server. Without them the sheet offers *Participation* (`PART`)
+only. The CDR checks every role against the bound value set when it commits,
+and a refusal shows its status with what you entered kept.
+
 ## Access log
 
 The **Access log** tab at `/patients/{ehr_id}/access-log` lists who accessed
@@ -451,3 +547,47 @@ entries lists the newest 1000 and says so.
 ![One entry of the access log: what happened, with the accessor, role, organisation, ground, purpose, action, client and request id, and the item it reached](img/record-access-log-entry.png)
 
 [The same page in the dark theme](img/record-access-log-entry-dark.png)
+
+## Legal marks
+
+The **Legal marks** tab at `/patients/{ehr_id}/legal-marks` shows the four
+marks the law asks the CDR to keep beside the record's content, each read
+from FerroEHR's own admin extensions and each write behind a confirmation.
+The tab needs the CDR's admin API (`api.admin`) and, with `[authz.rbac]` on,
+the admin role; a register the CDR refuses shows its status in place of its
+content.
+
+![A record's Legal marks: the restriction register, the objection to research processing, the compositions held from the person and the retention facts](img/record-legal-marks.png)
+
+[The same page in the dark theme](img/record-legal-marks-dark.png)
+
+- **Restriction of processing** (GDPR Art. 18) lists every request, newest
+  first, with its ground, what it covers (the whole EHR or one composition),
+  when it was placed and when it was lifted. A lift keeps the request in the
+  register. **Place a restriction** asks for what it covers, the ground (one
+  of the four points of Art. 18(1) or a member-state rule) and an optional
+  note (`POST /admin/restriction`); **Lift** in an open request's row menu
+  ends it (`POST /admin/restriction/lift`).
+- **Objection to research processing** (GDPR Art. 21(6)) says whether an
+  objection stands, when the person objected and any public-interest
+  override. **Record an objection** records it
+  (`POST /admin/research-objection`), and the record leaves population
+  queries, Extracts and the event stream; reads for care are unaffected.
+- **Access delay** (EHDS Art. 3(3)) lists the compositions held from the
+  person's own access, with the basis, the end and **Release…**
+  (`POST /admin/access-delay/release`). **Hold a composition** asks for the
+  composition, the basis the register shows and optionally the last day of
+  the hold; the hold ends when that day ends in the site's time zone, and
+  without one the CDR's limit (`access_delay.hours`) decides
+  (`POST /admin/access-delay`, which needs `[privacy.access_delay]` on).
+- **Retention** shows the jurisdiction and anchor the retention period runs
+  from, any EHR-wide hold and how many objects are held from disposal
+  (`GET /admin/retention/anchor` and `GET /admin/retention/hold`).
+
+![Place a restriction: what it covers, the ground and a note](img/record-legal-marks-restrict.png)
+
+[The same dialog in the dark theme](img/record-legal-marks-restrict-dark.png)
+
+![Hold a composition from the person: the composition, the basis and the last day](img/record-legal-marks-hold.png)
+
+[The same dialog in the dark theme](img/record-legal-marks-hold-dark.png)

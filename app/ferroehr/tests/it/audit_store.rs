@@ -20,6 +20,7 @@ use ferroehr::system_log::event::{
 use ferroehr::system_log::fhir;
 use ferroehr::system_log::message::AuditContext;
 use ferroehr::system_log::render::RenderPolicy;
+use ferroehr::system_log::store::record_read::RecordId;
 use ferroehr::system_log::store::{AuditRecord, AuditSearchFilter, AuditStore};
 
 fn policy() -> RenderPolicy {
@@ -56,6 +57,27 @@ async fn served(store: &AuditStore) -> Vec<serde_json::Value> {
     documents
         .iter()
         .map(|document| serde_json::to_value(document).expect("a served document"))
+        .collect()
+}
+
+/// Every stored record's document as the drain rendered it, oldest first: the
+/// served document less the logical id the store names it by, which must
+/// parse as a record id.
+async fn served_as_rendered(store: &AuditStore) -> Vec<serde_json::Value> {
+    served(store)
+        .await
+        .into_iter()
+        .map(|mut document| {
+            let id = document
+                .as_object_mut()
+                .and_then(|object| object.shift_remove("id"))
+                .expect("every served record carries its id");
+            id.as_str()
+                .expect("the id is a string")
+                .parse::<RecordId>()
+                .expect("the id names a record");
+            document
+        })
         .collect()
 }
 
@@ -146,7 +168,7 @@ async fn insert_persists_the_columns_and_serves_the_rendered_document() {
 
     // The served document is the BALP AuditEvent the drain renders.
     let rendered = fhir::to_fhir(&event, &ctx(), Some("patient-42")).expect("render");
-    let stored = served(&store).await.remove(0);
+    let stored = served_as_rendered(&store).await.remove(0);
     assert_eq!(stored, rendered);
     assert_eq!(stored["resourceType"], "AuditEvent");
     assert_eq!(
@@ -199,7 +221,7 @@ async fn insert_batch_persists_every_record_with_identical_shape() {
     );
     // A batch-written record serves the document the drain renders, as a
     // record written by the per-event path does.
-    let documents = served(&store).await;
+    let documents = served_as_rendered(&store).await;
     assert_eq!(
         documents,
         vec![
@@ -1069,7 +1091,7 @@ async fn a_record_renders_the_document_the_drain_rendered() {
             .map(|document| serde_json::to_vec(document).expect("bytes"))
             .collect()
     };
-    let first_read = bytes(served(&store).await);
+    let first_read = bytes(served_as_rendered(&store).await);
     for (index, (served, rendered)) in first_read.iter().zip(&expected).enumerate() {
         assert_eq!(
             String::from_utf8_lossy(served),
@@ -1082,7 +1104,7 @@ async fn a_record_renders_the_document_the_drain_rendered() {
     // A second reader, with a cold policy cache, renders the same bytes.
     let reader = AuditStore::new(pool.clone());
     assert_eq!(
-        bytes(served(&reader).await),
+        bytes(served_as_rendered(&reader).await),
         first_read,
         "the rendering moved"
     );
@@ -1111,7 +1133,7 @@ async fn a_record_keeps_the_policy_it_was_written_under() {
         .await
         .expect("insert under the new policy");
 
-    let documents = served(&moved).await;
+    let documents = served_as_rendered(&moved).await;
     assert_eq!(
         documents[0],
         fhir::to_fhir(&event, &ctx(), Some("patient-42")).expect("render")

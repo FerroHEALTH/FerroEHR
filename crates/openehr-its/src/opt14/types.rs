@@ -204,22 +204,22 @@ impl std::fmt::Display for ProportionKind {
     }
 }
 
-/// openEHR AOM/OPT `VALIDITY_KIND` — an `xs:enumeration`-faceted XSD simple type
-/// restricting `xs:integer`.
+/// openEHR AOM/OPT `VALIDITY_KIND_AOM14` — an `xs:enumeration`-faceted XSD simple type
+/// joining `VALIDITY_KIND` and further values.
 ///
 /// The wire form is the facet value verbatim; text outside the declared set
-/// is refused by [`ValidityKind::from_wire`].
+/// is refused by [`ValidityKindAom14::from_wire`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ValidityKind {
-    /// The `1001` facet value (XSD facet id `mandatory`).
+pub enum ValidityKindAom14 {
+    /// The `1001` facet value, also read from `mandatory`.
     Mandatory,
-    /// The `1002` facet value (XSD facet id `optional`).
+    /// The `1002` facet value, also read from `optional`.
     Optional,
-    /// The `1003` facet value (XSD facet id `disallowed`).
+    /// The `1003` facet value, also read from `prohibited` and `disallowed`.
     Disallowed,
 }
 
-impl ValidityKind {
+impl ValidityKindAom14 {
     /// Returns the `xs:enumeration` facet value this variant carries on the wire.
     pub const fn as_wire(&self) -> &'static str {
         match self {
@@ -229,24 +229,30 @@ impl ValidityKind {
         }
     }
 
-    /// Parses one declared `xs:enumeration` facet value of `VALIDITY_KIND`.
+    /// Parses one declared `xs:enumeration` facet value of `VALIDITY_KIND_AOM14`.
     ///
     /// # Errors
     /// Returns [`UnknownFacetValue`] when `text` is outside the declared facet set.
     pub fn from_wire(text: &str) -> Result<Self, UnknownFacetValue> {
         match text {
-            "1001" => Ok(Self::Mandatory),
-            "1002" => Ok(Self::Optional),
-            "1003" => Ok(Self::Disallowed),
-            _ => Err(UnknownFacetValue {
-                simple_type: "VALIDITY_KIND",
-                value: text.to_owned(),
-            }),
+            "mandatory" => Ok(Self::Mandatory),
+            "optional" => Ok(Self::Optional),
+            "prohibited" => Ok(Self::Disallowed),
+            "disallowed" => Ok(Self::Disallowed),
+            _ => match text.trim() {
+                "1001" => Ok(Self::Mandatory),
+                "1002" => Ok(Self::Optional),
+                "1003" => Ok(Self::Disallowed),
+                _ => Err(UnknownFacetValue {
+                    simple_type: "VALIDITY_KIND_AOM14",
+                    value: text.to_owned(),
+                }),
+            },
         }
     }
 }
 
-impl std::fmt::Display for ValidityKind {
+impl std::fmt::Display for ValidityKindAom14 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_wire())
     }
@@ -317,6 +323,8 @@ pub enum ArchetypeConstraint {
     CDvOrdinal(CDvOrdinal),
     /// The OPT `C_DV_QUANTITY` subtype of `ARCHETYPE_CONSTRAINT`.
     CDvQuantity(CDvQuantity),
+    /// The OPT `C_DV_SCALE` subtype of `ARCHETYPE_CONSTRAINT`.
+    CDvScale(CDvScale),
     /// The OPT `C_DV_STATE` subtype of `ARCHETYPE_CONSTRAINT`.
     CDvState(CDvState),
     /// The OPT `C_MULTIPLE_ATTRIBUTE` subtype of `ARCHETYPE_CONSTRAINT`.
@@ -540,7 +548,7 @@ pub struct CDate {
     /// The `pattern` attribute/element of the OPT `C_DATE` XSD type.
     pub pattern: Option<String>,
     /// The `timezone_validity` attribute/element of the OPT `C_DATE` XSD type.
-    pub timezone_validity: Option<ValidityKind>,
+    pub timezone_validity: Option<ValidityKindAom14>,
     /// The `range` attribute/element of the OPT `C_DATE` XSD type.
     pub range: Option<Intervalofdate>,
     /// The `assumed_value` attribute/element of the OPT `C_DATE` XSD type.
@@ -553,7 +561,7 @@ pub struct CDateTime {
     /// The `pattern` attribute/element of the OPT `C_DATE_TIME` XSD type.
     pub pattern: Option<String>,
     /// The `timezone_validity` attribute/element of the OPT `C_DATE_TIME` XSD type.
-    pub timezone_validity: Option<ValidityKind>,
+    pub timezone_validity: Option<ValidityKindAom14>,
     /// The `range` attribute/element of the OPT `C_DATE_TIME` XSD type.
     pub range: Option<Intervalofdatetime>,
     /// The `assumed_value` attribute/element of the OPT `C_DATE_TIME` XSD type.
@@ -582,6 +590,8 @@ pub enum CDomainType {
     CDvOrdinal(CDvOrdinal),
     /// The OPT `C_DV_QUANTITY` subtype of `C_DOMAIN_TYPE`.
     CDvQuantity(CDvQuantity),
+    /// The OPT `C_DV_SCALE` subtype of `C_DOMAIN_TYPE`.
+    CDvScale(CDvScale),
     /// The OPT `C_DV_STATE` subtype of `C_DOMAIN_TYPE`.
     CDvState(CDvState),
 }
@@ -607,9 +617,9 @@ pub struct CDvOrdinal {
     /// The `node_id` attribute/element of the OPT `C_DV_ORDINAL` XSD type.
     pub node_id: String,
     /// The `assumed_value` attribute/element of the OPT `C_DV_ORDINAL` XSD type.
-    pub assumed_value: Option<openehr_rm::v1_2::data_types::quantity::dv_ordinal::DvOrdinal>,
+    pub assumed_value: Option<Ordinal>,
     /// The `list` attribute/element of the OPT `C_DV_ORDINAL` XSD type.
-    pub list: Vec<openehr_rm::v1_2::data_types::quantity::dv_ordinal::DvOrdinal>,
+    pub list: Vec<Ordinal>,
 }
 
 /// openEHR AOM/OPT `C_DV_QUANTITY`.
@@ -627,6 +637,21 @@ pub struct CDvQuantity {
     pub property: Option<openehr_base::v1_3::base_types::terminology::code_phrase::CodePhrase>,
     /// The `list` attribute/element of the OPT `C_DV_QUANTITY` XSD type.
     pub list: Vec<CQuantityItem>,
+}
+
+/// openEHR AOM/OPT `C_DV_SCALE`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CDvScale {
+    /// The `rm_type_name` attribute/element of the OPT `C_DV_SCALE` XSD type.
+    pub rm_type_name: String,
+    /// The `occurrences` attribute/element of the OPT `C_DV_SCALE` XSD type.
+    pub occurrences: Intervalofinteger,
+    /// The `node_id` attribute/element of the OPT `C_DV_SCALE` XSD type.
+    pub node_id: String,
+    /// The `assumed_value` attribute/element of the OPT `C_DV_SCALE` XSD type.
+    pub assumed_value: Option<Scale>,
+    /// The `list` attribute/element of the OPT `C_DV_SCALE` XSD type.
+    pub list: Vec<Scale>,
 }
 
 /// openEHR AOM/OPT `C_DV_STATE`.
@@ -691,6 +716,8 @@ pub enum CObject {
     CDvOrdinal(CDvOrdinal),
     /// The OPT `C_DV_QUANTITY` subtype of `C_OBJECT`.
     CDvQuantity(CDvQuantity),
+    /// The OPT `C_DV_SCALE` subtype of `C_OBJECT`.
+    CDvScale(CDvScale),
     /// The OPT `C_DV_STATE` subtype of `C_OBJECT`.
     CDvState(CDvState),
     /// The OPT `C_PRIMITIVE_OBJECT` subtype of `C_OBJECT`.
@@ -742,6 +769,10 @@ pub struct CQuantityItem {
     pub precision: Option<Intervalofinteger>,
     /// The `units` attribute/element of the OPT `C_QUANTITY_ITEM` XSD type.
     pub units: String,
+    /// The `units_system` attribute/element of the OPT `C_QUANTITY_ITEM` XSD type.
+    pub units_system: Option<String>,
+    /// The `units_display_name` attribute/element of the OPT `C_QUANTITY_ITEM` XSD type.
+    pub units_display_name: Option<String>,
 }
 
 /// openEHR AOM/OPT `C_REAL`.
@@ -785,7 +816,7 @@ pub struct CTime {
     /// The `pattern` attribute/element of the OPT `C_TIME` XSD type.
     pub pattern: Option<String>,
     /// The `timezone_validity` attribute/element of the OPT `C_TIME` XSD type.
-    pub timezone_validity: Option<ValidityKind>,
+    pub timezone_validity: Option<ValidityKindAom14>,
     /// The `range` attribute/element of the OPT `C_TIME` XSD type.
     pub range: Option<Intervaloftime>,
     /// The `assumed_value` attribute/element of the OPT `C_TIME` XSD type.
@@ -986,6 +1017,23 @@ pub struct Intervaloftime {
     pub upper: Option<String>,
 }
 
+/// openEHR AOM/OPT `MultiplicityInterval`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Multiplicityinterval {
+    /// The `lower_included` attribute/element of the OPT `MultiplicityInterval` XSD type.
+    pub lower_included: Option<bool>,
+    /// The `upper_included` attribute/element of the OPT `MultiplicityInterval` XSD type.
+    pub upper_included: Option<bool>,
+    /// The `lower_unbounded` attribute/element of the OPT `MultiplicityInterval` XSD type.
+    pub lower_unbounded: bool,
+    /// The `upper_unbounded` attribute/element of the OPT `MultiplicityInterval` XSD type.
+    pub upper_unbounded: bool,
+    /// The `lower` attribute/element of the OPT `MultiplicityInterval` XSD type.
+    pub lower: Option<i32>,
+    /// The `upper` attribute/element of the OPT `MultiplicityInterval` XSD type.
+    pub upper: Option<i32>,
+}
+
 /// openEHR AOM/OPT `NON_TERMINAL_STATE`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NonTerminalState {
@@ -1027,6 +1075,57 @@ pub struct OperationalTemplate {
     pub view: Option<crate::xml::runtime::XmlAny>,
 }
 
+/// openEHR AOM/OPT `ORDINAL`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ordinal {
+    /// The `normal_range` attribute/element of the OPT `ORDINAL` XSD type.
+    pub normal_range: Option<
+        openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval<
+            openehr_rm::v1_2::data_types::quantity::dv_ordered::DvOrdered,
+        >,
+    >,
+    /// The `other_reference_ranges` attribute/element of the OPT `ORDINAL` XSD type.
+    pub other_reference_ranges: Vec<
+        openehr_rm::v1_2::data_types::quantity::reference_range::ReferenceRange<
+            openehr_rm::v1_2::data_types::quantity::dv_ordered::DvOrdered,
+        >,
+    >,
+    /// The `normal_status` attribute/element of the OPT `ORDINAL` XSD type.
+    pub normal_status: Option<openehr_base::v1_3::base_types::terminology::code_phrase::CodePhrase>,
+    /// The `value` attribute/element of the OPT `ORDINAL` XSD type.
+    pub value: i32,
+    /// The `symbol` attribute/element of the OPT `ORDINAL` XSD type.
+    pub symbol: OrdinalSymbol,
+}
+
+/// openEHR AOM/OPT `ORDINAL_SYMBOL`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OrdinalSymbol {
+    /// The `ORDINAL_SYMBOL_CODED_TEXT` shape of `ORDINAL_SYMBOL`.
+    CodedText(OrdinalSymbolCodedText),
+    /// The `CODE_PHRASE` shape of `ORDINAL_SYMBOL`.
+    CodePhrase(openehr_base::v1_3::base_types::terminology::code_phrase::CodePhrase),
+}
+
+/// openEHR AOM/OPT `ORDINAL_SYMBOL_CODED_TEXT`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OrdinalSymbolCodedText {
+    /// The `value` attribute/element of the OPT `ORDINAL_SYMBOL_CODED_TEXT` XSD type.
+    pub value: Option<String>,
+    /// The `hyperlink` attribute/element of the OPT `ORDINAL_SYMBOL_CODED_TEXT` XSD type.
+    pub hyperlink: Option<openehr_rm::v1_2::data_types::uri::dv_uri::DvUri>,
+    /// The `formatting` attribute/element of the OPT `ORDINAL_SYMBOL_CODED_TEXT` XSD type.
+    pub formatting: Option<String>,
+    /// The `mappings` attribute/element of the OPT `ORDINAL_SYMBOL_CODED_TEXT` XSD type.
+    pub mappings: Vec<openehr_rm::v1_2::data_types::text::term_mapping::TermMapping>,
+    /// The `language` attribute/element of the OPT `ORDINAL_SYMBOL_CODED_TEXT` XSD type.
+    pub language: Option<openehr_base::v1_3::base_types::terminology::code_phrase::CodePhrase>,
+    /// The `encoding` attribute/element of the OPT `ORDINAL_SYMBOL_CODED_TEXT` XSD type.
+    pub encoding: Option<openehr_base::v1_3::base_types::terminology::code_phrase::CodePhrase>,
+    /// The `defining_code` attribute/element of the OPT `ORDINAL_SYMBOL_CODED_TEXT` XSD type.
+    pub defining_code: openehr_base::v1_3::base_types::terminology::code_phrase::CodePhrase,
+}
+
 /// openEHR AOM/OPT `RESOURCE_DESCRIPTION`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResourceDescription {
@@ -1065,6 +1164,29 @@ pub struct ResourceDescriptionItem {
     pub original_resource_uri: Option<indexmap::IndexMap<String, String>>,
     /// The `other_details` attribute/element of the OPT `RESOURCE_DESCRIPTION_ITEM` XSD type.
     pub other_details: Option<indexmap::IndexMap<String, String>>,
+}
+
+/// openEHR AOM/OPT `SCALE`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Scale {
+    /// The `normal_range` attribute/element of the OPT `SCALE` XSD type.
+    pub normal_range: Option<
+        openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval<
+            openehr_rm::v1_2::data_types::quantity::dv_ordered::DvOrdered,
+        >,
+    >,
+    /// The `other_reference_ranges` attribute/element of the OPT `SCALE` XSD type.
+    pub other_reference_ranges: Vec<
+        openehr_rm::v1_2::data_types::quantity::reference_range::ReferenceRange<
+            openehr_rm::v1_2::data_types::quantity::dv_ordered::DvOrdered,
+        >,
+    >,
+    /// The `normal_status` attribute/element of the OPT `SCALE` XSD type.
+    pub normal_status: Option<openehr_base::v1_3::base_types::terminology::code_phrase::CodePhrase>,
+    /// The `value` attribute/element of the OPT `SCALE` XSD type.
+    pub value: f64,
+    /// The `symbol` attribute/element of the OPT `SCALE` XSD type.
+    pub symbol: OrdinalSymbol,
 }
 
 /// openEHR AOM/OPT `STATE`.

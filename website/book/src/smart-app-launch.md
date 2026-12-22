@@ -18,8 +18,10 @@ signs the person in upstream of it and issues no token FerroEHR reads
 The three ways an app starts:
 
 - **EHR launch:** an EHR registers the record on screen at FerroSMART's EHR
-  launch API and opens the app with `iss` and `launch` (SMART App Launch
-  2.2.0, Launch App: EHR Launch).
+  launch API and opens the app with `iss` and `launch`; the viewer does this
+  from a patient's record
+  ([Launching an app from the viewer](#launching-an-app-from-the-viewer);
+  SMART App Launch 2.2.0, Launch App: EHR Launch).
 - **Standalone launch:** an app that asks for `launch/patient` gets
   FerroSMART's patient picker, which looks the EHR up at the openEHR base
   under its `subject_namespace` as the signed-in person
@@ -37,6 +39,60 @@ own setup is its [architecture](https://github.com/FerroHEALTH/FerroSMART/blob/f
 (launching an app from an EHR) and 13.21 (a product behind FerroSMART).
 
 <!-- toc -->
+
+## Launching an app from the viewer
+
+SMART App Launch 2.2.0 has the EHR start an EHR launch by opening the app's
+launch URL with `iss`, the base, and `launch`, "an opaque handle to the EHR
+context" (Launch App: EHR Launch, Request). The specification gives the EHR
+no way to hand the authorization server that context, so FerroSMART takes it
+through its own EHR launch API, the `launch_registration_endpoint` its
+discovery document `{issuer}/.well-known/smart-configuration` names
+(FerroSMART's architecture, [§13.17, Launching an app from an EHR](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.13.0/docs/architecture.md)).
+
+The viewer is that EHR. With `[oidc]` set and `[launch]` listing apps, a
+patient's record carries an **Open in** item per app in its menu, and a
+click does this:
+
+1. The viewer reads the EHR's status with your own session, so you launch
+   only for a record you may read.
+2. Its server posts the context to FerroSMART, authenticated by the
+   `private_key_jwt` client assertion of its `[oidc]` client (`aud`
+   FerroSMART's issuer, `typ` `client-authentication+jwt`): the app's
+   `client_id`, `resource` (the openEHR base), `ehrId` of the record,
+   `patient` when the subject's namespace is one of
+   `launch.patient_namespaces`, and `need_patient_banner=false`, since the
+   viewer already shows whose record it is.
+3. FerroSMART answers `201` with a fresh `launch` value, single use, for
+   that app and that base alone. The viewer sends the browser to
+   `{launch_url}?iss={resource}&launch={value}`. The app then reads the
+   base's discovery document, which names FerroSMART, and the person logs
+   in and consents there; the token response carries the context the viewer
+   registered.
+
+The key never reaches the browser, the page names each app by its name and
+client id alone, and the viewer logs no launch value. A launch FerroSMART
+refuses is drawn on the record with its status.
+
+FerroSMART takes the launch from a `confidential_asymmetric` client whose
+scopes list `system/launch.c`, so the viewer's client registration lists it
+beside the scopes its users sign in with. Each app it launches is a client of
+the authorization code grant. List the apps in the viewer:
+
+```toml
+[launch]
+resource = "https://ehr.example.org/ferroehr/rest/openehr/v1"
+patient_namespaces = ["example.mrn"]
+
+[[launch.app]]
+name = "Growth chart"
+client_id = "growth-chart"
+launch_url = "https://apps.example.org/growth/launch"
+```
+
+The viewer refuses to start when `[launch]` lists an app and `[oidc]` is not
+set, or its `[oidc]` client holds no key: the launch is signed with ML-DSA,
+RS384 or ES384. `docker-compose.ferrosmart.yml` launches the example app.
 
 ## Scopes are enforced on every route
 

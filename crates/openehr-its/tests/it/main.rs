@@ -43,6 +43,7 @@ mod oas_update_version_sync;
 mod one_pass_write;
 mod opt14_corpus;
 mod opt14_ordinal_symbol;
+mod opt14_schema_fixtures;
 mod opt14_unknown_xsi_type;
 mod opt14_v1_4_divergence;
 mod opt14_writer;
