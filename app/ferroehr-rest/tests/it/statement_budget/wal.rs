@@ -389,10 +389,13 @@ pub(super) async fn flushed(pool: &PgPool, to: &str) {
 
 /// The blocks of `pg_get_wal_block_info` between `$1` and `$2`, each with
 /// the data of its record's next block (`next_data`) and its record's count
-/// of blocks (`blocks`), which [`LEAF_SPLIT`] reads a split by.
+/// of blocks (`blocks`), which [`LEAF_SPLIT`] reads a split by, and of those
+/// in the visibility map (`vm_blocks`, [`VISIBILITY_BLOCK`]).
 const BLOCKS: &str = "(SELECT *, lead(block_data) OVER (PARTITION BY start_lsn ORDER BY block_id) \
                               AS next_data, \
-                              count(*) OVER (PARTITION BY start_lsn) AS blocks \
+                              count(*) OVER (PARTITION BY start_lsn) AS blocks, \
+                              count(*) FILTER (WHERE relforknumber = 2) \
+                                OVER (PARTITION BY start_lsn) AS vm_blocks \
                          FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn))";
 
 /// A B-tree insert into a posting list counts two bytes less (#7757).
@@ -461,11 +464,24 @@ const SAME_PAGE_UPDATE: &str = "WHEN w.resource_manager = 'Heap' AND w.block_id 
             FROM (SELECT coalesce(('x' || lpad(substring(w.description \
                     FROM 'flags: 0x([0-9A-Fa-f]+)'), 8, '0'))::bit(32)::int, 0) AS f) u)";
 
+/// A row change on an all-visible page counts without the page's
+/// visibility-map block (#7848).
+///
+/// `PostgreSQL` 19 names that block in the record that clears its bit
+/// (`heapam.c`, `heap_insert`, `HEAP_INSERT_BLKREF_VM`, and likewise for a
+/// delete, a lock and an update): eight bytes, the block header and the block
+/// number, since the relation is the row's own. Which rows meet an all-visible
+/// page depends on the pages a vacuum passed.
+const VISIBILITY_BLOCK: &str = "- 8 * w.vm_blocks";
+
 /// The length of a row record of [`BLOCKS`], as `w`, that does not depend
-/// on the page the row lands on (#7757): [`POSTING_INSERT`], [`LEAF_SPLIT`]
-/// and [`SAME_PAGE_UPDATE`].
+/// on the page the row lands on (#7757): [`POSTING_INSERT`], [`LEAF_SPLIT`],
+/// [`SAME_PAGE_UPDATE`] and [`VISIBILITY_BLOCK`].
 fn stable_length() -> String {
-    format!("w.record_length + CASE {POSTING_INSERT} {LEAF_SPLIT} {SAME_PAGE_UPDATE} ELSE 0 END")
+    format!(
+        "(w.record_length {VISIBILITY_BLOCK} \
+          + CASE {POSTING_INSERT} {LEAF_SPLIT} {SAME_PAGE_UPDATE} ELSE 0 END)"
+    )
 }
 
 /// The records of the test's database between `from` and `to`, outside
@@ -566,68 +582,6 @@ pub(super) async fn by_relation(pool: &PgPool, from: &str, to: &str) -> Vec<(Str
             )
         })
         .collect()
-}
-
-/// The rows of `table` that `filter` picks for the window from `$1` until
-/// `$2`, each by `key`, with the stored size of each of its columns and the
-/// compression of each compressed one: where a row's length moved between
-/// two requests that wrote the same document (#7848).
-pub(super) async fn column_sizes(
-    pool: &PgPool,
-    table: &str,
-    key: &str,
-    filter: &str,
-    from: jiff_sqlx::Timestamp,
-    to: jiff_sqlx::Timestamp,
-) -> std::collections::BTreeMap<String, String> {
-    let sizes: String = sqlx::query_scalar(
-        "SELECT /* statement_budget_own */ string_agg(format( \
-                  '%L || ''='' || coalesce(pg_column_size(t.%I)::text, ''null'') \
-                   || coalesce('':'' || pg_column_compression(t.%I), '''')', \
-                  attname, attname, attname), ' || '' '' || ' ORDER BY attnum) \
-           FROM pg_attribute \
-          WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped",
-    )
-    .bind(table)
-    .fetch_one(pool)
-    .await
-    .expect("the table's columns read");
-    let rows: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT /* statement_budget_own */ {key}, {sizes} FROM {table} t WHERE {filter}"
-    )))
-    .bind(from)
-    .bind(to)
-    .fetch_all(pool)
-    .await
-    .expect("the window's rows read");
-    rows.into_iter().collect()
-}
-
-/// The heap records of `relation` between `from` and `to` in the order they
-/// were written, each with its kind, length and page image: the row, by its
-/// place, whose record moved when no column of it did (#7848).
-pub(super) async fn heap_records(
-    pool: &PgPool,
-    relation: &str,
-    from: &str,
-    to: &str,
-) -> Vec<String> {
-    sqlx::query_scalar(
-        "SELECT /* statement_budget_own */ format('%s %s B, image %s B %s, row data %s B', \
-                split_part(record_type, '+', 1), record_length, block_fpi_length, \
-                coalesce(block_fpi_info::text, '{}'), block_data_length) \
-           FROM pg_get_wal_block_info($1::pg_lsn, $2::pg_lsn) \
-          WHERE resource_manager = 'Heap' \
-            AND relfilenode = pg_relation_filenode($3::regclass) \
-            AND reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) \
-          ORDER BY start_lsn, block_id",
-    )
-    .bind(from)
-    .bind(to)
-    .bind(relation)
-    .fetch_all(pool)
-    .await
-    .expect("pg_walinspect reads the relation's records")
 }
 
 /// Whether `relation` holds what an entry costs once: the entry, its hold,
