@@ -1298,6 +1298,7 @@ server_tls_gate() {
       || { red "  TLS on: ${want} is not '${got}'"; missing=1; }
   done <<CLAIMS
 viewer-url|https://${RELEASE_NAME}:8080/ferroehr/rest/
+viewer-management-url|https://${RELEASE_NAME}:8080/management/
 bridge-url|https://${RELEASE_NAME}:8080/ferroehr/rest/openehr/v1
 viewer-trust-roots|/etc/ferroehr-cdr-ca/ca.crt
 bridge-certdir|/etc/ssl/certs:/etc/ferroehr-cdr-ca
@@ -1313,7 +1314,7 @@ ingress-backend-protocol|HTTPS
 CLAIMS
   [[ "$(grep -c -xF "probe-scheme HTTPS" <<<"$facts")" -eq 3 ]] \
     || { red "  TLS on: the server's three probes do not all use scheme HTTPS"; missing=1; }
-  ! grep -qE '^(viewer|bridge)-url http://' <<<"$facts" \
+  ! grep -qE '^(viewer|viewer-management|bridge)-url http://' <<<"$facts" \
     || { red "  TLS on: a client still calls the CDR over http://"; missing=1; }
   ! grep -q '^viewer-trust-roots-unchecked ' <<<"$facts" \
     || { red "  TLS on: caRevocation=required names the CA in trust_roots_without_revocation_file"; missing=1; }
@@ -1334,6 +1335,7 @@ CLAIMS
       || { red "  TLS off: ${want} is not '${got}'"; missing=1; }
   done <<CLAIMS
 viewer-url|http://${RELEASE_NAME}:8080/ferroehr/rest/
+viewer-management-url|http://${RELEASE_NAME}:8080/management/
 bridge-url|http://${RELEASE_NAME}:8080/ferroehr/rest/openehr/v1
 service-appprotocol|http
 scrape-scheme|http
@@ -1353,42 +1355,43 @@ CLAIMS
 }
 server_tls_gate
 
-# ── The viewer reaches the CDR at its product root ───────────────────────────
+# ── The viewer reaches the CDR and its management surface ────────────────────
 # The viewer reaches the CDR at its product root, the REST base path less its
-# `openehr/v1`, and nowhere else: egress admits the API port alone, even when
-# config.management.listen gives the management surface its own port. Both
-# halves are read from the render, for the default and a moved base path.
+# `openehr/v1`, and the management surface where the CDR serves it: on the API
+# port, or on its own when config.management.listen gives it one, which egress
+# then admits beside the API port. All three are read from the render, for the
+# default, a moved API base path, a moved management path and an own port.
 viewer_cdr_gate() {
-  bold "── viewer: the CDR's product root and egress ───────────"
-  local viewer="${CI_DIR}/viewer-values.yaml" render wrong=0 url ports case base want
+  bold "── viewer: the CDR, its management surface and egress ──"
+  local viewer="${CI_DIR}/viewer-values.yaml" cdr="http://${RELEASE_NAME}"
+  local render wrong=0 case setting want management admitted got
   local -a extra
-  for case in "|http://${RELEASE_NAME}:8080/ferroehr/rest/" \
-              "/cdr/openehr/v1|http://${RELEASE_NAME}:8080/cdr/" \
-              "9464|http://${RELEASE_NAME}:8080/ferroehr/rest/"; do
-    base="${case%%|*}"
-    want="${case#*|}"
+  for case in "|${cdr}:8080/ferroehr/rest/|${cdr}:8080/management/|8080" \
+              "config.api.base_path=/cdr/openehr/v1|${cdr}:8080/cdr/|${cdr}:8080/management/|8080" \
+              "config.management.base_path=/ops|${cdr}:8080/ferroehr/rest/|${cdr}:8080/ops/|8080" \
+              "config.management.listen=0.0.0.0:9464|${cdr}:8080/ferroehr/rest/|${cdr}:9464/management/|8080,9464"; do
+    IFS='|' read -r setting want management admitted <<<"$case"
     extra=()
-    case "$base" in
-      "") ;;
-      /*) extra=(--set-string "config.api.base_path=${base}") ;;
-      *) extra=(--set-string "config.management.listen=0.0.0.0:${base}") ;;
-    esac
+    [[ -z "$setting" ]] || extra=(--set-string "$setting")
     if ! render="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$viewer" \
                    ${extra[@]+"${extra[@]}"} -s templates/viewer.yaml 2>&1)"; then
-      red "  viewer: the viewer overlay no longer renders${base:+ with ${base}}:"
+      red "  viewer: the viewer overlay no longer renders${setting:+ with ${setting}}:"
       printf '%s\n' "$render" | sed -n 1,4p
       FAIL=1
       return
     fi
-    url="$(printf '%s' "$render" | yq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "FERROEHR_VIEWER__CDR__BASE_URL") | .value')"
-    ports="$(printf '%s' "$render" | yq -r 'select(.kind == "NetworkPolicy") | [.spec.egress[] | select(.to[0].podSelector.matchLabels["app.kubernetes.io/name"] == "ferroehr") | .ports[].port] | join(",")')"
-    [[ "$url" == "$want" ]] \
-      || { red "  viewer${base:+ with ${base}}: the CDR base URL is '${url}', not ${want}"; wrong=1; }
-    [[ "$ports" == "8080" ]] \
-      || { red "  viewer${base:+ with ${base}}: egress to the CDR is '${ports}', not the API port alone"; wrong=1; }
+    got="$(printf '%s' "$render" | yq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "FERROEHR_VIEWER__CDR__BASE_URL") | .value')"
+    [[ "$got" == "$want" ]] \
+      || { red "  viewer${setting:+ with ${setting}}: the CDR base URL is '${got}', not ${want}"; wrong=1; }
+    got="$(printf '%s' "$render" | yq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "FERROEHR_VIEWER__CDR__MANAGEMENT_BASE_URL") | .value')"
+    [[ "$got" == "$management" ]] \
+      || { red "  viewer${setting:+ with ${setting}}: the management URL is '${got}', not ${management}"; wrong=1; }
+    got="$(printf '%s' "$render" | yq -r 'select(.kind == "NetworkPolicy") | [.spec.egress[] | select(.to[0].podSelector.matchLabels["app.kubernetes.io/name"] == "ferroehr") | .ports[].port] | join(",")')"
+    [[ "$got" == "$admitted" ]] \
+      || { red "  viewer${setting:+ with ${setting}}: egress to the CDR is '${got}', not ${admitted}"; wrong=1; }
   done
   if [[ "$wrong" -eq 0 ]]; then
-    echo "  viewer: the CDR base URL is the product root of config.api.base_path, and egress admits the API port alone"
+    echo "  viewer: the CDR base URL is the product root, the management URL names the listener that serves it, and egress admits their ports alone"
   else
     FAIL=1
   fi

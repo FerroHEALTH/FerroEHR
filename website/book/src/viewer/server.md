@@ -1,11 +1,10 @@
 # Server
 
 The Server pages, under **Console** in the sidebar, show the CDR as its
-management surface reports it. That surface is the CDR's own extension at
-`/management/` on the CDR's origin, and each endpoint answers only when the
-deployment opts it in and the caller holds the ADMIN role. A page part whose
-endpoint the CDR refuses shows the refusal with its status while the rest
-still show.
+management surface reports it. That surface is the CDR's own extension, and
+each endpoint answers only when the deployment opts it in and the caller holds
+the ADMIN role. A page part whose endpoint the CDR refuses shows the refusal
+with its status while the rest still show.
 
 ## Overview
 
@@ -25,8 +24,12 @@ build (`GET /management/info`) at once.
   compiler it was built, the openEHR releases it serves, the licence in force
   and the support period of the release.
 
-The viewer finds the management surface at `cdr.management_path`, the path
-the CDR's own `management.base_path` sets.
+The viewer reads the management surface at `/management/` on the origin of
+`cdr.base_url`. When the CDR serves it on its own listener
+(`management.listen`) or under another path (`management.base_path`), name the
+whole address in `cdr.management_base_url`, such as
+`http://cdr.example.org:9464/management/`. The Helm chart sets it from the
+CDR's own configuration.
 
 ## Health
 

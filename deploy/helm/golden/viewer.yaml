@@ -59,7 +59,7 @@ metadata:
   name: ferroehr-viewer
   annotations:
     kubernetes.io/description: >-
-      Ingress for the viewer: only its HTTP port, but from EVERY source — this policy narrows ports, NOT sources (viewer.networkPolicy.ingressAllowAll=true). Set viewer.networkPolicy.ingressFrom for a PHI workload. Egress admits the CDR's API port and DNS, and the OIDC issuer on 443 when viewer.auth.oidc.enabled is set.
+      Ingress for the viewer: only its HTTP port, but from EVERY source — this policy narrows ports, NOT sources (viewer.networkPolicy.ingressAllowAll=true). Set viewer.networkPolicy.ingressFrom for a PHI workload. Egress admits the CDR (its API port, and its management port when that is its own) and DNS, and the OIDC issuer on 443 when viewer.auth.oidc.enabled is set.
   labels:
     helm.sh/chart: ferroehr-45.0.0-rc12
     app.kubernetes.io/name: ferroehr-viewer
@@ -617,6 +617,11 @@ spec:
             # config.api.base_path less its `openehr/v1`.
             - name: FERROEHR_VIEWER__CDR__BASE_URL
               value: "http://ferroehr:8080/ferroehr/rest/"
+            # The management surface as the CDR serves it: on its own port when
+            # config.management.listen is set, under config.management.base_path
+            # either way.
+            - name: FERROEHR_VIEWER__CDR__MANAGEMENT_BASE_URL
+              value: "http://ferroehr:8080/management/"
             - name: FERROEHR_VIEWER__SIGN_IN__BASIC
               value: "true"
           livenessProbe:
