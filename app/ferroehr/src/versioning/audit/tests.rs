@@ -27,6 +27,12 @@ fn merged_change_type_honours_legal_client_codes() {
         merged_change_type("250", change_type::MODIFICATION).unwrap(),
         "250"
     );
+    // 253|unknown| contradicts no update, and the section does not list it
+    // among the change types the direct methods do not take.
+    assert_eq!(
+        merged_change_type("253", change_type::MODIFICATION).unwrap(),
+        change_type::UNKNOWN
+    );
     // Rubric tokens resolve to their numeric group code.
     assert_eq!(
         merged_change_type("amendment", change_type::MODIFICATION).unwrap(),
@@ -58,6 +64,35 @@ fn merged_change_type_rejects_mismatch_as_bad_request() {
             matches!(err, ServiceError::BadRequest(_)),
             "{supplied} on op {operation}: {err:?}"
         );
+    }
+}
+
+/// ITS-REST overview §"openehr-version and openehr-audit-details": `synthesis`,
+/// `attestation`, `restoration` and `format conversion` "are not applicable to
+/// these direct methods".
+#[test]
+fn merged_change_type_rejects_the_contribution_only_codes() {
+    for operation in [
+        change_type::CREATION,
+        change_type::MODIFICATION,
+        change_type::DELETED,
+    ] {
+        for supplied in [
+            change_type::SYNTHESIS,
+            change_type::ATTESTATION,
+            change_type::RESTORATION,
+            change_type::FORMAT_CONVERSION,
+            "synthesis",
+            "attestation",
+            "restoration",
+            "format conversion",
+        ] {
+            let err = merged_change_type(supplied, operation).unwrap_err();
+            assert!(
+                matches!(err, ServiceError::BadRequest(_)),
+                "{supplied} on op {operation}: {err:?}"
+            );
+        }
     }
 }
 

@@ -12,7 +12,9 @@ use app::cdr::patients::PatientQuery;
 use app::cdr::record::{PROBLEMS, VITALS};
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
-use wiremock::matchers::{body_json, body_partial_json, header, method, path};
+use wiremock::matchers::{
+    body_json, body_partial_json, header, method, path, path_regex, query_param,
+};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
@@ -370,4 +372,61 @@ async fn a_vital_sign_the_record_holds_no_reading_of_is_left_out() {
     page.assert_inertia()
         .has_count("summary.vitals.value", 6)
         .equals("summary.vitals.value.5.vital", "consciousness");
+}
+
+/// Answers the CDR's term read of the UCUM unit `code` with `symbol` as its
+/// print symbol.
+async fn serve_print_symbol(viewer: &Viewer, code: &str, symbol: &str) {
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/extensions/v1/terminology/http:%2F%2Funitsofmeasure.org/term/{code}"
+        )))
+        .and(query_param("attribute", "printSymbol"))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            format!(
+                r#"{{"terminology_id":"http://unitsofmeasure.org","terms":{{"{code}":{{"code":"{code}","text":"{code}","attributes":{{"printSymbol":"{symbol}"}}}}}}}}"#
+            ),
+            "application/json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
+}
+
+#[tokio::test]
+async fn a_vital_sign_unit_is_drawn_by_the_print_symbol_the_terminology_answers() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_print_symbol(&viewer, "Cel", "°C").await;
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("units.Cel", "°C")
+        .has_count("units", 1);
+}
+
+#[tokio::test]
+async fn a_unit_the_terminology_cannot_answer_keeps_its_code() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path_regex(r"/extensions/v1/terminology/.+/term/.+$"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/results"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("results.value.0.units", "mg/L")
+        .has_count("units", 0);
 }
