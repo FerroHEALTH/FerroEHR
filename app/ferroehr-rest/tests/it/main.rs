@@ -76,6 +76,7 @@ mod audit_ehr_subject;
 mod audit_iti81;
 mod audit_record_read;
 mod audit_route_coverage;
+mod audit_search_post;
 mod authz_route_matrix;
 mod base_path_http;
 mod basic_binding_http;
