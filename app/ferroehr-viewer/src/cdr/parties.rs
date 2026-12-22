@@ -32,6 +32,7 @@ use openehr_rm::v1_2::demographic::party_identity::PartyIdentity;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use uuid::Uuid;
 
+use crate::cdr::party_name::party_name;
 use crate::cdr::query::like_literal;
 use crate::cdr::{Cdr, CdrError, Credential};
 
@@ -218,6 +219,8 @@ impl std::fmt::Debug for Listed {
 
 /// The parts of a party the viewer reads, whatever its class.
 pub(crate) struct Parts<'a> {
+    /// Its archetype id.
+    pub(crate) archetype: &'a str,
     /// Its class.
     pub(crate) class: PartyKind,
     /// Its own name.
@@ -243,6 +246,7 @@ pub(crate) fn parts(party: &Party) -> Parts<'_> {
     macro_rules! actor {
         ($class:expr, $actor:expr) => {
             Parts {
+                archetype: &$actor.archetype_node_id,
                 class: $class,
                 name: &$actor.name,
                 uid: $actor.uid.as_ref(),
@@ -261,6 +265,7 @@ pub(crate) fn parts(party: &Party) -> Parts<'_> {
         Party::Group(group) => actor!(PartyKind::Group, group),
         Party::Agent(agent) => actor!(PartyKind::Agent, agent),
         Party::Role(role) => Parts {
+            archetype: &role.archetype_node_id,
             class: PartyKind::Role,
             name: &role.name,
             uid: role.uid.as_ref(),
@@ -341,27 +346,6 @@ pub(crate) fn id_text(id: &ObjectId) -> &str {
 #[must_use]
 pub fn object_id(uid: &str) -> &str {
     uid.split("::").next().unwrap_or(uid)
-}
-
-/// The name of `party`: the texts of its first identity, else its own name.
-#[must_use]
-pub fn party_name(party: &Party) -> String {
-    let held = parts(party);
-    let words: Vec<&str> = held
-        .identities
-        .first()
-        .map_or_else(Vec::new, |identity| elements(&identity.details))
-        .into_iter()
-        .filter_map(|element| match element.value.as_deref()? {
-            DataValue::DvText(text) => Some(text_of(text)),
-            _ => None,
-        })
-        .collect();
-    if words.is_empty() {
-        text_of(held.name).to_owned()
-    } else {
-        words.join(" ")
-    }
 }
 
 impl Listed {
@@ -452,7 +436,8 @@ mod tests {
     use openehr_query::parser::parse_str;
     use openehr_rm::v1_2::demographic::party::Party;
 
-    use super::{Listed, Narrowing, PartyKind, party_name};
+    use super::{Listed, Narrowing, PartyKind};
+    use crate::cdr::party_name::party_name;
 
     #[test]
     fn every_party_query_parses() {

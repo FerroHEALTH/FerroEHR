@@ -300,7 +300,7 @@ pub fn relationships(
         for relationship in held.relationships {
             if object_id(id_text(&relationship.target.id)) == uid {
                 let mut incoming = row(relationship, &source_uid, Direction::Incoming);
-                incoming.other_name = Some(crate::cdr::parties::party_name(source));
+                incoming.other_name = Some(crate::cdr::party_name::party_name(source));
                 rows.push(incoming);
             }
         }

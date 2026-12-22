@@ -18,6 +18,7 @@ import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { IdentifierCell } from '@/components/IdentifierCell';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import { partyHref, revealIdentifier } from '@/lib/party';
@@ -85,8 +86,7 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
                 const { issuer, identifier, identifierLast, uid, name } = row.original;
                 if (identifier === null && identifierLast === null) return '';
                 return (
-                    <span className="inline-flex flex-wrap items-center gap-1">
-                        {issuer ? <span className="text-muted-foreground">{issuer} /</span> : null}
+                    <IdentifierCell namespace={issuer}>
                         {identifierLast !== null ? (
                             <MaskedIdentifier
                                 last={identifierLast}
@@ -96,7 +96,7 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
                         ) : (
                             <code className="font-mono text-sm">{identifier}</code>
                         )}
-                    </span>
+                    </IdentifierCell>
                 );
             },
         },

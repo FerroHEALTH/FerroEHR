@@ -122,6 +122,7 @@ export const en = {
         ehrCreated: 'The CDR created the EHR.',
         ehrDeleted: 'The CDR deleted the EHR.',
         extractImported: 'The CDR imported the EHR Extract.',
+        grantGiven: 'The CDR gave the role.',
         pageExpired: 'The page expired. Please try again.',
         partOfRefused: 'The CDR created the party but refused its part of. Choose it again here.',
         partyCreated: 'The CDR created the party.',
