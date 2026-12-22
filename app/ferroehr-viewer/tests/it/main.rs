@@ -43,6 +43,7 @@ mod help;
 mod parties;
 #[cfg(test)]
 mod party;
+mod party_form;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]

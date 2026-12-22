@@ -4,6 +4,7 @@
 /** The words of `pages/Parties.tsx` in English. */
 export const parties = {
     title: 'Parties',
+    newParty: 'New party',
     line: 'The demographic parties the CDR holds: persons, organisations, groups, roles and agents. Every read is logged.',
     search: 'Search by name or identifier',
     caption: 'The parties of the CDR, newest first',

@@ -8,6 +8,7 @@ import {
     LoggedNote,
     PageHeader,
     StatusBadge,
+    buttonVariants,
     dateWriter,
     useFormat,
     useLocale,
@@ -17,6 +18,8 @@ import {
     type Tone,
 } from '@ferrohealth/ui';
 import { Head, router, usePage } from '@inertiajs/react';
+import { DownloadIcon } from 'lucide-react';
+import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
@@ -51,7 +54,15 @@ type Row = {
 };
 
 /** What the page shows (`views::audit::Filters`). */
-type Filters = { from: string; to: string; failures: boolean; action: Action | null; page: number; size: PageSize };
+type Filters = {
+    from: string;
+    to: string;
+    failures: boolean;
+    action: Action | null;
+    principal: string | null;
+    page: number;
+    size: PageSize;
+};
 
 /** The page's props (`views::audit::Trail`). */
 type Trail = { filters: Filters; listing: Part<{ rows: Row[]; total: number }> };
@@ -64,7 +75,7 @@ const actions: readonly Action[] = ['C', 'R', 'U', 'D', 'E'];
 
 /**
  * The audit trail: the CDR's audit records of a range of days, read through IHE ITI-81, a page at
- * a time, filtered by outcome and action, each patient by name, birth date and sex with the masked
+ * a time, filtered by principal, outcome and action, each patient by name, birth date and sex with the masked
  * subject id. Reading it is itself logged.
  */
 export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
@@ -76,18 +87,23 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
     const born = dateWriter(locale, 'UTC', preferences.dateFormat);
     const { filters, listing } = trail;
     const read = listing.state === 'read' ? listing.value : null;
+    const [principal, setPrincipal] = useState(filters.principal ?? '');
+
+    // The days and filters a search narrows by, the same for the page and its export.
+    const narrowed = (next: Filters): Record<string, string> => ({
+        from: next.from,
+        to: next.to,
+        ...(next.failures ? { failures: 'true' } : {}),
+        ...(next.action ? { action: next.action } : {}),
+        ...(next.principal ? { principal: next.principal } : {}),
+    });
 
     const visit = (changed: Partial<Filters>) => {
         const next = { ...filters, page: 0, ...changed };
-        router.get('/audit', {
-            from: next.from,
-            to: next.to,
-            ...(next.failures ? { failures: true } : {}),
-            ...(next.action ? { action: next.action } : {}),
-            page: next.page,
-            size: next.size,
-        });
+        router.get('/audit', { ...narrowed(next), page: next.page, size: next.size });
     };
+
+    const exported = `/audit/export?${new URLSearchParams(narrowed(filters)).toString()}`;
 
     const patient = (subject: Subject) => {
         switch (subject.state) {
@@ -164,7 +180,19 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <PageHeader title={t.title} description={t.line} />
+                <PageHeader
+                    title={t.title}
+                    description={t.line}
+                    secondary={
+                        // A user the CDR lets read the trail may export it; any other read shows no button.
+                        read ? (
+                            <a href={exported} download className={buttonVariants({ variant: 'outline' })}>
+                                <DownloadIcon aria-hidden="true" />
+                                {t.export}
+                            </a>
+                        ) : undefined
+                    }
+                />
                 <DataTable
                     caption={t.caption}
                     columns={columns}
@@ -172,6 +200,13 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                     rowId={(row) => `${row.recorded}-${row.principal ?? ''}-${row.operation ?? ''}`}
                     page={{ index: filters.page, size: filters.size, total: read?.total ?? 0 }}
                     sorting={[]}
+                    search={{
+                        kind: 'submit',
+                        value: principal,
+                        onChange: setPrincipal,
+                        onSubmit: (value) => visit({ principal: value.trim() || null }),
+                        placeholder: t.principalSearch,
+                    }}
                     filters={
                         <>
                             <DataTableDateRange

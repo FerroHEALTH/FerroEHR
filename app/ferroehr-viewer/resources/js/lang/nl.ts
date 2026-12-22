@@ -10,6 +10,7 @@ import { error } from '@/pages/Error.nl';
 import { help } from '@/pages/Help.nl';
 import { parties } from '@/pages/Parties.nl';
 import { party } from '@/pages/Party.nl';
+import { partyForm } from '@/pages/PartyForm.nl';
 import { patients } from '@/pages/Patients.nl';
 import { importExtract } from '@/pages/Patients/ImportExtract.nl';
 import { newEhr } from '@/pages/Patients/NewEhr.nl';
@@ -65,12 +66,14 @@ export const nl: Messages = {
         contributions: 'Bijdragen',
         dashboard: 'Overzicht',
         editComposition: 'Bewerken als nieuwe versie',
+        editParty: 'Bewerken',
         grants: 'Rollen en machtigingen',
         help: 'Help',
         importExtract: 'EHR Extract importeren',
         medication: 'Medicatie',
         newComposition: 'Nieuwe compositie',
         newEhr: 'Nieuw EHR',
+        newParty: 'Nieuwe partij',
         overview: 'Overzicht',
         parties: 'Partijen',
         party: 'Partij',
@@ -110,6 +113,9 @@ export const nl: Messages = {
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
         extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
+        partOfRefused: 'Het CDR heeft de partij aangemaakt maar weigerde het onderdeel van. Kies het hier opnieuw.',
+        partyCreated: 'Het CDR heeft de partij aangemaakt.',
+        partySaved: 'Het CDR heeft de nieuwe versie van de partij opgeslagen.',
         preferencesSaved: 'Uw voorkeuren zijn in deze browser bewaard.',
         querySaved: 'Het CDR heeft de opgeslagen query opgeslagen.',
         queryVersionDeleted: 'Het CDR heeft de versie van de opgeslagen query verwijderd.',
@@ -208,6 +214,7 @@ export const nl: Messages = {
     newEhr,
     parties,
     party,
+    partyForm,
     patients,
     preferences,
     problems,
