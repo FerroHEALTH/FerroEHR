@@ -19,13 +19,10 @@
 //! `openehr_access::acts_for` relationship. No openEHR specification governs
 //! grants: FerroEHR's own design over its draft access control package.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use http::Method;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
-use openehr_its::rest::client::Request;
 use openehr_its::rest::generated::query::ResultSet;
-use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
 use openehr_rm::v1_2::data_structures::representation::element::Element;
 use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
@@ -59,9 +56,6 @@ pub const AGENTS: &str = "SELECT DISTINCT a FROM AGENT a CONTAINS ELEMENT e \
 pub const ACTS_FOR: &str = "SELECT r/source/id/value, r/target/id/value FROM PARTY_RELATIONSHIP r \
      WHERE r/name/defining_code/terminology_id/value = 'openehr_access' \
      AND r/name/defining_code/code_string = 'acts_for' LIMIT 500";
-
-/// The party whose versions match `$uid`, whatever its class.
-pub const NAMED: &str = "SELECT p FROM PARTY p WHERE p/uid/value LIKE $uid";
 
 /// The most parties one list names.
 pub const MOST_NAMED: usize = 100;
@@ -418,56 +412,17 @@ impl Cdr {
     ) -> Result<Option<RoleGrant>, CdrError> {
         RoleGrant::of(&self.party(credential, PartyKind::Role, uid).await?)
     }
-
-    /// Reads the revision history of the versioned party `uid`
-    /// (`GET {api}demographic/versioned_party/{uid}/revision_history`).
-    ///
-    /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
-    /// of the call.
-    pub async fn party_history(
-        &self,
-        credential: &Credential,
-        uid: Uuid,
-    ) -> Result<RevisionHistory, CdrError> {
-        let path = format!("/demographic/versioned_party/{uid}/revision_history");
-        self.send(Request::new(Method::GET, path), credential).await
-    }
-
-    /// Reads the name of each party `ids` names, at most [`MOST_NAMED`] of
-    /// them; a party the CDR does not show the user goes unnamed.
-    ///
-    /// # Errors
-    /// Returns the first error of a read.
-    pub async fn party_names(
-        &self,
-        credential: &Credential,
-        ids: impl IntoIterator<Item = &str>,
-    ) -> Result<BTreeMap<String, String>, CdrError> {
-        let ids: BTreeSet<&str> = ids.into_iter().take(MOST_NAMED).collect();
-        let reads = ids.into_iter().map(|id| async move {
-            let parameters = BTreeMap::from([("uid", format!("{id}::*"))]);
-            let set = self.query(credential, NAMED, &parameters).await?;
-            let name = parties(&set)?.first().map(party_name);
-            Ok::<_, CdrError>(name.map(|name| (id.to_owned(), name)))
-        });
-        futures::future::join_all(reads)
-            .await
-            .into_iter()
-            .filter_map(Result::transpose)
-            .collect()
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use openehr_query::parser::parse_str;
 
-    use super::{ACTS_FOR, AGENTS, NAMED, ROLES, Validity};
+    use super::{ACTS_FOR, AGENTS, ROLES, Validity};
 
     #[test]
     fn every_grant_query_parses() {
-        for aql in [ROLES, AGENTS, ACTS_FOR, NAMED] {
+        for aql in [ROLES, AGENTS, ACTS_FOR] {
             assert!(parse_str(aql).is_ok(), "{aql}");
         }
     }

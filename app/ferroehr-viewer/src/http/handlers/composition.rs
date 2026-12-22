@@ -34,6 +34,14 @@ use crate::views::compositions::Row;
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}/compositions/{uid}", show);
+    route.post("/patients/{ehr_id}/compositions/{uid}/hold", hold);
+    route.get("/patients/{ehr_id}/compositions/{uid}/versions", versions);
+    route.get("/patients/{ehr_id}/compositions/{uid}/document", document);
+}
+
 /// The compositions the page lists beside the one it draws.
 const NEARBY: u16 = 12;
 

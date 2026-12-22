@@ -20,6 +20,7 @@ pub mod ehrs;
 pub mod give;
 pub mod grants;
 pub mod parties;
+pub mod party;
 pub mod patients;
 pub mod query;
 pub mod record;

@@ -14,7 +14,7 @@ export function written(qualifier: Qualifier): string {
 
 /** Words for a validity: both bounds, one open bound, or none at all. */
 export function useValidity(): (validity: Validity) => string {
-    const t = useViewerMessages().access;
+    const t = useViewerMessages().grants;
     const { date } = useFormat();
     return ({ lower, upper }) => {
         if (lower && upper) return fill(t.range, { from: date(lower), until: date(upper) });

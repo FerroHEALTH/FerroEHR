@@ -29,7 +29,7 @@ type Props = { registers: RegisterRow[] };
  * with its source, how many entries it holds and when it last changed, read live from the CDR.
  */
 export default function Registers({ registers }: Readonly<Props>) {
-    const t = useViewerMessages().access;
+    const t = useViewerMessages().registers;
     const { number, moment } = useFormat();
     return (
         <>

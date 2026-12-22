@@ -352,7 +352,7 @@ type Party = {
     _type: string;
     uid: { value: string };
     identities: { details: { items?: { value?: { value?: string } }[] } }[];
-    relationships?: unknown[];
+    relationships?: { target: { id: { value: string } } }[];
 };
 
 /** The invented parties a party query keeps: its root class, a name part and whether one has a relationship. */
@@ -364,6 +364,23 @@ function partyPage(aql: string, parameters: Record<string, string>) {
     const root = /CONTAINS (\w+) p|FROM (\w+) p/.exec(aql);
     const kind = root?.[1] ?? root?.[2] ?? 'PARTY';
     const part = (parameters.name ?? '').replaceAll('*', '').toLowerCase();
+    // A party page names its party, the parties that point to it and those it points to by their ids.
+    const ids = Object.entries(parameters)
+        .filter(([key]) => key === 'uid' || /^p\d+$/.test(key))
+        .map(([, value]) => value.replace('::*', ''));
+    if (ids.length > 0 || parameters.party) {
+        const named = set.rows.filter(([party]) =>
+            parameters.party
+                ? (party.relationships ?? []).some((relationship) => relationship.target.id.value === parameters.party)
+                : ids.some((id) => party.uid.value.startsWith(`${id}::`)),
+        );
+        // The access policy names its parties from their own fixture.
+        const policy = JSON.parse(readFileSync(new URL('named-parties.json', fixtures), 'utf8')) as Record<
+            string,
+            { rows: [Party][] }
+        >;
+        return { columns: set.columns, rows: [...named, ...ids.flatMap((id) => policy[id]?.rows ?? [])] };
+    }
     const rows = set.rows.filter(([party]) => {
         const words = (party.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');
         return (
@@ -409,7 +426,7 @@ function registerAnswer(aql: string): unknown {
 }
 
 /** The answer to a query of the access policy's pages, or none for any other query. */
-function accessAnswer(aql: string, parameters: Record<string, string>): unknown {
+function accessAnswer(aql: string): unknown {
     if (aql.startsWith('SELECT DISTINCT r FROM ROLE r CONTAINS CAPABILITY')) {
         return JSON.parse(readFileSync(new URL('grant-roles.json', fixtures), 'utf8'));
     }
@@ -418,15 +435,6 @@ function accessAnswer(aql: string, parameters: Record<string, string>): unknown 
     }
     if (aql.includes('FROM PARTY_RELATIONSHIP r') && aql.includes("'acts_for'")) {
         return JSON.parse(readFileSync(new URL('acts-for.json', fixtures), 'utf8'));
-    }
-    if (aql.startsWith('SELECT p FROM PARTY p WHERE p/uid/value LIKE $uid')) {
-        const uid = (parameters.uid ?? '').replace('::*', '');
-        const named = JSON.parse(readFileSync(new URL('named-parties.json', fixtures), 'utf8')) as Record<
-            string,
-            unknown
-        >;
-        const party = demographicParty('', uid);
-        return named[uid] ?? { columns: [{ name: '#0', path: 'p' }], rows: party ? [[party]] : [] };
     }
     if (/ (ROLE r|GROUP g|AGENT a)( |$)/.test(aql) && !aql.includes('CAPABILITY')) return registerAnswer(aql);
     return null;
@@ -642,6 +650,11 @@ const server = createServer((request, response) => {
             response.end();
             return;
         }
+        if (request.method === 'GET' && below !== null && PARTY_HISTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('party-history.json', fixtures)));
+            return;
+        }
         const demographic = below === null ? null : DEMOGRAPHIC.exec(below);
         if (request.method === 'GET' && demographic) {
             const party = demographicParty(demographic[1] ?? '', demographic[2] ?? '');
@@ -654,7 +667,7 @@ const server = createServer((request, response) => {
                 q: string;
                 query_parameters?: Record<string, string>;
             };
-            const access = accessAnswer(query.q, query.query_parameters ?? {});
+            const access = accessAnswer(query.q);
             if (access) {
                 response.writeHead(200, headers);
                 response.end(JSON.stringify(access));

@@ -34,6 +34,7 @@ mod give;
 #[cfg(test)]
 mod help;
 mod parties;
+mod party;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]

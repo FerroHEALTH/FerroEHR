@@ -57,7 +57,7 @@ export function GiveGrant({
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }>) {
-    const t = useViewerMessages().access;
+    const t = useViewerMessages().grants;
     const kinds = useViewerMessages().parties.kinds;
     const form = useForm({ role: role ?? '', to: '', kind: '', from: '', until: '', reason: '' });
     const [term, setTerm] = useState('');

@@ -13,7 +13,7 @@
 //! the user shows the no-access page; any other failure is drawn with its
 //! status.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::extract::Path;
 use futures::future::join_all;
@@ -22,8 +22,9 @@ use laravel::prelude::*;
 use uuid::Uuid;
 
 use crate::cdr::grants::{
-    ACTS_FOR, AGENTS, MOST, ROLES, RoleGrant, acts_for_of, agents_of, roles_of,
+    ACTS_FOR, AGENTS, MOST, MOST_NAMED, ROLES, RoleGrant, acts_for_of, agents_of, roles_of,
 };
+use crate::cdr::party;
 use crate::cdr::registers::Register;
 use crate::cdr::{Cdr, CdrError, Failure, FailureKind};
 use crate::views::access::{AgentRow, History, Listing, RegisterRow, RoleDetail, RoleRow};
@@ -44,6 +45,13 @@ fn named(
         Part::Read { value } => (value, None),
         Part::Failed { failure } => (BTreeMap::new(), Some(failure)),
     }
+}
+
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/access-policy/registers", registers);
+    route.get("/access-policy/grants", grants);
+    route.get("/access-policy/grants/{uid}", role);
 }
 
 /// `GET /access-policy/registers`: each register with how many entries it
@@ -103,12 +111,29 @@ pub async fn grants(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Re
         .iter()
         .flat_map(|(_, links, _)| links.values().flatten().cloned())
         .collect();
-    let names = cdr
-        .party_names(
-            &credential,
-            performers.iter().chain(&providers).map(String::as_str),
-        )
-        .await;
+    let ids: Vec<String> = performers
+        .iter()
+        .chain(&providers)
+        .cloned()
+        .collect::<BTreeSet<String>>()
+        .into_iter()
+        .take(MOST_NAMED)
+        .collect();
+    let reads = ids
+        .chunks(party::MOST_NAMED)
+        .map(|chunk| chunk.iter().cloned().collect::<BTreeSet<String>>())
+        .collect::<Vec<_>>();
+    let names = join_all(
+        reads
+            .iter()
+            .map(|chunk| cdr.party_names(&credential, chunk)),
+    )
+    .await
+    .into_iter()
+    .try_fold(BTreeMap::new(), |mut all, read| {
+        all.extend(read?);
+        Ok::<_, CdrError>(all)
+    });
     let (known, unnamed) = named(names);
     let now = jiff::Timestamp::now();
     let roles = Part::of("grant roles", roles, |(roles, capped)| Listing {
@@ -164,7 +189,7 @@ pub async fn role(
         }
     };
     let (names, unnamed) = named(
-        cdr.party_names(&credential, [role.performer.id.as_str()])
+        cdr.party_names(&credential, &BTreeSet::from([role.performer.id.clone()]))
             .await,
     );
     let history = Part::of("a role's versions", history, |history| {

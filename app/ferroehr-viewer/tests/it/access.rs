@@ -10,13 +10,13 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
-use app::cdr::grants::{ACTS_FOR, AGENTS, NAMED, ROLES};
+use app::cdr::grants::{ACTS_FOR, AGENTS, ROLES};
 use app::cdr::registers::Register;
 use laravel::testing::MakesHttpRequests as _;
 use openehr_its::rest::generated::query::ResultSet;
 use openehr_rm::v1_2::demographic::party::Party;
 use serde::Deserialize as _;
-use wiremock::matchers::{body_partial_json, header, method, path};
+use wiremock::matchers::{body_partial_json, body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
@@ -33,12 +33,8 @@ struct Asked<'a> {
     q: &'a str,
 }
 
-/// The part of a name read's body a mock matches: its AQL and the uid.
-#[derive(serde::Serialize)]
-struct Named<'a> {
-    q: &'a str,
-    query_parameters: BTreeMap<&'a str, String>,
-}
+/// What the query that names parties by their ids holds.
+const NAMES: &str = "SELECT p FROM PARTY p WHERE p/uid/value LIKE $p0";
 
 /// What the CDR answers for one register.
 #[derive(serde::Deserialize)]
@@ -90,20 +86,21 @@ async fn serves_registers(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Answers the name of every party the invented policy names.
+/// Answers the name read of the parties the invented policy names, which
+/// asks for them all in one query, with every one of them.
 async fn serves_names(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
     let named: BTreeMap<String, ResultSet> = serde_json::from_str(&fixture("named-parties.json")?)?;
-    for (id, set) in named {
-        Mock::given(method("POST"))
-            .and(path(AQL))
-            .and(body_partial_json(Named {
-                q: NAMED,
-                query_parameters: BTreeMap::from([("uid", format!("{id}::*"))]),
-            }))
-            .respond_with(ResponseTemplate::new(200).set_body_json(set))
-            .mount(&viewer.cdr)
-            .await;
+    let mut all = named.into_values();
+    let mut set = all.next().ok_or("no named party")?;
+    for more in all {
+        set.rows.extend(more.rows);
     }
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(body_string_contains(NAMES))
+        .respond_with(ResponseTemplate::new(200).set_body_json(set))
+        .mount(&viewer.cdr)
+        .await;
     Ok(())
 }
 
@@ -363,7 +360,12 @@ async fn names_the_cdr_fails_leave_the_parties_unnamed_and_say_so() {
         fixture("acts-for.json").expect("the fixture reads"),
     )
     .await;
-    answers(&viewer, NAMED, 500, String::from("{}")).await;
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(body_string_contains(NAMES))
+        .respond_with(ResponseTemplate::new(500).set_body_raw("{}", "application/json"))
+        .mount(&viewer.cdr)
+        .await;
     let page = viewer
         .app
         .get("/access-policy/grants")

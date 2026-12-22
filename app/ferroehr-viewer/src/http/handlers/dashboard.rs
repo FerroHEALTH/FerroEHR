@@ -18,6 +18,11 @@ use crate::views::dashboard::{Dashboard, Day, Ehrs, Server, StoredQueries, Templ
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/", show);
+}
+
 /// The days the commit chart covers, today among them.
 pub const DAYS: i8 = 14;
 

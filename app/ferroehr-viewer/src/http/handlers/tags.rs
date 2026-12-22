@@ -30,6 +30,13 @@ use crate::views::part::Part;
 use crate::views::tags::{Objects, Row, choices};
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}/tags", index);
+    route.post("/patients/{ehr_id}/tags", store);
+    route.delete("/patients/{ehr_id}/tags", destroy);
+}
+
 /// A tag as the dialog posts it.
 #[laravel::input]
 #[serde(rename_all = "camelCase")]

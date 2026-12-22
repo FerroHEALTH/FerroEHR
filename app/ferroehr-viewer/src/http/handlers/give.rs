@@ -63,6 +63,12 @@ pub struct Actors {
     failure: Option<Failure>,
 }
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.post("/access-policy/grants", give);
+    route.post("/access-policy/actors", actors);
+}
+
 /// `POST /access-policy/actors`: the parties whose name holds the term or
 /// whose identifier is it, roles left out, since a role is performed by an
 /// actor.
