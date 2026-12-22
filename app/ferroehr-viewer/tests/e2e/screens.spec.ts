@@ -179,6 +179,7 @@ test('the compositions of a record narrowed by a template', async ({ page }) => 
     await page.getByRole('option', { name: 'example.vital_signs.v2' }).click();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: /Template/ })).toHaveText(/Template\s*1/);
+    await expect(page.getByRole('link', { name: 'Vital signs' }).first()).toBeVisible();
     await capture(page, 'record-compositions-narrowed');
 });
 
@@ -195,15 +196,45 @@ test('a composition read by template path', async ({ page }) => {
     await capture(page, 'composition-document');
 });
 
-test('a composition held from the person', async ({ page }) => {
-    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
-    await page.getByRole('link', { name: 'Vital signs' }).first().click();
-    await page.getByRole('button', { name: 'Hold from the person' }).click();
-    await page.getByLabel('Basis').fill('Result to be discussed in person');
-    await page.getByLabel('Until').fill('2026-12-21');
-    await capture(page, 'composition-hold', { fullPage: false });
-    await page.getByRole('button', { name: 'Hold composition' }).click();
+test('the legal marks of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/legal-marks');
+    await expect(page.getByRole('heading', { name: 'Restriction of processing' })).toBeVisible();
+    await expect(page.getByText('Accuracy contested by the person')).toBeVisible();
+    await expect(page.getByText('Stands', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Laboratory results' })).toBeVisible();
+    await capture(page, 'record-legal-marks');
+    await page.getByRole('button', { name: 'Place a restriction' }).click();
+    const restrict = page.getByRole('alertdialog', { name: 'Place a restriction of processing' });
+    await restrict.getByLabel('Covers').click();
+    await page.getByRole('option', { name: /^Admission note/ }).click();
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await restrict.getByLabel('Ground').click();
+    await page.getByRole('option', { name: 'Accuracy contested by the person' }).click();
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await restrict.getByLabel('Note').fill('Contested at the desk');
+    await restrict.getByLabel('Ground').hover();
+    await capture(page, 'record-legal-marks-restrict', { fullPage: false });
+    await restrict.getByRole('button', { name: 'Place restriction' }).click();
+    await expect(page.getByText('The CDR placed the restriction.')).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toBeHidden();
+    await page.getByRole('button', { name: 'Hold a composition' }).click();
+    const hold = page.getByRole('alertdialog', { name: 'Hold a composition from the person' });
+    await hold.getByLabel('Composition').click();
+    await page.getByRole('option', { name: /^Laboratory results/ }).click();
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await hold.getByLabel('Basis').fill('Result to be discussed in person');
+    await hold.getByLabel('Until').fill('2026-12-21');
+    await capture(page, 'record-legal-marks-hold', { fullPage: false });
+    await hold.getByRole('button', { name: 'Hold composition' }).click();
     await expect(page.getByText('The CDR holds the composition from the person.')).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toBeHidden();
+    await page.getByRole('button', { name: 'Record an objection' }).click();
+    await page.getByRole('button', { name: 'Record objection' }).click();
+    await expect(page.getByText('The CDR recorded the objection.')).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toBeHidden();
+    await page.getByRole('button', { name: 'Release…' }).click();
+    await page.getByRole('button', { name: 'Release composition' }).click();
+    await expect(page.getByText('The CDR released the composition to the person.')).toBeVisible();
 });
 
 test('the versions of a composition', async ({ page }) => {
