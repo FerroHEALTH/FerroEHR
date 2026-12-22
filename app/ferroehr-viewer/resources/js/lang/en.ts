@@ -4,18 +4,23 @@
 import { grants } from '@/pages/Access/Grants.en';
 import { registers } from '@/pages/Access/Registers.en';
 import { role } from '@/pages/Access/Role.en';
+import { audit } from '@/pages/Audit/Trail.en';
 import { dashboard } from '@/pages/Dashboard.en';
 import { error } from '@/pages/Error.en';
 import { help } from '@/pages/Help.en';
 import { parties } from '@/pages/Parties.en';
 import { party } from '@/pages/Party.en';
+import { partyForm } from '@/pages/PartyForm.en';
 import { patients } from '@/pages/Patients.en';
 import { importExtract } from '@/pages/Patients/ImportExtract.en';
 import { newEhr } from '@/pages/Patients/NewEhr.en';
 import { preferences } from '@/pages/Preferences.en';
+import { query } from '@/pages/Queries/Aql.en';
 import { stored } from '@/pages/Queries/Stored.en';
+import { access } from '@/pages/Record/Access.en';
 import { accessLog } from '@/pages/Record/AccessLog.en';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.en';
+import { care } from '@/pages/Record/Care.en';
 import { composition } from '@/pages/Record/Composition.en';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.en';
 import { compositions } from '@/pages/Record/Compositions.en';
@@ -46,20 +51,27 @@ export const en = {
         password: 'Enter the password of your CDR account.',
     } as Record<string, string>,
     nav: {
+        access: 'Access',
+        accessEdit: 'Edit access settings',
         accessLog: 'Access log',
         accessLogEntry: 'Entry',
         accessPolicy: 'Access policy',
+        aql: 'AQL',
+        audit: 'Audit trail',
+        care: 'Care',
         compositions: 'Compositions',
         console: 'Console',
         contributions: 'Contributions',
         dashboard: 'Overview',
         editComposition: 'Edit as a new version',
+        editParty: 'Edit',
         grants: 'Roles and grants',
         help: 'Help',
         importExtract: 'Import EHR Extract',
         medication: 'Medication',
         newComposition: 'New composition',
         newEhr: 'New EHR',
+        newParty: 'New party',
         overview: 'Overview',
         parties: 'Parties',
         party: 'Party',
@@ -67,6 +79,7 @@ export const en = {
         preferences: 'Preferences',
         problems: 'Problems',
         queries: 'Queries',
+        query: 'Query',
         record: 'Record',
         records: 'Records',
         registers: 'Registers',
@@ -90,6 +103,8 @@ export const en = {
         rule: 'This deployment must not hold real patient data.',
     },
     notices: {
+        accessSaved: 'The CDR saved the new version of the access settings.',
+        careAdded: 'The CDR added the care relationship.',
         compositionCreated: 'The CDR committed the composition.',
         compositionHeld: 'The CDR holds the composition from the person.',
         compositionSaved: 'The CDR saved the new version of the composition.',
@@ -98,7 +113,11 @@ export const en = {
         extractImported: 'The CDR imported the EHR Extract.',
         grantGiven: 'The CDR gave the role.',
         pageExpired: 'The page expired. Please try again.',
+        partOfRefused: 'The CDR created the party but refused its part of. Choose it again here.',
+        partyCreated: 'The CDR created the party.',
+        partySaved: 'The CDR saved the new version of the party.',
         preferencesSaved: 'Your preferences are saved in this browser.',
+        querySaved: 'The CDR saved the stored query.',
         queryVersionDeleted: 'The CDR deleted the stored query version.',
         statusSaved: 'The CDR saved the new version of the EHR status.',
         tagRemoved: 'The CDR removed the tag.',
@@ -175,8 +194,11 @@ export const en = {
         } as Record<string, string>,
     },
     // The words of each page, from the page's own file, in name order.
+    access,
     accessLog,
     accessLogEntry,
+    audit,
+    care,
     composition,
     compositionEdit,
     compositions,
@@ -192,9 +214,11 @@ export const en = {
     newEhr,
     parties,
     party,
+    partyForm,
     patients,
     preferences,
     problems,
+    query,
     registers,
     results,
     role,

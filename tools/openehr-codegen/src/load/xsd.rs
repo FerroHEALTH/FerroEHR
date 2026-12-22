@@ -213,6 +213,34 @@ impl XsdModel {
         }
         false
     }
+
+    /// Places `name` into `elems` where this model's `shape` sequence declares
+    /// it: right after the nearest member it declares before `name` that
+    /// `elems` already holds, or first when none is. Returns `false`, and
+    /// leaves `elems` alone, when `shape` does not declare `name`.
+    pub(crate) fn place_in_sequence(
+        &self,
+        shape: &str,
+        elems: &mut Vec<String>,
+        name: &str,
+    ) -> bool {
+        let sequence: Vec<String> = self
+            .flattened(shape)
+            .1
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        let Some(at) = sequence.iter().position(|e| e == name) else {
+            return false;
+        };
+        let after = sequence
+            .iter()
+            .take(at)
+            .rev()
+            .find_map(|prior| elems.iter().position(|e| e == prior));
+        elems.insert(after.map_or(0, |i| i + 1), name.to_owned());
+        true
+    }
 }
 
 /// One item of an XSD content particle, in declaration order.
@@ -513,6 +541,28 @@ pub(crate) fn xml_emit_files(v1_all_dir: &Path, v2_root: &Path) -> Vec<std::path
         .collect()
 }
 
+/// The RM and BASE `latest` documents of the v2 bundle: the sequence order
+/// for a member the merged emit-xml input does not declare.
+///
+/// NOTE: ITS-REST `overview/Resources.md` §"XML Format": canonical XML MUST
+/// conform to the published XSDs, which the `latest` documents are.
+pub(crate) const RM_FILES_V2_LATEST: &[&str] = &[
+    "RM/latest/Common.xsd",
+    "RM/latest/DataStructures.xsd",
+    "RM/latest/DataTypes.xsd",
+    "RM/latest/Demographic.xsd",
+    "RM/latest/Ehr.xsd",
+    "RM/latest/EhrExtract.xsd",
+    "BASE/latest/BaseTypes.xsd",
+    "BASE/latest/Resource.xsd",
+];
+
+/// Resolve the v2 `latest` RM and BASE file paths under the v2 root.
+#[must_use]
+pub(crate) fn v2_latest_files(v2_root: &Path) -> Vec<std::path::PathBuf> {
+    RM_FILES_V2_LATEST.iter().map(|f| v2_root.join(f)).collect()
+}
+
 /// The AM/OPT 1.4 closure (`Template.xsd` and its includes), `Template.xsd`
 /// first.
 pub(crate) const AM_FILES_V1: &[&str] = &[
@@ -567,3 +617,87 @@ pub(crate) fn aom2_model_files(aom2_dir: &Path) -> Vec<std::path::PathBuf> {
 }
 
 // The two ITS-XML lineages differ only in target namespace.
+
+#[cfg(test)]
+mod tests {
+    use super::{XsdElem, XsdModel, XsdType};
+    use std::collections::BTreeMap;
+
+    fn elem(name: &str) -> XsdElem {
+        XsdElem {
+            name: name.to_owned(),
+            type_name: String::new(),
+            optional: true,
+            multiple: false,
+        }
+    }
+
+    fn ty(name: &str, base: Option<&str>, elements: &[&str]) -> (String, XsdType) {
+        let t = XsdType {
+            name: name.to_owned(),
+            is_abstract: false,
+            base: base.map(str::to_owned),
+            attributes: Vec::new(),
+            elements: elements.iter().map(|e| elem(e)).collect(),
+        };
+        (name.to_owned(), t)
+    }
+
+    /// The ENTRY shape of ITS-XML `RM/latest/Ehr.xsd`, cut to the members that
+    /// place `workflow_id`.
+    fn entry_model() -> XsdModel {
+        XsdModel {
+            namespace: String::new(),
+            types: BTreeMap::from([
+                ty(
+                    "ENTRY",
+                    None,
+                    &["subject", "other_participations", "workflow_id"],
+                ),
+                ty("OBSERVATION", Some("ENTRY"), &["data", "state"]),
+            ]),
+            simple_types: BTreeMap::new(),
+        }
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_member_goes_after_its_nearest_declared_predecessor() {
+        let mut elems = names(&["subject", "other_participations", "data", "state"]);
+        assert!(entry_model().place_in_sequence("OBSERVATION", &mut elems, "workflow_id"));
+        assert_eq!(
+            elems,
+            names(&[
+                "subject",
+                "other_participations",
+                "workflow_id",
+                "data",
+                "state"
+            ])
+        );
+    }
+
+    #[test]
+    fn a_member_skips_a_predecessor_the_list_lacks() {
+        let mut elems = names(&["subject", "data"]);
+        assert!(entry_model().place_in_sequence("OBSERVATION", &mut elems, "workflow_id"));
+        assert_eq!(elems, names(&["subject", "workflow_id", "data"]));
+    }
+
+    #[test]
+    fn a_member_with_no_predecessor_in_the_list_goes_first() {
+        let mut elems = names(&["data"]);
+        assert!(entry_model().place_in_sequence("OBSERVATION", &mut elems, "subject"));
+        assert_eq!(elems, names(&["subject", "data"]));
+    }
+
+    #[test]
+    fn an_undeclared_member_is_left_to_the_caller() {
+        let mut elems = names(&["subject", "data"]);
+        assert!(!entry_model().place_in_sequence("OBSERVATION", &mut elems, "tags"));
+        assert_eq!(elems, names(&["subject", "data"]));
+    }
+}
