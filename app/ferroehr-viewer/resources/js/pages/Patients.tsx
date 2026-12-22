@@ -109,7 +109,12 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                 row.original.subjectLast !== null ? (
                     <span className="inline-flex flex-wrap items-center gap-1">
                         {row.original.namespace ? (
-                            <span className="text-muted-foreground">{row.original.namespace} /</span>
+                            <span
+                                title={row.original.namespace}
+                                className="text-muted-foreground text-xs sm:max-w-24 sm:truncate min-[1400px]:max-w-none"
+                            >
+                                {row.original.namespace} /
+                            </span>
                         ) : null}
                         <MaskedIdentifier
                             last={row.original.subjectLast}
@@ -204,7 +209,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                         </>
                     }
                     optionalColumns={['born', 'sex', 'subject', 'ehr', 'compositions', 'lastCommit']}
-                    hiddenColumns={['ehr']}
+                    hiddenColumns={[]}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
                     rowActions={(row) => [

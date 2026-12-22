@@ -34,6 +34,9 @@ const PAGES: [string, string][] = [
     ['record-tags', `${RECORD}/tags`],
 ];
 
+/** The pages whose table shows every column at each width with nothing to scroll to. */
+const WHOLE = ['patients', 'record-access-edit'];
+
 /** The widths a reader's window has: a small laptop's and the hosted sandbox report's. */
 const WIDTHS = [1280, 1508];
 
@@ -89,6 +92,15 @@ test.describe('tables with real-size content', () => {
             test(`${name} at ${width} px`, async ({ page }, info) => {
                 test.skip(info.project.name !== 'desktop', 'the width is the test');
                 await page.setViewportSize({ width, height: 900 });
+                if (WHOLE.includes(name)) {
+                    await page.goto(path);
+                    await page.waitForLoadState('networkidle');
+                    const beyond = await page.evaluate(() => {
+                        const place = document.querySelector('table')?.parentElement;
+                        return place ? place.scrollWidth - place.clientWidth : -1;
+                    });
+                    expect.soft(beyond, 'the pixels of the table beyond its place').toBe(0);
+                }
                 await check(page, path, `${name}-${width}`);
             });
         }
