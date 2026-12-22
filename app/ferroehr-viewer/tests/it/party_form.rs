@@ -272,3 +272,92 @@ async fn a_newer_version_of_the_party_keeps_the_input_and_says_so() {
         .await
         .assert_invalid_messages(&[("version", "stale")]);
 }
+
+/// Serves the ward and choices of "part of" that do not hold its hospital,
+/// as in a store of more organisations than the form offers.
+async fn serve_form_without_the_hospital(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
+    answers(viewer, "CONTAINS ORGANISATION p", &[5]).await?;
+    answers(viewer, "CONTAINS PERSON p", &[2, 3]).await?;
+    answers(viewer, "LIKE $uid", &[1]).await?;
+    answers(viewer, "LIKE $p0", &[0]).await
+}
+
+/// The ward's form as it is drawn, with `part_of` as its part of.
+fn untouched_ward(part_of: &str) -> BTreeMap<&'static str, String> {
+    BTreeMap::from([
+        ("version", format!("{WARD}::example.cdr::3")),
+        ("name", "Ward 4".to_owned()),
+        ("kindText", "Care unit".to_owned()),
+        ("issuer", "acme.unit".to_owned()),
+        ("identifier", "W4".to_owned()),
+        ("address", "Building B, floor 4".to_owned()),
+        ("partOf", part_of.to_owned()),
+        ("partOfKind", String::new()),
+    ])
+}
+
+/// The party the CDR is sent when the ward's form is saved as `form`.
+async fn saved(form: BTreeMap<&'static str, String>) -> Result<Party, Box<dyn Error>> {
+    let viewer = Viewer::start().await?;
+    let (session, _) = viewer.sign_in().await?;
+    serve_form_without_the_hospital(&viewer).await?;
+    Mock::given(method("PUT"))
+        .and(path(format!("{DEMOGRAPHIC}/group/{WARD}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(party(1)?))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .put(format!("/parties/{WARD}"))
+        .header("referer", format!("http://localhost/parties/{WARD}/edit"))
+        .form(form)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!("/parties/{WARD}/details"));
+    let received = viewer.cdr.received_requests().await.unwrap_or_default();
+    let sent = received
+        .iter()
+        .find(|request| request.method.as_str() == "PUT")
+        .ok_or("no PUT was sent")?;
+    Ok(openehr_its::json::from_canonical_slice(&sent.body)?)
+}
+
+#[tokio::test]
+async fn the_edit_form_names_a_part_of_its_choices_do_not_hold() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form_without_the_hospital(&viewer)
+        .await
+        .expect("the CDR answers");
+    viewer
+        .app
+        .get(format!("/parties/{WARD}/edit"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .has_count("form.organisations.value", 1)
+        .equals("form.draft.value.partOf", HOSPITAL)
+        .equals("form.draft.value.partOfName", "Acme Hospital")
+        .has_count("form.draft.value.fixed", 0);
+}
+
+#[tokio::test]
+async fn a_party_saved_untouched_is_sent_as_it_was_read() {
+    let stored = party(1).expect("a party");
+    let named = saved(untouched_ward(HOSPITAL)).await.expect("a save");
+    assert_eq!(named, stored);
+    let unnamed = saved(untouched_ward("")).await.expect("a save");
+    assert_eq!(
+        unnamed, stored,
+        "an answer that names no party removes none"
+    );
+}
+
+#[tokio::test]
+async fn part_of_is_removed_only_when_none_is_chosen() {
+    let kept = |party: &Party| format!("{party:?}").matches("Part of").count();
+    assert_eq!(kept(&party(1).expect("a party")), 1);
+    let without = saved(untouched_ward("none")).await.expect("a save");
+    assert_eq!(kept(&without), 0);
+}
