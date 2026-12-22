@@ -714,11 +714,9 @@ fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
     Ok(())
 }
 
-/// Over a composition built from every CKM template of the corpus: a field
-/// changes only its own value, and a cleared one leaves its entry and takes a
-/// value again.
-#[test]
-fn each_ckm_template_changes_only_where_its_form_does() -> Result<()> {
+/// Holds a composition built from every CKM template of the corpus, at two
+/// levels of detail, to `scope` of its fields.
+fn hold_ckm(scope: Scope) -> Result<()> {
     let mut opened = 0;
     for path in corpus("ckm", ".opt")? {
         let name = path.to_string_lossy().into_owned();
@@ -726,13 +724,27 @@ fn each_ckm_template_changes_only_where_its_form_does() -> Result<()> {
         for level in [DetailLevel::Complete, DetailLevel::Required] {
             let example = example_composition(&wt, level)?;
             let stored = to_canonical_value(&composition(&example)?);
-            if hold(&name, &stored, &wt, Scope::OnePerType)? {
+            if hold(&name, &stored, &wt, scope)? {
                 opened += 1;
             }
         }
     }
     assert!(opened >= 23, "{opened} opened");
     Ok(())
+}
+
+/// A field changes only its own value, and a cleared one leaves its entry and
+/// takes a value again.
+#[test]
+fn each_ckm_template_changes_only_where_its_form_does() -> Result<()> {
+    hold_ckm(Scope::OnePerType)
+}
+
+/// The same over every field, which takes minutes.
+#[test]
+#[ignore = "every field of every CKM template: the nightly edit-form job runs it"]
+fn every_field_of_each_ckm_template_changes_only_itself() -> Result<()> {
+    hold_ckm(Scope::Every)
 }
 
 /// The diagnosis of a problem list entry is cleared: the entry stays with the
