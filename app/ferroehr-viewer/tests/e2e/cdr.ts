@@ -422,7 +422,7 @@ function demographicParty(kind: string, uid: string): unknown {
     }
     const set = JSON.parse(readFileSync(new URL('parties.json', fixtures), 'utf8')) as { rows: [Party][] };
     const party = set.rows.map(([row]) => row).find((one) => one.uid.value.startsWith(`${uid}::`));
-    if (party || (kind !== 'person' && kind !== 'group')) return party;
+    if (party || !['person', 'group', 'organisation'].includes(kind)) return party;
     // The carers of `care-relationships.json` stand outside the party list.
     const carer = JSON.parse(readFileSync(new URL(`carer-${kind}.json`, fixtures), 'utf8')) as Party;
     return carer.uid.value.startsWith(`${uid}::`) ? carer : undefined;

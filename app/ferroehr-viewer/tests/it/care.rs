@@ -19,7 +19,7 @@ const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 const LIST: &str = "/ferroehr/rest/extensions/v1/care_relationship";
 
 /// The invented carers at the CDR, each its path and its fixture.
-const CARERS: [(&str, &str); 2] = [
+const CARERS: [(&str, &str); 3] = [
     (
         "/ferroehr/rest/openehr/v1/demographic/person/4a1c7e52-0b3d-4f6a-9c2e-1d8b5a7f3e01",
         "carer-person.json",
@@ -27,6 +27,10 @@ const CARERS: [(&str, &str); 2] = [
     (
         "/ferroehr/rest/openehr/v1/demographic/group/6b2d8f63-1c4e-4a7b-8d3f-2e9c6b8a4f02",
         "carer-group.json",
+    ),
+    (
+        "/ferroehr/rest/openehr/v1/demographic/organisation/8d4fa085-3e6a-4c9d-8f51-40be8dac6b04",
+        "carer-organisation.json",
     ),
 ];
 
@@ -97,7 +101,7 @@ async fn the_care_page_lists_the_subjects_relationships_with_their_carers() {
         .component("Record/Care")
         .equals("at", "2026-12-18")
         .equals("all", true)
-        .has_count("care.value", 3)
+        .has_count("care.value", 4)
         .equals("care.value.0.carer.value", "Dr Pat Example")
         .equals("care.value.0.role.text", "Attending physician")
         .equals("care.value.0.role.code", "ATND")
@@ -108,7 +112,11 @@ async fn the_care_page_lists_the_subjects_relationships_with_their_carers() {
         .equals("care.value.1.carer.value", "Ward 4 nursing team")
         .equals("care.value.1.path", "team")
         .equals("care.value.2.until", "2020-06-30")
-        .equals("care.value.2.state", "ended");
+        .equals("care.value.2.state", "ended")
+        .equals(
+            "care.value.3.carer.value",
+            "Regional Centre for Paediatric Endocrinology and Metabolic Diseases B.V.",
+        );
     assert!(
         !page.text().contains("SYN-000-4821"),
         "the page never carries the subject id"
@@ -201,7 +209,7 @@ async fn a_carer_the_cdr_refuses_is_drawn_on_its_rows_and_the_others_read() {
         .respond_with(answer("care-relationships.json"))
         .mount(&viewer.cdr)
         .await;
-    let [(person, _), (group, group_fixture)] = CARERS;
+    let [(person, _), (group, group_fixture), _] = CARERS;
     Mock::given(method("GET"))
         .and(path(person))
         .respond_with(ResponseTemplate::new(403))
