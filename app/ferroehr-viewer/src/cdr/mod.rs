@@ -25,6 +25,7 @@ pub mod directory;
 pub mod ehrs;
 pub mod give;
 pub mod grants;
+pub mod marks;
 pub mod parties;
 pub mod party;
 pub mod party_name;

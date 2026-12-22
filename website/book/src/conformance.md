@@ -78,8 +78,12 @@ generation set that release defines; the development run keeps the default
 The red BASE rows are the committer deviation FerroEHR carries on purpose
 ([Known deviations](#known-deviations), decision
 [#5002](https://github.com/FerroHEALTH/FerroEHR/issues/5002), upstream report
-[#5019](https://github.com/FerroHEALTH/FerroEHR/issues/5019)); the same rows
-are red in the development run.
+[#5019](https://github.com/FerroHEALTH/FerroEHR/issues/5019)). The red OPTIONS
+rows are the unit suffix of the FLAT and STRUCTURED formats, where FerroEHR
+follows ITS-REST `master` (decision
+[#7825](https://github.com/FerroHEALTH/FerroEHR/issues/7825), upstream report
+[#8012](https://github.com/FerroHEALTH/FerroEHR/issues/8012)). The same rows are
+red in the development run.
 
 The development profile reads the same catalogue against the pinned `master`
 of each openEHR repository, the text FerroEHR builds on. It is shown beside the
@@ -138,7 +142,7 @@ Credentials are in none of these files. The run reads them from the environment.
 
 Veredictum offers no way to declare a deviation: a row that breaks a MUST is
 a failed row, and it stays failed in the results, the badges and the committed
-record. FerroEHR carries two deviations on purpose. The first is about the
+record. FerroEHR carries three deviations on purpose. The first is about the
 committer: the server writes the
 committer of every version from the authenticated, bound caller, and refuses
 with **403** a stated committer that names someone else (RM Common
@@ -152,7 +156,7 @@ The gate of the conformance workflow reads `deviations.json`
 rows are the listed ones, and fails on any other red row, on a listed row that
 passes, and on a listed case the run does not hold, so the list only shrinks.
 The job summary prints each listed row with its status and grounds. The four
-rows are the three that state another committer
+rows of this deviation are the three that state another committer
 (`contribution_create/commit_contribution-committer_related`,
 `composition_delete/delete_composition-audit_details`,
 `ehr_committal/create_ehr-committal_headers`) and the refused-commit row whose
@@ -178,6 +182,17 @@ as a relationship of its own; both land in 6.0.0
 is the deviation: a relationship's changes live in its own version history,
 not in its source party's. No catalogue row tests it, so `deviations.json`
 does not list it.
+
+The third deviation is the unit of a quantity in the Simplified Formats.
+FerroEHR writes it as `|units`, the suffix ITS-REST `master` gives it
+(`master05-rm_mapping.adoc` §DV_QUANTITY, SPECPR-526), where Release-1.1.0 names
+it `|unit`; it reads both, since the corrected text says a server MUST accept
+the deprecated one. The catalogue still reads the released name, so
+`flat_read/get_composition-flat-leaf_keys` and
+`structured_read/get_composition-structured-nested_arrays` fail in both
+profiles, and `deviations.json` lists them. The decision is
+[#7825](https://github.com/FerroHEALTH/FerroEHR/issues/7825), and the upstream
+report is [#8012](https://github.com/FerroHEALTH/FerroEHR/issues/8012).
 
 ## Running the suite yourself
 

@@ -67,9 +67,13 @@ const COHORT_QUERY = 'extensions/v1/query/cohort';
 
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
+    if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time/value') && aql.endsWith('LIMIT 200'))
+        return 'marks-compositions.json';
     if (aql.includes('c/archetype_details/template_id/value, v/commit_audit')) return 'directory-compositions.json';
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
-    if (aql.includes('c/archetype_details/template_id/value = $template')) return 'stored-query-run.json';
+    // The query builder's runs span every EHR; a record's list narrowed by a template names its own.
+    if (aql.includes('c/archetype_details/template_id/value = $template') && !aql.includes('$ehr_id'))
+        return 'stored-query-run.json';
     if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time')) return 'tag-compositions.json';
     if (aql.startsWith('SELECT v/uid/value, c/name/value')) return 'contribution-names.json';
     if (aql.startsWith('SELECT DISTINCT c/archetype_details')) return 'record-templates.json';
@@ -203,6 +207,23 @@ const PRINT_SYMBOLS: Record<string, string> = { 'mm[Hg]': 'mm\u00a0Hg', Cel: '°
 
 /** The access-delay register, below the root: a hold is recorded. */
 const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
+
+/** The legal marks' registers below the root, each read from its fixture. */
+const MARKS = new Map([
+    ['openehr/v1/admin/restriction', 'marks-restrictions.json'],
+    ['openehr/v1/admin/research-objection', 'marks-objection.json'],
+    ['openehr/v1/admin/access-delay', 'marks-delays.json'],
+    ['openehr/v1/admin/retention/anchor', 'marks-anchor.json'],
+    ['openehr/v1/admin/retention/hold', 'marks-holds.json'],
+]);
+
+/** The legal marks' writes below the root, each recorded with no body in answer. */
+const MARK_WRITES = new Set([
+    'openehr/v1/admin/restriction',
+    'openehr/v1/admin/restriction/lift',
+    'openehr/v1/admin/research-objection',
+    'openehr/v1/admin/access-delay/release',
+]);
 
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
@@ -407,11 +428,11 @@ const documents = new Map<string, string>([
     ],
     [
         'application/openehr.wt.flat+json',
-        '{"vital_signs2/body_temperature/any_event:0/temperature|magnitude":37.2,"vital_signs2/body_temperature/any_event:0/temperature|unit":"Cel","vital_signs2/composer|name":"Synthetic Clinician"}',
+        '{"vital_signs2/body_temperature/any_event:0/temperature|magnitude":37.2,"vital_signs2/body_temperature/any_event:0/temperature|units":"Cel","vital_signs2/composer|name":"Synthetic Clinician"}',
     ],
     [
         'application/openehr.wt.structured+json',
-        '{"vital_signs":{"pulse":[{"rate":[{"|magnitude":104,"|unit":"/min"}]}]}}',
+        '{"vital_signs":{"pulse":[{"rate":[{"|magnitude":104,"|units":"/min"}]}]}}',
     ],
 ]);
 
@@ -631,6 +652,18 @@ const server = createServer((request, response) => {
         if (request.method === 'POST' && below === PATIENT_LIST) {
             response.writeHead(200, headers);
             response.end(JSON.stringify(patientPage(JSON.parse(await body(request)) as PatientQuery)));
+            return;
+        }
+        const register = below === null ? undefined : MARKS.get(below);
+        if (request.method === 'GET' && register) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL(register, fixtures)));
+            return;
+        }
+        if (request.method === 'POST' && below !== null && MARK_WRITES.has(below)) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
             return;
         }
 
