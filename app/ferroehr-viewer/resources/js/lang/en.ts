@@ -4,11 +4,13 @@
 import { grants } from '@/pages/Access/Grants.en';
 import { registers } from '@/pages/Access/Registers.en';
 import { role } from '@/pages/Access/Role.en';
+import { audit } from '@/pages/Audit/Trail.en';
 import { dashboard } from '@/pages/Dashboard.en';
 import { error } from '@/pages/Error.en';
 import { help } from '@/pages/Help.en';
 import { parties } from '@/pages/Parties.en';
 import { party } from '@/pages/Party.en';
+import { partyForm } from '@/pages/PartyForm.en';
 import { patients } from '@/pages/Patients.en';
 import { importExtract } from '@/pages/Patients/ImportExtract.en';
 import { newEhr } from '@/pages/Patients/NewEhr.en';
@@ -54,17 +56,20 @@ export const en = {
         accessLogEntry: 'Entry',
         accessPolicy: 'Access policy',
         aql: 'AQL',
+        audit: 'Audit trail',
         compositions: 'Compositions',
         console: 'Console',
         contributions: 'Contributions',
         dashboard: 'Overview',
         editComposition: 'Edit as a new version',
+        editParty: 'Edit',
         grants: 'Roles and grants',
         help: 'Help',
         importExtract: 'Import EHR Extract',
         medication: 'Medication',
         newComposition: 'New composition',
         newEhr: 'New EHR',
+        newParty: 'New party',
         overview: 'Overview',
         parties: 'Parties',
         party: 'Party',
@@ -104,6 +109,9 @@ export const en = {
         ehrDeleted: 'The CDR deleted the EHR.',
         extractImported: 'The CDR imported the EHR Extract.',
         pageExpired: 'The page expired. Please try again.',
+        partOfRefused: 'The CDR created the party but refused its part of. Choose it again here.',
+        partyCreated: 'The CDR created the party.',
+        partySaved: 'The CDR saved the new version of the party.',
         preferencesSaved: 'Your preferences are saved in this browser.',
         querySaved: 'The CDR saved the stored query.',
         queryVersionDeleted: 'The CDR deleted the stored query version.',
@@ -185,6 +193,7 @@ export const en = {
     access,
     accessLog,
     accessLogEntry,
+    audit,
     composition,
     compositionEdit,
     compositions,
@@ -200,6 +209,7 @@ export const en = {
     newEhr,
     parties,
     party,
+    partyForm,
     patients,
     preferences,
     problems,
