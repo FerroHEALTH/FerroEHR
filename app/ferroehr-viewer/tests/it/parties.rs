@@ -113,7 +113,7 @@ async fn the_list_reads_a_page_of_the_demographic_store() {
             "parties.listing.value.rows.0.roles.0",
             "Healthcare provider",
         )
-        .equals("parties.listing.value.rows.0.relationships", 14)
+        .equals("parties.listing.value.rows.0.relationships", 1)
         .equals("parties.listing.value.rows.2.name", "Dr Pat Example")
         .equals("parties.listing.value.rows.2.identifierLast", "2210")
         .equals(

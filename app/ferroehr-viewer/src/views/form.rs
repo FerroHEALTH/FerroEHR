@@ -332,6 +332,51 @@ impl Form {
         }
         Ok(document)
     }
+
+    /// The text each input of the form holds in `document`, by its FLAT key:
+    /// the form of a version, filled.
+    #[must_use]
+    pub fn filled(&self, document: &FlatDocument) -> BTreeMap<String, String> {
+        self.inputs()
+            .into_keys()
+            .filter_map(|key| {
+                let text = match document.get(key)? {
+                    FlatValue::Boolean(value) => value.to_string(),
+                    FlatValue::Integer(value) => value.to_string(),
+                    FlatValue::Decimal(value) => value.to_string(),
+                    FlatValue::Text(value) => value.clone(),
+                };
+                Some((key.to_owned(), text))
+            })
+            .collect()
+    }
+
+    /// The FLAT document of a new version of `version`: every key of a field
+    /// of the form gives way to the posted `values`, and every other key of
+    /// `version` stays.
+    ///
+    /// # Errors
+    /// Returns [`Unwritten::Unknown`] for a key that is no input of the form
+    /// and [`Unwritten::Value`] for a value its input refuses.
+    pub fn amended(
+        &self,
+        values: &BTreeMap<String, Option<String>>,
+        mut version: FlatDocument,
+    ) -> Result<FlatDocument, Unwritten> {
+        let fields: Vec<&str> = self
+            .groups
+            .iter()
+            .flat_map(|group| &group.fields)
+            .map(|field| field.key.as_str())
+            .collect();
+        version.retain(|key, _| {
+            !fields.iter().any(|field| {
+                key.strip_prefix(field)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('|'))
+            })
+        });
+        self.document(values, version)
+    }
 }
 
 #[cfg(test)]

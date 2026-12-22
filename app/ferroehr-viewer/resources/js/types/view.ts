@@ -175,6 +175,28 @@ export type PartyRow = {
     relationships: number;
 };
 
+/** What an item tag is on (`views::tags::Kind`). */
+export type TagKind = 'composition' | 'ehrStatus' | 'directory' | 'unknown';
+
+/** One item tag of a record (`views::tags::Row`). */
+export type TagRow = {
+    key: string;
+    value: string | null;
+    path: string | null;
+    on: TagKind;
+    name: string | null;
+    number: number | null;
+    target: string;
+};
+
+/** An object a new tag may be set on (`views::tags::Choice`). */
+export type TagChoice = {
+    on: 'composition' | 'ehrStatus';
+    uid: string;
+    name: string | null;
+    start: string | null;
+};
+
 /** One stored query of the list, by its latest version (`views::stored::Listed`). */
 export type StoredListed = {
     qualified: string;
@@ -212,6 +234,61 @@ export type StoredRan = {
     request: string;
 };
 
+/** A coded value of the access log, its code and its rubric (`views::access_log::Coded`). */
+export type LogCoded = { code: string; rubric: string };
+
+/** Who accessed a record (`views::access_log::Who`). */
+export type LogAccessor = {
+    kind: LogCoded;
+    name: string | null;
+    login: string | null;
+    isSubject: boolean;
+    roles: string[];
+    provider: string | null;
+};
+
+/** One item an access reached (`views::access_log::Reached`). */
+export type LogReached = {
+    rmType: string | null;
+    template: string | null;
+    version: string | null;
+    delivered: boolean;
+};
+
+/** One entry of a record's access log (`views::access_log::Row`). */
+export type LogRow = {
+    uid: string;
+    recorded: string;
+    accessor: LogAccessor;
+    action: LogCoded;
+    reached: LogReached[];
+    outcome: LogCoded;
+    ground: 'justification' | 'emergency' | null;
+    ownLogRead: boolean;
+};
+
+/** One record of the access log list (`views::access_log::Listed`). */
+export type LogListed =
+    | ({ kind: 'entry' } & LogRow)
+    | { kind: 'tombstone'; uid: string; recorded: string; removed: string };
+
+/** The access log records of a window of days (`views::access_log::Window`). */
+export type LogWindow = { days: number; rows: LogListed[]; capped: boolean };
+
+/** One record of the access log, as its page draws it (`views::access_log::Record`). */
+export type LogRecord =
+    | ({
+          kind: 'entry';
+          operation: string | null;
+          refusal: LogCoded | null;
+          purposes: string[];
+          authorisations: LogCoded[];
+          careRole: LogCoded | null;
+          client: string | null;
+          requestId: string | null;
+      } & LogRow)
+    | { kind: 'tombstone'; uid: string; recorded: string; removed: string; grounds: string[] };
+
 /** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */
 export type Bounds = { min: number | null; max: number | null };
 
@@ -247,3 +324,59 @@ export type FormGroup = { name: string; archetype: string | null; fields: FormFi
 
 /** The form a template builds (`views::form::Form`). */
 export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
+
+/** A register of the access policy (`cdr::registers::Register`). */
+export type RegisterKey = 'professionals' | 'careUnits' | 'agents';
+
+/** One register with what it holds (`views::access::RegisterRow`). */
+export type RegisterRow = { register: RegisterKey; held: Part<{ entries: number; changed: string | null }> };
+
+/** A `DV_INTERVAL<DV_DATE>` by its bounds, either open (`cdr::grants::Validity`). */
+export type Validity = { lower: string | null; upper: string | null };
+
+/** An element that qualifies a grant (`cdr::grants::Qualifier`). */
+export type Qualifier = { code: string; text: string };
+
+/** The party a role is performed by (`views::access::PerformerView`). */
+export type Performer = {
+    id: string;
+    kind: 'PERSON' | 'ORGANISATION' | 'GROUP' | 'AGENT' | 'ROLE' | null;
+    name: string | null;
+};
+
+/** One role that holds a grant (`views::access::RoleRow`). */
+export type GrantRoleRow = {
+    id: string;
+    name: string;
+    performer: Performer;
+    operations: string[];
+    qualifiers: Qualifier[];
+    validity: Validity;
+    inForce: boolean;
+};
+
+/** One system agent (`views::access::AgentRow`). */
+export type AgentRow = { id: string; name: string; clientId: string; issuer: string; actsFor: string[] };
+
+/** A list and whether the CDR held more than it read (`views::access::Listing`). */
+export type Listing<T> = { rows: T[]; capped: boolean };
+
+/** One grant of a role (`views::access::GrantView`). */
+export type GrantView = {
+    operation: string;
+    rubric: string;
+    qualifiers: Qualifier[];
+    validity: Validity;
+    inForce: boolean;
+};
+
+/** One role with its grants, its performer and its versions (`views::access::RoleDetail`). */
+export type RoleDetail = {
+    id: string;
+    name: string;
+    grants: GrantView[];
+    performer: Performer;
+    validity: Validity;
+    inForce: boolean;
+    history: Part<{ versions: number; created: Commit; changed: Commit }>;
+};

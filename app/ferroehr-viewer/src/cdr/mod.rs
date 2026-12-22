@@ -10,18 +10,23 @@
 //! a typed [`CdrError`] carrying the CDR's status, never an empty answer, and
 //! its body never reaches a log or the browser.
 
+pub mod access_log;
 pub mod compose;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
 pub mod ehrs;
+pub mod grants;
 pub mod parties;
+pub mod party;
 pub mod patients;
 pub mod query;
 pub mod record;
+pub mod registers;
 pub mod status;
 pub mod stored;
+pub mod tags;
 
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;

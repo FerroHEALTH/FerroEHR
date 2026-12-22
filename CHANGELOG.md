@@ -20,7 +20,7 @@ has no matching section here.
 
 ## [6.0.0-rc12] - 2026-12-21
 
-6.0.0-rc12 is the twelfth release candidate of 6.0.0, published for testing, and replaces 6.0.0-rc11. Since 6.0.0-rc11 the FerroEHR Viewer is rebuilt as a Laravel for Rust app with Inertia, React and `@ferrohealth/ui` 0.30.0: it lists and searches the patients, opens a record with its summary, compositions, problems, medication, laboratory results, EHR status and contributions, opens a composition with its versions and holds it, builds a new composition from its template's form, lists the parties and the stored queries, creates an EHR, and checks an EHR Extract before it imports it. The CDR answers that patient list from `POST {ext}/admin/patient-list`, checks an Extract with `POST {ext}/message/import-check` without writing, and replaces an EHR's `EHR_ACCESS` with `PUT {extensions}/ehr/{ehr_id}/ehr_access`, where a version that sends no confidentiality marking carries the stored one; an export answers one `EXTRACT`, the form the import reads. ITS-REST, the ITS-XML v2 bundle, QUERY, BASE, RM, TERM and LANG follow the development master of their openEHR repositories, and FLAT and STRUCTURED carry an EVALUATION's `time_asserted` as `/_time_asserted` (SPECPR-548). ADL 1.4 validation asks for a node id only where siblings need one, and the conversion to ADL 2 defines every code it mints. A CONTRIBUTION commit, clinical or demographic, builds its `return=representation` answer from what it wrote, `GET /ehr/{ehr_id}` reads its status and access ids from their head rows, and an ITI-81 page reads its render policy once. The `ferroehr-postgres` image builds on PostgreSQL 19.0, with the thirteen SQLite findings and the shadow prefix race judged in OpenVEX, and the FerroSMART overlays run FerroSMART 0.13.0.
+6.0.0-rc12 is the twelfth release candidate of 6.0.0, published for testing, and replaces 6.0.0-rc11. Since 6.0.0-rc11 the FerroEHR Viewer is rebuilt as a Laravel for Rust app with Inertia, React and `@ferrohealth/ui` 0.30.0: it lists and searches the patients, opens a record with its summary, compositions, problems, medication, laboratory results, EHR status and contributions, opens a composition with its versions and holds it, builds a new composition from its template's form, lists the parties, a party's page, the stored queries and the access policy's registers and roles, shows a record's item tags and access log, creates an EHR, and checks an EHR Extract before it imports it. The CDR answers that patient list from `POST {ext}/admin/patient-list`, checks an Extract with `POST {ext}/message/import-check` without writing, and replaces an EHR's `EHR_ACCESS` with `PUT {extensions}/ehr/{ehr_id}/ehr_access`, where a version that sends no confidentiality marking carries the stored one; an export answers one `EXTRACT`, the form the import reads. ITS-REST, the ITS-XML v2 bundle, QUERY, BASE, RM, TERM and LANG follow the development master of their openEHR repositories, and FLAT and STRUCTURED carry an EVALUATION's `time_asserted` as `/_time_asserted` (SPECPR-548). ADL 1.4 validation asks for a node id only where siblings need one, and the conversion to ADL 2 defines every code it mints. A CONTRIBUTION commit, clinical or demographic, builds its `return=representation` answer from what it wrote, `GET /ehr/{ehr_id}` reads its status and access ids from their head rows, and an ITI-81 page reads its render policy once. The `ferroehr-postgres` image builds on PostgreSQL 19.0, with the thirteen SQLite findings and the shadow prefix race judged in OpenVEX,, the FerroSMART overlays run FerroSMART 0.13.0, and FerroEHR builds on rustls 0.23.49, whose listeners rank X25519MLKEM768 first. The CDR also answers the revision history of an EHR's directory and counts the emergency and refused accesses of an access log review.
 
 ### Added
 
@@ -515,11 +515,17 @@ has no matching section here.
 
 - The viewer raises a band above every signed-in page of a CDR that declares the `sandbox` deployment profile: the deployment must not hold real patient data, and where the user may read the CDR's full status document, the band counts the production safeguards still open. A `production` CDR raises none (#7777).
 
+- The viewer names its manufacturer: Help's About section gives Cadasto B.V. with its postal address, contact and website, and a line at the foot of every signed-in page names the viewer's release and the manufacturer and links to About (#7778).
+
 - `POST {ext}/message/import-check` checks an EHR Extract before it is imported and writes nothing: it answers whether the import would be refused, with the status and message it would answer, and how each composition version fares against its operational template (valid, template not held, or invalid with its violations) (#7791).
 
 - The FerroEHR Viewer checks an EHR Extract before it imports it: **Check** shows whether the file parses, whether the CDR already holds the EHR or its subject, whether every template is uploaded and whether every composition passes its template, and the import waits until every check passes (#7791).
 
 - `openehr-sdt` lists the fields a data-entry form of a template offers, each with the FLAT key of its first occurrence (`flat::form::form_fields`), and a Web Template node says whether it repeats and its FLAT key segment (`WebTemplateNode::is_repeating`, `WebTemplateNode::flat_segment`) (#7802).
+
+- The viewer edits a composition as a new version: Edit as a new version on its latest version
+  fills the form of its template from the version, and Save commits the next version with
+  `If-Match`, the change type (amendment or modification) and the reason as its audit details (#7802).
 
 - The viewer writes a new composition from a form its template builds: New composition on a record's
   Compositions tab commits a FLAT document of the chosen template, with the site's new
@@ -537,6 +543,13 @@ has no matching section here.
 - The viewer lists a record's contributions of the last 30 days on a Contributions tab, each with
   the versions it commits by name, a chart of them per day, and filters by change type and committer (#7833).
 
+- The viewer lists a record's item tags on a Tags tab with the composition or EHR status each is on,
+  sets a tag on a composition or the EHR status from a dialog, and removes a tag from its row (#7834).
+
+- The viewer's record has an **Access log** tab: who accessed the record in the last 30 days, with the action, what it reached, the outcome and a justified or emergency ground, narrowed in the browser, and each entry on its own page, read from the draft access log package's resources (#7838).
+
+- The CDR answers the revision history of an EHR's directory at `GET /ehr/{ehr_id}/versioned_directory/revision_history` below the extensions root: each version of the directory `VERSIONED_FOLDER` with its commit audit, in the shape of the `EHR_STATUS` revision history, as canonical JSON or XML. ITS-REST serves no versioned directory, so the route is FerroEHR's own extension; it is authorized and access-logged as the directory reads are, and an EHR with no directory answers `404` (#7843).
+
 - The viewer's composition page holds a composition from the person's own access under EHDS Art. 3(3), with its basis and an optional last day, through the CDR's access-delay register (#7846).
 
 - The viewer lists the parties of the CDR's demographic store at `/parties` with each one's kind,
@@ -546,6 +559,13 @@ has no matching section here.
 - The viewer lists the CDR's stored queries by namespace and name, and shows one with its AQL and
   parameters, runs it at its latest version, a version prefix or an exact version with its
   parameters in the request body, compares two of its versions and deletes one version (#7860).
+
+- The viewer lists the access policy's roles and system agents that hold grants, shows one role with its grants, its performer and its versions, and lists the registers the policy reads professionals, care units and devices from (#7870).
+
+- The viewer opens a party at `/parties/{uid}` with its relationships in both directions and its
+  details, identifiers, contacts, languages and versions (#7874).
+
+- The access log review (`GET /admin/access-log`) answers `total`, the records its filter selects, and `counts`, the emergency and refused accesses among them, counted under the same filter (#7883).
 
 - `PUT {extensions}/ehr/{ehr_id}/ehr_access` replaces an EHR's `EHR_ACCESS` with `If-Match`, as the
   `EHR_STATUS` update replaces its object. The server writes the caller as the committer, and the
@@ -2119,6 +2139,8 @@ has no matching section here.
   of two. A write whose records need the audit pool takes its connection
   there when it needs it (#7743).
 
+- The CONTRIBUTION read (`GET /ehr/{ehr_id}/contribution/{contribution_uid}`) reads the party store's revisions inside its one statement, so it sends one database round trip fewer and takes one pooled connection fewer per request (#7745).
+
 - A demographic CONTRIBUTION commit builds its answer from what the commit
   wrote, its uid, its audit as stored and an `OBJECT_REF` of each party or
   relationship version, and no longer reads the stored CONTRIBUTION back: the
@@ -2127,7 +2149,7 @@ has no matching section here.
   version, re-sends one unchanged or is committed by a person under an access
   delay still reads its answer back (#7749).
 
-- The viewer runs on @ferrohealth/ui 0.30.0. A record's header draws the patient's initials in an avatar, the record tabs scroll in one row on a phone, and the delete dialog names what to type. English dates read day, month, year on a 24-hour clock everywhere, and a chart's period toggle wraps under its title on a phone. The patient list has a View menu that hides or shows its columns past the name, all shown at first. On a phone every list and table leaves out its secondary columns or writes them under the row's first cell, so nothing scrolls sideways; a phone keeps the subject id with Reveal, the record status and the composition template (#7760).
+- The viewer runs on @ferrohealth/ui 0.31.0, whose notice band carries the sandbox band above the page. A record's header draws the patient's initials in an avatar, the record tabs scroll in one row on a phone, and the delete dialog names what to type. English dates read day, month, year on a 24-hour clock everywhere, and a chart's period toggle wraps under its title on a phone. The patient list has a View menu that hides or shows its columns past the name, all shown at first. On a phone every list and table leaves out its secondary columns or writes them under the row's first cell, so nothing scrolls sideways; a phone keeps the subject id with Reveal, the record status and the composition template (#7760).
 
 - **The FerroEHR Viewer is rebuilt as a Laravel for Rust app with Inertia, React and `@ferrohealth/ui` 0.18.0.** It opens on an Overview of what the CDR holds (the EHRs, compositions, templates and stored queries, what needs attention, the compositions committed per day, the stored queries by namespace and the CDR's status), with Preferences, Help and the sign-in pages; the other screens of the earlier viewer are not part of it. A user signs in at an OpenID Provider such as FerroSMART or, with `[sign_in] basic = true`, with a CDR account. The configuration is new and no earlier key is read: `[site]`, `[cdr] base_url` (the CDR's product root, `…/ferroehr/rest/`), `timeout` and `[cdr.tls]`, `[sign_in]`, `[oidc]` and `[session]`, with `APP_KEY` (required), `APP_URL`, `SERVER_*` and `LOG_*` read by the framework. The image listens on 3000 and answers `/up`. The Helm chart requires `viewer.url` and `viewer.appKey.existingSecret`, adds `viewer.signIn.basic` and `viewer.log`, and drops `viewer.auth.oidc.publicBaseUrl` and `viewer.telemetry`; the quickstart and the hosted sandbox read the viewer's `APP_KEY` from `FERROEHR_VIEWER_APP_KEY` (#7761).
 
@@ -2147,6 +2169,17 @@ has no matching section here.
 - **ITS-REST, the ITS-XML v2-namespace bundle and QUERY follow the development master of their openEHR specifications repositories.** ITS-REST @ `72a57504` (1.2.0 development), ITS-XML @ `0a627802` and QUERY @ `28575a39` (1.2.0 development). The v1-namespace XML bundle stays at `Release-1.0.2v2`. `restapi_specs_version` still answers `1.1.0`, the latest release, since the System API names a release number there. The v2-namespace XML schema now compiles, and the XSD-validity gate judges served documents against it; `ENTRY.workflow_id` and `DV_SCALE` fail it on element order (#7857) (#7829).
 
 - **The STRUCTURED commit WAL-bytes ceiling of the statement budget rises 16 bytes, to 162,322.** The commit's WAL count varies by one or two MAXALIGN steps between runs; the ceiling returns to the deterministic measured value once #7848 makes the count deterministic.
+
+- FerroEHR builds on rustls 0.23.49 (#7933). A rustls server from that
+  release picks the key exchange group by its own rank, whatever order the
+  client lists: a post-quantum group first, then P-384, then X25519 and
+  P-256. FerroEHR's listeners agree on X25519MLKEM768 with every client
+  that offers it. Its clients still offer X25519MLKEM768 first, then X25519,
+  P-256 and P-384, and agree on X25519MLKEM768 with every peer that supports
+  it. With a classical peer the group is the peer's choice, P-384 from a
+  rustls peer that supports it. `docs/post-quantum.md` states both.
+
+- The viewer runs on @ferrohealth/ui 0.33.0, whose table facets keep their open list to options and groups, so every page with an open facet passes axe's aria-required-children rule (#7969).
 
 ### Removed
 
