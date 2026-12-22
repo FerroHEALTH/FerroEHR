@@ -115,21 +115,15 @@ bridge_version() {
   printf '%s\n' "$v"
 }
 
-# The release date of a version, from its changelog heading.
-release_date() {
-  local version="$1" date
-  date="$(grep -E "^## \[${version//./\\.}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md \
-    | sed -E 's/.* - ([0-9-]+)$/\1/' | sed -n 1p)"
-  [[ -n "$date" ]] || die "CHANGELOG.md has no '## [$version] - YYYY-MM-DD' heading"
-  printf '%s\n' "$date"
-}
-
 # facts TAG PAGE: the "This copy" section of PAGE for TAG.
 facts() {
   local tag="$1" page="$2" version date bridge commit revised standard source value
   [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "$tag is not a vX.Y.Z tag"
   version="${tag#v}"
-  date="$(release_date "$version")"
+  # The date on the release's changelog heading, or the tagged commit's for a
+  # pre-release, which takes no section (scripts/release/plan.sh).
+  date="$(bash scripts/release/plan.sh release-date "$tag")" ||
+    die "$tag has no release date: a stable release needs its '## [$version] - YYYY-MM-DD' heading"
   bridge="$(bridge_version)"
   commit="$(pin FERROHEALTH_COMMIT)"
   revised="$(pin "$(revised_key "$page")")"

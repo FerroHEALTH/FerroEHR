@@ -115,7 +115,7 @@ the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
 list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
 **Compositions**, **Problems**, **Medication**, **Results**, **Status**,
-**Contributions**, **Tags** and **Access log**. On a phone the
+**Contributions**, **Access**, **Tags** and **Access log**. On a phone the
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
@@ -129,7 +129,10 @@ with the time of the latest reading and the NEWS2 total score
 (`news2.v1`, `at0028`) when the record holds one. A value is flagged
 *High* or *Low* by the normal status it carries (RM 1.2.0
 `DV_ORDERED.normal_status`); the viewer computes no flag of its own.
-Units are written as the CDR stores them, in UCUM. **Trends** opens the
+A unit is written by the print symbol UCUM gives it (`mm[Hg]` as
+"mm Hg", `Cel` as "°C"), as the CDR's terminology answers it from the
+terminology server; a unit it answers no symbol for, or a CDR whose terminology extension or
+terminology server is off, keeps the UCUM code the CDR stores. **Trends** opens the
 Results tab.
 
 The **Summary** shows the record's four latest compositions with their
@@ -241,7 +244,8 @@ the record's laboratory results
 AQL query. The analytes are listed with their latest value and flag; pick one
 to see its results over time with the upper end of its normal range as a
 dashed line, and a table of each result with its time, value, flag and
-receiving laboratory. The flag is the normal status the value carries or,
+receiving laboratory. Units are written by their UCUM print symbol, as on the
+Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
 (RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
 composition that holds it.
@@ -420,6 +424,39 @@ id on the clipboard.
 ![The dialog that deletes an EHR once you type the first eight characters of its id](img/delete-ehr.png)
 
 [The same page in the dark theme](img/delete-ehr-dark.png)
+
+## Access
+
+The **Access** tab at `/patients/{ehr_id}/access` shows the person's access
+settings, the record's `EHR_ACCESS`: each directive with its kind (a
+consent, restriction, opt-out or delegation), whether it permits or denies,
+the data it covers, whom it names, its period and whether an emergency
+overrides it, and the rule that holds where no directive applies. Below it,
+**Versions** lists every version of the settings. The CDR shows the settings
+only to the parties that may commit them, and settings of another scheme are
+named and not drawn (`GET /ehr/{ehr_id}/ehr_access` and
+`.../versioned_ehr_access/revision_history` below the extensions path).
+
+![The Access tab: three directives with their kind, effect, coverage, names, period and emergency override, and the versions of the settings](img/record-access.png)
+
+[The same page in the dark theme](img/record-access-dark.png)
+
+**Edit settings** opens the form that commits the next version on the
+person's instruction. Rename a directive, switch its emergency override,
+remove it, or **Add a directive**: a new directive covers the whole record
+and binds everyone, with its kind, its effect and an optional period from
+one day to another in the site's time zone. A restriction and an opt-out
+always deny. Every other part of a kept directive stays as stored. The
+**Note** is the version's audit description. **Commit version N** sends the
+settings with `If-Match` naming the version the form showed, change type
+modification (`PUT /ehr/{ehr_id}/ehr_access` below the extensions path, the
+CDR's own extension; no ITS-REST endpoint governs it). When someone
+committed newer settings since the form opened, the form keeps your input
+and says so; any other refusal shows the CDR's status.
+
+![The access settings form: the directives with their names, one removed and one added, and the note](img/record-access-edit.png)
+
+[The same page in the dark theme](img/record-access-edit-dark.png)
 
 ## Access log
 

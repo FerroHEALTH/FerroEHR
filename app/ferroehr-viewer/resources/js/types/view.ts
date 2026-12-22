@@ -234,6 +234,33 @@ export type StoredRan = {
     request: string;
 };
 
+/** One attribute of a scope with its values (`views::access::Facet`). */
+export type ScopeFacet = { kind: string; values: string[] };
+
+/** One directive of a record's access settings (`views::access::Directive`). */
+export type AccessDirective = {
+    name: string;
+    kind: string;
+    effect: string;
+    covers: ScopeFacet[][];
+    names: ScopeFacet[][];
+    purposes: string[];
+    from: string | null;
+    until: string | null;
+    emergency: boolean;
+};
+
+/** A record's access settings (`views::access::Settings`). */
+export type AccessSettings =
+    | {
+          kind: 'directives';
+          version: string | null;
+          number: number | null;
+          defaultAccess: string;
+          directives: AccessDirective[];
+      }
+    | { kind: 'other'; scheme: string | null };
+
 /** A coded value of the access log, its code and its rubric (`views::access_log::Coded`). */
 export type LogCoded = { code: string; rubric: string };
 
@@ -324,6 +351,19 @@ export type FormGroup = { name: string; archetype: string | null; fields: FormFi
 
 /** The form a template builds (`views::form::Form`). */
 export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
+/** A patient a result names by EHR id (`views::aql::Named`). */
+export type NamedPatient = { ehrId: string; name: string | null; birthDate: string | null; sex: string | null };
+
+/** Where an AQL text leaves its grammar (`views::aql::Diagnostic`). */
+export type AqlDiagnostic = {
+    fault: 'token' | 'unexpected' | 'ended' | 'tooDeep';
+    line: number;
+    column: number;
+    found: string | null;
+};
+
+/** The check of an AQL text with the CDR's own parser (`views::aql::Checked`). */
+export type AqlChecked = { diagnostics: AqlDiagnostic[]; parameters: string[]; windowed: boolean };
 
 /** A register of the access policy (`cdr::registers::Register`). */
 export type RegisterKey = 'professionals' | 'careUnits' | 'agents';

@@ -308,6 +308,29 @@ test('the contributions of a record', async ({ page }) => {
     await capture(page, 'record-contributions-narrowed');
 });
 
+test('the access settings of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Access', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'Mental health notes hidden' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Restriction on mental health notes' })).toBeVisible();
+    await capture(page, 'record-access');
+});
+
+test('new access settings are committed with a note', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access');
+    await page.getByRole('link', { name: 'Edit settings' }).click();
+    await expect(page.getByRole('heading', { name: 'Commit new access settings' })).toBeVisible();
+    await page.getByRole('button', { name: 'Remove directive 2' }).click();
+    await page.getByRole('button', { name: 'Add a directive' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a directive' });
+    await dialog.getByLabel('Name').fill('Share everything with the GP');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByLabel('Note').fill('Patient asked on the phone to share everything with the GP.');
+    await capture(page, 'record-access-edit');
+    await page.getByRole('button', { name: 'Commit version 3' }).click();
+    await expect(page.getByText('The CDR saved the new version of the access settings.')).toBeVisible();
+});
+
 test('the tags of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
     await page.getByRole('link', { name: 'Tags', exact: true }).click();
@@ -425,6 +448,41 @@ test('the versions of a stored query compared', async ({ page }) => {
     await expect(page.getByRole('cell', { name: '1.0.0', exact: true })).toBeVisible();
     await expect(page.getByText('+ WHERE c/context/start_time/value >= $since')).toBeVisible();
     await capture(page, 'stored-query-versions');
+});
+
+test('an AQL query is checked as it is written and runs with its parameters', async ({ page }) => {
+    await page.goto('/queries/aql');
+    const editor = page.getByRole('textbox', { name: 'AQL', exact: true });
+    await editor.fill('SELECT e/ehr_id/value AS ehr\nFORM EHR e');
+    await expect(page.getByText('FORM is not expected here.')).toBeVisible();
+    await editor.fill(
+        [
+            'SELECT e/ehr_id/value AS ehr, c/context/start_time/value AS time,',
+            '  o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS weight',
+            'FROM EHR e CONTAINS COMPOSITION c',
+            '  CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_weight.v2]',
+            'WHERE c/context/start_time/value >= $since',
+        ].join('\n'),
+    );
+    await expect(page.getByText('Valid AQL 1.1. One parameter: $since.')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Value of $since' }).fill('2026-11-01');
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByRole('cell', { name: /72\.4/ })).toBeVisible();
+    await capture(page, 'query-aql');
+});
+
+test('an AQL query is saved to the CDR as a stored query', async ({ page }) => {
+    await page.goto('/queries/aql?from=org.example.vitals::latest_blood_pressure');
+    await expect(page.getByText('Valid AQL 1.1. 2 parameters: $ehr_id, $since.')).toBeVisible();
+    await page.getByRole('button', { name: 'Save to the CDR' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Save to the CDR as a stored query' });
+    await dialog.getByRole('textbox', { name: 'Namespace', exact: true }).fill('org.example.vitals');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('latest_blood_pressure');
+    await dialog.getByRole('textbox', { name: 'Version', exact: true }).fill('1.2.0');
+    await expect(dialog.getByText('Saves as org.example.vitals::latest_blood_pressure 1.2.0')).toBeVisible();
+    await capture(page, 'save-query', { fullPage: false });
+    await dialog.getByRole('button', { name: 'Save query' }).click();
+    await expect(page).toHaveURL(/\/queries\/stored\/org\.example\.vitals::latest_blood_pressure$/);
 });
 
 test('the preferences page', async ({ page }) => {
@@ -566,6 +624,13 @@ test.describe('another CDR account', () => {
     });
 });
 
+test('a visit names the page it leaves', async ({ page }) => {
+    await page.goto('/preferences');
+    const visit = page.waitForRequest((request) => new URL(request.url()).pathname === '/help');
+    await page.getByRole('link', { name: 'About', exact: true }).click();
+    expect((await visit).headers()['x-viewer-page']).toBe('/preferences');
+});
+
 test('no response is stored by a cache', async ({ page }) => {
     const answer = await page.goto('/');
     expect(answer?.headers()['cache-control']).toBe('no-store');
@@ -614,6 +679,50 @@ test.describe('signed out', () => {
         await page.goto('/');
         await expect(page).toHaveURL(/\/sign-in$/);
     });
+});
+
+test('the audit trail', async ({ page }) => {
+    await page.goto('/audit');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+    await expect(page.getByText('Jordan Sample').first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('SYN-000-4821')).toHaveCount(0);
+    await expect(page.getByText('Reading the audit trail is itself logged.')).toBeVisible();
+    await capture(page, 'audit');
+});
+
+test('the audit trail narrowed to its failures', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByRole('button', { name: 'Outcome' }).click();
+    await page.getByRole('option', { name: 'Failures' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Minor failure').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    await capture(page, 'audit-failures');
+});
+
+test('the audit trail narrowed to one principal', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByPlaceholder('Principal…').fill('svc-lab-interface');
+    await page.getByPlaceholder('Principal…').press('Enter');
+    await expect(page).toHaveURL(/principal=svc-lab-interface/);
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    await expect(page.getByText('svc-lab-interface').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'audit-principal');
+});
+
+test('the audit trail exported as the FHIR Bundle of the CDR', async ({ page }) => {
+    await page.goto('/audit?failures=true');
+    const link = page.getByRole('link', { name: 'Export' });
+    const href = await link.getAttribute('href');
+    expect(href).toMatch(/^\/audit\/export\?.*failures=true/);
+    const answer = await page.request.get(href ?? '');
+    expect(answer.headers()['content-type']).toBe('application/fhir+json');
+    expect(answer.headers()['cache-control']).toBe('no-store');
+    expect((await answer.json()).resourceType).toBe('Bundle');
+    const downloaded = page.waitForEvent('download');
+    await link.click();
+    expect((await downloaded).suggestedFilename()).toMatch(/^audit-trail-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.json$/);
 });
 
 test('the party list', async ({ page }) => {
@@ -717,4 +826,27 @@ test('a person', async ({ page }) => {
     await expect(page.getByText('SYN-BIG-2210')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Ward 4' })).toBeVisible();
     await capture(page, 'person');
+});
+
+test('a new party', async ({ page }) => {
+    await page.goto('/parties');
+    await page.getByRole('link', { name: 'New party' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'New party' })).toBeVisible();
+    await page.getByLabel('Name', { exact: true }).fill('Ward 5');
+    await page.getByLabel('Type').fill('Care unit');
+    await page.getByLabel('Identifier namespace').fill('acme.unit');
+    await page.getByLabel('Identifier', { exact: true }).fill('W5');
+    await capture(page, 'party-new');
+    await page.getByRole('button', { name: 'Create party' }).click();
+    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002$/);
+});
+
+test('editing a party', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002');
+    await page.getByRole('link', { name: 'Edit' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit Ward 4' })).toBeVisible();
+    await expect(page.getByLabel('Type')).toHaveValue('Care unit');
+    await capture(page, 'party-edit');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002\/details$/);
 });

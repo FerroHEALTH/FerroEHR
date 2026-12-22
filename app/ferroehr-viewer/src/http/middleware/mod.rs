@@ -8,3 +8,4 @@ pub mod content_security_policy;
 pub mod handle_inertia_requests;
 pub mod privacy_headers;
 pub mod signed_in;
+pub mod viewer_page;
