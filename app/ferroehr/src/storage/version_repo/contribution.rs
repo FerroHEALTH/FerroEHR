@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
+use crate::storage::access_facts::Statements;
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::content::ServedContent;
 
@@ -170,8 +171,8 @@ pub struct ContributionRead {
     pub content: Vec<ServedContent>,
 }
 
-/// The statement [`ehr_contribution_read`] runs, `$episodes` leading its
-/// affected versions' facts.
+/// The statement [`ehr_contribution_read`] runs, `$party` leading its select
+/// list and `$episodes` leading its affected versions' facts.
 ///
 /// The affected versions are the rows the CONTRIBUTION committed, unioned with
 /// the rows its `666|attestation|` items attested, which add no new version,
@@ -180,9 +181,11 @@ pub struct ContributionRead {
 /// the rows it committed, each logical delete read through to the version it
 /// deleted, read only when `$3`.
 macro_rules! contribution_select {
-    ($episodes:expr) => {
+    ($party:expr, $episodes:expr) => {
         concat!(
-            "SELECT r.*, a.system_id, a.change_type, a.description, a.committer, \
+            "SELECT ",
+            $party,
+            "r.*, a.system_id, a.change_type, a.description, a.committer, \
              a.attestation, a.time_committed, \
              CASE WHEN $3 THEN ( \
                  SELECT json_agg(json_build_array(x.ehr_id, x.kind, x.template_id, x.archetype) \
@@ -227,20 +230,25 @@ macro_rules! contribution_select {
     };
 }
 
-/// [`contribution_select`].
-const CONTRIBUTION_READ_SQL: &str = contribution_select!("");
-
-/// [`contribution_select`] with the heads' episodes
-/// ([`crate::access_eval::episodes`]).
-const CONTRIBUTION_READ_EPISODES_SQL: &str = contribution_select!(head_episodes!());
+/// [`contribution_select`] in each form a request runs it in: in a ride with
+/// the party store's revisions, the facts copy's snapshot bound at `$5`
+/// (#7745), and with the heads' episodes ([`crate::access_eval::episodes`]).
+const CONTRIBUTION_READ: Statements = Statements {
+    plain: contribution_select!("", ""),
+    ride: contribution_select!(party_revisions!("$5"), ""),
+    episodes: contribution_select!("", head_episodes!()),
+    ride_episodes: contribution_select!(party_revisions!("$5"), head_episodes!()),
+};
 
 /// Reads an EHR CONTRIBUTION in one statement.
 ///
 /// It reads the audit, the versions the CONTRIBUTION affected that the
 /// running request may read, and, when `content`, the content identities of
-/// the versions it committed. The statement selects
-/// the policy and definition revisions, so the read confirms the request's
-/// policy copies after it ran (#6251).
+/// the versions it committed. The statement selects the policy and definition
+/// revisions, so the read confirms the request's policy copies after it ran
+/// (#6251), and in a ride that has not read the party store's revisions yet
+/// it reads them through the clinical door, so the ride sends no party read
+/// of its own (#7745).
 ///
 /// A version the access evaluator does not admit is left out, and with
 /// `person_withheld` one withheld from the person (EHDS Art. 8 and Art. 3(3)).
@@ -255,16 +263,17 @@ pub async fn ehr_contribution_read(
     person_withheld: bool,
     content: bool,
 ) -> Result<Option<ContributionRead>, StorageError> {
-    let rows = sqlx::query(crate::storage::access_facts::with_episodes(
-        CONTRIBUTION_READ_SQL,
-        CONTRIBUTION_READ_EPISODES_SQL,
-    ))
-    .bind(contribution_id)
-    .bind(ehr_id)
-    .bind(content)
-    .bind(person_withheld)
-    .fetch_all(&mut *acquire(pool).await?)
-    .await?;
+    let query = sqlx::query(CONTRIBUTION_READ.chosen())
+        .bind(contribution_id)
+        .bind(ehr_id)
+        .bind(content)
+        .bind(person_withheld);
+    let query = if crate::party_binding::request::reads_door() {
+        query.bind(crate::party_binding::request::door().as_deref())
+    } else {
+        query
+    };
+    let rows = query.fetch_all(&mut *acquire(pool).await?).await?;
     let Some(first) = rows.first() else {
         return Ok(None);
     };

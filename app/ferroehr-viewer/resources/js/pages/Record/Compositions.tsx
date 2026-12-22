@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    buttonVariants,
     DataTable,
     DataTableFacet,
     toast,
@@ -137,7 +138,17 @@ export default function RecordCompositions({
         <>
             <Head title={title} />
             <div className="flex flex-col gap-6">
-                <RecordHeader ehrId={ehrId} record={record} active="compositions" now={now} />
+                <RecordHeader
+                    ehrId={ehrId}
+                    record={record}
+                    active="compositions"
+                    now={now}
+                    primary={
+                        <Link href={recordHref(ehrId, 'compositions/new')} className={buttonVariants()}>
+                            {t.newComposition}
+                        </Link>
+                    }
+                />
                 <DataTable
                     caption={t.caption}
                     columns={columns}

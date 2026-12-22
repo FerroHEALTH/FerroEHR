@@ -22,8 +22,8 @@ export type Preferences = {
 export type SharedProps = {
     locale: 'en' | 'nl';
     preferences: Preferences;
-    product: { version: string };
-    site: { organisation: string; profile_url?: string; products: Sibling[]; time_zone: string };
+    product: { version: string; manufacturer: string };
+    site: { organisation: string; profile_url?: string; products: Sibling[]; time_zone: string; territory?: string };
     user: { name: string | null; via: 'provider' | 'account' } | null;
     session: { secondsLeft: number } | null;
     notice: string | null;

@@ -65,14 +65,32 @@ export default function RecordContributions({ ehrId, record, contributions, now 
     });
     const [changes, setChanges] = useState<string[]>([]);
     const [committers, setCommitters] = useState<string[]>([]);
+    const [search, setSearch] = useState('');
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const window = contributions.state === 'read' ? contributions.value : null;
     const all = window?.rows ?? [];
     const committerOf = (row: ContributionRow) => row.committer ?? (row.byPerson ? t.person : t.unnamed);
+    const named = (version: Committing) =>
+        version.kind === 'composition'
+            ? (version.name ?? t.composition)
+            : version.kind === 'other'
+              ? version.name
+              : t.kinds[version.kind];
+    const needle = search.trim().toLowerCase();
+    // The search reads what the row shows: the committer, the change and the versions by name.
+    const textOf = (row: ContributionRow) =>
+        [
+            committerOf(row),
+            t.changes[row.change] ?? row.change,
+            ...(row.versions.state === 'read' ? row.versions.value.map(named) : []),
+        ]
+            .join(' ')
+            .toLowerCase();
     const rows = all.filter(
         (row) =>
             (changes.length === 0 || changes.includes(row.change)) &&
-            (committers.length === 0 || committers.includes(committerOf(row))),
+            (committers.length === 0 || committers.includes(committerOf(row))) &&
+            (needle === '' || textOf(row).includes(needle)),
     );
     const options = (values: string[]) =>
         [...new Set(values)].sort().map((value) => ({
@@ -80,12 +98,6 @@ export default function RecordContributions({ ehrId, record, contributions, now 
             label: value,
             count: values.filter((candidate) => candidate === value).length,
         }));
-    const named = (version: Committing) =>
-        version.kind === 'composition'
-            ? (version.name ?? t.composition)
-            : version.kind === 'other'
-              ? version.name
-              : t.kinds[version.kind];
     const columns: DataTableColumn<ContributionRow>[] = [
         {
             id: 'uid',
@@ -102,7 +114,11 @@ export default function RecordContributions({ ehrId, record, contributions, now 
             cell: ({ row }) => <span className="whitespace-nowrap">{moment(row.original.committed)}</span>,
         },
         { id: 'committer', header: t.committer, cell: ({ row }) => committerOf(row.original) },
-        { id: 'change', header: t.change, cell: ({ row }) => t.changes[row.original.change] ?? row.original.change },
+        {
+            id: 'change',
+            header: t.changeColumn,
+            cell: ({ row }) => t.changes[row.original.change] ?? row.original.change,
+        },
         {
             id: 'versions',
             header: t.versions,
@@ -150,6 +166,15 @@ export default function RecordContributions({ ehrId, record, contributions, now 
                             sorting={[]}
                             onPageChange={setPage}
                             onSortingChange={() => undefined}
+                            search={{
+                                kind: 'live',
+                                value: search,
+                                onChange: (value) => {
+                                    setSearch(value);
+                                    resetPage();
+                                },
+                                placeholder: t.filter,
+                            }}
                             filters={
                                 <>
                                     <DataTableFacet
