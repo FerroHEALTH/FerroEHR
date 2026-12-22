@@ -29,3 +29,8 @@ export const audit: typeof en.audit = {
     countOn: '{count} op {days}.',
     logged: 'Het lezen van de audittrail wordt zelf ook gelogd.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    audit: 'Audittrail',
+};

@@ -59,3 +59,13 @@ export const grants: typeof en.grants = {
     giveUntilError: 'De laatste dag valt op of na de eerste.',
     giveReasonError: 'Schrijf de reden als platte tekst zonder dubbele aanhalingstekens.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    grants: 'Rollen en machtigingen',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    grantGiven: 'Het CDR heeft de rol gegeven.',
+};

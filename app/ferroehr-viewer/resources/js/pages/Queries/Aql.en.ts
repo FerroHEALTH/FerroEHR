@@ -58,3 +58,22 @@ export const query = {
         refused: 'The CDR refused this AQL.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    aql: 'AQL',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    querySaved: 'The CDR saved the stored query.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        query: typeof query;
+    }
+    interface PageNav {
+        aql: string;
+    }
+}

@@ -65,3 +65,15 @@ export const directory: typeof en.directory = {
         reasonText: 'De reden bevat letters zonder accenten, cijfers en leestekens, en geen dubbel aanhalingsteken.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    directory: 'Mappen',
+    editDirectory: 'Mappen bewerken',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    directoryRestored: 'Het CDR heeft de oudere versie als nieuwe bewaard.',
+    directorySaved: 'Het CDR heeft de nieuwe versie van de mappen bewaard.',
+};

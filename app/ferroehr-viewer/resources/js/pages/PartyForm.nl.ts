@@ -38,3 +38,16 @@ export const partyForm: typeof en.partyForm = {
         stale: 'Iemand heeft een nieuwere versie opgeslagen sinds u het formulier opende. Laad het opnieuw om die versie te bewerken.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    editParty: 'Bewerken',
+    newParty: 'Nieuwe partij',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    partOfRefused: 'Het CDR heeft de partij aangemaakt maar weigerde het onderdeel van. Kies het hier opnieuw.',
+    partyCreated: 'Het CDR heeft de partij aangemaakt.',
+    partySaved: 'Het CDR heeft de nieuwe versie van de partij opgeslagen.',
+};

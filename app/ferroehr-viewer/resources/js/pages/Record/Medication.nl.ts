@@ -23,3 +23,8 @@ export const medication: typeof en.medication = {
     unnamed: 'Zonder naam',
     source: 'Gelezen uit openEHR-EHR-INSTRUCTION.medication_order.v3. Een gestopte opdracht houdt haar rij.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    medication: 'Medicatie',
+};
