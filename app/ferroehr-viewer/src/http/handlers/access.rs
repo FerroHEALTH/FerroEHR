@@ -47,6 +47,13 @@ fn named(
     }
 }
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/access-policy/registers", registers);
+    route.get("/access-policy/grants", grants);
+    route.get("/access-policy/grants/{uid}", role);
+}
+
 /// `GET /access-policy/registers`: each register with how many entries it
 /// holds and when it last changed.
 ///

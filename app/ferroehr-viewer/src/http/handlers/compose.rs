@@ -48,6 +48,14 @@ use crate::views::form::{Form, Unwritten};
 use crate::views::part::Part;
 use crate::views::user::{Signed, User};
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}/compositions/new", new);
+    route.post("/patients/{ehr_id}/compositions/new", create);
+    route.put("/patients/{ehr_id}/compositions/{uid}", update);
+    route.get("/patients/{ehr_id}/compositions/{uid}/edit", edit);
+}
+
 /// The template a new composition's form is built from.
 #[derive(Debug, Deserialize)]
 pub struct TemplateQuery {

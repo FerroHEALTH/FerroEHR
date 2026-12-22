@@ -38,8 +38,10 @@ const GRANTS = '/access-policy/grants';
  * policy party's id, version and commits.
  */
 export default function Role({ role, unnamed }: Readonly<Props>) {
-    const t = useViewerMessages().access;
-    const kinds = useViewerMessages().parties.kinds;
+    const messages = useViewerMessages();
+    const t = messages.role;
+    const g = messages.grants;
+    const kinds = messages.parties.kinds;
     const { moment } = useFormat();
     const validity = useValidity();
     const commit = (made: Commit) =>
@@ -47,7 +49,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
     const detail = role.state === 'read' ? role.value : null;
     return (
         <>
-            <Head title={detail?.name ?? t.grantsTitle} />
+            <Head title={detail?.name ?? g.grantsTitle} />
             <div className="flex flex-col gap-6">
                 <Link
                     href={GRANTS}
@@ -69,8 +71,8 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                 <TableRow>
                                                     <TableHead scope="col">{t.permission}</TableHead>
                                                     <TableHead scope="col">{t.condition}</TableHead>
-                                                    <TableHead scope="col">{t.valid}</TableHead>
-                                                    <TableHead scope="col">{t.inForce}</TableHead>
+                                                    <TableHead scope="col">{g.valid}</TableHead>
+                                                    <TableHead scope="col">{g.inForce}</TableHead>
                                                 </TableRow>
                                             </TableHeader>
                                             <TableBody>
@@ -93,7 +95,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                         </TableCell>
                                                         <TableCell>
                                                             <StatusBadge tone={grant.inForce ? 'ok' : 'neutral'}>
-                                                                {grant.inForce ? t.yes : t.ended}
+                                                                {grant.inForce ? g.yes : g.ended}
                                                             </StatusBadge>
                                                         </TableCell>
                                                     </TableRow>
@@ -119,10 +121,10 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                         {detail.performer.name ?? (
                                                             <span className="text-muted-foreground">
                                                                 {unnamed
-                                                                    ? fill(t.namesFailed, {
+                                                                    ? fill(g.namesFailed, {
                                                                           status: unnamed.status ?? '',
                                                                       })
-                                                                    : t.unnamed}
+                                                                    : g.unnamed}
                                                             </span>
                                                         )}
                                                     </TableCell>
@@ -152,8 +154,8 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                             },
                                             {
                                                 id: 'inForce',
-                                                label: t.inForce,
-                                                value: detail.inForce ? t.yes : t.ended,
+                                                label: g.inForce,
+                                                value: detail.inForce ? g.yes : g.ended,
                                             },
                                             ...(detail.history.state === 'read'
                                                 ? [

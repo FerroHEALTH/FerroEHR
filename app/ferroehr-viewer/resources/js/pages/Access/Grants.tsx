@@ -48,7 +48,7 @@ function agentText(row: AgentRow): string {
  * whether it is in force; and the system agents with their client and the providers they act for.
  */
 export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
-    const t = useViewerMessages().access;
+    const t = useViewerMessages().grants;
     const { number } = useFormat();
     const validity = useValidity();
     const [shown, setShown] = useState<Shown>('roles');
