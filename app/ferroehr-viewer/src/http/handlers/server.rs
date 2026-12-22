@@ -16,6 +16,11 @@ use crate::views::part::Part;
 use crate::views::server::Standings;
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/server", show);
+}
+
 /// The Server overview.
 pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
     let (status, readiness, build) = tokio::join!(
