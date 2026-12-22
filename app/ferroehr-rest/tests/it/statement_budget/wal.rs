@@ -568,6 +568,41 @@ pub(super) async fn by_relation(pool: &PgPool, from: &str, to: &str) -> Vec<(Str
         .collect()
 }
 
+/// The rows of `table` that `filter` picks for the window from `$1` until
+/// `$2`, each by `key`, with the stored size of each of its columns and the
+/// compression of each compressed one: where a row's length moved between
+/// two requests that wrote the same document (#7848).
+pub(super) async fn column_sizes(
+    pool: &PgPool,
+    table: &str,
+    key: &str,
+    filter: &str,
+    from: jiff_sqlx::Timestamp,
+    to: jiff_sqlx::Timestamp,
+) -> std::collections::BTreeMap<String, String> {
+    let sizes: String = sqlx::query_scalar(
+        "SELECT /* statement_budget_own */ string_agg(format( \
+                  '%L || ''='' || coalesce(pg_column_size(t.%I)::text, ''null'') \
+                   || coalesce('':'' || pg_column_compression(t.%I), '''')', \
+                  attname, attname, attname), ' || '' '' || ' ORDER BY attnum) \
+           FROM pg_attribute \
+          WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped",
+    )
+    .bind(table)
+    .fetch_one(pool)
+    .await
+    .expect("the table's columns read");
+    let rows: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT /* statement_budget_own */ {key}, {sizes} FROM {table} t WHERE {filter}"
+    )))
+    .bind(from)
+    .bind(to)
+    .fetch_all(pool)
+    .await
+    .expect("the window's rows read");
+    rows.into_iter().collect()
+}
+
 /// Whether `relation` holds what an entry costs once: the entry, its hold,
 /// the shared parts, their indexes and sequences.
 fn entry_relation(relation: &str) -> bool {

@@ -2283,11 +2283,20 @@ async fn row_records(
     }
     let mut ledger = format!("  each request: {each:?}\n");
     if each.windows(2).any(|pair| pair.first() != pair.last()) {
+        let mut rows = Vec::new();
+        for span in times.windows(2) {
+            if let [start, end] = span {
+                rows.push(window_rows(pool, *start, *end).await);
+            }
+        }
         for (n, pair) in marks.windows(2).enumerate() {
             if let [before, after] = pair {
                 let kinds = super::wal::record_kinds(pool, before, after).await;
                 writeln!(ledger, "  request {n}:{kinds}").unwrap();
                 writeln!(ledger, "    against request 0: {}", moved(&written, n)).unwrap();
+                for line in resized(&rows, n) {
+                    writeln!(ledger, "      {line}").unwrap();
+                }
             }
         }
     }
@@ -2316,6 +2325,56 @@ async fn row_records(
     each.sort_unstable();
     let judged = each.get(each.len().div_euclid(4)).copied().unwrap_or(0);
     (judged, ledger)
+}
+
+/// The node rows of the versions committed from `start` until `end`, by
+/// number, type and step, and the access-log entries recorded in that span,
+/// each with its columns' stored sizes ([`super::wal::column_sizes`]).
+async fn window_rows(
+    pool: &PgPool,
+    start: jiff_sqlx::Timestamp,
+    end: jiff_sqlx::Timestamp,
+) -> BTreeMap<String, String> {
+    let mut rows = super::wal::column_sizes(
+        pool,
+        "clinical.node_hot",
+        "'node ' || num || ' ' || rm_type || ' ' || path",
+        "(vo_id, sys_version) IN (SELECT vo_id, sys_version FROM clinical.version \
+          WHERE committed_at >= $1 AND committed_at < $2)",
+        start,
+        end,
+    )
+    .await;
+    rows.extend(
+        super::wal::column_sizes(
+            pool,
+            "audit.access_log_entry",
+            "'access entry ' || row_number() OVER (ORDER BY id)",
+            "time_recorded >= $1 AND time_recorded < $2",
+            start,
+            end,
+        )
+        .await,
+    );
+    rows
+}
+
+/// The rows of request `n` of `rows` whose column sizes differ from the
+/// first request's, each with both (#7848).
+fn resized(rows: &[BTreeMap<String, String>], n: usize) -> Vec<String> {
+    let (Some(first), Some(this)) = (rows.first(), rows.get(n)) else {
+        return Vec::new();
+    };
+    let mut keys: Vec<&String> = first.keys().chain(this.keys()).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys.into_iter()
+        .filter_map(|key| {
+            let was = first.get(key).map_or("absent", String::as_str);
+            let is = this.get(key).map_or("absent", String::as_str);
+            (was != is).then(|| format!("{key}: {was} to {is}"))
+        })
+        .collect()
 }
 
 /// The relations whose row records request `n` of `written` wrote other
