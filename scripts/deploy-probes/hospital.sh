@@ -90,6 +90,8 @@ services:
   # FerroSMART's EHR launch under its own client.
   ferroehr-viewer:
     environment:
+      # The access policy requires a purpose of use for every access.
+      FERROEHR_VIEWER__CDR__PURPOSE_OF_USE: TREAT
       FERROEHR_VIEWER__LAUNCH__RESOURCE: $HS_BASE
       FERROEHR_VIEWER__LAUNCH__APP__0__NAME: Hospital app
       FERROEHR_VIEWER__LAUNCH__APP__0__CLIENT_ID: $HS_APP
@@ -1523,6 +1525,14 @@ hospital_ehr_launch() {
   local eva viewer location code launch iss answer response
   eva="$(hv ehr_eva)"
   viewer="http://localhost:${FERROEHR_VIEWER_PORT:-3000}"
+  # The viewer reads the record's status before it launches, which this policy
+  # refuses to a caller that declares no purpose; the overlay gives it one.
+  h_call 1 p:anna GET "/ehr/$eva/ehr_status"
+  h_assert_code 403 "the status read without a purpose"
+  echo "      without a purpose the CDR answers $H_CODE $(h_refusal)"
+  assert_eq refused-purpose-missing "$(h_refusal)" "the status read without a purpose: the refusal code"
+  h_call 1 p:anna GET "/ehr/$eva/ehr_status" "" TREAT
+  h_assert_code 200 "the status read for treatment, refusal: $(h_refusal)"
   HS_JAR="$(mktemp "$PROBE_TMP/viewer.XXXXXX")"
   location="$(hs_redirect "$viewer/login")"
   if ! location="$(hs_authorize anna "$location")"; then
@@ -1543,9 +1553,13 @@ hospital_ehr_launch() {
       echo "      log of $service:"
       hdc logs --no-color --tail 10 "$service" 2>&1 | sed 's/^/        /'
     done
+    # The refusal codes alone, since an answer can name a patient.
+    echo "      refusals either instance logged:"
+    hdc logs --no-color --since 1m ferroehr ferroehr-2 2>&1 | grep -oE 'refused-[a-z-]+' | sort | uniq -c | sed 's/^/        /'
   fi
   location="$(sed -nE 's/^[Xx]-[Ii]nertia-[Ll]ocation: *//p' "$PROBE_TMP/launch-headers" | tr -d '\r')"
   assert_contains "$location" "$HS_LAUNCH_URL?" "the browser goes to the app's launch URL"
+  echo "      the record's Open in item answers $code and opens ${location%%\?*}"
   iss="$(hs_param iss "$location")"
   launch="$(hs_param launch "$location")"
   assert_eq "$HS_BASE" "$iss" "the launch names the openEHR base as iss"
@@ -1560,6 +1574,7 @@ hospital_ehr_launch() {
     "the app's token response carries Eva's EHR: ${response:-${answer:0:300}}"
   assert_contains "$(jq -r '.scope // empty' <<<"$answer" 2>/dev/null)" "launch" \
     "the app keeps the launch scope"
+  echo "      the app's token response names Eva's EHR: $([[ "$(jq -r '.ehrId // empty' <<<"$answer" 2>/dev/null)" = "$eva" ]] && echo yes || echo no)"
   probe_done
 }
 

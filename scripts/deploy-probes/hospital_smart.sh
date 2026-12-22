@@ -128,8 +128,9 @@ hs_documents() {
     resources: [$base]
   }' > "$dir/$HS_APP.json"
   # The viewer's own client, which docker/ferrosmart/secrets.sh writes with its key:
-  # it signs its users in and registers the EHR launch (system/launch.c).
-  cp "$(hs_dir)/viewer_client.json" "$dir/$HS_VIEWER.json"
+  # it signs its users in and registers the EHR launch (system/launch.c), at the
+  # base this boot serves.
+  jq --arg base "$HS_BASE" '.resources = [$base]' "$(hs_dir)/viewer_client.json" > "$dir/$HS_VIEWER.json"
   for client in $HS_SYSTEMS; do
     scope="system/composition-*.cruds system/aql-*.cruds system/template-*.r"
     [[ "$client" == hospital-scim ]] && scope="ferroehr/scim"
