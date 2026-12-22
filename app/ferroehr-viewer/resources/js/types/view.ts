@@ -336,3 +336,72 @@ export type FormGroup = { name: string; archetype: string | null; fields: FormFi
 
 /** The form a template builds (`views::form::Form`). */
 export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
+/** A patient a result names by EHR id (`views::aql::Named`). */
+export type NamedPatient = { ehrId: string; name: string | null; birthDate: string | null; sex: string | null };
+
+/** Where an AQL text leaves its grammar (`views::aql::Diagnostic`). */
+export type AqlDiagnostic = {
+    fault: 'token' | 'unexpected' | 'ended' | 'tooDeep';
+    line: number;
+    column: number;
+    found: string | null;
+};
+
+/** The check of an AQL text with the CDR's own parser (`views::aql::Checked`). */
+export type AqlChecked = { diagnostics: AqlDiagnostic[]; parameters: string[]; windowed: boolean };
+
+/** A register of the access policy (`cdr::registers::Register`). */
+export type RegisterKey = 'professionals' | 'careUnits' | 'agents';
+
+/** One register with what it holds (`views::access::RegisterRow`). */
+export type RegisterRow = { register: RegisterKey; held: Part<{ entries: number; changed: string | null }> };
+
+/** A `DV_INTERVAL<DV_DATE>` by its bounds, either open (`cdr::grants::Validity`). */
+export type Validity = { lower: string | null; upper: string | null };
+
+/** An element that qualifies a grant (`cdr::grants::Qualifier`). */
+export type Qualifier = { code: string; text: string };
+
+/** The party a role is performed by (`views::access::PerformerView`). */
+export type Performer = {
+    id: string;
+    kind: 'PERSON' | 'ORGANISATION' | 'GROUP' | 'AGENT' | 'ROLE' | null;
+    name: string | null;
+};
+
+/** One role that holds a grant (`views::access::RoleRow`). */
+export type GrantRoleRow = {
+    id: string;
+    name: string;
+    performer: Performer;
+    operations: string[];
+    qualifiers: Qualifier[];
+    validity: Validity;
+    inForce: boolean;
+};
+
+/** One system agent (`views::access::AgentRow`). */
+export type AgentRow = { id: string; name: string; clientId: string; issuer: string; actsFor: string[] };
+
+/** A list and whether the CDR held more than it read (`views::access::Listing`). */
+export type Listing<T> = { rows: T[]; capped: boolean };
+
+/** One grant of a role (`views::access::GrantView`). */
+export type GrantView = {
+    operation: string;
+    rubric: string;
+    qualifiers: Qualifier[];
+    validity: Validity;
+    inForce: boolean;
+};
+
+/** One role with its grants, its performer and its versions (`views::access::RoleDetail`). */
+export type RoleDetail = {
+    id: string;
+    name: string;
+    grants: GrantView[];
+    performer: Performer;
+    validity: Validity;
+    inForce: boolean;
+    history: Part<{ versions: number; created: Commit; changed: Commit }>;
+};
