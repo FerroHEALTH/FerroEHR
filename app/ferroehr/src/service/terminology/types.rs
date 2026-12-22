@@ -58,6 +58,10 @@ pub struct DefinedTerm {
     /// `is_preferred_term` (0..1) — true if this term is the preferred term
     /// among alternatives, if supported within the scoping terminology.
     pub is_preferred_term: Option<bool>,
+    /// The values of the meta-model attributes the request named that the
+    /// term carries, by attribute name; `None` when the request named none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attributes: Option<BTreeMap<String, String>>,
 }
 
 /// A `Terminology_extract._terms_` value: either a bare `Term_code` or a

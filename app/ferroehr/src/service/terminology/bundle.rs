@@ -135,6 +135,7 @@ fn extract_from_members(
                     text,
                     language: Some(CANONICAL_LANG.to_owned()),
                     is_preferred_term: None,
+                    attributes: None,
                 }),
                 None => TermEntry::Bare(TermCode { code: code.clone() }),
             };

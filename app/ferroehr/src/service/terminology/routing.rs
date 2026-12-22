@@ -5,8 +5,6 @@
 //! answered by the in-process bundle or the one terminology server (see the
 //! module docs in [`super`]).
 
-use std::collections::BTreeMap;
-
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::service::terminology::types::TerminologyExtract;
@@ -64,7 +62,9 @@ impl FerroEhrService {
 
     /// `get_term` — a single-term `Terminology_extract`. Routed to the bundle
     /// when it knows the terminology (no meta-model `attributes` exist for
-    /// the openEHR bundle; `at_date` is a no-op on the pinned version), else to the configured terminology server (`CodeSystem/$lookup`).
+    /// the openEHR bundle; `at_date` is a no-op on the pinned version), else to
+    /// the configured terminology server (`CodeSystem/$lookup`), whose term
+    /// carries the `attributes` named, each a `$lookup` property.
     ///
     /// # Errors
     ///
@@ -77,7 +77,7 @@ impl FerroEhrService {
         &self,
         terminology_id: &str,
         code: &str,
-        attributes: Option<BTreeMap<String, String>>,
+        attributes: &[String],
         at_date: Option<String>,
     ) -> Result<TerminologyExtract, ServiceError> {
         if bundle::has_terminology(terminology_id) {
