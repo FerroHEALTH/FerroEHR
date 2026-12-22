@@ -38,6 +38,22 @@ own credential, so it needs the CDR's admin API (`api.admin`) and, with
 reveal to its access log, with each EHR listed and each `PERSON` shown; see
 [the patient list](../operations-admin-apis.md#the-patient-list).
 
+![The patient list: each EHR with its patient, date of birth, sex, masked subject, EHR id, compositions, last commit and status](img/patients.png)
+
+[The same page in the dark theme](img/patients-dark.png)
+
+![The patient list narrowed by a search for a name](img/patients-search.png)
+
+[The same page in the dark theme](img/patients-search-dark.png)
+
+![The patient list filtered to the records that need attention, each not queryable or not modifiable](img/patients-attention.png)
+
+[The same page in the dark theme](img/patients-attention-dark.png)
+
+![A row's subject id revealed in full, to be masked again after 15 seconds](img/patients-reveal.png)
+
+[The same page in the dark theme](img/patients-reveal-dark.png)
+
 ## A new EHR
 
 **New EHR** above the list opens a form for the subject's namespace and id,
@@ -49,6 +65,14 @@ id (ITS-REST 1.1.0 EHR API). Leave both subject fields empty for an EHR with
 no subject; give one without the other and the form asks for both. A subject
 or an EHR id the CDR already holds comes back as its `409`, and any other
 refusal with the CDR's status. The new record opens once the CDR made it.
+
+![The new EHR form, with the subject namespace and subject id, and the confirmation that the CDR created the EHR](img/new-ehr.png)
+
+[The same page in the dark theme](img/new-ehr-dark.png)
+
+![The new EHR form refusing a subject id given without its namespace](img/new-ehr-refused.png)
+
+[The same page in the dark theme](img/new-ehr-refused-dark.png)
 
 ## Import an EHR Extract
 
@@ -69,6 +93,18 @@ its own check.
 **Import** sends the checked file to `POST {extensions}/message/import`,
 which makes a new EHR from it, and opens the new record.
 
+![The Import EHR Extract page with a file chosen](img/import-extract.png)
+
+[The same page in the dark theme](img/import-extract-dark.png)
+
+![The check before an import: what passed, and the compositions it would import](img/import-check.png)
+
+[The same page in the dark theme](img/import-check-dark.png)
+
+![A check before an import that failed: 2 of 4 checks passed, a template is missing, and the import button is disabled](img/import-check-failed.png)
+
+[The same page in the dark theme](img/import-check-failed-dark.png)
+
 ## A record
 
 A patient's name in the list, or **Open record** in its row's menu, opens
@@ -78,7 +114,8 @@ sex, date of birth with the age, masked subject id with **Reveal**, and the EHR 
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. The header is the EHR's row of the patient
 list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
-**Compositions**, **Problems**, **Medication**, **Results**, **Status**, **Contributions** and **Legal marks**. On a phone the
+**Compositions**, **Problems**, **Medication**, **Results**, **Status**,
+**Contributions**, **Legal marks** and **Access log**. On a phone the
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
@@ -112,6 +149,10 @@ A problem's onset reads "Since" with its day, month or year. A list the CDR
 refuses shows its status beside the others. **All** beside the recent
 compositions opens the record's composition list.
 
+![A record's summary: the latest vital signs with their NEWS2 score, the recent compositions, the problems, the medication and the allergies of an invented patient](img/record-summary.png)
+
+[The same page in the dark theme](img/record-summary-dark.png)
+
 ## Compositions
 
 The **Compositions** tab at `/patients/{ehr_id}/compositions` lists every
@@ -124,6 +165,47 @@ every filter value as parameters (ITS-REST 1.1.0, `POST /query/aql`): the
 page, the count of the narrowed list, and the values of each filter. **Copy
 version id** in a row's menu puts the composition's version id on the
 clipboard.
+
+![A record's compositions, newest first, with their template, composer and time](img/record-compositions.png)
+
+[The same page in the dark theme](img/record-compositions-dark.png)
+
+![A record's compositions narrowed by template](img/record-compositions-narrowed.png)
+
+[The same page in the dark theme](img/record-compositions-narrowed-dark.png)
+
+## A new composition
+
+**New composition** above the list opens a form at
+`/patients/{ehr_id}/compositions/new`. Pick one of the CDR's ADL 1.4
+templates and the viewer builds the form from its operational template
+(ITS-REST 1.1.0, `GET /definition/template/adl1.4/{template_id}`): one card
+per item of the composition, with the item's archetype beside its name, and
+one field per element the template gives a value. A field is named as the
+template names it, with its unit, the range the template allows and its
+coded list. Fields the template marks as required say so.
+
+The context block names the composer (you), the facility (`site.organisation`)
+and the language (the template's). **Start time** defaults to now and
+**Setting** to *Other care*. **Commit composition** sends the form as a FLAT
+document of the template, with the composer, the facility, the language, the
+site's territory (`site.territory`), the setting and the start time as its
+context (`POST /ehr/{ehr_id}/composition` with
+`application/openehr.wt.flat+json` and `openehr-template-id`), and opens the
+new composition. The viewer refuses a value of the wrong kind, a value outside
+a coded list and a field the template does not have before the CDR is asked,
+and writes no composition at a site without a territory. A refusal from the
+CDR keeps your input and shows its status: `400` for a document it cannot
+read, `403` for an account that may not write to the record, `409` for a
+conflict and `422` for a composition the template refuses.
+
+![The new composition form, built from the vital signs template](img/composition-new.png)
+
+[The same page in the dark theme](img/composition-new-dark.png)
+
+![A composition the template refuses, with the input kept](img/composition-new-refused.png)
+
+[The same page in the dark theme](img/composition-new-refused-dark.png)
 
 ## Problems and medication
 
@@ -138,6 +220,18 @@ keeps its row. Each name opens the composition that holds it. On the
 summary, the Problems and Medication cards show the active ones, a count
 line such as "3 active, 5 resolved" and an **All** link to the tab.
 
+![A record's active problems](img/record-problems.png)
+
+[The same page in the dark theme](img/record-problems-dark.png)
+
+![A record's resolved problems](img/record-problems-resolved.png)
+
+[The same page in the dark theme](img/record-problems-resolved-dark.png)
+
+![A record's medication](img/record-medication.png)
+
+[The same page in the dark theme](img/record-medication-dark.png)
+
 ## Results
 
 The **Results** tab at `/patients/{ehr_id}/results` reads every analyte of
@@ -151,6 +245,14 @@ receiving laboratory. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
 (RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
 composition that holds it.
+
+![A record's laboratory results, with C-reactive protein over time against its reference range](img/record-results.png)
+
+[The same page in the dark theme](img/record-results-dark.png)
+
+![A record's potassium results](img/record-results-potassium.png)
+
+[The same page in the dark theme](img/record-results-potassium-dark.png)
 
 ## A composition
 
@@ -169,6 +271,41 @@ format its `Accept` names. The version is the CDR's `ORIGINAL_VERSION`
 version's commit time, committer and change type. Pick a version to see its
 values beside the version before it, with what was added and removed, and
 its envelope: signature, lifecycle state, change and attestations.
+
+**Edit as a new version** on the latest version opens the form of the
+composition's template at `.../{version_uid}/edit`, filled from the
+version's FLAT document (`GET /ehr/{ehr_id}/composition/{version_uid}` as
+`application/openehr.wt.flat+json`). Pick the change type, *Amendment* (the
+form's first) or *Modification*, and say why the composition changes.
+**Save** commits the next version with `If-Match` naming the version the form
+showed, the change type and the reason as its audit details
+(`PUT /ehr/{ehr_id}/composition/{versioned_object_uid}` with
+`openehr-audit-details`). The values of the form replace the version's, and
+every value of the version the form has no field for stays. The reason
+travels in a header, so it takes letters without accents, digits and
+punctuation, and no double quote. When someone saved a newer version since
+the form opened, the form keeps your input and says so; any other refusal
+shows the CDR's status.
+
+![A composition edited as a new version, filled from the version](img/composition-edit.png)
+
+[The same page in the dark theme](img/composition-edit-dark.png)
+
+![A save refused because a newer version was saved, with the input kept](img/composition-edit-stale.png)
+
+[The same page in the dark theme](img/composition-edit-stale-dark.png)
+
+![A composition drawn as its sections and values](img/composition.png)
+
+[The same page in the dark theme](img/composition-dark.png)
+
+![A composition's canonical XML document](img/composition-document.png)
+
+[The same page in the dark theme](img/composition-document-dark.png)
+
+![The changes from version 1 to version 2 of a composition](img/composition-versions.png)
+
+[The same page in the dark theme](img/composition-versions-dark.png)
 
 ## Status
 
@@ -191,6 +328,18 @@ punctuation, and no double quote. When someone saved a newer version since
 the sheet opened, the sheet keeps your input and says so; any other refusal
 shows the CDR's status.
 
+![A record's status: queryable, modifiable and its subject](img/record-status.png)
+
+[The same page in the dark theme](img/record-status-dark.png)
+
+![The form that changes a record's status](img/record-status-edit.png)
+
+[The same page in the dark theme](img/record-status-edit-dark.png)
+
+![The confirmation that the record's status is saved](img/record-status-saved.png)
+
+[The same page in the dark theme](img/record-status-saved-dark.png)
+
 ## Contributions
 
 The **Contributions** tab at `/patients/{ehr_id}/contributions` lists the
@@ -206,12 +355,55 @@ contribution's versions are ITS-REST 1.1.0's
 query over the record's versions of the window. A window with more than 200
 contributions lists the newest 200 and says so.
 
+![A record's contributions of the last 30 days](img/record-contributions.png)
+
+[The same page in the dark theme](img/record-contributions-dark.png)
+
+![A record's contributions narrowed to one change type](img/record-contributions-narrowed.png)
+
+[The same page in the dark theme](img/record-contributions-narrowed-dark.png)
+
 **Delete EHR…** in the header's More menu asks you to type the first eight
 characters of the EHR id, then deletes the EHR and everything it holds for
 good (ITS-REST 1.1.0 Admin API, `DELETE /admin/ehr/{ehr_id}`). It needs the
 CDR's admin API (`api.admin`) and, with `[authz.rbac]` on, the admin role; a
 refusal shows the CDR's status on the record. **Copy EHR id** puts the whole
 id on the clipboard.
+
+![The dialog that deletes an EHR once you type the first eight characters of its id](img/delete-ehr.png)
+
+[The same page in the dark theme](img/delete-ehr-dark.png)
+
+## Access log
+
+The **Access log** tab at `/patients/{ehr_id}/access-log` lists who accessed
+the record in the last 30 days, newest first, as the CDR recorded it: when,
+the accessor with their kind, roles and organisation, the action, what the
+access reached and its outcome, marked **Justified** or **Emergency** when it
+stood on an access justification or emergency access. Narrow the list by
+**Action**, **Outcome**, **Accessor** and **Ground** in your browser, so no
+name reaches an address. The person's own reads of their log are left out
+until you switch on **Include the person's own reads**. An entry whose
+retention ended shows as removed, with the date. **Open** shows one entry:
+what happened, with the purpose, the ground, the operation, the client and
+the request id, and the items it reached with their template and version.
+The page never shows a justification's reason, a query's text or the
+credential's subject.
+
+The log is the draft access log package's resource
+(`GET /ehr/{ehr_id}/access_log` and `.../access_log/{uid}` below the openEHR
+path, `docs/specifications/access-log`). The CDR serves it to the person,
+their representative and a reviewer, and records each read of it in the log
+itself, so opening this page is logged. A window with more than 1000
+entries lists the newest 1000 and says so.
+
+![The Access log tab: the accesses of the last 30 days with their accessor, action, what they reached and their outcome, one justified and one emergency access marked](img/record-access-log.png)
+
+[The same page in the dark theme](img/record-access-log-dark.png)
+
+![One entry of the access log: what happened, with the accessor, role, organisation, ground, purpose, action, client and request id, and the item it reached](img/record-access-log-entry.png)
+
+[The same page in the dark theme](img/record-access-log-entry-dark.png)
 
 ## Legal marks
 

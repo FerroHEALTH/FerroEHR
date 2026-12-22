@@ -1,8 +1,8 @@
 # Vendored openEHR spec docs: ITS-XML
 
 - Source: https://github.com/openEHR/specifications-ITS-XML
-- Ref: Release-2.0.0v2 (tag; the XSD bundles are tags Release-1.0.2v2 + Release-2.0.0v2)
-- Commit: `de8b37ba6c9a5e126623a063cafba3b58ebf1107`
+- Ref: master (ITS-XML 2.1.0; the v2-namespace bundle at the same commit, the v1-namespace bundle at tag Release-1.0.2v2)
+- Commit: `0a627802ac47cf179bbb9e7351ac1a7a7106fd8d`
 - License: Apache-2.0 — the upstream `LICENSE` is vendored verbatim alongside
   this file, from the same pinned commit. Root reference copies:
   `LICENSE-CC-BY-SA-3.0` / `LICENSE-APACHE-2.0`.

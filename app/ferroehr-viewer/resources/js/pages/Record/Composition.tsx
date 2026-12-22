@@ -231,6 +231,15 @@ export default function RecordComposition({
                                         >
                                             {t.versions}
                                         </Link>
+                                        {composition.value.document &&
+                                        (latest === undefined || shown?.number === latest) ? (
+                                            <Link
+                                                href={`${compositionHref(ehrId, composition.value.uid)}/edit`}
+                                                className={buttonVariants({ size: 'sm' })}
+                                            >
+                                                {t.edit}
+                                            </Link>
+                                        ) : null}
                                     </div>
                                     {composition.value.document && reading ? (
                                         <Tabs defaultValue="reading">

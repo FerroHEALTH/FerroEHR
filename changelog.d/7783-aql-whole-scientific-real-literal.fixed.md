@@ -1,0 +1,1 @@
+- A whole-valued real literal of 1e16 or more in an AQL query, such as `2.0e16`, keeps a decimal point in its mantissa when the query is printed back, so it reads back as a real and not as an integer (#7783).
