@@ -1911,3 +1911,29 @@ The facts added since 6.0.0-rc11, checked in every text in scope:
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-22, for 6.0.0-rc13
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc13.
+The facts added since 6.0.0-rc12, checked in every text in scope:
+
+- **The read of one audit record** (#7876); the [audit integrity](../audit-integrity.md#retrieving-audit-records-iti-81) page names the read, its admin role and its `404`s as the change wrote them, and the [hazard log](hazard-log.md) is changed below.
+- **The later viewer pages** (a record's access settings and their edit, the audit trail with its principal filter and export, the AQL editor, a new party and its edit; #7836, #7866, #7973, #7861, #7881); [the viewer](../viewer/index.md) and its pages describe each with CI's captures.
+- **A care relationship create takes its subject from its address** (#7978); no text in scope describes the create's body beyond the access control draft, which says so.
+- **A value set's codes name their code system** (#7986); [terminology](../beyond-core/terminology.md) says so.
+- **Canonical XML in the ITS-XML latest order** (#7857); [content negotiation](../using-the-api/content-negotiation.md) says so.
+- **Chart 45.0.0-rc13** carries `appVersion` 6.0.0-rc13; its values are those of 45.0.0-rc12. The `openehr-*` crates stay stamped at 0.20.0, and a pre-release publishes none.
+
+### Changed on 2026-12-22, for 6.0.0-rc13
+
+- **The logging component's versions:** the [hazard log](hazard-log.md) named `ehds-logging` and `ihe-atna` 0.45.0; it now names 0.50.0, which `Cargo.toml` pins, and the read of one audit record beside the search.
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 45.0.0-rc13 and image 6.0.0-rc13.
+
+### Read and kept on 2026-12-22, for 6.0.0-rc13
+
+- Every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-22, for 6.0.0-rc13
+
+- The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory.

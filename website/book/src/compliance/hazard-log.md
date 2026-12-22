@@ -33,17 +33,18 @@ measures it on every release, is on
 ## The component and the surface it records
 
 The component is, in the code: the FerroHEALTH products' shared crates
-`ehds-logging` 0.45.0 (the Annex II 3.2 access record, the Art. 14(1)
+`ehds-logging` 0.50.0 (the Annex II 3.2 access record, the Art. 14(1)
 categories and their classification, the Art. 9(2) retention floor and the
-emergency mark) and `ihe-atna` 0.45.0 (the BALP and DICOM renderings and the
+emergency mark) and `ihe-atna` 0.50.0 (the BALP and DICOM renderings and the
 ATNA sender), from FerroAUDIT; `ferroehr::system_log` (the access-event model,
 the audit store, what each rendering says and the sinks),
 `ferroehr-rest::system_log` (the middleware that records every API access and
-classifies it), the ITI-81 `GET /fhir/r4/AuditEvent` retrieval, and the
-retention register in `ferroehr::storage::marks`. The middleware is installed
-outermost on the API router, around the authentication layer, so it sees every
-response of the openEHR REST surface, refusals included. What each record
-holds, field by field against Annex II 3.2, is on the
+classifies it), the ITI-81 `GET /fhir/r4/AuditEvent` retrieval with the FHIR
+read of one record by its id, and the retention register in
+`ferroehr::storage::marks`. The middleware is installed outermost on the API
+router, around the authentication layer, so it sees every response of the
+openEHR REST surface, refusals included. What each record holds, field by
+field against Annex II 3.2, is on the
 [audit trail](../ehds-logging.md#the-ehds-logging-elements-mapped) page.
 
 Test paths below are relative to the repository root. Each was read for this
@@ -421,7 +422,9 @@ no identified data; the ITI-81 surface is authorised like any other.
 `app/ferroehr/tests/it/privacy_leak.rs`:
 `the_atna_records_carry_the_opaque_pseudonym_and_nothing_else`;
 `app/ferroehr-rest/tests/it/audit_iti81.rs`:
-`rbac_gates_the_audit_surface_to_admins`.
+`rbac_gates_the_audit_surface_to_admins`;
+`app/ferroehr-rest/tests/it/audit_record_read.rs`:
+`the_read_is_admin_only`, `the_read_writes_its_access_record`.
 
 **Remains:** the log names patients and actions by design, so whoever holds
 ITI-81 access reads that.
@@ -524,3 +527,4 @@ EHDS-side risk assessment of the component.
 | 34 | 2026-12-12 | Reviewed for release candidate 6.0.0-rc10 (changes since the 6.0.0-rc9 review: the chainer and the reservation reconciler rest while the logs are idle and wake on this replica's writes, with the two-minute grace before a held record is resolved unchanged, so H1's remaining window is unchanged (#7478); a change-feed read that serves no event writes no access record, since it discloses no personal electronic health data, and a read that serves an event and a refused read are recorded as before (#7478); the logging component moves to FerroAUDIT 0.48.0 (#7524, #7526)); every named test exists; no hazard added |
 | 35 | 2026-12-17 | Reviewed for release candidate 6.0.0-rc11 (changes since the 6.0.0-rc10 review: each access-log entry is written once with its ITI-81 search tokens and search indexes on its own row, and the index copy with its catch-up is removed, so every committed entry is searchable from its commit (#7552); an entry keeps no column another column decides, and the verifier still compares each column the content decides, so H7's control is unchanged (#7634); a clinical write and an EHR create whose audit store shares the clinical database write their entries in their own statement and commit once, so the write and its record become durable by one WAL flush, and a deployment with the audit store in another database keeps the reservation, where H1's remaining window is unchanged (#7557, #7611); a population request's entries go to a gathered writer of their own and `[audit.store] gather_writers` sets the writes in flight, each entry still written durably before its response (#7154, #7659); an AQL statement that served several EHRs writes one entry with a member per EHR, each member carrying only its own EHR's categories, origins and counts, as H1 and H3 state (#7667); storing, listing and reading a stored query's definition is a system record and no longer an access to EHR data, which it never was, and running a stored query keeps its entry (#7677); a system record's write and the access log's intake send less and lock no token row, with the stored columns, digests and search tokens unchanged (#7710, #7721); the logging component moves to FerroAUDIT 0.49.0 (#7552)); every named test exists; no hazard added |
 | 36 | 2026-12-21 | Reviewed for release candidate 6.0.0-rc12 (changes since the 6.0.0-rc11 review: a clinical write whose guarded statement writes its own access-log entries takes no audit connection it sends nothing on, and a write whose records need the audit pool takes its connection when it needs it, so each record is still written durably before its response and H1's remaining window is unchanged (#7743); an ITI-81 page reads its records' render policy and each shared part once per page, with audit migration 0018, and serves the same records and fields, so no stored record changes (#7722); the patient list writes an access-log entry for each EHR and `PERSON` it serves, and no search value reaches a log line (#7762); the logging component moves to FerroAUDIT 0.50.0, whose change is the RFC 9980 proof feature's OpenPGP crate; the ITI-20 syslog connection takes rustls 0.23.49, and its tests assert the key exchange groups it offers, with the connection unchanged (#7933)); every named test exists; no hazard added |
+| 37 | 2026-12-22 | Reviewed for release candidate 6.0.0-rc13 (changes since the 6.0.0-rc12 review: each `AuditEvent` the ITI-81 search serves carries its logical id, and the FHIR read of one record by that id takes the admin role, answers `404` for an id no record carries and is itself recorded as a read of the log, so H8's control covers it (#7876); no stored column or digest changes; the opening names the read and the `ehds-logging` and `ihe-atna` pin, 0.50.0, which it still gave as 0.45.0); every named test exists; no hazard added |
