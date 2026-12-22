@@ -29,7 +29,18 @@ import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { useValidity, written } from '@/lib/grants';
 import type { FrameProps } from '@/types/global';
-import type { Commit, Failure, Part, RoleDetail } from '@/types/view';
+import type { Commit, Failure, GrantView, Part, Performer, Validity } from '@/types/view';
+
+/** One role with its grants, its performer and its versions (`views::access::RoleDetail`). */
+type RoleDetail = {
+    id: string;
+    name: string;
+    grants: GrantView[];
+    performer: Performer;
+    validity: Validity;
+    inForce: boolean;
+    history: Part<{ versions: number; created: Commit; changed: Commit }>;
+};
 
 /** The page's props (`handlers::access::role`). */
 type Props = { role: Part<RoleDetail>; unnamed: Failure | null };

@@ -31,16 +31,34 @@ import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type {
-    DelayRow,
-    MarkChoice,
-    MarkCovers,
-    ObjectionView,
-    Part,
-    PatientRow,
-    RestrictionRow,
-    RetentionFacts,
-} from '@/types/view';
+import type { MarkChoice, Part, PatientRow } from '@/types/view';
+
+/** One hold of the access-delay register (`views::marks::DelayRow`). */
+type DelayRow = {
+    covers: MarkCovers;
+    basis: string;
+    note: string | null;
+    ends: string;
+    released: string | null;
+};
+
+/** What a legal mark covers (`views::marks::Covers`). */
+type MarkCovers = { kind: 'whole' } | { kind: 'object'; voId: string; name: string | null; uid: string | null };
+
+/** The objection to research processing (`views::marks::ObjectionView`). */
+type ObjectionView = { stands: boolean; objected: string | null; overridden: string | null };
+
+/** One request of the restriction register (`views::marks::RestrictionRow`). */
+type RestrictionRow = { covers: MarkCovers; ground: string; placed: string; lifted: string | null };
+
+/** The retention facts of a record (`views::marks::Retention`). */
+type RetentionFacts = {
+    jurisdiction: string | null;
+    anchored: string | null;
+    hold: string | null;
+    holdGround: string | null;
+    objectsHeld: number;
+};
 
 /** The page's props (`handlers::marks::show`). */
 type Props = {

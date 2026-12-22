@@ -11,8 +11,11 @@ const fixtures = new URL('../fixtures/cdr/', import.meta.url);
 
 /** One request of the viewer, as an answer reads it. */
 export type Asked = {
-    /** The method and the path below the product root, still percent-encoded. */
     method: string;
+    /**
+     * The path below the product root, still percent-encoded; for a request outside it, such as the
+     * management surface, the whole path with its leading `/`.
+     */
     below: string;
     /** What the answer's pattern captured of the path, percent-decoded. */
     parts: string[];
@@ -53,7 +56,7 @@ export function json(value: unknown, status = 200): Reply {
 /** A write the CDR took, answered without a body. */
 export const done: Reply = { status: 204 };
 
-/** The answer to `method` on `path` below the root: the path itself, or a pattern of the whole of it. */
+/** The answer to `method` on `path`, as `below` gives it: the path itself, or a pattern of the whole of it. */
 function on(method: string, path: string | RegExp, reply: Answer['reply']): Answer {
     return {
         asks: `${method} ${String(path)}`,

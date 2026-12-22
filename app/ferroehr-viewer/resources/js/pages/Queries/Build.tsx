@@ -42,7 +42,10 @@ import { checkAql } from '@/lib/aql';
 import { OPERATORS, compose, type Condition, type Operator, type Order, type Shape, type Spec } from '@/lib/build';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { AqlChecked, BuildPoint, BuildTemplate, Built, NamedPatient, Part, StoredRan } from '@/types/view';
+import type { AqlChecked, BuildPoint, Built, NamedPatient, Part, StoredRan } from '@/types/view';
+
+/** A template the builder can start from (`views::build::Template`). */
+type BuildTemplate = { id: string; concept: string };
 
 /** The page's props (`handlers::build::show` and `handlers::build::run`). */
 type Props = {

@@ -10,16 +10,13 @@
 import { readdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 
-import { answered, fixture, json, type Answer, type Asked, type Filed, type Reply } from './answer.ts';
+import { answered, json, type Answer, type Asked, type Filed, type Reply } from './answer.ts';
 
 /** Where the CDR listens; the viewer's `[cdr]` names the same root. */
 const BASE = 'http://127.0.0.1:18080';
 
 /** The product root every path is under. */
 const ROOT = '/ferroehr/rest/';
-
-/** The full status document of the CDR's management surface, on the API's origin. */
-const MANAGEMENT_STATUS = '/management/status';
 
 /** The query endpoint, below the root. */
 const AQL = 'openehr/v1/query/aql';
@@ -54,12 +51,11 @@ async function body(request: IncomingMessage): Promise<string> {
     return Buffer.concat(chunks).toString('utf8');
 }
 
-/** The request as an answer reads it, or null for a path outside the product root. */
-async function asked(request: IncomingMessage, url: URL): Promise<Asked | null> {
+/** The request as an answer reads it. */
+async function asked(request: IncomingMessage, url: URL): Promise<Asked> {
     const text = await body(request);
-    if (!url.pathname.startsWith(ROOT)) return null;
     const method = request.method ?? 'GET';
-    const below = url.pathname.slice(ROOT.length);
+    const below = url.pathname.startsWith(ROOT) ? url.pathname.slice(ROOT.length) : url.pathname;
     const query =
         method === 'POST' && below === AQL
             ? (JSON.parse(text) as { q: string; query_parameters?: Record<string, string> })
@@ -77,9 +73,12 @@ async function asked(request: IncomingMessage, url: URL): Promise<Asked | null> 
 
 /** What `who` is answered whatever it asks, or null for an account that reads the invented CDR. */
 function accountReply(who: string | null, one: Asked): Reply | null {
+    // The sandbox band stands on every page of either account, and counts from this document.
+    if (one.below === '/management/status') return null;
     if (`${one.method} ${one.below}` === SIGN_IN_CHECK) return null;
     if (who === 'synthetic-refused') return json({ message: 'the stub CDR refuses this account' }, 503);
-    if (who !== 'synthetic-empty' || one.below === 'status') return null;
+    // An empty CDR holds no record; its status and its management surface answer as any other's.
+    if (who !== 'synthetic-empty' || one.below === 'status' || one.below.startsWith('/')) return null;
     if (one.aql) return json({ columns: [{ name: 'count' }], rows: [[0]] });
     return json(one.below === 'extensions/v1/admin/patient-list' ? { patients: [], total: 0 } : []);
 }
@@ -88,11 +87,12 @@ function accountReply(who: string | null, one: Asked): Reply | null {
 async function reply(request: IncomingMessage): Promise<Reply> {
     const url = new URL(request.url ?? '/', BASE);
     if (request.method === 'GET' && url.pathname === '/up') return { status: 204 };
-    if (request.method === 'GET' && url.pathname === MANAGEMENT_STATUS) return fixture('full-status.json');
     const one = await asked(request, url);
-    const nothing = json({ message: 'the stub CDR has no such read' }, 404);
-    if (!one) return nothing;
-    return accountReply(account(request), one) ?? answered(filed, one) ?? nothing;
+    return (
+        accountReply(account(request), one) ??
+        answered(filed, one) ??
+        json({ message: 'the stub CDR has no such read' }, 404)
+    );
 }
 
 const server = createServer((request, response) => {
