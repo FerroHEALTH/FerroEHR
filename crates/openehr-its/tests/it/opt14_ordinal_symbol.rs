@@ -2,23 +2,20 @@
 // SPDX-FileCopyrightText: openEHR Foundation
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! What an ordinal `<symbol>` must carry in an OPT 1.4 document, and what the
-//! refusal says when it does not.
+//! What an ordinal `<symbol>` may carry in an OPT 1.4 document.
 //!
-//! The ITS-XML profile schema types `C_DV_ORDINAL.list` as the RM `DV_ORDINAL`
-//! (`its-xml-2.0.0-nsv2/AM/Release-1.4/OpenehrProfile.xsd`), whose `symbol` is a
-//! `DV_CODED_TEXT`: `value` and `defining_code` are both mandatory. An empty
-//! `<value/>` satisfies the schema and carries nothing, which is what the
-//! exported templates in this corpus write, because AOM 1.4 models the symbol
-//! as a `CODE_PHRASE` (`AM/docs/UML/classes/org.openehr.am.aom14.ordinal.adoc`)
-//! and the rubric is resolved from `term_definitions`. A symbol without the
-//! element is refused, and the refusal names that one-element fix (#3067).
+//! ITS-XML `AM/Release-1.4/OpenehrProfile.xsd` types `C_DV_ORDINAL.list` as
+//! `ORDINAL`, whose `symbol` is an `ORDINAL_SYMBOL` in one of two shapes: a
+//! `DV_CODED_TEXT` whose `value` is optional and whose `defining_code` is
+//! mandatory, or a bare `CODE_PHRASE` (SPECPR-492). "An empty or absent value
+//! means that no text is given."
 
 #![expect(
     clippy::expect_used,
     reason = "fixture plumbing outside #[test] fns, which the clippy.toml allow-*-in-tests scoping does not reach"
 )]
 
+use openehr_its::opt14::types::{CAttribute, CObject, OperationalTemplate, OrdinalSymbol};
 use openehr_its::xml::runtime::XmlError;
 
 /// A vendored SDK template whose first `C_DV_ORDINAL` constrains its list with
@@ -32,10 +29,28 @@ const FIXTURE: &str = concat!(
 const DEFINING_CODE: &str = "<defining_code><terminology_id><value>local</value>\
                              </terminology_id><code_string>at0014</code_string></defining_code>";
 
-/// The remedy the refusal for an absent ordinal symbol value appends.
-const REMEDY: &str = ". Add <value/> (empty is valid; the rubric is resolved from \
-                      term_definitions; the ITS-XML profile schema requires the element on an \
-                      ordinal symbol, see #3401)";
+/// The same code as a bare `CODE_PHRASE`.
+const BARE_CODE: &str = "<terminology_id><value>local</value></terminology_id>\
+                         <code_string>at0014</code_string>";
+
+/// The first ordinal symbol `template` constrains.
+fn first_symbol(template: &OperationalTemplate) -> &OrdinalSymbol {
+    fn find(attributes: &[CAttribute]) -> Option<&OrdinalSymbol> {
+        attributes.iter().find_map(|attribute| {
+            let children = match attribute {
+                CAttribute::CSingleAttribute(a) => &a.children,
+                CAttribute::CMultipleAttribute(a) => &a.children,
+            };
+            children.iter().find_map(|child| match child {
+                CObject::CDvOrdinal(o) => o.list.first().map(|entry| &entry.symbol),
+                CObject::CComplexObject(o) => find(&o.attributes),
+                CObject::CArchetypeRoot(o) => find(&o.attributes),
+                _ => None,
+            })
+        })
+    }
+    find(&template.definition.attributes).expect("the fixture constrains an ordinal")
+}
 
 /// The fixture with the content of its first ordinal `<symbol>` replaced by
 /// `body`, leaving every other symbol in the document untouched.
@@ -51,20 +66,47 @@ fn with_first_symbol(body: &str) -> String {
 }
 
 #[test]
-fn a_symbol_without_its_value_is_refused_and_the_refusal_names_the_remedy() {
-    let opt = with_first_symbol(DEFINING_CODE);
-    let err = openehr_its::opt14::from_xml(&opt)
-        .expect_err("an ordinal symbol without <value> is not a document the format admits");
-    assert!(matches!(err, XmlError::MissingChild { .. }), "got {err:?}");
-    let message = err.to_string();
-    for expected in [
-        "element <symbol>",
-        "is missing mandatory child <value> (DV_CODED_TEXT.value)",
-        REMEDY,
+fn a_symbol_without_its_value_is_accepted_and_has_no_text() {
+    let template = openehr_its::opt14::from_xml(&with_first_symbol(DEFINING_CODE))
+        .expect("the coded-text shape may leave its value out");
+    let symbol = first_symbol(&template);
+    assert_eq!(symbol.code().code_string, "at0014");
+    assert_eq!(symbol.text(), None);
+    let written = openehr_its::opt14::to_xml(&template).expect("the template serializes");
+    assert!(
+        written.contains("<symbol><defining_code>"),
+        "the absent value stays absent"
+    );
+}
+
+#[test]
+fn a_bare_code_phrase_symbol_is_accepted_and_keeps_its_shape() {
+    let template = openehr_its::opt14::from_xml(&with_first_symbol(BARE_CODE))
+        .expect("a symbol may be a bare CODE_PHRASE");
+    let symbol = first_symbol(&template);
+    assert!(
+        matches!(symbol, OrdinalSymbol::CodePhrase(_)),
+        "got {symbol:?}"
+    );
+    assert_eq!(symbol.code().code_string, "at0014");
+    let written = openehr_its::opt14::to_xml(&template).expect("the template serializes");
+    assert!(
+        written.contains("<symbol><terminology_id><value>local</value></terminology_id>"),
+        "the CODE_PHRASE shape did not survive the read"
+    );
+}
+
+#[test]
+fn a_symbol_mixing_both_shapes_is_refused() {
+    for mixed in [
+        format!("{BARE_CODE}{DEFINING_CODE}"),
+        format!("{DEFINING_CODE}{BARE_CODE}"),
     ] {
+        let err = openehr_its::opt14::from_xml(&with_first_symbol(&mixed))
+            .expect_err("the shapes are a choice");
         assert!(
-            message.contains(expected),
-            "{expected:?} not in {message:?}"
+            matches!(err, XmlError::UndeclaredChild { .. }),
+            "got {err:?}"
         );
     }
 }
@@ -87,20 +129,17 @@ fn a_symbol_with_an_empty_value_is_accepted() {
 }
 
 #[test]
-fn a_symbol_without_its_defining_code_is_refused_without_the_remedy() {
+fn a_symbol_without_its_defining_code_is_refused() {
     let opt = with_first_symbol("<value/>");
     let err = openehr_its::opt14::from_xml(&opt)
         .expect_err("an ordinal symbol without <defining_code> has no code");
     assert!(matches!(err, XmlError::MissingChild { .. }), "got {err:?}");
     let message = err.to_string();
     assert!(
-        message
-            .contains("is missing mandatory child <defining_code> (DV_CODED_TEXT.defining_code)"),
+        message.contains(
+            "is missing mandatory child <defining_code> (ORDINAL_SYMBOL_CODED_TEXT.defining_code)"
+        ),
         "{message}"
-    );
-    assert!(
-        !message.contains("Add <value/>"),
-        "the remedy belongs to the absent value alone: {message}"
     );
 }
 

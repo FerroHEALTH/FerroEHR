@@ -4,23 +4,30 @@
 import { grants } from '@/pages/Access/Grants.en';
 import { registers } from '@/pages/Access/Registers.en';
 import { role } from '@/pages/Access/Role.en';
+import { audit } from '@/pages/Audit/Trail.en';
 import { dashboard } from '@/pages/Dashboard.en';
 import { error } from '@/pages/Error.en';
 import { help } from '@/pages/Help.en';
 import { parties } from '@/pages/Parties.en';
 import { party } from '@/pages/Party.en';
+import { partyForm } from '@/pages/PartyForm.en';
 import { patients } from '@/pages/Patients.en';
 import { importExtract } from '@/pages/Patients/ImportExtract.en';
 import { newEhr } from '@/pages/Patients/NewEhr.en';
 import { preferences } from '@/pages/Preferences.en';
 import { query } from '@/pages/Queries/Aql.en';
+import { build } from '@/pages/Queries/Build.en';
+import { cohort } from '@/pages/Queries/Cohort.en';
 import { stored } from '@/pages/Queries/Stored.en';
+import { access } from '@/pages/Record/Access.en';
 import { accessLog } from '@/pages/Record/AccessLog.en';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.en';
+import { care } from '@/pages/Record/Care.en';
 import { composition } from '@/pages/Record/Composition.en';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.en';
 import { compositions } from '@/pages/Record/Compositions.en';
 import { contributions } from '@/pages/Record/Contributions.en';
+import { directory } from '@/pages/Record/Directory.en';
 import { medication } from '@/pages/Record/Medication.en';
 import { newComposition } from '@/pages/Record/NewComposition.en';
 import { problems } from '@/pages/Record/Problems.en';
@@ -29,6 +36,7 @@ import { ehrStatus } from '@/pages/Record/Status.en';
 import { summary } from '@/pages/Record/Summary.en';
 import { tags } from '@/pages/Record/Tags.en';
 import { versions } from '@/pages/Record/Versions.en';
+import { retention } from '@/pages/Retention/Index.en';
 import { serverHealth } from '@/pages/Server/Health.en';
 import { server } from '@/pages/Server/Overview.en';
 /** The viewer's own words in English; the shell's words come from `@ferrohealth/ui`. */
@@ -49,21 +57,31 @@ export const en = {
         password: 'Enter the password of your CDR account.',
     } as Record<string, string>,
     nav: {
+        access: 'Access',
+        accessEdit: 'Edit access settings',
         accessLog: 'Access log',
         accessLogEntry: 'Entry',
         accessPolicy: 'Access policy',
         aql: 'AQL',
+        audit: 'Audit trail',
+        build: 'Build',
+        care: 'Care',
+        cohort: 'Cohort',
         compositions: 'Compositions',
         console: 'Console',
         contributions: 'Contributions',
         dashboard: 'Overview',
+        directory: 'Directory',
         editComposition: 'Edit as a new version',
+        editDirectory: 'Edit the directory',
+        editParty: 'Edit',
         grants: 'Roles and grants',
         help: 'Help',
         importExtract: 'Import EHR Extract',
         medication: 'Medication',
         newComposition: 'New composition',
         newEhr: 'New EHR',
+        newParty: 'New party',
         overview: 'Overview',
         parties: 'Parties',
         party: 'Party',
@@ -76,6 +94,7 @@ export const en = {
         records: 'Records',
         registers: 'Registers',
         results: 'Results',
+        retention: 'Retention',
         server: 'Server',
         serverHealth: 'Health',
         serverOverview: 'Overview',
@@ -99,13 +118,20 @@ export const en = {
         review: 'Review',
     },
     notices: {
+        accessSaved: 'The CDR saved the new version of the access settings.',
+        careAdded: 'The CDR added the care relationship.',
         compositionCreated: 'The CDR committed the composition.',
         compositionHeld: 'The CDR holds the composition from the person.',
         compositionSaved: 'The CDR saved the new version of the composition.',
+        directoryRestored: 'The CDR saved the older version as a new one.',
+        directorySaved: 'The CDR saved the new version of the directory.',
         ehrCreated: 'The CDR created the EHR.',
         ehrDeleted: 'The CDR deleted the EHR.',
         extractImported: 'The CDR imported the EHR Extract.',
         pageExpired: 'The page expired. Please try again.',
+        partOfRefused: 'The CDR created the party but refused its part of. Choose it again here.',
+        partyCreated: 'The CDR created the party.',
+        partySaved: 'The CDR saved the new version of the party.',
         preferencesSaved: 'Your preferences are saved in this browser.',
         querySaved: 'The CDR saved the stored query.',
         queryVersionDeleted: 'The CDR deleted the stored query version.',
@@ -184,13 +210,19 @@ export const en = {
         } as Record<string, string>,
     },
     // The words of each page, from the page's own file, in name order.
+    access,
     accessLog,
     accessLogEntry,
+    audit,
+    build,
+    care,
+    cohort,
     composition,
     compositionEdit,
     compositions,
     contributions,
     dashboard,
+    directory,
     ehrStatus,
     error,
     grants,
@@ -201,12 +233,14 @@ export const en = {
     newEhr,
     parties,
     party,
+    partyForm,
     patients,
     preferences,
     problems,
     query,
     registers,
     results,
+    retention,
     role,
     server,
     serverHealth,

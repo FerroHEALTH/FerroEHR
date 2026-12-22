@@ -4,6 +4,7 @@
 /** The words of `pages/Party.tsx` in English. */
 export const party = {
     title: 'Party',
+    edit: 'Edit',
     views: 'Views of this party',
     unnamed: 'No name',
     versionLine: 'version {version}',

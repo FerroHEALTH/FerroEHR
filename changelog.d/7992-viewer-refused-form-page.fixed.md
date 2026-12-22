@@ -1,0 +1,1 @@
+- A form the EHR viewer refuses goes back to its own page and shows its errors. After a navigation inside the viewer or a read behind the page, the redirect went to the last full page load of any tab, or to the address of that read.
