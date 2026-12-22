@@ -157,6 +157,32 @@ impl std::fmt::Display for Failure {
 }
 
 impl CdrError {
+    /// The code under which the CDR refused the access
+    /// (`refused-no-care-relationship` and the like), the `refusal` member of
+    /// its problem body; `None` for any other failure.
+    #[must_use]
+    pub fn refusal(&self) -> Option<String> {
+        /// The member of the CDR's problem body that names a refusal.
+        #[derive(Deserialize)]
+        struct Refused {
+            refusal: String,
+        }
+        let body = match self {
+            Self::Status { body, .. }
+            | Self::Call {
+                source: ClientError::Forbidden { body, .. },
+            } => body,
+            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
+                return None;
+            }
+        };
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without one is
+        // a refusal the CDR gave no code for.
+        serde_json::from_slice::<Refused>(body.raw())
+            .ok()
+            .map(|refused| refused.refusal)
+    }
+
     /// The failure a page draws for this error.
     #[must_use]
     pub fn failure(&self) -> Failure {

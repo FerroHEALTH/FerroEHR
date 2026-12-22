@@ -23,7 +23,7 @@ use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
 use tokio::net::TcpSocket;
 use url::Url;
-use wiremock::matchers::{body_partial_json, method, path};
+use wiremock::matchers::{body_partial_json, method, path, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::provider::Provider;
@@ -68,6 +68,36 @@ fn form(basic: bool) -> SignInSection {
         basic,
         ..SignInSection::default()
     }
+}
+
+/// The part of an ad hoc query that says which record it reads.
+#[derive(serde::Deserialize)]
+struct Reads {
+    q: String,
+    query_parameters: Option<Compared>,
+}
+
+/// The EHR a query compares, among its parameters.
+#[derive(serde::Deserialize)]
+struct Compared {
+    ehr_id: Option<String>,
+}
+
+/// Whether `request` is one of the viewer's own queries over one record that
+/// does not name its EHR in `openehr-ehr-id`, or that names another.
+fn unnamed(request: &wiremock::Request) -> bool {
+    if !request.url.path().ends_with("/query/aql") {
+        return false;
+    }
+    let Ok(reads) = serde_json::from_slice::<Reads>(&request.body) else {
+        return false;
+    };
+    let compared = reads.query_parameters.and_then(|compared| compared.ehr_id);
+    let named = request
+        .headers
+        .get("openehr-ehr-id")
+        .and_then(|value| value.to_str().ok());
+    reads.q.contains("$ehr_id") && (compared.is_none() || named != compared.as_deref())
 }
 
 /// A viewer signed in at a test provider, over a `wiremock` CDR.
@@ -195,6 +225,25 @@ impl Viewer {
                 ..SessionSection::default()
             },
         };
+        // NOTE: RM 1.2.0 EHR_STATUS.is_queryable and ITS-REST 1.1.0 docs/query/Request.md: a CDR
+        // reads a query that names no EHR as one over the population, so a stub that answered it
+        // would hide a record drawn as empty.
+        Mock::given(unnamed)
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_raw(r#"{"q":"","columns":[],"rows":[]}"#, "application/json"),
+            )
+            .with_priority(1)
+            .mount(&cdr)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/ferroehr/rest/openehr/v1/ehr/[0-9a-f-]{36}$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_raw(fixture("ehr.json")?, "application/json"),
+            )
+            .with_priority(200)
+            .mount(&cdr)
+            .await;
         let settings = config.resolve()?;
         let sign_in = sign_in(&settings, Clock::system()).await?;
         let app = app::testing::configure(

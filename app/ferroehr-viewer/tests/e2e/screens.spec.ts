@@ -909,6 +909,23 @@ test('retention', async ({ page }) => {
     await capture(page, 'retention');
 });
 
+test('a record the CDR refuses is its refusal, never an empty record', async ({ page }) => {
+    await page.goto('/patients/a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177');
+    await expect(page.getByRole('heading', { level: 1, name: 'You may not read this record' })).toBeVisible();
+    await expect(page.getByText('You have no care relationship with this patient.')).toBeVisible();
+    await expect(page.getByText('The CDR returned no')).toHaveCount(0);
+    await expect(page.getByText('Robin Example')).toHaveCount(0);
+    await capture(page, 'record-refused');
+});
+
+test('a record that is not queryable shows what it holds', async ({ page }) => {
+    await page.goto('/patients/f61a7d09-8e2b-4a3c-9d4f-1b6c0e8a5520');
+    await expect(page.getByText('Not queryable').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Allergies and intolerances' })).toBeVisible();
+    await expect(page.getByText('The CDR returned no')).toHaveCount(0);
+    await capture(page, 'record-not-queryable');
+});
+
 test('the party list', async ({ page }) => {
     await page.goto('/parties');
     await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
