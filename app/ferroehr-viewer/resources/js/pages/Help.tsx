@@ -25,8 +25,15 @@ type Build = { commit: string; built: string; notes: string; components: { name:
 /** The CDR as About states it (`handlers::help::Server`). */
 type Server = { version: string; restApi: string };
 
+/** The manufacturer, as the running system names it (`manufacturer::Manufacturer`). */
+type Manufacturer = { name: string; postal_address: string; email: string; website: string };
+
 /** The book, what is new, the diagnostic and About, read from this build and from the CDR. */
-export default function Help({ build, server }: Readonly<{ build: Build; server: Part<Server> }>) {
+export default function Help({
+    build,
+    server,
+    manufacturer,
+}: Readonly<{ build: Build; server: Part<Server>; manufacturer: Manufacturer }>) {
     const t = useViewerMessages();
     const h = t.help;
     const { product, site, requestId } = usePage().props;
@@ -38,6 +45,7 @@ export default function Help({ build, server }: Readonly<{ build: Build; server:
     const diagnostic = [
         `FerroEHR Viewer ${product.version}${build.commit ? ` (${build.commit.slice(0, 10)})` : ''}`,
         `${h.cdr}: ${cdrLine}`,
+        `${h.manufacturer}: ${manufacturer.name}, ${manufacturer.postal_address}, ${manufacturer.email}`,
     ].join('\n');
     const sections: AboutSection[] = [
         {
@@ -57,13 +65,36 @@ export default function Help({ build, server }: Readonly<{ build: Build; server:
             ],
         },
         {
+            id: 'manufacturer',
+            title: h.manufacturer,
+            facts: [
+                { id: 'name', label: h.name, value: manufacturer.name },
+                { id: 'address', label: h.address, value: manufacturer.postal_address },
+                {
+                    id: 'contact',
+                    label: h.contact,
+                    value: <a href={`mailto:${manufacturer.email}`}>{manufacturer.email}</a>,
+                },
+                {
+                    id: 'website',
+                    label: h.website,
+                    value: <a href={manufacturer.website}>{manufacturer.website}</a>,
+                },
+            ],
+        },
+        {
             id: 'cdr',
             title: h.cdr,
             facts: [
+                { id: 'cdr', label: h.version, value: cdrLine },
                 {
-                    id: 'cdr',
-                    label: h.version,
-                    value: <StatusBadge tone={server.state === 'read' ? 'ok' : 'bad'}>{cdrLine}</StatusBadge>,
+                    id: 'state',
+                    label: h.state,
+                    value: (
+                        <StatusBadge tone={server.state === 'read' ? 'ok' : 'bad'}>
+                            {server.state === 'read' ? t.status.up : t.status.down}
+                        </StatusBadge>
+                    ),
                 },
             ],
         },
