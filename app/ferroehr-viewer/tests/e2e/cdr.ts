@@ -95,6 +95,62 @@ function committedOn(from: string): number {
     return 2100 + ((day.getUTCDate() * 37) % 600) - (weekend ? 900 : 0);
 }
 
+/** The ITI-81 search, below the root. */
+const AUDIT_EVENTS = 'fhir/r4/AuditEvent';
+
+/**
+ * The invented audit records, newest first: minutes before now, principal, ITS-REST operation,
+ * action, outcome and the subject id the record names, if any.
+ */
+const AUDITED: [number, string, string, string, string, string | null][] = [
+    [3, 'sam@acme.example', 'ehr_status_update', 'U', '0', 'SYN-000-4821'],
+    [4, 'sam@acme.example', 'composition_get', 'R', '0', 'SYN-000-4821'],
+    [9, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-1177'],
+    [16, 'casey@acme.example', 'ehr_get', 'R', '4', 'SYN-000-9034'],
+    [22, 'svc-ferrotask', 'query_aql_post', 'E', '0', null],
+    [25, 'lee@acme.example', 'composition_update', 'U', '0', 'SYN-000-5520'],
+    [31, 'sam@acme.example', 'ehr_status_get', 'R', '0', 'SYN-000-1177'],
+    [40, 'unknown-client', 'ehr_get', 'R', '8', null],
+    [52, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-9034'],
+    [64, 'casey@acme.example', 'directory_get', 'R', '0', 'SYN-000-5520'],
+];
+
+/** A searchset of the invented audit records the search's `outcome` and `action` keep. */
+function auditBundle(search: URLSearchParams) {
+    const outcomes = search.get('outcome')?.split(',');
+    const action = search.get('action');
+    const now = Date.now();
+    const entry = AUDITED.filter(
+        ([, , , act, outcome]) => (!outcomes || outcomes.includes(outcome)) && (!action || act === action),
+    ).map(([minutes, who, operation, act, outcome, subject], index) => ({
+        resource: {
+            resourceType: 'AuditEvent',
+            type: { system: 'http://terminology.hl7.org/CodeSystem/audit-event-type', code: 'rest' },
+            subtype: [{ system: 'urn:openehr:its-rest:operation', code: operation }],
+            action: act,
+            recorded: new Date(now - minutes * 60_000).toISOString(),
+            outcome,
+            agent: [{ who: { display: who }, requestor: true }],
+            source: { observer: { display: 'cdr.example.org' } },
+            entity: [
+                {
+                    type: { code: 'XrequestId' },
+                    what: { identifier: { value: `req-${(0x6d02b7e1 - index * 7919).toString(16)}` } },
+                },
+                ...(subject
+                    ? [
+                          {
+                              type: { code: '1' },
+                              role: { code: '1' },
+                              what: { identifier: { system: 'urn:oid:2.999.7.1', value: subject } },
+                          },
+                      ]
+                    : []),
+            ],
+        },
+    }));
+    return { resourceType: 'Bundle', type: 'searchset', total: entry.length, entry };
+}
 /** The full status document of the CDR's management surface, on the API's origin. */
 const MANAGEMENT_STATUS = '/management/status';
 
@@ -316,6 +372,7 @@ type PatientQuery = {
     name?: string;
     birth_date?: string;
     ehr_id?: string;
+    subject_id?: string;
     needs_attention?: boolean;
     committed_since?: string;
     compositions_over?: number;
@@ -326,6 +383,7 @@ type PatientQuery = {
 /** One invented patient of the fixture. */
 type Patient = {
     ehr_id: string;
+    subject_id?: string;
     name?: string;
     birth_date?: string;
     is_queryable: boolean;
@@ -343,6 +401,7 @@ function patientPage(query: PatientQuery) {
             (!query.name || (patient.name ?? '').toLowerCase().includes(query.name.toLowerCase())) &&
             (!query.birth_date || patient.birth_date === query.birth_date) &&
             (!query.ehr_id || patient.ehr_id === query.ehr_id) &&
+            (!query.subject_id || (patient.subject_id ?? '').slice(-4) === query.subject_id.slice(-4)) &&
             (!query.needs_attention || !(patient.is_queryable && patient.is_modifiable)) &&
             (!query.committed_since ||
                 (patient.last_committed !== null && patient.last_committed >= query.committed_since)) &&
@@ -492,6 +551,11 @@ const server = createServer((request, response) => {
             response.end(
                 readFileSync(new URL(missing ? 'extract-check-missing.json' : 'extract-checked.json', fixtures)),
             );
+            return;
+        }
+        if (request.method === 'GET' && below === AUDIT_EVENTS) {
+            response.writeHead(200, { ...headers, 'content-type': 'application/fhir+json' });
+            response.end(JSON.stringify(auditBundle(url.searchParams)));
             return;
         }
         if (request.method === 'POST' && below === PATIENT_LIST) {
