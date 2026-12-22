@@ -30,6 +30,12 @@ use crate::views::part::Part;
 use crate::views::status::{EhrFacts, Status};
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}/status", show);
+    route.put("/patients/{ehr_id}/status", update);
+}
+
 /// A new version of the status as the sheet posts it.
 #[laravel::input]
 #[serde(rename_all = "camelCase")]
