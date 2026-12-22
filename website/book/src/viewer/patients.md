@@ -271,6 +271,29 @@ version's commit time, committer and change type. Pick a version to see its
 values beside the version before it, with what was added and removed, and
 its envelope: signature, lifecycle state, change and attestations.
 
+**Edit as a new version** on the latest version opens the form of the
+composition's template at `.../{version_uid}/edit`, filled from the
+version's FLAT document (`GET /ehr/{ehr_id}/composition/{version_uid}` as
+`application/openehr.wt.flat+json`). Pick the change type, *Amendment* (the
+form's first) or *Modification*, and say why the composition changes.
+**Save** commits the next version with `If-Match` naming the version the form
+showed, the change type and the reason as its audit details
+(`PUT /ehr/{ehr_id}/composition/{versioned_object_uid}` with
+`openehr-audit-details`). The values of the form replace the version's, and
+every value of the version the form has no field for stays. The reason
+travels in a header, so it takes letters without accents, digits and
+punctuation, and no double quote. When someone saved a newer version since
+the form opened, the form keeps your input and says so; any other refusal
+shows the CDR's status.
+
+![A composition edited as a new version, filled from the version](img/composition-edit.png)
+
+[The same page in the dark theme](img/composition-edit-dark.png)
+
+![A save refused because a newer version was saved, with the input kept](img/composition-edit-stale.png)
+
+[The same page in the dark theme](img/composition-edit-stale-dark.png)
+
 **Hold from the person** holds the composition from the person's own
 access under EHDS Art. 3(3) until a professional releases it. You give the
 basis, which the access-delay register shows, and optionally the last day

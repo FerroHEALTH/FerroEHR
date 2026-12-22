@@ -257,11 +257,14 @@ const VITAL_SIGNS = new URL('../../../../corpus/templates/ckm/vital-signs.opt', 
 /** A new composition of an EHR, below the root. */
 const NEW_COMPOSITION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/composition$/;
 
-/** The magnitude that makes the stub refuse a new composition as the template would, `422`. */
+/** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
 const REFUSED_MAGNITUDE = 999;
 
 /** The version id the stub gives a new composition: the invented base version. */
 const CREATED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1';
+
+/** The version id the stub gives a saved version of a composition. */
+const SAVED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::3';
 
 /** The revision history of an EHR's status, below the root. */
 const STATUS_HISTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history$/;
@@ -283,7 +286,7 @@ const documents = new Map<string, string>([
     ],
     [
         'application/openehr.wt.flat+json',
-        '{"vital_signs/pulse/rate|magnitude":104,"vital_signs/pulse/rate|unit":"/min"}',
+        '{"vital_signs2/body_temperature/any_event:0/temperature|magnitude":37.2,"vital_signs2/body_temperature/any_event:0/temperature|unit":"Cel","vital_signs2/composer|name":"Synthetic Clinician"}',
     ],
     [
         'application/openehr.wt.structured+json',
@@ -494,6 +497,17 @@ const server = createServer((request, response) => {
                 return;
             }
             response.writeHead(201, { etag: `W/"${CREATED}"`, 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
+        if (request.method === 'PUT' && below !== null && COMPOSITION.test(below)) {
+            const document = JSON.parse(await body(request)) as Record<string, unknown>;
+            if (Object.values(document).includes(REFUSED_MAGNITUDE)) {
+                response.writeHead(412, headers);
+                response.end(JSON.stringify({ message: 'a newer version of the composition is saved' }));
+                return;
+            }
+            response.writeHead(204, { etag: `"${SAVED}"`, 'cache-control': 'no-store' });
             response.end();
             return;
         }

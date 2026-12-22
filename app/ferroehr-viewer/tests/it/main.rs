@@ -14,6 +14,8 @@ mod access_log;
 #[cfg(test)]
 mod account;
 #[cfg(test)]
+mod amend;
+#[cfg(test)]
 mod compose;
 #[cfg(test)]
 mod composition;
