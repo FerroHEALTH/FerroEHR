@@ -51,6 +51,13 @@ use crate::views::user::Signed;
 /// The access settings write, as the log names it.
 const SAVE_ACCESS: &str = "save the EHR access settings";
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients/{ehr_id}/access", show);
+    route.get("/patients/{ehr_id}/access/edit", edit);
+    route.put("/patients/{ehr_id}/access", update);
+}
+
 /// The kinds of directive the form adds, the `access directive kind` codes
 /// of a directive of an EHR (draft access control, `ACCESS_DIRECTIVE.kind`).
 const KINDS: [&str; 4] = ["consent", "restriction", "opt_out", "delegation"];
