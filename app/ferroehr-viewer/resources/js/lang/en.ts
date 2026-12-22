@@ -80,7 +80,6 @@ export const en = {
         status: 'Status',
         storedQueries: 'Stored queries',
         tags: 'Tags',
-        template: 'Template',
         templates: 'Templates',
         versions: 'Versions',
     },
@@ -111,6 +110,7 @@ export const en = {
         statusSaved: 'The CDR saved the new version of the EHR status.',
         tagRemoved: 'The CDR removed the tag.',
         tagSet: 'The CDR set the tag.',
+        templateDeleted: 'The CDR deleted the template.',
     } as Record<string, string>,
     shortcuts: {
         general: 'General',

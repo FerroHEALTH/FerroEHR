@@ -52,6 +52,9 @@ const STORED_RUN = /^openehr\/v1\/query\/(?!aql$)[^/]+(\/[^/]+)?$/;
 /** The deletion of one stored query version, below the root: the CDR's own admin route. */
 const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
 
+/** The deletion of one template, below the root: the CDR's own admin route. */
+const ADMIN_TEMPLATE = /^openehr\/v1\/admin\/template\/[^/]+$/;
+
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
@@ -517,6 +520,11 @@ const server = createServer((request, response) => {
             response.end(readFileSync(new URL('stored-query-run.json', fixtures)));
             return;
         }
+        if (request.method === 'DELETE' && below !== null && ADMIN_TEMPLATE.test(below)) {
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+            return;
+        }
         if (request.method === 'DELETE' && below !== null && STORED_DELETE.test(below)) {
             response.writeHead(204, { 'cache-control': 'no-store' });
             response.end();
@@ -698,14 +706,19 @@ const server = createServer((request, response) => {
             return;
         }
         // One template, by release and `Accept`: an ADL 1.4 template's web template, OPT or ADL 2
-        // conversion, and an ADL 2 template's source or operational template.
+        // conversion, an ADL 2 template's source or operational template, and either one's example.
         const template =
-            below === null ? null : /^openehr\/v1\/definition\/template\/(adl1\.4|adl2)\/[^/]+(\/adl2)?$/.exec(below);
+            below === null
+                ? null
+                : /^openehr\/v1\/definition\/template\/(adl1\.4|adl2)\/[^/]+(\/adl2|\/example)?$/.exec(below);
         if (request.method === 'GET' && template) {
             const accept = request.headers.accept ?? '';
             const [file, media] =
                 template[2] !== undefined
-                    ? ['template-adl2-conversion.json', 'application/json']
+                    ? [
+                          template[2] === '/example' ? 'template-example.json' : 'template-adl2-conversion.json',
+                          'application/json',
+                      ]
                     : template[1] === 'adl2'
                       ? accept.startsWith('text/plain')
                           ? ['template.adlt', 'text/plain']

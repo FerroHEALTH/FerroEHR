@@ -5,10 +5,8 @@ import {
     buttonVariants,
     Card,
     CardContent,
-    CardHeader,
-    CardTitle,
+    ConfirmDialog,
     CopyButton,
-    DefinitionList,
     JsonBlock,
     PageHeader,
     PageTabs,
@@ -22,34 +20,18 @@ import {
     TableRow,
     useFormat,
 } from '@ferrohealth/ui';
-import { Head, router } from '@inertiajs/react';
-import { DownloadIcon } from 'lucide-react';
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { BlocksIcon, DownloadIcon, FileJsonIcon } from 'lucide-react';
+import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { NodeTree } from '@/components/NodeTree';
+import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
-import { templateHref } from '@/lib/template';
+import { buildHref, templateHref } from '@/lib/template';
 import type { FrameProps } from '@/types/global';
-import type { Part, TemplateRow } from '@/types/view';
-
-/** A range as text (`views::template::Span`). */
-type Span = { min: string | null; max: string | null };
-
-/** One node of the template in tree order (`views::template::Node`). */
-type TemplateNode = {
-    depth: number;
-    name: string;
-    rmType: string;
-    occurrences: string;
-    aqlPath: string;
-    flatPath: string;
-    archetype: boolean;
-    leaf: boolean;
-    units: string[];
-    codes: string[];
-    range: Span | null;
-};
+import type { Part, Span, TemplateNode, TemplateRow } from '@/types/view';
 
 /** The facts of a web template (`views::template::WebFacts`). */
 type WebFacts = { templateId: string; version: string | null; defaultLanguage: string | null; languages: string[] };
@@ -73,45 +55,13 @@ function spanText(span: Span, to: string): string {
     return span.min ?? span.max ?? '';
 }
 
-/** The tree of the template's nodes, a listbox whose arrow keys move the selection. */
-function NodeTree({
-    nodes,
-    label,
-    selected,
-    onSelect,
-}: Readonly<{ nodes: TemplateNode[]; label: string; selected: number; onSelect: (index: number) => void }>) {
-    const list = useRef<HTMLUListElement>(null);
-    const move = (index: number) => {
-        const next = Math.max(0, Math.min(nodes.length - 1, index));
-        onSelect(next);
-        list.current?.querySelectorAll<HTMLElement>('[role=option]')[next]?.focus();
-    };
-    const keys = (event: KeyboardEvent) => {
-        const step = { ArrowDown: selected + 1, ArrowUp: selected - 1, Home: 0, End: nodes.length - 1 }[event.key];
-        if (step === undefined) return;
-        event.preventDefault();
-        move(step);
-    };
+/** A path of the selected node, in a block of its own. */
+function PathFact({ label, path }: Readonly<{ label: string; path: string }>) {
     return (
-        <ul ref={list} role="listbox" aria-label={label} className="flex flex-col gap-0.5" onKeyDown={keys}>
-            {nodes.map((node, index) => (
-                <li
-                    key={node.flatPath}
-                    role="option"
-                    aria-selected={index === selected}
-                    tabIndex={index === selected ? 0 : -1}
-                    onClick={() => onSelect(index)}
-                    style={{ paddingLeft: `${10 + node.depth * 22}px` }}
-                    className="hover:bg-muted focus-visible:ring-ring/50 aria-selected:bg-muted flex h-8 cursor-pointer items-center gap-2 rounded-md pr-2 text-sm outline-none focus-visible:ring-[3px] aria-selected:font-medium"
-                >
-                    <span className="truncate">{node.name}</span>
-                    <span className="text-muted-foreground font-mono text-xs">{node.rmType}</span>
-                    <span className="text-muted-foreground ml-auto font-mono text-xs tabular-nums">
-                        {node.occurrences}
-                    </span>
-                </li>
-            ))}
-        </ul>
+        <div className="flex flex-col gap-1">
+            <dt className="text-muted-foreground text-xs">{label}</dt>
+            <dd className="bg-muted rounded-md p-2 font-mono text-xs break-all">{path}</dd>
+        </div>
     );
 }
 
@@ -123,6 +73,17 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
     const t = useViewerMessages().template;
     const { number, date } = useFormat();
     const [selected, setSelected] = useState(0);
+    const [deleting, setDeleting] = useState(false);
+    const [processing, setProcessing] = useState(false);
+    const { errors } = usePage().props;
+    const remove = () =>
+        router.delete(templateHref(template.id), {
+            onStart: () => setProcessing(true),
+            onFinish: () => {
+                setProcessing(false);
+                setDeleting(false);
+            },
+        });
     const { header, id, tab } = template;
     const row = header.state === 'read' ? header.value : null;
 
@@ -166,10 +127,19 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
         <>
             <Head title={id} />
             <div className="flex flex-col gap-6">
+                <RefusalAlert code={errors.cdr} explain={t.deleteStatus} />
                 <PageHeader
                     title={id}
                     description={line}
                     primary={
+                        row?.adl === '1.4' ? (
+                            <Link href={buildHref(id)} className={buttonVariants()}>
+                                <BlocksIcon aria-hidden="true" />
+                                {t.build}
+                            </Link>
+                        ) : undefined
+                    }
+                    secondary={
                         row ? (
                             <a
                                 href={templateHref(id, 'download')}
@@ -180,6 +150,24 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
                                 {row.adl === '1.4' ? t.downloadOpt : t.downloadSource}
                             </a>
                         ) : undefined
+                    }
+                    more={
+                        row
+                            ? [
+                                  {
+                                      id: 'example',
+                                      label: t.example,
+                                      icon: <FileJsonIcon aria-hidden="true" />,
+                                      onSelect: () => window.location.assign(templateHref(id, 'example')),
+                                  },
+                                  {
+                                      id: 'delete',
+                                      label: t.delete,
+                                      destructive: true,
+                                      onSelect: () => setDeleting(true),
+                                  },
+                              ]
+                            : undefined
                     }
                 />
                 {header.state === 'failed' ? <FailureNote failure={header.failure} /> : null}
@@ -193,11 +181,10 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
                 />
                 {onlyAdl14 ? <p className="text-muted-foreground text-sm">{t.adl2NoWeb}</p> : null}
                 {nodesPart?.state === 'failed' ? <FailureNote failure={nodesPart.failure} /> : null}
-
                 {tab === 'tree' && node ? (
-                    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                        <Card>
-                            <CardContent>
+                    <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                        <Card className="py-2">
+                            <CardContent className="px-2">
                                 <NodeTree
                                     nodes={nodes}
                                     label={t.treeLabel}
@@ -206,73 +193,59 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
                                 />
                             </CardContent>
                         </Card>
-                        <Card className="self-start">
-                            <CardHeader>
-                                <CardTitle>{node.name}</CardTitle>
+                        <section className="flex flex-col gap-4 self-start lg:sticky lg:top-4">
+                            <div className="flex flex-col gap-1">
+                                <h2 className="text-base font-semibold">{node.name}</h2>
                                 <p className="text-muted-foreground text-sm">
                                     {fill(t.nodeLine, { rm: node.rmType, occurrences: node.occurrences })}
                                 </p>
-                            </CardHeader>
-                            <CardContent className="flex flex-col gap-4">
-                                <DefinitionList
-                                    items={[
-                                        {
-                                            id: 'aql',
-                                            label: t.aqlPath,
-                                            value: <code className="font-mono text-sm break-all">{node.aqlPath}</code>,
-                                        },
-                                        {
-                                            id: 'flat',
-                                            label: t.flatPath,
-                                            value: <code className="font-mono text-sm break-all">{node.flatPath}</code>,
-                                        },
-                                        { id: 'constraint', label: t.constraint, value: constraint(node) },
-                                    ]}
-                                />
-                                <div>
-                                    <CopyButton text={node.aqlPath} label={t.copyPath} />
+                            </div>
+                            <dl className="flex flex-col gap-4">
+                                <PathFact label={t.aqlPath} path={node.aqlPath} />
+                                <PathFact label={t.flatPath} path={node.flatPath} />
+                                <div className="flex flex-col gap-1">
+                                    <dt className="text-muted-foreground text-xs">{t.constraint}</dt>
+                                    <dd className="text-sm font-medium">{constraint(node)}</dd>
                                 </div>
-                            </CardContent>
-                        </Card>
+                            </dl>
+                            <div className="flex flex-wrap gap-2">
+                                <Link href={buildHref(id)} className={buttonVariants({ variant: 'outline' })}>
+                                    <BlocksIcon aria-hidden="true" />
+                                    {t.useInBuild}
+                                </Link>
+                                <CopyButton text={node.aqlPath} label={t.copyPath} />
+                            </div>
+                        </section>
                     </div>
                 ) : null}
-
                 {tab === 'web' && template.web ? (
                     <>
                         <p className="text-muted-foreground text-sm">{t.webLine}</p>
                         <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                            <Card>
-                                <CardContent>
-                                    <Table>
-                                        <TableCaption className="sr-only">{t.webCaption}</TableCaption>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead>{t.flatPath}</TableHead>
-                                                <TableHead>{t.type}</TableHead>
-                                                <TableHead>{t.occurs}</TableHead>
-                                                <TableHead>{t.unitOrValues}</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {nodes
-                                                .filter((leaf) => leaf.leaf)
-                                                .map((leaf) => (
-                                                    <TableRow key={leaf.flatPath}>
-                                                        <TableCell className="font-mono text-sm">
-                                                            {leaf.flatPath}
-                                                        </TableCell>
-                                                        <TableCell className="font-mono text-xs">
-                                                            {leaf.rmType}
-                                                        </TableCell>
-                                                        <TableCell className="tabular-nums">
-                                                            {leaf.occurrences}
-                                                        </TableCell>
-                                                        <TableCell>{unitOrValues(leaf)}</TableCell>
-                                                    </TableRow>
-                                                ))}
-                                        </TableBody>
-                                    </Table>
-                                </CardContent>
+                            <Card className="self-start overflow-x-auto py-0">
+                                <Table>
+                                    <TableCaption className="sr-only">{t.webCaption}</TableCaption>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>{t.flatPath}</TableHead>
+                                            <TableHead>{t.type}</TableHead>
+                                            <TableHead>{t.occurs}</TableHead>
+                                            <TableHead>{t.unitOrValues}</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {nodes
+                                            .filter((leaf) => leaf.leaf)
+                                            .map((leaf) => (
+                                                <TableRow key={leaf.flatPath}>
+                                                    <TableCell className="font-mono text-sm">{leaf.flatPath}</TableCell>
+                                                    <TableCell className="font-mono text-xs">{leaf.rmType}</TableCell>
+                                                    <TableCell className="tabular-nums">{leaf.occurrences}</TableCell>
+                                                    <TableCell>{unitOrValues(leaf)}</TableCell>
+                                                </TableRow>
+                                            ))}
+                                    </TableBody>
+                                </Table>
                             </Card>
                             <JsonBlock
                                 label={t.json}
@@ -296,13 +269,12 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
                         </div>
                     </>
                 ) : null}
-
                 {tab === 'source' && template.source ? (
                     template.source.state === 'failed' ? (
                         <FailureNote failure={template.source.failure} />
                     ) : (
-                        <Card>
-                            <CardHeader className="flex flex-row flex-wrap items-center gap-3">
+                        <div className="flex flex-col gap-3">
+                            <div className="flex flex-wrap items-center gap-3">
                                 {row?.adl === '1.4' ? (
                                     <SegmentedChoice
                                         label={t.format}
@@ -317,31 +289,44 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
                                         }
                                     />
                                 ) : null}
-                                <span className="text-muted-foreground mr-auto text-sm">
+                                <span className="text-muted-foreground ml-auto text-sm">
                                     {fill(t.sourceFacts, {
                                         size: number(Math.max(1, Math.round(template.source.value.bytes / 1024))),
                                         digest: `${template.source.value.sha256.slice(0, 4)}…${template.source.value.sha256.slice(-4)}`,
                                     })}
                                 </span>
                                 <CopyButton text={template.source.value.text} label={t.copySource} />
-                            </CardHeader>
-                            <CardContent>
-                                <pre
-                                    tabIndex={0}
-                                    aria-label={t.source}
-                                    className="bg-muted max-h-[36rem] overflow-auto rounded-md p-4 font-mono text-xs leading-relaxed"
-                                >
-                                    {template.source.value.text}
-                                </pre>
-                            </CardContent>
-                        </Card>
+                            </div>
+                            <pre
+                                role="region"
+                                tabIndex={0}
+                                aria-label={t.source}
+                                className="bg-card max-h-[44rem] overflow-auto rounded-xl border p-4 font-mono text-xs leading-relaxed shadow-xs"
+                            >
+                                {template.source.value.text}
+                            </pre>
+                        </div>
                     )
                 ) : null}
+                <ConfirmDialog
+                    open={deleting}
+                    onOpenChange={setDeleting}
+                    title={fill(t.deleteTitle, { id })}
+                    description={t.deleteLine}
+                    confirmLabel={t.deleteConfirm}
+                    onConfirm={remove}
+                    destructive
+                    typeToConfirm={id}
+                    typeToConfirmLabel={t.deleteType}
+                    processing={processing}
+                >
+                    <p className="text-muted-foreground text-sm">{t.deleteRole}</p>
+                </ConfirmDialog>
             </div>
         </>
     );
 }
 
-TemplatePageView.layout = (): FrameProps => ({
-    crumbs: [{ nav: 'templates', href: '/templates' }, { nav: 'template' }],
+TemplatePageView.layout = (props: { template: TemplatePage }): FrameProps => ({
+    crumbs: [{ nav: 'definitions' }, { nav: 'templates', href: '/templates' }, { title: props.template.id }],
 });

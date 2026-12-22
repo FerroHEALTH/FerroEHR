@@ -771,7 +771,7 @@ test("a template's tree", async ({ page }) => {
     await page.goto('/templates');
     await page.getByRole('link', { name: 'Example vital signs.v1' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Example vital signs.v1' })).toBeVisible();
-    await page.getByRole('option', { name: /Systolic/ }).click();
+    await page.getByRole('treeitem', { name: /Systolic/ }).click();
     await expect(page.getByText('0 to 1000 mm[Hg]')).toBeVisible();
     await capture(page, 'template');
 });
@@ -788,4 +788,20 @@ test("a template's source", async ({ page }) => {
     await expect(page.getByRole('radio', { name: 'OPT (XML)' })).toBeChecked();
     await expect(page.getByText('<concept>Vital signs</concept>')).toBeVisible();
     await capture(page, 'template-source');
+});
+
+test("a template's example is downloaded and the template deleted after its id is typed", async ({ page }) => {
+    await page.goto('/templates/Example%20vital%20signs.v1');
+    const more = page.getByRole('button', { name: 'More actions' });
+    await more.click();
+    const download = page.waitForEvent('download');
+    await page.getByRole('menuitem', { name: 'Download an example composition' }).click();
+    expect((await download).suggestedFilename()).toBe('Example_vital_signs.v1.example.json');
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Delete template…' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Delete Example vital signs.v1?' });
+    await dialog.getByRole('textbox').fill('Example vital signs.v1');
+    await capture(page, 'delete-template', { fullPage: false });
+    await dialog.getByRole('button', { name: 'Delete template', exact: true }).click();
+    await expect(page.getByText('The CDR deleted the template.')).toBeVisible();
 });

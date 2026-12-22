@@ -3,7 +3,8 @@
 
 //! A template's page over a `wiremock` CDR: its tree and web template from
 //! the web template, its source as the OPT, the ADL 2 conversion or the ADL 2
-//! source, and the download (ITS-REST 1.1.0 Definition API).
+//! source, the download, an example composition (ITS-REST 1.1.0 Definition
+//! API), and its deletion through the CDR's own admin route.
 
 use std::error::Error;
 
@@ -36,6 +37,9 @@ async fn serve(
         .await;
     Ok(())
 }
+
+/// The CDR's admin address of the ADL 1.4 template.
+const ADMIN_VITALS: &str = "/ferroehr/rest/openehr/v1/admin/template/Example%20vital%20signs.v1";
 
 /// A signed-in viewer over the fixtures and both templates' reads.
 async fn signed_in() -> Result<(Viewer, String), Box<dyn Error>> {
@@ -254,4 +258,98 @@ async fn the_download_serves_the_opt_as_a_file() {
             "attachment; filename=\"Example_vital_signs.v1.opt\"",
         );
     assert_eq!(file.text(), fixture("template.opt").expect("a fixture"));
+}
+
+#[tokio::test]
+async fn the_example_serves_the_cdrs_composition_as_a_file() {
+    let (viewer, session) = signed_in().await.expect("the viewer serves");
+    serve(
+        &viewer,
+        &format!("{VITALS}/example"),
+        "application/json",
+        "template-example.json",
+        "application/json",
+    )
+    .await
+    .expect("the example mounts");
+    let file = viewer
+        .app
+        .get("/templates/Example%20vital%20signs.v1/example")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    file.assert_ok()
+        .assert_header("content-type", "application/json")
+        .assert_header(
+            "content-disposition",
+            "attachment; filename=\"Example_vital_signs.v1.example.json\"",
+        );
+    assert_eq!(
+        file.text(),
+        fixture("template-example.json").expect("a fixture")
+    );
+}
+
+#[tokio::test]
+async fn an_example_the_cdr_refuses_is_no_file() {
+    let (viewer, session) = signed_in().await.expect("the viewer serves");
+    Mock::given(method("GET"))
+        .and(path(format!("{PROBLEMS}/example")))
+        .respond_with(ResponseTemplate::new(422))
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .get("/templates/openEHR-EHR-COMPOSITION.example_problem_list.v1.0.0/example")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_status(502);
+}
+
+#[tokio::test]
+async fn a_delete_removes_the_template_through_the_admin_api() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("DELETE"))
+        .and(path(ADMIN_VITALS))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .delete("/templates/Example%20vital%20signs.v1")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to("/templates");
+}
+
+/// Asserts that a delete the CDR answers with `status` comes back with `code`.
+async fn assert_delete_refused(status: u16, code: &str) {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("DELETE"))
+        .and(path(ADMIN_VITALS))
+        .respond_with(ResponseTemplate::new(status))
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .delete("/templates/Example%20vital%20signs.v1")
+        .header(
+            "referer",
+            "http://localhost/templates/Example%20vital%20signs.v1",
+        )
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("cdr", code)]);
+}
+
+#[tokio::test]
+async fn a_template_in_use_is_not_deleted() {
+    assert_delete_refused(409, "refused:409").await;
+}
+
+#[tokio::test]
+async fn a_delete_without_the_admin_role_is_refused() {
+    assert_delete_refused(403, "forbidden:403").await;
 }

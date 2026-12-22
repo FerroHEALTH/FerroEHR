@@ -82,7 +82,6 @@ export const nl: Messages = {
         status: 'Status',
         storedQueries: 'Opgeslagen queries',
         tags: 'Tags',
-        template: 'Template',
         templates: 'Templates',
         versions: 'Versies',
     },
@@ -113,6 +112,7 @@ export const nl: Messages = {
         statusSaved: 'Het CDR heeft de nieuwe versie van de EHR-status opgeslagen.',
         tagRemoved: 'Het CDR heeft de tag verwijderd.',
         tagSet: 'Het CDR heeft de tag gezet.',
+        templateDeleted: 'Het CDR heeft de template verwijderd.',
     } as Record<string, string>,
     shortcuts: {
         general: 'Algemeen',

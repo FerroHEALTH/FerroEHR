@@ -210,6 +210,24 @@ export type TemplateRow = {
     uploaded: string;
 };
 
+/** A range as text (`views::template::Span`). */
+export type Span = { min: string | null; max: string | null };
+
+/** One node of a template in tree order (`views::template::Node`). */
+export type TemplateNode = {
+    depth: number;
+    name: string;
+    rmType: string;
+    occurrences: string;
+    aqlPath: string;
+    flatPath: string;
+    archetype: boolean;
+    leaf: boolean;
+    units: string[];
+    codes: string[];
+    range: Span | null;
+};
+
 /** One stored query of the list, by its latest version (`views::stored::Listed`). */
 export type StoredListed = {
     qualified: string;
