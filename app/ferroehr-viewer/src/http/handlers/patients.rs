@@ -20,6 +20,13 @@ use crate::views::part::Part;
 use crate::views::patients::{Listing, Narrowing, Patients, Window};
 use crate::views::user::Signed;
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.get("/patients", index);
+    route.post("/patients", search);
+    route.post("/patients/{ehr_id}/subject", reveal);
+}
+
 /// The page a `GET` asks for: numbers only, never a search.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]

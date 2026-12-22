@@ -38,6 +38,11 @@ impl std::fmt::Debug for LaunchInput {
 #[derive(Debug, Clone)]
 pub struct Launch(pub Option<Launcher>);
 
+/// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
+pub fn routes(route: &mut Router) {
+    route.post("/patients/{ehr_id}/launch", launch);
+}
+
 /// `POST /patients/{ehr_id}/launch`: launches the app the post names in
 /// the record's context and answers the browser with the app's launch URL,
 /// an Inertia external visit (`409` with `X-Inertia-Location`).
