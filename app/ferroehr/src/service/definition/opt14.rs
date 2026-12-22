@@ -89,7 +89,7 @@ impl FerroEhrService {
         // Structural well-formedness the tolerant codec would otherwise accept
         // (foreign / duplicated top-level elements).
         crate::validation::structure::validate_opt_structure(xml)?;
-        crate::validation::ordinal_shape::validate_opt_ordinal_shape(xml, self.spec_profile)?;
+        crate::validation::ordinal_shape::validate_opt_ordinal_shape(xml)?;
 
         // The AOM2/08 standalone-artefact validity catalogue (VCOC/VACMCO,
         // VATID/VTLC, VTTBK/VTCBK, VCORM/VCARM/VCAEX/VCACA/VCAM → `422` carrying

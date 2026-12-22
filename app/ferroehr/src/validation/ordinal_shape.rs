@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The Release-1.0.2 ordinal shape in a v2-namespace OPT, refused under the
-//! `development` profile.
+//! The Release-1.0.2 ordinal shape in a v2-namespace OPT, refused.
 //!
 //! SPECPR-492 retyped `C_DV_ORDINAL.list` and `assumed_value` as `ORDINAL`,
 //! and those of `C_DV_SCALE` as `SCALE`, on `specifications-ITS-XML` `master`
@@ -10,15 +9,14 @@
 //! `components/AM/Release-1.4/README.adoc` §Ordinal and scale constraints
 //! states the consequence: "`xsi:type="DV_ORDINAL"` or `xsi:type="DV_SCALE"`
 //! on a `list` or `assumed_value` element, and `xsi:type="DV_CODED_TEXT"` on
-//! a `symbol`, are no longer accepted". No ITS-XML release carries the change
-//! yet, so the `stable` profile keeps the released schema, which accepts the
-//! shape, and the v1 namespace (`Release-1.0.2`) is untouched.
+//! a `symbol`, are no longer accepted". FerroEHR pins ITS-XML at its `master`
+//! (#7825), so the refusal holds under both `spec_profile` values (#5258);
+//! the v1 namespace (`Release-1.0.2`) is untouched.
 
 use quick_xml::NsReader;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::name::ResolveResult;
 
-use crate::config::profile::SpecProfile;
 use crate::error::{ServiceError, Violation};
 
 /// The namespace the AM 1.4 schema SPECPR-492 changed declares.
@@ -40,20 +38,14 @@ struct Frame {
     xsi_type: Option<String>,
 }
 
-/// Refuses, under the `development` profile, a v2-namespace OPT whose ordinal
-/// or scale constraint uses the Release-1.0.2 shape.
+/// Refuses a v2-namespace OPT whose ordinal or scale constraint uses the
+/// Release-1.0.2 shape.
 ///
 /// # Errors
 ///
 /// [`ServiceError::Unprocessable`] (the upload answers `400`) naming the first
 /// element that carries an old `xsi:type`, or describing the XML parse failure.
-pub(crate) fn validate_opt_ordinal_shape(
-    xml: &str,
-    profile: SpecProfile,
-) -> Result<(), ServiceError> {
-    if profile != SpecProfile::Development {
-        return Ok(());
-    }
+pub(crate) fn validate_opt_ordinal_shape(xml: &str) -> Result<(), ServiceError> {
     let mut reader = NsReader::from_str(xml);
     let mut stack: Vec<Frame> = Vec::new();
     loop {
@@ -131,7 +123,7 @@ fn refusal(stack: &[Frame], name: &str, old: &str) -> ServiceError {
         .fold(String::new(), |path, step| format!("{path}/{step}"));
     ServiceError::content_invalid(
         Violation::new(format!(
-            "carries xsi:type=\"{old}\", which the development AM 1.4 schema no longer \
+            "carries xsi:type=\"{old}\", which the AM 1.4 schema no longer \
              accepts here (ITS-XML SPECPR-492: write the entry as an ORDINAL or SCALE \
              with no xsi:type)"
         ))
@@ -148,7 +140,6 @@ fn malformed(e: impl std::fmt::Display) -> ServiceError {
 #[cfg(test)]
 mod tests {
     use super::validate_opt_ordinal_shape;
-    use crate::config::profile::SpecProfile;
     use crate::error::ServiceError;
 
     const SYMBOL: &str = "<defining_code><terminology_id><value>local</value></terminology_id>\
@@ -183,7 +174,7 @@ mod tests {
     const V2: &str = "http://schemas.openehr.org/v2";
 
     fn refused_path(xml: &str) -> String {
-        match validate_opt_ordinal_shape(xml, SpecProfile::Development) {
+        match validate_opt_ordinal_shape(xml) {
             Err(ServiceError::Unprocessable { violation, .. }) => {
                 violation.path().unwrap_or_default().to_owned()
             }
@@ -192,7 +183,7 @@ mod tests {
     }
 
     #[test]
-    fn development_refuses_an_old_value_type_on_list_and_assumed_value() {
+    fn the_v2_namespace_refuses_an_old_value_type_on_list_and_assumed_value() {
         for (class, old) in [("C_DV_ORDINAL", "DV_ORDINAL"), ("C_DV_SCALE", "DV_SCALE")] {
             for element in ["list", "assumed_value"] {
                 let path = refused_path(&opt(V2, class, element, Some(old), None));
@@ -205,7 +196,7 @@ mod tests {
     }
 
     #[test]
-    fn development_refuses_a_coded_text_symbol() {
+    fn the_v2_namespace_refuses_a_coded_text_symbol() {
         let path = refused_path(&opt(
             V2,
             "C_DV_ORDINAL",
@@ -226,27 +217,29 @@ mod tests {
     }
 
     #[test]
-    fn development_accepts_the_new_shape() {
+    fn the_v2_namespace_accepts_the_new_shape() {
         for class in ["C_DV_ORDINAL", "C_DV_SCALE"] {
             let xml = opt(V2, class, "list", None, None);
-            assert!(validate_opt_ordinal_shape(&xml, SpecProfile::Development).is_ok());
+            assert!(validate_opt_ordinal_shape(&xml).is_ok());
         }
     }
 
+    // NOTE: ITS-XML SPECPR-492 on the pinned master (#5258); the owner dropped the
+    // profile split of #6930, so the whole old shape is refused under every profile.
     #[test]
-    fn stable_accepts_the_old_shape() {
-        let xml = opt(
+    fn the_old_value_type_and_symbol_together_are_refused_at_the_value() {
+        let path = refused_path(&opt(
             V2,
             "C_DV_ORDINAL",
             "list",
             Some("DV_ORDINAL"),
             Some("DV_CODED_TEXT"),
-        );
-        assert!(validate_opt_ordinal_shape(&xml, SpecProfile::Stable).is_ok());
+        ));
+        assert!(path.ends_with("/children/list"), "{path}");
     }
 
     #[test]
-    fn the_v1_namespace_keeps_the_old_shape_under_both_profiles() {
+    fn the_v1_namespace_keeps_the_old_shape() {
         let xml = opt(
             V1,
             "C_DV_ORDINAL",
@@ -254,12 +247,7 @@ mod tests {
             Some("DV_ORDINAL"),
             Some("DV_CODED_TEXT"),
         );
-        for profile in [SpecProfile::Development, SpecProfile::Stable] {
-            assert!(
-                validate_opt_ordinal_shape(&xml, profile).is_ok(),
-                "{profile}"
-            );
-        }
+        assert!(validate_opt_ordinal_shape(&xml).is_ok());
     }
 
     #[test]
@@ -271,6 +259,6 @@ mod tests {
             Some("DV_ORDINAL"),
             Some("DV_CODED_TEXT"),
         );
-        assert!(validate_opt_ordinal_shape(&xml, SpecProfile::Development).is_ok());
+        assert!(validate_opt_ordinal_shape(&xml).is_ok());
     }
 }
