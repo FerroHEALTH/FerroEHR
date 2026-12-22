@@ -409,7 +409,7 @@ test('the directory of a record is edited', async ({ page }) => {
     await page.getByRole('link', { name: 'Edit the directory' }).click();
     const names = page.getByRole('textbox', { name: 'Folder name' });
     await expect(names).toHaveCount(4);
-    await page.getByRole('button', { name: 'Move this folder: Correspondence' }).click();
+    await page.getByRole('button', { name: 'Move this folder: Correspondence', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Move up' }).click();
     await expect(names.first()).toHaveValue('Correspondence');
     await page.getByRole('button', { name: 'Add a top folder' }).click();
