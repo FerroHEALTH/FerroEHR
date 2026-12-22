@@ -20,6 +20,7 @@ pub mod composition;
 pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
+pub mod directory;
 pub mod ehrs;
 pub mod grants;
 pub mod parties;

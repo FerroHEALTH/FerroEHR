@@ -61,6 +61,7 @@ const STORED_DELETE = /^openehr\/v1\/admin\/query\/[^/]+\/[^/]+$/;
 
 /** The fixture of each query: a record's list by the archetype it names, else a count by its `WHERE`. */
 function countFixture(aql: string): string {
+    if (aql.includes('c/archetype_details/template_id/value, v/commit_audit')) return 'directory-compositions.json';
     if (aql.startsWith('SELECT e/ehr_id/value AS ehr')) return 'aql-run.json';
     if (aql.includes('c/archetype_details/template_id/value = $template')) return 'stored-query-run.json';
     if (aql.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time')) return 'tag-compositions.json';
@@ -376,6 +377,12 @@ const SAVED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::3';
 
 /** The revision history of an EHR's status, below the root. */
 const STATUS_HISTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history$/;
+
+/** The directory of an EHR, or one version of it, below the root. */
+const DIRECTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/directory(\/[^/]+)?$/;
+
+/** The versions of an EHR's directory, below the root. */
+const DIRECTORY_HISTORY = /^extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_directory\/revision_history$/;
 
 /** A composition's revision history, below the root. */
 const REVISIONS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/[0-9a-f-]+\/revision_history$/;
@@ -755,6 +762,22 @@ const server = createServer((request, response) => {
             response.end(
                 readFileSync(new URL(status ? 'contribution-status.json' : 'contribution-composition.json', fixtures)),
             );
+            return;
+        }
+        if (request.method === 'GET' && below !== null && DIRECTORY_HISTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('directory-history.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && DIRECTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('directory.json', fixtures)));
+            return;
+        }
+        if (request.method === 'PUT' && below !== null && DIRECTORY.test(below)) {
+            await body(request);
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
             return;
         }
         if (request.method === 'GET' && below !== null && STATUS_HISTORY.test(below)) {

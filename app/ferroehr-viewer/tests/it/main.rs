@@ -40,6 +40,8 @@ mod contributions;
 #[cfg(test)]
 mod dashboard;
 #[cfg(test)]
+mod directory;
+#[cfg(test)]
 mod ehrs;
 #[cfg(test)]
 mod help;

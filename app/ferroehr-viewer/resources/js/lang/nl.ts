@@ -26,6 +26,7 @@ import { composition } from '@/pages/Record/Composition.nl';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.nl';
 import { compositions } from '@/pages/Record/Compositions.nl';
 import { contributions } from '@/pages/Record/Contributions.nl';
+import { directory } from '@/pages/Record/Directory.nl';
 import { medication } from '@/pages/Record/Medication.nl';
 import { newComposition } from '@/pages/Record/NewComposition.nl';
 import { problems } from '@/pages/Record/Problems.nl';
@@ -68,7 +69,9 @@ export const nl: Messages = {
         console: 'Console',
         contributions: 'Bijdragen',
         dashboard: 'Overzicht',
+        directory: 'Mappen',
         editComposition: 'Bewerken als nieuwe versie',
+        editDirectory: 'Mappen bewerken',
         editParty: 'Bewerken',
         grants: 'Rollen en machtigingen',
         help: 'Help',
@@ -114,6 +117,8 @@ export const nl: Messages = {
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
         compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
         compositionSaved: 'Het CDR heeft de nieuwe versie van de compositie opgeslagen.',
+        directoryRestored: 'Het CDR heeft de oudere versie als nieuwe bewaard.',
+        directorySaved: 'Het CDR heeft de nieuwe versie van de mappen bewaard.',
         ehrCreated: 'Het CDR heeft het EHR gemaakt.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
         extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
@@ -210,6 +215,7 @@ export const nl: Messages = {
     compositions,
     contributions,
     dashboard,
+    directory,
     ehrStatus,
     error,
     grants,

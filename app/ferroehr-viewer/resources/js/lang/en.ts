@@ -26,6 +26,7 @@ import { composition } from '@/pages/Record/Composition.en';
 import { compositionEdit } from '@/pages/Record/CompositionEdit.en';
 import { compositions } from '@/pages/Record/Compositions.en';
 import { contributions } from '@/pages/Record/Contributions.en';
+import { directory } from '@/pages/Record/Directory.en';
 import { medication } from '@/pages/Record/Medication.en';
 import { newComposition } from '@/pages/Record/NewComposition.en';
 import { problems } from '@/pages/Record/Problems.en';
@@ -66,7 +67,9 @@ export const en = {
         console: 'Console',
         contributions: 'Contributions',
         dashboard: 'Overview',
+        directory: 'Directory',
         editComposition: 'Edit as a new version',
+        editDirectory: 'Edit the directory',
         editParty: 'Edit',
         grants: 'Roles and grants',
         help: 'Help',
@@ -112,6 +115,8 @@ export const en = {
         compositionCreated: 'The CDR committed the composition.',
         compositionHeld: 'The CDR holds the composition from the person.',
         compositionSaved: 'The CDR saved the new version of the composition.',
+        directoryRestored: 'The CDR saved the older version as a new one.',
+        directorySaved: 'The CDR saved the new version of the directory.',
         ehrCreated: 'The CDR created the EHR.',
         ehrDeleted: 'The CDR deleted the EHR.',
         extractImported: 'The CDR imported the EHR Extract.',
@@ -208,6 +213,7 @@ export const en = {
     compositions,
     contributions,
     dashboard,
+    directory,
     ehrStatus,
     error,
     grants,
