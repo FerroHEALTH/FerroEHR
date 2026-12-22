@@ -24,15 +24,21 @@
 #       read from `git ls-remote` of origin and the repository's releases.
 #       The performance guard compares against its published images.
 #   plan.sh notes <tag> <file>
-#       Writes the release notes for <tag>: its changelog section, the support
-#       period and the CRA user-information link. A pre-release's support
-#       period says it is not supported and names the stable release that is.
+#       Writes the release notes for <tag>: its changes, the support period
+#       and the CRA user-information link. A stable release lists its
+#       changelog section; a pre-release, which takes no section, lists the
+#       fragments at the tagged commit as the stable cut will write them, and
+#       its support period says it is not supported and names the stable
+#       release that is.
 #   plan.sh fragments <tag>
 #       Runs the fragment check of the list alone: no fragment left at a
-#       stable tag, every fragment carried by the section at a pre-release
-#       tag. CI runs it in the merge queue on a change that moves the
-#       workspace version, so a fragment merged ahead of a release PR fails
+#       stable tag, no section of its own at a pre-release tag. CI runs it in
+#       the merge queue on a change that moves the workspace to a stable
+#       version, so a fragment merged ahead of the stable release PR fails
 #       that PR before its tag can.
+#   plan.sh release-date <tag>
+#       Prints the release date of <tag>: the date on its changelog heading,
+#       or the date of the commit checked out, in UTC, for a pre-release.
 #   plan.sh support-end <YYYY-MM-DD>
 #       Prints the month the support period of a release of that date ends.
 #   plan.sh --self-test
@@ -53,7 +59,7 @@ readonly NOTES_SECTION_MAX=90000
 readonly NOTES_MAX=110000
 
 usage() {
-  echo "usage: plan.sh checks <tag> [--notes <file>] | prev-tag <tag> | published-tag <tag> | notes <tag> <file> | fragments <tag> | support-end <YYYY-MM-DD> | --self-test" >&2
+  echo "usage: plan.sh checks <tag> [--notes <file>] | prev-tag <tag> | published-tag <tag> | notes <tag> <file> | fragments <tag> | release-date <tag> | support-end <YYYY-MM-DD> | --self-test" >&2
   exit 2
 }
 
@@ -148,14 +154,19 @@ support_end() {
 
 # ── The release notes ────────────────────────────────────────────────────────
 
-# stable_below VERSION: reads CHANGELOG.md on stdin and prints the first
-# release heading below [VERSION] that carries no pre-release suffix.
+# stable_below VERSION: reads CHANGELOG.md on stdin and prints the newest
+# release heading without a pre-release suffix whose version is below
+# VERSION's release. A pre-release takes no heading, so the version order
+# decides, never the heading's place.
 stable_below() {
-  local version="$1"
-  awk -v heading="## [$version]" '
-    index($0, heading) == 1 { found = 1; next }
-    found && /^## \[[0-9]+\.[0-9]+\.[0-9]+\]/ { sub(/^## \[/, ""); sub(/\].*/, ""); print; exit }
-  '
+  local base="${1%%-*}" candidate
+  while read -r candidate; do
+    [[ "$candidate" != "$base" ]] || continue
+    if [[ "$(printf '%s\n%s\n' "$candidate" "$base" | sort -V | sed -n 1p)" == "$candidate" ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done < <(sed -n 's/^## \[\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)\].*/\1/p')
 }
 
 # support_statement VERSION END STABLE: the body of the notes' support period.
@@ -178,28 +189,71 @@ changelog_anchor() {
   printf '%s' "$heading" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9 _-' | tr ' ' '-'
 }
 
-# summarise_section SECTION TAG VERSION: SECTION rewritten in place, when it
-# exceeds NOTES_SECTION_MAX bytes, to its opening paragraph, its Security
-# subsection in full, and a link to the whole section in the tag's
-# CHANGELOG.md. No specification governs this: our own design.
+# summarise_section SECTION FULL: SECTION rewritten in place, when it exceeds
+# NOTES_SECTION_MAX bytes, to its opening paragraph, its Security subsection
+# in full, and FULL, the line that links the whole list of changes. No
+# specification governs this: our own design.
 summarise_section() {
-  local section="$1" tag="$2" version="$3" heading anchor tmp
+  local section="$1" full="$2" tmp
   [[ "$(wc -c <"$section" | tr -d ' ')" -gt "$NOTES_SECTION_MAX" ]] || return 0
-  heading="$(sed -n "s/^## \(\[$version\].*\)/\1/p" CHANGELOG.md | sed -n 1p)"
-  anchor="$(changelog_anchor "$heading")"
   tmp="$(mktemp)"
   {
     awk 'BEGIN { started = 0 } /^### / { exit } /[^[:space:]]/ { started = 1 } started { print }' "$section" \
       | sed -e :a -e '/^[[:space:]]*$/{$d;N;ba' -e '}'
     echo
-    echo "The full list of changes is the [$version] section of [CHANGELOG.md](https://github.com/FerroHEALTH/FerroEHR/blob/$tag/CHANGELOG.md#$anchor)."
+    echo "$full"
     awk '/^### Security$/ { on = 1; print ""; print; next } on && /^### / { exit } on { print }' "$section"
   } >"$tmp"
   mv "$tmp" "$section"
 }
 
-notes() {
-  local tag="$1" out="$2" version="${1#v}" released end url
+# full_list TAG VERSION: the line a summarised section links the whole list
+# of changes with: the [VERSION] section of the tag's CHANGELOG.md, or, for a
+# pre-release, the fragments under changelog.d/ at the tag.
+full_list() {
+  local tag="$1" version="$2" heading anchor
+  if prerelease "$version"; then
+    echo "The full list of changes is the fragments under [changelog.d/](https://github.com/FerroHEALTH/FerroEHR/tree/$tag/changelog.d) at $tag."
+    return 0
+  fi
+  heading="$(sed -n "s/^## \(\[$version\].*\)/\1/p" CHANGELOG.md | sed -n 1p)"
+  anchor="$(changelog_anchor "$heading")"
+  echo "The full list of changes is the [$version] section of [CHANGELOG.md](https://github.com/FerroHEALTH/FerroEHR/blob/$tag/CHANGELOG.md#$anchor)."
+}
+
+# release_date VERSION: the date of a release: the date on its changelog
+# heading, or, for a pre-release, which takes no section, the date of the
+# tagged commit in UTC.
+release_date() {
+  local version="$1" date
+  if prerelease "$version"; then
+    TZ=UTC0 git log -1 --date=format-local:%Y-%m-%d --format=%cd HEAD
+    return 0
+  fi
+  date="$(sed -n "s/^## \[$version\] - \([0-9-]*\).*/\1/p" CHANGELOG.md | sed -n 1p)"
+  [[ -n "$date" ]] || return 1
+  printf '%s\n' "$date"
+}
+
+# release_changes VERSION OUT: the changes a release's notes list, written to
+# OUT. A stable release lists the [VERSION] section its cut assembled. A
+# pre-release lists the [Unreleased] section as the stable cut would write it
+# from the fragments at the tagged commit, so a fragment merged after the
+# release PR is in the notes of the tag that follows it.
+release_changes() {
+  local version="$1" out="$2"
+  if prerelease "$version"; then
+    bash scripts/release/changelog.sh --preview | awk '
+      /^## \[Unreleased\]/ { found = 1; next }
+      found && (/^## \[/ || /^\[[^]]+\]: /) { exit }
+      found { print }
+    ' >"$out"
+    if ! grep -q '[^[:space:]]' "$out"; then
+      echo "::error::No fragment under changelog.d/ and no entry under [Unreleased]: $version would list no change." >&2
+      return 1
+    fi
+    return 0
+  fi
   if ! grep -q "^## \[$version\]" CHANGELOG.md; then
     echo "::error::CHANGELOG.md has no section for $version — releases are changelog-driven (Keep a Changelog). Add '## [$version] - YYYY-MM-DD' first." >&2
     return 1
@@ -214,11 +268,15 @@ notes() {
     echo "::error::The [$version] changelog section is empty." >&2
     return 1
   fi
-  summarise_section "$out" "$tag" "$version"
+}
+
+notes() {
+  local tag="$1" out="$2" version="${1#v}" released end url
+  release_changes "$version" "$out" || return 1
+  summarise_section "$out" "$(full_list "$tag" "$version")"
   # CRA Art 13(19) and Annex II point 7: the end of the support commitment, at
   # least month and year, five years from the release date.
-  released="$(sed -n "s/^## \[$version\] - \([0-9-]*\).*/\1/p" CHANGELOG.md | sed -n 1p)"
-  if ! end="$(support_end "$released")"; then
+  if ! released="$(release_date "$version")" || ! end="$(support_end "$released")"; then
     echo "::error::The [$version] heading carries no release date to count the support period from." >&2
     return 1
   fi
@@ -270,10 +328,16 @@ check_version() {
 
 check_changelog_structure() { bash scripts/checks/changelog-structure.sh; }
 
-# CRA Annex I Part II(2), (4) and (8): the section being cut says why a
-# security fix ships with functional changes and names every advisory.
+# CRA Annex I Part II(2), (4) and (8): the changes the notes list say why a
+# security fix ships with functional changes and name every advisory: the
+# section the stable cut assembled, or for a pre-release the [Unreleased]
+# section with the fragments folded in.
 check_changelog_security() {
   bash scripts/checks/changelog-security.sh --self-test
+  if prerelease "$VERSION"; then
+    bash scripts/release/changelog.sh --check-preview
+    return 0
+  fi
   bash scripts/checks/changelog-security.sh --section "$VERSION"
 }
 
@@ -284,17 +348,20 @@ prerelease() {
   [[ "$version" == *-* ]]
 }
 
-# The cut assembles every fragment under changelog.d/ into the section it
-# writes and deletes them (scripts/release/changelog.sh --assemble), so a
+# The stable cut assembles every fragment under changelog.d/ into the section
+# it writes and deletes them (scripts/release/changelog.sh --assemble), so a
 # fragment left at the tagged commit is an entry the release notes would miss.
-# A pre-release keeps the fragments for the stable cut, so its section must
-# carry each of them instead.
+# A pre-release takes no section: its notes list the fragments at its tag and
+# the fragments stay for the stable cut, so a section of its own is refused.
 check_changelog_fragments() {
   local left
   bash scripts/release/changelog.sh --check
   if prerelease "$VERSION"; then
-    bash scripts/release/changelog.sh --covered "$VERSION"
-    echo "a pre-release keeps the fragments under changelog.d/ for the stable cut"
+    if grep -q "^## \[$VERSION\]" CHANGELOG.md; then
+      echo "::error::CHANGELOG.md has a [$VERSION] section, and a pre-release takes none: its notes are composed from the fragments at its tag. Remove the section." >&2
+      return 1
+    fi
+    echo "a pre-release keeps the fragments under changelog.d/ for the stable cut, and its notes list them"
     return 0
   fi
   left="$(find changelog.d -maxdepth 1 -type f ! -name README.md | sort)"
@@ -432,10 +499,10 @@ list() {
 check_milestone The milestone titled as the tag holds no open item
 check_version The tag matches the workspace version
 check_changelog_structure Changelog structure (no duplicate subsections, canonical types)
-check_changelog_security The Security section of the cut names its advisories and its reason
-check_changelog_fragments The changelog fragments are assembled, or carried by a pre-release's section
+check_changelog_security The Security section of the release names its advisories and its reason
+check_changelog_fragments The stable cut assembled every fragment, and a pre-release took no section
 check_change_control The technical documentation and the CRA risk assessment follow their paths
-check_notes The changelog section for this tag becomes the release notes
+check_notes The changes of this tag become the release notes
 check_notes_size The release notes fit GitHub's release body limit
 check_notes_content The release notes carry the CRA user information and the support period
 check_chart_appversion The committed chart release facts are coherent
@@ -545,15 +612,16 @@ self_test() {
 }
 
 # notes_self_test: a section over NOTES_SECTION_MAX is summarised to its
-# opening paragraph, its Security subsection and the link, and one under it
-# is kept whole.
+# opening paragraph, its Security subsection and the link to the whole list,
+# which for a pre-release is the fragments at its tag, and one under it is
+# kept whole.
 notes_self_test() {
   local stub section i
   stub="$(mktemp -d)"
   {
-    echo "## [9.0.0-rc1] - 2026-11-28"
+    echo "## [9.0.0] - 2026-11-28"
     echo
-    echo "9.0.0-rc1 opens here."
+    echo "9.0.0 opens here."
     echo
     echo "### Added"
     echo
@@ -567,23 +635,30 @@ notes_self_test() {
   } >"$stub/CHANGELOG.md"
   section="$stub/section.md"
   awk '/^## \[9/ { f = 1; next } f && /^## \[/ { exit } f { print }' "$stub/CHANGELOG.md" >"$section"
-  (cd "$stub" && summarise_section "$section" v9.0.0-rc1 9.0.0-rc1)
+  cp "$section" "$stub/whole.md"
+  (cd "$stub" && summarise_section "$section" "$(full_list v9.0.0 9.0.0)")
   expect "a long section is summarised under the threshold" \
     "$([[ "$(wc -c <"$section")" -lt "$NOTES_SECTION_MAX" ]] && echo yes)" "yes"
-  expect "the summary keeps the opening paragraph" "$(grep -c '^9.0.0-rc1 opens here.$' "$section")" "1"
+  expect "the summary keeps the opening paragraph" "$(grep -c '^9.0.0 opens here.$' "$section")" "1"
   expect "the summary keeps the Security subsection" "$(grep -c 'GHSA-aaaa-bbbb-cccc' "$section")" "1"
   expect "the summary drops the other entries" "$(grep -c 'An added entry' "$section")" "0"
   expect "the summary links the section" \
-    "$(grep -c 'blob/v9.0.0-rc1/CHANGELOG.md#900-rc1---2026-11-28' "$section")" "1"
+    "$(grep -c 'blob/v9.0.0/CHANGELOG.md#900---2026-11-28' "$section")" "1"
+  cp "$stub/whole.md" "$section"
+  (cd "$stub" && summarise_section "$section" "$(full_list v9.1.0-rc1 9.1.0-rc1)")
+  expect "a pre-release's summary links the fragments at its tag" \
+    "$(grep -c 'tree/v9.1.0-rc1/changelog.d' "$section")" "1"
   printf '\nShort.\n\n### Added\n\n- One.\n' >"$section"
-  (cd "$stub" && summarise_section "$section" v9.0.0-rc1 9.0.0-rc1)
+  (cd "$stub" && summarise_section "$section" "$(full_list v9.0.0 9.0.0)")
   expect "a short section is kept whole" "$(grep -c '^- One.$' "$section")" "1"
   rm -rf "${stub:?}"
 }
 
-# fragments_self_test: `plan.sh fragments` over a stub tree, for a pre-release
-# tag whose section carries every fragment, one whose section misses a
-# fragment merged after the cut, and a stable tag with a fragment left.
+# fragments_self_test: over a stub tree, a pre-release's changes are the
+# fragments at the tagged commit, a fragment merged after its release PR
+# included, its date is the commit's and its own section is refused; a stable
+# tag with a fragment left is refused, and one whose cut assembled every
+# fragment passes.
 fragments_self_test() {
   local here stub rc
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -606,16 +681,32 @@ fragments_self_test() {
   }
   stub_git init -q -b main
   stub_git add -A
-  stub_git commit -q -m "the stub"
-  bash "$stub/scripts/release/changelog.sh" --assemble 0.0.4-rc1 2026-10-13 > /dev/null
+  GIT_COMMITTER_DATE='2026-10-13T23:30:00+02:00' stub_git commit -q -m "the release PR of 0.0.4-rc1"
   run_fragments v0.0.4-rc1
-  expect "a pre-release section that carries every fragment" "$rc" "0"
-  printf '%s\n' '- A feature merged after the cut.' > "$stub/changelog.d/31-late.added.md"
+  expect "a pre-release with no section of its own" "$rc" "0"
+  printf '%s\n' '- A feature merged after the release PR.' > "$stub/changelog.d/31-late.added.md"
+  stub_git add -A
+  GIT_COMMITTER_DATE='2026-10-13T23:45:00+02:00' stub_git commit -q -m "a feature"
+  (cd "$stub" && release_changes 0.0.4-rc1 "$stub/changes") || expect "a pre-release's changes compose" "refused" "composed"
+  expect "a pre-release lists a fragment merged after its release PR" \
+    "$(grep -c '^- A feature merged after the release PR (#31)\.$' "$stub/changes")" "1"
+  expect "a pre-release lists the fragment of its release PR" "$(grep -c '^- A fix (#30)\.$' "$stub/changes")" "1"
+  expect "a pre-release lists no stable section" "$(grep -c 'The third release' "$stub/changes")" "0"
+  expect "a pre-release is dated by its commit, in UTC" "$(cd "$stub" && release_date 0.0.4-rc1)" "2026-10-13"
+  expect "the stable release below a pre-release with no heading" "$(stable_below 0.0.4-rc1 <"$stub/CHANGELOG.md")" "0.0.3"
+  printf '%s\n' '# Changelog' '' '## [Unreleased]' '' '## [0.0.4-rc1] - 2026-10-13' '' '### Fixed' '' '- A fix (#30).' '' \
+    '## [0.0.3] - 2026-10-12' > "$stub/CHANGELOG.md"
   run_fragments v0.0.4-rc1
-  expect "a pre-release section that misses a fragment" "$rc" "1"
-  grep -q '31-late.added.md' "$stub/out" || expect "the missed fragment named" "$(cat "$stub/out")" "31-late.added.md"
+  expect "a pre-release with a section of its own" "$rc" "1"
+  stub_git checkout -q -- CHANGELOG.md
   run_fragments v0.0.4
   expect "a stable tag with fragments left" "$rc" "1"
+  (cd "$stub" && bash scripts/release/changelog.sh --assemble 0.0.4 2026-10-15 >/dev/null)
+  run_fragments v0.0.4
+  expect "a stable tag whose cut assembled every fragment" "$rc" "0"
+  (cd "$stub" && release_changes 0.0.4 "$stub/changes") || expect "a stable release's changes compose" "refused" "composed"
+  expect "a stable release lists its section" "$(grep -c '^- A feature merged after the release PR (#31)\.$' "$stub/changes")" "1"
+  expect "a stable release is dated by its heading" "$(cd "$stub" && release_date 0.0.4)" "2026-10-15"
   chmod -R u+w "$stub"
   rm -r -- "$stub"
 }
@@ -659,6 +750,13 @@ main() {
     TAG="$tag"
     VERSION="${tag#v}"
     check_changelog_fragments
+    ;;
+  release-date)
+    local tag="${2:-}"
+    [[ "$#" -eq 2 ]] || usage
+    valid_tag "$tag"
+    cd "$(dirname "$0")/../.."
+    release_date "${tag#v}"
     ;;
   support-end)
     local date="${2:-}"

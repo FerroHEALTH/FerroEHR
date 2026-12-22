@@ -5645,7 +5645,7 @@
           "demographic-relationship"
         ],
         "summary": "Create a care relationship of a subject by its reference\n(`POST /care_relationship?subject_id=&subject_namespace=`).",
-        "description": "**An extension of ITS-REST: no ITS-REST operation governs this.** The\nbody is an `under_care_of` `PARTY_RELATIONSHIP` whose source is the\n`PERSON` the subject reference names; the commit is that of\n`/demographic/party_relationship`.",
+        "description": "**An extension of ITS-REST: no ITS-REST operation governs this.** The\nbody is an `under_care_of` `PARTY_RELATIONSHIP` in canonical JSON with no\n`source`: the server sets it to the `PERSON` the subject reference\nnames, and refuses a body that carries one. The commit is that of\n`/demographic/party_relationship`.",
         "operationId": "care_relationship_create",
         "parameters": [
           {
@@ -5704,7 +5704,7 @@
           }
         ],
         "requestBody": {
-          "description": "An under_care_of PARTY_RELATIONSHIP as canonical JSON or XML.",
+          "description": "An under_care_of PARTY_RELATIONSHIP as canonical JSON with no source; the server sets source to the subject's PERSON.",
           "content": {
             "application/json": {
               "schema": {}
@@ -5722,7 +5722,7 @@
             }
           },
           "400": {
-            "description": "A malformed body or query.",
+            "description": "A malformed body or query, or a body that carries source.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5743,6 +5743,16 @@
           },
           "403": {
             "description": "The writer's authority does not cover the provider or the target kind.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A body in any form but canonical JSON.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7826,7 +7836,7 @@
           "demographic-relationship"
         ],
         "summary": "Create a care relationship of a `PERSON`\n(`POST /demographic/person/{uid_based_id}/care_relationship`).",
-        "description": "**An extension of ITS-REST: no ITS-REST operation governs this.** As\nthe create by subject reference, for the subject this `PERSON` is.",
+        "description": "**An extension of ITS-REST: no ITS-REST operation governs this.** As\nthe create by subject reference, for the subject this `PERSON` is: the\nbody carries no `source`, and the server sets it to this `PERSON`.",
         "operationId": "person_care_relationship_create",
         "parameters": [
           {
@@ -7852,7 +7862,7 @@
           }
         ],
         "requestBody": {
-          "description": "An under_care_of PARTY_RELATIONSHIP whose source is this PERSON.",
+          "description": "An under_care_of PARTY_RELATIONSHIP as canonical JSON with no source; the server sets source to this PERSON.",
           "content": {
             "application/json": {
               "schema": {}
@@ -7870,7 +7880,7 @@
             }
           },
           "400": {
-            "description": "A malformed body or uid.",
+            "description": "A malformed body or uid, or a body that carries source.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7901,6 +7911,16 @@
           },
           "404": {
             "description": "No PERSON has this id.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A body in any form but canonical JSON.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10411,7 +10431,7 @@
           "terminology"
         ],
         "summary": "A term definition\n(`GET /terminology/{terminology_id}/term/{code}`).",
-        "description": "The optional `at_date` selects an effective-dated definition. An unknown\nterminology or code maps to `404`.\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
+        "description": "The optional `at_date` selects an effective-dated definition, and each\n`attribute` names a meta-model attribute the term carries. An unknown\nterminology or code maps to `404`.\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
         "operationId": "terminology_get_term",
         "parameters": [
           {
@@ -10440,6 +10460,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "attribute",
+            "in": "query",
+            "description": "A meta-model attribute the term carries, by name, once per attribute: a property of the terminology server's `CodeSystem/$lookup` (UCUM's `printSymbol`). The term's `attributes` holds each one the server returned.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         ],
         "responses": {
@@ -10448,6 +10480,16 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "An `attribute` query parameter names no attribute.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
               }
             }
           },
@@ -10901,6 +10943,47 @@
           },
           "404": {
             "description": "The local audit record repository is disabled (OperationOutcome). With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/fhir/r4/AuditEvent/{id}": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "The FHIR R4 **read** of one `AuditEvent` (`GET /fhir/r4/AuditEvent/{id}`):\nthe record of the local Audit Record Repository the id names, as the\nITI-81 search serves it. Gated by the local store (`[audit.store]`; 404\nwhen off) and admin-only under RBAC, as the search; the read writes an\naccess record naming the record it served.",
+        "description": "OUR OWN EXTENSION as far as openEHR is concerned: no openEHR spec governs\nthis. IHE ITI TF-2 §3.81 names the search alone and leaves the read to\nthe FHIR base: FHIR R4 `RESTful` API `read` (`http.html#read`), whose\n`404` answers an id no record carries.",
+        "operationId": "audit_event_read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The record's logical id, as `AuditEvent.id` of the ITI-81 search carries it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The AuditEvent resource.",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "403": {
+            "description": "Caller lacks the admin role (OperationOutcome).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "404": {
+            "description": "No record carries the id, or the local audit record repository is disabled (OperationOutcome).",
             "content": {
               "application/fhir+json": {}
             }
@@ -13108,7 +13191,7 @@
           {
             "name": "openehr-audit-details",
             "in": "header",
-            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat. `change_type`, `description`, `committer` and `system_id` MAY be supplied; \"The `time_committed` attribute is always set by the server\", and an omitted `system_id` MUST default to the server's configured identifier (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). No released parameter file declares it.",
+            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat. `change_type`, `description`, `committer` and `system_id` MAY be supplied. `change_type` defaults to `251|modification|` and is client-overridable to `250|amendment|` or `253|unknown|`; every other audit_change_type code is a `400`, and `252|synthesis|`, `666|attestation|`, `816|restoration|` and `817|format conversion|` are committed through the CONTRIBUTION endpoint. \"The `time_committed` attribute is always set by the server\", and an omitted `system_id` MUST default to the server's configured identifier (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). No released parameter file declares it.",
             "required": false,
             "schema": {
               "type": [
@@ -14993,7 +15076,7 @@
           {
             "name": "openehr-audit-details",
             "in": "header",
-            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat. `change_type`, `description`, `committer` and `system_id` MAY be supplied; \"The `time_committed` attribute is always set by the server\", and an omitted `system_id` MUST default to the server's configured identifier (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). No released parameter file declares it.",
+            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat. `change_type`, `description`, `committer` and `system_id` MAY be supplied. `change_type` defaults to `251|modification|` and is client-overridable to `250|amendment|` or `253|unknown|`; every other audit_change_type code is a `400`, and `252|synthesis|`, `666|attestation|`, `816|restoration|` and `817|format conversion|` are committed through the CONTRIBUTION endpoint. \"The `time_committed` attribute is always set by the server\", and an omitted `system_id` MUST default to the server's configured identifier (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). No released parameter file declares it.",
             "required": false,
             "schema": {
               "type": [
@@ -16441,7 +16524,7 @@
           {
             "name": "openehr-audit-details",
             "in": "header",
-            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat. `change_type`, `description`, `committer` and `system_id` MAY be supplied; \"The `time_committed` attribute is always set by the server\", and an omitted `system_id` MUST default to the server's configured identifier (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). No released parameter file declares it.",
+            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat. `change_type`, `description`, `committer` and `system_id` MAY be supplied. `change_type` defaults to `251|modification|` and is client-overridable to `250|amendment|` or `253|unknown|`; every other audit_change_type code is a `400`, and `252|synthesis|`, `666|attestation|`, `816|restoration|` and `817|format conversion|` are committed through the CONTRIBUTION endpoint. \"The `time_committed` attribute is always set by the server\", and an omitted `system_id` MUST default to the server's configured identifier (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). No released parameter file declares it.",
             "required": false,
             "schema": {
               "type": [
@@ -17889,7 +17972,7 @@
           {
             "name": "openehr-audit-details",
             "in": "header",
-            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat. `change_type`, `description`, `committer` and `system_id` MAY be supplied; \"The `time_committed` attribute is always set by the server\", and an omitted `system_id` MUST default to the server's configured identifier (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). No released parameter file declares it.",
+            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat. `change_type`, `description`, `committer` and `system_id` MAY be supplied. `change_type` defaults to `251|modification|` and is client-overridable to `250|amendment|` or `253|unknown|`; every other audit_change_type code is a `400`, and `252|synthesis|`, `666|attestation|`, `816|restoration|` and `817|format conversion|` are committed through the CONTRIBUTION endpoint. \"The `time_committed` attribute is always set by the server\", and an omitted `system_id` MUST default to the server's configured identifier (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). No released parameter file declares it.",
             "required": false,
             "schema": {
               "type": [
@@ -19337,7 +19420,7 @@
           {
             "name": "openehr-audit-details",
             "in": "header",
-            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat. `change_type`, `description`, `committer` and `system_id` MAY be supplied; \"The `time_committed` attribute is always set by the server\", and an omitted `system_id` MUST default to the server's configured identifier (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). No released parameter file declares it.",
+            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat. `change_type`, `description`, `committer` and `system_id` MAY be supplied. `change_type` defaults to `251|modification|` and is client-overridable to `250|amendment|` or `253|unknown|`; every other audit_change_type code is a `400`, and `252|synthesis|`, `666|attestation|`, `816|restoration|` and `817|format conversion|` are committed through the CONTRIBUTION endpoint. \"The `time_committed` attribute is always set by the server\", and an omitted `system_id` MUST default to the server's configured identifier (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). No released parameter file declares it.",
             "required": false,
             "schema": {
               "type": [
@@ -22208,7 +22291,7 @@
           {
             "name": "openehr-audit-details",
             "in": "header",
-            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat — e.g. `description.value=\"Diagnosis corrected\"`, `committer.name=\"John Doe\",committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\",committer.external_ref.namespace=\"demographic\",committer.external_ref.type=\"PERSON\"`, `system_id=\"example.openehr.systemid\"`. `change_type` defaults to `251|modification|` and is client-overridable to any audit_change_type code consistent with a content-carrying new version of an existing object — `250|amendment|`, `252|synthesis|`, `253|unknown|`, `816|restoration|`, `817|format conversion|` — but never `249|creation|`, `523|deleted|` or `666|attestation|`, which belong to other operations (RM common master06 §Contributions); an incompatible legal code is `400`. `time_committed` \"is always set by the server\", and an omitted `system_id` defaults to the server's configured identifier.",
+            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat — e.g. `description.value=\"Diagnosis corrected\"`, `committer.name=\"John Doe\",committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\",committer.external_ref.namespace=\"demographic\",committer.external_ref.type=\"PERSON\"`, `system_id=\"example.openehr.systemid\"`. `change_type` defaults to `251|modification|` and is client-overridable to `250|amendment|` or `253|unknown|`; every other audit_change_type code is a `400`, and `252|synthesis|`, `666|attestation|`, `816|restoration|` and `817|format conversion|` are committed through the CONTRIBUTION endpoint. `time_committed` \"is always set by the server\", and an omitted `system_id` defaults to the server's configured identifier.",
             "required": false,
             "schema": {
               "type": [
@@ -24120,7 +24203,7 @@
           {
             "name": "openehr-audit-details",
             "in": "header",
-            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat — e.g. `description.value=\"Episode folder added\"`, `committer.name=\"John Doe\",committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\",committer.external_ref.namespace=\"demographic\",committer.external_ref.type=\"PERSON\"`, `system_id=\"example.openehr.systemid\"`. `change_type` defaults to `251|modification|` and is client-overridable to any audit_change_type code consistent with a content-carrying new version of an existing object — `250|amendment|` and the other modification-class codes — but never `249|creation|` or `523|deleted|`, which belong to the `POST` and `DELETE` (RM common master06 §Contributions). `time_committed` \"is always set by the server\", and an omitted `system_id` defaults to the server's configured identifier.",
+            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat — e.g. `description.value=\"Episode folder added\"`, `committer.name=\"John Doe\",committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\",committer.external_ref.namespace=\"demographic\",committer.external_ref.type=\"PERSON\"`, `system_id=\"example.openehr.systemid\"`. `change_type` defaults to `251|modification|` and is client-overridable to `250|amendment|` or `253|unknown|`; every other audit_change_type code is a `400`, and `252|synthesis|`, `666|attestation|`, `816|restoration|` and `817|format conversion|` are committed through the CONTRIBUTION endpoint. `time_committed` \"is always set by the server\", and an omitted `system_id` defaults to the server's configured identifier.",
             "required": false,
             "schema": {
               "type": [
@@ -25318,7 +25401,7 @@
           {
             "name": "openehr-audit-details",
             "in": "header",
-            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat — e.g. `description.value=\"Status corrected at triage\"`, `committer.name=\"John Doe\",committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\",committer.external_ref.namespace=\"demographic\",committer.external_ref.type=\"PERSON\"`, `system_id=\"example.openehr.systemid\"`. `change_type` defaults to `251|modification|` and is client-overridable to any audit_change_type code consistent with an update (e.g. `250|amendment|`); `time_committed` \"is always set by the server\", and an omitted `system_id` defaults to the server's configured identifier (\"when `system_id` is not provided by the client, the server MUST set it to its own configured system identifier\").",
+            "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat — e.g. `description.value=\"Status corrected at triage\"`, `committer.name=\"John Doe\",committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\",committer.external_ref.namespace=\"demographic\",committer.external_ref.type=\"PERSON\"`, `system_id=\"example.openehr.systemid\"`. `change_type` defaults to `251|modification|` and is client-overridable to `250|amendment|` or `253|unknown|`; every other audit_change_type code is a `400`, and `252|synthesis|`, `666|attestation|`, `816|restoration|` and `817|format conversion|` are committed through the CONTRIBUTION endpoint. `time_committed` \"is always set by the server\", and an omitted `system_id` defaults to the server's configured identifier (\"when `system_id` is not provided by the client, the server MUST set it to its own configured system identifier\").",
             "required": false,
             "schema": {
               "type": [

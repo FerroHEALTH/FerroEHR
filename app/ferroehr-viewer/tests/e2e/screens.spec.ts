@@ -308,6 +308,29 @@ test('the contributions of a record', async ({ page }) => {
     await capture(page, 'record-contributions-narrowed');
 });
 
+test('the access settings of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Access', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'Mental health notes hidden' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Restriction on mental health notes' })).toBeVisible();
+    await capture(page, 'record-access');
+});
+
+test('new access settings are committed with a note', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access');
+    await page.getByRole('link', { name: 'Edit settings' }).click();
+    await expect(page.getByRole('heading', { name: 'Commit new access settings' })).toBeVisible();
+    await page.getByRole('button', { name: 'Remove directive 2' }).click();
+    await page.getByRole('button', { name: 'Add a directive' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a directive' });
+    await dialog.getByLabel('Name').fill('Share everything with the GP');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByLabel('Note').fill('Patient asked on the phone to share everything with the GP.');
+    await capture(page, 'record-access-edit');
+    await page.getByRole('button', { name: 'Commit version 3' }).click();
+    await expect(page.getByText('The CDR saved the new version of the access settings.')).toBeVisible();
+});
+
 test('the tags of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
     await page.getByRole('link', { name: 'Tags', exact: true }).click();
@@ -364,6 +387,39 @@ test('the access log of a record and one entry', async ({ page }) => {
     await expect(page.getByRole('heading', { name: /^Read by Dr Pat Example/ })).toBeVisible();
     await expect(page.getByText('example-epd')).toBeVisible();
     await capture(page, 'record-access-log-entry');
+});
+
+test('the care relationships of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
+    await page.getByRole('link', { name: 'Care', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'Ward 4 nursing team' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Consultant' })).toHaveCount(0);
+    await capture(page, 'record-care');
+    await page.getByRole('switch', { name: 'Ended ones too' }).click();
+    await expect(page.getByText('Ended', { exact: true })).toBeVisible();
+    await capture(page, 'record-care-ended');
+});
+
+test('a care relationship is added', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/care');
+    await page.getByRole('button', { name: 'Add a care relationship' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Add a care relationship' });
+    await sheet.getByRole('button', { name: 'Add relationship' }).click();
+    await expect(sheet.getByText('Choose a carer.')).toBeVisible();
+    await expect(sheet.getByText('Choose a provider.')).toBeVisible();
+    await sheet.getByRole('searchbox', { name: 'Carer' }).fill('Pat');
+    await sheet.getByRole('searchbox', { name: 'Carer' }).press('Enter');
+    await sheet.getByRole('list', { name: 'Carer' }).getByRole('button').first().click();
+    await sheet.getByRole('combobox', { name: 'Care role' }).click();
+    await page.getByRole('option', { name: 'consultant · CON' }).click();
+    await sheet.getByRole('searchbox', { name: 'Provider' }).fill('Acme');
+    await sheet.getByRole('searchbox', { name: 'Provider' }).press('Enter');
+    await sheet.getByRole('list', { name: 'Provider' }).getByRole('button').first().click();
+    await expect(sheet.getByText(/^Choose a /)).toHaveCount(0);
+    await capture(page, 'record-care-add');
+    await sheet.getByRole('button', { name: 'Add relationship' }).click();
+    await expect(page.getByText('The CDR added the care relationship.')).toBeVisible();
+    await expect(sheet).toHaveCount(0);
 });
 
 test('a record is deleted after its id is typed', async ({ page }) => {
@@ -645,6 +701,13 @@ test.describe('another CDR account', () => {
     });
 });
 
+test('a visit names the page it leaves', async ({ page }) => {
+    await page.goto('/preferences');
+    const visit = page.waitForRequest((request) => new URL(request.url()).pathname === '/help');
+    await page.getByRole('link', { name: 'About', exact: true }).click();
+    expect((await visit).headers()['x-viewer-page']).toBe('/preferences');
+});
+
 test('no response is stored by a cache', async ({ page }) => {
     const answer = await page.goto('/');
     expect(answer?.headers()['cache-control']).toBe('no-store');
@@ -664,6 +727,38 @@ test.describe('signed out', () => {
         await page.goto('/sign-in');
         await expect(page.getByText('Continue with FerroSMART').first()).toBeVisible();
         await capture(page, 'sign-in');
+    });
+
+    test('the hosted sandbox shows its demo account, ready to copy', async ({ page, context }, info) => {
+        const sandbox = 'http://127.0.0.1:8010';
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: sandbox });
+        // The width of a common laptop window; the phone keeps its own.
+        if (info.project.name !== 'phone') await page.setViewportSize({ width: 1508, height: 900 });
+        await page.goto(`${sandbox}/sign-in`);
+        await expect(page.getByText('Demo data only, reset every night.')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'API reference' })).toHaveAttribute(
+            'href',
+            'https://sandbox.ferroehr.eu/ferroehr/rest/swagger-ui',
+        );
+        await expect(page.getByRole('link', { name: 'Documentation' })).toHaveAttribute(
+            'href',
+            'https://ferroehr.eu/docs/latest/',
+        );
+        await capture(page, 'sign-in-demo');
+        for (const name of ['Copy username', 'Copy password']) {
+            await page.evaluate(() => navigator.clipboard.writeText(''));
+            await page.getByRole('button', { name }).click();
+            await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), name).toBe('ferroehr');
+        }
+        const announced = page.locator('[data-sonner-toast][data-front="true"]');
+        await expect(announced).toContainText('Copied');
+        await expect(announced, 'the announcement has faded in').toHaveCSS('opacity', '1');
+        await capture(page, 'sign-in-demo-copied', { fullPage: false });
+        if (info.project.name === 'phone') {
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await page.reload();
+            await capture(page, 'sign-in-demo-dark');
+        }
     });
 
     test('a CDR account signs in', async ({ page }) => {
@@ -693,6 +788,50 @@ test.describe('signed out', () => {
         await page.goto('/');
         await expect(page).toHaveURL(/\/sign-in$/);
     });
+});
+
+test('the audit trail', async ({ page }) => {
+    await page.goto('/audit');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+    await expect(page.getByText('Jordan Sample').first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('SYN-000-4821')).toHaveCount(0);
+    await expect(page.getByText('Reading the audit trail is itself logged.')).toBeVisible();
+    await capture(page, 'audit');
+});
+
+test('the audit trail narrowed to its failures', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByRole('button', { name: 'Outcome' }).click();
+    await page.getByRole('option', { name: 'Failures' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Minor failure').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    await capture(page, 'audit-failures');
+});
+
+test('the audit trail narrowed to one principal', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByPlaceholder('Principal…').fill('svc-lab-interface');
+    await page.getByPlaceholder('Principal…').press('Enter');
+    await expect(page).toHaveURL(/principal=svc-lab-interface/);
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    await expect(page.getByText('svc-lab-interface').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'audit-principal');
+});
+
+test('the audit trail exported as the FHIR Bundle of the CDR', async ({ page }) => {
+    await page.goto('/audit?failures=true');
+    const link = page.getByRole('link', { name: 'Export' });
+    const href = await link.getAttribute('href');
+    expect(href).toMatch(/^\/audit\/export\?.*failures=true/);
+    const answer = await page.request.get(href ?? '');
+    expect(answer.headers()['content-type']).toBe('application/fhir+json');
+    expect(answer.headers()['cache-control']).toBe('no-store');
+    expect((await answer.json()).resourceType).toBe('Bundle');
+    const downloaded = page.waitForEvent('download');
+    await link.click();
+    expect((await downloaded).suggestedFilename()).toMatch(/^audit-trail-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.json$/);
 });
 
 test('the party list', async ({ page }) => {
@@ -796,4 +935,27 @@ test('a person', async ({ page }) => {
     await expect(page.getByText('SYN-BIG-2210')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Ward 4' })).toBeVisible();
     await capture(page, 'person');
+});
+
+test('a new party', async ({ page }) => {
+    await page.goto('/parties');
+    await page.getByRole('link', { name: 'New party' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'New party' })).toBeVisible();
+    await page.getByLabel('Name', { exact: true }).fill('Ward 5');
+    await page.getByLabel('Type').fill('Care unit');
+    await page.getByLabel('Identifier namespace').fill('acme.unit');
+    await page.getByLabel('Identifier', { exact: true }).fill('W5');
+    await capture(page, 'party-new');
+    await page.getByRole('button', { name: 'Create party' }).click();
+    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002$/);
+});
+
+test('editing a party', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002');
+    await page.getByRole('link', { name: 'Edit' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit Ward 4' })).toBeVisible();
+    await expect(page.getByLabel('Type')).toHaveValue('Care unit');
+    await capture(page, 'party-edit');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002\/details$/);
 });

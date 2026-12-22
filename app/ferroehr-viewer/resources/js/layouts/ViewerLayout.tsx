@@ -19,6 +19,7 @@ import {
     LayoutGridIcon,
     LifeBuoyIcon,
     LockIcon,
+    ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
     UsersRoundIcon,
@@ -108,6 +109,12 @@ function useNav(url: string): NavGroup[] {
         {
             label: t.console,
             items: [
+                {
+                    title: t.audit,
+                    href: '/audit',
+                    icon: <ShieldCheckIcon aria-hidden="true" />,
+                    isActive: within(url, '/audit'),
+                },
                 {
                     title: t.accessPolicy,
                     icon: <LockIcon aria-hidden="true" />,

@@ -161,6 +161,18 @@ export type ContributionWindow = {
     total: number;
 };
 
+/** One care relationship of a record (`views::care::Row`). */
+export type CareRow = {
+    uid: string | null;
+    carer: Part<string>;
+    kind: string;
+    role: { text: string; code: string | null } | null;
+    from: string | null;
+    until: string | null;
+    path: 'direct' | 'team';
+    state: 'live' | 'planned' | 'ended';
+};
+
 /** One party of the party list (`views::parties::Row`). */
 export type PartyRow = {
     uid: string;
@@ -174,6 +186,9 @@ export type PartyRow = {
     roles: string[];
     relationships: number;
 };
+
+/** A care role: its text, its code and the code's terminology (`cdr::care_write::CareRole`). */
+export type CareRole = { text: string; code: string; terminology: string };
 
 /** What an item tag is on (`views::tags::Kind`). */
 export type TagKind = 'composition' | 'ehrStatus' | 'directory' | 'unknown';
@@ -233,6 +248,33 @@ export type StoredRan = {
     more: boolean;
     request: string;
 };
+
+/** One attribute of a scope with its values (`views::access::Facet`). */
+export type ScopeFacet = { kind: string; values: string[] };
+
+/** One directive of a record's access settings (`views::access::Directive`). */
+export type AccessDirective = {
+    name: string;
+    kind: string;
+    effect: string;
+    covers: ScopeFacet[][];
+    names: ScopeFacet[][];
+    purposes: string[];
+    from: string | null;
+    until: string | null;
+    emergency: boolean;
+};
+
+/** A record's access settings (`views::access::Settings`). */
+export type AccessSettings =
+    | {
+          kind: 'directives';
+          version: string | null;
+          number: number | null;
+          defaultAccess: string;
+          directives: AccessDirective[];
+      }
+    | { kind: 'other'; scheme: string | null };
 
 /** A coded value of the access log, its code and its rubric (`views::access_log::Coded`). */
 export type LogCoded = { code: string; rubric: string };

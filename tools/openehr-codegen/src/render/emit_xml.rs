@@ -72,7 +72,8 @@ fn xml_type_spec(ty: &XmlType) -> &str {
 }
 
 /// Emits the whole generated impl file; `unmatched` receives the
-/// `(type, element)` pairs the XSD declares and the BMM lacks.
+/// `(type, element)` pairs the XSD declares and the BMM lacks. `order` places
+/// a member or a type `xsd` lacks.
 ///
 /// # Errors
 /// Fails if any LOCATABLE subtype would write `archetype_node_id` as an
@@ -80,6 +81,7 @@ fn xml_type_spec(ty: &XmlType) -> &str {
 pub(crate) fn emit_file(
     schemas: &[XmlSchema<'_>],
     xsd: &XsdModel,
+    order: &XsdModel,
     unmatched: &mut Vec<(String, String)>,
 ) -> Result<String, String> {
     let mut b = String::new();
@@ -105,13 +107,22 @@ pub(crate) fn emit_file(
     let mut guards = Guards::default();
     for s in schemas {
         for ty in s.model.xml_types(s.schema) {
-            guards.observe(&ty, xsd);
+            guards.observe(&ty, xsd, order);
             let path = format!(
                 "{}::{}",
                 s.root,
                 crate::render::emit::type_module_path(s.schema, xml_type_spec(&ty))
             );
-            emit_to_xml(&mut b, &ty, &path, xsd, unmatched);
+            emit_to_xml(
+                &mut b,
+                &ty,
+                &path,
+                XmlShapes {
+                    xsd,
+                    order: Some(order),
+                },
+                unmatched,
+            );
             emit_from_xml(&mut b, &ty, &path, xsd, Some(s), RM_XML_SCHEMA);
         }
     }
@@ -173,13 +184,23 @@ pub(super) fn bmm_only_fields<'a>(
 
 // ── serialization ─────────────────────────────────────────────────────────────
 
+/// The schemas a struct's element order comes from.
+#[derive(Clone, Copy)]
+pub(crate) struct XmlShapes<'a> {
+    /// The shape input: the attributes, the elements and their order.
+    pub xsd: &'a XsdModel,
+    /// The sequence order for a member or a type `xsd` lacks, when one
+    /// governs.
+    pub order: Option<&'a XsdModel>,
+}
+
 /// Emit `impl ToXml` for one [`XmlType`]. Public so the OPT emitter
 /// (`emit_opt`) can reuse it over XSD-derived [`XmlType`]s.
 pub(crate) fn emit_to_xml(
     b: &mut String,
     ty: &XmlType,
     path: &str,
-    xsd: &XsdModel,
+    shapes: XmlShapes<'_>,
     unmatched: &mut Vec<(String, String)>,
 ) {
     match ty {
@@ -190,7 +211,7 @@ pub(crate) fn emit_to_xml(
             fields,
         } => {
             let target = XmlTarget { spec, rust, path };
-            emit_struct_to_xml(b, &target, generics, fields, xsd, unmatched);
+            emit_struct_to_xml(b, &target, generics, fields, shapes, unmatched);
         }
         XmlType::Enum {
             rust,
@@ -248,15 +269,17 @@ pub(crate) fn emit_to_xml(
 }
 
 /// Emits `impl ToXml` for a struct in XSD order, or BMM order without
-/// attributes when the XSD lacks it; an allowlisted BMM-only field trails.
+/// attributes when the XSD lacks it; an allowlisted BMM-only field goes where
+/// `order` declares it, else trails.
 fn emit_struct_to_xml(
     b: &mut String,
     target: &XmlTarget<'_>,
     generics: &[String],
     fields: &[XmlField],
-    xsd: &XsdModel,
+    shapes: XmlShapes<'_>,
     unmatched: &mut Vec<(String, String)>,
 ) {
+    let XmlShapes { xsd, order } = shapes;
     let (hdr, args) = generic_header(generics, "crate::xml::runtime::ToXml");
     let (spec, rust, path) = (target.spec, target.rust, target.path);
     let by_wire: BTreeMap<&str, &XmlField> =
@@ -276,13 +299,34 @@ fn emit_struct_to_xml(
             e.iter().map(|x| x.name.clone()).collect(),
         )
     } else {
-        (
-            Vec::new(),
-            fields.iter().map(|f| f.wire_name.clone()).collect(),
-        )
+        let mut bmm: Vec<String> = fields.iter().map(|f| f.wire_name.clone()).collect();
+        // A type the shape input lacks takes the order model's sequence where
+        // that declares it, its other members after in BMM order.
+        if let Some((order, shape)) = order.and_then(|o| xsd_shape(spec, o).map(|s| (o, s))) {
+            let sequence: Vec<String> = order
+                .flattened(shape)
+                .1
+                .into_iter()
+                .map(|e| e.name)
+                .collect();
+            bmm.sort_by_key(|name| {
+                sequence
+                    .iter()
+                    .position(|e| e == name)
+                    .unwrap_or(usize::MAX)
+            });
+        }
+        (Vec::new(), bmm)
     };
+    // A member the shape input lacks goes where the order model's sequence
+    // declares it, else last.
+    let order_shape = order.and_then(|o| xsd_shape(spec, o).map(|s| (o, s)));
     for f in bmm_only_fields(spec, fields, xsd) {
-        elems.push(f.wire_name.clone());
+        let placed = order_shape
+            .is_some_and(|(o, shape)| o.place_in_sequence(shape, &mut elems, &f.wire_name));
+        if !placed {
+            elems.push(f.wire_name.clone());
+        }
     }
     // A validated class's fields are `pub(crate)`: read through the accessor.
     let validated = construction::is_validated(spec);

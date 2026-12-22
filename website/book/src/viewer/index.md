@@ -19,6 +19,9 @@ build your own EHR on the CDR.
   namespace and the CDR's status. No patient appears on it.
 - **[Patients](patients.md)**, at `/patients`: every EHR with its
   subject's name, date of birth and sex, and a search of them.
+- **[Audit trail](audit.md)**, at `/audit`: the CDR's audit records of a
+  range of days through IHE ITI-81, each patient by name, sex and date of
+  birth.
 - **[Parties](parties.md)**, at `/parties`: every party of the demographic
   store with its kind, identifier, roles and relationships, and a search of
   them.
@@ -165,6 +168,29 @@ The sign-in page, `/sign-in`, offers what the configuration turns on:
   with them, and keeps them in the server-side session for the CDR calls
   that follow.
 
+A public demo can show the account to sign in with. Write it in
+`[sign_in.demo_account]`, and the sign-in page shows the user name and the
+password, each with a button that copies it, above your note and links:
+
+```toml
+[sign_in]
+basic = true
+
+[sign_in.demo_account]
+username = "demo"
+password = "demo"
+note = "Demo data only, reset every night."
+links = [{ label = "Documentation", href = "https://ferroehr.eu/docs/latest/" }]
+```
+
+Everyone who reaches the page can read this account, so never write one here
+that opens real data. The viewer shows no account you did not write here,
+also over a CDR that runs the `sandbox` profile.
+
+![The sign-in page of the hosted sandbox: the demo account with a copy button beside the user name and the password, above the sign-in form](img/sign-in-demo.png)
+
+[The same page in the dark theme](img/sign-in-demo-dark.png)
+
 A configuration that offers neither is refused at startup. The browser holds
 only the session cookie, an opaque id; a CDR credential or a token never
 reaches it. The routes are `/sign-in`, `/login` (the start of the OpenID
@@ -201,6 +227,7 @@ secret from that file.
 | `cdr.timeout` | `30s` | How long one call to the CDR may take. Zero is a startup error. |
 | `cdr.tls` | the platform's roots | `trust_roots_file`, `trust_roots_without_revocation_file`, `client_identity_file` and `min_version` of the connection to the CDR, as every FerroHEALTH client's TLS section. |
 | `sign_in.basic` | `false` | Offer the CDR account form. |
+| `sign_in.demo_account` | none | The account of a public demo, which the sign-in page shows to everyone: `username`, `password`, and optionally a `note` and `links`, `{ label, href }` each. An account without `sign_in.basic`, an empty value or a link that is no web address is a startup error. |
 | `oidc.*` | none | `ferrohealth-session`'s OpenID client: `issuer`, `client_id`, `client_secret_file` or `private_key_file` with `kid`, `redirect_uri`, `post_logout_redirect_uri`, `scopes` and `tls`. |
 | `session.*` | memory store | `ferrohealth-session`'s `store`, `secure_cookie`, `idle_timeout`, `absolute_timeout` and session limits. |
 
