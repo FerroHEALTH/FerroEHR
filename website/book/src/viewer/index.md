@@ -24,6 +24,9 @@ build your own EHR on the CDR.
   them.
 - **[Stored queries](queries.md)**, at `/queries/stored`: the CDR's
   stored queries, each with its AQL, its runs and its versions.
+- **[Access policy](access.md)**, at `/access-policy/grants` and
+  `/access-policy/registers`: the roles and system agents that hold grants,
+  one role with its grants and versions, and the registers the policy reads.
 - **[Server](server.md)**, at `/server`: the CDR's production safeguards,
   readiness, components, build and licence from its management surface.
 - **[Preferences](preferences.md)**: the theme, the language, the density,

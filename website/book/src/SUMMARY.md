@@ -67,6 +67,7 @@
   - [Patients](viewer/patients.md)
   - [Parties](viewer/parties.md)
   - [Stored queries](viewer/queries.md)
+  - [Access policy](viewer/access.md)
   - [Server](viewer/server.md)
   - [Preferences](viewer/preferences.md)
 
