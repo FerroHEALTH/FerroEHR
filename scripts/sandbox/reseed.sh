@@ -823,9 +823,11 @@ while read -r entry; do
   slot=$(jq -r '.ehr' <<< "$entry")
   subject="$(subject_id "$(jq -r --argjson s "$slot" '.ehrs[$s].subject' "$MANIFEST")")"
   world_body "$(jq -r '.file' <<< "$entry")" "$WORK/care.json"
+  # The create's address names the subject, so its body carries no source (#7978).
+  jq 'del(.source)' "$WORK/care.json" > "$WORK/care-create.json"
   code=$(request "care relationship $key" POST \
     "$EXT/care_relationship?subject_id=$subject&subject_namespace=$SUBJECT_NS" \
-    -H "$CT_JSON" --data-binary @"$WORK/care.json")
+    -H "$CT_JSON" --data-binary @"$WORK/care-create.json")
   expect "care relationship $key" "$code" 201
   ovid=$(etag_uid)
   token "__ID:${key}__" "${ovid%%::*}"

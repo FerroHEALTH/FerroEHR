@@ -16,6 +16,7 @@ import { preferences } from '@/pages/Preferences.nl';
 import { query } from '@/pages/Queries/Aql.nl';
 import { build } from '@/pages/Queries/Build.nl';
 import { stored } from '@/pages/Queries/Stored.nl';
+import { access } from '@/pages/Record/Access.nl';
 import { accessLog } from '@/pages/Record/AccessLog.nl';
 import { accessLogEntry } from '@/pages/Record/AccessLogEntry.nl';
 import { composition } from '@/pages/Record/Composition.nl';
@@ -50,6 +51,8 @@ export const nl: Messages = {
         password: 'Vul het wachtwoord van uw CDR-account in.',
     } as Record<string, string>,
     nav: {
+        access: 'Toegang',
+        accessEdit: 'Toegangsinstellingen wijzigen',
         accessLog: 'Toegangslog',
         accessLogEntry: 'Vermelding',
         accessPolicy: 'Toegangsbeleid',
@@ -97,6 +100,7 @@ export const nl: Messages = {
         rule: 'Deze omgeving mag geen echte patiëntgegevens bevatten.',
     },
     notices: {
+        accessSaved: 'Het CDR heeft de nieuwe versie van de toegangsinstellingen opgeslagen.',
         compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
         compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
         compositionSaved: 'Het CDR heeft de nieuwe versie van de compositie opgeslagen.',
@@ -182,6 +186,7 @@ export const nl: Messages = {
         } as Record<string, string>,
     },
     // The words of each page, from the page's own file, in name order.
+    access,
     accessLog,
     accessLogEntry,
     build,

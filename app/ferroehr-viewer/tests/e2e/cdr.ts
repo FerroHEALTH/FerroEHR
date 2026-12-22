@@ -113,6 +113,12 @@ const ACCESS_DELAY = 'openehr/v1/admin/access-delay';
 /** An EHR the Admin API deletes, below the root. */
 const ADMIN_EHR = /^openehr\/v1\/admin\/ehr\/[0-9a-f-]+$/;
 
+/** An EHR's access settings, below the root. */
+const EHR_ACCESS = /^extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access$/;
+
+/** The revision history of an EHR's access settings, below the root. */
+const EHR_ACCESS_HISTORY = /^extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/revision_history$/;
+
 /** A record's item tags, below the root. */
 const TAGS = /^openehr\/v1\/ehr\/[0-9a-f-]+\/tags$/;
 
@@ -601,7 +607,7 @@ const server = createServer((request, response) => {
             response.end();
             return;
         }
-        if (request.method === 'PUT' && below !== null && EHR_STATUS.test(below)) {
+        if (request.method === 'PUT' && below !== null && (EHR_STATUS.test(below) || EHR_ACCESS.test(below))) {
             await body(request);
             response.writeHead(204, { 'cache-control': 'no-store' });
             response.end();
@@ -639,6 +645,16 @@ const server = createServer((request, response) => {
         if (request.method === 'GET' && below !== null && EHR.test(below)) {
             response.writeHead(200, headers);
             response.end(readFileSync(new URL('ehr.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && EHR_ACCESS.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('ehr-access.json', fixtures)));
+            return;
+        }
+        if (request.method === 'GET' && below !== null && EHR_ACCESS_HISTORY.test(below)) {
+            response.writeHead(200, headers);
+            response.end(readFileSync(new URL('ehr-access-history.json', fixtures)));
             return;
         }
         if (request.method === 'GET' && below !== null && EHR_STATUS.test(below)) {
