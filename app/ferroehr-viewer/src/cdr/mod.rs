@@ -10,16 +10,23 @@
 //! a typed [`CdrError`] carrying the CDR's status, never an empty answer, and
 //! its body never reaches a log or the browser.
 
+pub mod access_log;
+pub mod compose;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
 pub mod ehrs;
+pub mod grants;
+pub mod parties;
+pub mod party;
 pub mod patients;
 pub mod query;
 pub mod record;
+pub mod registers;
 pub mod status;
 pub mod stored;
+pub mod tags;
 pub mod templates;
 
 use ferrohealth_secret::secret::Secret;
@@ -87,6 +94,13 @@ pub enum CdrError {
     /// The CDR answered a result set that is not the one the call asked for.
     #[error("the CDR answered a result set of another shape")]
     Shape,
+    /// The CDR answered an operational template that gives no form.
+    #[error("the CDR answered a template the viewer cannot build a form from")]
+    Template {
+        /// Why it gives none.
+        #[source]
+        source: compose::TemplateError,
+    },
 }
 
 /// How a failed call is drawn and logged: a kind and a status, never a body.
@@ -143,7 +157,8 @@ impl CdrError {
                 Self::Call {
                     source: ClientError::Body { .. },
                 }
-                | Self::Shape,
+                | Self::Shape
+                | Self::Template { .. },
                 None,
             ) => FailureKind::Unreadable,
             _ => FailureKind::Unreachable,
@@ -170,7 +185,9 @@ impl CdrError {
             Self::Call {
                 source: ClientError::Forbidden { .. },
             } => Some(StatusCode::FORBIDDEN),
-            Self::Transport { .. } | Self::Call { .. } | Self::Shape => None,
+            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
+                None
+            }
         }
     }
 }

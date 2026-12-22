@@ -23,12 +23,13 @@ The openEHR REST API hangs off a configurable base path, which defaults to:
 /ferroehr/rest/openehr/v1
 ```
 
-Only what openEHR ITS-REST 1.1.0 defines is served there. FerroEHR's other
+Only what openEHR ITS-REST defines, at the development master FerroEHR pins,
+is served there. FerroEHR's other
 interfaces sit beside it, under the same REST root:
 
 | Namespace | Default path | Holds |
 |---|---|---|
-| openEHR REST API | `/ferroehr/rest/openehr/v1` | the ITS-REST 1.1.0 routes: EHR, composition, directory, contribution, demographic parties, definition, query, the admin EHR deletes |
+| openEHR REST API | `/ferroehr/rest/openehr/v1` | the ITS-REST routes: EHR, composition, directory, contribution, demographic parties, definition, query, the admin EHR deletes |
 | FerroEHR extensions | `/ferroehr/rest/extensions/v1` | FerroEHR's own routes, on their own version line: terminology, party relationships, the care relationship resources, the archetype library, EHR Extract messages, the cohort query and the admin extensions |
 | FHIR and IHE | `/ferroehr/rest/fhir/r4` | the IHE ITI-81 `AuditEvent` retrieval |
 

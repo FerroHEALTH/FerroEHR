@@ -1,0 +1,400 @@
+{
+  "offset": 0,
+  "fetch": 1000,
+  "entries": [
+    {
+      "_type": "ACCESS_LOG_ENTRY",
+      "uid": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a01"
+      },
+      "system_id": "cdr.example.org",
+      "time_recorded": {
+        "_type": "DV_DATE_TIME",
+        "value": "2026-12-18T10:42:00.000Z"
+      },
+      "action": {
+        "_type": "DV_CODED_TEXT",
+        "value": "read",
+        "defining_code": {
+          "terminology_id": {
+            "value": "HL7_AuditEventAction"
+          },
+          "code_string": "R"
+        }
+      },
+      "operation": {
+        "_type": "DV_CODED_TEXT",
+        "value": "getComposition",
+        "defining_code": {
+          "terminology_id": {
+            "value": "openehr_its_rest_1.1.0"
+          },
+          "code_string": "getComposition"
+        }
+      },
+      "outcome": {
+        "_type": "ACCESS_OUTCOME",
+        "result": {
+          "_type": "DV_CODED_TEXT",
+          "value": "granted",
+          "defining_code": {
+            "terminology_id": {
+              "value": "openehr_access"
+            },
+            "code_string": "granted"
+          }
+        },
+        "delivered": 1
+      },
+      "accessor": {
+        "_type": "ACCESSOR",
+        "kind": {
+          "_type": "DV_CODED_TEXT",
+          "value": "person",
+          "defining_code": {
+            "terminology_id": {
+              "value": "openehr_access"
+            },
+            "code_string": "person"
+          }
+        },
+        "party": {
+          "_type": "PARTY_IDENTIFIED",
+          "name": "Dr Pat Example"
+        },
+        "provider": {
+          "_type": "PARTY_IDENTIFIED",
+          "identifiers": [
+            {
+              "_type": "DV_IDENTIFIER",
+              "issuer": "example register",
+              "id": "00001234",
+              "type": "provider"
+            }
+          ]
+        },
+        "roles": [
+          {
+            "_type": "DV_CODED_TEXT",
+            "value": "Attending physician",
+            "defining_code": {
+              "terminology_id": {
+                "value": "local"
+              },
+              "code_string": "attending"
+            }
+          }
+        ],
+        "credential": {
+          "_type": "ACCESS_CREDENTIAL",
+          "issuer": "https://login.example.org",
+          "subject": "synthetic-subject",
+          "client_id": "example-epd"
+        }
+      },
+      "ehr_id": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821"
+      },
+      "items": [
+        {
+          "_type": "ACCESSED_ITEM",
+          "version_id": {
+            "_type": "OBJECT_VERSION_ID",
+            "value": "c7e2d1f0-4a5b-4c6d-8e7f-90a1b2c3a4b1::cdr.example.org::1"
+          },
+          "rm_type": "COMPOSITION",
+          "template_id": {
+            "_type": "TEMPLATE_ID",
+            "value": "example.vital_signs.v1"
+          },
+          "was_delivered": true
+        }
+      ],
+      "purposes": [
+        {
+          "_type": "DV_CODED_TEXT",
+          "value": "treatment",
+          "defining_code": {
+            "terminology_id": {
+              "value": "HL7_ActReason"
+            },
+            "code_string": "TREAT"
+          }
+        }
+      ],
+      "authorisations": [
+        {
+          "_type": "ACCESS_AUTHORISATION",
+          "kind": {
+            "_type": "DV_CODED_TEXT",
+            "value": "justification",
+            "defining_code": {
+              "terminology_id": {
+                "value": "openehr_access"
+              },
+              "code_string": "justification"
+            }
+          },
+          "reason": "Second opinion for the treating team"
+        }
+      ],
+      "channel": {
+        "_type": "ACCESS_CHANNEL",
+        "request_id": "req-0001"
+      },
+      "retention": {
+        "_type": "ACCESS_RETENTION",
+        "grounds": [
+          {
+            "_type": "DV_CODED_TEXT",
+            "value": "Regulation (EU) 2025/327 Art. 9(2): at least three years from each date of access",
+            "defining_code": {
+              "terminology_id": {
+                "value": "http://data.europa.eu/eli/reg/2025/327/oj"
+              },
+              "code_string": "art_9.par_2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "_type": "ACCESS_LOG_ENTRY",
+      "uid": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a02"
+      },
+      "system_id": "cdr.example.org",
+      "time_recorded": {
+        "_type": "DV_DATE_TIME",
+        "value": "2026-12-17T20:11:00.000Z"
+      },
+      "action": {
+        "_type": "DV_CODED_TEXT",
+        "value": "read",
+        "defining_code": {
+          "terminology_id": {
+            "value": "HL7_AuditEventAction"
+          },
+          "code_string": "R"
+        }
+      },
+      "operation": {
+        "_type": "DV_CODED_TEXT",
+        "value": "ehr_access_log_list",
+        "defining_code": {
+          "terminology_id": {
+            "value": "local"
+          },
+          "code_string": "ehr_access_log_list"
+        }
+      },
+      "outcome": {
+        "_type": "ACCESS_OUTCOME",
+        "result": {
+          "_type": "DV_CODED_TEXT",
+          "value": "granted",
+          "defining_code": {
+            "terminology_id": {
+              "value": "openehr_access"
+            },
+            "code_string": "granted"
+          }
+        },
+        "delivered": 1
+      },
+      "accessor": {
+        "_type": "ACCESSOR",
+        "kind": {
+          "_type": "DV_CODED_TEXT",
+          "value": "subject of care",
+          "defining_code": {
+            "terminology_id": {
+              "value": "HL7_SecurityRoleType"
+            },
+            "code_string": "datasubject"
+          }
+        },
+        "party": {
+          "_type": "PARTY_SELF"
+        }
+      },
+      "ehr_id": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821"
+      },
+      "items": [
+        {
+          "_type": "ACCESSED_ITEM",
+          "rm_type": "ACCESS_LOG_RECORD",
+          "was_delivered": true
+        }
+      ],
+      "retention": {
+        "_type": "ACCESS_RETENTION",
+        "grounds": [
+          {
+            "_type": "DV_CODED_TEXT",
+            "value": "Regulation (EU) 2025/327 Art. 9(2): at least three years from each date of access",
+            "defining_code": {
+              "terminology_id": {
+                "value": "http://data.europa.eu/eli/reg/2025/327/oj"
+              },
+              "code_string": "art_9.par_2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "_type": "ACCESS_LOG_ENTRY",
+      "uid": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a03"
+      },
+      "system_id": "cdr.example.org",
+      "time_recorded": {
+        "_type": "DV_DATE_TIME",
+        "value": "2026-12-16T19:20:00.000Z"
+      },
+      "action": {
+        "_type": "DV_CODED_TEXT",
+        "value": "read",
+        "defining_code": {
+          "terminology_id": {
+            "value": "HL7_AuditEventAction"
+          },
+          "code_string": "R"
+        }
+      },
+      "operation": {
+        "_type": "DV_CODED_TEXT",
+        "value": "getComposition",
+        "defining_code": {
+          "terminology_id": {
+            "value": "openehr_its_rest_1.1.0"
+          },
+          "code_string": "getComposition"
+        }
+      },
+      "outcome": {
+        "_type": "ACCESS_OUTCOME",
+        "result": {
+          "_type": "DV_CODED_TEXT",
+          "value": "refused",
+          "defining_code": {
+            "terminology_id": {
+              "value": "openehr_access"
+            },
+            "code_string": "refused"
+          }
+        },
+        "reason": {
+          "_type": "DV_CODED_TEXT",
+          "value": "not authorised",
+          "defining_code": {
+            "terminology_id": {
+              "value": "openehr_access"
+            },
+            "code_string": "not authorised"
+          }
+        }
+      },
+      "accessor": {
+        "_type": "ACCESSOR",
+        "kind": {
+          "_type": "DV_CODED_TEXT",
+          "value": "delegated person",
+          "defining_code": {
+            "terminology_id": {
+              "value": "openehr_access"
+            },
+            "code_string": "delegated person"
+          }
+        },
+        "party": {
+          "_type": "PARTY_IDENTIFIED",
+          "identifiers": [
+            {
+              "_type": "DV_IDENTIFIER",
+              "issuer": "https://login.example.org",
+              "id": "casey.demo",
+              "type": "login"
+            }
+          ]
+        }
+      },
+      "ehr_id": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821"
+      },
+      "items": [
+        {
+          "_type": "ACCESSED_ITEM",
+          "rm_type": "EHR",
+          "was_delivered": false
+        }
+      ],
+      "authorisations": [
+        {
+          "_type": "ACCESS_AUTHORISATION",
+          "kind": {
+            "_type": "DV_CODED_TEXT",
+            "value": "emergency",
+            "defining_code": {
+              "terminology_id": {
+                "value": "openehr_access"
+              },
+              "code_string": "emergency"
+            }
+          }
+        }
+      ],
+      "retention": {
+        "_type": "ACCESS_RETENTION",
+        "grounds": [
+          {
+            "_type": "DV_CODED_TEXT",
+            "value": "Regulation (EU) 2025/327 Art. 9(2): at least three years from each date of access",
+            "defining_code": {
+              "terminology_id": {
+                "value": "http://data.europa.eu/eli/reg/2025/327/oj"
+              },
+              "code_string": "art_9.par_2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "_type": "ACCESS_LOG_TOMBSTONE",
+      "uid": {
+        "_type": "HIER_OBJECT_ID",
+        "value": "0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a04"
+      },
+      "system_id": "cdr.example.org",
+      "time_recorded": {
+        "_type": "DV_DATE_TIME",
+        "value": "2026-12-01T08:00:00.000Z"
+      },
+      "time_removed": {
+        "_type": "DV_DATE_TIME",
+        "value": "2026-12-15T00:00:00.000Z"
+      },
+      "grounds": [
+        {
+          "_type": "DV_CODED_TEXT",
+          "value": "Retention period ended",
+          "defining_code": {
+            "terminology_id": {
+              "value": "local"
+            },
+            "code_string": "retention_ended"
+          }
+        }
+      ]
+    }
+  ]
+}

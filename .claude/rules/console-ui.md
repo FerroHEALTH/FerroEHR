@@ -52,6 +52,21 @@ FerroEHR Viewer.
   data and stable codes, never prose.
 - **A form is an Inertia form** that posts to the viewer and is answered
   with a `303` back to its page.
+- **A page owns its words, its routes and its tab**, so pages built side by
+  side touch different lines:
+  - its words are `resources/js/pages/<Page>.en.ts` and `<Page>.nl.ts`
+    beside the page, one exported section each, the Dutch one typed
+    `typeof en.<section>`. `resources/js/lang/en.ts` and `nl.ts` import
+    them in path order and list them in name order, one line each, beside
+    the words the shell and the shared components keep;
+  - its routes are a `routes(route: &mut Router)` function in its handler
+    module under `src/http/handlers/`, which `src/routes.rs` calls inside
+    the signed-in group, one line per module in name order;
+  - a record's tab is one line of `resources/js/lib/record-tabs.ts`, in
+    name order, whose `order` places it in the header and whose title is
+    the `tab` word of the page's own section;
+  - a word the sidebar, the breadcrumbs or a notice needs goes into `nav`
+    or `notices` of `lang/`, whose keys stand in name order.
 
 ## 3. Patient data, each rule held by a test
 
@@ -84,3 +99,9 @@ FerroEHR Viewer.
   machine's.
 - **Every page is checked on its CI screenshots against the canvas**
   before its pull request merges, and improved where it differs.
+- **A pull request that adds or changes a page refreshes the book's
+  screenshots in the same change.** `scripts/site/console-screens.sh RUN_ID`
+  copies that pull request's own `console-screens` captures, light and dark,
+  into `website/book/src/viewer/img/`, and the book's viewer page that
+  describes the screen shows it there. A screen that no longer exists loses
+  its image.

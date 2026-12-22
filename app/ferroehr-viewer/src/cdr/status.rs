@@ -22,7 +22,7 @@ use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The header that carries a write's `AUDIT_DETAILS` (ITS-REST 1.1.0
 /// overview, "openehr-version and openehr-audit-details").
-const AUDIT_DETAILS: &str = "openehr-audit-details";
+pub const AUDIT_DETAILS: &str = "openehr-audit-details";
 
 /// Why a reason cannot travel in the `openehr-audit-details` header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
