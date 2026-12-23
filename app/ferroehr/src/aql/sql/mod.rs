@@ -424,6 +424,8 @@ struct Builder<'a> {
     /// (RM common master06 §Version Identification), which is not stored in the
     /// canonical fragment.
     vo_alias: BTreeMap<usize, String>,
+    /// The `version` alias of each `VERSION` source (keyed by source id): the
+    /// one its contained object opened, or its own when it contains nothing.
     version_vo: BTreeMap<usize, String>,
     /// The head aliases joined ahead of their version row, whose scope adds
     /// only its predicates (`head::HeadPlacement::Joined`).

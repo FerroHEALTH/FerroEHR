@@ -471,6 +471,27 @@ fn version_time_committed_predicate_refuses_an_unknown_suffix() {
     );
 }
 
+/// A `VERSION` with no class below it reads the version rows themselves
+/// (QUERY master03 §Containment leaves the containment optional), under the
+/// head row every other version is read under, and no node row.
+#[test]
+fn a_version_without_a_class_reads_the_version_rows() {
+    let sql = build_sql("SELECT v/uid/value FROM EHR e CONTAINS VERSION v");
+    assert!(sql.contains(r#""version" AS "v1""#), "{sql}");
+    assert!(
+        sql.contains(r#""v1_head"."trunk_head_sys_version""#),
+        "{sql}"
+    );
+    assert!(sql.contains(r#""v1"."ehr_id" = "e0"."id""#), "{sql}");
+    assert!(!sql.contains(r#""node""#), "{sql}");
+    let every = build_sql("SELECT v/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]");
+    assert!(
+        !every.contains(r#""v1_head"."trunk_head_sys_version""#),
+        "{every}"
+    );
+    assert!(every.contains(r#""v1_head"."restricted_at""#), "{every}");
+}
+
 #[test]
 fn version_field_in_select() {
     let ir = plan_ok(

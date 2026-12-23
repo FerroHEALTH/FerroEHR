@@ -222,6 +222,7 @@ mod service_aql;
 mod service_aql_attestation;
 mod service_aql_class_predicate;
 mod service_aql_demographic;
+mod service_aql_every_class;
 mod service_aql_sum_amount;
 mod service_aql_temporal_binding;
 mod service_aql_terminology;
