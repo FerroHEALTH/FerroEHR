@@ -407,6 +407,12 @@ hs_lookup_records() {
   done
 }
 
+# The page object of the Inertia page on stdin: the JSON its document embeds
+# (Inertia protocol, The Page Object).
+hs_page_object() {
+  tr -d '\n' | sed -nE 's/.*<script data-page="app" type="application\/json">//p' | sed 's/<\/script>.*//'
+}
+
 # Answers the page FerroSMART's console draws for the challenge at `url` as a
 # browser that runs no script does, by posting its form: the subject `subject`
 # in the patient picker when the app asks for a patient, and every scope
@@ -420,7 +426,7 @@ hs_consent() {
   # A case that reads the page itself names a file for it.
   if [[ -n "${HS_CONSENT_PAGE:-}" ]]; then printf '%s' "$page" > "$HS_CONSENT_PAGE"; fi
   token="$(hs_attribute "$page" '<input[^>]*name="_token"[^>]*>' value)"
-  props="$(tr -d '\n' <<<"$page" | sed -nE 's/.*<script data-page="app" type="application\/json">//p' | sed 's/<\/script>.*//')"
+  props="$(hs_page_object <<<"$page")"
   if [[ "$(jq -r '.component // empty' <<<"$props" 2>/dev/null)" != Auth/Consent || -z "$token" ]]; then
     echo "      FerroSMART's console drew no consent form for $user: $(jq -r '.component // empty' <<<"$props" 2>/dev/null)" >&2
     hs_answered
