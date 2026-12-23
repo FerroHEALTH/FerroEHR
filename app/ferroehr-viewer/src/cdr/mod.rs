@@ -231,7 +231,7 @@ impl Failure {
     /// with: `403` for a refused user, the CDR's own when it gave one, else
     /// `502`.
     #[must_use]
-    pub fn answered(&self) -> StatusCode {
+    pub fn answered(self) -> StatusCode {
         match self.kind {
             FailureKind::Forbidden => StatusCode::FORBIDDEN,
             _ => self

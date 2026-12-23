@@ -1,17 +1,19 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! `GET /access-log`: the access log across every record, a page at a time,
-//! and `POST /access-log`: the same page once the CDR verified the log's
-//! chain. `POST /access-log/checkpoint` signs a checkpoint of the log and
+//! `GET /access-log`: the access log across every record, a page at a time.
+//!
+//! `POST /access-log` is the same page once the CDR verified the log's chain.
+//! `POST /access-log/checkpoint` signs a checkpoint of the log and
 //! `POST /access-log/erase` replaces an entry by its tombstone; the CDR admits
 //! both for its admin role alone.
 //!
 //! The days, the filters and the page are the query; no patient and no
-//! accessor is ever in it, and an erasure names its entry in the body. Each patient is read from the patient list by the
-//! EHR id, sent in that search's body. The CDR writes every read of the log
-//! to the log itself. No openEHR specification governs the review: our own
-//! design over the CDR's own extension.
+//! accessor is ever in it, and an erasure names its entry in the body. Each
+//! patient is read from the patient list by the EHR id, sent in that search's
+//! body. The CDR writes every read of the log to the log itself. No openEHR
+//! specification governs the review: our own design over the CDR's own
+//! extension.
 
 use std::collections::BTreeSet;
 

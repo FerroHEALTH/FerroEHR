@@ -15,9 +15,9 @@ use crate::views::party::value_text;
 /// The rows of `set` as CSV.
 ///
 /// Text is written as it is, a number and a truth value as JSON writes them,
-/// an absent value as nothing, a whole measured value as the pages write it
-/// ([`measured`]) and any other value as its JSON. Text a
-/// spreadsheet would run as a formula gets a `'` before it, so the CSV of
+/// an absent value as nothing, a whole measured value as the pages write it,
+/// such as `< 5 mg/L`, and any other value as its JSON. Text a spreadsheet
+/// would run as a formula gets a `'` before it, so the CSV of
 /// such a cell differs from the CDR's; its JSON result set never does.
 #[must_use]
 pub fn csv(set: &ResultSet) -> String {

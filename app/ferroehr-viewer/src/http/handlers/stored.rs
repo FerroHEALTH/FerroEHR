@@ -97,20 +97,18 @@ pub(crate) fn pattern(
     mode: Mode,
     version: Option<&str>,
 ) -> laravel::Result<Option<VersionPattern>> {
-    let version = version.map(str::trim);
-    Ok(match mode {
-        Mode::Latest => None,
-        Mode::Prefix => match version.map(str::parse) {
-            Some(Ok(prefix @ (VersionPattern::Major(_) | VersionPattern::MajorMinor(..)))) => {
-                Some(prefix)
-            }
-            _ => invalid!(version => "prefix"),
-        },
-        Mode::Exact => match version.map(str::parse::<QueryVersion>) {
-            Some(Ok(version)) => Some(VersionPattern::Exact(version)),
-            _ => invalid!(version => "exact"),
-        },
-    })
+    // NOTE: ITS-REST 1.1.0, Query API, version: text that is no version pattern is refused below, in the words of its mode.
+    let posted = version.and_then(|version| version.trim().parse::<VersionPattern>().ok());
+    match (mode, posted) {
+        (Mode::Latest, _) => Ok(None),
+        (
+            Mode::Prefix,
+            Some(posted @ (VersionPattern::Major(_) | VersionPattern::MajorMinor(..))),
+        )
+        | (Mode::Exact, Some(posted @ VersionPattern::Exact(_))) => Ok(Some(posted)),
+        (Mode::Prefix, _) => invalid!(version => "prefix"),
+        (Mode::Exact, _) => invalid!(version => "exact"),
+    }
 }
 
 /// The stored query `name` with its versions, or the not-found page when

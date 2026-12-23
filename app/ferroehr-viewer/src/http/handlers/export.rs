@@ -95,7 +95,7 @@ impl std::fmt::Debug for StoredInput {
 ///
 /// # Errors
 /// Fails validation with `aql` for a text that is no AQL; a refusal or a
-/// failure of the CDR is answered as [`file`] says.
+/// failure of the CDR is answered under its own status.
 pub async fn ad_hoc(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
@@ -116,7 +116,7 @@ pub async fn ad_hoc(
 /// # Errors
 /// Fails with a `404` for a name outside the grammar and validation with
 /// `version` for a version or prefix outside the grammar its mode takes; a
-/// refusal or a failure of the CDR is answered as [`file`] says.
+/// refusal or a failure of the CDR is answered under its own status.
 pub async fn stored(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,

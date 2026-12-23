@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The access log review over a `wiremock` CDR: a page of the access log
-//! across the CDR (`GET {extensions}admin/access-log`), each patient read
+//! The access log review over a `wiremock` CDR.
+//!
+//! A page of the access log across the CDR (`GET
+//! {extensions}admin/access-log`), each patient read
 //! from the patient list by EHR id, the verification of the chain
 //! (`POST {extensions}admin/access-log/verify`), the signed checkpoints and
 //! the erasure of an entry.
