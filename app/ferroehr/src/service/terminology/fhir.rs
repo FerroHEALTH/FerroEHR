@@ -130,6 +130,42 @@ pub enum TermExistence {
     Unverifiable(&'static str),
 }
 
+/// Whether a code is in a value set: the server's verdict, or that it gave none.
+///
+/// A code the server judged and refused is wrong, and a code nobody could judge
+/// is unchecked. The two are never the same: only the second is what
+/// `[terminology] on_error` decides about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Membership {
+    /// The value set holds the code.
+    Member,
+    /// The value set does not hold the code, or its code system does not know it.
+    NotMember,
+    /// No verdict, and why.
+    Unchecked(Unchecked),
+}
+
+/// Why nobody could say whether a code is in its value set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unchecked {
+    /// The server did not answer, or answered with a fault.
+    Unreachable,
+    /// The server does not know the value set or the code's terminology; the
+    /// answer does not say which.
+    UnknownToServer,
+}
+
+impl Unchecked {
+    /// The reason as one token.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unreachable => "unreachable",
+            Self::UnknownToServer => "unknown-to-server",
+        }
+    }
+}
+
 impl FhirTerminologyProvider {
     /// Build the client from `[terminology]`, with the
     /// client-credentials token source attached when `oauth` is set.
@@ -250,6 +286,25 @@ impl FhirTerminologyProvider {
     fn not_found(&self, what: &str, id: &str) -> ServiceError {
         tracing::debug!(server = %self.endpoint, what, id, "terminology lookup: not found");
         ServiceError::not_found(Missing::VersionedObject, format!("{what} '{id}' not found"))
+    }
+
+    /// Whether the value set `value_set_id` holds `code` of `system`, told apart
+    /// from a question the server could not answer (FHIR R4B
+    /// `ValueSet/$validate-code`).
+    ///
+    /// A fault is on the trace record already, so it is a reason here and no error.
+    pub async fn membership(&self, system: &str, value_set_id: &str, code: &str) -> Membership {
+        if code.is_empty() {
+            return Membership::NotMember;
+        }
+        match self.judge(value_set_id, system, code).await {
+            Ok(Ok(true)) => Membership::Member,
+            Ok(Ok(false) | Err(Absence::UnknownCode)) => Membership::NotMember,
+            Ok(Err(Absence::UnknownSystem | Absence::Unclassified)) => {
+                Membership::Unchecked(Unchecked::UnknownToServer)
+            }
+            Err(_traced) => Membership::Unchecked(Unchecked::Unreachable),
+        }
     }
 
     /// `value_set_validate` → FHIR `ValueSet/$validate-code`.
@@ -480,6 +535,16 @@ impl FhirTerminologyProvider {
         _system: &str,
         _code: &str,
         _at_date: Option<String>,
+    ) -> std::future::Ready<Result<Result<bool, Absence>, ServiceError>> {
+        match self.wire {}
+    }
+
+    /// Unreachable: no provider exists without the `fhir` feature.
+    fn judge(
+        &self,
+        _value_set_url: &str,
+        _system: &str,
+        _code: &str,
     ) -> std::future::Ready<Result<Result<bool, Absence>, ServiceError>> {
         match self.wire {}
     }

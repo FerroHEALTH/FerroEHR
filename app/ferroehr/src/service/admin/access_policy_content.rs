@@ -36,6 +36,7 @@ use crate::access_policy::care::CareFacts;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::service::demographic::template::{TemplateFit, fit, refusal};
+use crate::service::terminology::fhir::Membership;
 
 /// The RM class of a policy, the root class its template must have.
 const RM_CLASS: &str = "ACCESS_POLICY";
@@ -390,24 +391,26 @@ impl FerroEhrService {
         // NOTE: draft access control package, Terminology, Codes from Other Terminologies: an HL7
         // code system goes to a FHIR server by its canonical URL, the uri `system` takes.
         let system = hl7::canonical_url(terminology).unwrap_or(terminology);
-        match server.value_set_validate(system, url, code, None).await {
-            Ok(true) => None,
-            Ok(false) => Some(InvariantViolation::at(
+        match server.membership(system, url, code).await {
+            Membership::Member => None,
+            Membership::NotMember => Some(InvariantViolation::at(
                 path,
                 format!("{terminology}::{code} is not in the value set {url}"),
             )),
-            Err(error) if server.fail_on_error() => Some(InvariantViolation::at(
-                path,
-                format!(
-                    "the value set {url} could not be checked and terminology.on_error is \
+            Membership::Unchecked(reason) if server.fail_on_error() => {
+                Some(InvariantViolation::at(
+                    path,
+                    format!(
+                        "the value set {url} could not be checked and terminology.on_error is \
                      `refuse`: {}",
-                    error.message()
-                ),
-            )),
-            Err(error) => {
+                        reason.as_str()
+                    ),
+                ))
+            }
+            Membership::Unchecked(reason) => {
                 tracing::warn!(
                     value_set = %url,
-                    error = %error.message(),
+                    reason = reason.as_str(),
                     "an access policy value set could not be checked; accepting the code \
                      (terminology.on_error is `accept`)"
                 );

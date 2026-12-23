@@ -1,0 +1,1 @@
+- A code the terminology server says does not exist is refused, whatever `terminology.on_error` is set to. A server that answered so with an error status was read as "could not be checked", and the code was stored. The reverse is told apart too: a `false` the server gives because it does not know the code system or the value set no longer counts as a verdict on the code.

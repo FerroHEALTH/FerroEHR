@@ -16,7 +16,7 @@
 //!
 //! `openehr_sdt::flat::validation::collect_constraint_binding_checks` walks the
 //! COMPOSITION against its `WebTemplate` and returns one
-//! [`ConstraintBindingCheck`] per bound coded value present in the instance.
+//! [`ConstraintBindingCheck`](openehr_sdt::flat::validation::ConstraintBindingCheck) per bound coded value present in the instance.
 //! Each check is resolved against the one terminology server with the
 //! `value_set_validate` call, i.e. FHIR `ValueSet/$validate-code`.
 //!
@@ -25,10 +25,10 @@
 //! - No terminology server configured (the default): no check is collected
 //!   and behaviour is byte-identical to a deployment without this module.
 //! - Resolved and the code is a member: accepted.
-//! - Resolved and the code is not a member: a [`ValidationKind::Terminology`]
+//! - Resolved and the code is not a member, or its terminology does not know it: a [`ValidationKind::Terminology`]
 //!   violation, `422`. It is a constraint violation rather than a service
 //!   failure, so `on_error` does not apply.
-//! - Unresolvable (server down, `5xx`, unknown value set): governed by
+//! - Unresolvable (server down, `5xx`, unknown value set or terminology): governed by
 //!   `[terminology] on_error` — fail-closed rejects the composition, fail-open (the
 //!   default) accepts it and logs a warning.
 //!
@@ -37,13 +37,11 @@
 //! deployment aligns the two in its terminology-server configuration — our own
 //! design/extension.
 
-use openehr_sdt::flat::validation::ConstraintBindingCheck;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_sdt::rm_instance::{ValidationKind, ValidationMessage};
 
-use crate::error::ServiceError;
 use crate::service::FerroEhrService;
-use crate::service::terminology::fhir::FhirTerminologyProvider;
+use crate::service::terminology::fhir::Membership;
 
 impl FerroEhrService {
     /// Resolve every archetype constraint binding this COMPOSITION triggers
@@ -72,9 +70,14 @@ impl FerroEhrService {
         }
         let mut out = Vec::new();
         for check in checks {
-            match resolve_binding(server, &check).await {
-                Ok(true) => {}
-                Ok(false) => out.push(ValidationMessage {
+            let asked = server.membership(
+                &check.instance_terminology,
+                &check.query_uri,
+                &check.instance_code,
+            );
+            match asked.await {
+                Membership::Member => {}
+                Membership::NotMember => out.push(ValidationMessage {
                     path: check.path.clone(),
                     message: format!(
                         "code '{}' (terminology '{}') is not in the value set bound to \
@@ -87,7 +90,7 @@ impl FerroEhrService {
                     ),
                     kind: ValidationKind::Terminology,
                 }),
-                Err(e) => {
+                Membership::Unchecked(reason) => {
                     if server.fail_on_error() {
                         out.push(ValidationMessage {
                             path: check.path.clone(),
@@ -96,7 +99,7 @@ impl FerroEhrService {
                                  resolved and terminology.on_error is `refuse`: {}",
                                 check.ac_code,
                                 check.query_uri,
-                                e.message(),
+                                reason.as_str(),
                             ),
                             kind: ValidationKind::Terminology,
                         });
@@ -105,7 +108,7 @@ impl FerroEhrService {
                             ac_code = %check.ac_code,
                             query_uri = %check.query_uri,
                             terminology = %check.binding_terminology,
-                            error = %e.message(),
+                            reason = reason.as_str(),
                             "constraint-binding value set unresolved; accepting the composition \
                              (terminology.on_error is `accept`)"
                         );
@@ -115,22 +118,6 @@ impl FerroEhrService {
         }
         out
     }
-}
-
-/// Ask the terminology server whether the instance code is a member of the
-/// value set the binding names.
-async fn resolve_binding(
-    server: &FhirTerminologyProvider,
-    check: &ConstraintBindingCheck,
-) -> Result<bool, ServiceError> {
-    server
-        .value_set_validate(
-            &check.instance_terminology,
-            &check.query_uri,
-            &check.instance_code,
-            None,
-        )
-        .await
 }
 
 #[cfg(test)]
@@ -151,6 +138,7 @@ mod tests {
 
     use super::*;
     use crate::service::terminology::config::TerminologyServerConfig;
+    use crate::service::terminology::fhir::FhirTerminologyProvider;
 
     const BOUND_VS: &str = "http://vs.example/blood-group";
     const SNOMED: &str = "http://snomed.info/sct";
@@ -341,6 +329,84 @@ mod tests {
             violations[0].message.contains("on_error"),
             "the refusal names the posture that caused it, got {}",
             violations[0].message
+        );
+    }
+
+    /// A `$validate-code` server that gives `status` and `body` to every question.
+    async fn answering(status: u16, body: Value) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/ValueSet/$validate-code"))
+            .respond_with(ResponseTemplate::new(status).set_body_json(body))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    /// An `OperationOutcome` with one issue of the `tx-issue-type` `code`.
+    fn tx_issue(code: &str) -> Value {
+        json!({
+            "resourceType": "OperationOutcome",
+            "issue": [{"severity": "error", "code": "code-invalid", "details": {"coding": [{
+                "system": "http://hl7.org/fhir/tools/CodeSystem/tx-issue-type",
+                "code": code
+            }]}}]
+        })
+    }
+
+    /// A code the server says does not exist is wrong, however it says so: it is
+    /// refused under either setting, and never stored as "not checked".
+    #[tokio::test]
+    async fn a_code_its_terminology_does_not_know_is_refused_under_either_setting() {
+        let ts = answering(422, tx_issue("invalid-code")).await;
+        for fail_on_error in [false, true] {
+            let violations = service(&ts.uri(), fail_on_error)
+                .await
+                .constraint_binding_violations(
+                    Submitted::Canonical(&coded_instance("nonsense")),
+                    &bound_template(),
+                )
+                .await;
+            assert_eq!(violations.len(), 1, "fail_on_error = {fail_on_error}");
+            assert!(
+                violations[0].message.contains("is not in the value set"),
+                "{}",
+                violations[0].message
+            );
+        }
+    }
+
+    /// A `false` the server gives because it does not know the code system or the
+    /// value set is no verdict on the code, so the setting decides.
+    #[tokio::test]
+    async fn a_question_the_server_cannot_judge_is_no_refusal_of_the_code() {
+        let ts = answering(
+            200,
+            json!({
+                "resourceType": "Parameters",
+                "parameter": [
+                    {"name": "result", "valueBoolean": false},
+                    {"name": "message", "valueString": "the code system could not be found"},
+                    {"name": "issues", "resource": tx_issue("not-found")}
+                ]
+            }),
+        )
+        .await;
+        let composition = coded_instance("278149003");
+        let kept = service(&ts.uri(), false)
+            .await
+            .constraint_binding_violations(Submitted::Canonical(&composition), &bound_template())
+            .await;
+        assert_eq!(kept, Vec::<ValidationMessage>::new());
+        let refused = service(&ts.uri(), true)
+            .await
+            .constraint_binding_violations(Submitted::Canonical(&composition), &bound_template())
+            .await;
+        assert_eq!(refused.len(), 1);
+        assert!(
+            refused[0].message.contains("unknown-to-server"),
+            "the refusal says nobody judged the code: {}",
+            refused[0].message
         );
     }
 
