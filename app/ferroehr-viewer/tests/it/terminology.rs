@@ -9,7 +9,7 @@
 
 use laravel::testing::MakesHttpRequests as _;
 use serde_json::Value;
-use wiremock::matchers::{method, path, query_param, query_param_is_missing};
+use wiremock::matchers::{method, path, path_regex, query_param, query_param_is_missing};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer};
@@ -127,6 +127,7 @@ async fn a_term_that_is_a_code_opens_its_concept() {
 async fn a_refusal_is_drawn_with_its_status() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     Mock::given(method("GET"))
+        .and(path_regex(format!("^{TERMINOLOGY}/")))
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
         .await;

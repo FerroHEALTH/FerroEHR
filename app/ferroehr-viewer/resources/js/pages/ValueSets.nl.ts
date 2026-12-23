@@ -7,6 +7,9 @@ import type * as en from './ValueSets.en';
 export const valueSetList: typeof en.valueSetList = {
     title: 'Waardenlijsten',
     line: 'De waardenlijsten van de terminologieserver, en die van de openEHR-terminologie zelf.',
+    unserved: {
+        '404': 'De terminologie-uitbreiding van het CDR staat uit. De beheerder zet haar aan met api.terminology.',
+    },
     from: 'Van',
     server: 'Terminologieserver',
     openehr: 'openEHR-terminologie',

@@ -93,7 +93,7 @@ export default function ValueSetsPage({ sets }: Readonly<{ sets: ValueSets }>) {
                         {t.search}
                     </Button>
                 </form>
-                {listing.state === 'failed' ? <FailureNote failure={listing.failure} /> : null}
+                {listing.state === 'failed' ? <FailureNote failure={listing.failure} explain={t.unserved} /> : null}
                 {read && read.rows.length === 0 ? <p className="text-muted-foreground text-sm">{t.none}</p> : null}
                 {read && read.rows.length > 0 ? (
                     <Card className="overflow-x-auto py-0">

@@ -5,6 +5,9 @@
 export const valueSetList = {
     title: 'Value sets',
     line: 'The value sets the terminology server holds, and the openEHR terminology’s own.',
+    unserved: {
+        '404': 'The terminology extension of the CDR is off. Its operator turns it on with api.terminology.',
+    } as Record<string, string>,
     from: 'Held by',
     server: 'Terminology server',
     openehr: 'openEHR terminology',

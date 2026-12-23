@@ -95,6 +95,8 @@ export const answers: Answer[] = [
             ...(next < listed.length ? { cursor: String(next) } : {}),
         });
     }),
+    // A CDR whose terminology extension is off, as it is by default, serves none of these routes.
+    get('extensions/v1/terminology/openehr/value_set', problem({ status: 404, title: 'Not Found' })),
     get(/extensions\/v1\/terminology\/fhir\/value_set\/([^/]+)\/count/, ({ parts }) =>
         json({ count: parts[0]?.endsWith('-3') ? null : 4 }),
     ),

@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The terminology pages: `GET /terminology` looks a code or a text up,
-//! `GET /terminology/hierarchy` walks a concept's parents and children and
-//! tests one code under another, and `GET /terminology/value-sets` lists the
-//! value sets.
+//! The terminology pages.
+//!
+//! `GET /terminology` looks a code or a text up, `GET /terminology/hierarchy`
+//! walks a concept's parents and children and tests one code under another,
+//! and `GET /terminology/value-sets` lists the value sets.
 //!
 //! A code, a text of a terminology and a value set are no patient data, so
 //! they travel in the address and a page can be linked.

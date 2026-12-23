@@ -65,3 +65,9 @@ test('the value sets, a page at a time, and one of them', async ({ page }) => {
     await expect(page.getByRole('cell', { name: 'Life threatening' })).toBeVisible();
     await expect(page.getByLabel('Code system')).toHaveValue('http://example.org/fhir/CodeSystem/severity');
 });
+
+test('the page says that the terminology extension of the CDR is off', async ({ page }) => {
+    await page.goto('/terminology/value-sets?from=openehr');
+    await expect(page.getByText('The terminology extension of the CDR is off.', { exact: false })).toBeVisible();
+    await capture(page, 'value-sets-off');
+});

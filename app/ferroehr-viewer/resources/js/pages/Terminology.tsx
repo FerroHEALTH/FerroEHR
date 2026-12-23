@@ -186,7 +186,7 @@ export default function Terminology({ terminology }: Readonly<{ terminology: Loo
                         <section className="flex min-w-0 flex-[3_1_30rem] flex-col gap-2">
                             <h2 className="text-base font-semibold">{t.matches}</h2>
                             {matches.state === 'failed' ? (
-                                <FailureNote failure={matches.failure} />
+                                <FailureNote failure={matches.failure} explain={t.unserved} />
                             ) : (
                                 <>
                                     {matches.value.total === null ? null : (

@@ -53,6 +53,8 @@ x-hospital-env: &hospital-env
   FERROEHR__AUTHZ__RBAC__ROLE_ISSUERS: ferrosmart
   FERROEHR__AUTHZ__RBAC__ENABLED: "true"
   FERROEHR__AUDIT__PURPOSE_CODES: TREAT,ETREAT
+  # The viewer's terminology pages read this extension, which is off by default.
+  FERROEHR__API__TERMINOLOGY: "true"
   FERROEHR__AUTHZ__GRANTS__ALLOWED: commit_composition,query_system_wide,scim_provision,hold_scopes,access_service,write_access_policy,write_care_relationship
   FERROEHR__AUTH__SMART__DISCOVERY: "true"
   FERROEHR__AUTH__DESCRIBED_ISSUER: ferrosmart

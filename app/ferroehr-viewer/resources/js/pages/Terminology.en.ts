@@ -5,6 +5,9 @@
 export const lookUp = {
     title: 'Terminology',
     line: 'Look a code up in the terminology server the CDR validates coded text against.',
+    unserved: {
+        '404': 'The CDR does not know this code system, or its terminology extension is off (api.terminology).',
+    } as Record<string, string>,
     term: 'Code or text',
     look: 'Look up',
     matches: 'Matches',

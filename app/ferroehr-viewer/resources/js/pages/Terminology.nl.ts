@@ -7,6 +7,9 @@ import type * as en from './Terminology.en';
 export const lookUp: typeof en.lookUp = {
     title: 'Terminologie',
     line: 'Zoek een code op in de terminologieserver waartegen het CDR gecodeerde tekst valideert.',
+    unserved: {
+        '404': 'Het CDR kent dit codesysteem niet, of de terminologie-uitbreiding staat uit (api.terminology).',
+    },
     term: 'Code of tekst',
     look: 'Opzoeken',
     matches: 'Gevonden',

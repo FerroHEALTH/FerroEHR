@@ -3,7 +3,7 @@
 The terminology pages read the CDR's own terminology extension, which answers
 for the openEHR terminology itself and asks the terminology server for every
 other one. The extension is off by default: until the CDR runs with
-`FERROEHR__API__TERMINOLOGY=true`, these pages show its `404`. See
+`FERROEHR__API__TERMINOLOGY=true`, it answers `404` and these pages say so. See
 [Terminology servers](../beyond-core/terminology.md).
 
 ## Looking a code up
