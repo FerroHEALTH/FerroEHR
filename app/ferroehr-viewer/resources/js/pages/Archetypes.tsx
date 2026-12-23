@@ -139,6 +139,7 @@ export default function ArchetypesPage({ archetypes }: Readonly<{ archetypes: Ar
                     }
                     rowActions={(row) => [{ id: 'open', label: t.open, href: archetypeHref(row.id) }]}
                     optionalColumns={['concept', 'templates', 'lifecycle', 'uploaded']}
+                    hiddenColumns={[]}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
                     empty={

@@ -5,10 +5,19 @@ import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
 
-test('the archetype list', async ({ page }) => {
+test('the archetype list', async ({ page }, info) => {
     await page.goto('/archetypes');
     await expect(page.getByRole('heading', { level: 1, name: 'Archetypes' })).toBeVisible();
     await expect(page.getByText('In development')).toBeVisible();
+    if (info.project.name !== 'phone')
+        await expect(page.getByRole('columnheader')).toContainText([
+            'Archetype id',
+            'Concept',
+            'ADL',
+            'Templates',
+            'Lifecycle',
+            'Uploaded',
+        ]);
     await capture(page, 'archetypes');
 });
 
