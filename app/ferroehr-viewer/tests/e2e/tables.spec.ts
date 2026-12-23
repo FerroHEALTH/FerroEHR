@@ -79,9 +79,9 @@ async function check(page: Page, path: string, name: string) {
     await page.goto(path);
     await page.waitForLoadState('networkidle');
     await expect(page.locator('table').first()).toBeVisible();
-    await page.screenshot({ path: `screens/tables/${name}.png` });
+    await page.screenshot({ path: `screens/tables/${name}.png`, animations: 'disabled' });
     await scrollToTheCorner(page);
-    await page.screenshot({ path: `screens/tables/${name}-scrolled.png` });
+    await page.screenshot({ path: `screens/tables/${name}-scrolled.png`, animations: 'disabled' });
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     expect.soft(wide, 'the page is no wider than its screen').toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
     expect.soft(await lost(page)).toEqual([]);

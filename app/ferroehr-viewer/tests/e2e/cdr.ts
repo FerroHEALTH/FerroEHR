@@ -51,6 +51,12 @@ async function body(request: IncomingMessage): Promise<string> {
     return Buffer.concat(chunks).toString('utf8');
 }
 
+/** The one value of the header `name`, or empty. */
+function header(request: IncomingMessage, name: string): string {
+    const value = request.headers[name];
+    return typeof value === 'string' ? value : '';
+}
+
 /** The request as an answer reads it. */
 async function asked(request: IncomingMessage, url: URL): Promise<Asked> {
     const text = await body(request);
@@ -67,6 +73,8 @@ async function asked(request: IncomingMessage, url: URL): Promise<Asked> {
         search: url.searchParams,
         accept: request.headers.accept ?? '',
         ifMatch: request.headers['if-match'] ?? '',
+        purpose: header(request, 'x-purpose-of-use'),
+        reason: header(request, 'x-access-reason'),
         body: text,
         aql: query && { q: query.q, parameters: query.query_parameters ?? {} },
     };
