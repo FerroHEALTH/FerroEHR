@@ -26,7 +26,7 @@ import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
-import { magnitudeWriter } from '@/lib/magnitude';
+import { useReadingWords } from '@/lib/reading';
 import { readComposition, type Reading, type UnitSymbols } from '@/lib/rm';
 import type { FrameProps } from '@/types/global';
 import type { CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
@@ -113,7 +113,16 @@ function ReadingView({ reading }: Readonly<{ reading: Reading }>) {
                             items={entry.lines.map((line, at) => ({
                                 id: `${index}-${at}`,
                                 label: line.label,
-                                value: line.value,
+                                value: (
+                                    <span className="flex flex-col gap-0.5">
+                                        <span className="whitespace-pre-line">{line.value}</span>
+                                        {line.notes.map((note) => (
+                                            <span key={note} className="text-muted-foreground text-xs">
+                                                {note}
+                                            </span>
+                                        ))}
+                                    </span>
+                                ),
                             }))}
                         />
                     ) : (
@@ -195,9 +204,9 @@ export default function RecordComposition({
 }>) {
     const t = useViewerMessages().composition;
     const { moment } = useFormat();
-    const write = magnitudeWriter(useLocale());
+    const how = useReadingWords(units);
     const shown = composition.state === 'read' ? composition.value : null;
-    const reading = shown?.document ? readComposition(shown.document, units, write) : null;
+    const reading = shown?.document ? readComposition(shown.document, how) : null;
     const latest = revisions.state === 'read' ? revisions.value[0]?.number : undefined;
     const line = [
         reading?.facts.template ? fill(t.templateLine, { template: reading.facts.template }) : null,
