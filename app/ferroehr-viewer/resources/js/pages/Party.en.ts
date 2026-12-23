@@ -37,3 +37,17 @@ export const party = {
     versionsNote: 'Parties are versioned like compositions; an older version stays readable.',
     logged: 'Your view of this party is logged.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    party: 'Party',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        party: typeof party;
+    }
+    interface PageNav {
+        party: string;
+    }
+}

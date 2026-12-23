@@ -578,6 +578,9 @@ fn build(
     if node.has_input() {
         return build_leaf(node, sim, path);
     }
+    if is_interval_value(node) && is_null_flavoured(sim) {
+        return Ok(None);
+    }
     let interval;
     let node = if is_interval_input(node, sim) {
         interval = WebTemplateNode {
@@ -692,6 +695,10 @@ fn apply_container_attrs(
     history_origin: &mut Option<String>,
 ) -> Result<(), FlatError> {
     for (seg, child) in &sim.children {
+        // The ELEMENT around an interval takes its own family from [`place`].
+        if is_interval_value(node) && is_element_level(seg) {
+            continue;
+        }
         if seg.starts_with('_') {
             apply_rm_attr(obj, seg, &child.occurrences, base_name(&node.rm_type), path)?;
             continue;
@@ -720,6 +727,12 @@ fn apply_container_attrs(
         return Err(FlatError::UnknownPath(format!("{path}/{seg}")));
     }
     Ok(())
+}
+
+/// Whether `node` is a DV_INTERVAL whose bounds are nodes of their own: a data
+/// value that is walked as a container.
+fn is_interval_value(node: &WebTemplateNode) -> bool {
+    base_name(&node.rm_type) == "DV_INTERVAL"
 }
 
 /// Whether a leaf is a value-less ELEMENT: no datum, a `/_null_flavour`

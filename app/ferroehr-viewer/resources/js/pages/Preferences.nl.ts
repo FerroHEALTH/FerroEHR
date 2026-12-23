@@ -11,3 +11,13 @@ export const preferences: typeof en.preferences = {
     purposeLine: 'Het CDR legt het vast bij alles wat u leest en schrijft.',
     noPurpose: 'Zoals de locatie het opgeeft',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    preferences: 'Voorkeuren',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    preferencesSaved: 'Uw voorkeuren zijn in deze browser bewaard.',
+};

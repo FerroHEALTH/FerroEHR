@@ -39,3 +39,23 @@ export const tags = {
         target: 'The tag names no object the CDR knows.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    tags: 'Tags',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    tagRemoved: 'The CDR removed the tag.',
+    tagSet: 'The CDR set the tag.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        tags: typeof tags;
+    }
+    interface PageNav {
+        tags: string;
+    }
+}

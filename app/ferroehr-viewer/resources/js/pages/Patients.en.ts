@@ -36,3 +36,17 @@ export const patients = {
     tooBroad: 'This search matches too many patients. Give more of the name or the date of birth.',
     count: { one: '{count} EHR', other: '{count} EHRs' },
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    patients: 'Patients',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        patients: typeof patients;
+    }
+    interface PageNav {
+        patients: string;
+    }
+}

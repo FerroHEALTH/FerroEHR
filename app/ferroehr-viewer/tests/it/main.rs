@@ -43,6 +43,7 @@ mod contributions;
 mod dashboard;
 #[cfg(test)]
 mod directory;
+mod edited;
 #[cfg(test)]
 mod ehrs;
 #[cfg(test)]

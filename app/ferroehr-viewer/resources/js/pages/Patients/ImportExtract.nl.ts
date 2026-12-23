@@ -48,3 +48,13 @@ export const importExtract: typeof en.importExtract = {
         unread: 'Het bestand kon niet worden gelezen. Kies het opnieuw.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    importExtract: 'EHR Extract importeren',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    extractImported: 'Het CDR heeft het EHR Extract geïmporteerd.',
+};

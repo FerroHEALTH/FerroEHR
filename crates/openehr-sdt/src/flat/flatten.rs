@@ -158,6 +158,7 @@ fn walk<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out: &mut SimNode) {
     map::emit::emit_rm_attrs(rm, base_name(&node.rm_type), out);
 
     let names = name_fallback(node);
+    let claimed = claimed_names(node);
     for (index, child) in node.children.iter().enumerate() {
         // master05 §ACTIVITY `/action_archetype_id`, §ACTION `/time` and
         // §OBSERVATION `/history_origin` are written by `emit_direct_rm_paths`.
@@ -168,7 +169,8 @@ fn walk<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out: &mut SimNode) {
                 | ("OBSERVATION", "history_origin", Some(true))
         );
         if !covered_by_ctx(node, child) && !direct {
-            walk_child(node, index, child, rm, out, &names);
+            let claimed = claimed.get(index).map_or_default(Vec::as_slice);
+            walk_child(node, index, child, rm, out, (&names, claimed));
         }
     }
     emit_direct_rm_paths(node, rm, out);
@@ -186,6 +188,24 @@ fn name_fallback(node: &WebTemplateNode) -> Cow<'_, rmpath::NameFallback> {
     }
 }
 
+/// The names the siblings of each child of `node` claim, read from the walk
+/// plan when the node has one ([`rmpath::claimed_names`]).
+fn claimed_names(node: &WebTemplateNode) -> Cow<'_, [rmpath::ClaimedNames]> {
+    if let Some(plan) = &node.walk {
+        return Cow::Borrowed(&plan.claimed_names);
+    }
+    let paths: Vec<_> = node
+        .children
+        .iter()
+        .map(|c| rmpath::relative(&node.aql_path, &c.aql_path))
+        .collect();
+    Cow::Owned(rmpath::claimed_names(&paths))
+}
+
+/// The name rules of one child's path: the id-only fallback of its parent,
+/// and the names its siblings claim at each step.
+type NameRules<'a> = (&'a rmpath::NameFallback, &'a [Vec<String>]);
+
 /// Emits every occurrence of one template child under its simplified slot.
 ///
 /// Choice alternatives share one `aqlPath`, so an occurrence emits only under
@@ -196,7 +216,7 @@ fn walk_child<'a, I: Instance<'a>>(
     child: &WebTemplateNode,
     rm: I,
     out: &mut SimNode,
-    names: &rmpath::NameFallback,
+    names: NameRules<'_>,
 ) {
     let rel = rmpath::child_segments(node, index, child);
     let in_choice = child.alt_json_id.is_some()
@@ -245,7 +265,8 @@ fn shadowed_by_earlier_alternative(node: &WebTemplateNode, child: &WebTemplateNo
 }
 
 /// One emitted occurrence of a template child: the RM value plus the wrapping
-/// `ELEMENT`, which owns the `master05 §ELEMENT` `_`-attribute rows.
+/// `ELEMENT`, which owns the `master05 §ELEMENT` `_`-attribute rows, when no
+/// template node of its own stands above the value and writes them.
 struct Occurrence<I> {
     /// `None` for a value-less ELEMENT (RM data_structures §ELEMENT
     /// `Inv_null_flavour_indicated`).
@@ -262,10 +283,10 @@ fn occurrences_of<'a, I: Instance<'a>>(
     rm: I,
     rel: &[openehr_rm::v1_2::paths::PathSegment],
     in_choice: bool,
-    names: &rmpath::NameFallback,
+    names: NameRules<'_>,
 ) -> Vec<Occurrence<I>> {
     let Some(wrappers) = value_step_owners(child, rm, rel, names) else {
-        return rmpath::resolve_matched(rm, rel, names)
+        return rmpath::resolve_matched(rm, rel, names.0, names.1)
             .into_iter()
             .filter(|value| !in_choice || type_matches(*value, &child.rm_type))
             .map(|value| Occurrence {
@@ -274,10 +295,13 @@ fn occurrences_of<'a, I: Instance<'a>>(
             })
             .collect();
     };
+    // An ELEMENT with several value types is a node of its own, whose walk wrote
+    // its `_` rows; its value is the one step below it (#8042).
+    let compacted = rel.len() > 1;
     wrappers
         .into_iter()
         .filter_map(|wrapper| {
-            let element = (wrapper.rm_type() == Some("ELEMENT")).then_some(wrapper);
+            let element = (compacted && wrapper.rm_type() == Some("ELEMENT")).then_some(wrapper);
             match wrapper.attr("value") {
                 Some(value) if !in_choice || type_matches(value, &child.rm_type) => {
                     Some(Occurrence {
@@ -302,19 +326,20 @@ fn occurrences_of<'a, I: Instance<'a>>(
         .collect()
 }
 
-/// The RM nodes owning the final `value` step of an ELEMENT-wrapped leaf, or
-/// `None` for a plain value-driven resolution.
+/// The RM nodes owning the final `value` step of an ELEMENT-wrapped value, a
+/// leaf or an interval whose bounds are nodes, or `None` for a plain
+/// value-driven resolution.
 fn value_step_owners<'a, I: Instance<'a>>(
     child: &WebTemplateNode,
     rm: I,
     rel: &[openehr_rm::v1_2::paths::PathSegment],
-    names: &rmpath::NameFallback,
+    names: NameRules<'_>,
 ) -> Option<Vec<I>> {
-    if !child.has_input() {
+    if !child.has_input() && base_name(&child.rm_type) != "DV_INTERVAL" {
         return None;
     }
     let (last, parents) = rel.split_last()?;
-    (last.attribute == "value").then(|| rmpath::resolve_matched(rm, parents, names))
+    (last.attribute == "value").then(|| rmpath::resolve_matched(rm, parents, names.0, names.1))
 }
 
 /// Whether the template-child walk already emitted a child realizing RM

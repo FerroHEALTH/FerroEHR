@@ -70,3 +70,26 @@ export const legalMarks = {
     ehrHold: 'EHR-wide hold',
     objectsHeld: 'Objects held',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    legalMarks: 'Legal marks',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    compositionHeld: 'The CDR holds the composition from the person.',
+    compositionReleased: 'The CDR released the composition to the person.',
+    objectionRecorded: 'The CDR recorded the objection.',
+    restrictionLifted: 'The CDR lifted the restriction.',
+    restrictionPlaced: 'The CDR placed the restriction.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        legalMarks: typeof legalMarks;
+    }
+    interface PageNav {
+        legalMarks: string;
+    }
+}
