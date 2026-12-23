@@ -41,6 +41,7 @@ const shell: ShellWords = {
         title: 'Sandbox:',
         open: { one: '{count} productiewaarborg staat open.', other: '{count} productiewaarborgen staan open.' },
         rule: 'Deze omgeving mag geen echte patiëntgegevens bevatten.',
+        review: 'Bekijken',
     },
     notices: {
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
