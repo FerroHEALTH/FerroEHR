@@ -49,7 +49,7 @@ impl std::fmt::Debug for WholeLog {
 impl Cdr {
     /// Reads every record of the record's access log up to `to`, the subject's
     /// own reads of their log among them, page after page of
-    /// `GET {api}ehr/{ehr_id}/access_log`.
+    /// `GET {extensions}ehr/{ehr_id}/access_log`.
     ///
     /// Each page is a read the log records too, so every page ends at `to`:
     /// without it the records would shift from one page to the next.
@@ -70,7 +70,7 @@ impl Cdr {
             request.query("offset", whole.entries.len());
             request.query("fetch", PAGE_ROWS);
             let page: WholeLog = self
-                .answer(&self.api, request, credential, StatusCode::OK)
+                .answer(&self.extensions, request, credential, StatusCode::OK)
                 .await?
                 .json()
                 .map_err(|source| CdrError::Call { source })?;
