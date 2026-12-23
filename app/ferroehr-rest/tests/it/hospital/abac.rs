@@ -13,6 +13,7 @@
 use http::StatusCode;
 use serde_json::{Value, json};
 
+use crate::common;
 use crate::common::{BASE, EXT};
 use crate::hospital::build::{directive, eva_directives, eva_lifted_directives, settle, world};
 use crate::hospital::ledger::{Expect, Ledger};
@@ -310,7 +311,8 @@ async fn the_mental_health_note_is_refused_to_dr_jansen_and_read_by_dr_smit() {
 
 /// What `caller` is answered of the note `world.mental` on each route that
 /// names it or could list it, by the route: the status, the headers and the
-/// body, without the date, the request's id and the instance id that names it.
+/// body, without the date, the request's id, the instance id that names it and
+/// the time a query's answer was made.
 async fn reaches(
     world: &World,
     caller: &str,
@@ -339,22 +341,35 @@ async fn reaches(
         }
         answers.push((route, answer.status, lasting(&answer), body));
     }
-    let (rows, answer) = queried(world, caller, Some("TREAT")).await;
+    let (_, answer) = queried(world, caller, Some("TREAT")).await;
+    let mut result = answer.json();
+    let created = result["meta"]
+        .as_object_mut()
+        .and_then(|meta| meta.remove("_created"));
+    assert!(created.is_some(), "the time of the answer: {}", answer.body);
     answers.push((
         "a query".to_owned(),
         answer.status,
         lasting(&answer),
-        json!(rows),
+        result,
     ));
     answers
 }
 
 /// The headers of `answer` that do not differ from one request to the next.
+///
+/// The `Content-Length` is held to the body it comes with and left out: the
+/// time in a query's answer is written without its trailing zeros, so two
+/// answers alike in all else can differ by a byte.
+#[track_caller]
 fn lasting(answer: &Answer) -> Vec<String> {
+    if let Some(length) = common::header(&answer.headers, "content-length") {
+        assert_eq!(length, answer.body.len().to_string(), "{}", answer.body);
+    }
     let mut headers: Vec<String> = answer
         .headers
         .iter()
-        .filter(|(name, _)| !["date", "x-request-id"].contains(&name.as_str()))
+        .filter(|(name, _)| !["date", "x-request-id", "content-length"].contains(&name.as_str()))
         .map(|(name, value)| format!("{name}: {value:?}"))
         .collect();
     headers.sort_unstable();
