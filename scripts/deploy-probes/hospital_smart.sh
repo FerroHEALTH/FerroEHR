@@ -44,6 +44,8 @@ HS_USER_SCOPE="openid user/composition-*.cruds user/aql-*.cruds user/template-*.
 # shellcheck disable=SC2034 # read by hospital.sh
 HS_SYSTEM_SCOPE="system/composition-*.cruds system/aql-*.cruds system/template-*.r"
 HS_PATIENT_SCOPE="openid launch/patient patient/composition-*.crs patient/aql-*.rs"
+# The scopes an app that registered itself may hold.
+HS_SELF_SCOPE="openid launch/patient patient/composition-*.rs"
 
 hs_dir() { printf '%s' "$PROBE_TMP/ferrosmart"; }
 
@@ -83,6 +85,12 @@ assurance_minimum = "none"
 [ferrosmart.interaction]
 url = "$HS_CONSOLE/interaction"
 client_id = "ferrosmart-console"
+
+# An app may register itself for patient scopes, as SMART App Launch 2.2.0
+# recommends (Register App with EHR); P-HOSP-SELF-REGISTERED does.
+[ferrosmart.registration]
+open = true
+scope = "$HS_SELF_SCOPE"
 
 [ferrosmart.database]
 url_file = "/run/secrets/ferrosmart_database_url"
@@ -407,8 +415,10 @@ hs_lookup_records() {
 # FerroSMART docs/architecture.md §13.34). Prints the redirect back to the app.
 hs_consent() {
   local user="$1" url="$2" subject="${3:-}" ehr="${4:-}" page props token challenge found location offered
-  page="$(curl -sS -c "$HS_JAR" -b "$HS_JAR" "$url")"
+  page="$(curl -sS -c "$HS_JAR" -b "$HS_JAR" -H 'Accept-Language: en' "$url")"
   printf '%s' "$page" > "$HS_JAR.console"
+  # A case that reads the page itself names a file for it.
+  if [[ -n "${HS_CONSENT_PAGE:-}" ]]; then printf '%s' "$page" > "$HS_CONSENT_PAGE"; fi
   token="$(hs_attribute "$page" '<input[^>]*name="_token"[^>]*>' value)"
   props="$(tr -d '\n' <<<"$page" | sed -nE 's/.*<script data-page="app" type="application\/json">//p' | sed 's/<\/script>.*//')"
   if [[ "$(jq -r '.component // empty' <<<"$props" 2>/dev/null)" != Auth/Consent || -z "$token" ]]; then
@@ -512,6 +522,16 @@ hs_code_flow() {
   curl -s "$HS_ISSUER/token" --data-urlencode grant_type=authorization_code --data-urlencode "code=$code" \
     --data-urlencode "redirect_uri=$HS_REDIRECT" --data-urlencode "client_id=$HS_APP" \
     --data-urlencode "code_verifier=$verifier"
+}
+
+# Registers an app named `name` at FerroSMART without an administrator (RFC
+# 7591 §3, open registration) and prints the client id it is given.
+hs_self_register() {
+  local name="$1"
+  jq -nc --arg name "$name" --arg redirect "$HS_REDIRECT" --arg scope "$HS_SELF_SCOPE" \
+    '{client_name: $name, token_endpoint_auth_method: "none", redirect_uris: [$redirect], scope: $scope,
+      grant_types: ["authorization_code"]}' \
+    | curl -s -H "$HS_JSON" "$HS_ISSUER/register" --data-binary @- | jq -r '.client_id // empty' 2>/dev/null
 }
 
 # A professional's token through the app.
