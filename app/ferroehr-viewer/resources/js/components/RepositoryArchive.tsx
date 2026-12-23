@@ -116,7 +116,7 @@ export function RepositoryArchive() {
         <Field>
             <FieldLabel htmlFor={id}>{label}</FieldLabel>
             <Select items={items} value={value} onValueChange={(picked) => set(String(picked ?? ''))}>
-                <SelectTrigger id={id} className="w-full">
+                <SelectTrigger id={id} className="w-full data-placeholder:text-foreground">
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
