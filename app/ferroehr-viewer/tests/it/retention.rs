@@ -100,7 +100,11 @@ async fn the_page_lists_the_register_and_names_each_due_patient() {
         .equals("retention.rules.value.0.jurisdiction", "NL")
         .equals("retention.rules.value.0.period", "20 years")
         .equals("retention.rules.value.1.anchor", "majority")
-        .equals("retention.rules.value.2.category", "medical_images")
+        .equals("retention.rules.value.2.category", "Medical-Imaging")
+        .equals(
+            "retention.rules.value.3.category",
+            "urn:oid:2.999.7.1|occupational_exposure_surveillance",
+        )
         .equals("retention.due.state", "read")
         .equals("retention.due.value.more", false)
         .equals("retention.due.value.rows.0.subject.state", "known")

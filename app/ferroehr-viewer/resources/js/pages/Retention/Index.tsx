@@ -279,7 +279,9 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                                     { label: t.ground, value: rule.source },
                                                 ]}
                                             >
-                                                <KeyText text={appliesTo(rule)} />
+                                                <span className="wrap-anywhere">
+                                                    <KeyText text={appliesTo(rule)} />
+                                                </span>
                                             </TableCell>
                                             <TableCell phone="under" oneLine className="tabular-nums">
                                                 {rule.period}

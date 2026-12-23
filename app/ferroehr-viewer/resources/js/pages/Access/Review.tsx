@@ -128,10 +128,13 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
                         </span>
                     );
                 }
+                const who = words.who(listed.accessor);
+                const standing = words.standing(listed.accessor);
+                // A patient who reads their own log has no name here, so both lines would say the same.
                 return (
                     <span className="flex min-w-0 flex-col">
-                        <span className="font-medium">{words.who(listed.accessor)}</span>
-                        <span className="text-muted-foreground text-xs">{words.standing(listed.accessor)}</span>
+                        <span className="font-medium">{who}</span>
+                        {standing === who ? null : <span className="text-muted-foreground text-xs">{standing}</span>}
                     </span>
                 );
             },
