@@ -1463,8 +1463,9 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         ],
         flag: "no its-rest operation governs this",
         // 9 + the ADL 1.4 to ADL 2 conversion of a stored archetype (#4655) + the
-        // two archetype summary lists (#7896).
-        operations: 12,
+        // two archetype summary lists (#7896) + the ADL 2 archetype upload and read
+        // (#7943).
+        operations: 14,
     },
     NonSpecFamily {
         // The ADL 1.4 to ADL 2 conversion of a stored operational template;
