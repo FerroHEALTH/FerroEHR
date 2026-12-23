@@ -50,6 +50,7 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
     const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
     const [filter, setFilter] = useState('');
     const [namespaces, setNamespaces] = useState<string[]>([]);
+    const [parameters, setParameters] = useState<string[]>([]);
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const [deleting, setDeleting] = useState<StoredListed | null>(null);
     const all = queries.state === 'read' ? queries.value : [];
@@ -58,10 +59,12 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
     const rows = all.filter(
         (row) =>
             (namespaces.length === 0 || namespaces.includes(namespaceOf(row))) &&
+            (parameters.length === 0 || parameters.some((name) => row.parameters.includes(name))) &&
             (term === '' || row.qualified.toLowerCase().includes(term)),
     );
     const shown = rows.slice(page.index * page.size, (page.index + 1) * page.size);
     const kinds = [...new Set(all.map(namespaceOf))].sort();
+    const taken = [...new Set(all.flatMap((row) => row.parameters))].sort();
 
     const columns: DataTableColumn<StoredListed>[] = [
         {
@@ -146,25 +149,46 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
                         placeholder: t.filter,
                     }}
                     filters={
-                        <DataTableFacet
-                            title={t.namespace}
-                            options={kinds.map((value) => ({
-                                value,
-                                label: value,
-                                count: all.filter((row) => namespaceOf(row) === value).length,
-                            }))}
-                            selected={namespaces}
-                            onChange={(selected) => {
-                                setNamespaces(selected);
-                                setPage({ ...page, index: 0 });
-                            }}
-                            clearLabel={t.clear}
-                        />
+                        <>
+                            <DataTableFacet
+                                title={t.namespace}
+                                options={kinds.map((value) => ({
+                                    value,
+                                    label: value,
+                                    count: all.filter((row) => namespaceOf(row) === value).length,
+                                }))}
+                                selected={namespaces}
+                                onChange={(selected) => {
+                                    setNamespaces(selected);
+                                    setPage({ ...page, index: 0 });
+                                }}
+                                clearLabel={t.clear}
+                            />
+                            <DataTableFacet
+                                title={t.parameters}
+                                options={taken.map((name) => ({
+                                    value: name,
+                                    label: `$${name}`,
+                                    count: all.filter((row) => row.parameters.includes(name)).length,
+                                }))}
+                                selected={parameters}
+                                onChange={(selected) => {
+                                    setParameters(selected);
+                                    setPage({ ...page, index: 0 });
+                                }}
+                                clearLabel={t.clear}
+                            />
+                        </>
                     }
                     onSortingChange={() => undefined}
                     onPageChange={setPage}
                     rowActions={(row) => [
                         { id: 'run', label: t.run, href: storedHref(row.qualified, 'run') },
+                        {
+                            id: 'open',
+                            label: t.openInQuery,
+                            href: `/queries/aql?from=${encodeURIComponent(row.qualified)}`,
+                        },
                         { id: 'versions', label: t.versions, href: storedHref(row.qualified, 'versions') },
                         { id: 'copy', label: t.copyName, onSelect: () => copyQualified(row.qualified, t.copied) },
                         { id: 'delete', label: t.deleteVersion, destructive: true, onSelect: () => setDeleting(row) },

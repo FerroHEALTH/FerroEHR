@@ -26,6 +26,7 @@ export const cohort: typeof en.cohort = {
     none: 'Voeg een criterium toe om de dossiers te tellen die eraan voldoen.',
     matching: 'Dossiers die voldoen',
     of: 'van {total} EPD’s',
+    counted: 'geteld om {time}',
     notCounted: 'Nog niet geteld',
     fewerThan: 'minder dan {n}',
     small: 'Aantallen onder de 10 staan er als "minder dan 10".',

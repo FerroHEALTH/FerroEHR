@@ -26,7 +26,7 @@ const OPERATIONAL: &str =
     "/ferroehr/rest/openehr/v1/definition/template/adl1.4/Example%20vital%20signs.v1";
 
 /// The AQL the builder writes for each shape (`resources/js/lib/build.test.ts`).
-const WRITTEN: [&str; 3] = [
+const WRITTEN: [&str; 4] = [
     "SELECT\n  c/context/start_time/value AS time,\n  \
      o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic,\n  \
      c/uid/value AS uid\nFROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]\n  \
@@ -45,6 +45,14 @@ const WRITTEN: [&str; 3] = [
     "SELECT\n  DISTINCT e/ehr_id/value AS ehr_id\n\
      FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]\n\
      WHERE c/archetype_details/template_id/value = $template",
+    "SELECT\n  COUNT(c/uid/value) AS n\n\
+     FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]\n  \
+     CONTAINS (OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] AND \
+     OBSERVATION o2[openEHR-EHR-OBSERVATION.body_weight.v2])\n\
+     WHERE c/archetype_details/template_id/value = $template\n  \
+     AND (o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1 AND \
+     (o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude < $v2 OR \
+     o2/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > $v3))",
 ];
 
 /// A run as the builder posts it.

@@ -4,6 +4,7 @@
 import {
     Button,
     Card,
+    CardAction,
     CardContent,
     CardDescription,
     CardHeader,
@@ -16,8 +17,8 @@ import {
     LoggedNote,
     PageHeader,
 } from '@ferrohealth/ui';
-import { Head, useForm } from '@inertiajs/react';
-import { PlayIcon, SaveIcon } from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { BlocksIcon, PlayIcon, SaveIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { AqlStatus } from '@/components/AqlStatus';
@@ -25,6 +26,7 @@ import { QueryResult } from '@/components/QueryResult';
 import { SaveQueryDialog } from '@/components/SaveQueryDialog';
 import { useViewerMessages } from '@/lang';
 import { checkAql } from '@/lib/aql';
+import { handedOver, handOver, taken, type Handed } from '@/lib/build';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { AqlChecked, NamedPatient, Part, StoredRan } from '@/types/view';
@@ -86,9 +88,11 @@ function Editor({
  */
 export default function Aql({ aql, checked, run, patients }: Readonly<Props>) {
     const t = useViewerMessages().query;
+    const [origin] = useState<Handed | null>(() => (aql === '' ? handedOver('aql') : null));
+    useEffect(taken, []);
     const form = useForm<{ aql: string; parameters: Record<string, string>; page: number }>({
-        aql,
-        parameters: {},
+        aql: origin?.aql ?? aql,
+        parameters: origin?.parameters ?? {},
         page: 0,
     });
     const [live, setLive] = useState<AqlChecked>(checked);
@@ -115,6 +119,7 @@ export default function Aql({ aql, checked, run, patients }: Readonly<Props>) {
         event.preventDefault();
         send(0);
     };
+    const notBuilt = origin === null ? t.notBuilt : text === origin.aql ? null : t.changedByHand;
     const errors: Partial<Record<string, string>> = form.errors;
     return (
         <>
@@ -140,6 +145,24 @@ export default function Aql({ aql, checked, run, patients }: Readonly<Props>) {
                     <Card>
                         <CardHeader>
                             <CardTitle className="font-mono text-sm">{t.file}</CardTitle>
+                            <CardDescription id="aql-origin">{notBuilt}</CardDescription>
+                            <CardAction>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={notBuilt !== null}
+                                    aria-describedby="aql-origin"
+                                    onClick={() => {
+                                        if (!origin) return;
+                                        handOver('build', origin);
+                                        router.get('/queries/build', { template: origin.template });
+                                    }}
+                                >
+                                    <BlocksIcon aria-hidden="true" />
+                                    {t.openInBuild}
+                                </Button>
+                            </CardAction>
                         </CardHeader>
                         <CardContent className="flex flex-col gap-3">
                             <Editor

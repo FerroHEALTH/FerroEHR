@@ -24,6 +24,7 @@ export const cohort = {
     none: 'Add a criterion to count the records that match it.',
     matching: 'Matching records',
     of: 'of {total} EHRs',
+    counted: 'counted {time}',
     notCounted: 'Not counted yet',
     fewerThan: 'fewer than {n}',
     small: 'Counts below 10 show as "fewer than 10".',

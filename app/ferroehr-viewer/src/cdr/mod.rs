@@ -52,6 +52,7 @@ pub mod tags;
 pub mod template;
 pub mod template_compositions;
 pub mod templates;
+pub mod term;
 pub mod units;
 
 use ferrohealth_secret::secret::Secret;

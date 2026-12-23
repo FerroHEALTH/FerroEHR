@@ -13,13 +13,16 @@ template (`GET /definition/template/adl1.4/{template_id}` as
 `application/xml`, ITS-REST 1.1.0 Definition API), the one the composition
 form is built from, each under its archetype root. Add the data points to
 read and the conditions on them, match all or any of the conditions, and
-set the order and the limit.
+set the order and the limit. **Add a group** adds conditions that count as
+one beside the others, each group matching all or any of its own, so you can
+ask for a systolic pressure of 140 or more and either of two other values.
 
 The AQL beside the form is what **Run** sends with `POST /query/aql`. It
 keeps to the template with `$template`, and every value a condition compares
 is a parameter (`$v1`, `$v2` and on), never text in the AQL. The CDR's own
 parser checks it as it changes, and **Save to the CDR** saves it as a stored
-query, as on the AQL page.
+query, as on the AQL page. **Open in AQL** takes the query and its values to
+the AQL page.
 
 ![The query builder with a template, a condition, the AQL it writes and one page of its rows](img/query-build.png)
 
@@ -33,6 +36,11 @@ that it is valid AQL with its `$` parameters, or each place it leaves the
 grammar by line and column. **New query** on the stored queries list opens
 it empty, and **Open in Query** on a stored query opens it with that query's
 latest AQL.
+
+**Open in Build** goes back to the builder's form with a query that came from
+**Build**. The button is off for any other AQL, and once you change the text,
+because the builder reads back only what it wrote; the page says which.
+The query stays in the browser tab's memory on the way, never in an address.
 
 The **Parameters** card has a field for each `$` parameter, bound as on a
 stored query's **Run** tab. **Run** sends `POST /query/aql` with the AQL
@@ -68,7 +76,11 @@ The page counts the EHRs after each criterion, so you see how far each one
 narrows the cohort, against every EHR the CDR holds. The value a result is above
 is typed the way your language writes it: `7.5` in English, `7,5` in Dutch. A count below 10
 shows as "fewer than 10", and so does a count the CDR withholds under its
-own small-cell threshold.
+own small-cell threshold. The page says at what time it counted.
+
+A problem shows its name beside its code, as the CDR's terminology server
+answers it (`GET /terminology/{terminology_id}/term/{code}`). Without a
+terminology server, or for a concept it does not know, the code stands alone.
 
 A problem and a result are counted with one AQL count over the EHRs, which
 **Show the AQL** shows and **Save as stored query** saves. An EHR holds no
@@ -87,15 +99,17 @@ as AQL.
 every stored query the CDR holds, one row per qualified name: its namespace,
 its name, its latest version, how many versions it has, the `$` parameters of
 its latest version and when that version was saved. The filter box narrows
-the list by any part of the qualified name, and **Namespace** narrows it to
-one or more namespaces. The list is the CDR's `GET /definition/query`, read
+the list by any part of the qualified name, **Namespace** narrows it to
+one or more namespaces, and **Parameters** to the queries that take one of
+the parameters you pick. The list is the CDR's `GET /definition/query`, read
 with your own credential.
 
 ![The stored queries: each query's namespace, name, latest version, versions, parameters and when it was saved](img/stored-queries.png)
 
 [The same page in the dark theme](img/stored-queries-dark.png)
 
-Each row's menu opens the query's run or its versions, copies its qualified
+Each row's menu opens the query's run, its AQL in the editor (**Open in
+Query**) or its versions, copies its qualified
 name, or deletes its latest version.
 
 ### One stored query

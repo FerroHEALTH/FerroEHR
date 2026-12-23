@@ -46,6 +46,10 @@ type CohortCriterion =
 /** The page's props (`handlers::cohort::show` and `handlers::cohort::count`). */
 type Props = {
     criteria: CohortCriterion[];
+    /** The terminology server's text of each problem's concept it knows, by code. */
+    names: Partial<Record<string, string>>;
+    /** The instant of the counts. */
+    counted: string;
     steps: Part<CohortCounted>[];
     total: Part<number>;
     aql: string | null;
@@ -99,11 +103,13 @@ function posted(draft: Draft): Record<string, unknown> {
 }
 
 /** One criterion's line, as the counts name it. */
-function useLine(): (criterion: CohortCriterion) => string {
+function useLine(names: Props['names']): (criterion: CohortCriterion) => string {
     const t = useViewerMessages().cohort;
     return (criterion) => {
         if (criterion.kind === 'problem')
-            return fill(criterion.subtypes ? t.problemSubtypes : t.problem, { code: criterion.code });
+            return fill(criterion.subtypes ? t.problemSubtypes : t.problem, {
+                code: [criterion.code, names[criterion.code]].filter(Boolean).join(' '),
+            });
         if (criterion.kind === 'result') return fill(t.result, { ...criterion });
         return fill(t.age, { years: criterion.years });
     };
@@ -132,12 +138,14 @@ function Labelled({
 function CriterionRow({
     index,
     draft,
+    names,
     errors,
     onChange,
     onRemove,
 }: Readonly<{
     index: number;
     draft: Draft;
+    names: Props['names'];
     errors: Partial<Record<string, string>>;
     onChange: (draft: Draft) => void;
     onRemove: () => void;
@@ -170,6 +178,9 @@ function CriterionRow({
                 {draft.kind === 'problem' ? (
                     <>
                         {text('code', t.code, 'min-w-40 flex-1', true)}
+                        {names[draft.code.trim()] ? (
+                            <span className="pb-2 text-sm">{names[draft.code.trim()]}</span>
+                        ) : null}
                         <Field orientation="horizontal" className="w-auto pb-2">
                             <Checkbox
                                 id={id('subtypes')}
@@ -202,10 +213,10 @@ function useCount(): (counted: CohortCounted) => string {
 }
 
 /** The counts after each criterion, against the EHRs the CDR holds, each with its bar. */
-function Counts({ criteria, steps, total }: Readonly<Pick<Props, 'criteria' | 'steps' | 'total'>>) {
+function Counts({ criteria, names, counted, steps, total }: Readonly<Omit<Props, 'aql'>>) {
     const t = useViewerMessages().cohort;
-    const { number } = useFormat();
-    const line = useLine();
+    const { number, time } = useFormat();
+    const line = useLine(names);
     const count = useCount();
     const last = steps.at(-1);
     const all = total.state === 'read' ? total.value : null;
@@ -215,7 +226,12 @@ function Counts({ criteria, steps, total }: Readonly<Pick<Props, 'criteria' | 's
             <CardHeader>
                 <CardTitle>{t.matching}</CardTitle>
                 <CardDescription>
-                    {total.state === 'failed' ? null : fill(t.of, { total: all === null ? '-' : number(all) })}
+                    {[
+                        total.state === 'failed' ? null : fill(t.of, { total: all === null ? '-' : number(all) }),
+                        fill(t.counted, { time: time(counted) }),
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
                 </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
@@ -266,7 +282,7 @@ function Counts({ criteria, steps, total }: Readonly<Pick<Props, 'criteria' | 's
  * AQL the counts run. No record is opened: the CDR answers counts only, and with an age among the
  * criteria it counts through its own cohort query, which withholds a small count.
  */
-export default function Cohort({ criteria, steps, total, aql }: Readonly<Props>) {
+export default function Cohort({ criteria, names, counted, steps, total, aql }: Readonly<Props>) {
     const t = useViewerMessages().cohort;
     const form = useForm<{ criteria: Draft[] }>({ criteria: criteria.map(drafted) });
     const [showing, setShowing] = useState(false);
@@ -318,6 +334,7 @@ export default function Cohort({ criteria, steps, total, aql }: Readonly<Props>)
                                         <CriterionRow
                                             index={index}
                                             draft={draft}
+                                            names={names}
                                             errors={errors}
                                             onChange={(changed) => change(index, changed)}
                                             onRemove={() =>
@@ -378,7 +395,7 @@ export default function Cohort({ criteria, steps, total, aql }: Readonly<Props>)
                             </CardContent>
                         </Card>
                     </form>
-                    <Counts criteria={criteria} steps={steps} total={total} />
+                    <Counts criteria={criteria} names={names} counted={counted} steps={steps} total={total} />
                 </div>
                 {aql && showing ? (
                     <Card>

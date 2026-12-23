@@ -24,3 +24,32 @@ test('a query is built from a template and runs', async ({ page }) => {
     await expect(page.getByRole('cell', { name: '131' })).toBeVisible();
     await capture(page, 'query-build');
 });
+
+test('a group of conditions is written in brackets, and the query opens in AQL and back', async ({ page }) => {
+    await page.goto('/queries/build?template=Example+vital+signs.v1');
+    const add = page.getByRole('button', { name: 'Add a condition' });
+    const values = page.getByRole('textbox', { name: 'Value', exact: true });
+    await add.click();
+    await values.fill('140');
+    await page.getByRole('button', { name: 'Add a group' }).click();
+    // The group stands between the query's own conditions and its button to add one more.
+    await add.first().click();
+    await values.nth(1).fill('90');
+    await values.nth(2).fill('100');
+    await expect(page.getByText(/>= \$v1 AND \(.* >= \$v2 OR .* >= \$v3\)\)/)).toBeVisible();
+    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await capture(page, 'query-build-group');
+    await page.getByRole('button', { name: 'Open in AQL' }).click();
+    await expect(page).toHaveURL(/\/queries\/aql$/);
+    const back = page.getByRole('button', { name: 'Open in Build' });
+    await expect(back).toBeEnabled();
+    const editor = page.getByRole('textbox', { name: 'AQL', exact: true });
+    const written = await editor.inputValue();
+    await editor.fill(`${written}\n`);
+    await expect(back).toBeDisabled();
+    await expect(page.getByText('You changed the AQL, so Build no longer has a form for it.')).toBeVisible();
+    await editor.fill(written);
+    await back.click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Build' })).toBeVisible();
+    await expect(values.nth(2)).toHaveValue('100');
+});

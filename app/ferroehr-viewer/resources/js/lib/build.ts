@@ -15,6 +15,9 @@ export type Operator = (typeof OPERATORS)[number];
 /** A condition on a data point: the point by its key, the comparison, the value and its unit. */
 export type Condition = { key: string; op: Operator; value: string; unit: string };
 
+/** Conditions that hold together inside the others: all of them, or any one. */
+export type Group = { all: boolean; conditions: Condition[] };
+
 /** The order of the rows by the composition's start time. */
 export type Order = 'newest' | 'oldest' | 'none';
 
@@ -24,6 +27,8 @@ export type Spec = {
     points: string[];
     conditions: Condition[];
     all: boolean;
+    /** Groups beside the conditions, matched as one condition each. */
+    groups: Group[];
     order: Order;
     limit: string;
 };
@@ -61,10 +66,11 @@ function compared(point: BuildPoint, alias: string): string {
 export function compose(built: Built, spec: Spec): Composed {
     const byKey = new Map(built.points.map((point) => [point.key, point]));
     const selected = spec.shape === 'points' ? spec.points.flatMap((key) => byKey.get(key) ?? []) : [];
-    const conditions = spec.conditions.flatMap((condition) => {
-        const point = byKey.get(condition.key);
-        return point && condition.value.trim() !== '' ? [{ condition, point }] : [];
-    });
+    const filled = (conditions: Condition[]) =>
+        conditions.flatMap((condition) => {
+            const point = byKey.get(condition.key);
+            return point && condition.value.trim() !== '' ? [{ condition, point }] : [];
+        });
     const aliases = new Map<string, string>();
     const roots: { alias: string; rmType: string; archetypeId: string }[] = [];
     const aliasOf = (point: BuildPoint): string => {
@@ -86,15 +92,23 @@ export function compose(built: Built, spec: Spec): Composed {
         return `${compared(point, aliasOf(point))} AS ${name}`;
     });
     const parameters: Record<string, string> = { template: built.id };
-    const clauses = conditions.map(({ condition, point }, index) => {
-        const name = `v${String(index + 1)}`;
+    let written = 0;
+    const clause = ({ condition, point }: { condition: Condition; point: BuildPoint }) => {
+        written += 1;
+        const name = `v${String(written)}`;
         parameters[name] = condition.value.trim();
         const alias = aliasOf(point);
         const compare = `${compared(point, alias)} ${condition.op} $${name}`;
         if (point.rmType !== 'DV_QUANTITY' || point.units.length < 2 || condition.unit === '') return compare;
         parameters[`${name}_unit`] = condition.unit;
         return `(${compare} AND ${alias}/${point.path}/units = $${name}_unit)`;
-    });
+    };
+    const joined = (parts: string[], all: boolean) =>
+        parts.length > 1 ? `(${parts.join(all ? ' AND ' : ' OR ')})` : (parts[0] ?? '');
+    const clauses = [
+        ...filled(spec.conditions).map(clause),
+        ...spec.groups.map((group) => joined(filled(group.conditions).map(clause), group.all)),
+    ].filter((part) => part !== '');
     let select: string;
     if (spec.shape === 'count') select = 'COUNT(c/uid/value) AS n';
     else if (spec.shape === 'ehrs') select = 'DISTINCT e/ehr_id/value AS ehr_id';
@@ -106,8 +120,7 @@ export function compose(built: Built, spec: Spec): Composed {
     if (contained.length === 1) from += `\n  CONTAINS ${contained[0] ?? ''}`;
     else if (contained.length > 1) from += `\n  CONTAINS (${contained.join(' AND ')})`;
     const where = ['c/archetype_details/template_id/value = $template'];
-    if (clauses.length === 1) where.push(clauses[0] ?? '');
-    else if (clauses.length > 1) where.push(`(${clauses.join(spec.all ? ' AND ' : ' OR ')})`);
+    if (clauses.length > 0) where.push(joined(clauses, spec.all));
     const lines = [`SELECT\n  ${select}`, from, `WHERE ${where.join('\n  AND ')}`];
     const ordered = spec.shape === 'points' || spec.shape === 'compositions';
     if (ordered && spec.order !== 'none')
@@ -115,4 +128,27 @@ export function compose(built: Built, spec: Spec): Composed {
     const limit = Number.parseInt(spec.limit, 10);
     if (spec.shape !== 'count' && Number.isInteger(limit) && limit > 0) lines.push(`LIMIT ${String(limit)}`);
     return { aql: lines.join('\n'), parameters };
+}
+
+/** A query on its way between the builder and the AQL page: the form it came from and what that wrote. */
+export type Handed = Composed & { template: string; spec: Spec };
+
+let handed: { to: 'aql' | 'build'; query: Handed } | null = null;
+
+/**
+ * Keeps `query` for the page `to`, which opens next. It stays in this tab's memory: a compared value
+ * can be health data, so it reaches no address and no storage.
+ */
+export function handOver(to: 'aql' | 'build', query: Handed) {
+    handed = { to, query };
+}
+
+/** The query kept for the page `to`, or null. */
+export function handedOver(to: 'aql' | 'build'): Handed | null {
+    return handed?.to === to ? handed.query : null;
+}
+
+/** Forgets the query on its way, once its page has taken it. */
+export function taken() {
+    handed = null;
 }

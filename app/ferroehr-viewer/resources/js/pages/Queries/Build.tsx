@@ -29,8 +29,8 @@ import {
     SegmentedChoice,
 } from '@ferrohealth/ui';
 import { Head, router, useForm } from '@inertiajs/react';
-import { PlayIcon, PlusIcon, SaveIcon, XIcon } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { CodeIcon, PlayIcon, PlusIcon, SaveIcon, XIcon } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 
 import { AqlStatus } from '@/components/AqlStatus';
 import { AqlText } from '@/components/AqlText';
@@ -39,7 +39,19 @@ import { QueryResult } from '@/components/QueryResult';
 import { SaveQueryDialog } from '@/components/SaveQueryDialog';
 import { useViewerMessages } from '@/lang';
 import { checkAql } from '@/lib/aql';
-import { OPERATORS, compose, type Condition, type Operator, type Order, type Shape, type Spec } from '@/lib/build';
+import {
+    OPERATORS,
+    compose,
+    handedOver,
+    handOver,
+    taken,
+    type Condition,
+    type Group,
+    type Operator,
+    type Order,
+    type Shape,
+    type Spec,
+} from '@/lib/build';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { AqlChecked, BuildPoint, Built, NamedPatient, Part, StoredRan } from '@/types/view';
@@ -70,6 +82,7 @@ function started(built: Built | null): Spec {
         points: first ? [first.key] : [],
         conditions: [],
         all: true,
+        groups: [],
         order: 'newest',
         limit: '100',
     };
@@ -111,13 +124,13 @@ function PointSelect({
 
 /** One condition: its data point, its comparison, its value and, for a quantity of more than one unit, its unit. */
 function ConditionRow({
-    index,
+    id,
     condition,
     points,
     onChange,
     onRemove,
 }: Readonly<{
-    index: number;
+    id: string;
     condition: Condition;
     points: readonly BuildPoint[];
     onChange: (condition: Condition) => void;
@@ -130,7 +143,7 @@ function ConditionRow({
         <div className="flex flex-wrap items-center gap-2">
             <div className="w-full min-w-0 sm:w-auto sm:flex-1">
                 <PointSelect
-                    id={`condition-${String(index)}-point`}
+                    id={`${id}-point`}
                     label={t.point}
                     points={points}
                     value={condition.key}
@@ -187,12 +200,106 @@ function ConditionRow({
     );
 }
 
+/** The conditions of the query or of one group: each with its row, whether all or any match, and one more to add. */
+function Conditions({
+    id,
+    legend,
+    points,
+    value,
+    more,
+    onChange,
+    onRemove,
+    children,
+}: Readonly<{
+    id: string;
+    legend: string;
+    points: readonly BuildPoint[];
+    value: Group;
+    /** Whether something else is matched beside the conditions, so that one condition is a choice too. */
+    more?: boolean;
+    onChange: (group: Group) => void;
+    /** Takes the group away, where this is one. */
+    onRemove?: () => void;
+    children?: ReactNode;
+}>) {
+    const t = useViewerMessages().build;
+    const { all, conditions } = value;
+    const first = points[0];
+    return (
+        <FieldSet>
+            <div className="flex flex-wrap items-center gap-3">
+                <FieldLegend variant="label" className="mb-0">
+                    {legend}
+                </FieldLegend>
+                {conditions.length > 1 || (more && conditions.length > 0) ? (
+                    <SegmentedChoice
+                        label={fill(t.matchOf, { legend })}
+                        name={`match-${id}`}
+                        choices={[
+                            { value: 'all', label: t.matchAll },
+                            { value: 'any', label: t.matchAny },
+                        ]}
+                        value={all ? 'all' : 'any'}
+                        onChange={(picked) => onChange({ all: picked === 'all', conditions })}
+                    />
+                ) : null}
+                {onRemove ? (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="ml-auto"
+                        aria-label={fill(t.removePoint, { label: legend })}
+                        onClick={onRemove}
+                    >
+                        <XIcon aria-hidden="true" />
+                    </Button>
+                ) : null}
+            </div>
+            <div className="flex flex-col gap-2">
+                {conditions.map((condition, index) => (
+                    <ConditionRow
+                        key={`${String(index)}:${condition.key}`}
+                        id={`${id}-${String(index)}`}
+                        condition={condition}
+                        points={points}
+                        onChange={(changed) =>
+                            onChange({ all, conditions: conditions.map((old, at) => (at === index ? changed : old)) })
+                        }
+                        onRemove={() => onChange({ all, conditions: conditions.filter((_, at) => at !== index) })}
+                    />
+                ))}
+            </div>
+            {children}
+            <div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!first}
+                    onClick={() =>
+                        first &&
+                        onChange({
+                            all,
+                            conditions: [...conditions, { key: first.key, op: '>=', value: '', unit: '' }],
+                        })
+                    }
+                >
+                    <PlusIcon aria-hidden="true" />
+                    {t.addCondition}
+                </Button>
+            </div>
+        </FieldSet>
+    );
+}
+
 /** The form over one template's data points: what the query returns, what it reads and compares, its order and limit. */
 function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; onChange: (spec: Spec) => void }>) {
     const t = useViewerMessages().build;
     const points = built.points;
     const unused = points.find((point) => !spec.points.includes(point.key));
     const first = points[0];
+    const values = [...spec.conditions, ...spec.groups.flatMap((group) => group.conditions)];
     return (
         <FieldGroup>
             <FieldSet>
@@ -265,63 +372,54 @@ function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; on
                     </div>
                 </FieldSet>
             ) : null}
-            <FieldSet>
-                <div className="flex flex-wrap items-center gap-3">
-                    <FieldLegend variant="label" className="mb-0">
-                        {t.conditions}
-                    </FieldLegend>
-                    {spec.conditions.length > 1 ? (
-                        <SegmentedChoice
-                            label={t.match}
-                            name="match"
-                            choices={[
-                                { value: 'all', label: t.matchAll },
-                                { value: 'any', label: t.matchAny },
-                            ]}
-                            value={spec.all ? 'all' : 'any'}
-                            onChange={(value) => onChange({ ...spec, all: value === 'all' })}
-                        />
-                    ) : null}
-                </div>
-                <div className="flex flex-col gap-2">
-                    {spec.conditions.map((condition, index) => (
-                        <ConditionRow
-                            key={`${String(index)}:${condition.key}`}
-                            index={index}
-                            condition={condition}
+            <Conditions
+                id="condition"
+                legend={t.conditions}
+                points={points}
+                value={{ all: spec.all, conditions: spec.conditions }}
+                more={spec.groups.length > 0}
+                onChange={(changed) => onChange({ ...spec, ...changed })}
+            >
+                {spec.groups.map((group, index) => (
+                    <div key={index} className="rounded-lg border p-3">
+                        <Conditions
+                            id={`group-${String(index)}`}
+                            legend={fill(t.group, { number: index + 1 })}
                             points={points}
+                            value={group}
                             onChange={(changed) =>
                                 onChange({
                                     ...spec,
-                                    conditions: spec.conditions.map((old, at) => (at === index ? changed : old)),
+                                    groups: spec.groups.map((old, at) => (at === index ? changed : old)),
                                 })
                             }
-                            onRemove={() =>
-                                onChange({ ...spec, conditions: spec.conditions.filter((_, at) => at !== index) })
-                            }
+                            onRemove={() => onChange({ ...spec, groups: spec.groups.filter((_, at) => at !== index) })}
                         />
-                    ))}
-                </div>
-                {spec.conditions.length > 0 ? <FieldDescription>{t.valueHint}</FieldDescription> : null}
-                <div>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={!first}
-                        onClick={() =>
-                            first &&
-                            onChange({
-                                ...spec,
-                                conditions: [...spec.conditions, { key: first.key, op: '>=', value: '', unit: '' }],
-                            })
-                        }
-                    >
-                        <PlusIcon aria-hidden="true" />
-                        {t.addCondition}
-                    </Button>
-                </div>
-            </FieldSet>
+                    </div>
+                ))}
+                {values.length > 0 ? <FieldDescription>{t.valueHint}</FieldDescription> : null}
+            </Conditions>
+            <div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!first}
+                    onClick={() =>
+                        first &&
+                        onChange({
+                            ...spec,
+                            groups: [
+                                ...spec.groups,
+                                { all: false, conditions: [{ key: first.key, op: '>=', value: '', unit: '' }] },
+                            ],
+                        })
+                    }
+                >
+                    <PlusIcon aria-hidden="true" />
+                    {t.addGroup}
+                </Button>
+            </div>
             {spec.shape === 'count' ? null : (
                 <div className="grid gap-4 sm:grid-cols-2">
                     {spec.shape === 'ehrs' ? null : (
@@ -372,7 +470,11 @@ export default function Build({ templates, template, built, run, patients }: Rea
     const t = useViewerMessages().build;
     const q = useViewerMessages().query;
     const read = built?.state === 'read' ? built.value : null;
-    const [spec, setSpec] = useState<Spec>(() => started(read));
+    const [spec, setSpec] = useState<Spec>(() => {
+        const back = handedOver('build');
+        return back !== null && back.template === template ? back.spec : started(read);
+    });
+    useEffect(taken, []);
     const [checked, setChecked] = useState<AqlChecked | null>(null);
     const [saving, setSaving] = useState(false);
     const composed = useMemo(() => (read ? compose(read, spec) : null), [read, spec]);
@@ -410,10 +512,25 @@ export default function Build({ templates, template, built, run, patients }: Rea
                     title={t.title}
                     description={t.line}
                     secondary={
-                        <Button type="button" variant="outline" disabled={!valid} onClick={() => setSaving(true)}>
-                            <SaveIcon aria-hidden="true" />
-                            {q.save}
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={composed === null}
+                                onClick={() => {
+                                    if (!composed || !template) return;
+                                    handOver('aql', { ...composed, template, spec });
+                                    router.get('/queries/aql');
+                                }}
+                            >
+                                <CodeIcon aria-hidden="true" />
+                                {t.openAql}
+                            </Button>
+                            <Button type="button" variant="outline" disabled={!valid} onClick={() => setSaving(true)}>
+                                <SaveIcon aria-hidden="true" />
+                                {q.save}
+                            </Button>
+                        </div>
                     }
                     primary={
                         <Button type="submit" disabled={!valid || form.processing}>

@@ -52,3 +52,16 @@ test('the versions of a stored query compared', async ({ page }) => {
     await expect(page.getByText('+ WHERE c/context/start_time/value >= $since')).toBeVisible();
     await capture(page, 'stored-query-versions');
 });
+
+test('the stored queries that take one parameter, and one opened in Query', async ({ page }) => {
+    await page.goto('/queries/stored');
+    await page.getByRole('button', { name: 'Parameters', exact: true }).click();
+    await page.getByRole('option', { name: /\$since/ }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('link', { name: 'latest_blood_pressure', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Row actions' }).first().click();
+    await capture(page, 'stored-queries-menu', { fullPage: false });
+    await page.getByRole('menuitem', { name: 'Open in Query' }).click();
+    await expect(page).toHaveURL(/\/queries\/aql\?from=/);
+    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+});
