@@ -1960,7 +1960,9 @@ Read on the release branch of the FerroEHR release candidate 6.0.0-rc14.
 everything it carried. The facts added since, checked in every text in scope:
 
 - **The image findings:** CVE-2026-120664 in OpenSSL is judged `not_affected` in the `ferroehr` and `ferroehr-viewer` images and `affected` in `ferroehr-postgres`, for an operator who uses LDAP authentication over TLS with `TLS_REQCERT allow`; CVE-2026-144715 in krb5 is judged `not_affected` (#8076). No text in scope describes LDAP authentication of the database.
-- **The viewer's pages bring their own test and message files** (#8067); no page or behaviour changes.
+- **The lists of a record follow the access decision** (#8052): its item tags, its contribution list and total, one contribution by its id, and a cohort query hold only what the caller may read. [Querying with AQL](../querying-aql.md) and [resource walkthroughs](../using-the-api/resources.md) say so, and what [Access control](../access-control.md) says of restricted data, that it reads as absent, now holds for them too.
+- **A tag list has an `ETag` and honours `If-Match`** (#8027); the resource walkthroughs say so and name it FerroEHR's own addition.
+- **The composition form reads and shows a decimal number as the person's language writes it** (#8054); [patients](../viewer/patients.md) says so.
 - **Chart 45.0.0-rc14** carries `appVersion` 6.0.0-rc14.
 
 ### Changed on 2026-12-23, for 6.0.0-rc14
