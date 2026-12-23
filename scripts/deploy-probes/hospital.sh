@@ -1055,9 +1055,11 @@ h_expect() {
 
 # A read of the composition `c` of the EHR `ehr` through instance `n` as `who`
 # declaring `purpose`, asserting the status `code` and, for a 403, the
-# refusal `refusal`; the access-log entry it must write is noted.
+# refusal `refusal`; the access-log entry it must write is noted, naming
+# `logged` where the caller is told another refusal than the one that decided.
 h_read() {
   local n="$1" who="$2" ehr="$3" c="$4" purpose="$5" code="$6" refusal="${7:-}" what="$8"
+  local logged="${9:-$refusal}"
   # An access that rests on the emergency justification, by the emergency
   # physician, names it with its reason (EHDS Art. 11(5)).
   local emergency=false
@@ -1067,7 +1069,8 @@ h_read() {
   case "$code" in
     200) h_expect granted - "$emergency" "$what" ;;
     403) assert_eq "$refusal" "$(h_refusal)" "$what: the refusal code"
-      h_expect refused "$refusal" "$emergency" "$what" ;;
+      assert_not_contains "$H_BODY" "refused-restricted" "$what: a 403 says nothing of a restriction"
+      h_expect refused "$logged" "$emergency" "$what" ;;
     404) assert_not_contains "$(tr '[:upper:]' '[:lower:]' <<<"$H_BODY")" "restrict" \
         "$what: a 404 says nothing of a restriction"
       assert_not_contains "$H_BODY" "refused-" "$what: a 404 names no refusal"
@@ -1292,8 +1295,10 @@ hospital_systems() {
     "the HIE clients read nothing while Eva restricts Gina; once lifted the member reads under her consent and an outside client is refused"
   h_read 1 sys:hie-member "$eva" c_vitals TREAT 404 refused-restricted \
     "the member provider's client while Eva restricts Gina"
-  h_read 2 sys:hie-outside "$eva" c_vitals TREAT 404 refused-restricted \
-    "the outside client while Eva restricts Gina"
+  # Refused with or without the restriction, so it is told the refusal it gets
+  # once Eva lifts it, and the log names the restriction (EHDS Art. 8).
+  h_read 2 sys:hie-outside "$eva" c_vitals TREAT 403 refused-consent-required \
+    "the outside client while Eva restricts Gina" refused-restricted
   h_settings 1 "pt:eva:$eva" "$eva" "$(j_eva_settings "$(h_day 0)" "$(h_day 365)" "" lifted)" \
     || h_fail_call "Eva lifts her restriction against Gina"
   h_read 1 sys:hie-member "$eva" c_vitals TREAT 200 "" "the member provider's client"
@@ -1322,11 +1327,13 @@ hospital_queries() {
   h_query_agrees 1 p:dirk "$eva" ETREAT "c_encounter c_vitals c_mental c_hiv c_diagnosis c_nurse_dx $lab" \
     "Dr. Bakker in an emergency"
   h_query_agrees 2 p:dirk "$eva" TREAT "" "Dr. Bakker without one"
-  # Eva's restriction against Gina binds every system's query (#7365).
+  # Eva's restriction against Gina binds every system's query (#7365): the
+  # member's client, which would read under her consent, is answered as for an
+  # unknown EHR, and the outside client, refused either way, as for any EHR it
+  # may read nothing of (EHDS Art. 8).
   h_rows 1 sys:hie-member "$eva" TREAT >/dev/null
   h_assert_code 404 "the member's client's query scoped to Eva's EHR: ${H_BODY:0:200}"
-  h_count 2 sys:hie-outside "$eva" TREAT >/dev/null
-  h_assert_code 404 "the outside client's COUNT scoped to Eva's EHR: ${H_BODY:0:200}"
+  h_query_agrees 2 sys:hie-outside "$eva" TREAT "" "the outside client"
   probe_done
 }
 
