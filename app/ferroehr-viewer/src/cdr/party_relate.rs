@@ -10,6 +10,7 @@ use openehr_rm::v1_2::data_types::quantity::date_time::dv_date::DvDate;
 use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
 use openehr_rm::v1_2::demographic::party::Party;
 
+use crate::cdr::care_write::day;
 use crate::cdr::party_edit::editable;
 use crate::cdr::party_write::{Referred, relationship};
 
@@ -26,15 +27,7 @@ impl Period {
     /// The `time_validity` of the period, `None` when both ends are open. An
     /// open end is not included (BASE `Interval`, the invariants
     /// `Lower_included_valid` and `Upper_included_valid`).
-    fn validity(self) -> Option<DvInterval<DvDate>> {
-        let day = |date: Date| DvDate {
-            normal_status: None,
-            normal_range: None,
-            other_reference_ranges: None,
-            magnitude_status: None,
-            accuracy: None,
-            value: date.to_string(),
-        };
+    pub(crate) fn validity(self) -> Option<DvInterval<DvDate>> {
         (self.from.is_some() || self.to.is_some()).then(|| DvInterval {
             lower: self.from.map(day),
             upper: self.to.map(day),

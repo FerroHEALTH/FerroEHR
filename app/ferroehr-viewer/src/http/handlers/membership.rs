@@ -17,6 +17,7 @@ use jiff::civil::Date;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
+use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use uuid::Uuid;
 
@@ -24,6 +25,7 @@ use crate::cdr::care_edit::{Written, edited, ended};
 use crate::cdr::care_write::CareRole;
 use crate::cdr::membership::{NewMembership, membership_uid, provisioned, with_role};
 use crate::cdr::parties::{PartyKind, parts};
+use crate::cdr::party_write::Referred;
 use crate::cdr::relationship_change::Resource;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::care_one::cdr_day;
@@ -122,8 +124,10 @@ pub async fn store(
     };
     let membership = NewMembership {
         member,
-        team,
-        kind,
+        team: Referred {
+            uid: HierObjectId::from(team),
+            kind,
+        },
         role: role_of(input.role_text, input.role, input.role_terminology),
         from: input.from,
         until: input.until,

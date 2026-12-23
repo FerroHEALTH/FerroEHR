@@ -13,8 +13,6 @@
 use http::{Method, StatusCode};
 use jiff::civil::Date;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
-use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
-use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
 use openehr_its::rest::client::{ClientError, Request};
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
 use openehr_rm::v1_2::data_structures::representation::element::Element;
@@ -25,10 +23,10 @@ use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use uuid::Uuid;
 
 use crate::cdr::care_edit::take_role;
-use crate::cdr::care_write::{
-    ACCESS, CareRole, DEMOGRAPHIC, access, archetyped, days, details, element, plain,
-};
+use crate::cdr::care_write::{ACCESS, CareRole, archetyped, coded};
 use crate::cdr::parties::{PartyKind, elements, object_id};
+use crate::cdr::party_relate::Period;
+use crate::cdr::party_write::{Referred, element, tree};
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The archetype FerroEHR ships for a membership of a care team.
@@ -48,14 +46,12 @@ const MEMBER_OF: &str = "member_of";
 const ROLE: &str = "id6";
 
 /// A membership to add.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct NewMembership {
     /// The professional's `PERSON`.
     pub member: Uuid,
     /// The team or unit.
-    pub team: Uuid,
-    /// The team's class.
-    pub kind: PartyKind,
+    pub team: Referred,
     /// The role in the team.
     pub role: Option<CareRole>,
     /// The first day.
@@ -64,25 +60,12 @@ pub struct NewMembership {
     pub until: Option<Date>,
 }
 
-/// The reference to the CDR's own party `uid` of `kind`.
-fn reference(uid: Uuid, kind: PartyKind) -> PartyRef {
-    PartyRef {
-        namespace: DEMOGRAPHIC.to_owned(),
-        r#type: kind.class().to_owned(),
-        id: ObjectId::HierObjectId(HierObjectId::from(uid)),
-    }
-}
-
 /// The element that holds `role`.
 fn role_element(role: &CareRole) -> Item {
     element(
         ROLE,
-        plain("Role in the team"),
-        DataValue::DvText(crate::cdr::care_write::coded(
-            &role.text,
-            &role.code,
-            &role.terminology,
-        )),
+        "Role in the team",
+        DataValue::DvText(coded(&role.text, &role.code, &role.terminology)),
     )
 }
 
@@ -92,23 +75,32 @@ impl NewMembership {
     pub fn relationship(&self) -> PartyRelationship {
         let mut items = vec![element(
             "id3",
-            plain("Care relationship code"),
-            DataValue::DvText(access(MEMBER_OF)),
+            "Care relationship code",
+            DataValue::DvText(coded(MEMBER_OF, MEMBER_OF, ACCESS)),
         )];
         items.extend(self.role.as_ref().map(role_element));
         PartyRelationship {
             // NOTE: RM demographic, PARTY_RELATIONSHIP.type() is its name, so the code that makes
             // it a membership stands there as it does in the one the CDR provisions.
-            name: access(MEMBER_OF),
+            name: coded(MEMBER_OF, MEMBER_OF, ACCESS),
             archetype_node_id: ARCHETYPE.to_owned(),
             uid: None,
             links: None,
             archetype_details: Some(Box::new(archetyped(ARCHETYPE, TEMPLATE))),
             feeder_audit: None,
-            details: Some(details(items)),
-            target: reference(self.team, self.kind),
-            time_validity: Some(Box::new(days(self.from, self.until))),
-            source: reference(self.member, PartyKind::Person),
+            details: Some(tree("id2", "details", items)),
+            target: self.team.reference(),
+            time_validity: Period {
+                from: Some(self.from),
+                to: self.until,
+            }
+            .validity()
+            .map(Box::new),
+            source: Referred {
+                uid: HierObjectId::from(self.member),
+                kind: PartyKind::Person,
+            }
+            .reference(),
         }
     }
 }
@@ -262,8 +254,9 @@ mod tests {
     use super::{
         NewMembership, PROVISIONED, membership_uid, provisioned, role, takes_a_role, with_role,
     };
-    use crate::cdr::care_write::{CareRole, PARTICIPATION, plain};
+    use crate::cdr::care_write::{CareRole, PARTICIPATION};
     use crate::cdr::parties::PartyKind;
+    use crate::cdr::party_write::{Referred, text};
 
     /// An invented role.
     fn consultant() -> CareRole {
@@ -278,8 +271,10 @@ mod tests {
     fn stored(role: Option<CareRole>) -> PartyRelationship {
         let sent = NewMembership {
             member: Uuid::from_u128(1),
-            team: Uuid::from_u128(2),
-            kind: PartyKind::Group,
+            team: Referred {
+                uid: Uuid::from_u128(2).into(),
+                kind: PartyKind::Group,
+            },
             role,
             from: date(2026, 12, 23),
             until: None,
@@ -316,7 +311,7 @@ mod tests {
     #[test]
     fn a_plain_name_and_a_teams_own_membership_are_no_persons_membership() {
         let mut plainly = stored(None);
-        plainly.name = plain("member of");
+        plainly.name = text("member of");
         plainly.details = None;
         assert_eq!(None, membership_uid(&plainly));
         let mut teams = stored(None);
@@ -327,7 +322,7 @@ mod tests {
     #[test]
     fn a_membership_its_details_code_is_one_too() {
         let mut rostered = stored(None);
-        rostered.name = plain("care");
+        rostered.name = text("care");
         assert!(membership_uid(&rostered).is_some());
     }
 
@@ -349,7 +344,7 @@ mod tests {
                 if let super::Item::Element(element) = item
                     && element.archetype_node_id == super::ROLE
                 {
-                    element.value = Some(Box::new(super::DataValue::DvText(plain("shift lead"))));
+                    element.value = Some(Box::new(super::DataValue::DvText(text("shift lead"))));
                 }
             }
         }

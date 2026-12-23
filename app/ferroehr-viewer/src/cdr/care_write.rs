@@ -56,7 +56,7 @@ const TEMPLATE: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2.
 pub(crate) const ACCESS: &str = "openehr_access";
 
 /// The namespace of the CDR's own parties.
-pub(crate) const DEMOGRAPHIC: &str = "demographic";
+const DEMOGRAPHIC: &str = "demographic";
 
 /// The code system of a care role the access policy binds no value set for.
 pub const PARTICIPATION: &str = "HL7_ParticipationType";
@@ -124,23 +124,6 @@ pub(crate) fn coded(text: &str, code: &str, terminology: &str) -> DvText {
     })
 }
 
-/// The `code` of the access terminology as a name.
-pub(crate) fn access(code: &str) -> DvText {
-    coded(code, code, ACCESS)
-}
-
-/// The plain text `value`.
-pub(crate) fn plain(value: &str) -> DvText {
-    DvText::DvText(DvTextData {
-        value: value.to_owned(),
-        hyperlink: None,
-        formatting: None,
-        mappings: None,
-        language: None,
-        encoding: None,
-    })
-}
-
 /// What says that a relationship is of `archetype`, valid against its version
 /// `template`.
 pub(crate) fn archetyped(archetype: &str, template: &str) -> Archetyped {
@@ -155,36 +138,10 @@ pub(crate) fn archetyped(archetype: &str, template: &str) -> Archetyped {
     }
 }
 
-/// The `details` of a relationship that hold `items`.
-pub(crate) fn details(items: Vec<Item>) -> ItemStructure {
-    ItemStructure::ItemTree(Box::new(ItemTree {
-        name: plain("details"),
-        archetype_node_id: String::from("id2"),
-        uid: None,
-        links: None,
-        archetype_details: None,
-        feeder_audit: None,
-        items: Some(items),
-    }))
-}
-
-/// The period from the day `from` to the day `until`, both in it, open at its
-/// end when `until` is `None`.
-pub(crate) fn days(from: Date, until: Option<Date>) -> DvInterval<DvDate> {
-    DvInterval {
-        lower: Some(day(from)),
-        upper: until.map(day),
-        lower_unbounded: false,
-        upper_unbounded: until.is_none(),
-        lower_included: true,
-        upper_included: until.is_some(),
-    }
-}
-
-/// The element `name` at `node` that holds `value`.
-pub(crate) fn element(node: &str, name: DvText, value: DataValue) -> Item {
+/// The element at `node` named by the access terminology's `code`.
+fn element(node: &str, code: &str, value: DataValue) -> Item {
     Item::Element(Box::new(Element {
-        name,
+        name: coded(code, code, ACCESS),
         archetype_node_id: node.to_owned(),
         uid: None,
         links: None,
@@ -222,19 +179,41 @@ impl NewCare {
         };
         Body {
             class: "PARTY_RELATIONSHIP",
-            name: access("under_care_of"),
+            name: coded("under_care_of", "under_care_of", ACCESS),
             archetype_node_id: ARCHETYPE,
             archetype_details: archetyped(ARCHETYPE, TEMPLATE),
-            details: details(vec![
-                element("id3", access("care_role"), DataValue::DvText(role)),
-                element("id5", access("provider"), DataValue::DvIdentifier(provider)),
-            ]),
+            details: ItemStructure::ItemTree(Box::new(ItemTree {
+                name: DvText::DvText(DvTextData {
+                    value: String::from("details"),
+                    hyperlink: None,
+                    formatting: None,
+                    mappings: None,
+                    language: None,
+                    encoding: None,
+                }),
+                archetype_node_id: String::from("id2"),
+                uid: None,
+                links: None,
+                archetype_details: None,
+                feeder_audit: None,
+                items: Some(vec![
+                    element("id3", "care_role", DataValue::DvText(role)),
+                    element("id5", "provider", DataValue::DvIdentifier(provider)),
+                ]),
+            })),
             target: PartyRef {
                 namespace: DEMOGRAPHIC.to_owned(),
                 r#type: self.kind.class().to_owned(),
                 id: ObjectId::HierObjectId(HierObjectId::from(self.carer)),
             },
-            time_validity: days(self.from, self.until),
+            time_validity: DvInterval {
+                lower: Some(day(self.from)),
+                upper: self.until.map(day),
+                lower_unbounded: false,
+                upper_unbounded: self.until.is_none(),
+                lower_included: true,
+                upper_included: self.until.is_some(),
+            },
         }
     }
 }
