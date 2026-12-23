@@ -40,8 +40,9 @@ export const access: typeof en.access = {
         categories: 'Categorieën',
         sensitivities: 'Gevoeligheden',
         confidentialities: 'Vertrouwelijkheid',
-        objects: 'Genoemde objecten',
+        objects: 'Documenten',
         episodes: 'Episodes',
+        origins: 'Uit de systemen',
         party: 'Een genoemde partij',
         role: 'Rol',
         relationship: 'Relatie',
@@ -50,7 +51,22 @@ export const access: typeof en.access = {
         organisation_type: 'Soort organisatie',
         caller_kind: 'Soort aanvrager',
     } as Record<string, string>,
+    /** The priority categories of electronic health data (Regulation (EU) 2025/327, Art. 14(1)). */
+    categories: {
+        'Patient-Summaries': 'Patiëntsamenvattingen',
+        'Electronic-Prescriptions': 'Elektronische recepten',
+        'Electronic-Dispensations': 'Elektronische verstrekkingen',
+        'Medical-Imaging': 'Medische beelden en verslagen daarvan',
+        'Laboratory-Reports': 'Laboratoriumuitslagen en andere testuitslagen',
+        'Discharge-Reports': 'Ontslagverslagen',
+    },
     purposes: 'Voor {purposes}',
+    unnamed: '{count} documenten die u niet mag lezen',
+    storedSince: 'opgeslagen sinds {from}',
+    storedBefore: 'opgeslagen voor {until}',
+    exceptFor: 'Behalve {who}',
+    onlyTo: 'Alleen voor {operations}',
+    operations: { read: 'lezen', write: 'schrijven', export: 'exporteren', query: 'zoeken' } as Record<string, string>,
     from: 'Vanaf {from}',
     span: '{from} tot {until}',
     always: 'Altijd',
@@ -70,7 +86,6 @@ export const access: typeof en.access = {
     removeOf: 'Richtlijn {number} verwijderen',
     addDirective: 'Richtlijn toevoegen',
     addTitle: 'Richtlijn toevoegen',
-    addLine: 'De richtlijn dekt het hele dossier en bindt iedereen.',
     name: 'Naam',
     fromDay: 'Van',
     untilDay: 'Tot en met',
@@ -88,6 +103,12 @@ export const access: typeof en.access = {
         effect: 'Een beperking en een opt-out weigeren.',
         period: 'De periode eindigt voordat ze begint.',
         kept: 'Een richtlijn is gewijzigd sinds deze pagina openging. Open haar opnieuw.',
+        covers: 'Kies wat de richtlijn omvat.',
+        gone: 'Iets wat u koos staat niet meer in het CDR. Kies opnieuw.',
+        optOut: 'Een opt-out omvat het hele dossier en noemt niemand.',
+        except: 'Alleen een richtlijn die weigert, kan iemand uitzonderen.',
+        both: 'De richtlijn noemt dezelfde partij en zondert die uit.',
+        party: 'Deze partij kan niet worden genoemd. Kies een persoon, groep, organisatie of apparaat.',
     } as Record<string, string>,
     reasonErrors: {
         reason: 'Zeg waarom de instellingen veranderen.',
@@ -105,4 +126,6 @@ export const nav: typeof en.nav = {
 /** What the shell says once after a write of this page. */
 export const notices: typeof en.notices = {
     accessSaved: 'Het CDR heeft de nieuwe versie van de toegangsinstellingen opgeslagen.',
+    accessSavedCoversNone:
+        'Het CDR heeft de nieuwe versie van de toegangsinstellingen opgeslagen. Een richtlijn over een categorie geldt nu voor geen van de documenten.',
 };

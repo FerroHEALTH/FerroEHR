@@ -56,7 +56,7 @@ const TEMPLATE: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2.
 const ACCESS: &str = "openehr_access";
 
 /// The namespace of the CDR's own parties.
-const DEMOGRAPHIC: &str = "demographic";
+pub(super) const DEMOGRAPHIC: &str = "demographic";
 
 /// The code system of a care role the access policy binds no value set for.
 pub const PARTICIPATION: &str = "HL7_ParticipationType";

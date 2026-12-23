@@ -21,6 +21,19 @@ use uuid::Uuid;
 use crate::cdr::status::version_put;
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
+/// The header by which the CDR names the directives on a category
+/// that cover no composition of the record now.
+const COVERS_NOTHING: &str = "covers-nothing";
+
+/// What the CDR says committed settings cover now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Covering {
+    /// Nothing the CDR warns of.
+    Data,
+    /// A directive on a category covers none of the documents now.
+    NoneOfACategory,
+}
+
 impl Cdr {
     /// Reads the current `EHR_ACCESS` of the EHR `ehr_id`
     /// (`GET {extensions}ehr/{ehr_id}/ehr_access`).
@@ -62,10 +75,12 @@ impl Cdr {
                 .await?,
         )
     }
+
     /// Commits `access` as the new version of the `EHR_ACCESS` of the EHR
     /// `ehr_id`, replacing the version `replaces`, with `audit` as its
     /// `openehr-audit-details` (`PUT {extensions}ehr/{ehr_id}/ehr_access`, the
-    /// CDR's extension shaped on the `EHR_STATUS` update).
+    /// CDR's extension shaped on the `EHR_STATUS` update), and answers what
+    /// the CDR says the new settings cover.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `204`: the `412` of a
@@ -79,15 +94,19 @@ impl Cdr {
         replaces: &str,
         access: &EhrAccess,
         audit: &str,
-    ) -> Result<(), CdrError> {
+    ) -> Result<Covering, CdrError> {
         let request = version_put(format!("/ehr/{ehr_id}/ehr_access"), replaces, access, audit)?;
-        self.answer(
-            &self.extensions,
-            request,
-            credential,
-            StatusCode::NO_CONTENT,
-        )
-        .await
-        .map(drop)
+        let answer = self
+            .answer(
+                &self.extensions,
+                request,
+                credential,
+                StatusCode::NO_CONTENT,
+            )
+            .await?;
+        Ok(match answer.header(COVERS_NOTHING) {
+            Some(_) => Covering::NoneOfACategory,
+            None => Covering::Data,
+        })
     }
 }

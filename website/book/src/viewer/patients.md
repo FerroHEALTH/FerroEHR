@@ -550,8 +550,8 @@ id on the clipboard.
 The **Access** tab at `/patients/{ehr_id}/access` shows the person's access
 settings, the record's `EHR_ACCESS`: each directive with its kind (a
 consent, restriction, opt-out or delegation), whether it permits or denies,
-the data it covers, whom it names, its period and whether an emergency
-overrides it, and the rule that holds where no directive applies. Below it,
+the data it covers, whom it names and leaves out, its period and whether an
+emergency overrides it, and the rule that holds where no directive applies. Below it,
 **Versions** lists every version of the settings. The CDR shows the settings
 only to the parties that may commit them, and settings of another scheme are
 named and not drawn (`GET /ehr/{ehr_id}/ehr_access` and
@@ -563,10 +563,7 @@ named and not drawn (`GET /ehr/{ehr_id}/ehr_access` and
 
 **Edit settings** opens the form that commits the next version on the
 person's instruction. Rename a directive, switch its emergency override,
-remove it, or **Add a directive**: a new directive covers the whole record
-and binds everyone, with its kind, its effect and an optional period from
-one day to another in the site's time zone. A restriction and an opt-out
-always deny. Every other part of a kept directive stays as stored. The
+remove it, or **Add a directive**. Every other part of a kept directive stays as stored. The
 **Note** is the version's audit description. **Commit version N** sends the
 settings with `If-Match` naming the version the form showed, change type
 modification (`PUT /ehr/{ehr_id}/ehr_access` below the extensions path, the
@@ -577,6 +574,57 @@ and says so; any other refusal shows the CDR's status.
 ![The access settings form: the directives with their names, one removed and one added, and the note](img/record-access-edit.png)
 
 [The same page in the dark theme](img/record-access-edit-dark.png)
+
+A new directive says:
+
+- **What it covers:** the whole record, or one of these:
+  - **Categories of data**, such as laboratory and other test results: the
+    priority categories of EHDS Art. 14(1), and the national ones your
+    deployment declares, by their code. The CDR's
+    [category map](../installation/config-audit.md#the-audit-category-register)
+    decides which documents a category holds, and the form says when it holds
+    no kind of document at all.
+  - **Data the access policy marks**, such as mental health: the sensitivities
+    by which the access policy classifies documents, under the names it gives
+    them. The form offers them to whoever may read that policy, and leaves the
+    choice out where the policy classifies nothing.
+  - **Kinds of document**, which are the CDR's templates by their readable names.
+  - **Documents** you pick from the record.
+
+  Beside each category, mark and kind stands how many documents of this record
+  it covers now. A zero reads "None that this covers now": the count can leave
+  out a result a professional has not released to the person yet, so do not read
+  it as "there are no such documents". All but picked documents also cover what
+  is added later. **Only stored from** and
+  **until** narrow it to documents the CDR stored in those days. The viewer
+  checks each choice against the CDR before it saves.
+- **Whom it is about:** everyone, or the parties you find with the search.
+- **Except:** whom a directive that denies leaves out, such as the GP. A
+  permission beside a refusal does not do this, because a refusal wins over
+  every permission.
+- **Its period**, from one day to another in the site's time zone, and whether
+  **an emergency overrides it**.
+
+| Kind | What it does |
+|---|---|
+| Restriction | Hides the data from health professionals. To them it reads as if it does not exist, in a read, a list and a count (EHDS Art. 8). |
+| Consent that denies | Refuses the data, and the caller is told so. |
+| Consent that permits | Admits the caller without a care relationship, as far as their role allows. It lifts no restriction or refusal. |
+| Opt-out | Keeps the whole record out of the health data access services (EHDS Art. 10). |
+| Delegation | Says what a representative may do. |
+
+**Commit version N** first shows in words what changes: who no longer sees
+what, whom that leaves out, and whether an emergency still opens it. With a
+restriction it reminds you to tell the person that hiding data can affect the
+care they get, as EHDS Art. 8 asks.
+
+When a directive on a category covers none of the documents, the CDR saves it
+and the page says so after the save.
+
+The categories come from `GET /access/categories`, the marks from
+`GET /admin/access_policy` and the counts from
+`POST /ehr/{ehr_id}/ehr_access/coverage`, all below the extensions path. No
+openEHR specification governs them: they are the CDR's own extensions.
 
 ## Care
 

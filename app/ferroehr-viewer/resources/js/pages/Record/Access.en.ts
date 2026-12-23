@@ -38,8 +38,9 @@ export const access = {
         categories: 'Categories',
         sensitivities: 'Sensitivities',
         confidentialities: 'Confidentiality',
-        objects: 'Named objects',
+        objects: 'Documents',
         episodes: 'Episodes',
+        origins: 'From the systems',
         party: 'A named party',
         role: 'Role',
         relationship: 'Relationship',
@@ -48,7 +49,22 @@ export const access = {
         organisation_type: 'Organisation type',
         caller_kind: 'Caller kind',
     } as Record<string, string>,
+    /** The priority categories of electronic health data (Regulation (EU) 2025/327, Art. 14(1)). */
+    categories: {
+        'Patient-Summaries': 'Patient summaries',
+        'Electronic-Prescriptions': 'Electronic prescriptions',
+        'Electronic-Dispensations': 'Electronic dispensations',
+        'Medical-Imaging': 'Medical images and their reports',
+        'Laboratory-Reports': 'Laboratory and other test results',
+        'Discharge-Reports': 'Discharge reports',
+    } as Record<string, string>,
     purposes: 'For {purposes}',
+    unnamed: '{count} documents you may not read',
+    storedSince: 'stored since {from}',
+    storedBefore: 'stored before {until}',
+    exceptFor: 'Except {who}',
+    onlyTo: 'Only to {operations}',
+    operations: { read: 'read', write: 'write', export: 'export', query: 'query' } as Record<string, string>,
     from: 'From {from}',
     span: '{from} to {until}',
     always: 'Always',
@@ -68,7 +84,6 @@ export const access = {
     removeOf: 'Remove directive {number}',
     addDirective: 'Add a directive',
     addTitle: 'Add a directive',
-    addLine: 'The directive covers the whole record and binds everyone.',
     name: 'Name',
     fromDay: 'From',
     untilDay: 'Until',
@@ -86,6 +101,12 @@ export const access = {
         effect: 'A restriction and an opt-out deny.',
         period: 'The period ends before it starts.',
         kept: 'A directive changed since this page opened. Open it again.',
+        covers: 'Choose what the directive covers.',
+        gone: 'Something you chose is no longer at the CDR. Choose again.',
+        optOut: 'An opt-out covers the whole record and names nobody.',
+        except: 'Only a directive that denies can leave someone out.',
+        both: 'The directive names and leaves out the same party.',
+        party: 'This party cannot be named. Choose a person, group, organisation or device.',
     } as Record<string, string>,
     reasonErrors: {
         reason: 'Say why the settings change.',
@@ -103,6 +124,8 @@ export const nav = {
 /** What the shell says once after a write of this page. */
 export const notices = {
     accessSaved: 'The CDR saved the new version of the access settings.',
+    accessSavedCoversNone:
+        'The CDR saved the new version of the access settings. A directive on a category covers none of the documents now.',
 };
 
 declare module '@/lang/compose' {
