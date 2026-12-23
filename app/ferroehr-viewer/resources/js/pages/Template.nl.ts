@@ -29,6 +29,7 @@ export const template: typeof en.template = {
     webLine:
         'De webtemplate is de template platgemaakt voor formulieren en het FLAT-formaat. Elk pad hieronder is een sleutel die een FLAT-compositie gebruikt.',
     webCaption: 'De FLAT-paden van de template',
+    noPaths: 'Deze template bevat geen knoop die een compositie vult.',
     type: 'Type',
     occurs: 'Voorkomen',
     unitOrValues: 'Eenheid of waarden',

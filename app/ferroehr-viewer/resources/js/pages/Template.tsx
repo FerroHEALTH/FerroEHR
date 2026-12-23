@@ -6,20 +6,16 @@ import {
     Card,
     CardContent,
     CopyButton,
+    DataTable,
+    type DataTableColumn,
+    type PageSize,
     JsonBlock,
     SegmentedChoice,
-    Table,
-    TableBody,
-    TableCaption,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
     useFormat,
 } from '@ferrohealth/ui';
 import { Head, Link, router } from '@inertiajs/react';
 import { BlocksIcon } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { NodeTree } from '@/components/NodeTree';
@@ -77,6 +73,70 @@ function PathFact({ label, path }: Readonly<{ label: string; path: string }>) {
             <dt className="text-muted-foreground text-xs">{label}</dt>
             <dd className="bg-muted rounded-md p-2 font-mono text-xs break-all">{path}</dd>
         </div>
+    );
+}
+
+/** The FLAT path of every node a composition fills, a page at a time, with its type and constraint. */
+function FlatPaths({
+    leaves,
+    constraint,
+}: Readonly<{ leaves: TemplateNode[]; constraint: (leaf: TemplateNode) => string }>) {
+    const t = useViewerMessages().template;
+    const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
+    const columns: DataTableColumn<TemplateNode>[] = [
+        {
+            id: 'path',
+            header: t.flatPath,
+            enableSorting: false,
+            cell: ({ row }) => (
+                <span className="font-mono text-sm">
+                    {row.original.flatPath.split('/').map((step, index) => (
+                        <Fragment key={index}>
+                            {index > 0 ? (
+                                <>
+                                    /<wbr />
+                                </>
+                            ) : null}
+                            {step}
+                        </Fragment>
+                    ))}
+                </span>
+            ),
+        },
+        {
+            id: 'type',
+            header: t.type,
+            meta: { oneLine: true, phone: 'under' },
+            enableSorting: false,
+            cell: ({ row }) => <span className="font-mono text-xs">{row.original.rmType}</span>,
+        },
+        {
+            id: 'occurs',
+            header: t.occurs,
+            meta: { oneLine: true, phone: 'under' },
+            enableSorting: false,
+            cell: ({ row }) => <span className="tabular-nums">{row.original.occurrences}</span>,
+        },
+        {
+            id: 'constraint',
+            header: t.unitOrValues,
+            meta: { phone: 'under' },
+            enableSorting: false,
+            cell: ({ row }) => constraint(row.original),
+        },
+    ];
+    return (
+        <DataTable
+            caption={t.webCaption}
+            columns={columns}
+            rows={leaves.slice(page.index * page.size, (page.index + 1) * page.size)}
+            rowId={(leaf) => leaf.flatPath}
+            page={{ ...page, total: leaves.length }}
+            sorting={[]}
+            onPageChange={setPage}
+            onSortingChange={() => undefined}
+            empty={<p className="text-muted-foreground text-sm">{t.noPaths}</p>}
+        />
     );
 }
 
@@ -169,31 +229,7 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
                     <>
                         <p className="text-muted-foreground text-sm">{t.webLine}</p>
                         <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                            <Card className="self-start overflow-x-auto py-0">
-                                <Table>
-                                    <TableCaption className="sr-only">{t.webCaption}</TableCaption>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t.flatPath}</TableHead>
-                                            <TableHead>{t.type}</TableHead>
-                                            <TableHead>{t.occurs}</TableHead>
-                                            <TableHead>{t.unitOrValues}</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {nodes
-                                            .filter((leaf) => leaf.leaf)
-                                            .map((leaf) => (
-                                                <TableRow key={leaf.flatPath}>
-                                                    <TableCell className="font-mono text-sm">{leaf.flatPath}</TableCell>
-                                                    <TableCell className="font-mono text-xs">{leaf.rmType}</TableCell>
-                                                    <TableCell className="tabular-nums">{leaf.occurrences}</TableCell>
-                                                    <TableCell>{unitOrValues(leaf)}</TableCell>
-                                                </TableRow>
-                                            ))}
-                                    </TableBody>
-                                </Table>
-                            </Card>
+                            <FlatPaths leaves={nodes.filter((leaf) => leaf.leaf)} constraint={unitOrValues} />
                             <JsonBlock
                                 label={t.json}
                                 maxHeight="28rem"
@@ -206,7 +242,7 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
                                         tree: {
                                             id: nodes[0]?.flatPath,
                                             rmType: nodes[0]?.rmType,
-                                            archetypes: nodes.filter((archetype) => archetype.archetype).length,
+                                            archetypes: row?.archetypes ?? undefined,
                                         },
                                     },
                                     null,

@@ -18,7 +18,7 @@ export const templateCompositions = {
     clear: 'Clear filter',
     open: 'Open composition',
     record: 'Open record',
-    noCard: 'No name',
+    noCard: 'No demographics',
     unnamed: 'Unnamed',
     none: 'No composition uses this template yet.',
     noMatch: 'No composition matches these filters.',

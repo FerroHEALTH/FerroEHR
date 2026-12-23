@@ -39,7 +39,7 @@ export const answers: Answer[] = [
     ),
     aql(
         'of the count of a template',
-        (q) => q.startsWith('SELECT COUNT(c/uid/value)') && q.includes('$template'),
+        (q) => q.startsWith('SELECT COUNT(c/uid/value)') && / = \$template\b/.test(q),
         ({ aql: query }) =>
             fixture(
                 query?.parameters.from === undefined

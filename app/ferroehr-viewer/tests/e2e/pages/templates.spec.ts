@@ -30,7 +30,7 @@ test("a template's tree", async ({ page }) => {
 test("a template's web template", async ({ page }) => {
     await page.goto('/templates/Example%20vital%20signs.v1/web');
     await expect(page.getByRole('cell', { name: 'example_vital_signs/blood_pressure/position' })).toBeVisible();
-    await expect(page.getByText('4 codes')).toBeVisible();
+    await expect(page.getByText('4 codes').filter({ visible: true })).toBeVisible();
     await capture(page, 'template-web');
 });
 

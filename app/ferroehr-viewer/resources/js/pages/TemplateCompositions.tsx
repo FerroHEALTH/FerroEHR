@@ -94,7 +94,7 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
                 const facts = [
                     subject?.sex,
                     subject?.birthDate ? day.date(utcDay(subject.birthDate)) : null,
-                    subject?.subjectLast ? `•••• ${subject.subjectLast}` : null,
+                    subject?.subjectLast ? `••••\u00a0${subject.subjectLast}` : null,
                 ].filter(Boolean);
                 return (
                     <Link href={recordHref(row.original.ehrId)} className="flex flex-col leading-tight hover:underline">

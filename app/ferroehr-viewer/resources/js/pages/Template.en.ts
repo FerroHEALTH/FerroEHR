@@ -27,6 +27,7 @@ export const template = {
     webLine:
         'The web template is the template flattened for forms and the FLAT format. Each path below is a key a FLAT composition uses.',
     webCaption: 'The FLAT paths of the template',
+    noPaths: 'This template holds no node a composition fills.',
     type: 'Type',
     occurs: 'Occurs',
     unitOrValues: 'Unit or values',

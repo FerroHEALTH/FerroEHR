@@ -17,7 +17,7 @@ export const templateCompositions: typeof en.templateCompositions = {
     clear: 'Filter wissen',
     open: 'Compositie openen',
     record: 'Dossier openen',
-    noCard: 'Geen naam',
+    noCard: 'Geen persoonsgegevens',
     unnamed: 'Zonder naam',
     none: 'Nog geen compositie gebruikt dit template.',
     noMatch: 'Geen compositie past bij deze filters.',
