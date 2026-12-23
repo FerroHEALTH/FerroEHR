@@ -95,13 +95,15 @@ struct BindingKey<'a> {
 impl Cdr {
     /// Dumps the repository to an archive or loads one into it, and answers
     /// what was left out: among it, at a load, an EHR whose id the repository
-    /// already holds.
+    /// already holds. The CDR answers when it is done, so the call has the
+    /// limit `cdr.archive_timeout`.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, among them the
     /// `405` of a CDR whose admin API is off, the `400` of an archive that
-    /// does not read and the `500` of a location the CDR cannot use, and the
-    /// errors of the call.
+    /// does not read, the `409` of a dump to a location that holds one, the
+    /// `500` of a location the CDR cannot use and the `503` of work past the
+    /// CDR's own `server.request_timeout`, and the errors of the call.
     pub async fn transfer(
         &self,
         credential: &Credential,
@@ -115,8 +117,12 @@ impl Cdr {
         request
             .json_body(transfer, None)
             .map_err(|source: ClientError| CdrError::Call { source })?;
+        let unhurried = Self {
+            transport: self.archive_transport.clone(),
+            ..self.clone()
+        };
         decode(
-            &self
+            &unhurried
                 .answer(&self.extensions, request, credential, StatusCode::OK)
                 .await?,
         )

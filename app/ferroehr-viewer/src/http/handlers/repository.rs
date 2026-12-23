@@ -10,6 +10,7 @@
 
 use axum::extract::Path;
 use ferrohealth_secret::secret::Secret;
+use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use uuid::Uuid;
@@ -22,8 +23,13 @@ use crate::views::user::Signed;
 
 /// The routes of this module's actions, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
-    route.post("/server/repository/dump", dump);
-    route.post("/server/repository/load", load);
+    // The call to the CDR ends at `cdr.archive_timeout`, and the request with it.
+    route
+        .post("/server/repository/dump", dump)
+        .middleware(Timeout::none());
+    route
+        .post("/server/repository/load", load)
+        .middleware(Timeout::none());
     route.post("/parties/{uid}/binding-key", rekey);
 }
 

@@ -195,6 +195,7 @@ export function RepositoryArchive() {
                         </>
                     )}
                 </FieldGroup>
+                <p className="text-sm">{r.archiveLimit}</p>
                 <p className="text-muted-foreground text-sm">{r.archiveRole}</p>
             </ConfirmDialog>
         </Card>

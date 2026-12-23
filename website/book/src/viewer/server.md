@@ -58,9 +58,15 @@ the database. **Load…** reads such an archive back (`POST /admin/load`) and
 leaves out an EHR whose id the repository already holds. Both ask for a
 confirmation and need the CDR's admin API and its admin role. The page then
 names each EHR the CDR left out, with the CDR's reason, or shows the status
-of a refusal. The viewer waits as long as `[cdr] timeout` in its
-configuration, 30 seconds unless you set it; raise it for a large
-repository, or call the CDR yourself.
+of a refusal.
+
+The CDR answers when the work is done and ends it at its own
+[`server.request_timeout`](../installation/config-server.md), 30 seconds unless
+you set it. Raise that limit before you dump or load a large repository, and
+keep the page open until it shows the outcome. The viewer waits up to
+`cdr.archive_timeout`, 12 hours unless you set it. A dump that was cut off
+leaves no archive that **Load…** would open. A load that was cut off keeps the
+EHRs it had finished; run it again for the rest.
 
 ## Identity feed
 

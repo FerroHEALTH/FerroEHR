@@ -5,10 +5,17 @@
 //! binding key, each held to the address and the body the CDR's served
 //! `OpenAPI` document gives.
 
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use app::cdr::repository::Transfer;
+use app::cdr::{Cdr, Credential};
+use app::config::Config;
+use ferrohealth_secret::secret::Secret;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde_json::{Value, json};
 use wiremock::matchers::{body_json, header, method, path};
-use wiremock::{Mock, ResponseTemplate};
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, carried};
 
@@ -124,6 +131,23 @@ async fn a_load_the_cdr_refuses_answers_its_status() {
 }
 
 #[tokio::test]
+async fn a_dump_past_the_limit_of_the_cdr_is_its_status_and_no_success() {
+    let answer = act(
+        "/server/repository/dump",
+        &json!({"location": "/srv/dump", "format": "openehr_canonical_json"}),
+        (
+            "/admin/dump",
+            json!({"file_sys_loc": "/srv/dump", "logical_format": "openehr_canonical_json"}),
+        ),
+        ResponseTemplate::new(503),
+    )
+    .await;
+    answer.assert_ok();
+    answer.assert_json_path("state", "failed");
+    answer.assert_json_path("failure.status", 503);
+}
+
+#[tokio::test]
 async fn a_dump_with_no_location_is_refused_before_the_cdr() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
@@ -141,6 +165,42 @@ async fn a_dump_with_no_location_is_refused_before_the_cdr() {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_invalid(&["location"]);
+}
+
+#[tokio::test]
+async fn a_load_has_a_limit_of_its_own() {
+    let cdr = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path(format!("{EXTENSIONS}/admin/load")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!([]))
+                .set_delay(Duration::from_millis(300)),
+        )
+        .expect(1)
+        .mount(&cdr)
+        .await;
+    let settings = Config::from_sources(
+        Some(&format!(
+            "[cdr]\nbase_url = \"{}/ferroehr/rest/\"\ntimeout = \"50ms\"\n\n[sign_in]\nbasic = true\n",
+            cdr.uri()
+        )),
+        &BTreeMap::new(),
+    )
+    .expect("the file loads")
+    .resolve()
+    .expect("the file is valid");
+    let left_out = Cdr::new(&settings.cdr)
+        .expect("a client")
+        .transfer(
+            &Credential::bearer(Secret::new(ACCESS)),
+            &Transfer::Load {
+                location: String::from("/srv/dump"),
+            },
+        )
+        .await
+        .expect("the load outlives the limit of another call");
+    assert_eq!(left_out, Vec::new());
 }
 
 /// Gives the physician the invented key, which the CDR answers with `status`.
