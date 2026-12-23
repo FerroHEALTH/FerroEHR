@@ -129,7 +129,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                     data={data}
                     xKey="when"
                     series={[{ key: 'value', label: t.result }]}
-                    formatX={(value) => dayMonth(String(value))}
+                    timeAxis={{ tick: dayMonth, point: moment }}
                     reference={high !== null && Number.isFinite(high) ? { value: high, label: t.upper } : undefined}
                     summary={fill(t.summary, {
                         count: number(data.length),

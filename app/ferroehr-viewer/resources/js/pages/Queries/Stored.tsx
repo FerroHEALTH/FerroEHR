@@ -70,6 +70,7 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         {
             id: 'namespace',
             header: t.namespace,
+            meta: { phone: 'under' },
             cell: ({ row }) => (
                 <span className="font-mono text-sm">
                     <Codes codes={row.original.namespace ? [row.original.namespace] : []} />

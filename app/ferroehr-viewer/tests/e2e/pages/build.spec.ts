@@ -23,6 +23,9 @@ test('a query is built from a template and runs', async ({ page }) => {
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.getByRole('cell', { name: '131' })).toBeVisible();
     await capture(page, 'query-build');
+    await page.getByRole('radio', { name: 'Chart', exact: true }).click();
+    await expect(page.getByText(/^6 rows over time/)).toBeVisible();
+    await capture(page, 'query-chart');
 });
 
 test('a group of conditions is written in brackets, and the query opens in AQL and back', async ({ page }) => {
