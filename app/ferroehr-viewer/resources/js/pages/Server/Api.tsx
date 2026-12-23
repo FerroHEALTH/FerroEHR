@@ -52,7 +52,11 @@ function Codes({ codes }: Readonly<{ codes: string[] }>) {
     return (
         <div className="flex flex-wrap gap-1">
             {codes.map((code) => (
-                <Badge key={code} variant="outline" className="font-mono text-xs">
+                <Badge
+                    key={code}
+                    variant="outline"
+                    className="h-auto max-w-full font-mono text-xs whitespace-normal [overflow-wrap:anywhere]"
+                >
                     {code}
                 </Badge>
             ))}
