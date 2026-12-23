@@ -144,7 +144,8 @@ async fn kinds_asked(sought: &str) -> Result<Vec<&'static str>, Box<dyn Error>> 
 
 /// A role is performed by an actor of any kind and never by a role (RM
 /// `ROLE.performer`), and a party is part of an organisation, and a
-/// relationship joins any party to another (RM `PARTY_RELATIONSHIP`).
+/// relationship joins any party to another (RM `PARTY_RELATIONSHIP`). A person is a
+/// member of a care team or of a unit of an organisation.
 #[tokio::test]
 async fn a_search_offers_the_kinds_that_fit() {
     assert_eq!(
@@ -157,7 +158,12 @@ async fn a_search_offers_the_kinds_that_fit() {
     );
     assert_eq!(
         kinds_asked("party").await.expect("an answer"),
-        ["PERSON", "ORGANISATION", "GROUP", "ROLE", "AGENT"]
+        ["PERSON", "ORGANISATION", "GROUP", "AGENT", "ROLE"]
+    );
+    assert_eq!(kinds_asked("person").await.expect("an answer"), ["PERSON"]);
+    assert_eq!(
+        kinds_asked("team").await.expect("an answer"),
+        ["ORGANISATION", "GROUP"]
     );
 }
 

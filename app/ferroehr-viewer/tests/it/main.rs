@@ -74,6 +74,7 @@ mod justified;
 mod launch;
 #[cfg(test)]
 mod marks;
+#[cfg(test)]
 mod membership;
 #[cfg(test)]
 mod parties;
