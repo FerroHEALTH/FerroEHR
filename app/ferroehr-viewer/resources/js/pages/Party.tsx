@@ -198,7 +198,7 @@ function Relationships({ uid, part }: Readonly<{ uid: string; part: Part<Relatio
             page={{ index, size, more }}
             sorting={[]}
             onSortingChange={() => undefined}
-            onPageChange={(next) => router.get(partyHref(uid), { page: next.index, size: next.size })}
+            onPageChange={(next) => router.get(partyHref(uid, 'relationships'), { page: next.index, size: next.size })}
             empty={
                 <p className="text-muted-foreground text-sm">
                     {index === 0 ? t.noRelationships : t.noMoreRelationships}
@@ -361,15 +361,16 @@ export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
                 <PageTabs
                     label={t.views}
                     tabs={[
-                        {
-                            title: t.relationships,
-                            href: partyHref(header.uid),
-                            isActive: party.tab === 'relationships',
-                        },
+                        // A relationship can name a patient, so a party opens on its details.
                         {
                             title: t.details,
-                            href: partyHref(header.uid, 'details'),
+                            href: partyHref(header.uid),
                             isActive: party.tab === 'details',
+                        },
+                        {
+                            title: t.relationships,
+                            href: partyHref(header.uid, 'relationships'),
+                            isActive: party.tab === 'relationships',
                         },
                     ]}
                 />

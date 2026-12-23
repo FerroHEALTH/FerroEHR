@@ -246,7 +246,7 @@ pub async fn update(
         .update_party(&credential, kind, &uid.to_string(), &version, &party)
         .await
     {
-        Ok(_) => Ok(Redirect::to(format!("/parties/{uid}/details")).with(NOTICE, "partySaved")),
+        Ok(_) => Ok(Redirect::to(format!("/parties/{uid}")).with(NOTICE, "partySaved")),
         Err(error) => refused(&error, "save a party"),
     }
 }

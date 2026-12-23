@@ -1,8 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A party's page: `GET /parties/{uid}` shows its relationships and
-//! `GET /parties/{uid}/details` its details and versions.
+//! A party's page: `GET /parties/{uid}` shows its details and versions and
+//! `GET /parties/{uid}/relationships` a page of its relationships.
+//!
+//! A relationship can name a patient, whom the CDR then logs, so the page
+//! opens on the details and reads a relationship only on the tab that shows
+//! it (Regulation (EU) 2016/679 Art. 5(1)(c), data minimisation).
 //!
 //! The path holds the party's versioned-object id, an id the CDR mints. The
 //! CDR writes every read to its access log under the user's own credential.
@@ -31,11 +35,12 @@ use crate::views::user::Signed;
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/parties/{uid}", show);
-    route.get("/parties/{uid}/details", details);
+    route.get("/parties/{uid}/relationships", related);
 }
 
-/// `GET /parties/{uid}`: the party and a page of its relationships.
-pub async fn show(
+/// `GET /parties/{uid}/relationships`: the party and a page of its
+/// relationships.
+pub async fn related(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
     Path(uid): Path<Uuid>,
@@ -44,7 +49,7 @@ pub async fn show(
     let window = Window::new(query.page, query.size);
     let page = match read(&cdr, &credential, uid).await {
         Ok((party, header)) => {
-            let read = related(&cdr, &credential, uid, &party, window).await;
+            let read = relationship_page(&cdr, &credential, uid, &party, window).await;
             PartyPage {
                 tab: Tab::Relationships,
                 header: Part::Read { value: header },
@@ -57,8 +62,8 @@ pub async fn show(
     inertia::render("Party", props! { party => page })
 }
 
-/// `GET /parties/{uid}/details`: the party's details and versions.
-pub async fn details(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<Uuid>) -> Page {
+/// `GET /parties/{uid}`: the party's details and versions.
+pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<Uuid>) -> Page {
     let page = match read(&cdr, &credential, uid).await {
         Ok((party, header)) => {
             let history = cdr.party_history(&credential, uid).await;
@@ -122,7 +127,7 @@ pub(crate) async fn read(
 /// The page `window` of the relationships of `party` in both directions,
 /// those it or another party holds and those stored on their own, the other
 /// ends named. No party outside the page is read, since the CDR logs each one.
-async fn related(
+async fn relationship_page(
     cdr: &Cdr,
     credential: &Credential,
     uid: Uuid,

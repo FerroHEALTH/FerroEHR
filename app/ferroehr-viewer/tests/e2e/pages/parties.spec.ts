@@ -50,6 +50,10 @@ test("a party's relationships", async ({ page }) => {
     await page.goto('/parties');
     await page.getByRole('link', { name: 'Ward 4' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ward 4' })).toBeVisible();
+    // A party opens on its details, so no patient is read before the tab that names one.
+    await expect(page.getByText('Building B, floor 4')).toBeVisible();
+    await page.getByRole('link', { name: 'Relationships' }).click();
+    await expect(page).toHaveURL(/\/relationships$/);
     // Four the ward holds, three others hold with it and three stored on their own.
     await expect(page.getByRole('table').getByRole('row')).toHaveCount(11);
     // A coded membership, which the CDR stores on its own, stands beside those the parties hold.
@@ -61,7 +65,6 @@ test("a party's relationships", async ({ page }) => {
 
 test("a party's details", async ({ page }) => {
     await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002');
-    await page.getByRole('link', { name: 'Details' }).click();
     await expect(page.getByText('Building B, floor 4')).toBeVisible();
     await expect(page.getByText('v3')).toBeVisible();
     await capture(page, 'party-details');
@@ -71,6 +74,7 @@ test('a person', async ({ page }) => {
     await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003');
     await expect(page.getByRole('heading', { level: 1, name: 'Dr Pat Example' })).toBeVisible();
     await expect(page.getByText('SYN-BIG-2210')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Relationships' }).click();
     await expect(page.getByRole('link', { name: 'Ward 4' }).first()).toBeVisible();
     await expect(page.getByText('Member of', { exact: true }).filter({ visible: true })).toHaveCount(1);
     await capture(page, 'person');
@@ -114,5 +118,5 @@ test('editing a party', async ({ page }) => {
     await expect(page.getByRole('list', { name: 'Part of' }).getByRole('button').first()).toBeVisible();
     await capture(page, 'party-edit');
     await page.getByRole('button', { name: 'Save version 4' }).click();
-    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002\/details$/);
+    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002$/);
 });

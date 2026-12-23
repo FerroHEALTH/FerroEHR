@@ -47,11 +47,21 @@ party is the CDR's demographic AQL matching every version of its id
 (`SELECT p FROM PARTY p WHERE p/uid/value LIKE $uid`), so a party of any
 kind opens at one address.
 
+**Details**, the first tab, shows the values the party's details hold, its contacts and its
+languages; its identifiers with their type and issuer, a person's masked;
+and its versions with when and by whom each was saved
+(`GET /demographic/versioned_party/{uid}/revision_history`).
+
+![A party's details: its values, identifiers and versions](img/party-details.png)
+
+[The same page in the dark theme](img/party-details-dark.png)
+
 ![A group's relationships: the party on the other end, the relationship, its direction and its period](img/party.png)
 
 [The same page in the dark theme](img/party-dark.png)
 
-**Relationships** lists, a page at a time, the relationships the party holds itself
+**Relationships** (`/parties/{uid}/relationships`) lists, a page at a time, the
+relationships the party holds itself
 (`PARTY.relationships`), *Outgoing*, and those other parties hold with it as
 their target, *Incoming*, read with
 `SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party`.
@@ -61,8 +71,8 @@ a care relationship, a representation and a kinship, and any written at
 `SELECT r FROM PARTY_RELATIONSHIP r WHERE r/source/id/value = $party OR
 r/target/id/value = $party`, and the CDR leaves out a care relationship you
 may not read. It writes an access-log entry for the patient of each one it
-answers, so the page reads only the rows it shows, and no other tab reads
-any. The CDR counts no care relationship, so the list has no total.
+answers, so a party opens on **Details**, the tab reads only the rows it shows,
+and no other tab reads any. The CDR counts no care relationship, so the list has no total.
 Each row names the party on the other end, which opens that party, the
 relationship's name and its period (`time_validity`), *open* while it has no
 last day.
@@ -70,15 +80,6 @@ last day.
 ![A person: the identifier masked behind Reveal, and the relationships the person holds](img/person.png)
 
 [The same page in the dark theme](img/person-dark.png)
-
-**Details** shows the values the party's details hold, its contacts and its
-languages; its identifiers with their type and issuer, a person's masked;
-and its versions with when and by whom each was saved
-(`GET /demographic/versioned_party/{uid}/revision_history`).
-
-![A party's details: its values, identifiers and versions](img/party-details.png)
-
-[The same page in the dark theme](img/party-details-dark.png)
 
 ## A new party and editing one
 

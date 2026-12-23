@@ -109,7 +109,7 @@ async fn a_party_shows_its_relationships_both_ways() {
     serves_ward(&viewer).await.expect("the CDR answers");
     let page = viewer
         .app
-        .get(format!("/parties/{WARD}"))
+        .get(format!("/parties/{WARD}/relationships"))
         .cookie(SESSION_COOKIE, &session)
         .await;
     page.assert_ok();
@@ -157,7 +157,7 @@ async fn a_page_of_relationships_reads_no_party_of_another_page() {
     serves_ward(&viewer).await.expect("the CDR answers");
     let page = viewer
         .app
-        .get(format!("/parties/{WARD}?page=1"))
+        .get(format!("/parties/{WARD}/relationships?page=1"))
         .cookie(SESSION_COOKIE, &session)
         .await;
     page.assert_ok();
@@ -171,13 +171,13 @@ async fn a_page_of_relationships_reads_no_party_of_another_page() {
 }
 
 #[tokio::test]
-async fn another_tab_reads_no_relationship() {
+async fn opening_a_party_reads_no_relationship() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serves_ward(&viewer).await.expect("the CDR answers");
     viewer
         .app
-        .get(format!("/parties/{WARD}/details"))
+        .get(format!("/parties/{WARD}"))
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_ok();
@@ -194,7 +194,7 @@ async fn a_relationship_stored_on_its_own_stands_in_the_list_from_either_end() {
     serves_ward(&viewer).await.expect("the CDR answers");
     let page = viewer
         .app
-        .get(format!("/parties/{WARD}"))
+        .get(format!("/parties/{WARD}/relationships"))
         .cookie(SESSION_COOKIE, &session)
         .await;
     page.assert_ok();
@@ -233,7 +233,7 @@ async fn a_refused_read_of_the_relationships_stored_apart_is_no_shorter_list() {
     serves_ward(&viewer).await.expect("the CDR answers");
     let page = viewer
         .app
-        .get(format!("/parties/{WARD}"))
+        .get(format!("/parties/{WARD}/relationships"))
         .cookie(SESSION_COOKIE, &session)
         .await;
     page.assert_ok();
@@ -263,7 +263,7 @@ async fn a_party_shows_its_details_and_versions() {
         .await;
     let page = viewer
         .app
-        .get(format!("/parties/{WARD}/details"))
+        .get(format!("/parties/{WARD}"))
         .cookie(SESSION_COOKIE, &session)
         .await;
     page.assert_ok();
@@ -291,7 +291,7 @@ async fn a_persons_identifier_never_reaches_the_page_whole() {
         .await;
     let page = viewer
         .app
-        .get(format!("/parties/{PERSON}/details"))
+        .get(format!("/parties/{PERSON}"))
         .cookie(SESSION_COOKIE, &session)
         .await;
     page.assert_ok();
