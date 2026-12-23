@@ -71,3 +71,14 @@ export const stored: typeof en.stored = {
         exact: 'Een exacte versie is major.minor.patch, zoals 1.1.0.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    query: 'Query',
+    storedQueries: 'Opgeslagen queries',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    queryVersionDeleted: 'Het CDR heeft de versie van de opgeslagen query verwijderd.',
+};

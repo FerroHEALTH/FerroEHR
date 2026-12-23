@@ -60,11 +60,7 @@ pub(crate) async fn get(
         .backend()
         .party_tags_get(kind, parse_uid_based_id(&uid_based_id)?)
         .await?;
-    Ok(negotiate::body::respond(
-        h,
-        StatusCode::OK,
-        &openehr_its::json::to_canonical_value(&tags),
-    ))
+    Ok(item_tags::listed(h, &tags))
 }
 
 /// The per-kind `ITEM_TAG` update (`{kind}_tags_update`).

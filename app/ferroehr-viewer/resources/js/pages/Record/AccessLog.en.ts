@@ -63,3 +63,17 @@ export const accessLog = {
         ACCESS_LOG_RECORD: 'Access log',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    accessLog: 'Access log',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        accessLog: typeof accessLog;
+    }
+    interface PageNav {
+        accessLog: string;
+    }
+}

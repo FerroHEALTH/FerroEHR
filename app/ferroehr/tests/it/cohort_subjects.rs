@@ -20,6 +20,7 @@ use uuid::Uuid;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+use ferroehr::access_eval::condition::with_request_access;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
@@ -30,11 +31,13 @@ use ferroehr::service::linkage::cohort::config::{CohortConfig, PredicateBinding}
 use ferroehr::service::linkage::cohort::{CohortError, CohortPredicate, CohortQueryRequest};
 use ferroehr::service::query::request::AqlQueryRequest;
 use ferroehr::storage::cohort_predicate::PredicateKind;
+use openehr_rm::draft::access_control::terminology::CallerKind;
 
 use crate::ehr_index_ihe::{
     CLINICAL, OPERATION, RED_ID, answer, red_subject, red_to_blue, service,
 };
 use crate::fixtures::{composition, uv};
+use crate::outbox_access::{Reader, commit_settings, deny, settings};
 
 /// A synthetic source domain for the local-map cases.
 const LOCAL_DOMAIN: &str = "urn:oid:2.999.1.4114";
@@ -455,4 +458,50 @@ async fn a_cohort_leaves_out_every_ehr_the_population_gate_leaves_out() {
         Some(1),
         "a query aimed at the non-queryable EHR by its ehr_id still answers it"
     );
+}
+
+/// A cohort holds the records its caller may see: one that reads as absent is
+/// neither counted nor named, and the rest of the cohort is served.
+#[tokio::test]
+async fn a_cohort_holds_the_records_its_caller_may_see() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()))
+        .with_ehr_index(EhrIndexProvider::Local)
+        .with_cohort(cohort_config());
+    let mut subjects = Vec::new();
+    let mut ehrs = Vec::new();
+    for value in ["4114-seen", "4114-absent"] {
+        let subject = SubjectRef::person(value, LOCAL_DOMAIN);
+        let ehr = crate::fixtures::create_ehr_subject(&svc, &subject).await;
+        commit(&svc, ehr, value).await;
+        subjects.push(subject);
+        ehrs.push(ehr);
+    }
+    let restriction = deny("restriction", &serde_json::json!({}));
+    commit_settings(&svc, ehrs[1], settings(&[restriction])).await;
+    let reader = Reader::new(CallerKind::Professional, Some(Uuid::now_v7().to_string()));
+
+    let both = Box::pin(with_request_access(
+        reader.access(),
+        svc.execute_cohort_query(request(subjects.clone())),
+    ))
+    .await
+    .expect("the cohort is served without the absent record");
+    assert_eq!(both.cohort_size, 1, "the size counts the seen record");
+    assert_eq!(served(&both), [ehrs[0].to_string()]);
+
+    let absent = Box::pin(with_request_access(
+        reader.access(),
+        svc.execute_cohort_query(request(vec![subjects[1].clone()])),
+    ))
+    .await
+    .expect("a cohort of the absent record alone");
+    let unknown = Box::pin(with_request_access(
+        reader.access(),
+        svc.execute_cohort_query(request(vec![SubjectRef::person("4114-none", LOCAL_DOMAIN)])),
+    ))
+    .await
+    .expect("a cohort of a subject no record names");
+    assert_eq!(absent.cohort_size, unknown.cohort_size);
+    assert_eq!(served(&absent), served(&unknown));
 }

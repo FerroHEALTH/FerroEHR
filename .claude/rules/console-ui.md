@@ -52,21 +52,30 @@ FerroEHR Viewer.
   data and stable codes, never prose.
 - **A form is an Inertia form** that posts to the viewer and is answered
   with a `303` back to its page.
-- **A page owns its words, its routes and its tab**, so pages built side by
-  side touch different lines:
+- **A page owns its words, its screens, its routes and its tab**, so pages
+  built side by side touch different lines:
   - its words are `resources/js/pages/<Page>.en.ts` and `<Page>.nl.ts`
-    beside the page, one exported section each, the Dutch one typed
-    `typeof en.<section>`. `resources/js/lang/en.ts` and `nl.ts` import
-    them in path order and list them in name order, one line each, beside
-    the words the shell and the shared components keep;
+    beside the page: its section, and its own `nav` and `notices` words. The
+    English file declares them on `@/lang/compose`, the Dutch one is typed
+    `typeof en.<section>`, and `lang/` finds both by their names, so no
+    list names a page;
+  - a view type it alone reads is declared in the page, and
+    `types/view.ts` keeps what several pages share;
+  - its screens are `tests/e2e/pages/<page>.spec.ts`, and what the stub CDR
+    answers it is `tests/e2e/pages/<page>.cdr.ts`, an `answers` list built
+    with `tests/e2e/answer.ts`. Two files that answer one request fail the
+    run by name, so an answer matches this page's request alone;
   - its routes are a `routes(route: &mut Router)` function in its handler
     module under `src/http/handlers/`, which `src/routes.rs` calls inside
     the signed-in group, one line per module in name order;
   - a record's tab is one line of `resources/js/lib/record-tabs.ts`, in
     name order, whose `order` places it in the header and whose title is
     the `tab` word of the page's own section;
-  - a word the sidebar, the breadcrumbs or a notice needs goes into `nav`
-    or `notices` of `lang/`, whose keys stand in name order.
+  - it documents itself in a book page of its own under
+    `website/book/src/viewer/`, a view of a record under `viewer/record/`,
+    with one line in `SUMMARY.md`;
+  - a name or a notice of no one page goes into `nav` or `notices` of
+    `lang/en.ts` and `nl.ts`, whose keys stand in name order.
 
 ## 3. Patient data, each rule held by a test
 

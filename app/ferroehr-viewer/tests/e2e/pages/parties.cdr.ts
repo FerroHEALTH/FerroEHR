@@ -1,0 +1,88 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import { aql, fixture, get, json, post, put, read, type Answer } from '../answer.ts';
+
+/** One party of the invented list, as much of it as the stub reads. */
+type Party = {
+    _type: string;
+    uid: { value: string };
+    identities: { details: { items?: { value?: { value?: string } }[] } }[];
+    relationships?: { target: { id: { value: string } } }[];
+};
+
+/** The invented parties a party query keeps: its root class, a name part and whether one has a relationship. */
+function partyPage(aql: string, parameters: Record<string, string>) {
+    const set = read<{
+        columns: unknown[];
+        rows: [Party][];
+    }>('parties.json');
+    const root = /CONTAINS (\w+) p|FROM (\w+) p/.exec(aql);
+    const kind = root?.[1] ?? root?.[2] ?? 'PARTY';
+    const part = (parameters.name ?? '').replaceAll('*', '').toLowerCase();
+    // A party page names its party, the parties that point to it and those it points to by their ids.
+    const ids = Object.entries(parameters)
+        .filter(([key]) => key === 'uid' || /^p\d+$/.test(key))
+        .map(([, value]) => value.replace('::*', ''));
+    if (ids.length > 0 || parameters.party) {
+        const named = set.rows.filter(([party]) =>
+            parameters.party
+                ? (party.relationships ?? []).some((relationship) => relationship.target.id.value === parameters.party)
+                : ids.some((id) => party.uid.value.startsWith(`${id}::`)),
+        );
+        // The access policy names its parties from their own fixture.
+        const policy = read<Record<string, { rows: [Party][] }>>('named-parties.json');
+        return { columns: set.columns, rows: [...named, ...ids.flatMap((id) => policy[id]?.rows ?? [])] };
+    }
+    const rows = set.rows.filter(([party]) => {
+        const words = (party.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');
+        return (
+            (kind === 'PARTY' || party._type === kind) &&
+            (part === '' || words.toLowerCase().includes(part)) &&
+            (!aql.includes('EXISTS p/relationships') || (party.relationships ?? []).length > 0)
+        );
+    });
+    if (aql.startsWith('SELECT COUNT')) {
+        const narrowed = kind !== 'PARTY' || part !== '' || aql.includes('EXISTS');
+        return { columns: [{ name: 'count' }], rows: [[narrowed ? rows.length : 1206]] };
+    }
+    return { columns: set.columns, rows };
+}
+
+/** The invented party `uid` of `kind`: a role, a party of the list or a carer, or none. */
+function demographicParty(kind: string, uid: string): unknown {
+    if (kind === 'role') return read<Record<string, unknown>>('roles.json')[uid];
+    const party = read<{ rows: [Party][] }>('parties.json')
+        .rows.map(([row]) => row)
+        .find((one) => one.uid.value.startsWith(`${uid}::`));
+    if (party || !['person', 'group', 'organisation'].includes(kind)) return party;
+    // The carers of `care-relationships.json` stand outside the party list.
+    const carer = read<Party>(`carer-${kind}.json`);
+    return carer.uid.value.startsWith(`${uid}::`) ? carer : undefined;
+}
+
+/** What a write of a party answers: the invented ward, which the party page then reads. */
+const ward = () => demographicParty('group', '1f00aa00-0000-4000-8000-000000000002');
+
+/**
+ * The parties of the demographic store (ITS-REST 1.1.0 Demographic API): their list, one with its
+ * versions, and the ones the form writes. The roles of the access policy, whose ids open with
+ * `3c00cc00-`, are its own page's.
+ */
+export const answers: Answer[] = [
+    aql(
+        'of the parties',
+        (q) => / (VERSION v CONTAINS|FROM) (PARTY|PERSON|ORGANISATION|GROUP|AGENT|ROLE) p/.test(q),
+        (asked) => json(partyPage(asked.aql?.q ?? '', asked.aql?.parameters ?? {})),
+    ),
+    get(/openehr\/v1\/demographic\/(person|organisation|group|agent|role)\/(?!3c00cc00-)([0-9a-f-]+)/, ({ parts }) => {
+        const party = demographicParty(parts[0] ?? '', parts[1] ?? '');
+        return party ? json(party) : json({ message: 'the stub CDR holds no such party' }, 404);
+    }),
+    get(
+        /openehr\/v1\/demographic\/versioned_party\/(?!3c00cc00-)[0-9a-f-]+\/revision_history/,
+        fixture('party-history.json'),
+    ),
+    post(/openehr\/v1\/demographic\/(?:person|organisation|group|agent)/, () => json(ward(), 201)),
+    put(/openehr\/v1\/demographic\/(?:person|organisation|group|agent|role)\/[0-9a-f-]+/, () => json(ward())),
+];

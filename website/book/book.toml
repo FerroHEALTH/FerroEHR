@@ -64,6 +64,7 @@ enable = true
 "/viewer/patients.html#contributions" = "record/contributions.html"
 "/viewer/patients.html#directory" = "record/directory.html"
 "/viewer/patients.html#legal-marks" = "record/legal-marks.html"
+"/viewer/patients.html#open-a-refused-record-on-a-reason" = "record/index.html#open-a-refused-record-on-a-reason"
 "/viewer/patients.html#problems-and-medication" = "record/problems.html"
 "/viewer/patients.html#results" = "record/results.html"
 "/viewer/patients.html#status" = "record/status.html"

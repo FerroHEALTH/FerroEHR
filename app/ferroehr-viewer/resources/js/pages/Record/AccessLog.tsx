@@ -23,7 +23,13 @@ import { useLogWords } from '@/lib/access-log';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { LogListed, LogRow, LogWindow, Part, PatientRow } from '@/types/view';
+import type { LogRow, Part, PatientRow } from '@/types/view';
+
+/** One record of the access log list (`views::access_log::Listed`). */
+type LogListed = ({ kind: 'entry' } & LogRow) | { kind: 'tombstone'; uid: string; recorded: string; removed: string };
+
+/** The access log records of a window of days (`views::access_log::Window`). */
+type LogWindow = { days: number; rows: LogListed[]; capped: boolean };
 
 /** The page's props (`handlers::access_log::index`). */
 type Props = {

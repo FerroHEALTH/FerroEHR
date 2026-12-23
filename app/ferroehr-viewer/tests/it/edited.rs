@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
 use app::cdr::compose::{FlatDocument, FlatValue};
+use app::preferences::Locale;
 use app::views::edited::{EditedComposition, Unopened, Unsaved};
 use app::views::form::{Field, Form, Input, LockReason, Locked, Refusal, Unwritten};
 use openehr_its::json::{from_canonical_value, to_canonical_value};
@@ -247,7 +248,7 @@ fn refill(
     holders(stored, &mut before);
     holders(emptied, &mut after);
     ensure!(before == after, "cleared, and an entry or an event is gone");
-    let again = EditedComposition::open(&composition(emptied)?, wt, NOW)
+    let again = EditedComposition::open(&composition(emptied)?, wt, NOW, Locale::En)
         .context("cleared, and it does not open again")?;
     let next = again
         .next(&untouched(&again), wt)
@@ -264,7 +265,7 @@ fn refill(
     let next = again
         .next(&values, wt)
         .context("cleared, and it takes no value again")?;
-    let filled = EditedComposition::open(&next, wt, NOW)?.filled();
+    let filled = EditedComposition::open(&next, wt, NOW, Locale::En)?.filled();
     for input in &field.inputs {
         ensure!(
             filled.get(&input.key) == edited.filled().get(&input.key),
@@ -294,7 +295,7 @@ fn adds_one_value(before: &[String], next: &Value, wt: &WebTemplate) -> Result<(
         before.iter().all(|held| now.any(|element| element == held)),
         "filled, and another element changed, moved or went"
     );
-    EditedComposition::open(&composition(next)?, wt, NOW)
+    EditedComposition::open(&composition(next)?, wt, NOW, Locale::En)
         .context("filled, and it does not open again")?;
     Ok(())
 }
@@ -337,7 +338,8 @@ fn switch_kind(
     }
     let next = edited.next(&cleared(holder, filled), wt)?;
     holds_to_one_value(stored, &to_canonical_value(&next))?;
-    EditedComposition::open(&next, wt, NOW).context("switched, and it does not open again")?;
+    EditedComposition::open(&next, wt, NOW, Locale::En)
+        .context("switched, and it does not open again")?;
     Ok(())
 }
 
@@ -345,7 +347,7 @@ fn switch_kind(
 /// its own, and holds each next version to its own change. Answers whether
 /// it opened.
 fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<bool> {
-    let edited = match EditedComposition::open(&composition(stored)?, wt, NOW) {
+    let edited = match EditedComposition::open(&composition(stored)?, wt, NOW, Locale::En) {
         Ok(edited) => edited,
         // The form refuses what it does not read node by node, so it loses nothing.
         Err(Unopened::Nodes) => return Ok(false),
@@ -439,6 +441,35 @@ fn hold_examples(scope: Scope) -> Result<()> {
 #[test]
 fn a_stored_composition_changes_only_where_the_form_does() -> Result<()> {
     hold_examples(Scope::OnePerType)
+}
+
+/// Each CKM example saved untouched is the one that was read, in a language
+/// that writes a decimal comma too.
+#[test]
+fn a_stored_number_stays_in_each_language() -> Result<()> {
+    let mut numbers = 0;
+    for path in corpus("ckm", ".opt")? {
+        let wt = web_template(&path)?;
+        let example = example_composition(&wt, DetailLevel::Complete)?;
+        let typed = composition(&example)?;
+        for locale in Locale::ALL {
+            let edited = EditedComposition::open(&typed, &wt, NOW, locale)?;
+            let values = untouched(&edited);
+            let next = edited.next(&values, &wt)?;
+            assert_eq!(to_canonical_value(&next), to_canonical_value(&typed));
+            if locale == Locale::Nl {
+                let texts = values.iter().filter(|(key, _)| key.ends_with("|magnitude"));
+                numbers += texts
+                    .filter(|(_, text)| text.as_deref().is_some_and(|text| text.contains(',')))
+                    .count();
+            }
+        }
+    }
+    assert!(
+        numbers > 0,
+        "the examples hold a number with a decimal mark"
+    );
+    Ok(())
 }
 
 /// Puts beside every value of `tree` what the form does not draw: another
@@ -551,7 +582,7 @@ fn each_data_type_keeps_the_parts_the_form_does_not_draw() -> Result<()> {
             hold(&name, &stored, &wt, Scope::Every)?,
             "{name} does not open"
         );
-        let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+        let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
         for field in fields(&edited) {
             let (open, locked) = classes.entry(field.rm_type.clone()).or_default();
             *(if field.locked.is_some() { locked } else { open }) += 1;
@@ -628,7 +659,7 @@ fn a_null_flavour_stays_until_the_element_has_a_value() -> Result<()> {
             }),
         );
     })?;
-    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
     let mut values = untouched(&edited);
     assert_eq!(to_canonical_value(&edited.next(&values, &wt)?), stored);
     let field = fields(&edited)
@@ -662,7 +693,7 @@ fn below_five() -> Result<(Value, WebTemplate)> {
 #[test]
 fn a_stored_status_is_an_input_and_a_changed_value_keeps_only_what_the_form_says() -> Result<()> {
     let (stored, wt) = below_five()?;
-    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
     let field = fields(&edited)
         .find(|field| field.status.is_some())
         .context("the field shows the status")?;
@@ -686,7 +717,7 @@ fn a_locked_field_names_its_value_and_takes_no_other() -> Result<()> {
     let (stored, wt) = with_first_element("/dt_duration_c_duration.opt", |element| {
         element["value"]["value"] = json!("PT1.5S");
     })?;
-    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
     let field = fields(&edited)
         .find(|field| field.rm_type == "DV_DURATION")
         .context("the duration")?;
@@ -709,7 +740,7 @@ fn a_locked_field_names_its_value_and_takes_no_other() -> Result<()> {
 #[test]
 fn a_changed_form_with_an_unknown_key_is_refused() -> Result<()> {
     let (stored, wt) = below_five()?;
-    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
     let mut values = untouched(&edited);
     values.insert(String::from("minimal/other"), Some(String::from("x")));
     assert!(matches!(
@@ -742,13 +773,13 @@ fn a_scale_is_changed_when_its_template_numbers_its_codes() -> Result<()> {
     with_hidden_parts(&mut stored);
     let stored = to_canonical_value(&composition(&stored)?);
     let is_scale = |field: &&Field| field.rm_type == "DV_SCALE";
-    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
     let field = fields(&edited).find(is_scale).context("the scale")?;
     let locked = field.locked.as_ref().context("a lock")?;
     assert_eq!(locked.reason, LockReason::Kind);
 
     number(&mut wt.tree);
-    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
     let field = fields(&edited).find(is_scale).context("the scale")?;
     assert_eq!(field.locked, None);
     assert!(hold("scale_list.opt", &stored, &wt, Scope::Every)?);
@@ -767,7 +798,7 @@ fn new_context() -> FlatDocument {
 
 /// The composition the posted `values` of the form of `wt` make.
 fn new_composition(values: &Values, wt: &WebTemplate) -> Result<Value> {
-    let document = match Form::of(wt).document(values, new_context()) {
+    let document = match Form::of(wt).document(values, new_context(), Locale::En) {
         Ok(document) => serde_json::to_value(document)?,
         Err(error) => anyhow::bail!("{error:?}"),
     };
@@ -797,7 +828,7 @@ fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
                     values.insert(input.key.clone(), another(field, input, None));
                 }
             }
-            let document = match form.document(&values, new_context()) {
+            let document = match form.document(&values, new_context(), Locale::En) {
                 Ok(document) => document,
                 Err(Unwritten::Value {
                     refusal: Refusal::Locked,
@@ -895,7 +926,7 @@ fn an_entry_stays_when_its_only_value_is_cleared() -> Result<()> {
     let stored = to_canonical_value(&composition(&stored)?);
     let path = corpus("ckm", "/vital-signs.opt")?;
     let wt = web_template(path.first().context("the template")?)?;
-    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
     let field = fields(&edited)
         .find(|field| field.key.contains("/pulse_heart_beat/") && field.clearing.is_some())
         .context("the pulse rate")?;
@@ -925,7 +956,7 @@ fn the_form_counts_the_values_it_does_not_show() -> Result<()> {
     let stored = version.get("data").context("a composition")?;
     let path = corpus("ckm", "/vital-signs.opt")?;
     let wt = web_template(path.first().context("the template")?)?;
-    let edited = EditedComposition::open(&composition(stored)?, &wt, NOW)?;
+    let edited = EditedComposition::open(&composition(stored)?, &wt, NOW, Locale::En)?;
     let more: Vec<usize> = edited
         .form()
         .groups
@@ -961,7 +992,7 @@ fn an_event_stored_without_its_value_takes_one() -> Result<()> {
         .remove("items");
     let path = corpus("ckm", "/vital-signs.opt")?;
     let wt = web_template(path.first().context("the template")?)?;
-    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
     let field = fields(&edited)
         .find(|field| field.key.ends_with("/weight"))
         .context("the weight")?;
@@ -1033,7 +1064,7 @@ fn a_new_composition_takes_one_kind_of_value_for_an_element() -> Result<()> {
                 pairs += 1;
                 let mut values = text_of_each(one);
                 values.append(&mut text_of_each(other));
-                match form.document(&values, new_context()) {
+                match form.document(&values, new_context(), Locale::En) {
                     Err(Unwritten::Value {
                         refusal: Refusal::Taken,
                         key,
@@ -1082,8 +1113,8 @@ fn a_repeated_element_of_two_kinds_keeps_the_one_the_form_does_not_show() -> Res
                 at()
             );
             let stored = to_canonical_value(&composition(&stored)?);
-            let edited =
-                EditedComposition::open(&composition(&stored)?, &wt, NOW).with_context(at)?;
+            let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)
+                .with_context(at)?;
             let more: usize = edited.form().groups.iter().map(|group| group.more).sum();
             ensure!(more == 1, "{} counts {more}", at());
             let values = untouched(&edited);
@@ -1131,7 +1162,7 @@ fn the_second_of_two_alike_nodes_is_locked_in_the_edit_form() -> Result<()> {
     let path = corpus("ckm", "/poisoning-case-investigation.opt")?;
     let wt = web_template(path.first().context("the template")?)?;
     let stored = composition(&example_composition(&wt, DetailLevel::Required)?)?;
-    let edited = EditedComposition::open(&stored, &wt, NOW)?;
+    let edited = EditedComposition::open(&stored, &wt, NOW, Locale::En)?;
     let twins: Vec<&Field> = fields(&edited).filter(|field| is_twin(field)).collect();
     assert_ne!(twins.len(), 0);
     for field in twins {
@@ -1174,7 +1205,7 @@ fn an_interval_with_one_bound_is_locked_whole() -> Result<()> {
             "upper_unbounded": false,
         });
     })?;
-    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
     let locked: Vec<bool> = fields(&edited)
         .filter(|field| interval_of(&field.key).is_some())
         .map(|field| field.locked.is_some())

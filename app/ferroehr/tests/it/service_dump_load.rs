@@ -466,6 +466,7 @@ async fn seed_mixed_kind_ehr(svc: &FerroEhrService) -> (EhrId, Vec<String>) {
             Some("high"),
             None,
         )],
+        None,
     )
     .await
     .expect("tag");

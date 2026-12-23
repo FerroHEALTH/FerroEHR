@@ -15,7 +15,7 @@ use app::config::{Config, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
 use ferrohealth_secret::secret::Secret;
-use ferrohealth_session::clock::Clock;
+use ferrohealth_session::clock::ManualClock;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::SessionSection;
 use laravel::Application;
@@ -108,6 +108,8 @@ pub(crate) struct Viewer {
     pub(crate) provider: Provider,
     /// The CDR.
     pub(crate) cdr: MockServer,
+    /// The clock of the sessions, which stands still until a case moves it.
+    pub(crate) clock: ManualClock,
     /// The loopback port of an unreachable CDR, held bound with no listener
     /// so it refuses every call and no other server is given it.
     _closed: Option<TcpSocket>,
@@ -269,7 +271,8 @@ impl Viewer {
             .mount(&cdr)
             .await;
         let settings = config.resolve()?;
-        let sign_in = sign_in(&settings, Clock::system()).await?;
+        let clock = ManualClock::new(jiff::Timestamp::now().as_second());
+        let sign_in = sign_in(&settings, clock.clock()).await?;
         let app = app::testing::configure(
             settings.site,
             settings.sign_in,
@@ -282,6 +285,7 @@ impl Viewer {
             app,
             provider,
             cdr,
+            clock,
             _closed: closed,
         })
     }

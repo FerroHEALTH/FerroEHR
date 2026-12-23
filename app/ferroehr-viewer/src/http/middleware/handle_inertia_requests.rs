@@ -5,13 +5,16 @@
 //! data out of the browser's history.
 
 use ferrohealth_session::record::Held;
+use ferrohealth_session::sessions::Sessions;
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 
 use crate::cdr::{Cdr, Credential, Profile};
 use crate::config::Site;
+use crate::http::middleware::readable_record::ehr_of;
 use crate::manufacturer::MANUFACTURER;
 use crate::preferences::{Locale, Preferences};
+use crate::views::justification::Holding;
 use crate::views::user::{User, credential};
 
 /// The session key of the notice a page shows once, such as an expired form.
@@ -108,6 +111,8 @@ pub struct HandleInertiaRequests {
     pub cdr: Cdr,
     /// The SMART apps a record offers to launch.
     pub launch: Vec<crate::launch::Offer>,
+    /// The sessions, which hold the reason stated for a record.
+    pub sessions: Sessions,
 }
 
 impl inertia::Middleware for HandleInertiaRequests {
@@ -129,6 +134,16 @@ impl inertia::Middleware for HandleInertiaRequests {
         let request_id = request.id().map(str::to_owned);
         let cdr = self.cdr.clone();
         let launch = self.launch.clone();
+        let stated = ehr_of(request.uri().path()).and_then(|ehr_id| {
+            self.sessions
+                .justification(request.headers(), &ehr_id.to_string())
+                .ok()
+                .flatten()
+                .map(|held| Holding {
+                    purpose: held.purpose().to_owned(),
+                    ends: held.ends_at(),
+                })
+        });
         async move {
             // NOTE: no specification governs this: our own design; only a page behind a live
             // session reads the CDR's state, so a page without one makes no call to the CDR.
@@ -150,6 +165,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 requestId => request_id,
                 cdr => state,
                 launchApps => launch,
+                justification => stated,
             })
         }
     }
