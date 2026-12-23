@@ -28,7 +28,10 @@ use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
 use crate::views::patients::Row;
-use crate::views::record::{Analyte, Cut, Item, Order, Problem, Reading, Recent, Steps, Summary};
+use crate::views::record::order::{Order, Steps};
+use crate::views::record::reading::Reading;
+use crate::views::record::result::Analyte;
+use crate::views::record::{Cut, Item, Problem, Recent, Summary};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
