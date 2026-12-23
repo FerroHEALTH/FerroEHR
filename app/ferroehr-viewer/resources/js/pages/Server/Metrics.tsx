@@ -51,7 +51,7 @@ function Figure({ label, value, caption }: Readonly<{ label: string; value: stri
         <Card>
             <CardHeader>
                 <CardDescription>{label}</CardDescription>
-                <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
+                <p className="text-2xl leading-normal font-medium tabular-nums">{value}</p>
                 <p className="text-muted-foreground text-xs">{caption}</p>
             </CardHeader>
         </Card>

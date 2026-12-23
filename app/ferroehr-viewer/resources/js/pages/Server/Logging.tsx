@@ -132,9 +132,7 @@ export default function Logging({ loggers }: Readonly<Props>) {
                     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
                         <Card>
                             <CardHeader className="flex flex-row items-center justify-between gap-2">
-                                <CardTitle>
-                                    <h2>{t.levels}</h2>
-                                </CardTitle>
+                                <CardTitle>{t.levels}</CardTitle>
                                 <Button
                                     type="button"
                                     variant="outline"

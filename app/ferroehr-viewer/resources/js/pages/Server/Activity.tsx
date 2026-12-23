@@ -49,7 +49,7 @@ function Figure<T>({
             <CardHeader>
                 <CardDescription>{label}</CardDescription>
                 {part.state === 'read' ? (
-                    <CardTitle className="text-2xl tabular-nums">{value(part.value)}</CardTitle>
+                    <p className="text-2xl leading-normal font-medium tabular-nums">{value(part.value)}</p>
                 ) : (
                     <FailureNote failure={part.failure} />
                 )}
@@ -103,9 +103,7 @@ export default function Activity(props: Readonly<Props>) {
                 {pools.state === 'read' && pools.value.length > 0 ? (
                     <Card>
                         <CardHeader>
-                            <CardTitle>
-                                <h2>{t.pools}</h2>
-                            </CardTitle>
+                            <CardTitle>{t.pools}</CardTitle>
                         </CardHeader>
                         <CardContent>
                             <Table>

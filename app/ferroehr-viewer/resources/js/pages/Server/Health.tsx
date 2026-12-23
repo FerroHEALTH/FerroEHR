@@ -7,7 +7,6 @@ import {
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle,
     PageHeader,
     StatusBadge,
     Table,
@@ -42,7 +41,7 @@ function Figure({ title, line, children }: Readonly<{ title: string; line?: stri
         <Card>
             <CardHeader>
                 <CardDescription>{title}</CardDescription>
-                <CardTitle className="text-xl">{children}</CardTitle>
+                <div className="text-xl leading-normal font-medium">{children}</div>
                 {line ? <p className="text-muted-foreground text-xs">{line}</p> : null}
             </CardHeader>
         </Card>

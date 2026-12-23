@@ -73,9 +73,7 @@ export default function Settings({ sections }: Readonly<Props>) {
                         {sections.value.map((section) => (
                             <Card key={section.name} id={`settings-${section.name}`} className="scroll-mt-20">
                                 <CardHeader>
-                                    <CardTitle className="font-mono">
-                                        <h2>{`[${section.name}]`}</h2>
-                                    </CardTitle>
+                                    <CardTitle className="font-mono">{`[${section.name}]`}</CardTitle>
                                 </CardHeader>
                                 <CardContent>
                                     <Table>
