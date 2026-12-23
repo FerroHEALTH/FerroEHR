@@ -56,7 +56,7 @@ The checks, in the order the plan job runs them:
 | The technical documentation and the CRA risk assessment follow their paths since the previous release | `scripts/checks/technical-documentation.sh`, `scripts/checks/cra-risk-assessment.sh` |
 | The release's changes become the notes, with the support period and the CRA user-information link. A stable release lists its changelog section. A pre-release lists the fragments at the tagged commit as the stable cut will write them, so a fragment merged after its release PR is in the notes of the tag that follows | `plan.sh notes`, `scripts/checks/release-notes.sh` |
 | The notes fit GitHub's release body, which refuses more than 125,000 characters: changes over 90,000 bytes go in as their opening paragraph, their Security section in full and a link to the whole list (the section in the tag's `CHANGELOG.md`, or the fragments under `changelog.d/` at a pre-release's tag), and composed notes over 110,000 bytes refuse the tag, leaving room for what the release run appends | `plan.sh notes`, `check_notes_size` |
-| The chart's `appVersion`, its unpublished version, the party statement, `CITATION.cff`, `.zenodo.json`, the compose image tags, the default demographic definitions' release assets and the documented keys | the scripts `plan.sh` names |
+| The chart's `appVersion`, its unpublished version, the changes and image tags it takes for this release (`chart-annotations.sh`), the party statement, `CITATION.cff`, `.zenodo.json`, the compose image tags, the default demographic definitions' release assets and the documented keys | the scripts `plan.sh` names |
 | The information sheet and the instructions for use at the commit `docs/ehds/system-documents.env` pins name only configuration keys this release reads (EHDS Art. 28(b)): every `[table]`, `[table] key`, `FERROEHR__` form, dotted key and `toml` block in a section whose heading names FerroEHR resolves in the shipped default configuration, and a paragraph that names a key as unknown names one this release refuses. A refused key fails the plan, and the fix is a corrected page in the FerroHEALTH book and the pin moved to it. `accompanying-documents.sh` refuses the same pages when it attaches them | `scripts/checks/ifu-config-keys.sh` |
 
 The previous release is resolved the way the plan job resolves it: from
@@ -113,10 +113,10 @@ for example, is therefore finished by re-running the failed jobs of the release
 run. The signing identity stays `build-chart.yml`, so the verification commands
 in the book's supply-chain page apply unchanged.
 
-A release runs its workflows from the tag's tree, so a re-run of a tag cut
-before this recovery existed runs the old leg, which refuses the published
-version. Recover such a tag with the `Publish chart` workflow dispatched from
-`main`, which packages the chart of the tag's tree as the release did:
+A release runs its workflows from the tag's tree, so a re-run of an old tag runs
+that tag's leg, with whatever fault it has. Recover such a tag with the `Publish
+chart` workflow dispatched from `main`: it packages the chart of the tag's tree,
+with `main`'s own `chart-annotations.sh` and `chart-published.sh`:
 
 ```sh
 gh workflow run publish-chart.yml --repo FerroHEALTH/FerroEHR --ref main \
