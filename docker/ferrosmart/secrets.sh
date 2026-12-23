@@ -13,6 +13,11 @@
 #                            (private_key_jwt, OpenID Connect Core 1.0 §9)
 #   backend_key.pem          the P-384 key of FerroSMART's own Backend Services
 #                            client (ES384)
+#   console_key.pem          the P-256 key FerroSMART's console signs its client
+#                            assertions with (RFC 7523 §2.2)
+#   console_client.json      the console's client document with the public half
+#                            of that key
+#   console.env              APP_KEY, the key the console seals its cookies with
 #   viewer_key.pem           the viewer's client key at FerroSMART, ML-DSA-65
 #                            (RFC 9964 §5, in the PKCS#8 form of RFC 9881 §6)
 #   viewer_client.json       the viewer's client document with the public half
@@ -56,6 +61,23 @@ for key in signing_key upstream_assertion_key; do
 done
 keep backend_key.pem || openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 \
   -out "$dir/backend_key.pem" 2> /dev/null
+keep console_key.pem || openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
+  -out "$dir/console_key.pem" 2> /dev/null
+keep console.env || printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" > "$dir/console.env"
+if ! keep console_client.json; then
+  b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+  # RFC 7518 §6.2.1: the P-256 point is the last 64 octets of the key's
+  # SubjectPublicKeyInfo, x then y.
+  point() { openssl pkey -in "$dir/console_key.pem" -pubout -outform DER | tail -c 64; }
+  jq -n --arg x "$(point | dd bs=32 count=1 2> /dev/null | b64url)" --arg y "$(point | tail -c 32 | b64url)" '{
+    client_id: "ferrosmart-console",
+    client_name: "FerroSMART console",
+    token_endpoint_auth_method: "private_key_jwt",
+    jwks: {keys: [{kty: "EC", crv: "P-256", kid: "console", alg: "ES256", use: "sig", x: $x, y: $y}]},
+    scope: "system/interaction",
+    grant_types: ["client_credentials"]
+  }' > "$dir/console_client.json"
+fi
 if ! keep viewer_key.pem; then
   openssl_ml_dsa genpkey -algorithm ML-DSA-65 > "$dir/viewer_key.pem"
 fi
