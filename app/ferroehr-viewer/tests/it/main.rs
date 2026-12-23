@@ -38,9 +38,9 @@ mod care_add;
 #[cfg(test)]
 mod care_one;
 #[cfg(test)]
-mod cohort;
-#[cfg(test)]
 mod client_address;
+#[cfg(test)]
+mod cohort;
 #[cfg(test)]
 mod compose;
 #[cfg(test)]
