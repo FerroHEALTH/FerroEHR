@@ -57,14 +57,16 @@ file. The archive holds patient data, so protect the location as you protect
 the database. **Load…** reads such an archive back (`POST /admin/load`) and
 leaves out an EHR whose id the repository already holds. Both ask for a
 confirmation and need the CDR's admin API and its admin role. The page then
-names each EHR the CDR left out, with the CDR's reason, or shows the status
-of a refusal.
+names each EHR the CDR left out, with the CDR's reason, and each it loaded that
+names a party nobody holds, or shows the status of a refusal.
 
 The dialog counts the EHRs and parties the CDR has done, and the work takes as
 long as it needs: `server.request_timeout` does not end it. Keep the page open
 until it shows the outcome. When you leave the page the CDR goes on, and only
 its log says how the work ended. The viewer gives up on a CDR that is silent
 for longer than `cdr.timeout`, and then says that it does not know the outcome.
+You can then ask for the same dump or load again: the CDR refuses it while the
+first one runs, and a load leaves out what the repository already holds.
 A dump that did not finish leaves no archive that **Load…** would open. A load
 that stopped keeps the EHRs it had finished; run it again for the rest.
 

@@ -32,7 +32,14 @@ export type Asked = {
 };
 
 /** What the CDR sends back; `200` and JSON unless it says otherwise. */
-export type Reply = { status?: number; type?: string; headers?: Record<string, string>; body?: string | Buffer };
+export type Reply = {
+    status?: number;
+    type?: string;
+    headers?: Record<string, string>;
+    body?: string | Buffer;
+    /** The rest of a streamed answer, sent when the page's test lets it go. */
+    rest?: Promise<string>;
+};
 
 /** One request a page makes and its answer. */
 export type Answer = {

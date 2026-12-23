@@ -49,15 +49,21 @@ export const serverRepository = {
     entity: 'Entity',
     reason: 'Why',
     noReason: 'The CDR gives no reason.',
-    stillRuns:
-        'The viewer got no complete answer, so it does not know whether this is done. The log of the CDR tells. An archive appears at the location only when a dump is complete, and a load can run again.',
+    incomplete: 'Loaded, but naming a party that neither the archive nor this repository holds: {count}.',
+    incompleteCaption: 'What the CDR loaded without a party it names',
+    unknown: {
+        dump: 'The viewer got no complete answer, so it does not know how the dump ended. It may still run. Look at the location on the CDR: `manifest.json`, `archive.zip` or `archive.7z` is there only when the dump is complete. You can ask for the same dump again: the CDR refuses it while the first one runs, and once it is complete.',
+        load: 'The viewer got no complete answer, so it does not know how the load ended. It may still run. Reload this page: the counts under Contents show how far it came. You can load the same archive again: the CDR refuses it while the first load runs, and after that leaves out what it already has.',
+    },
     refusals: {
         'dump-400': 'The CDR does not take this location, content or container.',
         'dump-405': 'The admin API of this CDR is off.',
-        'dump-409': 'This location already holds an archive. The CDR left it as it is: name another location.',
+        'dump-409':
+            'This location already holds an archive, or a dump to it still runs. The CDR left it as it is: name another location, or wait.',
         'dump-500': 'The CDR could not write to this location.',
         'load-400': 'The archive at this location is damaged or incomplete, or holds media this CDR has no store for.',
         'load-405': 'The admin API of this CDR is off.',
+        'load-409': 'A load of this archive still runs. Wait until it ends, then load again for what is missing.',
         'load-500': 'This location holds no archive, or the CDR may not read it.',
     } as Record<string, string>,
 };

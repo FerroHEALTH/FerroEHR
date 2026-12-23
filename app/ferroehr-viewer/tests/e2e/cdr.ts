@@ -135,7 +135,7 @@ const server = createServer((request, response) => {
     void reply(request)
         .then((sent) => asPreferred(request, sent))
         .catch((error: unknown) => json({ message: `the stub CDR failed: ${String(error)}` }, 500))
-        .then(({ status = 200, type = 'application/json', headers = {}, body: sent }) => {
+        .then(async ({ status = 200, type = 'application/json', headers = {}, body: sent, rest }) => {
             // The page shows a failed read, and the run's log says which file to mend.
             if (status === 500) console.error(`${request.method} ${request.url}: ${String(sent)}`);
             response.writeHead(status, {
@@ -143,7 +143,12 @@ const server = createServer((request, response) => {
                 'cache-control': 'no-store',
                 ...headers,
             });
-            response.end(sent);
+            if (rest === undefined) {
+                response.end(sent);
+                return;
+            }
+            response.write(sent ?? '');
+            response.end(await rest);
         });
 });
 
