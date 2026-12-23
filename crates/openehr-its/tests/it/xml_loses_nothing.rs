@@ -120,7 +120,7 @@ fn the_schema_spelling_of_workflow_id_is_read() {
         "<work_flow_id>{reference}</work_flow_id>"
     )))
     .expect("a document of the published schema");
-    let json = openehr_its::json::to_canonical_json(&read).expect("its JSON form");
+    let json = openehr_its::json::to_canonical_json(&read);
     assert!(
         json.contains("\"workflow_id\"") && json.contains("flow-1"),
         "{json}"
