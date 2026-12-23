@@ -18,7 +18,7 @@ export const accessReview: typeof en.accessReview = {
     unsealedLine: 'Zonder ondertekend controlepunt is er niets om het log mee te vergelijken.',
     accesses: 'Raadplegingen',
     emergency: 'Spoed',
-    emergencyLine: 'Elke vraagt om een beoordeling',
+    emergencyLine: 'Toegelaten door een noodgeval',
     refused: 'Geweigerd',
     refusedLine: 'Het CDR gaf geen gegevens',
     days: 'Dagen',

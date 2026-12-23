@@ -16,7 +16,7 @@ export const accessReview = {
     unsealedLine: 'Without a signed checkpoint there is nothing to verify the log against.',
     accesses: 'Accesses',
     emergency: 'Emergency',
-    emergencyLine: 'Each needs a review',
+    emergencyLine: 'Admitted by an emergency',
     refused: 'Refused',
     refusedLine: 'The CDR gave no data',
     days: 'Days',
