@@ -394,35 +394,7 @@ fn walk(
     {
         emitted |= walk_null_flavour(&node.null_constraints, &cx, out);
     }
-    if emitted || force {
-        emit_statements(&node.rm_type, prefix, out);
-    }
     emitted
-}
-
-/// Gives an example INSTRUCTION, ACTION or INTERVAL_EVENT the statement its
-/// sender has to make (master05: `Required: yes`), where the template asked for
-/// none.
-fn emit_statements(rm_type: &str, prefix: &str, out: &mut Map<String, Value>) {
-    let (attribute, key, suffix, value) = match rm_type {
-        "INSTRUCTION" => ("/narrative", "/narrative", "", "<narrative>"),
-        "ACTION" => (
-            "/current_state",
-            "/ism_transition/current_state",
-            "code",
-            "524",
-        ),
-        "INTERVAL_EVENT" => ("/width", "/width", "", "P0D"),
-        _ => return,
-    };
-    let stated = out.keys().any(|given| {
-        given
-            .strip_prefix(prefix)
-            .is_some_and(|rest| rest.starts_with('/') && rest.contains(attribute))
-    });
-    if !stated {
-        put(out, &format!("{prefix}{key}"), suffix, json!(value));
-    }
 }
 
 /// The invariant context of one walk level: the flat-path prefix, the optional
