@@ -145,10 +145,11 @@ pub enum Vital {
     News2,
 }
 
-/// The query of each vital sign: its latest reading, with the event's time,
-/// the value, the normal status it carries (RM 1.2.0 `DV_ORDERED`), its
-/// units, for a blood pressure the diastolic value, and the
-/// `DV_QUANTIFIED.magnitude_status` of each magnitude.
+/// The query of each vital sign, for its latest reading.
+///
+/// Each selects the event's time, the value, the normal status it carries
+/// (RM 1.2.0 `DV_ORDERED`), its units, for a blood pressure the diastolic
+/// value, and the `DV_QUANTIFIED.magnitude_status` of each magnitude.
 pub const VITALS: [(Vital, &str); 7] = [
     (
         Vital::BloodPressure,
