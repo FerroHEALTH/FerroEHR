@@ -174,6 +174,7 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
                             : { index: 0, size: 25, total: 0 }
                     }
                     sorting={[]}
+                    optionalColumns={['start', 'composer', 'version']}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(narrowing, index, size)}
                     search={{

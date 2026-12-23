@@ -18,7 +18,8 @@ Each row shows:
   over `c/archetype_details/template_id/value`, without the EHRs
   whose status is not queryable.
 
-A count the CDR does not answer shows *unknown*, never zero.
+A count the CDR does not answer shows *unknown*, never zero. **View**
+chooses which columns the list shows.
 
 The filter box keeps the templates whose id or concept holds the text, in any
 case. **ADL** keeps one release, and **In use** keeps the templates a

@@ -162,6 +162,7 @@ export default function TemplatesPage({ templates }: Readonly<{ templates: Templ
                         </>
                     }
                     rowActions={(row) => [{ id: 'open', label: t.open, href: templateHref(row.id) }]}
+                    optionalColumns={['concept', 'archetypes', 'compositions', 'uploaded']}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
                     empty={
