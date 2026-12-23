@@ -51,6 +51,7 @@ pub(crate) async fn seed_full_ehr(svc: &FerroEhrService) -> EhrId {
             Some("high"),
             None,
         )],
+        None,
     )
     .await
     .expect("tag");
