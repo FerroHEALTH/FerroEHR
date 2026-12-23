@@ -1722,12 +1722,12 @@ hospital_ehr_launch() {
 hospital_viewer_party() {
   probe "P-HOSP-VIEWER-PARTY" "$PROBE_WORKING" "server" "#7941 #7191" \
     "a relationship added in the viewer leaves a person's coded memberships as they were"
-  local bram ward code before after
+  local gina ward before after
   local coded='[.relationships[]? | select(any(.details.items[]?;
     .value.defining_code.code_string == "member_of")) | {uid: .uid.value, target: .target.id.value}] | sort_by(.uid)'
-  bram="$(hv person_bram)"
+  gina="$(hv person_gina)"
   ward="$(hv ward3)"
-  h_call 1 admin GET "/demographic/person/$bram"
+  h_call 1 admin GET "/demographic/person/$gina"
   h_assert_code 200 "the nurse before the viewer writes"
   before="$(jq -c "$coded" <<<"$H_BODY")"
   assert_eq true "$(jq --arg w "$ward" 'any(.[]; (.target | ascii_downcase) == ($w | ascii_downcase))' <<<"$before")" \
@@ -1737,12 +1737,11 @@ hospital_viewer_party() {
     probe_done
     return 0
   fi
-  code="$(curl -s -o /dev/null -w '%{http_code}' -c "$HS_JAR" -b "$HS_JAR" -H 'Sec-Fetch-Site: same-origin' \
-    --data-urlencode "other=$(hv cardiology)" --data-urlencode "name=Consults" --data-urlencode direction=outgoing \
-    "$(h_viewer)/parties/$bram/relationships")"
+  h_viewer_send "/parties/$gina/relationships" --data-urlencode "other=$(hv cardiology)" \
+    --data-urlencode "name=Consults" --data-urlencode direction=outgoing
   h_viewer_leave
-  assert_eq 303 "$code" "the viewer takes the relationship"
-  h_call 2 admin GET "/demographic/person/$bram"
+  assert_eq "302 /parties/$gina/relationships" "$H_CODE $H_TO" "the viewer takes the relationship"
+  h_call 2 admin GET "/demographic/person/$gina"
   h_assert_code 200 "the nurse after the viewer wrote"
   after="$(jq -c "$coded" <<<"$H_BODY")"
   assert_eq "$before" "$after" "the coded memberships, each at the version it had"
@@ -1752,47 +1751,44 @@ hospital_viewer_party() {
 }
 
 # A membership written in the viewer decides who opens a record (#8123): the
-# nurse Bram is refused a patient of Psychiatry, may open the record while the
-# administrator Hans has made him a member of it, and is refused again once
+# nurse Gina is refused a patient of Psychiatry, may open the record while the
+# administrator Hans has made her a member of it, and is refused again once
 # the membership has ended (draft access control package, The Relationship
 # Store).
 hospital_viewer_membership() {
   probe "P-HOSP-VIEWER-MEMBERSHIP" "$PROBE_WORKING" "server" "#8123 #7191" \
     "a membership added in the viewer opens the ward's patients to a nurse, and its end closes them"
-  local bram psychiatry patient uid version code
-  bram="$(hv person_bram)"
+  local gina psychiatry patient uid version
+  gina="$(hv person_gina)"
   psychiatry="$(hv psychiatry)"
   patient="$(hv ehr_objecting)"
-  h_call 1 p:bram GET "/ehr/$patient/ehr_status" "" TREAT
+  h_call 1 p:gina GET "/ehr/$patient/ehr_status" "" TREAT
   assert_eq "403 refused-no-care-relationship" "$H_CODE $(h_refusal)" "the nurse before the membership"
   if ! h_viewer_sign_in hans; then
     probe_fail "the administrator signed in to the viewer" "the sign-in stopped"
     probe_done
     return 0
   fi
-  code="$(curl -s -o /dev/null -w '%{http_code}' -c "$HS_JAR" -b "$HS_JAR" -H 'Sec-Fetch-Site: same-origin' \
-    --data-urlencode "other=$bram" --data-urlencode "from=$(h_day -1)" --data-urlencode until= \
-    "$(h_viewer)/parties/$psychiatry/memberships")"
-  assert_eq 302 "$code" "the viewer takes the membership"
+  h_viewer_send "/parties/$psychiatry/memberships" --data-urlencode "other=$gina" --data-urlencode "from=$(h_day -1)" --data-urlencode until=
+  assert_eq "302 /parties/$psychiatry/relationships" "$H_CODE $H_TO" "the viewer takes the membership"
   h_viewer_page "/parties/$psychiatry/relationships?size=100"
-  uid="$(jq -r --arg b "$bram" '[.props.party.relationships.value.rows[]? | select(.other == $b) | .membership // empty][0] // empty' \
+  uid="$(jq -r --arg b "$gina" '[.props.party.relationships.value.rows[]? | select(.other == $b) | .membership // empty][0] // empty' \
     <<<"$H_BODY" 2>/dev/null)"
   assert_eq yes "$([[ -n "$uid" ]] && echo yes || echo no)" "the team's page links the membership"
-  h_call 2 p:bram GET "/ehr/$patient/ehr_status" "" TREAT
+  h_call 2 p:gina GET "/ehr/$patient/ehr_status" "" TREAT
   h_assert_code 200 "the nurse while the membership holds, refusal: $(h_refusal)"
   echo "      with the membership the CDR answers $H_CODE"
   h_viewer_page "/memberships/$uid"
   assert_eq "200 Membership live" \
     "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop .props.membership.value.state)" "the membership's page"
   version="$(h_viewer_prop .props.membership.value.version)"
-  code="$(curl -s -o /dev/null -w '%{http_code}' -c "$HS_JAR" -b "$HS_JAR" -H 'Sec-Fetch-Site: same-origin' \
-    --data-urlencode "version=$version" "$(h_viewer)/memberships/$uid/end")"
-  assert_eq 302 "$code" "the viewer ends the membership"
+  h_viewer_send "/memberships/$uid/end" --data-urlencode "version=$version"
+  assert_eq "302 /memberships/$uid" "$H_CODE $H_TO" "the viewer ends the membership"
   h_viewer_page "/memberships/$uid"
   assert_eq "200 ended" "$H_CODE $(h_viewer_prop .props.membership.value.state)" "the ended membership keeps its page"
   assert_eq 2 "$(h_viewer_prop '.props.revisions.value | length')" "the ended membership keeps its history"
   h_viewer_leave
-  h_call 1 p:bram GET "/ehr/$patient/ehr_status" "" TREAT
+  h_call 1 p:gina GET "/ehr/$patient/ehr_status" "" TREAT
   assert_eq "403 refused-no-care-relationship" "$H_CODE $(h_refusal)" "the nurse after the membership has ended"
   echo "      after its end the CDR answers $H_CODE $(h_refusal)"
   probe_done
