@@ -137,6 +137,27 @@ CDR returned no …" and every record carries the line that something may be
 left out. A list shows at most its newest 200 entries (500 laboratory
 results) and says when the record holds more.
 
+### Open a refused record on a reason
+
+When no care relationship of yours covers a record, the page asks for a
+purpose of use, from the list the CDR accepts
+(`GET /ferroehr/rest/extensions/v1/access/purposes`), and for your reason in
+1 to 1000 characters. **Open for 15 minutes** sends both with every request
+for that record, in the headers the CDR names, and with no other request.
+The access policy decides whether they open the record and whether the
+purpose is an emergency ([Justified access outside the care
+relationships](../access-control.md#justified-access-outside-the-care-relationships)).
+When it does not admit them, the page says so and asks again.
+
+A line on the record says until when the access holds, and **End now** closes
+the record. The patient reads your reason in their access log. It may hold
+health data, so the viewer keeps it in your session on the server and never
+in your browser, an address or a log.
+
+A purpose for everything you do is a choice under **Preferences**. Without
+one the viewer declares the purpose the site configures
+(`cdr.purpose_of_use`).
+
 On the **Summary**, **Vital signs** leads with the latest reading of each vital sign the
 record holds, each read by AQL ordered by its event time with `LIMIT 1`:
 blood pressure (`openEHR-EHR-OBSERVATION.blood_pressure.v2`, `at0004` over
