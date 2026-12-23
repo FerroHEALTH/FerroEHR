@@ -27,6 +27,25 @@ pub struct Whose {
     pub since: i64,
 }
 
+/// What the CDR says of the open safeguards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Count {
+    /// It reports this many.
+    Open(usize),
+    /// It does not say: its full status is off, or refuses the user.
+    Withheld,
+}
+
+impl Count {
+    /// The number reported, `None` when the CDR does not say.
+    const fn reported(self) -> Option<usize> {
+        match self {
+            Self::Open(count) => Some(count),
+            Self::Withheld => None,
+        }
+    }
+}
+
 /// What the CDR last answered.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Postures(Arc<Mutex<Answers>>);
@@ -36,18 +55,16 @@ pub(super) struct Postures(Arc<Mutex<Answers>>);
 struct Answers {
     /// When the endpoint last answered that it is off.
     off: Option<Instant>,
-    /// Each session's answer: when it was read, and the count, `None` for a
-    /// user the CDR refused.
-    counts: BTreeMap<Whose, (Instant, Option<usize>)>,
+    /// Each session's answer: when it was read, and the count.
+    counts: BTreeMap<Whose, (Instant, Count)>,
 }
 
 impl Postures {
-    /// The answer that still holds for `whose` at `now`; the outer `None` when the CDR has to be
-    /// asked.
-    fn held(&self, whose: &Whose, now: Instant) -> Option<Option<usize>> {
+    /// The answer that still holds for `whose` at `now`, `None` when the CDR has to be asked.
+    fn held(&self, whose: &Whose, now: Instant) -> Option<Count> {
         let answers = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if answers.off.is_some_and(|read| holds(read, now)) {
-            return Some(None);
+            return Some(Count::Withheld);
         }
         answers
             .counts
@@ -64,7 +81,7 @@ impl Postures {
     }
 
     /// Keeps `count` for `whose`, and drops every answer that no longer holds.
-    fn keep(&self, whose: Whose, count: Option<usize>, now: Instant) {
+    fn keep(&self, whose: Whose, count: Count, now: Instant) {
         let mut answers = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         answers.off = None;
         answers.counts.retain(|_, (read, _)| holds(*read, now));
@@ -84,13 +101,13 @@ impl Cdr {
     pub async fn open_safeguards(&self, whose: Whose, credential: &Credential) -> Option<usize> {
         let now = Instant::now();
         if let Some(count) = self.postures.held(&whose, now) {
-            return count;
+            return count.reported();
         }
         match self.full_status(credential).await {
             Ok(full) => {
-                let count = Some(full.deployment.gaps.len());
+                let count = Count::Open(full.deployment.gaps.len());
                 self.postures.keep(whose, count, now);
-                count
+                count.reported()
             }
             Err(error) => {
                 let failure = error.failure();
@@ -98,7 +115,7 @@ impl Cdr {
                 if error.switched_off() {
                     self.postures.keep_off(now);
                 } else if failure.kind == FailureKind::Forbidden {
-                    self.postures.keep(whose, None, now);
+                    self.postures.keep(whose, Count::Withheld, now);
                 }
                 None
             }
@@ -124,8 +141,8 @@ mod tests {
         assert_eq!(None, postures.held(&whose("a"), read));
         postures.keep_off(read);
         let soon = read + Duration::from_secs(59);
-        assert_eq!(Some(None), postures.held(&whose("a"), soon));
-        assert_eq!(Some(None), postures.held(&whose("b"), soon));
+        assert_eq!(Some(Count::Withheld), postures.held(&whose("a"), soon));
+        assert_eq!(Some(Count::Withheld), postures.held(&whose("b"), soon));
         assert_eq!(None, postures.held(&whose("a"), read + HELD_FOR));
     }
 
@@ -133,16 +150,16 @@ mod tests {
     fn a_count_is_never_another_sessions() {
         let postures = Postures::default();
         let read = Instant::now();
-        postures.keep(whose("admin"), Some(2), read);
-        assert_eq!(Some(Some(2)), postures.held(&whose("admin"), read));
+        postures.keep(whose("admin"), Count::Open(2), read);
+        assert_eq!(Some(Count::Open(2)), postures.held(&whose("admin"), read));
         assert_eq!(None, postures.held(&whose("nurse"), read));
         let later = Whose {
             since: 2,
             ..whose("admin")
         };
         assert_eq!(None, postures.held(&later, read), "another sign-in");
-        postures.keep(whose("nurse"), None, read);
-        assert_eq!(Some(None), postures.held(&whose("nurse"), read));
-        assert_eq!(Some(Some(2)), postures.held(&whose("admin"), read));
+        postures.keep(whose("nurse"), Count::Withheld, read);
+        assert_eq!(Some(Count::Withheld), postures.held(&whose("nurse"), read));
+        assert_eq!(Some(Count::Open(2)), postures.held(&whose("admin"), read));
     }
 }

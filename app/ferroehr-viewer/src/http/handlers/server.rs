@@ -160,7 +160,7 @@ pub async fn metrics(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
             cdr.metrics(&credential, &names).await,
             Metrics::from,
         ),
-        Err(error) => Part::managed("metrics", Err(error), Metrics::from),
+        Err(error) => Part::managed("metrics", Err::<Vec<Metric>, _>(error), Metrics::from),
     };
     inertia::render(
         "Server/Metrics",
