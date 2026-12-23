@@ -10,18 +10,15 @@ import {
     CardTitle,
     DefinitionList,
     Field,
-    FieldDescription,
     FieldError,
     FieldGroup,
     FieldLabel,
-    Input,
     Sheet,
     SheetContent,
     SheetDescription,
     SheetFooter,
     SheetHeader,
     SheetTitle,
-    SwitchField,
     Textarea,
     useFormat,
 } from '@ferrohealth/ui';
@@ -31,27 +28,17 @@ import { useState, type FormEvent } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
+import { StatusFields } from '@/components/StatusFields';
 import { SubjectMask } from '@/components/SubjectMask';
 import { VersionsCard } from '@/components/VersionsCard';
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow, Revision } from '@/types/view';
+import type { EhrStatusView, Part, PatientRow, Revision } from '@/types/view';
 
 /** The facts of a record's `EHR` (`views::status::EhrFacts`). */
 type EhrFacts = { created: string; system: string };
-
-/** A record's current `EHR_STATUS` (`views::status::Status`); the subject id itself never arrives. */
-type EhrStatusView = {
-    version: string | null;
-    number: number | null;
-    queryable: boolean;
-    modifiable: boolean;
-    hasSubject: boolean;
-    namespace: string | null;
-    otherDetails: string | null;
-};
 
 /** The page's props (`handlers::status::show`). */
 type Props = {
@@ -88,7 +75,6 @@ function EditStatus({
         form.put(recordHref(ehrId, 'status'), { onSuccess: () => onOpenChange(false) });
     };
     const reasonError = errors.reason ? t.reasonErrors[errors.reason] : undefined;
-    const subjectError = errors.subject ? t.subjectErrors[errors.subject] : undefined;
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
             <SheetContent size="md">
@@ -104,44 +90,12 @@ function EditStatus({
                     <FieldGroup className="flex-1 overflow-y-auto px-4">
                         <RefusalAlert code={errors.cdr} />
                         {errors.version ? <FieldError>{t.stale}</FieldError> : null}
-                        <SwitchField
-                            name="queryable"
-                            label={t.queryable}
-                            description={t.queryableLine}
-                            checked={form.data.queryable}
-                            onChange={(checked) => form.setData('queryable', checked)}
+                        <StatusFields
+                            value={form.data}
+                            hasSubject={status.hasSubject}
+                            error={errors.subject}
+                            onChange={(change) => form.setData((data) => ({ ...data, ...change }))}
                         />
-                        <SwitchField
-                            name="modifiable"
-                            label={t.modifiable}
-                            description={t.modifiableLine}
-                            checked={form.data.modifiable}
-                            onChange={(checked) => form.setData('modifiable', checked)}
-                        />
-                        <Field>
-                            <FieldLabel htmlFor="namespace">{t.namespace}</FieldLabel>
-                            <Input
-                                id="namespace"
-                                className="font-mono"
-                                autoComplete="off"
-                                value={form.data.namespace}
-                                onChange={(event) => form.setData('namespace', event.target.value)}
-                            />
-                        </Field>
-                        <Field data-invalid={subjectError ? true : undefined}>
-                            <FieldLabel htmlFor="subject">{t.subjectId}</FieldLabel>
-                            <Input
-                                id="subject"
-                                className="font-mono"
-                                autoComplete="off"
-                                placeholder={status.hasSubject ? t.subjectKept : undefined}
-                                aria-invalid={subjectError ? true : undefined}
-                                value={form.data.subject}
-                                onChange={(event) => form.setData('subject', event.target.value)}
-                            />
-                            <FieldDescription>{t.subjectLine}</FieldDescription>
-                            {subjectError ? <FieldError>{subjectError}</FieldError> : null}
-                        </Field>
                         <Field data-invalid={reasonError ? true : undefined}>
                             <FieldLabel htmlFor="reason">{t.reason}</FieldLabel>
                             <Textarea

@@ -40,6 +40,8 @@ mod composition;
 #[cfg(test)]
 mod compositions;
 #[cfg(test)]
+mod contribute;
+#[cfg(test)]
 mod contributions;
 #[cfg(test)]
 mod dashboard;
@@ -91,3 +93,9 @@ mod stored;
 mod support;
 #[cfg(test)]
 mod tags;
+#[cfg(test)]
+mod template;
+#[cfg(test)]
+mod template_compositions;
+#[cfg(test)]
+mod templates;
