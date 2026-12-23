@@ -8,7 +8,6 @@
 //! No specification governs the pages: our own design.
 
 use laravel::testing::MakesHttpRequests as _;
-use serde_json::Value;
 use wiremock::matchers::{method, path, path_regex, query_param, query_param_is_missing};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -69,8 +68,8 @@ async fn an_empty_look_up_asks_the_cdr_nothing() {
     page.assert_inertia()
         .component("Terminology")
         .equals("terminology.system", "openehr")
-        .equals("terminology.matches", Value::Null)
-        .equals("terminology.concept", Value::Null);
+        .equals("terminology.matches", ())
+        .equals("terminology.concept", ());
 }
 
 #[tokio::test]
@@ -100,7 +99,7 @@ async fn a_text_is_searched_a_page_at_a_time_and_is_no_code() {
         .equals("terminology.matches.value.index", 1)
         .equals("terminology.matches.value.rows.0.code", "b")
         .equals("terminology.matches.value.rows.0.inactive", true)
-        .equals("terminology.concept", Value::Null);
+        .equals("terminology.concept", ());
 }
 
 #[tokio::test]
@@ -116,11 +115,11 @@ async fn a_term_that_is_a_code_opens_its_concept() {
     answers(&viewer, &format!("{SYSTEM}/concept/b"), 200, CONCEPT).await;
     let page = page(&viewer, &format!("/terminology?{SYSTEM_QUERY}&q=b")).await;
     page.assert_inertia()
-        .equals("terminology.matches.value.total", Value::Null)
+        .equals("terminology.matches.value.total", ())
         .equals("terminology.concept.value.text", "Middle")
         .equals("terminology.concept.value.designations.0.text", "midden")
         .equals("terminology.concept.value.parents.0.code", "a")
-        .equals("terminology.concept.value.children.0.text", Value::Null);
+        .equals("terminology.concept.value.children.0.text", ());
 }
 
 #[tokio::test]
@@ -179,7 +178,7 @@ async fn two_codes_are_tested_in_both_directions() {
         )
         .await
         .assert_inertia()
-        .equals("hierarchy.concept", Value::Null)
+        .equals("hierarchy.concept", ())
         .equals("hierarchy.test.relation.value", expected);
     }
 }
@@ -218,8 +217,8 @@ async fn the_value_sets_are_the_servers_with_the_number_of_their_codes() {
         .equals("sets.listing.value.total", 12)
         .equals("sets.listing.value.cursor", "after")
         .equals("sets.listing.value.rows.0.codes", 4)
-        .equals("sets.listing.value.rows.1.title", Value::Null)
-        .equals("sets.listing.value.rows.1.codes", Value::Null);
+        .equals("sets.listing.value.rows.1.title", ())
+        .equals("sets.listing.value.rows.1.codes", ());
 }
 
 #[tokio::test]
@@ -240,5 +239,5 @@ async fn the_openehr_terminologys_own_sets_are_asked_for_by_name() {
         .assert_inertia()
         .equals("sets.server", false)
         .equals("sets.later", false)
-        .equals("sets.listing.value.cursor", Value::Null);
+        .equals("sets.listing.value.cursor", ());
 }
