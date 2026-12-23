@@ -79,6 +79,7 @@ uuid.workspace = true
 openehr-query = { path = "../../crates/openehr-query" }
 
 [dev-dependencies]
+anyhow.workspace = true
 # The test OpenID Provider signs its ID Tokens with a key made for the run.
 aws-lc-rs.workspace = true
 jsonwebtoken.workspace = true

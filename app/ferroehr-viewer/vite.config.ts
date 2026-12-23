@@ -13,7 +13,11 @@ export default defineConfig({
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
     },
     // The Playwright journeys under tests/e2e run apart, with `npm run test:e2e`, in CI only.
-    test: { include: ['resources/js/**/*.test.{ts,tsx}'] },
+    test: {
+        include: ['resources/js/**/*.test.{ts,tsx}'],
+        // The bundle takes this alias from the Laravel plugin, which the unit tests run without.
+        alias: { '@': new URL('./resources/js', import.meta.url).pathname },
+    },
     fmt: {
         printWidth: 120,
         tabWidth: 4,

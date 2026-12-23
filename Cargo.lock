@@ -2554,6 +2554,7 @@ dependencies = [
 name = "ferroehr-viewer"
 version = "6.0.0-rc12"
 dependencies = [
+ "anyhow",
  "aws-lc-rs",
  "axum",
  "ferrohealth-config",
