@@ -256,7 +256,9 @@ struct BindingKey<'a> {
 
 impl Cdr {
     /// Starts a dump of the repository to an archive, or a load of one into
-    /// it, and returns the work to read step by step. What the CDR left out
+    /// it, and returns the work to read step by step.
+    ///
+    /// What the CDR left out
     /// is in its last step: among it, at a load, an EHR whose id the
     /// repository already holds. The CDR goes on when the answer is dropped.
     ///

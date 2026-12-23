@@ -114,8 +114,9 @@ fn decode_all<T>(
 // ── reads ────────────────────────────────────────────────────────────────────
 
 /// A read-only transaction whose statements all see the store as its first
-/// one does (PostgreSQL 18, "Transaction Isolation", Repeatable Read), for the
-/// parts of one record: a version read in it has its contribution, its audit
+/// one does, for the parts of one record.
+///
+/// PostgreSQL 18, "Transaction Isolation", Repeatable Read: a version read in it has its contribution, its audit
 /// and its tags in it too. It is meant for one record, since a transaction left
 /// open holds back vacuum. No openEHR spec governs the archive: our own design.
 ///

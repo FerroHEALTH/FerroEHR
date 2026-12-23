@@ -1292,9 +1292,10 @@ impl FerroEhrService {
     }
 
     /// Loads one archived EHR record, returning the per-entity failure report
-    /// where the record is skipped rather than loaded, and the report of the
-    /// parties a loaded one names and nobody holds (`archived` are the
-    /// archive's).
+    /// where the record is skipped rather than loaded.
+    ///
+    /// A loaded one is reported too when it names a party that nobody holds;
+    /// `archived` are the parties of the archive.
     ///
     /// A record is skipped — reported, never fatal, so the rest of the archive
     /// still loads — when its EHR id is already taken ("import EHRs with

@@ -24,9 +24,10 @@ use crate::storage::dump_repo::write::StoredAudit;
 
 impl FerroEhrService {
     /// Loads one archived demographic record, returning the per-entity failure
-    /// report where the record is skipped rather than loaded, and the report
-    /// of the parties a loaded one names and nobody holds (`archived` are the
-    /// archive's).
+    /// report where the record is skipped rather than loaded.
+    ///
+    /// A loaded one is reported too when it names a party that nobody holds;
+    /// `archived` are the parties of the archive.
     ///
     /// A duplicate container id, an unreadable canonical-XML payload and a
     /// care relationship the access policy's bounds refuse are per-entity

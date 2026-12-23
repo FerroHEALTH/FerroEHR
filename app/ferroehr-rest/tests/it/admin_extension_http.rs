@@ -627,8 +627,10 @@ async fn lines(response: axum::response::Response) -> Vec<serde_json::Value> {
 }
 
 /// A dump and a load asked for as a stream finish behind a request timeout the
-/// answered form cannot meet, end in a `summary`, and refuse with a status what
-/// they find before they begin; one that stops later ends in an `error` line.
+/// answered form cannot meet, and end in a `summary`.
+///
+/// What they refuse before they begin keeps its status; one that stops later
+/// ends in an `error` line.
 #[tokio::test]
 async fn a_streamed_dump_and_load_outlive_the_request_timeout() {
     let (_pg, app) = common::app(common::api_config(true)).await;

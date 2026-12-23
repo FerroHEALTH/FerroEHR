@@ -2034,8 +2034,10 @@ async fn an_archive_whose_access_settings_break_an_invariant_is_refused() {
 }
 
 /// The parts of one record are read at one snapshot: a commit that lands
-/// between two of the reads is in none of them, so every version of the record
-/// has its contribution and its commit audit, and the next record sees it.
+/// between two of the reads is in none of them.
+///
+/// So every version of the record has its contribution and its commit audit,
+/// and the next record sees the commit.
 #[tokio::test]
 async fn a_commit_between_two_reads_of_a_record_is_in_none_of_them() {
     use ferroehr::storage::dump_repo::{Scope, read};

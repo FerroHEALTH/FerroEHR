@@ -141,7 +141,9 @@ impl From<MultimediaError> for ExportFault {
 impl FerroEhrService {
     /// Streams every externalized `DV_MULTIMEDIA` blob the record of
     /// `versions` references into a `blobs/<key>` archive entry, unless `written`
-    /// names it already, and adds its key there. It runs before the XML
+    /// names it already, and adds its key there.
+    ///
+    /// It runs before the XML
     /// externalization, which moves the payloads out of the record.
     ///
     /// # Errors

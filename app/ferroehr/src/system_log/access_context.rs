@@ -185,10 +185,10 @@ pub struct Declared {
 }
 
 /// `fut` with what the running request knows of its caller, for work that
-/// outlives the request: the caller with its binding, roles and committer, the
-/// origin, and the purpose, the permit and the reason it declared.
+/// outlives the request.
 ///
-/// The values are taken when this is called, inside the request, and hold
+/// That is the caller with its binding, roles and committer, the origin, and
+/// the purpose, the permit and the reason it declared. The values are taken when this is called, inside the request, and hold
 /// wherever the future runs. Each record the work writes then names the request
 /// that started it, as EHDS Annex II 3.2 asks of every access
 /// (`docs/law/eu/ehds/text.html`). What a request decides on, its copies of the

@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The run of a dump: one EHR and one demographic container in memory at a
-//! time, each written to its segment before the next is read, so the memory a
-//! dump takes is that of its largest record and one segment (#8162).
+//! time, each written to its segment before the next is read (#8162).
+//!
+//! The memory a dump takes is that of its largest record and one segment.
 //!
 //! What still grows with the repository is the manifest: the names of its
 //! segments and of its blobs. No openEHR spec governs the archive: our own
@@ -310,8 +311,9 @@ impl FerroEhrService {
     }
 
     /// Reads one EHR's `ehr`, audit, contribution, version, tag and archive
-    /// content, or `None` for an EHR deleted since its id was read. The
-    /// per-version canonical body is reassembled through the storage codec
+    /// content, or `None` for an EHR deleted since its id was read.
+    ///
+    /// The per-version canonical body is reassembled through the storage codec
     /// (`version_repo::read::stored_body_all`, the codec's lossless inverse).
     ///
     /// Every part is read at one snapshot, so each version comes with its
