@@ -162,6 +162,10 @@ pub struct Cdr {
     /// `openehr/v1/`, its extensions at `extensions/v1/` and its public
     /// status at `status`.
     pub base_url: String,
+    /// The product root as a browser reaches it. The viewer links to the CDR
+    /// only below this address, and to nothing of the CDR when it is unset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public_base_url: Option<String>,
     /// The CDR's management surface, its base path included; `/management/`
     /// on the origin of `base_url` when unset.
     ///
@@ -187,6 +191,7 @@ impl Default for Cdr {
     fn default() -> Self {
         Self {
             base_url: String::from("http://127.0.0.1:8080/ferroehr/rest/"),
+            public_base_url: None,
             management_base_url: None,
             timeout: ferrohealth_config::units::Duration::from_secs(30),
             purpose_of_use: None,
@@ -262,6 +267,8 @@ pub struct Settings {
 pub struct CdrSettings {
     /// The CDR's product root, ending in `/`.
     pub root: Url,
+    /// The product root as a browser reaches it, ending in `/`.
+    pub public_root: Option<Url>,
     /// The CDR's management surface, ending in `/`.
     pub management: Url,
     /// How long one call may take.
@@ -314,6 +321,12 @@ impl Config {
     /// [`Error::Launch`] for a refused `[launch]`.
     pub fn resolve(&self) -> Result<Settings, Error> {
         let root = base_url("cdr.base_url", &self.cdr.base_url)?;
+        let public_root = self
+            .cdr
+            .public_base_url
+            .as_ref()
+            .map(|url| base_url("cdr.public_base_url", url))
+            .transpose()?;
         let management = match &self.cdr.management_base_url {
             Some(url) => base_url("cdr.management_base_url", url)?,
             None => root.join("/management/").map_err(|source| Error::Url {
@@ -367,6 +380,7 @@ impl Config {
             site: self.site.clone(),
             cdr: CdrSettings {
                 root,
+                public_root,
                 management,
                 timeout,
                 purpose_of_use: self.cdr.purpose_of_use.clone(),

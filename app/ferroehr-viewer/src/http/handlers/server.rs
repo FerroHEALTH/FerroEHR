@@ -114,7 +114,7 @@ pub async fn metrics(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
         "Server/Metrics",
         props! {
             metrics => Part::of("metrics", metrics, Metrics::from),
-            prometheus => cdr.bases().prometheus,
+            prometheus => format!("{}/prometheus", cdr.bases().management),
         },
     )
 }

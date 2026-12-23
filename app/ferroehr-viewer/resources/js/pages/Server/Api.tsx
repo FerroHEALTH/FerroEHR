@@ -31,8 +31,8 @@ type ServerBases = {
     openehr: string;
     extensions: string;
     management: string;
-    openapi: string | null;
-    prometheus: string | null;
+    openapi: string;
+    openapiUrl: string | null;
 };
 
 /** The SMART discovery document's shown parts (`cdr::server::Discovery`). */
@@ -65,8 +65,8 @@ function Codes({ codes }: Readonly<{ codes: string[] }>) {
 }
 
 /**
- * The API and SMART page: the interfaces the CDR serves with the releases its build names and the base
- * paths the viewer reaches them at, and the SMART discovery document clients sign in by.
+ * The API and SMART page: the interfaces the CDR serves with the releases its build names and their
+ * paths, a link to the OpenAPI document where a browser can open it, and the SMART discovery document clients sign in by.
  */
 export default function Api({ bases, build, smart }: Readonly<Props>) {
     const t = useViewerMessages().serverApi;
@@ -77,6 +77,7 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
         [t.rm, spec?.rm ?? null, bases.openehr],
         [t.admin, t.ownExtension, `${bases.extensions}/admin`],
         [t.management, t.ownExtension, bases.management],
+        [t.openapi, null, bases.openapi],
     ];
     return (
         <>
@@ -86,9 +87,9 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
                     title={t.title}
                     description={t.line}
                     secondary={
-                        bases.openapi ? (
+                        bases.openapiUrl ? (
                             <a
-                                href={bases.openapi}
+                                href={bases.openapiUrl}
                                 target="_blank"
                                 rel="noreferrer"
                                 className={buttonVariants({ variant: 'outline' })}

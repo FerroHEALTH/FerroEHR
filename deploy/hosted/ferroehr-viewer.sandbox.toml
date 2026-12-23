@@ -17,6 +17,7 @@ territory = "NL"
 # The public product root: the viewer calls the same origin a visitor's own
 # tooling calls, never a private channel.
 base_url = "https://sandbox.ferroehr.eu/ferroehr/rest/"
+public_base_url = "https://sandbox.ferroehr.eu/ferroehr/rest/"
 
 [sign_in]
 # The CDR account form, checked by the CDR with HTTP Basic.

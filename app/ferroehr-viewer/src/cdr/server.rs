@@ -311,26 +311,31 @@ impl Cdr {
         )
     }
 
-    /// The base paths the viewer reaches the CDR's interfaces at.
+    /// The base paths of the CDR's interfaces, and the one address among them
+    /// a browser can open.
     #[must_use]
     pub fn bases(&self) -> Bases {
         Bases {
             openehr: self.api.path().trim_end_matches('/').to_owned(),
             extensions: self.extensions.path().trim_end_matches('/').to_owned(),
             management: self.management.path().trim_end_matches('/').to_owned(),
+            openapi: format!("{}{OPENAPI}", self.root.path()),
             // NOTE: a base that cannot take a relative path has nothing to link to.
-            openapi: self
-                .root
-                .join("api-docs/openapi.json")
-                .map(String::from)
-                .ok(),
-            prometheus: self.management.join("prometheus").map(String::from).ok(),
+            openapi_url: self
+                .public_root
+                .as_ref()
+                .and_then(|root| root.join(OPENAPI).ok())
+                .map(String::from),
         }
     }
 }
 
+/// The CDR's OpenAPI document, below its product root.
+const OPENAPI: &str = "api-docs/openapi.json";
+
 /// The base paths of the CDR's interfaces, as the viewer is configured.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Bases {
     /// The openEHR REST API.
     pub openehr: String,
@@ -339,9 +344,10 @@ pub struct Bases {
     /// The management surface.
     pub management: String,
     /// The CDR's OpenAPI document.
-    pub openapi: Option<String>,
-    /// The management surface's Prometheus scrape endpoint.
-    pub prometheus: Option<String>,
+    pub openapi: String,
+    /// Where a browser opens that document, when `cdr.public_base_url` names
+    /// the CDR's public address.
+    pub openapi_url: Option<String>,
 }
 
 /// The names the management surface exports.
@@ -399,5 +405,39 @@ impl Cdr {
             )
         });
         futures::future::try_join_all(reads).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use crate::cdr::Cdr;
+    use crate::config::Config;
+
+    /// Where a browser opens the OpenAPI document of the CDR that `cdr`, the
+    /// keys of `[cdr]`, names.
+    fn document(cdr: &str) -> Option<String> {
+        crate::viewer::install_tls_provider();
+        let text = format!("[sign_in]\nbasic = true\n[cdr]\n{cdr}");
+        let settings = Config::from_sources(Some(&text), &BTreeMap::new())
+            .and_then(|config| config.resolve())
+            .expect("the file is valid");
+        Cdr::new(&settings.cdr)
+            .expect("the client builds")
+            .bases()
+            .openapi_url
+    }
+
+    #[test]
+    fn a_link_names_the_public_address_alone() {
+        let internal = "base_url = \"http://ferroehr:8080/ferroehr/rest/\"\n";
+        assert_eq!(None, document(internal));
+        let public =
+            format!("{internal}public_base_url = \"https://cdr.example.org/ferroehr/rest\"\n");
+        assert_eq!(
+            Some("https://cdr.example.org/ferroehr/rest/api-docs/openapi.json"),
+            document(&public).as_deref()
+        );
     }
 }
