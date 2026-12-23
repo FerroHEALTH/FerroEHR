@@ -93,3 +93,9 @@ mod stored;
 mod support;
 #[cfg(test)]
 mod tags;
+#[cfg(test)]
+mod template;
+#[cfg(test)]
+mod template_compositions;
+#[cfg(test)]
+mod templates;

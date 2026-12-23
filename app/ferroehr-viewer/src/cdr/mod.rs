@@ -44,6 +44,9 @@ pub mod retention;
 pub mod status;
 pub mod stored;
 pub mod tags;
+pub mod template;
+pub mod template_compositions;
+pub mod templates;
 pub mod units;
 
 use ferrohealth_secret::secret::Secret;
@@ -542,6 +545,14 @@ fn answered(answer: Answer, expected: StatusCode) -> Result<Answer, CdrError> {
             body: answer.error_body(),
         })
     }
+}
+
+/// The body of a `200` answer as text; a body that is no UTF-8 is no text
+/// the viewer can show.
+fn text(answer: &Answer) -> Result<String, CdrError> {
+    String::from_utf8(answer.body().to_vec())
+        .ok()
+        .ok_or(CdrError::Shape)
 }
 
 /// The body of a `200` answer as `T`.
