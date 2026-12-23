@@ -204,6 +204,71 @@ async fn a_dump_and_a_load_write_an_entry_per_ehr() {
     assert_eq!(of(&pool, &ehr, "import").await.len(), 1);
 }
 
+/// Sends the archive operation `path` as the ADMIN `root` with the purpose
+/// `TREAT`, streamed or not; returns the request's id and its answer.
+async fn archive_as_root(app: &Router, path: &str, dir: &str, accept: &str) -> (String, String) {
+    let request = as_root(Request::post(common::full(path)))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::ACCEPT, accept)
+        .header("x-purpose-of-use", "TREAT")
+        .body(Body::from(json!({ "file_sys_loc": dir }).to_string()))
+        .expect("the request");
+    let (status, headers, answer) = common::send(app, request).await;
+    assert_eq!(status, StatusCode::OK, "{path}: {answer}");
+    let id = headers.get("x-request-id").and_then(|id| id.to_str().ok());
+    (id.expect("the request's id").to_owned(), answer)
+}
+
+/// A streamed dump and load outlive the request, whose every fact their
+/// entries still name as the entry of an answered dump does: the caller, the
+/// declared purpose and the request.
+#[tokio::test]
+async fn a_streamed_dump_and_load_name_the_request_that_started_them() {
+    let (_db, pool, app) = Box::pin(crate::access_restriction_http::app()).await;
+    let ehr = crate::access_restriction_http::ehr(&app).await;
+    let base = std::env::temp_dir().join(format!("ferroehr-streamed-{}", uuid::Uuid::now_v7()));
+    let (streamed, answered) = (base.join("streamed"), base.join("answered"));
+    let (streamed, answered) = (streamed.to_string_lossy(), answered.to_string_lossy());
+
+    let (plain, _) = archive_as_root(&app, "/admin/dump", &answered, "application/json").await;
+    let (dumped, dump) =
+        archive_as_root(&app, "/admin/dump", &streamed, "application/x-ndjson").await;
+    let (status, answer) = send(&app, "DELETE", &format!("/admin/ehr/{ehr}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "delete: {answer}");
+    let (loaded, load) =
+        archive_as_root(&app, "/admin/load", &streamed, "application/x-ndjson").await;
+    for answer in [&dump, &load] {
+        let last = answer.lines().last().expect("a last line");
+        let last: serde_json::Value = serde_json::from_str(last).expect("one JSON object");
+        assert_eq!(last["type"], "summary", "{answer}");
+        assert_eq!(last["ehrs"], 1, "{answer}");
+        assert!(!answer.contains(&ehr), "the EHR has no report: {answer}");
+    }
+
+    let exports = entries(&pool, 2, |s| {
+        s.ehr_id.as_deref() == Some(ehr.as_str()) && s.action.as_deref() == Some("export")
+    })
+    .await;
+    let imports = of(&pool, &ehr, "import").await;
+    let entry_of = |request: &str| {
+        let mut named = exports
+            .iter()
+            .chain(&imports)
+            .filter(|s| s.request_id.as_deref() == Some(request));
+        let entry = named.next().expect("an entry names the request");
+        assert!(named.next().is_none(), "one entry of the EHR per request");
+        serde_json::from_str::<serde_json::Value>(&entry.content).expect("the entry's JSON")
+    };
+    let expected = entry_of(&plain);
+    assert!(expected["accessor"].is_object(), "{expected}");
+    for request in [&dumped, &loaded] {
+        let entry = entry_of(request);
+        assert_eq!(entry["accessor"], expected["accessor"], "the caller");
+        assert_eq!(entry["purposes"], expected["purposes"], "the purpose");
+        assert!(entry["purposes"].to_string().contains("TREAT"), "{entry}");
+    }
+}
+
 /// The EHR Extract import writes an `import` entry for the EHR it created.
 #[tokio::test]
 async fn an_extract_import_writes_an_import_entry() {

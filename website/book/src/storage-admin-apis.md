@@ -277,12 +277,33 @@ server gives the archive its name (`manifest.json`, `archive.zip` or
 `archive.7z`) as its last step, so a dump that was cut off leaves nothing a
 load would open. Clear such a location, or dump into it again.
 
-A dump and a load answer when they are done, so both must end within
+**Ask for a stream when the repository is large.** With
+`Accept: application/x-ndjson` a dump and a load answer at once, one JSON object
+per line, and run for as long as they need:
+
+```text
+{"type":"progress","ehrs":1200,"ehrs_total":4096,"parties":0}
+{"type":"summary","ehrs":4096,"parties":4100,"reports":[],"elapsed_ms":913000}
+```
+
+A `progress` line comes every two seconds. The last line says how it ended:
+`summary` when the work is done, with the reports of what was left out in
+`reports`, or `error` with a `status` and a `message` when it stopped. An answer
+without either was cut off on its way. What the server can refuse before it
+begins, such as a location that holds an archive already, keeps its own status.
+The work runs on when the client goes away, and the server logs how it ended; a
+restart of the server stops it.
+
+Without that header both answer when they are done, so both must end within
 [`server.request_timeout`](installation/config-server.md), 30 seconds unless
-you set it. The server stops the work when that time is up or when the client
-goes away. Raise the limit for the time of the work when the repository is
-large. A load that stopped keeps the EHRs it had finished; run it again, and it
-reports those as present and loads the rest.
+you set it, and the server stops the work when that time is up or when the
+client goes away.
+
+A dump holds one EHR and one segment in memory at a time, whatever the number of
+EHRs. A load that stopped keeps the EHRs it had finished; run it again, and it
+reports those as present and loads the rest. Each EHR has its entry in the access
+log as soon as it is written or stored, under the caller, the purpose and the
+request that started the work.
 
 ### `POST {ext}/admin/load`
 

@@ -12,6 +12,7 @@
 use serde_json::Value;
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row as _};
+use uuid::Uuid;
 
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
@@ -112,46 +113,76 @@ fn decode_all<T>(
 
 // ── reads ────────────────────────────────────────────────────────────────────
 
-/// Every EHR id, in id order.
+/// How many EHRs the store holds.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn ehr_ids(pool: &PgPool) -> Result<Vec<EhrId>, StorageError> {
-    Ok(sqlx::query_scalar("SELECT id FROM ehr ORDER BY id")
-        .fetch_all(&mut *acquire(pool).await?)
-        .await?)
+pub async fn ehr_count(pool: &PgPool) -> Result<u64, StorageError> {
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM ehr")
+        .fetch_one(&mut *acquire(pool).await?)
+        .await?;
+    Ok(u64::try_from(count).unwrap_or(0))
 }
 
-/// The `ehr` row of `ehr_id`.
+/// The next `limit` EHR ids after `after`, or the first ones, in id order.
 ///
 /// # Errors
-/// [`StorageError::Database`] on a driver failure, including no such row.
-pub async fn ehr_row(pool: &PgPool, ehr_id: EhrId) -> Result<EhrRow, StorageError> {
+/// [`StorageError::Database`] on a driver failure.
+pub async fn ehr_ids_after(
+    pool: &PgPool,
+    after: Option<EhrId>,
+    limit: i64,
+) -> Result<Vec<EhrId>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM ehr WHERE $1::uuid IS NULL OR id > $1::uuid ORDER BY id LIMIT $2",
+    )
+    .bind(after)
+    .bind(limit)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?)
+}
+
+/// The `ehr` row of `ehr_id`, or `None` when the store holds no such EHR.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn ehr_row(pool: &PgPool, ehr_id: EhrId) -> Result<Option<EhrRow>, StorageError> {
     let row = sqlx::query(
         "SELECT system_id, time_created::text, subject_id, subject_namespace \
          FROM ehr WHERE id = $1",
     )
     .bind(ehr_id)
-    .fetch_one(&mut *acquire(pool).await?)
+    .fetch_optional(&mut *acquire(pool).await?)
     .await?;
-    Ok(EhrRow {
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    Ok(Some(EhrRow {
         id: ehr_id,
         system_id: row.try_get("system_id")?,
         time_created: row.try_get("time_created")?,
         subject_id: row.try_get("subject_id")?,
         subject_namespace: row.try_get("subject_namespace")?,
-    })
+    }))
 }
 
-/// The ehr-less demographic versioned objects with their kind, in id order.
+/// The next `limit` ehr-less demographic versioned objects after `after`, or
+/// the first ones, with their kind, in id order.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn demographic_containers(pool: &PgPool) -> Result<Vec<(VoId, String)>, StorageError> {
+pub async fn demographic_containers_after(
+    pool: &PgPool,
+    after: Option<VoId>,
+    limit: i64,
+) -> Result<Vec<(VoId, String)>, StorageError> {
     Ok(sqlx::query_as(
-        "SELECT DISTINCT vo_id, kind FROM version WHERE ehr_id IS NULL \
-         ORDER BY vo_id",
+        "SELECT DISTINCT vo_id, kind FROM version \
+         WHERE ehr_id IS NULL AND ($1::uuid IS NULL OR vo_id > $1::uuid) \
+         ORDER BY vo_id LIMIT $2",
     )
+    .bind(after)
+    .bind(limit)
     .fetch_all(&mut *acquire(pool).await?)
     .await?)
 }
@@ -201,42 +232,65 @@ pub async fn audits(pool: &PgPool, scope: Scope) -> Result<Vec<AuditRow>, Storag
     decode_all(&rows, audit_row)
 }
 
-/// Every commit audit an ehr-less contribution references, in id order.
+/// The next `limit` commit audits an ehr-less contribution references after
+/// the audit `after`, or the first ones, in id order.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure or a column that does not
 /// decode.
-pub async fn demographic_contribution_audits(pool: &PgPool) -> Result<Vec<AuditRow>, StorageError> {
+pub async fn demographic_contribution_audits_after(
+    pool: &PgPool,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<AuditRow>, StorageError> {
     let rows = sqlx::query(
         "SELECT id, time_committed, system_id, change_type, \
          description, committer, attestation FROM commit_audit \
          WHERE id IN (SELECT commit_audit_id FROM contribution WHERE ehr_id IS NULL) \
-         ORDER BY id",
+           AND ($1::uuid IS NULL OR id > $1::uuid) \
+         ORDER BY id LIMIT $2",
     )
+    .bind(after)
+    .bind(limit)
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
     decode_all(&rows, audit_row)
 }
 
-/// The contributions of `ehr_id`, or every ehr-less contribution for `None`,
+/// The next `limit` ehr-less contributions after `after`, or the first ones,
 /// in id order.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn demographic_contributions_after(
+    pool: &PgPool,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<ContributionRow>, StorageError> {
+    let rows = sqlx::query(
+        "SELECT id, commit_audit_id FROM contribution \
+         WHERE ehr_id IS NULL AND ($1::uuid IS NULL OR id > $1::uuid) ORDER BY id LIMIT $2",
+    )
+    .bind(after)
+    .bind(limit)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    decode_all(&rows, contribution_row)
+}
+
+/// The contributions of `ehr_id`, in id order.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn contributions(
     pool: &PgPool,
-    ehr_id: Option<EhrId>,
+    ehr_id: EhrId,
 ) -> Result<Vec<ContributionRow>, StorageError> {
-    let query = match ehr_id {
-        Some(ehr_id) => sqlx::query(
-            "SELECT id, commit_audit_id FROM contribution WHERE ehr_id = $1 ORDER BY id",
-        )
-        .bind(ehr_id),
-        None => sqlx::query(
-            "SELECT id, commit_audit_id FROM contribution WHERE ehr_id IS NULL ORDER BY id",
-        ),
-    };
-    let rows = query.fetch_all(&mut *acquire(pool).await?).await?;
+    let rows =
+        sqlx::query("SELECT id, commit_audit_id FROM contribution WHERE ehr_id = $1 ORDER BY id")
+            .bind(ehr_id)
+            .fetch_all(&mut *acquire(pool).await?)
+            .await?;
     decode_all(&rows, contribution_row)
 }
 
