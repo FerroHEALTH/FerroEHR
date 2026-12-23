@@ -4,7 +4,8 @@
 //! What a caller is told of a record its subject restricted (Regulation (EU)
 //! 2025/327, Art. 8 and 10): over every kind of caller, purpose, reason, care,
 //! default and controller rule, a refusal reads as for the same record without
-//! the restriction, and the data read as absent only where that one is served.
+//! the restriction, and the data read as absent only where that one is served,
+//! or where the whole record does.
 
 use serde_json::{Value, json};
 
@@ -50,24 +51,27 @@ fn policies() -> Vec<(String, Value)> {
         &json!({ "applies_to": [{ "role": coded("urn:example:roles", "nurse") }],
                  "legal_grounds": [coded(CATEGORIES, "statute")] }),
     );
+    let deny_part = rule(
+        "deny",
+        &json!({ "applies_to": [{ "role": coded("urn:example:roles", "nurse") }],
+                 "data": [{ "templates": ["lab_hiv.v1"] }] }),
+    );
     let emergency = json!([{ "_type": "ACCESS_JUSTIFICATION", "emergency": true,
         "purposes": [coded(PURPOSE, "ETREAT")] }]);
     let mut all = Vec::new();
     for care in [false, true] {
         for purpose in [false, true] {
-            for rules in [json!(null), json!([deny])] {
+            for (named, rules) in [
+                ("no rule", json!(null)),
+                ("a rule", json!([deny])),
+                ("a rule on a part", json!([deny_part])),
+            ] {
                 let mut members = json!({ "care_relationship_required": care,
                     "purpose_required": purpose, "justifications": emergency });
                 if !rules.is_null() {
                     members["rules"] = rules.clone();
                 }
-                all.push((
-                    format!(
-                        "care {care}, purpose {purpose}, a rule {}",
-                        !rules.is_null()
-                    ),
-                    members,
-                ));
+                all.push((format!("care {care}, purpose {purpose}, {named}"), members));
             }
         }
     }
@@ -103,7 +107,7 @@ fn a_refusal_reads_as_for_a_record_nobody_restricted() {
         ("a hidden object", object(OBJECT, Some("psych_note.v1"))),
         ("another object", object(OTHER, Some("lab_hiv.v1"))),
     ];
-    let (mut same, mut absent) = (0_usize, 0_usize);
+    let (mut same, mut absent, mut whole) = (0_usize, 0_usize, 0_usize);
     for (named, caller) in callers() {
         for (required, members) in policies() {
             for (hides, directive) in hiding() {
@@ -121,6 +125,8 @@ fn a_refusal_reads_as_for_a_record_nobody_restricted() {
                                 let ordinary = case(&[]).verdict(&caller, asked);
                                 let hidden =
                                     case(std::slice::from_ref(&directive)).verdict(&caller, asked);
+                                let gone =
+                                    matches!(hidden.answer(&Item::Ehr).outcome, Outcome::Absent(_));
                                 for (which, item) in &items {
                                     let at = format!(
                                         "{named}, {required}, hides {hides}, {default}, cared \
@@ -131,6 +137,14 @@ fn a_refusal_reads_as_for_a_record_nobody_restricted() {
                                     let plain = ordinary.answer(item);
                                     assert_eq!(plain.outcome, ordinary.outcome(item), "{at}");
                                     match plain.outcome {
+                                        Outcome::Refused(_) if gone => {
+                                            assert!(
+                                                matches!(told.outcome, Outcome::Absent(_)),
+                                                "{at}"
+                                            );
+                                            assert_eq!(told.outcome, decided, "{at}");
+                                            whole += 1;
+                                        }
                                         Outcome::Refused(refusal) => {
                                             assert_eq!(told.outcome, plain.outcome, "{at}");
                                             assert_ne!(decided, Outcome::Admit, "{at}");
@@ -156,7 +170,8 @@ fn a_refusal_reads_as_for_a_record_nobody_restricted() {
             }
         }
     }
-    // Both halves of the rule were met, so neither assertion stood idle.
+    // Each part of the rule was met, so no assertion stood idle.
     assert_ne!(same, 0, "no hidden refusal");
     assert_ne!(absent, 0, "nothing read as absent");
+    assert_ne!(whole, 0, "no refusal of a part of an absent record");
 }

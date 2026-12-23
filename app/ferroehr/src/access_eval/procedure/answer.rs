@@ -11,6 +11,11 @@
 //! them otherwise. An opt-out (Art. 10) is answered alike. The access record
 //! names the restriction, and the decision is the same: refused.
 //!
+//! One record is answered as one. Where the whole record reads as absent to
+//! the caller, so does every object in it, whatever a later step says of that
+//! object: a refusal of one object of a record that does not exist would say
+//! that it does.
+//!
 //! No openEHR specification governs the answer: our own design (#8052).
 
 use crate::access_eval::procedure::{Outcome, Rule, Verdict};
@@ -33,7 +38,7 @@ const fn is_hidden(rule: &Rule) -> bool {
 impl Verdict {
     /// What the caller is told of `item`: [`Self::outcome`], or for data a
     /// restriction or an opt-out hides, the refusal the other steps give it,
-    /// when they refuse it too.
+    /// when they refuse it too and the record itself does not read as absent.
     #[must_use]
     pub fn answer(&self, item: &Item<'_>) -> Answer<'_> {
         let told = |rule: Option<&'_ Rule>| rule.map_or(self.otherwise, |rule| rule.then);
@@ -43,6 +48,9 @@ impl Verdict {
             rule: deciding,
         };
         if !deciding.is_some_and(is_hidden) {
+            return own;
+        }
+        if *item != Item::Ehr && matches!(self.answer(&Item::Ehr).outcome, Outcome::Absent(_)) {
             return own;
         }
         let other = self

@@ -495,7 +495,9 @@ openEHR specification governs this; it is our own design.
 - **What a professional sees.** A caller who would be refused the same data
   without the restriction is told that refusal, with its code: with no care
   relationship, `403 refused-no-care-relationship`. The access record names the
-  restriction. For every other caller restricted data reads as absent: a restricted
+  restriction. One record is answered as one: where the whole EHR reads as
+  absent to a caller, so does each composition in it, also one a later step
+  would refuse. For every other caller restricted data reads as absent: a restricted
   composition or EHR answers **404** exactly as an unknown one does, a query
   leaves it out at every scope (and a query scoped to a restricted EHR answers
   as for an unknown EHR), an export skips it, a CONTRIBUTION lists none of its
