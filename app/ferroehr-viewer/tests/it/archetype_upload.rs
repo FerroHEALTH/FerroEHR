@@ -80,6 +80,7 @@ async fn a_source_of_each_release_is_uploaded_as_text_and_opens_the_list() {
             .and(path(format!("{ARCHETYPES}/adl{adl}")))
             .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
             .and(header("content-type", "text/plain"))
+            .and(header("prefer", "return=representation"))
             .and(body_string(source.clone()))
             .respond_with(ResponseTemplate::new(201).set_body_raw(
                 r#""openEHR-EHR-CLUSTER.anatomical_location.v1.0.0""#,
@@ -96,7 +97,7 @@ async fn a_source_of_each_release_is_uploaded_as_text_and_opens_the_list() {
             .attach("file", Attachment::from_data(source, "location.adls"))
             .cookie(SESSION_COOKIE, &session)
             .await
-            .assert_redirect_to("/archetypes");
+            .assert_redirect_to("/archetypes?q=openEHR-EHR-CLUSTER.anatomical_location.v1.0.0");
     }
 }
 
@@ -114,4 +115,41 @@ async fn a_file_the_cdr_refuses_is_drawn_on_the_file() {
 #[tokio::test]
 async fn any_other_failure_comes_back_with_its_status() {
     refused("1.4", 403, ("cdr", "forbidden:403")).await;
+}
+
+#[tokio::test]
+async fn a_refused_file_carries_what_the_cdr_said_with_three_violations_at_most() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let body = r#"{
+        "type": "about:blank",
+        "status": 422,
+        "detail": "the content fails validation at 4 path(s)",
+        "errors": [
+            { "path": "/definition", "detail": "rule 1" },
+            { "path": "/definition", "detail": "rule 2" },
+            { "path": "/definition", "detail": "rule 3" },
+            { "path": "/definition", "detail": "rule 4" }
+        ]
+    }"#;
+    Mock::given(method("POST"))
+        .and(path(format!("{ARCHETYPES}/adl2")))
+        .respond_with(ResponseTemplate::new(422).set_body_raw(body, "application/problem+json"))
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .post("/archetypes/upload")
+        .header("referer", "http://localhost/archetypes/upload")
+        .form([("adl", "2")])
+        .attach("file", Attachment::from_data("archetype", "a.adls"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[
+            ("file", "refused"),
+            (
+                "reason",
+                "the content fails validation at 4 path(s)\nrule 1\nrule 2\nrule 3",
+            ),
+        ]);
 }

@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 use crate::cdr::dashboard::Adl;
 use crate::cdr::template::accepting;
-use crate::cdr::{Cdr, CdrError, Credential, text};
+use crate::cdr::{Cdr, CdrError, Credential, decode, text};
 
 /// One stored archetype with its facts, as the CDR lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -73,8 +73,10 @@ impl Cdr {
     }
 
     /// Uploads the ADL source `content` of an archetype of `adl` as
-    /// `text/plain`. The CDR replaces a stored ADL 1.4 archetype of the same
-    /// id and refuses a stored ADL 2 one.
+    /// `text/plain` and answers the id the CDR stored it under. The CDR
+    /// replaces a stored ADL 1.4 archetype of the same id and refuses a stored
+    /// ADL 2 one; `Prefer: return=representation` has a refusal name each
+    /// violation.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `201`, among them the
@@ -85,7 +87,7 @@ impl Cdr {
         credential: &Credential,
         adl: Adl,
         content: Vec<u8>,
-    ) -> Result<(), CdrError> {
+    ) -> Result<String, CdrError> {
         let mut request = Request::new(
             Method::POST,
             format!("/definition/archetype/{}", adl.segment()),
@@ -94,9 +96,14 @@ impl Cdr {
         request
             .header("Accept", "application/json")
             .map_err(|source: ClientError| CdrError::Call { source })?;
-        self.answer(&self.api, request, credential, StatusCode::CREATED)
-            .await
-            .map(drop)
+        request
+            .header("Prefer", "return=representation")
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        decode(
+            &self
+                .answer(&self.api, request, credential, StatusCode::CREATED)
+                .await?,
+        )
     }
 
     /// Reads the ADL source of the archetype `archetype_id` of `adl`.

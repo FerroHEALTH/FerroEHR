@@ -16,6 +16,8 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 
 import { RefusalAlert } from '@/components/RefusalAlert';
+import { useViewerMessages } from '@/lang';
+import { fill } from '@/lib/format';
 import type { Adl } from '@/types/view';
 
 /** The words of an upload form. */
@@ -57,34 +59,41 @@ function releaseOf(file: File | null, endings: Kind['endings'], kept: Adl): Adl 
  */
 export function UploadForm({
     kind,
+    limit,
     words: t,
     steps,
     preview,
 }: Readonly<{
     kind: Kind;
+    /** The largest file the viewer takes, in bytes (`handlers::upload::LIMIT`). */
+    limit: number;
     words: Words;
     /** What happens to the file of the chosen release, each a paragraph. */
     steps: (adl: Adl) => readonly string[];
     /** The preview of the file's text. */
     preview: (text: string, adl: Adl) => ReactNode;
 }>) {
+    const shared = useViewerMessages().upload;
     const form = useForm<{ adl: Adl; file: File | null }>({ adl: '1.4', file: null });
     const [text, setText] = useState<string | null>(null);
     const errors: Partial<Record<string, string>> = form.errors;
     const { adl, file } = form.data;
-    const errorCode = errors.file ?? errors.adl;
+    const tooLarge = file !== null && file.size > limit;
+    const errorCode = tooLarge ? 'tooLarge' : (errors.file ?? errors.adl);
+    const size = String(Math.floor(limit / (1024 * 1024)));
+    const error = errorCode ? fill(t.errors[errorCode] ?? shared.errors[errorCode] ?? errorCode, { size }) : undefined;
 
     useEffect(() => {
         let current = true;
         setText(null);
-        if (file !== null)
+        if (file !== null && file.size <= limit)
             void file.text().then((content) => {
                 if (current) setText(content);
             });
         return () => {
             current = false;
         };
-    }, [file]);
+    }, [file, limit]);
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -100,7 +109,7 @@ export function UploadForm({
                     <Card className="min-w-0 flex-[3_1_30rem]">
                         <CardContent>
                             <form onSubmit={submit} noValidate className="flex flex-col gap-5">
-                                <RefusalAlert code={errors.cdr} />
+                                <RefusalAlert code={errors.cdr} explain={shared.refusals} />
                                 <SegmentedChoice
                                     label={t.format}
                                     name="adl"
@@ -113,24 +122,31 @@ export function UploadForm({
                                 />
                                 <FileDropzone
                                     label={t.file}
-                                    description={adl === '1.4' ? t.fileLine14 : t.fileLine2}
+                                    description={`${adl === '1.4' ? t.fileLine14 : t.fileLine2}, ${fill(shared.limit, { size })}`}
                                     accept={[...kind.endings[adl], kind.media[adl]].join(',')}
                                     name="file"
                                     file={file}
-                                    onChange={(chosen) =>
+                                    onChange={(chosen) => {
+                                        form.clearErrors();
                                         form.setData((data) => ({
                                             file: chosen,
                                             adl: releaseOf(chosen, kind.endings, data.adl),
-                                        }))
-                                    }
-                                    error={errorCode ? t.errors[errorCode] : undefined}
+                                        }));
+                                    }}
+                                    error={error}
                                 />
+                                {errors.reason ? (
+                                    <div role="alert" className="flex flex-col gap-1 text-sm">
+                                        <p className="font-medium">{shared.reason}</p>
+                                        <p className="break-words whitespace-pre-line">{errors.reason}</p>
+                                    </div>
+                                ) : null}
                                 {text === null ? null : preview(text, adl)}
                                 <div className="flex flex-wrap justify-end gap-2">
                                     <Link href={kind.list} className={buttonVariants({ variant: 'outline' })}>
                                         {t.cancel}
                                     </Link>
-                                    <Button type="submit" disabled={file === null || form.processing}>
+                                    <Button type="submit" disabled={file === null || tooLarge || form.processing}>
                                         {t.upload}
                                     </Button>
                                 </div>

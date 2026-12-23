@@ -9,21 +9,21 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::cdr::Cdr;
-use crate::http::handlers::upload::{DefinitionUpload, held, refused};
+use crate::http::handlers::upload::{DefinitionUpload, FORM, LIMIT, held, refused};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/templates/upload", form);
-    route.post("/templates/upload", upload);
+    route.post("/templates/upload", upload).middleware(FORM);
 }
 
 /// `GET /templates/upload`: the upload form with the ids of the archetypes
 /// the CDR stores, which the preview marks.
 pub async fn form(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
     let held = held(&cdr, &credential).await;
-    inertia::render("TemplateUpload", props! { held => held })
+    inertia::render("TemplateUpload", props! { held => held, limit => LIMIT })
 }
 
 /// `POST /templates/upload`: uploads the template and opens its page.

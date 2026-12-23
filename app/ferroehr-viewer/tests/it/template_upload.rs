@@ -5,6 +5,7 @@
 //! one operational template posted to the Definition API with its release's
 //! media type (ITS-REST 1.1.0, `POST /definition/template/{adl}`).
 
+use app::http::handlers::upload::LIMIT;
 use laravel::http::client::Attachment;
 use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{body_string, header, method, path};
@@ -215,4 +216,66 @@ async fn any_other_failure_comes_back_with_its_status() {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_invalid_messages(&[("cdr", "forbidden:403")]);
+}
+
+#[tokio::test]
+async fn a_file_the_cdr_finds_too_large_is_drawn_on_the_file() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    stores(&viewer, ADL14, 413, "{}").await;
+    viewer
+        .app
+        .post("/templates/upload")
+        .header("referer", "http://localhost/templates/upload")
+        .form([("adl", "1.4")])
+        .attach("file", Attachment::from_data("<template/>", "t.opt"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("file", "tooLargeCdr")]);
+}
+
+#[tokio::test]
+async fn a_file_over_the_viewers_limit_is_refused_before_the_cdr_is_asked() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    let over = usize::try_from(LIMIT + 1).expect("a size of this machine");
+    viewer
+        .app
+        .post("/templates/upload")
+        .header("referer", "http://localhost/templates/upload")
+        .form([("adl", "1.4")])
+        .attach("file", Attachment::from_data(vec![b' '; over], "t.opt"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("file", "tooLarge")]);
+}
+
+#[tokio::test]
+async fn a_refused_template_carries_what_the_cdr_said() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    stores(
+        &viewer,
+        ADL14,
+        400,
+        r#"{"status":400,"detail":"the payload is no operational template"}"#,
+    )
+    .await;
+    viewer
+        .app
+        .post("/templates/upload")
+        .header("referer", "http://localhost/templates/upload")
+        .form([("adl", "1.4")])
+        .attach("file", Attachment::from_data("a letter", "t.opt"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[
+            ("file", "refused"),
+            ("reason", "the payload is no operational template"),
+        ]);
 }

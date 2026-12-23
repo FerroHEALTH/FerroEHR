@@ -233,6 +233,9 @@ impl std::fmt::Display for Failure {
     }
 }
 
+/// The most characters of the CDR's own words a refused form carries back.
+const SAID: usize = 600;
+
 /// The last part of the problem type of a record whose processing is
 /// restricted (GDPR Art. 18).
 const RESTRICTED: &str = "processing-restricted";
@@ -314,6 +317,35 @@ impl CdrError {
             kind,
             status: status.map(|status| status.as_u16()),
         }
+    }
+
+    /// What the CDR said of its refusal: the `detail` of its problem body (RFC
+    /// 9457 §3.1.4), then what its first three violations say, one a line, cut
+    /// at [`SAID`] characters. `None` when the body says nothing. The text of
+    /// a refused definition file names the file's own nodes; a refusal about a
+    /// record is never drawn from here.
+    #[must_use]
+    pub fn said(&self) -> Option<String> {
+        /// The violations of the CDR's problem body.
+        #[derive(Deserialize)]
+        struct Violations {
+            errors: Vec<Violation>,
+        }
+        /// One of them.
+        #[derive(Deserialize)]
+        struct Violation {
+            detail: String,
+        }
+        let Self::Status { body, .. } = self else {
+            return None;
+        };
+        let mut said = vec![body.problem()?.detail()?.to_owned()];
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a refusal without
+        // violations is said by its detail alone.
+        if let Ok(violations) = serde_json::from_slice::<Violations>(body.raw()) {
+            said.extend(violations.errors.into_iter().take(3).map(|one| one.detail));
+        }
+        Some(said.join("\n").chars().take(SAID).collect())
     }
 
     /// The status the CDR refused the call with.

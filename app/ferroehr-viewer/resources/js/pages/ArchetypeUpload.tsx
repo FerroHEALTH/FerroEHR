@@ -54,11 +54,12 @@ function Preview({ text, adl, held }: Readonly<{ text: string; adl: Adl; held: P
  * The archetype upload: one ADL source of the chosen release, previewed in the browser, then
  * uploaded to the CDR, which validates it.
  */
-export default function ArchetypeUpload({ held }: Readonly<{ held: Part<string[]> }>) {
+export default function ArchetypeUpload({ held, limit }: Readonly<{ held: Part<string[]>; limit: number }>) {
     const t = useViewerMessages().archetypeUpload;
     return (
         <UploadForm
             kind={KIND}
+            limit={limit}
             words={t}
             steps={(adl) => [adl === '1.4' ? t.how14 : t.how2, t.howAudited]}
             preview={(text, adl) => <Preview text={text} adl={adl} held={held} />}

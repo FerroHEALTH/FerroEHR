@@ -78,11 +78,12 @@ function Preview({ text, adl, held }: Readonly<{ text: string; adl: Adl; held: P
  * The template upload: one operational template of the chosen release, previewed in the browser
  * with the archetypes it names, then uploaded to the CDR, which validates it.
  */
-export default function TemplateUpload({ held }: Readonly<{ held: Part<string[]> }>) {
+export default function TemplateUpload({ held, limit }: Readonly<{ held: Part<string[]>; limit: number }>) {
     const t = useViewerMessages().templateUpload;
     return (
         <UploadForm
             kind={KIND}
+            limit={limit}
             words={t}
             steps={() => [t.howValidated, t.howAudited]}
             preview={(text, adl) => <Preview text={text} adl={adl} held={held} />}
