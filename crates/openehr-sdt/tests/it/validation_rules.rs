@@ -344,7 +344,7 @@ fn coded_value_not_in_list() {
 
 #[test]
 fn coded_value_external_terminology_is_skipped() {
-    // A SNOMED code is not validated against the archetype's internal list.
+    // A constraint that names no terminology leaves it open.
     let n = coded_node(&["at0001"]);
     let external = json!({
         "_type": "DV_CODED_TEXT", "value": "x",
@@ -360,7 +360,7 @@ fn coded_value_external_terminology_is_skipped() {
 #[test]
 fn coded_value_explicit_local_rejects_foreign_terminology() {
     let mut n = coded_node(&["ABC", "OPQ"]);
-    n.coded_terminology_local = true;
+    n.coded_terminologies = Some(vec!["local".to_owned()]);
     // Foreign terminology (SNOMED-CT) against an explicit-local closed list.
     let foreign = json!({
         "_type": "DV_CODED_TEXT", "value": "snomed",
@@ -392,6 +392,81 @@ fn coded_value_explicit_local_rejects_foreign_terminology() {
         kinds(&walk_only(&bad_local, &n)),
         vec![ValidationKind::CodedValue]
     );
+}
+
+/// A coded value `code` of `terminology`.
+fn coded_as(terminology: &str, code: &str) -> serde_json::Value {
+    json!({
+        "_type": "DV_CODED_TEXT", "value": "x",
+        "defining_code": {"_type": "CODE_PHRASE",
+            "terminology_id": {"_type": "TERMINOLOGY_ID", "value": terminology},
+            "code_string": code}
+    })
+}
+
+/// AOM 1.4 `c_coded_text.adoc`: `code_list` holds "codes from the terminology",
+/// and no list "means any code from the terminology is allowed". openEHR defines
+/// `local` and `openehr` itself, so neither is ever another terminology.
+#[test]
+fn a_code_of_an_excluded_terminology_is_refused() {
+    for (codes, constrained, given) in [
+        (&["433"][..], "openehr", "SNOMED-CT"),
+        (&["433"][..], "openehr", "local"),
+        (&["73211009"][..], "SNOMED-CT", "local"),
+        (&["73211009"][..], "SNOMED-CT", "openehr"),
+        (&[][..], "local", "LOINC"),
+    ] {
+        let mut n = coded_node(codes);
+        n.coded_terminologies = Some(vec![constrained.to_owned()]);
+        assert_eq!(
+            kinds(&walk_only(&coded_as(given, "73211009"), &n)),
+            vec![ValidationKind::CodedValue],
+            "{given} where {constrained} is constrained"
+        );
+    }
+}
+
+/// Two external names that differ may spell one terminology, and one of several
+/// alternatives is enough.
+#[test]
+fn a_code_whose_terminology_may_be_the_constrained_one_is_accepted() {
+    for (constrained, given) in [
+        (&["SNOMED_-CT"][..], "SNOMED-CT"),
+        (&["SNOMED-CT"][..], "http://snomed.info/sct"),
+        (&["local", "SNOMED-CT"][..], "SNOMED-CT"),
+        (&["local", "openehr"][..], "openehr"),
+    ] {
+        let mut n = coded_node(&[]);
+        n.coded_terminologies = Some(constrained.iter().map(|t| (*t).to_owned()).collect());
+        assert_eq!(
+            walk_only(&coded_as(given, "73211009"), &n),
+            Vec::<ValidationMessage>::new(),
+            "{given} where {constrained:?} is constrained"
+        );
+    }
+}
+
+/// BASE `master05-identification_package.adoc` §Terminology Identifiers: two ids
+/// are the same terminology "disregarding the version part", in any case.
+#[test]
+fn a_terminology_is_known_by_its_name_whatever_its_version_and_case() {
+    let mut n = coded_node(&["73211009"]);
+    n.coded_terminologies = Some(vec!["SNOMED-CT".to_owned()]);
+    for input in &mut n.inputs {
+        input.terminology = Some("SNOMED-CT".to_owned());
+    }
+    for given in ["SNOMED-CT", "snomed-ct", "SNOMED-CT(2026-07-31)"] {
+        assert_eq!(
+            walk_only(&coded_as(given, "73211009"), &n),
+            Vec::<ValidationMessage>::new(),
+            "{given}: a listed code"
+        );
+        assert_eq!(
+            kinds(&walk_only(&coded_as(given, "1"), &n)),
+            vec![ValidationKind::CodedValue],
+            "{given}: a code outside the list"
+        );
+    }
 }
 
 /// A `DV_QUANTITY` leaf node carrying a `unit` input list plus the constrained
