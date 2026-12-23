@@ -128,7 +128,7 @@ function Control({
         <Input
             id={id}
             type={type}
-            inputMode={numeric ? (input.kind === 'DECIMAL' ? 'decimal' : 'numeric') : undefined}
+            inputMode={numeric ? (['DECIMAL', 'QUANTITY'].includes(input.kind) ? 'decimal' : 'numeric') : undefined}
             autoComplete="off"
             aria-invalid={invalid ? true : undefined}
             value={value}

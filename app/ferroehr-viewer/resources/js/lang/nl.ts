@@ -221,7 +221,7 @@ const shell: ShellWords = {
             units_system: 'eenhedenstelsel (bij een nieuwe eenheid)',
         } as Record<string, string>,
         valueErrors: {
-            decimal: 'Vul een getal in.',
+            decimal: 'Vul een getal in zoals 1234,5, met een decimale komma en zonder punten.',
             integer: 'Vul een geheel getal in.',
             boolean: 'Kies ja of nee.',
             choice: 'Kies een waarde uit de lijst.',
