@@ -294,6 +294,12 @@ pub enum Link {
 
 // ── Paths: the analysis-time split ───────────────────────────────────────────
 
+/// `ENTRY.subject_is_self`, the one RM function a path may read (RM `ehr`
+/// §The Entry class): whether the entry is about the subject of the EHR, which
+/// is whether its `subject` is a `PARTY_SELF`. No row stores it, so every
+/// reader of a fragment path computes it from the subject.
+pub const SUBJECT_IS_SELF: &str = "subject_is_self";
+
 /// A fully analysed data path, split into a structure-node anchor and a residual
 /// JSONB fragment path (design §Core insight: the path split).
 #[derive(Debug, Clone, PartialEq)]

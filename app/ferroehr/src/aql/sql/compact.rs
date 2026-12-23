@@ -91,6 +91,21 @@ pub(super) fn marked_member(alias: &str, data: Expr, member: &str) -> Expr {
     )
 }
 
+/// `ENTRY.subject_is_self` of the entry row `alias` as jsonb
+/// ([`crate::aql::ir::SUBJECT_IS_SELF`]): the `party_self` marker answers for
+/// a bare `PARTY_SELF` without a read of `data`, and the class of the stored
+/// `subject` for any other. `NULL` where there is no subject.
+pub(super) fn subject_is_self(alias: &str) -> Expr {
+    Expr::cust_with_exprs(
+        "CASE WHEN $1 THEN to_jsonb(true) \
+         ELSE to_jsonb(($2 -> 'subject' ->> '_type') = 'PARTY_SELF') END",
+        [
+            col(alias, Node::PartySelf),
+            super::expr::member_data(alias, "subject"),
+        ],
+    )
+}
+
 /// A scalar the compact markers answer in place of the fragment
 /// (`crate::storage::compact`): `origin/value` and `time/value`, which a
 /// marked row holds as the string under the member, and the root's
