@@ -34,17 +34,17 @@ const SHAPED_SYSTEM: &str = "http://cnf.example.test/fhir/CodeSystem/sct-shaped"
 const SHAPED_MEMBER: &str = "1000001";
 const SHAPED_ABSENT: &str = "9999999";
 
-struct FerroTerm {
+pub(crate) struct FerroTerm {
     _container: ContainerAsync<GenericImage>,
     /// The R4B base URL the CDR's provider points at.
-    base: String,
+    pub(crate) base: String,
 }
 
 impl FerroTerm {
     /// Start `FerroTERM` over the shaped seed and wait until its own health route
     /// answers (the image carries a `HEALTHCHECK`, but readiness is asserted
     /// from here so a slow pull never races the first lookup).
-    async fn start() -> Self {
+    pub(crate) async fn start() -> Self {
         let seed = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../docker/terminology/seed")
             .canonicalize()
