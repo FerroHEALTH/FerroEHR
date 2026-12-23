@@ -241,7 +241,8 @@ impl std::fmt::Debug for CareInput {
 /// subject and goes back to the list.
 ///
 /// # Errors
-/// Fails validation with `until` for a last day before the first, `carer`
+/// Fails validation with `until` for a last day before the first or a period
+/// the access policy refuses, `carer`
 /// for the subject itself, `subject` for a record whose status refers to
 /// none, and `cdr`, the failure's code, when the CDR refuses or fails a
 /// call.
@@ -281,8 +282,24 @@ pub async fn store(
         .await
     {
         Ok(()) => Ok(Redirect::to(format!("/patients/{ehr_id}/care")).with(NOTICE, "careAdded")),
-        Err(error) => refused(&error),
+        Err(error) => {
+            period_accepted(&error, input.until)?;
+            refused(&error)
+        }
     }
+}
+
+/// Fails the `until` of a form whose write the CDR refused for its period:
+/// the access policy asks for an end where the form gives none, or allows a
+/// shorter period than the form's. Any other refusal passes.
+///
+/// # Errors
+/// Fails validation with `until` for a refused period.
+pub fn period_accepted(error: &CdrError, until: Option<Date>) -> laravel::Result<()> {
+    if error.refuses("/time_validity") {
+        invalid!(until => if until.is_none() { "untilNeeded" } else { "untilRefused" });
+    }
+    Ok(())
 }
 
 /// The form error for a write the CDR refused: the failure's code.

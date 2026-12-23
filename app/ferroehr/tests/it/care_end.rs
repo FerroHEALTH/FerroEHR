@@ -24,11 +24,13 @@ use ferroehr::service::version_update::WriteRequest;
 /// The day of the end, in UTC.
 const TODAY: &str = "2026-12-22";
 
-/// The period from `lower` that stays open.
-fn open(lower: &str) -> Value {
+/// The period from `lower` that runs past [`TODAY`], with the end a policy
+/// without a default period asks for.
+fn running(lower: &str) -> Value {
     json!({ "_type": "DV_INTERVAL",
         "lower": { "_type": "DV_DATE", "value": lower },
-        "lower_unbounded": false, "upper_unbounded": true,
+        "upper": { "_type": "DV_DATE", "value": "2027-06-01" },
+        "lower_unbounded": false, "upper_unbounded": false,
         "lower_included": true, "upper_included": false })
 }
 
@@ -97,10 +99,10 @@ async fn ends(before: &Value, after: &Value) {
 
 #[tokio::test]
 async fn a_relationship_ended_today_admits_nobody_from_the_commit_on() {
-    Box::pin(ends(&open("2026-12-16"), &ended("2026-12-16"))).await;
+    Box::pin(ends(&running("2026-12-16"), &ended("2026-12-16"))).await;
 }
 
 #[tokio::test]
 async fn a_relationship_that_began_today_and_ends_today_commits_and_admits_nobody() {
-    Box::pin(ends(&open(TODAY), &ended(TODAY))).await;
+    Box::pin(ends(&running(TODAY), &ended(TODAY))).await;
 }

@@ -7,6 +7,7 @@ export const careRelationship = {
     back: 'All care relationships',
     none: 'None',
     system: 'The CDR',
+    created: 'Added',
     thisCarer: 'This carer',
     change: 'Change…',
     changeTitle: 'Change the care relationship',

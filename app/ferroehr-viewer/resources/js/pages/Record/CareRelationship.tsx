@@ -108,6 +108,11 @@ function ChangeForm({
     // A bound that is a year or a month is no day the field can hold, so the page says it stays.
     const kept = (stored: string | null, day: string | null) =>
         stored !== null && day === null ? fill(t.kept, { value: date(stored) }) : undefined;
+    type Fields = typeof form.data;
+    const change = (values: Partial<Fields>) => {
+        form.setData((data) => ({ ...data, ...values }));
+        form.clearErrors(...(Object.keys(values) as (keyof Fields)[]));
+    };
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.put(href, { preserveScroll: true, onSuccess: onClose });
@@ -132,12 +137,11 @@ function ChangeForm({
                     error={error('role')}
                     onChoose={(chosen) => {
                         setRole(chosen);
-                        form.setData((data) => ({
-                            ...data,
+                        change({
                             role: chosen?.code ?? '',
                             roleText: chosen?.text ?? '',
                             roleTerminology: chosen?.terminology ?? '',
-                        }));
+                        });
                     }}
                 />
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -147,7 +151,7 @@ function ChangeForm({
                             id="care-from"
                             type="date"
                             value={form.data.from}
-                            onChange={(event) => form.setData('from', event.target.value)}
+                            onChange={(event) => change({ from: event.target.value })}
                         />
                         <FieldDescription>{kept(relationship.from, relationship.fromDay)}</FieldDescription>
                     </Field>
@@ -157,7 +161,7 @@ function ChangeForm({
                             id="care-until"
                             type="date"
                             value={form.data.until}
-                            onChange={(event) => form.setData('until', event.target.value)}
+                            onChange={(event) => change({ until: event.target.value })}
                             aria-invalid={error('until') ? true : undefined}
                         />
                         <FieldDescription>
@@ -244,7 +248,7 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
             id: 'provider',
             label: care.provider,
             value: one.provider ? (
-                <span className="font-mono break-all">
+                <span className="font-mono [overflow-wrap:anywhere]">
                     {one.provider.issuer ? `${one.provider.issuer} / ` : ''}
                     {one.provider.id}
                 </span>
@@ -296,8 +300,8 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
                         </CardHeader>
                         <CardContent className="flex flex-col gap-4">
                             <DefinitionList items={facts(relationship.value)} />
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-4">
-                                <p className="text-muted-foreground max-w-prose flex-1 text-sm">{t.removeLine}</p>
+                            <div className="flex items-center justify-between gap-3 border-t pt-4">
+                                <p className="text-muted-foreground text-sm">{t.removeLine}</p>
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -311,7 +315,7 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
                         </CardContent>
                     </Card>
                 )}
-                <VersionsCard revisions={revisions} system={t.system} />
+                <VersionsCard revisions={revisions} system={t.system} created={t.created} />
             </div>
             {shown ? (
                 <>

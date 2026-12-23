@@ -28,6 +28,7 @@ use crate::cdr::care_write::CareRole;
 use crate::cdr::parties::object_id;
 use crate::cdr::party_name::party_name;
 use crate::cdr::{Cdr, CdrError, Credential};
+use crate::http::handlers::care::period_accepted;
 use crate::http::handlers::record::header;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -201,7 +202,7 @@ async fn stored(
 ///
 /// # Errors
 /// Fails with a `404` as [`show`] does; fails validation with `until` for a
-/// last day before the first, `role` for a relationship that holds no role
+/// last day before the first or a period the access policy refuses, `role` for a relationship that holds no role
 /// to replace, `version` when a newer version was saved meanwhile, and `cdr`
 /// for any other refusal or failure of the CDR.
 pub async fn update(
@@ -228,7 +229,10 @@ pub async fn update(
         .await;
     match saved {
         Ok(()) => Ok(back(at, "careChanged")),
-        Err(error) => version_refused(&error, CHANGE),
+        Err(error) => {
+            period_accepted(&error, input.until)?;
+            version_refused(&error, CHANGE)
+        }
     }
 }
 

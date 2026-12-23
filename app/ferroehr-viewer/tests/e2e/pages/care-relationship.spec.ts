@@ -32,6 +32,7 @@ test('the role and the period of a care relationship are changed', async ({ page
     await sheet.getByRole('button', { name: 'Save' }).click();
     await expect(sheet.getByText('The last day is before the first.')).toBeVisible();
     await sheet.getByLabel('Until').fill('2027-01-31');
+    await expect(sheet.getByText('The last day is before the first.')).toBeHidden();
     await capture(page, 'record-care-change', { fullPage: false });
     await sheet.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText('The CDR saved the care relationship.')).toBeVisible();

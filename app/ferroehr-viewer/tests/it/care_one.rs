@@ -424,3 +424,30 @@ async fn a_refusal_of_the_cdr_comes_back_as_its_status() {
         .await
         .assert_invalid_messages(&[("cdr", "forbidden:403")]);
 }
+
+#[tokio::test]
+async fn a_refused_period_comes_back_at_its_last_day() {
+    for (until, expected) in [("", "untilNeeded"), ("2028-12-31", "untilRefused")] {
+        let (viewer, session) = viewer().await;
+        Mock::given(method("PUT"))
+            .and(path(at_cdr()))
+            .respond_with(ResponseTemplate::new(422).set_body_raw(
+                r#"{"type":"about:blank","status":422,"errors":[{"path":"/time_validity","detail":"refused"}]}"#,
+                "application/problem+json",
+            ))
+            .expect(1)
+            .mount(&viewer.cdr)
+            .await;
+        let mut form = untouched();
+        form.retain(|(field, _)| *field != "until");
+        form.push(("until", until));
+        viewer
+            .app
+            .put(page())
+            .header("referer", format!("http://localhost{}", page()))
+            .form(form)
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_invalid_messages(&[("until", expected)]);
+    }
+}

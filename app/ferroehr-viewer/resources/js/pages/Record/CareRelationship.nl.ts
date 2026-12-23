@@ -9,6 +9,7 @@ export const careRelationship: typeof en.careRelationship = {
     back: 'Alle zorgrelaties',
     none: 'Geen',
     system: 'Het CDR',
+    created: 'Toegevoegd',
     thisCarer: 'Deze zorgverlener',
     change: 'Wijzigen…',
     changeTitle: 'Zorgrelatie wijzigen',
