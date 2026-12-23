@@ -2707,6 +2707,7 @@ async fn every_hot_path_stays_within_its_budget() {
     ferroehr::aql::sql::without_reference_cells();
     let (_db, pool, svc, app, pools) = Box::pin(super::steady()).await;
     let measured = Box::pin(measure_all(&app, &pool, &pools, &svc, None, &counter)).await;
+    let on_19 = super::on_19(&pool).await;
     let mut report = String::from(
         "path | conversions | audit renders | least allocations | allocations | alloc KiB | peak KiB | round trips | nested | notifies | WAL B | release pings\n",
     );
@@ -2719,6 +2720,11 @@ async fn every_hot_path_stays_within_its_budget() {
         let allocations = m.per_request(|a| a.count);
         let kib = m.per_request(|a| a.bytes).div_euclid(1024);
         let peak = m.low(|a| u64::try_from(a.peak.max(0)).unwrap());
+        let nested = if on_19 {
+            budget.nested
+        } else {
+            budget.nested + super::on_18::extra(path).nested()
+        };
         let cells = [
             ("conversions", judged(m.conversions(), budget.conversions)),
             (
@@ -2728,7 +2734,7 @@ async fn every_hot_path_stays_within_its_budget() {
             ("least allocations", judged_allocations(least, budget.least)),
             ("peak bytes", judged_allocations(peak, budget.peak_bytes)),
             ("round trips", judged(m.round_trips, budget.round_trips)),
-            ("nested statements", judged(m.nested, budget.nested)),
+            ("nested statements", judged(m.nested, nested)),
             ("notifies", judged(m.notifies, budget.notifies)),
             ("WAL bytes", judged(m.wal, budget.wal)),
             ("release pings", judged(m.pings, budget.pings)),
