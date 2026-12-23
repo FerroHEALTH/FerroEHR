@@ -475,6 +475,18 @@ const CORNER_CASES: &[(&str, &str)] = &[
     ),
     ("a refusal beside bad JSON", r#"{"a": {"b/c": [1]}, "#),
     ("bad JSON", r#"{"a": [1, }"#),
+    (
+        "a raw part holding a number out of range",
+        r#"{"a": {"b": [{"|raw": {"magnitude": 1e400}}]}}"#,
+    ),
+    (
+        "a raw property inside a datum",
+        r#"{"a": {"b": [{"|value": {"|raw": {"y": [1, null]}, "a": "z"}}]}}"#,
+    ),
+    (
+        "keys out of order, one of them three times",
+        r#"{"z": [1], "b": {"y": [1], "c": [2], "y": [3], "a": [4], "y": [5]}, "a": [6]}"#,
+    ),
     ("trailing text", r#"{"a": 1} x"#),
     ("an empty text", ""),
 ];
