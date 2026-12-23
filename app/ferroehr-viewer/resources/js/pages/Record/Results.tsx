@@ -18,6 +18,7 @@ import {
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -48,6 +49,7 @@ type Props = {
     ehrId: string;
     record: Part<PatientRow>;
     results: Part<Analyte[]>;
+    cut: boolean;
     units: Record<string, string>;
     now: string;
 };
@@ -183,7 +185,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
  * for the one picked its results over time against the upper reference limit and as a table. Each
  * result opens the composition that holds it.
  */
-export default function RecordResults({ ehrId, record, results, units, now }: Readonly<Props>) {
+export default function RecordResults({ ehrId, record, cut, results, units, now }: Readonly<Props>) {
     const t = useViewerMessages().results;
     const { number, date } = useFormat();
     const all = results.state === 'read' ? seriesOf(withPrintSymbols(results.value, units), t.unnamed) : [];
@@ -200,6 +202,7 @@ export default function RecordResults({ ehrId, record, results, units, now }: Re
                     <p className="text-muted-foreground text-sm">{t.none}</p>
                 ) : (
                     <div className="flex flex-col gap-4">
+                        <CutNote cut={cut} count={results.value.length} />
                         <div className="flex flex-wrap items-start gap-4">
                             <nav aria-label={t.analytes} className="flex min-w-0 flex-[1_1_200px] flex-col gap-0.5">
                                 {all.map((series) => {

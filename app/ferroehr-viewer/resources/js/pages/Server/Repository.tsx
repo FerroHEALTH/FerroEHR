@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { Card, CardContent, CardHeader, CardTitle, PageHeader, useFormat } from '@ferrohealth/ui';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, PageHeader, useFormat } from '@ferrohealth/ui';
 import { Head } from '@inertiajs/react';
 
 import { Fact } from '@/components/Fact';
@@ -84,6 +84,7 @@ export default function Repository(props: Readonly<Props>) {
                     <Card>
                         <CardHeader>
                             <CardTitle>{r.contents}</CardTitle>
+                            <CardDescription>{r.contentsLine}</CardDescription>
                         </CardHeader>
                         <CardContent>
                             <dl>

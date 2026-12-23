@@ -47,4 +47,6 @@ the version id scheme it gives every version and the deployment profile, from
 the redacted effective configuration (`GET /admin/config`), and counts what it
 holds: EHRs and compositions with AQL counts, composition versions and
 contributions with the admin reports (`GET /admin/report/{report}/count`),
-and the templates and stored queries the CDR lists.
+and the templates and stored queries the CDR lists. The two AQL
+counts leave out every EHR whose `EHR_STATUS.is_queryable` is false; the admin
+reports do not.
