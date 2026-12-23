@@ -22,6 +22,7 @@ pub mod cohort;
 pub mod compose;
 pub mod composition;
 pub mod compositions;
+pub mod contribute;
 pub mod contributions;
 pub mod dashboard;
 pub mod directory;
@@ -47,6 +48,9 @@ pub mod settings;
 pub mod status;
 pub mod stored;
 pub mod tags;
+pub mod template;
+pub mod template_compositions;
+pub mod templates;
 pub mod units;
 
 use ferrohealth_secret::secret::Secret;
@@ -239,7 +243,9 @@ impl CdrError {
     /// The code under which the CDR refused the read of a record: the
     /// `refusal` member of its problem body (`refused-no-care-relationship`
     /// and the like), or `processing-restricted`, the problem type of a record
-    /// under a restriction of processing. `None` for any other failure.
+    /// under a restriction of processing. `None` for any other failure, and
+    /// for a request that did not carry `Prefer: return=representation`,
+    /// without which the CDR leaves the member out.
     #[must_use]
     pub fn refusal(&self) -> Option<String> {
         /// The member of the CDR's problem body that names a refusal.
@@ -509,6 +515,14 @@ fn answered(answer: Answer, expected: StatusCode) -> Result<Answer, CdrError> {
             body: answer.error_body(),
         })
     }
+}
+
+/// The body of a `200` answer as text; a body that is no UTF-8 is no text
+/// the viewer can show.
+fn text(answer: &Answer) -> Result<String, CdrError> {
+    String::from_utf8(answer.body().to_vec())
+        .ok()
+        .ok_or(CdrError::Shape)
 }
 
 /// The body of a `200` answer as `T`.

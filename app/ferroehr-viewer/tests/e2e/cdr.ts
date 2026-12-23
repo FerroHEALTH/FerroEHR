@@ -101,6 +101,23 @@ function unscoped(request: IncomingMessage, { aql }: Asked): boolean {
     return (aql?.q.includes('$ehr_id') ?? false) && request.headers['openehr-ehr-id'] !== aql?.parameters.ehr_id;
 }
 
+/** The members of a problem every request receives (RFC 9457 §3.1). */
+const PROBLEM = new Set(['type', 'title', 'status', 'detail', 'instance']);
+
+/**
+ * `sent` as a CDR answers it to a request that does not prefer the representation: a problem without
+ * its extension members, the code of a refusal among them (ITS-REST 1.1.0 overview,
+ * Requests_and_responses.md).
+ */
+function asPreferred(request: IncomingMessage, sent: Reply): Reply {
+    if (sent.type !== 'application/problem+json' || header(request, 'prefer') === 'return=representation') return sent;
+    const problem = JSON.parse(String(sent.body)) as Record<string, unknown>;
+    return {
+        ...sent,
+        body: JSON.stringify(Object.fromEntries(Object.entries(problem).filter(([name]) => PROBLEM.has(name)))),
+    };
+}
+
 /** The reply to `request`. */
 async function reply(request: IncomingMessage): Promise<Reply> {
     const url = new URL(request.url ?? '/', BASE);
@@ -116,6 +133,7 @@ async function reply(request: IncomingMessage): Promise<Reply> {
 
 const server = createServer((request, response) => {
     void reply(request)
+        .then((sent) => asPreferred(request, sent))
         .catch((error: unknown) => json({ message: `the stub CDR failed: ${String(error)}` }, 500))
         .then(({ status = 200, type = 'application/json', headers = {}, body: sent }) => {
             // The page shows a failed read, and the run's log says which file to mend.
