@@ -37,9 +37,10 @@ build your own EHR on the CDR.
   template's data points, an AQL editor the CDR's parser checks as you
   write, a cohort count by criteria, and the CDR's stored queries, each
   with its AQL, its runs and its versions.
-- **[Access policy](access.md)**, at `/access-policy/grants` and
-  `/access-policy/registers`: the roles and system agents that hold grants,
-  one role with its grants and versions, and the registers the policy reads.
+- **[Access policy](access.md)**, at `/access-policy`, `/access-policy/grants`
+  and `/access-policy/registers`: the policy in force with its versions and
+  its edit, the roles and system agents that hold grants, one role with its
+  grants and versions, and the registers the policy reads.
 - **[Retention](retention.md)**, at `/retention`: the retention register and
   the EHRs due for disposal.
 - **[Server](server.md)**, at `/server`, `/server/health` and

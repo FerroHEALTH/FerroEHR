@@ -1,0 +1,1 @@
+- The viewer edits the access policy at `/access-policy/edit`: the care relationship and purpose rules, the grounds, the classifications, the rules and catalogue, and what the access log keeps and withholds. It shows every change before it commits the next version, and refuses a commit over a version another user has replaced.
