@@ -6,9 +6,9 @@
 //! entry a law orders.
 //!
 //! All are the CDR's own extension (`{extensions}admin/access-log` and
-//! `/verify`, `/checkpoint` and `/erase` below it), for its admin role alone. Each record is the draft
-//! `ACCESS_LOG_RECORD` FerroEHR proposes, read as `openehr-rm`'s own type.
-//! The CDR writes every read of the log to the log itself.
+//! `/verify`, `/checkpoint` and `/erase` below it), for its admin role alone.
+//! Each record is the draft `ACCESS_LOG_RECORD` FerroEHR proposes, read as
+//! `openehr-rm`'s own type. The CDR writes every read of the log to the log itself.
 
 use http::{Method, StatusCode};
 use jiff::Timestamp;

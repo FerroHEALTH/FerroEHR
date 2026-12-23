@@ -11,8 +11,9 @@
 //! The days, the filters and the page are the query; no patient and no
 //! accessor is ever in it, and an erasure names its entry in the body. Each
 //! patient is read from the patient list by the EHR id, sent in that search's
-//! body. The CDR writes every read of the log to the log itself. No openEHR specification governs the review: our own
-//! design over the CDR's own extension.
+//! body. The CDR writes every read of the log to the log itself. No openEHR
+//! specification governs the review: our own design over the CDR's own
+//! extension.
 
 use std::collections::BTreeSet;
 
