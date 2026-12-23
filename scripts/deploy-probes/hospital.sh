@@ -155,10 +155,11 @@ hospital_up() {
   hdc down -v --remove-orphans >/dev/null 2>&1 || true
   hs_prepare "$namespace" || return 1
   # shellcheck disable=SC2046 # one word per service
-  hdc up -d --wait $(hs_upstream_services) ferrosmart ferroehr ferroehr-2 ferroehr-viewer \
+  hdc up -d --wait $(hs_upstream_services) ferrosmart ferrosmart-console ferroehr ferroehr-2 ferroehr-viewer \
     seaweedfs seaweedfs-init ferroehr-provision >/dev/null 2>&1
   hdc up ferroehr-grant-ferrosmart >/dev/null 2>&1
   wait_http "$HS_ISSUER/.well-known/smart-configuration" 60 \
+    && wait_http "$HS_CONSOLE/up" 60 \
     && wait_http "$H1/health/readiness" 120 && wait_http "$H2/health/readiness" 120
 }
 
