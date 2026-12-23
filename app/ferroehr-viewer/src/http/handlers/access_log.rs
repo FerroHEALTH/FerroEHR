@@ -155,7 +155,7 @@ pub async fn index(
             ehrId => ehr_id,
             record => record,
             log => log,
-            now => jiff::Timestamp::now().to_string(),
+            now => now.to_string(),
         },
     ))
 }
@@ -181,7 +181,7 @@ pub async fn show(
             ehrId => ehr_id,
             record => record,
             entry => entry,
-            now => jiff::Timestamp::now().to_string(),
+            now => Timestamp::now().to_string(),
         },
     ))
 }
