@@ -306,7 +306,7 @@ async fn an_edit_puts_the_next_version_and_keeps_what_the_form_does_not_hold() {
         .form(edited_ward())
         .cookie(SESSION_COOKIE, &session)
         .await
-        .assert_redirect_to(format!("/parties/{WARD}/details"));
+        .assert_redirect_to(format!("/parties/{WARD}"));
 }
 
 #[tokio::test]
@@ -361,7 +361,7 @@ async fn saved(form: BTreeMap<&'static str, String>) -> Result<Party, Box<dyn Er
         .form(form)
         .cookie(SESSION_COOKIE, &session)
         .await
-        .assert_redirect_to(format!("/parties/{WARD}/details"));
+        .assert_redirect_to(format!("/parties/{WARD}"));
     let received = viewer.cdr.received_requests().await.unwrap_or_default();
     let sent = received
         .iter()
