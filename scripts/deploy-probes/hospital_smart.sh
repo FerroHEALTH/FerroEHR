@@ -113,10 +113,11 @@ subject_namespace = "$namespace"
 TOML
     # Every role the people hold is named, so FerroSMART carries it in the
     # token's `roles` (FerroHEALTH/FerroSMART#649); ADMIN alone grants the
-    # product scope of the ADMIN API (FerroHEALTH/FerroSMART#647).
+    # product scope of the ADMIN API (FerroHEALTH/FerroSMART#647)
+    # and stores archetypes and templates.
     for role in CLINICIAN NURSE EMERGENCY ADMIN; do
       platform=""
-      if [[ "$role" == ADMIN ]]; then platform=', "__ferroehr.platform"'; fi
+      if [[ "$role" == ADMIN ]]; then platform=', "user/template-*.cruds", "__ferroehr.platform"'; fi
       printf '[[ferrosmart.role]]\nname = "%s"\nscopes = ["user/composition-*.cruds", "user/aql-*.cruds", "user/template-*.r", "patient/composition-*.rs"%s]\n\n' "$role" "$platform"
     done
     cat <<TOML
@@ -143,8 +144,9 @@ hs_documents() {
   }' > "$dir/$HS_APP.json"
   # The viewer's own client, which docker/ferrosmart/secrets.sh writes with its key:
   # it signs its users in and registers the EHR launch (system/launch.c), at the
-  # base this boot serves.
-  jq --arg base "$HS_BASE" '.resources = [$base]' "$(hs_dir)/viewer_client.json" > "$dir/$HS_VIEWER.json"
+  # base this boot serves. An administrator signs in to it too, so it may
+  # ask for the ADMIN API and the writes of the definitions.
+  jq --arg base "$HS_BASE" '.resources = [$base] | .scope += " user/template-*.cruds __ferroehr.platform"' "$(hs_dir)/viewer_client.json" > "$dir/$HS_VIEWER.json"
   # The console's, as docker/ferrosmart/secrets.sh writes it with its key.
   cp "$(hs_dir)/console_client.json" "$dir/ferrosmart-console.json"
   for client in $HS_SYSTEMS; do
