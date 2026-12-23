@@ -26,8 +26,7 @@ path = "src/main.rs"
 # Help's About states the build's commit, its date and the components it is
 # built on, which the build script reads from the lockfiles.
 [build-dependencies]
-# An exported access log keeps each entry as the CDR wrote it (`raw_value`).
-serde_json = { workspace = true, features = ["raw_value"] }
+serde_json.workspace = true
 
 # The viewer is a client of the CDR over ITS-REST and FerroEHR's extension
 # routes, and links no part of it (`app/ferroehr`, `app/ferroehr-rest`).
@@ -69,7 +68,8 @@ jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 futures.workspace = true
 reqwest.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# An exported access log keeps each entry as the CDR wrote it (`raw_value`).
+serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 tracing.workspace = true
