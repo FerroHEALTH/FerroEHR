@@ -13,8 +13,10 @@ export const serverHealth: typeof en.serverHealth = {
     silent: 'Het CDR antwoordt niet',
     ready: 'Gereed',
     notReady: 'Niet gereed',
-    passing: (n: number, of: number) =>
-        n === of ? `Alle ${String(of)} controles slagen` : `${String(n)} van ${String(of)} controles slagen`,
+    passing: (up: number, degraded: number, of: number) =>
+        up === of
+            ? `Alle ${String(of)} controles slagen`
+            : `${String(up)} van ${String(of)} controles slagen${degraded > 0 ? `, ${String(degraded)} verminderd` : ''}`,
     phase: 'Fase',
     check: 'Controle',
     detail: 'Detail',
