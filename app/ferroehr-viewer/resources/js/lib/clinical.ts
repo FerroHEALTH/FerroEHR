@@ -7,7 +7,8 @@ import { usePage } from '@inertiajs/react';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import type { WriteMagnitude } from '@/lib/magnitude';
-import type { Order, Problem } from '@/types/view';
+import type { EntryWords } from '@/lib/rm';
+import type { About, Order, Problem } from '@/types/view';
 
 /**
  * A partial date as a page writes it: a whole day, a month or a year (the partial dates a
@@ -37,14 +38,61 @@ export function useOnset(): (value: string) => string {
         /^\d{4}(-\d{2})?$|^\d{4}-\d{2}-\d{2}/.test(value) ? fill(t.since, { date: partial(value) }) : value;
 }
 
-/** Whether a problem is active: no date of resolution is recorded for it. */
-export function isActiveProblem(problem: Problem): boolean {
-    return problem.resolved === null;
+/** `about` in words: "About foetus, not the patient" (RM 1.2.0 `ENTRY.subject`). */
+export function aboutText(about: About, words: Pick<EntryWords, 'about' | 'another'>): string {
+    return fill(words.about, { who: [about.relationship, about.name].filter(Boolean).join(', ') || words.another });
 }
 
-/** Whether an order is active at `now`: it has no stop, or its stop is still ahead. */
+/** Whether a problem is an active one of the patient: it is the patient's, and has no date of resolution. */
+export function isActiveProblem(problem: Problem): boolean {
+    return problem.about === null && problem.resolved === null;
+}
+
+/** Where an order stands: `unknown` when the record does not say which of its orders a step ended. */
+export type OrderStatus =
+    | 'active'
+    | 'stopped'
+    | 'expired'
+    | 'cancelled'
+    | 'aborted'
+    | 'completed'
+    | 'postponed'
+    | 'suspended'
+    | 'unknown';
+
+/** The instruction states that end or halt an order (RM 1.2.0 `ehr`, The Standard Instruction State Machine). */
+const HALTED: Readonly<Record<string, OrderStatus>> = {
+    '527': 'postponed',
+    '528': 'cancelled',
+    '530': 'suspended',
+    '531': 'aborted',
+    '532': 'completed',
+    '533': 'expired',
+};
+
+/**
+ * Where `order` stands at `now`: what its latest step says, else its stop and its expiry
+ * (`INSTRUCTION.expiry_time`), else active.
+ */
+export function orderStatus(order: Order, now: string): OrderStatus {
+    if (order.state !== null) {
+        if (order.state.code === null) return 'unknown';
+        const halted = HALTED[order.state.code];
+        if (halted) return halted;
+    }
+    const past = (moment: string | null) => moment !== null && Date.parse(moment) <= Date.parse(now);
+    if (past(order.stop)) return 'stopped';
+    return past(order.expiry) ? 'expired' : 'active';
+}
+
+/** Whether an order is an active one of the patient at `now`. */
 export function isActiveOrder(order: Order, now: string): boolean {
-    return order.stop === null || Date.parse(order.stop) > Date.parse(now);
+    return order.about === null && orderStatus(order, now) === 'active';
+}
+
+/** Whether an order of the patient may still count at `now`: active, halted for a while, or not known to have ended. */
+export function isOpenOrder(order: Order, now: string): boolean {
+    return order.about === null && ['active', 'postponed', 'suspended', 'unknown'].includes(orderStatus(order, now));
 }
 
 /** Which side of its normal range a value lies on, or `null` when it is normal or not said. */

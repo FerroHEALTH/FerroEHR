@@ -15,8 +15,8 @@ export const results = {
     upper: 'Upper reference limit',
     summary: '{count} results of {name} from {first} to {last}, the latest {value} {units}.',
     undrawn: {
-        one: '{count} result with a bound such as < 5, another unit or no number is in the table only.',
-        other: '{count} results with a bound such as < 5, another unit or no number are in the table only.',
+        one: '{count} result with a bound such as < 5, a sum over an interval such as a mean, another unit or no number is in the table only.',
+        other: '{count} results with a bound such as < 5, a sum over an interval such as a mean, another unit or no number are in the table only.',
     },
     absent: 'Not recorded: {why}',
     inComposition: 'In the composition',

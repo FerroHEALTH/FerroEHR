@@ -5,8 +5,6 @@ import { aql, done, fixture, get, json, read, remove, type Answer } from '../ans
 
 /** The archetype each other clinical list of a record reads, with the fixture that holds its rows. */
 const LISTS: [string, string][] = [
-    ['INSTRUCTION.medication_order.', 'record-medication.json'],
-    ['EVALUATION.adverse_reaction_risk.', 'record-allergies.json'],
     ['OBSERVATION.blood_pressure.v2', 'vital-blood-pressure.json'],
     ['OBSERVATION.pulse.v2', 'vital-pulse.json'],
     ['OBSERVATION.body_temperature.v2', 'vital-temperature.json'],
@@ -20,7 +18,7 @@ const LISTS: [string, string][] = [
 const LONG_EHR = '0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034';
 
 /** The rows of a problem list, as the query's columns order them. */
-type Problems = { columns: unknown[]; rows: (string | null)[][] };
+type Problems = { columns: unknown[]; rows: unknown[][] };
 
 /** The problems of `LONG_EHR`: 201 resolved ones, one more than the viewer reads. */
 function manyProblems(): Problems {
@@ -38,9 +36,73 @@ function results(): { columns: unknown[]; rows: unknown[][] } {
     const list = read<{ columns: unknown[]; rows: unknown[][] }>('record-results.json');
     const [uid] = list.rows[0] ?? [];
     const at = ['2026-12-18T09:50:00Z', 'City Lab'];
-    const troponin = [uid, 'Blood tests', 'Troponin T', 5, 'ng/L', null, 0, 14, '< 14 ng/L', ...at, '<'];
-    const influenza = [uid, 'Swab', 'Influenza A RNA', null, null, null, null, null, null, ...at, null, 'Not detected'];
+    const self = { _type: 'PARTY_SELF' };
+    const troponin = [uid, self, 'Blood tests', 'Troponin T', 5, 'ng/L', null, 0, 14, '< 14 ng/L', ...at, '<'];
+    const influenza = [
+        uid,
+        self,
+        'Swab',
+        'Influenza A RNA',
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        ...at,
+        null,
+        'Not detected',
+    ];
     return { ...list, rows: [...list.rows, troponin, influenza] };
+}
+
+/** Rows of a record's list, and the answers that hold them. */
+type Rows = { columns: unknown[]; rows: unknown[][] };
+
+/** A relative of the patient, whom an entry of the record can be about (RM 1.2.0 `ENTRY.subject`). */
+const FOETUS = {
+    _type: 'PARTY_RELATED',
+    relationship: {
+        _type: 'DV_CODED_TEXT',
+        value: 'foetus',
+        defining_code: {
+            _type: 'CODE_PHRASE',
+            terminology_id: { _type: 'TERMINOLOGY_ID', value: 'openehr' },
+            code_string: '3',
+        },
+    },
+};
+
+/** The composition of the order the stub's step cancelled. */
+const CANCELLED = '3a4b5c6d-2e3f-4a4b-8c8d-0e1f2a3b4c5d::example.cdr::1';
+
+/** The medication orders: the fixture's, and one a step cancelled. */
+function orders(): Rows {
+    const list = read<Rows>('record-medication.json');
+    const at = '2026-12-16T09:00:00Z';
+    const self = { _type: 'PARTY_SELF' };
+    const naproxen = [CANCELLED, self, 'Naproxen 250 mg', '250 mg, twice a day', 'Oral', at, null, 'Dr Kim Example'];
+    return { ...list, rows: [...list.rows, naproxen] };
+}
+
+/** The steps on the record's orders: the cancelled one, and one that names no order. */
+function steps(): Rows {
+    const list = read<Rows>('record-steps.json');
+    const path = '/content[openEHR-EHR-INSTRUCTION.medication_order.v3]';
+    return {
+        ...list,
+        rows: [
+            [CANCELLED, path, '2026-12-17T10:00:00Z', '528', 'cancelled', 'Medication course cancelled'],
+            [null, null, '2026-12-16T10:00:00Z', '532', 'completed', 'Medication course completed'],
+        ],
+    };
+}
+
+/** The allergies: the fixture's, and one of a foetus. */
+function allergies(): Rows {
+    const list = read<Rows>('record-allergies.json');
+    const [uid] = list.rows[0] ?? [];
+    return { ...list, rows: [...list.rows, [uid, FOETUS, 'Rhesus D antigen', 'Haemolysis']] };
 }
 
 /**
@@ -62,6 +124,21 @@ export const answers: Answer[] = [
         'of the laboratory results',
         (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-CLUSTER.laboratory_test_analyte.'),
         () => json(results()),
+    ),
+    aql(
+        'of the medication orders',
+        (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-INSTRUCTION.medication_order.'),
+        () => json(orders()),
+    ),
+    aql(
+        'of the steps that ended or halted an order',
+        (q) => q.startsWith('SELECT a/instruction_details/'),
+        () => json(steps()),
+    ),
+    aql(
+        'of the allergies',
+        (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-EVALUATION.adverse_reaction_risk.'),
+        () => json(allergies()),
     ),
     ...LISTS.map(([archetype, name]) =>
         aql(

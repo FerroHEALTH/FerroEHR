@@ -17,33 +17,36 @@ import {
     TableRow,
     buttonVariants,
     useFormat,
+    useLocale,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
-import { isActiveOrder, isActiveProblem, useOnset } from '@/lib/clinical';
+import { isActiveOrder, isActiveProblem, isOpenOrder, orderStatus, useOnset } from '@/lib/clinical';
 import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
-import { fill } from '@/lib/format';
+import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Order, Part, PatientRow, Problem, Reading } from '@/types/view';
+import type { About, Order, Part, PatientRow, Problem, Reading } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = { composition: string | null; name: string | null; composer: string | null; start: string | null };
 
 /** An entry of a summary list (`views::record::Item`). */
-type Item = { composition: string | null; title: string | null; details: string[] };
+type Item = { about: About | null; composition: string | null; title: string | null; details: string[] };
 
 /** The summary's lists (`views::record::Summary`). */
 type Summary = {
     recent: Part<Recent[]>;
     problems: Part<Problem[]>;
     medication: Part<Order[]>;
+    unnamedSteps: number;
     allergies: Part<Item[]>;
     vitals: Part<Reading[]>;
     cut: { problems: boolean; medication: boolean; allergies: boolean };
@@ -81,6 +84,7 @@ function Rail({
                 {part.value.map((item, index) => (
                     <li key={item.composition ?? index} className="flex flex-col">
                         <span className="text-sm font-medium">{item.title ?? t.unnamed}</span>
+                        <AboutNote about={item.about} />
                         {item.details.length > 0 ? (
                             <span className="text-muted-foreground text-sm">{item.details.join(' · ')}</span>
                         ) : null}
@@ -138,47 +142,64 @@ export default function RecordSummary({
     const t = useViewerMessages().summary;
     const { number, recent: written } = useFormat();
     const onset = useOnset();
+    const locale = useLocale();
     const title = record.state === 'read' ? (record.value.name ?? t.unnamedRecord) : t.unnamedRecord;
     const { recent } = summary;
     const problemRows = summary.problems.state === 'read' ? summary.problems.value : [];
     const orderRows = summary.medication.state === 'read' ? summary.medication.value : [];
     const activeProblems = problemRows.filter(isActiveProblem).length;
     const activeOrders = orderRows.filter((order) => isActiveOrder(order, now)).length;
+    const own = <T extends { about: About | null }>(rows: T[]) => rows.filter((row) => row.about === null);
+    const others = (rows: { about: About | null }[]) => {
+        const count = rows.length - own(rows).length;
+        return count === 0 ? null : counted(locale, count, t.others, number(count));
+    };
+    const unnamed = summary.unnamedSteps;
     // A count stands on the link only when the list was read whole.
-    const counted = (part: Part<unknown[]>, cut: boolean, words: string) =>
+    const total = (part: Part<unknown[]>, cut: boolean, words: string) =>
         part.state === 'read' && !cut ? fill(words, { count: number(part.value.length) }) : null;
-    const problemLine =
+    const said = (parts: (string | null)[]) => parts.filter((part) => part !== null).join(' · ') || undefined;
+    const problemLine = said([
         problemRows.length > 0 && !summary.cut.problems
             ? fill(t.problemsLine, {
                   active: number(activeProblems),
-                  resolved: number(problemRows.length - activeProblems),
+                  resolved: number(own(problemRows).length - activeProblems),
               })
-            : undefined;
-    const orderLine =
+            : null,
+        others(problemRows),
+    ]);
+    const { noDirections, states, unnamedSteps } = useViewerMessages().medication;
+    const orderLine = said([
         orderRows.length > 0 && !summary.cut.medication
             ? fill(t.medicationLine, { active: number(activeOrders) })
-            : undefined;
+            : null,
+        others(orderRows),
+        unnamed > 0 ? counted(locale, unnamed, unnamedSteps, number(unnamed)) : null,
+    ]);
     const problems = mapPart(summary.problems, (rows) =>
         rows
             .filter(isActiveProblem)
             .slice(0, RAIL)
             .map((row) => ({
+                about: row.about,
                 composition: row.composition,
                 title: row.name,
                 details: row.onset ? [onset(row.onset)] : [],
             })),
     );
-    const { noDirections } = useViewerMessages().medication;
     const medication = mapPart(summary.medication, (rows) =>
         rows
-            .filter((order) => isActiveOrder(order, now))
+            .filter((order) => isOpenOrder(order, now))
             .slice(0, RAIL)
             .map((row) => ({
+                about: row.about,
                 composition: row.composition,
                 title: row.medication,
-                details: [row.directions ?? noDirections, row.route].filter(
-                    (detail): detail is string => detail !== null,
-                ),
+                details: [
+                    isActiveOrder(row, now) ? null : states[orderStatus(row, now)],
+                    row.directions ?? row.narrative ?? noDirections,
+                    row.route,
+                ].filter((detail): detail is string => detail !== null),
             })),
     );
     return (
@@ -272,9 +293,9 @@ export default function RecordSummary({
                             line={problemLine}
                             all={{
                                 href: recordHref(ehrId, 'problems'),
-                                text: counted(summary.problems, summary.cut.problems, t.all) ?? t.allPlain,
+                                text: total(summary.problems, summary.cut.problems, t.all) ?? t.allPlain,
                                 label:
-                                    counted(summary.problems, summary.cut.problems, t.allProblems) ??
+                                    total(summary.problems, summary.cut.problems, t.allProblems) ??
                                     `${t.allPlain}: ${t.problems}`,
                             }}
                         />
@@ -286,9 +307,9 @@ export default function RecordSummary({
                             line={orderLine}
                             all={{
                                 href: recordHref(ehrId, 'medication'),
-                                text: counted(summary.medication, summary.cut.medication, t.all) ?? t.allPlain,
+                                text: total(summary.medication, summary.cut.medication, t.all) ?? t.allPlain,
                                 label:
-                                    counted(summary.medication, summary.cut.medication, t.allMedication) ??
+                                    total(summary.medication, summary.cut.medication, t.allMedication) ??
                                     `${t.allPlain}: ${t.medication}`,
                             }}
                         />

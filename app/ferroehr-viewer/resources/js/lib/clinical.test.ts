@@ -3,7 +3,16 @@
 
 import { describe, expect, it } from 'vite-plus/test';
 
-import { flagOf, writtenAccuracy, writtenValue } from './clinical';
+import {
+    aboutText,
+    flagOf,
+    isActiveOrder,
+    isActiveProblem,
+    isOpenOrder,
+    orderStatus,
+    writtenAccuracy,
+    writtenValue,
+} from './clinical';
 import { magnitudeWriter } from './magnitude';
 
 const number = magnitudeWriter('nl');
@@ -57,5 +66,69 @@ describe('the limits and the accuracy a value carries', () => {
         expect(writtenAccuracy({ value: '82', accuracy: { half: '0.5', percent: false } }, number)).toBe(' ± 0,5');
         expect(writtenAccuracy({ value: '82', accuracy: { half: '5.0', percent: true } }, number)).toBe(' ± 5 %');
         expect(writtenAccuracy({ value: '82', accuracy: null }, number)).toBe('');
+    });
+});
+
+// RM 1.2.0 `ehr`: ENTRY.subject, INSTRUCTION.expiry_time and The Standard Instruction State Machine.
+describe('where an order stands', () => {
+    const now = '2026-12-18T12:00:00Z';
+    const order = {
+        about: null,
+        composition: null,
+        medication: 'Amoxicillin',
+        directions: null,
+        route: null,
+        start: null,
+        stop: null,
+        prescriber: null,
+        expiry: null,
+        narrative: null,
+        state: null,
+    };
+    const left = (code: string | null) => ({ ...order, state: { code, step: null, at: null } });
+
+    it('is what its latest step says, before its stop', () => {
+        expect(orderStatus(order, now)).toBe('active');
+        expect(orderStatus(left('528'), now)).toBe('cancelled');
+        expect(orderStatus(left('531'), now)).toBe('aborted');
+        expect(orderStatus(left('532'), now)).toBe('completed');
+        expect(orderStatus(left('245'), now)).toBe('active');
+        expect(orderStatus({ ...left('245'), stop: '2026-12-17T09:00:00Z' }, now)).toBe('stopped');
+    });
+
+    it('is expired past its expiry, and unknown when the record leaves it open', () => {
+        expect(orderStatus({ ...order, expiry: '2026-12-17T09:00:00Z' }, now)).toBe('expired');
+        expect(orderStatus({ ...order, expiry: '2026-12-19T09:00:00Z' }, now)).toBe('active');
+        expect(orderStatus(left(null), now)).toBe('unknown');
+    });
+
+    it('keeps a halted order and one of unknown state open, and counts neither as active', () => {
+        for (const code of ['527', '530', null]) {
+            expect(isOpenOrder(left(code), now)).toBe(true);
+            expect(isActiveOrder(left(code), now)).toBe(false);
+        }
+        expect(isOpenOrder(left('528'), now)).toBe(false);
+    });
+
+    it('takes no order and no problem of another person as the patient’s', () => {
+        const about = { relationship: 'foetus', name: null };
+        expect(isActiveOrder({ ...order, about }, now)).toBe(false);
+        expect(isOpenOrder({ ...order, about }, now)).toBe(false);
+        const problem = {
+            about,
+            composition: null,
+            name: 'Anaemia',
+            terminology: null,
+            code: null,
+            onset: null,
+            severity: null,
+            recorder: null,
+            resolved: null,
+        };
+        expect(isActiveProblem(problem)).toBe(false);
+        expect(isActiveProblem({ ...problem, about: null })).toBe(true);
+        const words = { about: 'About {who}, not the patient', another: 'another person' };
+        expect(aboutText(about, words)).toBe('About foetus, not the patient');
+        expect(aboutText({ relationship: null, name: null }, words)).toBe('About another person, not the patient');
     });
 });

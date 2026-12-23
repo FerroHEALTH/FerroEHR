@@ -17,8 +17,8 @@ export const results: typeof en.results = {
     upper: 'Bovengrens referentiebereik',
     summary: '{count} uitslagen van {name} van {first} tot {last}, de laatste {value} {units}.',
     undrawn: {
-        one: '{count} uitslag met een grens zoals < 5, een andere eenheid of geen getal staat alleen in de tabel.',
-        other: '{count} uitslagen met een grens zoals < 5, een andere eenheid of geen getal staan alleen in de tabel.',
+        one: '{count} uitslag met een grens zoals < 5, een waarde over een interval zoals een gemiddelde, een andere eenheid of geen getal staat alleen in de tabel.',
+        other: '{count} uitslagen met een grens zoals < 5, een waarde over een interval zoals een gemiddelde, een andere eenheid of geen getal staan alleen in de tabel.',
     },
     absent: 'Niet vastgelegd: {why}',
     inComposition: 'In de compositie',

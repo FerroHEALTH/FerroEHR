@@ -14,8 +14,11 @@ type Node = { readonly [key: string]: unknown };
 /** One recorded value: the names that lead to it, the value as text and what the record says of it. */
 export type Line = { label: string; value: string; notes: string[] };
 
-/** One entry of the content: its name, its archetype and its lines. */
-export type Entry = { title: string; archetype: string | null; lines: Line[] };
+/**
+ * One entry of the content: its name, its archetype, its lines, and what a reader must know before
+ * them: that it is about another person than the patient, or an action that was not carried out.
+ */
+export type Entry = { title: string; archetype: string | null; lines: Line[]; warnings?: string[] };
 
 /** The facts of the composition itself. */
 export type Facts = {
@@ -30,7 +33,7 @@ export type Facts = {
 };
 
 /** A composition as the page reads it. */
-export type Reading = { facts: Facts; entries: Entry[]; archetypes: string[] };
+export type Reading = { facts: Facts; context: Line[]; entries: Entry[]; archetypes: string[] };
 
 /** `value` as a node, or none. */
 function node(value: unknown): Node | null {
@@ -191,7 +194,56 @@ export type NoteWords = Readonly<{
     formalism: string;
     terminal: string;
     absent: string;
+    entry: EntryWords;
 }>;
+
+/** The words of what an entry and its composition say around their values. */
+export type EntryWords = Readonly<
+    Record<
+        | 'setting'
+        | 'facility'
+        | 'location'
+        | 'composer'
+        | 'start'
+        | 'end'
+        | 'entryLanguage'
+        | 'territory'
+        | 'participant'
+        | 'subject'
+        | 'about'
+        | 'another'
+        | 'patient'
+        | 'provider'
+        | 'guideline'
+        | 'workflow'
+        | 'origin'
+        | 'period'
+        | 'duration'
+        | 'summary'
+        | 'over'
+        | 'samples'
+        | 'state'
+        | 'protocol'
+        | 'time'
+        | 'current'
+        | 'step'
+        | 'transition'
+        | 'reason'
+        | 'order'
+        | 'narrative'
+        | 'expiry'
+        | 'timing'
+        | 'linked'
+        | 'source'
+        | 'feeder',
+        string
+    > & {
+        /** The openEHR group `event math function`, by code. */
+        functions: Readonly<Record<string, string>>;
+        /** The openEHR group `instruction states`, by code. */
+        states: Readonly<Record<string, string>>;
+    }
+>;
 
 /** The terminologies whose codes are the archetype's and openEHR's own names of the text beside them. */
 const OWN = new Set(['local', 'openehr']);
@@ -285,12 +337,246 @@ function absence(element: Node, words: NoteWords): string {
 }
 
 /** How a composition's values are read: the symbols of its units, and the page's words and numbers. */
-export type ReadingWords = Readonly<{ symbols: UnitSymbols; words: NoteWords; by: ValueWriting }>;
+export type ReadingWords = Readonly<{
+    symbols: UnitSymbols;
+    words: NoteWords;
+    by: ValueWriting;
+    /** Writes a moment. */
+    when: (moment: string) => string;
+    /** Writes an ISO 8601 duration. */
+    lasts: (duration: string) => string;
+}>;
 
-/** Every element below `value`, each labelled with the cluster names that lead to it. */
-function lines(value: unknown, trail: string[], how: ReadingWords, out: Line[]): void {
+/** `0|self|` of the openEHR group `subject relationship`: the patient. */
+const SELF = '0';
+
+/** `640|actual|` of the openEHR group `event math function`: the value itself, not a sum of many. */
+const ACTUAL = '640';
+
+/** The states in which an action was or is carried out: `245|active|` and `532|completed|`. */
+const CARRIED_OUT = new Set(['245', '532']);
+
+/** A list, or nothing. */
+function list(value: unknown): readonly unknown[] {
+    return Array.isArray(value) ? value : [];
+}
+
+/** A `DV_DATE_TIME` as the page writes it, with its bound: an action of unknown time is "< …" (RM 1.2.0 `ACTION.time`). */
+function moment(value: unknown, how: ReadingWords): string {
+    const data = node(value);
+    const text = at(data, 'value');
+    if (!data || text === null) return '';
+    const whole = /T\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/.test(text);
+    return accurate(data, bounded(data, whole ? how.when(text) : text), how.by.magnitude);
+}
+
+/** A party by its name, its identifier or its reference, with its relationship to the patient. */
+function party(value: unknown, words: EntryWords): string {
+    const data = node(value);
+    if (!data) return '';
+    if (data._type === 'PARTY_SELF') return words.patient;
+    const name = at(data, 'name') ?? at(list(data.identifiers)[0], 'id') ?? at(data, 'external_ref', 'id', 'value');
+    return [at(data, 'relationship', 'value'), name].filter(Boolean).join(', ');
+}
+
+/**
+ * Whom `subject` names when that is not the patient (RM 1.2.0 `ENTRY.subject`): a foetus, a donor, a
+ * family member; else none.
+ */
+function another(subject: unknown, words: EntryWords): string | null {
+    const data = node(subject);
+    if (!data || data._type === 'PARTY_SELF') return null;
+    if (at(data, 'relationship', 'defining_code', 'code_string') === SELF) return null;
+    return fill(words.about, { who: party(data, words) || words.another });
+}
+
+/** What an `INTERVAL_EVENT` says of its values: "Mean over 24 hours" (RM 1.2.0 `INTERVAL_EVENT`). */
+export function summarisedText(
+    summarised: Readonly<{ code: string; text: string | null; width: string | null }>,
+    words: EntryWords,
+    lasts: (duration: string) => string,
+): string {
+    const what = words.functions[summarised.code] ?? summarised.text ?? summarised.code;
+    return summarised.width === null ? what : fill(words.over, { function: what, width: lasts(summarised.width) });
+}
+
+/** The function and the width of an interval event, or none for a point in time. */
+function functionOf(event: Node): { code: string; text: string | null; width: string | null } | null {
+    const code = at(event, 'math_function', 'defining_code', 'code_string');
+    if (code === null) return null;
+    return { code, text: at(event, 'math_function', 'value'), width: at(event, 'width', 'value') };
+}
+
+/** One participation: who, in which mode and when (RM 1.2.0 `PARTICIPATION`). */
+function participation(value: unknown, how: ReadingWords): Line {
+    const data = node(value);
+    const span = node(data?.time);
+    const times = [moment(span?.lower, how), moment(span?.upper, how)].filter(Boolean).join(' – ');
+    return {
+        label: at(data, 'function', 'value') ?? how.words.entry.participant,
+        value: party(data?.performer, how.words.entry),
+        notes: [at(data, 'mode', 'value') ?? '', times].filter(Boolean),
+    };
+}
+
+/** Where a system's part of a `FEEDER_AUDIT` says it came from. */
+function system(audit: unknown, how: ReadingWords): string {
+    const data = node(audit);
+    if (!data) return '';
+    const words = how.words.entry;
+    return [
+        at(data, 'system_id'),
+        party(data.location, words),
+        party(data.provider, words),
+        moment(data.time, how),
+        at(data, 'version_id'),
+        another(data.subject, words),
+    ]
+        .filter(Boolean)
+        .join(', ');
+}
+
+/** The links of a locatable and the systems it came through (RM 1.2.0 `LOCATABLE.links` and `feeder_audit`). */
+function provenance(value: Node, how: ReadingWords): Line[] {
+    const words = how.words.entry;
+    const audit = node(value.feeder_audit);
+    const ids = (items: unknown) => list(items).map((item) => at(item, 'id') ?? '');
+    const links = list(value.links).map((link) => ({
+        label: words.linked,
+        value: [at(link, 'meaning', 'value'), at(link, 'target', 'value')].filter(Boolean).join(': '),
+        notes: [at(link, 'type', 'value') ?? ''].filter(Boolean),
+    }));
+    const from = (label: string, of: unknown, items: unknown) => ({
+        label,
+        value: system(of, how),
+        notes: ids(items).filter(Boolean),
+    });
+    return [
+        ...links,
+        from(words.source, audit?.originating_system_audit, audit?.originating_system_item_ids),
+        from(words.feeder, audit?.feeder_system_audit, audit?.feeder_system_item_ids),
+    ].filter((line) => line.value !== '' || line.notes.length > 0);
+}
+
+/** `said` as lines, each that says nothing left out. */
+function told(said: readonly (readonly [string, string | null])[]): Line[] {
+    return said.flatMap(([label, value]) => (value ? [{ label, value, notes: [] }] : []));
+}
+
+/** What an action says of the instruction it carries out (RM 1.2.0 `ACTION`, `ISM_TRANSITION`). */
+function actionLines(action: Node, how: ReadingWords): Line[] {
+    const words = how.words.entry;
+    const step = action.ism_transition;
+    const code = at(step, 'current_state', 'defining_code', 'code_string');
+    const reasons = node(step)?.reason;
+    return told([
+        [words.time, moment(action.time, how)],
+        [words.current, words.states[code ?? ''] ?? at(step, 'current_state', 'value')],
+        [words.step, at(step, 'careflow_step', 'value')],
+        [words.transition, at(step, 'transition', 'value')],
+        ...(Array.isArray(reasons) ? reasons : [reasons]).map((reason) => [words.reason, at(reason, 'value')] as const),
+        [
+            words.order,
+            [
+                at(action, 'instruction_details', 'instruction_id', 'id', 'value'),
+                at(action, 'instruction_details', 'instruction_id', 'path'),
+                at(action, 'instruction_details', 'activity_id'),
+            ]
+                .filter(Boolean)
+                .join(' '),
+        ],
+    ]);
+}
+
+/** What a history says of the time its events lie in (RM 1.2.0 `HISTORY`); an origin that is its first event's time says nothing more. */
+function historyLines(history: Node, how: ReadingWords): Line[] {
+    const words = how.words.entry;
+    const lasting = (value: unknown) => {
+        const text = at(value, 'value');
+        return text === null ? null : how.lasts(text);
+    };
+    const same = list(history.events).some((event) => at(event, 'time', 'value') === at(history.origin, 'value'));
+    return told([
+        [words.origin, same ? null : moment(history.origin, how)],
+        [words.period, lasting(history.period)],
+        [words.duration, lasting(history.duration)],
+    ]);
+}
+
+/** When an event was, and for an interval what its values sum up (RM 1.2.0 `EVENT`, `INTERVAL_EVENT`). */
+function eventLines(event: Node, how: ReadingWords): Line[] {
+    const words = how.words.entry;
+    const of = functionOf(event);
+    const count = event.sample_count;
+    return told([
+        [
+            nameOf(event) ?? words.time,
+            [
+                moment(event.time, how),
+                of === null ? '' : summarisedText(of, words, how.lasts),
+                typeof count === 'number' ? fill(words.samples, { count: how.by.magnitude(count, 0) }) : '',
+            ]
+                .filter(Boolean)
+                .join(' · '),
+        ],
+    ]);
+}
+
+/** What the structure `here` says of its values, before them. */
+function headLines(here: Node, how: ReadingWords): Line[] {
+    const words = how.words.entry;
+    if ('ism_transition' in here) return actionLines(here, how);
+    if ('narrative' in here)
+        return told([
+            [words.narrative, valueText(here.narrative, how.symbols, how.by)],
+            [words.expiry, moment(here.expiry_time, how)],
+            [words.workflow, valueText(here.wf_definition, how.symbols, how.by)],
+        ]);
+    if ('action_archetype_id' in here) return told([[words.timing, valueText(here.timing, how.symbols, how.by)]]);
+    if ('events' in here || 'origin' in here) return historyLines(here, how);
+    if ('data' in here && 'time' in here) return eventLines(here, how);
+    return [];
+}
+
+/** What every entry says beside its values: whose it is, who gave it and by what guideline (RM 1.2.0 `ENTRY`, `CARE_ENTRY`). */
+function entryLines(entry: Node, language: string | null, how: ReadingWords): Line[] {
+    const words = how.words.entry;
+    const reference = (value: unknown) => at(value, 'id', 'value');
+    const own = at(entry, 'language', 'code_string');
+    return [
+        ...told([
+            [words.subject, another(entry.subject, words)],
+            [words.provider, party(entry.provider, words)],
+        ]),
+        ...list(entry.other_participations).map((one) => participation(one, how)),
+        ...told([
+            [words.guideline, reference(entry.guideline_id)],
+            [words.workflow, reference(entry.workflow_id)],
+            [words.entryLanguage, own === language ? null : own],
+        ]),
+    ];
+}
+
+/** What a reader must know of `entry` before its values. */
+function warningsOf(entry: Node, words: EntryWords): string[] {
+    const state = node(entry.ism_transition)?.current_state;
+    const code = at(state, 'defining_code', 'code_string');
+    return [
+        another(entry.subject, words),
+        code === null || CARRIED_OUT.has(code) ? null : (words.states[code] ?? at(state, 'value')),
+    ].filter((warning): warning is string => warning !== null);
+}
+
+/** The attributes read on their own, so the walk to the elements leaves them. */
+const TOLD = new Set(['name', 'archetype_details', 'feeder_audit', 'links', 'subject', 'provider', 'ism_transition']);
+
+/**
+ * Every element below `value`, each labelled with the names that lead to it, and with `of`, what the
+ * interval it lies in says of it.
+ */
+function lines(value: unknown, trail: string[], how: ReadingWords, out: Line[], of: string[] = []): void {
     if (Array.isArray(value)) {
-        for (const item of value) lines(item, trail, how, out);
+        for (const item of value) lines(item, trail, how, out, of);
         return;
     }
     const here = node(value);
@@ -301,38 +587,83 @@ function lines(value: unknown, trail: string[], how: ReadingWords, out: Line[]):
         out.push({
             label,
             value: isNull ? absence(here, how.words) : valueText(here.value, how.symbols, how.by),
-            notes: isNull ? [] : valueNotes(here.value, how.symbols, how.words, how.by),
+            notes: [
+                ...of,
+                ...(isNull ? [] : valueNotes(here.value, how.symbols, how.words, how.by)),
+                ...provenance(here, how).map((line) => [`${line.label}: ${line.value}`, ...line.notes].join(', ')),
+            ],
         });
         return;
     }
-    const next = here._type === 'CLUSTER' ? [...trail, nameOf(here) ?? ''] : trail;
+    const words = how.words.entry;
+    const named = here._type === 'CLUSTER' || 'action_archetype_id' in here;
+    const next = named ? [...trail, nameOf(here) ?? ''] : trail;
+    const interval = functionOf(here);
+    const within = interval === null || interval.code === ACTUAL ? of : [summarisedText(interval, words, how.lasts)];
+    for (const line of [...headLines(here, how), ...provenance(here, how)])
+        out.push({ ...line, label: [...next, line.label].filter(Boolean).join(' › ') });
+    const parts: Readonly<Record<string, string>> = {
+        state: words.state,
+        protocol: words.protocol,
+        summary: words.summary,
+        wf_details: words.workflow,
+    };
     for (const [key, child] of Object.entries(here)) {
-        if (key === 'name' || key === 'archetype_details' || key === 'feeder_audit' || key === 'subject') continue;
-        lines(child, next, how, out);
+        if (TOLD.has(key)) continue;
+        const part = parts[key];
+        lines(child, part === undefined ? next : [...next, part], how, out, within);
     }
 }
 
 /** The entries of a content list, a section's own entries among them. */
-function entries(content: unknown, how: ReadingWords, out: Entry[]): void {
+function entries(content: unknown, language: string | null, how: ReadingWords, out: Entry[]): void {
     if (!Array.isArray(content)) return;
     for (const item of content) {
         const here = node(item);
         if (!here) continue;
         if (here._type === 'SECTION') {
-            entries(here.items, how, out);
+            entries(here.items, language, how, out);
             continue;
         }
-        const found: Line[] = [];
+        const found: Line[] = entryLines(here, language, how);
         lines(here, [], how, found);
-        out.push({ title: nameOf(here) ?? '', archetype: archetypeOf(here), lines: found });
+        out.push({
+            title: nameOf(here) ?? '',
+            archetype: archetypeOf(here),
+            lines: found,
+            warnings: warningsOf(here, how.words.entry),
+        });
     }
+}
+
+/** What the composition says of the encounter it records (RM 1.2.0 `COMPOSITION`, `EVENT_CONTEXT`). */
+function contextLines(composition: Node, how: ReadingWords): Line[] {
+    const words = how.words.entry;
+    const context = node(composition.context);
+    const other: Line[] = [];
+    lines(context?.other_context, [], how, other);
+    return [
+        ...told([
+            [words.setting, at(context, 'setting', 'value')],
+            [words.facility, party(context?.health_care_facility, words)],
+            [words.location, at(context, 'location')],
+            [words.composer, party(composition.composer, words)],
+            [words.start, moment(context?.start_time, how)],
+            [words.end, moment(context?.end_time, how)],
+            [words.entryLanguage, at(composition, 'language', 'code_string')],
+            [words.territory, at(composition, 'territory', 'code_string')],
+        ]),
+        ...list(context?.participations).map((one) => participation(one, how)),
+        ...other,
+        ...provenance(composition, how),
+    ];
 }
 
 /** The reading of the canonical JSON `document`, its values written as `how` says. */
 export function readComposition(document: string, how: ReadingWords): Reading {
     const composition = node(JSON.parse(document)) ?? {};
     const content: Entry[] = [];
-    entries(composition.content, how, content);
+    entries(composition.content, at(composition, 'language', 'code_string'), how, content);
     const context = node(composition.context);
     return {
         facts: {
@@ -345,6 +676,7 @@ export function readComposition(document: string, how: ReadingWords): Reading {
             composer: at(composition, 'composer', 'name'),
             language: at(composition, 'language', 'code_string'),
         },
+        context: contextLines(composition, how),
         entries: content,
         archetypes: [...new Set(content.map((entry) => entry.archetype).filter((id): id is string => id !== null))],
     };
@@ -356,23 +688,35 @@ export type Change = { label: string; before: string | null; after: string | nul
 /**
  * The lines of `before` and `after` side by side, in the order they first appear. A label that
  * repeats, such as the value of each event of one observation, is numbered, so none hides another.
+ * What the composition says of its encounter follows, where it changed.
  */
 export function compare(before: Reading | null, after: Reading): Change[] {
-    const flat = (reading: Reading | null) => {
+    const flat = (said: readonly (readonly [string, Line])[]) => {
         const values = new Map<string, string>();
         const seen = new Map<string, number>();
-        for (const entry of reading?.entries ?? []) {
-            for (const line of entry.lines) {
-                const label = `${entry.title} › ${line.label}`;
-                const nth = (seen.get(label) ?? 0) + 1;
-                seen.set(label, nth);
-                values.set(nth === 1 ? label : `${label} (${String(nth)})`, [line.value, ...line.notes].join(' · '));
-            }
+        for (const [label, line] of said) {
+            const nth = (seen.get(label) ?? 0) + 1;
+            seen.set(label, nth);
+            values.set(nth === 1 ? label : `${label} (${String(nth)})`, [line.value, ...line.notes].join(' · '));
         }
         return values;
     };
-    const left = flat(before);
-    const right = flat(after);
-    const labels = [...new Set([...left.keys(), ...right.keys()])];
-    return labels.map((label) => ({ label, before: left.get(label) ?? null, after: right.get(label) ?? null }));
+    const beside = (left: Map<string, string>, right: Map<string, string>) =>
+        [...new Set([...left.keys(), ...right.keys()])].map((label) => ({
+            label,
+            before: left.get(label) ?? null,
+            after: right.get(label) ?? null,
+        }));
+    const content = (reading: Reading | null) =>
+        flat(
+            (reading?.entries ?? []).flatMap((entry) =>
+                entry.lines.map((line) => [`${entry.title} › ${line.label}`, line] as const),
+            ),
+        );
+    const context = (reading: Reading | null) =>
+        flat((reading?.context ?? []).map((line) => [line.label, line] as const));
+    return [
+        ...beside(content(before), content(after)),
+        ...beside(context(before), context(after)).filter((change) => change.before !== change.after),
+    ];
 }

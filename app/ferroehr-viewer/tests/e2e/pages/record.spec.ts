@@ -12,10 +12,12 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByText('Community-acquired pneumonia')).toBeVisible();
     await expect(page.getByText('Amoxicillin 500 mg')).toBeVisible();
     await expect(page.getByText('3 active, 5 resolved')).toBeVisible();
-    await expect(page.getByText('4 active', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^4 active/)).toBeVisible();
     await expect(page.getByText('NEWS2 score 5', { exact: false })).toBeVisible();
     await expect(page.getByText('38.6', { exact: true })).toBeVisible();
     await expect(page.getByText('Your view is logged')).toBeVisible();
+    await expect(page.getByText('About foetus, not the patient')).toBeVisible();
+    await expect(page.getByText('Naproxen 250 mg')).toBeHidden();
     await capture(page, 'record-summary');
 });
 
@@ -36,6 +38,10 @@ test('the medication of a record', async ({ page }) => {
     await page.getByRole('link', { name: 'Medication', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Enoxaparin 40 mg' })).toBeVisible();
     await expect(page.getByText('Stopped', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('Cancelled', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(
+        page.getByText('1 step in this record ended or halted an order and does not say which.'),
+    ).toBeVisible();
     await capture(page, 'record-medication');
 });
 

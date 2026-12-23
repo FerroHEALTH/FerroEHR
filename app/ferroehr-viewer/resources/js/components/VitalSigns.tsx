@@ -18,15 +18,18 @@ import { Link } from '@inertiajs/react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { flagOf, writtenValue } from '@/lib/clinical';
+import { durationWriter } from '@/lib/duration';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import { magnitudeWriter } from '@/lib/magnitude';
+import { summarisedText } from '@/lib/rm';
 import type { Part, Reading } from '@/types/view';
 
 /** One vital sign of the strip: its name, its value with its units and its flag. */
 function Tile({ reading }: Readonly<{ reading: Reading }>) {
-    const t = useViewerMessages().summary;
-    const write = magnitudeWriter(useLocale());
+    const { summary: t, values } = useViewerMessages();
+    const locale = useLocale();
+    const write = magnitudeWriter(locale);
     const flag = flagOf(reading);
     // A value the record does not give is a dash, so that a diastolic pressure never stands alone.
     const first = writtenValue(reading, write) || '-';
@@ -47,6 +50,11 @@ function Tile({ reading }: Readonly<{ reading: Reading }>) {
                 {units ? <span className="text-muted-foreground text-sm">{units}</span> : null}
                 {flag === null ? null : <StatusBadge tone="warn">{flag === 'high' ? t.high : t.low}</StatusBadge>}
             </dd>
+            {reading.summarised === null ? null : (
+                <dd className="text-muted-foreground text-xs">
+                    {summarisedText(reading.summarised, values.entry, durationWriter(locale))}
+                </dd>
+            )}
         </div>
     );
 }

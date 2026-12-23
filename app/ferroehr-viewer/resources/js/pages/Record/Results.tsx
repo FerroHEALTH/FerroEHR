@@ -18,20 +18,24 @@ import {
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { flagOf, writtenAccuracy, writtenValue, type Flag } from '@/lib/clinical';
+import { durationWriter } from '@/lib/duration';
+import { summarisedText } from '@/lib/rm';
 import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { magnitudeWriter, type WriteMagnitude } from '@/lib/magnitude';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow } from '@/types/view';
+import type { About, Part, PatientRow, Summarised } from '@/types/view';
 
 /** A laboratory result for one analyte (`views::record::Analyte`). */
 type Analyte = {
+    about: About | null;
     composition: string | null;
     test: string | null;
     name: string | null;
@@ -52,6 +56,8 @@ type Analyte = {
     lowExcluded: boolean;
     highExcluded: boolean;
     accuracy: { half: string; percent: boolean } | null;
+    /** What an interval such as a mean over a day says of the value, null for the value itself. */
+    summarised: Summarised | null;
     absent: boolean;
 };
 
@@ -66,18 +72,22 @@ type Props = {
 };
 
 /** The results of one analyte, newest first. */
-type Series = { name: string; rows: Analyte[] };
+type Series = { key: string; name: string; about: About | null; rows: Analyte[] };
 
-/** The results grouped by analyte, in the order of each analyte's newest result. */
+/**
+ * The results grouped by analyte, in the order of each analyte's newest result; those of another
+ * person than the patient stand apart.
+ */
 function seriesOf(results: readonly Analyte[], unnamed: string): Series[] {
-    const byName = new Map<string, Analyte[]>();
+    const byKey = new Map<string, Series>();
     for (const row of results) {
         const name = row.name ?? unnamed;
-        const rows = byName.get(name);
-        if (rows) rows.push(row);
-        else byName.set(name, [row]);
+        const key = JSON.stringify([name, row.about?.relationship, row.about?.name, row.about !== null]);
+        const series = byKey.get(key);
+        if (series) series.rows.push(row);
+        else byKey.set(key, { key, name, about: row.about, rows: [row] });
     }
-    return [...byName].map(([name, rows]) => ({ name, rows }));
+    return [...byKey.values()];
 }
 
 /** A flag as a badge, or nothing for a normal value. */
@@ -108,6 +118,8 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
     const { number, moment, recent, date, dayMonth } = useFormat();
     const locale = useLocale();
     const write = magnitudeWriter(locale);
+    const { entry } = useViewerMessages().values;
+    const summed = (summarised: Summarised) => summarisedText(summarised, entry, durationWriter(locale));
     const latest = series.rows[0];
     const units = latest?.units ?? '';
     const range = latest ? (rangeText(latest, write, t) ?? latest.guidance) : null;
@@ -117,6 +129,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
             row.time !== null &&
             row.value !== null &&
             row.over === null &&
+            row.summarised === null &&
             (row.bound === null || row.bound === '=') &&
             row.units === latest?.units &&
             Number.isFinite(Number(row.value)),
@@ -136,6 +149,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                     <h2 id="analyte" className="text-lg font-semibold">
                         {series.name}
                     </h2>
+                    <AboutNote about={series.about} />
                     <p className="text-muted-foreground text-sm">
                         {[
                             units,
@@ -150,6 +164,9 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                     <p className="flex items-baseline gap-1.5">
                         <span className="text-3xl font-semibold tabular-nums">{resultText(latest, write, t)}</span>
                         <span className="text-muted-foreground text-sm">{units}</span>
+                        {latest.summarised === null ? null : (
+                            <span className="text-muted-foreground text-sm">{summed(latest.summarised)}</span>
+                        )}
                     </p>
                 ) : null}
             </div>
@@ -202,6 +219,11 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                             </TableCell>
                             <TableCell className="text-right font-medium tabular-nums">
                                 {`${resultText(row, write, t)} ${row.units ?? ''}`.trim() + writtenAccuracy(row, write)}
+                                {row.summarised === null ? null : (
+                                    <span className="text-muted-foreground block text-xs font-normal">
+                                        {summed(row.summarised)}
+                                    </span>
+                                )}
                             </TableCell>
                             <TableCell oneLine>
                                 <FlagBadge flag={flagOf(row)} />
@@ -226,7 +248,7 @@ export default function RecordResults({ ehrId, record, cut, results, units, now 
     const write = magnitudeWriter(useLocale());
     const all = results.state === 'read' ? seriesOf(withPrintSymbols(results.value, units), t.unnamed) : [];
     const [picked, setPicked] = useState<string | null>(null);
-    const shown = all.find((series) => series.name === picked) ?? all[0];
+    const shown = all.find((series) => series.key === picked) ?? all[0];
     return (
         <>
             <Head title={t.title} />
@@ -246,14 +268,15 @@ export default function RecordResults({ ehrId, record, cut, results, units, now 
                                     const written = latest ? resultText(latest, write, t) : '';
                                     return (
                                         <button
-                                            key={series.name}
+                                            key={series.key}
                                             type="button"
                                             aria-current={series === shown ? 'true' : undefined}
-                                            onClick={() => setPicked(series.name)}
+                                            onClick={() => setPicked(series.key)}
                                             className={`hover:bg-muted flex items-center gap-2 rounded-md px-3 py-2.5 text-left ${series === shown ? 'bg-muted' : ''}`}
                                         >
                                             <span className="mr-auto flex min-w-0 flex-col gap-0.5">
                                                 <span className="font-medium">{series.name}</span>
+                                                <AboutNote about={series.about} />
                                                 <span className="text-muted-foreground text-xs">
                                                     {latest?.time
                                                         ? fill(t.latest, {

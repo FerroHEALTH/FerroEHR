@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vite-plus/test';
 
+import { durationWriter } from './duration';
 import { magnitudeWriter } from './magnitude';
 import { values as words } from '@/pages/Record/Composition.en';
 
@@ -10,7 +11,7 @@ import { compare, readComposition, valueNotes, valueText } from './rm';
 
 /** The page's words and numbers in English. */
 const by = { magnitude: magnitudeWriter('en'), yes: 'Yes', no: 'No' };
-const how = { symbols: {}, words, by };
+const how = { symbols: {}, words, by, when: (at: string) => at.slice(0, 16), lasts: durationWriter('en') };
 
 /** An invented composition with one observation of two elements, one in a cluster. */
 const document = JSON.stringify({
@@ -267,6 +268,209 @@ describe('each data type an element can hold', () => {
         const reading = readComposition(JSON.stringify({ content: [{ _type: 'EVALUATION', data: element }] }), how);
         expect(reading.entries[0]?.lines).toEqual([
             { label: 'Weight', value: 'Not recorded: unknown, patient was unconscious', notes: [] },
+        ]);
+    });
+});
+
+// Each case follows the class text of RM 1.2.0 `ehr` and `data_structures`, not what a fixture holds.
+describe('what an entry says around its values', () => {
+    const term = (code: string, value: string) => ({
+        _type: 'DV_CODED_TEXT',
+        value,
+        defining_code: { terminology_id: { value: 'openehr' }, code_string: code },
+    });
+    const when = (value: string) => ({ _type: 'DV_DATE_TIME', value });
+    const rate = {
+        _type: 'ELEMENT',
+        name: { value: 'Rate' },
+        value: { _type: 'DV_QUANTITY', magnitude: 140, units: '/min' },
+    };
+    const read = (entry: object, around: object = {}) =>
+        readComposition(
+            JSON.stringify({
+                language: { code_string: 'en' },
+                content: [{ name: { value: 'E' }, ...entry }],
+                ...around,
+            }),
+            how,
+        );
+    const said = (entry: object) => {
+        const found = read(entry).entries[0];
+        return Object.fromEntries(
+            (found?.lines ?? []).map((line) => [line.label, [line.value, ...line.notes].join(' | ')]),
+        );
+    };
+    const foetus = { _type: 'PARTY_RELATED', relationship: term('3', 'foetus') };
+
+    it('says before the values that an entry is about another than the patient', () => {
+        expect(read({ _type: 'OBSERVATION', subject: foetus }).entries[0]?.warnings).toEqual([
+            'About foetus, not the patient',
+        ]);
+        expect(said({ _type: 'OBSERVATION', subject: foetus }).Subject).toBe('About foetus, not the patient');
+        const unnamed = { _type: 'PARTY_IDENTIFIED' };
+        expect(said({ _type: 'OBSERVATION', subject: unnamed }).Subject).toBe('About another person, not the patient');
+    });
+
+    it('says nothing of the subject when it is the patient', () => {
+        expect(read({ _type: 'OBSERVATION', subject: { _type: 'PARTY_SELF' } }).entries[0]?.warnings).toEqual([]);
+        const self = { _type: 'PARTY_RELATED', relationship: term('0', 'self'), name: 'Jordan Sample' };
+        expect(read({ _type: 'OBSERVATION', subject: self }).entries[0]?.warnings).toEqual([]);
+    });
+
+    it('says what an interval sums up at its event and at each of its values', () => {
+        const mean = {
+            _type: 'INTERVAL_EVENT',
+            name: { value: 'Any event' },
+            time: when('2026-12-18T10:42:00Z'),
+            width: { value: 'PT24H' },
+            math_function: term('146', 'mean'),
+            sample_count: 96,
+            data: { items: [rate] },
+        };
+        expect(said({ _type: 'OBSERVATION', data: { events: [mean] } })).toEqual({
+            'Any event': '2026-12-18T10:42 · Mean over 24 hours · 96 samples',
+            Rate: '140 /min | Mean over 24 hours',
+        });
+        const actual = { ...mean, math_function: term('640', 'actual') };
+        expect(said({ _type: 'OBSERVATION', data: { events: [actual] } }).Rate).toBe('140 /min');
+    });
+
+    it('names the state and the protocol, and the time a history is measured from', () => {
+        const event = { time: when('2026-12-18T10:42:00Z'), data: { items: [rate] }, state: { items: [rate] } };
+        const history = { origin: when('2026-12-18T10:00:00Z'), period: { value: 'PT5M' }, events: [event] };
+        expect(said({ _type: 'OBSERVATION', data: history, protocol: { items: [rate] } })).toEqual({
+            'Measured from': '2026-12-18T10:00',
+            Every: '5 minutes',
+            Time: '2026-12-18T10:42',
+            Rate: '140 /min',
+            'State of the patient › Rate': '140 /min',
+            'Protocol › Rate': '140 /min',
+        });
+    });
+
+    it('says before the values that an action was not carried out', () => {
+        const action = (code: string, value: string) => ({
+            _type: 'ACTION',
+            time: { ...when('2026-12-18T10:42:00Z'), magnitude_status: '<' },
+            ism_transition: {
+                current_state: term(code, value),
+                careflow_step: { value: 'Medication course cancelled' },
+                transition: term('166', 'cancel'),
+                reason: [{ value: 'Allergy' }],
+            },
+            instruction_details: {
+                instruction_id: { id: { value: 'a::b::1' }, path: '/content[1]' },
+                activity_id: 'x',
+            },
+        });
+        expect(said(action('528', 'cancelled'))).toEqual({
+            Time: '< 2026-12-18T10:42',
+            State: 'Cancelled',
+            Step: 'Medication course cancelled',
+            Transition: 'cancel',
+            Reason: 'Allergy',
+            'Carries out': 'a::b::1 /content[1] x',
+        });
+        expect(read(action('528', 'cancelled')).entries[0]?.warnings).toEqual(['Cancelled']);
+        expect(read(action('526', 'planned')).entries[0]?.warnings).toEqual(['Planned']);
+        expect(read(action('532', 'completed')).entries[0]?.warnings).toEqual([]);
+    });
+
+    it('gives the words, the expiry and the timing of an instruction', () => {
+        const activity = {
+            _type: 'ACTIVITY',
+            name: { value: 'Order' },
+            action_archetype_id: '/.*/',
+            timing: { _type: 'DV_PARSABLE', value: 'R3/PT8H', formalism: 'ISO8601' },
+            description: { items: [rate] },
+        };
+        const order = {
+            _type: 'INSTRUCTION',
+            narrative: { _type: 'DV_TEXT', value: 'Three times a day' },
+            expiry_time: when('2026-12-20T00:00:00Z'),
+            activities: [activity],
+        };
+        expect(said(order)).toEqual({
+            Instruction: 'Three times a day',
+            Expires: '2026-12-20T00:00',
+            'Order › Timing': 'R3/PT8H',
+            'Order › Rate': '140 /min',
+        });
+    });
+
+    it('names who gave it, who took part, its guideline and a language of its own', () => {
+        const entry = {
+            _type: 'EVALUATION',
+            language: { code_string: 'nl' },
+            provider: { _type: 'PARTY_RELATED', relationship: term('10', 'mother'), name: 'Robin Sample' },
+            other_participations: [
+                {
+                    function: { value: 'interpreter' },
+                    performer: { name: 'Lee Example' },
+                    mode: term('216', 'face-to-face'),
+                },
+            ],
+            guideline_id: { id: { value: 'example-guideline' } },
+            workflow_id: { id: { value: 'example-workflow' } },
+        };
+        expect(said(entry)).toEqual({
+            'Information from': 'mother, Robin Sample',
+            interpreter: 'Lee Example | face-to-face',
+            Guideline: 'example-guideline',
+            Workflow: 'example-workflow',
+            Language: 'nl',
+        });
+    });
+
+    it('names the links of an entry and the system it came from', () => {
+        const entry = {
+            _type: 'EVALUATION',
+            links: [{ meaning: { value: 'follow-up' }, type: { value: 'issue' }, target: { value: 'ehr:/1' } }],
+            feeder_audit: {
+                originating_system_audit: { system_id: 'lab.example', time: when('2026-12-18T10:42:00Z') },
+                originating_system_item_ids: [{ id: 'L-12' }],
+            },
+        };
+        expect(said(entry)).toEqual({
+            Link: 'follow-up: ehr:/1 | issue',
+            'Source system': 'lab.example, 2026-12-18T10:42 | L-12',
+        });
+    });
+
+    it('gives the end, the place, the people and the other context of the encounter', () => {
+        const context = {
+            start_time: when('2026-12-18T10:00:00Z'),
+            end_time: when('2026-12-18T10:42:00Z'),
+            location: 'Ward 3',
+            participations: [{ function: { value: 'nurse' }, performer: { name: 'Lee Example' } }],
+            other_context: { items: [rate] },
+        };
+        const lines = read({ _type: 'EVALUATION' }, { context }).context.map((line) => [line.label, line.value]);
+        expect(lines).toEqual([
+            ['Location', 'Ward 3'],
+            ['Start time', '2026-12-18T10:00'],
+            ['End time', '2026-12-18T10:42'],
+            ['Language', 'en'],
+            ['nurse', 'Lee Example'],
+            ['Rate', '140 /min'],
+        ]);
+    });
+
+    it('shows a change of the subject, of the state and of the end between two versions', () => {
+        const action = (code: string, subject: object, end: string) =>
+            read(
+                { _type: 'ACTION', subject, ism_transition: { current_state: term(code, '') } },
+                { context: { end_time: when(end) } },
+            );
+        const patient = { _type: 'PARTY_SELF' };
+        const changes = compare(
+            action('532', patient, '2026-12-18T10:42:00Z'),
+            action('528', foetus, '2026-12-18T11:00:00Z'),
+        );
+        expect(changes).toEqual([
+            { label: 'E › State', before: 'Completed', after: 'Cancelled' },
+            { label: 'E › Subject', before: null, after: 'About foetus, not the patient' },
+            { label: 'End time', before: '2026-12-18T10:42', after: '2026-12-18T11:00' },
         ]);
     });
 });
