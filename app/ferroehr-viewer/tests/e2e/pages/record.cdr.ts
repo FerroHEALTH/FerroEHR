@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { aql, done, fixture, get, json, remove, type Answer } from '../answer.ts';
+import { aql, done, fixture, get, json, read, remove, type Answer } from '../answer.ts';
 
-/** The archetype each clinical list of a record reads, with the fixture that holds its rows. */
+/** The archetype each other clinical list of a record reads, with the fixture that holds its rows. */
 const LISTS: [string, string][] = [
-    ['EVALUATION.problem_diagnosis.', 'record-problems.json'],
     ['INSTRUCTION.medication_order.', 'record-medication.json'],
     ['EVALUATION.adverse_reaction_risk.', 'record-allergies.json'],
     ['CLUSTER.laboratory_test_analyte.', 'record-results.json'],
@@ -18,6 +17,23 @@ const LISTS: [string, string][] = [
     ['OBSERVATION.news2.v1', 'vital-news2.json'],
 ];
 
+/** An invented record with more problems than the viewer reads, none of them active. */
+const LONG_EHR = '0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034';
+
+/** The rows of a problem list, as the query's columns order them. */
+type Problems = { columns: unknown[]; rows: (string | null)[][] };
+
+/** The problems of `LONG_EHR`: 201 resolved ones, one more than the viewer reads. */
+function manyProblems(): Problems {
+    const list = read<Problems>('record-problems.json');
+    const resolved = list.rows.filter((row) => row.at(-1) !== null);
+    const rows = Array.from({ length: 201 }, (_, index) => {
+        const uid = `4d5e6f7a-0000-4d5e-9f0a-${String(index).padStart(12, '0')}::example.cdr::1`;
+        return [uid, ...(resolved[index % resolved.length] ?? []).slice(1)];
+    });
+    return { ...list, rows };
+}
+
 /**
  * The print symbols the stub's terminology answers, as FerroTERM answers UCUM `$lookup`; any other
  * unit is unknown to it, so the page keeps its code.
@@ -28,6 +44,11 @@ const PRINT_SYMBOLS: Record<string, string> = { 'mm[Hg]': 'mm\u00a0Hg', Cel: '°
 export const answers: Answer[] = [
     get(/openehr\/v1\/ehr\/[0-9a-f-]+/, fixture('ehr.json')),
     remove(/openehr\/v1\/admin\/ehr\/[0-9a-f-]+/, done),
+    aql(
+        'of the problems',
+        (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-EVALUATION.problem_diagnosis.'),
+        ({ aql }) => (aql?.parameters.ehr_id === LONG_EHR ? json(manyProblems()) : fixture('record-problems.json')),
+    ),
     ...LISTS.map(([archetype, name]) =>
         aql(
             `of ${archetype}`,
