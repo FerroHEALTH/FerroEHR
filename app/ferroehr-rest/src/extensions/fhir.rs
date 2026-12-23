@@ -175,7 +175,7 @@ fn admin_refused(state: &AppState) -> Option<String> {
         crate::extensions::access::authz::classify::OperationClass::Admin,
         &roles,
     ) {
-        RbacDecision::Deny(reason) => Some(reason),
+        RbacDecision::Deny(denial) => Some(denial.reason),
         RbacDecision::Allow => None,
     }
 }

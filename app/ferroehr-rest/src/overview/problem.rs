@@ -216,6 +216,12 @@ pub struct ProblemDocument {
     /// `archive-invalid`, with `Prefer: return=representation`: the archive
     /// entry or the declared format the load refused.
     pub archive: Option<ArchiveFault>,
+    /// `forbidden` for want of a role, with `Prefer: return=representation`:
+    /// the role the operation needs, as the site names it.
+    pub required_role: Option<String>,
+    /// `forbidden` for want of a role, with `Prefer: return=representation`:
+    /// the caller's own roles in upper case, empty when they hold none.
+    pub roles: Option<Vec<String>>,
 }
 
 /// What an `archive-invalid` refusal names: the archive entry that cannot be
@@ -269,6 +275,12 @@ pub enum Detail {
     /// `oldest_seq`: the oldest row an outbox still holds, which a `410` of a
     /// feed read from a pruned position names.
     OldestSeq(Option<i64>),
+    /// `required_role`: the role an operation refused for want of it needs,
+    /// as the configuration names it.
+    RequiredRole(String),
+    /// `roles`: the caller's own roles beside [`Self::RequiredRole`], as the
+    /// server holds them, in upper case.
+    Roles(Vec<String>),
 }
 
 impl Detail {
@@ -297,6 +309,8 @@ impl Detail {
             Self::Refusal(_) => "refusal",
             Self::LegalGrounds(_) => "legal_grounds",
             Self::OldestSeq(_) => "oldest_seq",
+            Self::RequiredRole(_) => "required_role",
+            Self::Roles(_) => "roles",
         }
     }
 
@@ -310,6 +324,8 @@ impl Detail {
             Self::Refusal(code) => problem.with_extension(self.name(), code),
             Self::LegalGrounds(grounds) => problem.with_extension(self.name(), grounds),
             Self::OldestSeq(seq) => problem.with_extension(self.name(), seq),
+            Self::RequiredRole(role) => problem.with_extension(self.name(), role),
+            Self::Roles(roles) => problem.with_extension(self.name(), roles),
         }
     }
 }

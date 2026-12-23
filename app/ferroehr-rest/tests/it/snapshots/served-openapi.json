@@ -30288,6 +30288,23 @@
               }
             ]
           },
+          "required_role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`forbidden` for want of a role, with `Prefer: return=representation`:\nthe role the operation needs, as the site names it."
+          },
+          "roles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`forbidden` for want of a role, with `Prefer: return=representation`:\nthe caller's own roles in upper case, empty when they hold none."
+          },
           "status": {
             "type": "integer",
             "format": "int32",

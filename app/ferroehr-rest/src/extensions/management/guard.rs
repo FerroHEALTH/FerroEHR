@@ -20,7 +20,7 @@ use openehr_its::rest::runtime::ApiError;
 use crate::extensions::access::authn::refusal::refusal_of;
 use crate::extensions::access::authn::{AuthError, Authenticator};
 use crate::extensions::access::authz::classify::OperationClass;
-use crate::extensions::access::authz::roles::RbacDecision;
+use crate::extensions::access::authz::roles::{Denial, RbacDecision};
 use crate::overview::error::RestError;
 
 /// The per-endpoint access guard: the shared authenticator plus the required
@@ -87,14 +87,14 @@ impl AccessGuard {
                     Err(_) => return Err(Box::new(unauthorized(&self.authenticator))),
                 };
                 if self.level == AccessLevel::AdminOnly
-                    && let RbacDecision::Deny(reason) =
+                    && let RbacDecision::Deny(denial) =
                         crate::extensions::access::authz::roles::authorize(
                             OperationClass::Admin,
                             &authenticated.principal.roles,
                             &self.rbac,
                         )
                 {
-                    return Err(Box::new(forbidden(&reason)));
+                    return Err(Box::new(forbidden(denial, &authenticated.principal.roles)));
                 }
                 Ok(Some(authenticated.principal))
             }
@@ -113,9 +113,11 @@ fn unauthorized(authenticator: &Authenticator) -> Response {
     resp
 }
 
-fn forbidden(reason: &str) -> Response {
-    RestError::from(ApiError::Forbidden(format!(
-        "management endpoint: {reason}"
-    )))
+fn forbidden(denial: Denial, roles: &[String]) -> Response {
+    Denial {
+        reason: format!("management endpoint: {}", denial.reason),
+        ..denial
+    }
+    .into_error(roles)
     .into_response()
 }

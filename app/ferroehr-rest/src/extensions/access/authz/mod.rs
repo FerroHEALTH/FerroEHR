@@ -259,6 +259,7 @@ impl RbacGate {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::extensions::access::authz::roles::Denial;
 
     const BASE: &str = "/ferroehr/rest/openehr/v1";
 
@@ -349,7 +350,10 @@ mod tests {
         let g = gate();
         assert_eq!(
             g.decide(OperationClass::Admin, &["USER".to_owned()]),
-            RbacDecision::Deny("operation requires the 'ADMIN' role".to_owned())
+            RbacDecision::Deny(Denial {
+                reason: "operation requires the 'ADMIN' role".to_owned(),
+                required_role: Some("ADMIN".to_owned()),
+            })
         );
         assert_eq!(
             g.decide(OperationClass::Clinical, &["USER".to_owned()]),

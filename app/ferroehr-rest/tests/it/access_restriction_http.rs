@@ -375,6 +375,10 @@ async fn a_restricted_composition_reads_as_absent_until_lifted() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(status, unknown_status);
     assert_eq!(error_kind(&body), error_kind(&unknown_body));
+    for member in ["required_role", "roles"] {
+        let told: Value = serde_json::from_str(&body).expect("an error body");
+        assert!(told.get(member).is_none(), "{member} is told: {body}");
+    }
     assert!(!body.to_lowercase().contains("restrict"), "{body}");
     for path in [
         format!("{BASE}/ehr/{ehr}/versioned_composition/{hidden}"),
