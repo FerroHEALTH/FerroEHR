@@ -172,7 +172,7 @@ async fn a_refused_form_goes_back_to_the_page_it_names_and_logs_no_page() {
         let refused = viewer
             .app
             .put("/language")
-            .header("x-viewer-page", page)
+            .header("console-page", page)
             .form(std::collections::BTreeMap::from([("locale", "xx")]))
             .await;
         refused.assert_redirect_to(back);
