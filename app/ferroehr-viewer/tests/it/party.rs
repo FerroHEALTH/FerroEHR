@@ -10,6 +10,7 @@ use std::error::Error;
 
 use laravel::testing::MakesHttpRequests as _;
 use openehr_its::rest::generated::query::ResultSet;
+use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -59,7 +60,27 @@ async fn answers(
 async fn serves_ward(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
     answers(viewer, "LIKE $uid", &format!("{WARD}::*"), &[1]).await?;
     answers(viewer, "relationships/target/id/value", WARD, &[2, 3, 6]).await?;
-    answers(viewer, "LIKE $p0", "::*", &[0, 4, 5, 7]).await
+    answers(viewer, "LIKE $p0", "::*", &[0, 2, 3, 4, 5, 7]).await?;
+    stores_apart(viewer, WARD, &fixture("relationships-apart.json")?).await
+}
+
+/// Answers the relationships stored on their own of the party `uid` with the
+/// JSON array `held`, which no query rooted at `PARTY` answers.
+async fn stores_apart(viewer: &Viewer, uid: &str, held: &str) -> Result<(), Box<dyn Error>> {
+    let held: Vec<PartyRelationship> = serde_json::from_str(held)?;
+    let mut set = set_of(&[])?;
+    set.rows = held
+        .iter()
+        .map(|one| Ok(vec![serde_json::to_value(one)?]))
+        .collect::<Result<_, serde_json::Error>>()?;
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(body_string_contains("FROM PARTY_RELATIONSHIP r"))
+        .and(body_string_contains(uid))
+        .respond_with(ResponseTemplate::new(200).set_body_json(set))
+        .mount(&viewer.cdr)
+        .await;
+    Ok(())
 }
 
 #[tokio::test]
@@ -90,12 +111,62 @@ async fn a_party_shows_its_relationships_both_ways() {
         .equals("party.header.value.kind", "GROUP")
         .equals("party.header.value.identifier", "W4")
         .equals("party.header.value.version", 3)
-        .has_count("party.relationships.value", 7)
+        .has_count("party.relationships.value", 10)
         .equals("party.relationships.value.0.otherName", "Acme Hospital")
         .equals("party.relationships.value.0.direction", "outgoing")
         .equals("party.relationships.value.0.from", "2012-01-01")
         .equals("party.relationships.value.4.otherName", "Dr Pat Example")
-        .equals("party.relationships.value.4.direction", "incoming");
+        .equals("party.relationships.value.4.direction", "incoming")
+        .equals("party.relationships.value.4.code", serde_json::json!(null));
+}
+
+/// A coded membership is no part of the party's own version, so it comes from
+/// the query of the relationships stored on their own (#8114).
+#[tokio::test]
+async fn a_relationship_stored_on_its_own_stands_in_the_list_from_either_end() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serves_ward(&viewer).await.expect("the CDR answers");
+    let page = viewer
+        .app
+        .get(format!("/parties/{WARD}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("party.relationships.value.7.other", PERSON)
+        .equals("party.relationships.value.7.otherName", "Dr Pat Example")
+        .equals("party.relationships.value.7.code", "member_of")
+        .equals("party.relationships.value.7.direction", "incoming")
+        .equals("party.relationships.value.7.from", "2026-11-01")
+        .equals("party.relationships.value.7.to", serde_json::json!(null))
+        .equals("party.relationships.value.8.to", "2026-06-30")
+        .equals("party.relationships.value.9.otherName", "Acme Hospital")
+        .equals("party.relationships.value.9.direction", "outgoing");
+}
+
+#[tokio::test]
+async fn a_refused_read_of_the_relationships_stored_apart_is_no_shorter_list() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(body_string_contains("FROM PARTY_RELATIONSHIP r"))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+    serves_ward(&viewer).await.expect("the CDR answers");
+    let page = viewer
+        .app
+        .get(format!("/parties/{WARD}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("party.header.value.name", "Ward 4")
+        .equals("party.relationships.state", "failed")
+        .equals("party.relationships.failure.status", 403);
 }
 
 #[tokio::test]

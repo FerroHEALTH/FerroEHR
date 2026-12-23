@@ -49,6 +49,9 @@ function partyPage(aql: string, parameters: Record<string, string>) {
     return { columns: set.columns, rows };
 }
 
+/** The ends of an invented relationship stored on its own. */
+type Apart = { source: { id: { value: string } }; target: { id: { value: string } } };
+
 /** The invented party `uid` of `kind`: a role, a party of the list or a carer, or none. */
 function demographicParty(kind: string, uid: string): unknown {
     if (kind === 'role') return read<Record<string, unknown>>('roles.json')[uid];
@@ -74,6 +77,21 @@ export const answers: Answer[] = [
         'of the parties',
         (q) => / (VERSION v CONTAINS|FROM) (PARTY|PERSON|ORGANISATION|GROUP|AGENT|ROLE) p/.test(q),
         (asked) => json(partyPage(asked.aql?.q ?? '', asked.aql?.parameters ?? {})),
+    ),
+    // A coded relationship is stored on its own, so no query rooted at PARTY answers it.
+    aql(
+        'of the relationships stored on their own of a party',
+        (q) => q.includes('FROM PARTY_RELATIONSHIP r') && q.includes('$party'),
+        (asked) => {
+            const party = asked.aql?.parameters.party;
+            const held = read<Apart[]>('relationships-apart.json');
+            return json({
+                columns: [{ name: '#0', path: 'r' }],
+                rows: held
+                    .filter((one) => one.source.id.value === party || one.target.id.value === party)
+                    .map((one) => [one]),
+            });
+        },
     ),
     get(/openehr\/v1\/demographic\/(person|organisation|group|agent|role)\/(?!3c00cc00-)([0-9a-f-]+)/, ({ parts }) => {
         const party = demographicParty(parts[0] ?? '', parts[1] ?? '');

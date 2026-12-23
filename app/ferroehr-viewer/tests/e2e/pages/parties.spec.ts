@@ -50,9 +50,11 @@ test("a party's relationships", async ({ page }) => {
     await page.goto('/parties');
     await page.getByRole('link', { name: 'Ward 4' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ward 4' })).toBeVisible();
-    await expect(page.getByText('7, of which 6 live')).toBeVisible();
+    await expect(page.getByText('10, of which 8 live')).toBeVisible();
+    // A coded membership, which the CDR stores on its own, stands beside those the parties hold.
+    await expect(page.getByText('Member of', { exact: true }).filter({ visible: true })).toHaveCount(3);
     await expect(page.getByRole('cell', { name: /\d{4} to open/ }).first()).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Dr Pat Example' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Dr Pat Example' }).first()).toBeVisible();
     await capture(page, 'party');
 });
 
@@ -68,7 +70,8 @@ test('a person', async ({ page }) => {
     await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003');
     await expect(page.getByRole('heading', { level: 1, name: 'Dr Pat Example' })).toBeVisible();
     await expect(page.getByText('SYN-BIG-2210')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Ward 4' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ward 4' }).first()).toBeVisible();
+    await expect(page.getByText('Member of', { exact: true }).filter({ visible: true })).toHaveCount(1);
     await capture(page, 'person');
 });
 

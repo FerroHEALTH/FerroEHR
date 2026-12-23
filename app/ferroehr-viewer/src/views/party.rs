@@ -16,6 +16,7 @@ use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStruc
 use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
 use openehr_rm::v1_2::data_types::quantity::date_time::dv_date::DvDate;
 use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
+use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::Serialize;
@@ -74,6 +75,8 @@ pub struct Relationship {
     pub other_name: Option<String>,
     /// The relationship's name.
     pub name: String,
+    /// The code of its name in the access terminology, such as `member_of`.
+    pub code: Option<String>,
     /// Which way it points.
     pub direction: Direction,
     /// The first day it holds, an ISO 8601 date.
@@ -222,6 +225,42 @@ fn period(validity: Option<&DvInterval<DvDate>>) -> (Option<String>, Option<Stri
     })
 }
 
+/// The code of `name` in the terminology of the draft access control package.
+fn access_code(name: &DvText) -> Option<String> {
+    match name {
+        DvText::DvCodedText(name)
+            if name.defining_code.terminology_id.value == "openehr_access" =>
+        {
+            Some(name.defining_code.code_string.clone())
+        }
+        DvText::DvCodedText(_) | DvText::DvText(_) => None,
+    }
+}
+
+/// The versioned-object ids of the parties at the other end of `apart`, the
+/// relationships stored on their own of the party `uid`.
+#[must_use]
+pub fn ends(apart: &[PartyRelationship], uid: &str) -> Vec<String> {
+    apart
+        .iter()
+        .map(|relationship| other_end(relationship, uid).0.to_owned())
+        .collect()
+}
+
+/// The other end of `relationship` from the party `uid`, and which way it
+/// points from there.
+fn other_end<'a>(relationship: &'a PartyRelationship, uid: &str) -> (&'a str, Direction) {
+    let source = object_id(id_text(&relationship.source.id));
+    if source == uid {
+        (
+            object_id(id_text(&relationship.target.id)),
+            Direction::Outgoing,
+        )
+    } else {
+        (source, Direction::Incoming)
+    }
+}
+
 /// The relationship row of `relationship`, its other end `other`.
 fn row(relationship: &PartyRelationship, other: &str, direction: Direction) -> Relationship {
     let (from, to) = period(relationship.time_validity.as_deref());
@@ -229,6 +268,7 @@ fn row(relationship: &PartyRelationship, other: &str, direction: Direction) -> R
         other: object_id(other).to_owned(),
         other_name: None,
         name: text_of(&relationship.name).to_owned(),
+        code: access_code(&relationship.name),
         direction,
         from,
         to,
@@ -268,13 +308,15 @@ pub fn targets(party: &Party) -> Vec<String> {
         .collect()
 }
 
-/// The relationships of `party` (`uid`): its own, outgoing, and those of
-/// `sources` that target it, incoming, named from `names`.
+/// The relationships of `party` (`uid`): its own, outgoing, those of
+/// `sources` that target it, incoming, and those stored on their own, `apart`,
+/// either way, named from `names`.
 #[must_use]
 pub fn relationships(
     party: &Party,
     uid: &str,
     sources: &[Party],
+    apart: &[PartyRelationship],
     names: &BTreeMap<String, String>,
 ) -> Vec<Relationship> {
     let mut rows: Vec<Relationship> = parts(party)
@@ -305,6 +347,12 @@ pub fn relationships(
             }
         }
     }
+    rows.extend(apart.iter().map(|relationship| {
+        let (other, direction) = other_end(relationship, uid);
+        let mut row = row(relationship, other, direction);
+        row.other_name = names.get(&row.other).cloned();
+        row
+    }));
     rows
 }
 
@@ -397,6 +445,7 @@ mod tests {
             ward,
             "1f00aa00-0000-4000-8000-000000000002",
             &sources,
+            &[],
             &names,
         );
         assert_eq!(rows.len(), 7);

@@ -5,6 +5,10 @@
 //! with it as target, the names of the parties on the other end and its
 //! versions.
 //!
+//! A relationship is held in its source party, or stored on its own: a coded
+//! membership, care relationship, representation or kinship, and any written
+//! as such. The two never overlap, and each has its own query.
+//!
 //! A page's address names the party by its versioned-object id alone, so
 //! the party of any class is the CDR's demographic AQL (`POST {api}query/aql`
 //! rooted at `PARTY`, FerroEHR's extension of QUERY 1.1) matching that id's
@@ -21,6 +25,7 @@ use openehr_its::rest::client::Request;
 use openehr_its::rest::generated::query::ResultSet;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::demographic::party::Party;
+use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::Deserialize as _;
 use uuid::Uuid;
 
@@ -35,7 +40,12 @@ const ONE: &str = "SELECT p FROM PARTY p WHERE p/uid/value LIKE $uid";
 /// The parties that hold a relationship whose target is `$party`.
 const SOURCES: &str = "SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party";
 
-/// The most parties on the other end of a relationship one page names.
+/// The relationships the CDR stores on their own with `$party` at either end:
+/// a query rooted at `PARTY` reaches only those a party's version holds.
+const APART: &str = "SELECT r FROM PARTY_RELATIONSHIP r \
+     WHERE r/source/id/value = $party OR r/target/id/value = $party";
+
+/// The most parties one query names.
 pub const MOST_NAMED: usize = 50;
 
 /// The `LIKE` pattern of every version of the party `uid`.
@@ -100,8 +110,7 @@ impl Cdr {
         )
     }
 
-    /// Reads the name of each party of `ids`, by its versioned-object id, at
-    /// most [`MOST_NAMED`] of them.
+    /// Reads the name of each party of `ids`, by its versioned-object id.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when a row is not one party, and the
@@ -111,32 +120,75 @@ impl Cdr {
         credential: &Credential,
         ids: &BTreeSet<String>,
     ) -> Result<BTreeMap<String, String>, CdrError> {
-        let mut parameters = BTreeMap::new();
-        let compared: Vec<String> = ids
-            .iter()
-            .take(MOST_NAMED)
-            .enumerate()
-            .map(|(index, id)| {
-                parameters.insert(format!("p{index}"), versions_of(id));
-                format!("p/uid/value LIKE $p{index}")
-            })
-            .collect();
-        if compared.is_empty() {
-            return Ok(BTreeMap::new());
-        }
-        let aql = format!("SELECT p FROM PARTY p WHERE {}", compared.join(" OR "));
-        let found = parties(
-            &self
-                .query(credential, Scope::Population, &aql, &parameters)
-                .await?,
-        )?;
+        let found = self.parties_of(credential, ids).await?;
         Ok(found
             .iter()
+            .map(|(uid, party)| (uid.clone(), party_name(party)))
+            .collect())
+    }
+
+    /// Reads each party of `ids` the user may read, by its versioned-object
+    /// id, [`MOST_NAMED`] of them in one query.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] when a row is not one party, and the
+    /// errors of the call.
+    pub async fn parties_of(
+        &self,
+        credential: &Credential,
+        ids: &BTreeSet<String>,
+    ) -> Result<BTreeMap<String, Party>, CdrError> {
+        let ids: Vec<&String> = ids.iter().collect();
+        let reads = ids.chunks(MOST_NAMED).map(|some| async move {
+            let mut parameters = BTreeMap::new();
+            let compared: Vec<String> = some
+                .iter()
+                .enumerate()
+                .map(|(index, id)| {
+                    parameters.insert(format!("p{index}"), versions_of(id));
+                    format!("p/uid/value LIKE $p{index}")
+                })
+                .collect();
+            let aql = format!("SELECT p FROM PARTY p WHERE {}", compared.join(" OR "));
+            parties(
+                &self
+                    .query(credential, Scope::Population, &aql, &parameters)
+                    .await?,
+            )
+        });
+        Ok(futures::future::try_join_all(reads)
+            .await?
+            .into_iter()
+            .flatten()
             .filter_map(|party| {
-                let uid = crate::cdr::parties::parts(party).uid?;
-                Some((object_id(uid.value()).to_owned(), party_name(party)))
+                let uid = object_id(crate::cdr::parties::parts(&party).uid?.value()).to_owned();
+                Some((uid, party))
             })
             .collect())
+    }
+
+    /// Reads the relationships stored on their own that the party `uid` is
+    /// the source or the target of, ended ones too. The CDR leaves out a care
+    /// relationship the user may not read.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] when a row is not one relationship, and
+    /// the errors of the call.
+    pub async fn relationships_apart(
+        &self,
+        credential: &Credential,
+        uid: Uuid,
+    ) -> Result<Vec<PartyRelationship>, CdrError> {
+        let parameters = BTreeMap::from([("party", uid.to_string())]);
+        self.query(credential, Scope::Population, APART, &parameters)
+            .await?
+            .rows
+            .iter()
+            .map(|row| match row.as_slice() {
+                [cell] => PartyRelationship::deserialize(cell).map_err(|_unread| CdrError::Shape),
+                _ => Err(CdrError::Shape),
+            })
+            .collect()
     }
 
     /// Reads the revision history of the party `uid`
@@ -162,13 +214,14 @@ impl Cdr {
 mod tests {
     use openehr_query::parser::parse_str;
 
-    use super::{ONE, SOURCES};
+    use super::{APART, ONE, SOURCES};
 
     #[test]
     fn every_party_page_query_parses() {
         for aql in [
             ONE,
             SOURCES,
+            APART,
             "SELECT p FROM PARTY p WHERE p/uid/value LIKE $p0 OR p/uid/value LIKE $p1",
         ] {
             assert!(parse_str(aql).is_ok(), "{aql}");

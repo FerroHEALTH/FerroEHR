@@ -55,6 +55,12 @@ kind opens at one address.
 (`PARTY.relationships`), *Outgoing*, and those other parties hold with it as
 their target, *Incoming*, read with
 `SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party`.
+The CDR stores a coded relationship on its own: a membership of a care team,
+a care relationship, a representation and a kinship, and any written at
+`/demographic/party_relationship`. The page reads those from either end with
+`SELECT r FROM PARTY_RELATIONSHIP r WHERE r/source/id/value = $party OR
+r/target/id/value = $party`, and the CDR leaves out a care relationship you
+may not read.
 Each row names the party on the other end, which opens that party, the
 relationship's name and its period (`time_validity`), *open* while it has no
 last day.

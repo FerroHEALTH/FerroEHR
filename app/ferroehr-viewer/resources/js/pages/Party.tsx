@@ -53,6 +53,8 @@ type Relationship = {
     other: string;
     otherName: string | null;
     name: string;
+    /** The code of its name in the access terminology, whose words the page has. */
+    code: string | null;
     direction: 'outgoing' | 'incoming';
     from: string | null;
     to: string | null;
@@ -178,7 +180,7 @@ function Relationships({ part }: Readonly<{ part: Part<Relationship[]> }>) {
                             >
                                 {row.otherName ?? t.unnamed}
                             </Link>,
-                            row.name,
+                            (row.code === null ? undefined : t.relationshipCodes[row.code]) ?? row.name,
                             row.direction === 'outgoing' ? t.outgoing : t.incoming,
                             period(row.from, row.to),
                         ])}

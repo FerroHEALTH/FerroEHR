@@ -1,0 +1,1 @@
+- A party's relationships in the viewer include the ones the CDR stores on their own: a care team's members, care relationships, representations and kinships. The list left them out in both directions and did not say so.

@@ -13,6 +13,14 @@ export const party = {
     relationships: 'Relationships',
     relationshipsCount: '{count}, of which {live} live',
     noRelationships: 'This party takes part in no relationship.',
+    // The kinds of relationship the access terminology names.
+    relationshipCodes: {
+        acts_for: 'Acts for',
+        member_of: 'Member of',
+        related_to: 'Related to',
+        represents: 'Represents',
+        under_care_of: 'Under the care of',
+    } as Record<string, string>,
     otherParty: 'Other party',
     relationship: 'Relationship',
     direction: 'Direction',

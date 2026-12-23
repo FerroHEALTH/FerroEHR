@@ -20,7 +20,7 @@ use crate::cdr::parties::Listed;
 use crate::cdr::{Cdr, CdrError, Credential, Failure, FailureKind};
 use crate::views::composition::revisions;
 use crate::views::part::Part;
-use crate::views::party::{Details, Header, PartyPage, Tab, relationships, targets};
+use crate::views::party::{Details, Header, PartyPage, Tab, ends, relationships, targets};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -108,18 +108,24 @@ pub(crate) async fn read(
     }
 }
 
-/// The relationships of `party` in both directions, the other ends named.
+/// The relationships of `party` in both directions, those it or another party
+/// holds and those stored on their own, the other ends named.
 async fn related(
     cdr: &Cdr,
     credential: &Credential,
     uid: Uuid,
     party: &Party,
 ) -> Result<Vec<crate::views::party::Relationship>, CdrError> {
-    let ids: BTreeSet<String> = targets(party).into_iter().collect();
-    let (sources, names) = futures::future::try_join(
+    let (sources, apart) = futures::future::try_join(
         cdr.relationship_sources(credential, uid),
-        cdr.party_names(credential, &ids),
+        cdr.relationships_apart(credential, uid),
     )
     .await?;
-    Ok(relationships(party, &uid.to_string(), &sources, &names))
+    let uid = uid.to_string();
+    let others: BTreeSet<String> = targets(party)
+        .into_iter()
+        .chain(ends(&apart, &uid))
+        .collect();
+    let names = cdr.party_names(credential, &others).await?;
+    Ok(relationships(party, &uid, &sources, &apart, &names))
 }

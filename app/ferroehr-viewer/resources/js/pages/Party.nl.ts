@@ -15,6 +15,14 @@ export const party: typeof en.party = {
     relationships: 'Relaties',
     relationshipsCount: '{count}, waarvan {live} lopend',
     noRelationships: 'Deze partij neemt aan geen relatie deel.',
+    // De soorten relatie die de toegangsterminologie noemt.
+    relationshipCodes: {
+        acts_for: 'Handelt voor',
+        member_of: 'Lid van',
+        related_to: 'Verwant aan',
+        represents: 'Vertegenwoordigt',
+        under_care_of: 'Onder zorg van',
+    } as Record<string, string>,
     otherParty: 'Andere partij',
     relationship: 'Relatie',
     direction: 'Richting',
