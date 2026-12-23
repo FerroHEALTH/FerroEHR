@@ -294,7 +294,11 @@ impl Cdr {
     /// policy binds (`GET {extensions}admin/access_policy`), else HL7's of
     /// [`PARTICIPATION`]. A user who may not read the policy is offered HL7's
     /// too, since the CDR checks the role against the bound one at the write.
-    async fn care_role_set(&self, credential: &Credential) -> Result<String, CdrError> {
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any other refusal, and the errors of the
+    /// call.
+    pub async fn care_role_set(&self, credential: &Credential) -> Result<String, CdrError> {
         let request = Request::new(Method::GET, String::from("/admin/access_policy"));
         let policy: Policy = match self
             .answer(&self.extensions, request, credential, StatusCode::OK)
@@ -321,20 +325,24 @@ impl Cdr {
             ))
     }
 
-    /// Reads the care roles a relationship may take
+    /// Reads the care roles of the value set at `set`, those a relationship may
+    /// take
     /// (`GET {extensions}terminology/{terminology_id}/value_set/{value_set_id}`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
     /// CDR with no terminology extension among them, and the errors of the
     /// calls.
-    pub async fn care_roles(&self, credential: &Credential) -> Result<Vec<CareRole>, CdrError> {
-        let set = self.care_role_set(credential).await?;
+    pub async fn care_roles(
+        &self,
+        credential: &Credential,
+        set: &str,
+    ) -> Result<Vec<CareRole>, CdrError> {
         let request = Request::new(
             Method::GET,
             format!(
                 "/terminology/{PARTICIPATION}/value_set/{}",
-                path_segment(&set)
+                path_segment(set)
             ),
         );
         let extract: Extract = decode(

@@ -45,6 +45,7 @@ commit the result.
 | Mitz Implementatiehandleiding Open en Gesloten Vraag 3.8.2, cache only (no licence stated) | `scripts/vendor/mitz.sh` | record `docs/specs/mitz/`, cache `.vendor-cache/mitz/` |
 | IHE Basic Audit Log Patterns 1.1.4 (Volume 1, the content profiles, the `AuditEvent` profile sources), at the `IHE/ITI.BasicAudit` tag | `scripts/vendor/ihe-balp.sh` | `docs/specs/ihe-balp/` |
 | FHIR R4 and R5 `AuditEvent` pages (resource, definitions, mappings, licence) | `scripts/vendor/fhir-auditevent.sh` | `docs/specs/fhir-auditevent/` |
+| HL7 Terminology (THO), the value sets the viewer asks for by address with their code systems, from the pinned `hl7.terminology.r4` package | `scripts/vendor/hl7-terminology.sh` | `docker/terminology/hl7/`, the chart's copy in `deploy/helm/ferroehr/files/terminology/` |
 | FHIR R4 and R5 `Consent` (resource, definitions, StructureDefinition, the bound value sets, the examples in JSON, licence) | `scripts/vendor/fhir-consent.sh` | `docs/specs/fhir-consent/` |
 | SMART App Launch 2.2.0 Task launch profiles (the two StructureDefinitions, their examples, `smart-codes`) | `scripts/vendor/smart-app-launch.sh` | `docs/specs/smart-app-launch/` |
 | IHE BPPC (ITI TF-1 ch. 19, ITI TF-3 §5.1, HTML Technical Framework) and the APPC supplement Rev. 1.4, with the General Introduction's copyright chapter | `scripts/vendor/ihe-consents.sh` | `docs/specs/ihe-consents/` |

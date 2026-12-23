@@ -215,7 +215,9 @@ What the sandbox shows, and how it is arranged:
   conformance instrument names it as an option, and the party statement
   selects the arm that accepts.
 - **The content is the shaped seed**: two code systems and two value sets under
-  the reserved `example.test` domain, with no licensed terminology in them.
+  the reserved `example.test` domain, with no licensed terminology in them. Beside
+  it lies HL7's value set of the care roles, `v3-ParticipationType`, from the
+  `hl7.terminology.r4` package 7.5.0 (CC0 1.0).
 
 ### SNOMED CT on a public sandbox
 
@@ -279,8 +281,8 @@ The quickest local terminology server is the quickstart's
 [terminology overlay](../installation/compose-overlays.md#the-terminology-overlay-ferroterm):
 FerroTERM beside the CDR, the shaped seed served, the CDR wired, one command
 and no checkout. The conformance lane runs the same server from a checkout of
-the repository, with the shaped seed mounted read-only out of
-`docker/terminology/seed/`:
+the repository, with the shaped seed and HL7's care roles mounted read-only out
+of `docker/terminology/`:
 
 ```bash
 docker compose -p ferroehr-cnf --project-directory . --profile terminology \

@@ -57,6 +57,10 @@ x-hospital-env: &hospital-env
   FERROEHR__AUTH__SMART__DISCOVERY: "true"
   FERROEHR__AUTH__DESCRIBED_ISSUER: ferrosmart
   FERROEHR__SERVER__PUBLIC_BASE_URL: http://localhost:8080
+  # The second instance reads the same terminology server as the first, which
+  # docker-compose.terminology.yml points at it.
+  FERROEHR__API__TERMINOLOGY: "true"
+  FERROEHR__TERMINOLOGY__ENDPOINT__URL: http://ferroterm:8080/r4b
   # ferrohealth-smart logs why it refuses a token at debug, and nowhere else;
   # the telemetry key is set because compose sets it, which outranks RUST_LOG.
   FERROEHR__TELEMETRY__FILTER: info,ferrohealth_smart=debug
@@ -132,7 +136,7 @@ YAML
 hospital_files() {
   HOSPITAL_FILES=(-f docker-compose.yml -f docker-compose.ferrosmart.yml
     -f "docker-compose.ferrosmart-$HS_UPSTREAM.yml"
-    -f docker-compose.replicas.yml -f "$HOSPITAL_KEY_OVERLAY"
+    -f docker-compose.terminology.yml -f docker-compose.replicas.yml -f "$HOSPITAL_KEY_OVERLAY"
     -f "$(hospital_overlay "$PROBE_TMP/hospital.yml")")
 }
 
@@ -1678,6 +1682,26 @@ hospital_viewer_records() {
     echo "      the restricted record's page '${record:-/}': $H_CODE $(h_viewer_prop .props.refusal)"
   done
   h_viewer_leave
+  probe_done
+
+  # The access policy binds no value set of its own for a care role, so the
+  # viewer offers HL7's, which the terminology server beside the CDR holds (#8110).
+  probe "P-HOSP-VIEWER-CARE-ROLES" "$PROBE_WORKING" "server" "#8110" \
+    "the viewer offers HL7's care roles, read through the CDR from the shipped terminology server"
+  local roles
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  roles="$(curl -s -b "$HS_JAR" -c "$HS_JAR" -H 'Accept: application/json' "$(h_viewer)/care-roles")"
+  h_viewer_leave
+  assert_eq null "$(jq -c .failure <<<"$roles" 2>/dev/null)" "the read of the care roles: ${roles:0:300}"
+  assert_eq "ATND CON PART RESP" \
+    "$(jq -r '[.roles[]? | select(.terminology == "HL7_ParticipationType") | .code
+      | select(IN("ATND", "CON", "PART", "RESP"))] | sort | join(" ")' <<<"$roles" 2>/dev/null)" \
+    "HL7's attender, consultant, participation and responsible party are offered"
+  echo "      the viewer offers $(jq '.roles | length' <<<"$roles" 2>/dev/null) care roles"
   probe_done
 
   probe "P-HOSP-VIEWER-JUSTIFIED" "$PROBE_WORKING" "server" "#8060 #8025" \

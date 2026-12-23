@@ -634,6 +634,22 @@ mod tests {
         }
 
         #[test]
+        fn an_abstract_entry_is_no_member_and_still_holds_its_members() {
+            let mut grouper = entry(
+                Some("_Group"),
+                Some("Group"),
+                vec![entry(Some("O"), Some("Occlusal"), Vec::new())],
+            );
+            grouper.r#abstract = Some(true);
+            let ext = expansion(&[grouper]).into_extract("http://example/vs/abstract");
+            let terms = ext.terms.expect("terms");
+            assert!(!terms.contains_key("_Group"));
+            assert!(terms.contains_key("O"));
+            let rels = ext.relationships.expect("relationships");
+            assert_eq!(rels[0].origin_code, "_Group");
+        }
+
+        #[test]
         fn an_abstract_grouper_without_a_code_still_holds_its_members() {
             let vs = expansion(&[entry(
                 None,

@@ -216,31 +216,38 @@ impl FhirTerminologyProvider {
     }
 }
 
+/// The term of the expansion member `member`, whose code is `code`.
+fn term_entry(member: &ExpansionContains, code: &str) -> TermEntry {
+    let code_system = member
+        .system
+        .as_deref()
+        .map(|system| hl7::identifier(system).unwrap_or(system).to_owned());
+    match &member.display {
+        Some(text) => TermEntry::Defined(DefinedTerm {
+            code: code.to_owned(),
+            code_system,
+            text: text.clone(),
+            language: None,
+            is_preferred_term: None,
+            attributes: None,
+        }),
+        None => TermEntry::Bare(TermCode {
+            code: code.to_owned(),
+            code_system,
+        }),
+    }
+}
+
 /// Collect one expansion member (and its descendants) into the flat `terms`
-/// map, recording a `Term_relationship` from the member to each direct child
-/// so the `$expand` hierarchy is not lost.
+/// map, an abstract one left out, recording a `Term_relationship` from the
+/// member to each direct child so the `$expand` hierarchy is not lost.
 pub(super) fn collect(member: &ExpansionContains, out: &mut Expansion) {
     if let Some(code) = &member.code {
-        let code_system = member
-            .system
-            .as_deref()
-            .map(|system| hl7::identifier(system).unwrap_or(system).to_owned());
-        let entry = match &member.display {
-            Some(text) => TermEntry::Defined(DefinedTerm {
-                code: code.clone(),
-                code_system,
-                text: text.clone(),
-                language: None,
-                is_preferred_term: None,
-                attributes: None,
-            }),
-            None => TermEntry::Bare(TermCode {
-                code: code.clone(),
-                code_system,
-            }),
-        };
-        out.terms.insert(code.clone(), entry);
-
+        // NOTE: FHIR R4 ValueSet.expansion.contains.abstract: the entry is there "for navigational
+        // purposes, and the user cannot select the code directly as a proper value".
+        if member.r#abstract != Some(true) {
+            out.terms.insert(code.clone(), term_entry(member, code));
+        }
         let child_codes: Vec<String> = member
             .contains
             .iter()

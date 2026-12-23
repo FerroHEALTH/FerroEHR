@@ -37,3 +37,26 @@ test('a care relationship is added', async ({ page }) => {
     await expect(page.getByText('The CDR added the care relationship.')).toBeVisible();
     await expect(sheet).toHaveCount(0);
 });
+
+for (const [answer, says] of [
+    [
+        {
+            roles: [],
+            set: 'http://terminology.hl7.org/ValueSet/v3-ParticipationType',
+            failure: { kind: 'refused', status: 404 },
+        },
+        /An administrator loads the value set http:\/\/terminology\.hl7\.org\/ValueSet\/v3-ParticipationType there\./,
+    ],
+    [{ roles: [], set: null, failure: { kind: 'unreachable', status: null } }, /The care roles could not be read/],
+] as const) {
+    test(`care roles that are not listed are said at the field: ${answer.failure.kind}`, async ({ page }) => {
+        await page.route('**/care-roles', (route) => route.fulfill({ json: answer }));
+        await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/care');
+        await page.getByRole('button', { name: 'Add a care relationship' }).click();
+        const sheet = page.getByRole('dialog', { name: 'Add a care relationship' });
+        await expect(sheet.getByText(says)).toBeVisible();
+        if (answer.set) await capture(page, 'record-care-add-no-roles');
+        await sheet.getByRole('combobox', { name: 'Care role' }).click();
+        await expect(page.getByRole('option')).toHaveText(['Participation · PART']);
+    });
+}
