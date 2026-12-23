@@ -497,6 +497,14 @@ jobs:
       - name: actionlint / Every CI job gates the merge
         if: ${{ !cancelled() }}
         run: bash scripts/checks/ci-conclusion-complete.sh
+      # The smoke set of a merge group links no integration test, so its clippy
+      # has to type-check them all (#7827).
+      - name: queue-clippy / A merge group type-checks every test target
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          bash scripts/checks/queue-clippy.sh --self-test
+          bash scripts/checks/queue-clippy.sh
 
       # ---- no attribution in commits -----------------------------------
       # ── Always required: no AI/Claude attribution in commit messages ────────────
@@ -1961,10 +1969,10 @@ jobs:
   # merged tree builds, links and passes its unit tests and the server's wiring
   # tests: every library and bin test target, and ferroehr-server's
   # (scripts/lib/smoke-targets.sh). The job builds what it runs, so the queue
-  # waits for one runner and hands no archive over; the other test targets are
-  # type-checked by the clippy job. The full shards, perf, the CPU budget,
-  # conformance and the deployment harness run on the pull request and nightly
-  # (docs/ci-cd.md). A pull request that changes a workflow runs it too, since
+  # waits for one runner and hands no archive over; the clippy job type-checks
+  # the other test targets, which scripts/checks/queue-clippy.sh holds. The full
+  # shards, perf, the CPU budget, conformance and the deployment harness run on
+  # the pull request and nightly (docs/ci-cd.md). A pull request that changes a workflow runs it too, since
   # that is a change to this lane.
   smoke:
     name: smoke (merge group)
