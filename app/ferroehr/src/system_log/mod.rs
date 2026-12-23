@@ -80,6 +80,8 @@ pub mod chain_check;
 pub mod codes;
 pub mod config;
 pub mod content_digest;
+#[cfg(feature = "fhir")]
+mod destination;
 pub mod event;
 #[cfg(feature = "fhir")]
 mod feed;
