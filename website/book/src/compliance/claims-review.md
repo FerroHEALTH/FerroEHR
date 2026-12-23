@@ -1912,7 +1912,7 @@ The facts added since 6.0.0-rc11, checked in every text in scope:
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory.
 
-## The review of 2026-12-22, for 6.0.0-rc13
+## The review of 2026-12-23, for 6.0.0-rc13
 
 Read on the release branch of the FerroEHR release candidate 6.0.0-rc13.
 The facts added since 6.0.0-rc12, checked in every text in scope:
@@ -1925,6 +1925,9 @@ The facts added since 6.0.0-rc12, checked in every text in scope:
 - **The purpose of use the viewer declares** (#7779); [the viewer](../viewer/index.md) documents `cdr.purpose_of_use`, that it is unset by default, and what an access policy that requires a purpose then refuses.
 - **An edit of a party changes only what the person changed** (#8023); [parties](../viewer/parties.md) says what stays, what an emptied field removes and which part is locked.
 - **A FLAT or STRUCTURED commit stores each link, term mapping and other reference range once** (#8024); no text in scope described the doubling.
+- **A FLAT or STRUCTURED read names each stored node once** (#8042); no text in scope described the doubling.
+- **A record is never drawn as empty when it is refused, not queryable or cut off** (#8041); [patients](../viewer/patients.md) says what the viewer shows for each, and that an empty list states what the CDR returned.
+- **A new version of a composition keeps what nobody changed** (#8022), and the form writes a duration, an ordinal, a scale and a proportion (#7982, #8049); [patients](../viewer/patients.md) says what a changed or a cleared value takes with it and which field is locked. [Content negotiation](../using-the-api/content-negotiation.md) says what a simplified format leaves out of a read.
 - **The later viewer pages** (a record's access settings and their edit, its legal marks, its directory, its care relationships, the audit trail with its principal filter and export, the query builder, the AQL editor, the cohort count, the retention register, a new party and its edit, a role of the access policy given to a party, a unit's UCUM print symbol; #7836, #7837, #7832, #7835, #7866, #7973, #7862, #7861, #7884, #7886, #7881, #7871, #7805); [the viewer](../viewer/index.md) and its pages describe each with CI's captures.
 - **A care relationship create takes its subject from its address** (#7978); no text in scope describes the create's body beyond the access control draft, which says so.
 - **A value set's codes name their code system** (#7986); [terminology](../beyond-core/terminology.md) says so.
@@ -1934,17 +1937,18 @@ The facts added since 6.0.0-rc12, checked in every text in scope:
 - **A quantity's unit is written `|units` in FLAT and STRUCTURED** (#7825), as the ITS-REST development master has it, with `|unit` still read; the [conformance](../conformance.md) page and the record list the two OPTIONS cases this fails under Veredictum 0.4.1 as a deliberate deviation, with the decision and the upstream report (#8012).
 - **Chart 45.0.0-rc13** carries `appVersion` 6.0.0-rc13; its values are those of 45.0.0-rc12. The `openehr-*` crates stay stamped at 0.20.0, and a pre-release publishes none.
 
-### Changed on 2026-12-22, for 6.0.0-rc13
+### Changed on 2026-12-23, for 6.0.0-rc13
 
 - **The logging component's versions:** the [hazard log](hazard-log.md) named `ehds-logging` and `ihe-atna` 0.45.0; it now names 0.50.0, which `Cargo.toml` pins, and the read of one audit record beside the search.
 - **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 45.0.0-rc13 and image 6.0.0-rc13.
 - **The public sandbox's release:** the reviews of the earlier 6.0.0 candidates left open that the sandbox stays on 5.7.0, since a pre-release moves no `latest` tag. The sandbox runs the 6.0.0 candidates, each rolled onto it by hand (#6717), and served 6.0.0-rc12 on the day of this review. This review states it so; the dated reviews stay as they were written.
 
-### Read and kept on 2026-12-22, for 6.0.0-rc13
+### Read and kept on 2026-12-23, for 6.0.0-rc13
 
 - Every other text in scope makes no claim these changes affect.
 
-### Left open on 2026-12-22, for 6.0.0-rc13
+### Left open on 2026-12-23, for 6.0.0-rc13
 
 - The public sandbox serves 6.0.0-rc12 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+- [Access control](../access-control.md) says that the refusal of an emergency access without a reason never reveals a restriction. It does, by its status (#8052); the text stays until the answer is corrected.
 - The performance verdict of a release candidate is advisory.
