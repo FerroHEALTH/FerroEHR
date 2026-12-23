@@ -141,6 +141,7 @@ jobs:
       codegen: ${{ steps.filter.outputs.codegen }}
       viewer: ${{ steps.filter.outputs.viewer }}
       server_dockerfile: ${{ steps.filter.outputs.server_dockerfile }}
+      viewer_sign_in: ${{ steps.filter.outputs.viewer_sign_in }}
       viewer_dockerfile: ${{ steps.filter.outputs.viewer_dockerfile }}
       helm: ${{ steps.filter.outputs.helm }}
       chart_boot: ${{ steps.filter.outputs.chart_boot }}
@@ -270,6 +271,7 @@ jobs:
               echo "codegen=true"
               echo "viewer=true"
               echo "server_dockerfile=true"
+              echo "viewer_sign_in=true"
               echo "viewer_dockerfile=true"
               echo "helm=true"
               echo "chart_boot=true"
@@ -2439,9 +2441,10 @@ jobs:
   # token the scenario presents: Keycloak and ZITADEL, each pinned by digest in
   # the overlays docs/VERSIONS.md names. It packages the server binary the
   # ui-e2e-binary lane builds and the viewer of hospital-viewer-binary. A change
-  # of the viewer alone runs it too: no other lane drives the viewer against a
-  # real CDR (#8140). The merge queue skips it: the pull request's run of the
-  # same tree proved it.
+  # of the viewer alone runs it too, behind Keycloak: no other lane drives the
+  # viewer against a real CDR (#8140), and the providers differ in the sign-in,
+  # so a change of the viewer's sign-in runs both. The merge queue skips it: the
+  # pull request's run of the same tree proved it.
   deploy-probe-hospital:
     name: deploy-probe hospital (${{ matrix.upstream }})
     needs: [changes, ui-e2e-binary, hospital-viewer-binary]
@@ -2456,7 +2459,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        upstream: [keycloak, zitadel]
+        upstream: >-
+          ${{ fromJSON((needs.changes.outputs.server == 'true' || needs.changes.outputs.deploy == 'true' ||
+          needs.changes.outputs.viewer_sign_in == 'true') && '["keycloak", "zitadel"]' || '["keycloak"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

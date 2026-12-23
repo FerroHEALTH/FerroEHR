@@ -34,6 +34,11 @@ readonly ROOT
 # packages affected.sh reaches.
 # ci viewer (#5396, #7761): what shipped-viewer-configs reads beside the
 # deploy and helm lanes: the viewer, the lockfile, the guard and the recipe.
+# ci viewer_sign_in (#8140): the viewer's own sign-in and app launch, its
+# configuration and its manifest. A change of the viewer runs the hospital
+# scenario behind one sign-in provider, and behind both when it touches these.
+# The session crate's pin stands in the root manifest and the lockfile, which
+# reach every package, so it runs both as well.
 # ci server_dockerfile: the Dockerfile and the build-context ignore list.
 # ci viewer_dockerfile (#4222): the viewer Dockerfile and the same ignore list.
 # ci helm (#2110): the chart and the recipe. ci chart_boot (#2159) is a
@@ -62,6 +67,7 @@ readonly ROOT
 readonly LANES='ci|deploy|^(scripts/deploy-probe|docker-compose|docker/|deploy/hosted/|scripts/checks/shipped-configs\.sh$)
 ci|code|^deploy/hosted/ferroehr-viewer\.sandbox\.toml$|^(app/|crates/|tools/|corpus/|\.cargo/|\.config/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|rustfmt\.toml$|clippy\.toml$|deny\.toml$)
 ci|viewer|^(app/ferroehr-viewer/|Cargo\.lock$|scripts/checks/shipped-configs\.sh$|\.github/workflows/ci\.yml$)
+ci|viewer_sign_in|^app/ferroehr-viewer/(Cargo\.toml$|src/(sign_in|launch|viewer)\.rs$|src/config/|src/http/handlers/(auth|launch)\.rs$|src/http/middleware/signed_in\.rs$|resources/js/pages/Auth/)
 ci|codegen|^scripts/(checks/(codegen-drift|config-reference)|vendor/codegen-inputs)\.sh$
 ci|server_dockerfile|^(docker/Dockerfile|\.dockerignore)$
 ci|viewer_dockerfile|^(docker/viewer/Dockerfile|\.dockerignore)$
@@ -218,6 +224,9 @@ the SemVer judge runs its lane alone|ci|scripts/checks/semver.sh|semver
 the drift check runs the drift lane alone|ci|scripts/checks/codegen-drift.sh|codegen
 the codegen inputs run the drift lane alone|ci|scripts/vendor/codegen-inputs.sh|codegen
 the viewer runs no gate|ci|app/ferroehr-viewer/src/lib.rs|code,viewer
+the viewer's sign-in runs both providers|ci|app/ferroehr-viewer/src/http/handlers/auth.rs|code,viewer,viewer_sign_in
+the gate before every page runs both providers|ci|app/ferroehr-viewer/src/http/middleware/signed_in.rs|code,viewer,viewer_sign_in
+a page of the viewer runs one provider|ci|app/ferroehr-viewer/src/http/handlers/marks.rs|code,viewer
 a book page builds the site|docs|website/book/src/index.md|docs
 a benchmark record builds the site|docs|docs/benchmarks/access-path/record.json|docs
 a crate source does not build the site|docs|crates/openehr-rm/src/lib.rs|
