@@ -278,7 +278,7 @@ async fn a_delete_removes_one_version_through_the_admin_api() {
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("DELETE"))
         .and(path(format!(
-            "/ferroehr/rest/openehr/v1/admin/query/{NAME}/1.1.0"
+            "/ferroehr/rest/extensions/v1/admin/query/{NAME}/1.1.0"
         )))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
         .respond_with(ResponseTemplate::new(204))

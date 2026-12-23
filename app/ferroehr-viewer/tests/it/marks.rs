@@ -22,7 +22,7 @@ const OBJECT: &str = "2b3c4d5e-1f2a-4b3c-9d4e-5f6a7b8c9d0e";
 
 /// The CDR's admin path of `route`.
 fn admin(route: &str) -> String {
-    format!("/ferroehr/rest/openehr/v1/admin/{route}")
+    format!("/ferroehr/rest/extensions/v1/admin/{route}")
 }
 
 /// The query text of an AQL body.

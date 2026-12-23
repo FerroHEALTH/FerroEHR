@@ -653,9 +653,9 @@ The page never shows a justification's reason, a query's text or the
 credential's subject.
 
 The log is the draft access log package's resource
-(`GET /ehr/{ehr_id}/access_log` and `.../access_log/{uid}` below the openEHR
-path, `docs/specifications/access-log`). The CDR serves it to the person,
-their representative and a reviewer, and records each read of it in the log
+(`GET /ehr/{ehr_id}/access_log` and `.../access_log/{uid}` below
+`extensions/v1`, `docs/specifications/access-log`). The CDR serves it to the
+person, their representative and a reviewer, and records each read of it in the log
 itself, so opening this page is logged. A window with more than 1000
 entries lists the newest 1000 and says so.
 
@@ -671,7 +671,8 @@ entries lists the newest 1000 and says so.
 
 The **Legal marks** tab at `/patients/{ehr_id}/legal-marks` shows the four
 marks the law asks the CDR to keep beside the record's content, each read
-from FerroEHR's own admin extensions and each write behind a confirmation.
+from FerroEHR's own admin extensions below
+`extensions/v1` and each write behind a confirmation.
 The tab needs the CDR's admin API (`api.admin`) and, with `[authz.rbac]` on,
 the admin role; a register the CDR refuses shows its status in place of its
 content.

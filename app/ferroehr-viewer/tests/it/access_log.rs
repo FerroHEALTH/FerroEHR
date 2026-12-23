@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A record's access log over a `wiremock` CDR: the page reads one page of
-//! the draft access log package's `GET {api}ehr/{ehr_id}/access_log` since
+//! the draft access log package's `GET {ext}ehr/{ehr_id}/access_log` since
 //! thirty days back, with the person's own reads, and one record through
-//! `GET {api}ehr/{ehr_id}/access_log/{uid}`; each refusal is drawn as its
+//! `GET {ext}ehr/{ehr_id}/access_log/{uid}`; each refusal is drawn as its
 //! failure.
 
 use laravel::testing::MakesHttpRequests as _;
@@ -17,7 +17,8 @@ use crate::support::{SESSION_COOKIE, Viewer, fixture};
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 
 /// The log of the invented EHR.
-const LOG: &str = "/ferroehr/rest/openehr/v1/ehr/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access_log";
+const LOG: &str =
+    "/ferroehr/rest/extensions/v1/ehr/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access_log";
 
 /// The uid of the fixture's justified read.
 const ENTRY: &str = "0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a01";
