@@ -50,3 +50,41 @@ and contributions with the admin reports (`GET /admin/report/{report}/count`),
 and the templates and stored queries the CDR lists. The counts of EHRs and
 compositions leave out every EHR whose `EHR_STATUS.is_queryable` is false; the
 admin reports do not.
+
+## Identity feed
+
+The identity feed at `/server/identity` lists the patient identity messages
+from the master patient index that the CDR refused
+(`GET /admin/pmir/messages`): when each arrived, its refusal code, how often
+it was applied and the identifiers and subjects it keeps split, as counts.
+The CDR answers no identifier value, so the page shows none. Retry applies a
+message again; Settle closes it unapplied, keeping its splits or lifting
+them, with your reason.
+
+## Integrity
+
+The integrity page at `/server/integrity` runs the CDR's storage sweep
+(`POST /admin/integrity/verify`) when you choose Verify now, over every stored
+version or one EHR's. The sweep compares each version's stored body with the
+rows the query engine reads, and the page shows the result, the counts, the
+time it took and each version whose two copies disagree.
+
+## API and SMART
+
+The API and SMART page at `/server/api` lists the interfaces the CDR serves,
+with the openEHR releases its build names (`GET /management/info`) and the
+base paths the viewer reaches them at, and links the CDR's OpenAPI document.
+Below them it shows the SMART discovery document
+(`GET /.well-known/smart-configuration`, SMART App Launch 2.2.0): the issuer,
+the grant types, the PKCE methods, the scopes and the capabilities.
+
+## Metrics
+
+The metrics page at `/server/metrics` shows the values the CDR exports on its
+management surface now (`GET /management/metrics` and
+`/management/metrics/{name}`). The requests, the server errors and the
+slowest routes come from the request duration histogram since the CDR
+started, each route's p50 and p95 read from its buckets. Every gauge follows
+with its labels and value. The page links the Prometheus endpoint
+(`GET /management/prometheus`), where your metrics stack keeps the series
+over time.

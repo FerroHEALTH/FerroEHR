@@ -25,6 +25,7 @@ pub mod form;
 pub mod import;
 pub mod justification;
 pub mod marks;
+pub mod metrics;
 pub(crate) mod number;
 pub mod part;
 pub mod parties;

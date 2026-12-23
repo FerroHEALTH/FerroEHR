@@ -55,6 +55,8 @@ mod give;
 #[cfg(test)]
 mod help;
 #[cfg(test)]
+mod identity;
+#[cfg(test)]
 mod justified;
 #[cfg(test)]
 mod launch;
