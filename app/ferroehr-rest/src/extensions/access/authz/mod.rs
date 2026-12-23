@@ -106,23 +106,23 @@ pub(crate) struct RbacGate {
 ///
 /// Matched by method and path suffix, so the base path is irrelevant:
 ///
+/// - `POST /ehr/{ehr_id}/ehr_access/coverage`: a count of what data scopes cover.
 /// - `POST /message/export`: a query by an `EXTRACT_SPEC` (RM `ehr_extract`).
 /// - `POST /message/import-check`: the dry run of an import, which commits nothing.
 /// - `POST /admin/integrity/verify`: the storage-parity sweep.
 /// - `POST /admin/access-log/verify`: the access log against its checkpoint.
 /// - `POST /query/cohort`: AQL over a population the demographic domain selects.
 /// - `POST /admin/patient-list`: the patient list and its search.
-/// - `POST /ehr/{ehr_id}/ehr_access/coverage`: a count of what data scopes cover.
 ///
 /// No openEHR spec governs role semantics: our own design.
 const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
+    ("POST", "/ehr_access/coverage"),
     ("POST", "/message/export"),
     ("POST", "/message/import-check"),
     ("POST", "/admin/integrity/verify"),
     ("POST", "/admin/access-log/verify"),
     ("POST", "/query/cohort"),
     ("POST", "/admin/patient-list"),
-    ("POST", "/ehr_access/coverage"),
 ];
 
 /// Extension routes that are [`OperationClass::Authenticated`]: any caller the
