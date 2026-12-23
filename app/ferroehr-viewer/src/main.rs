@@ -24,8 +24,8 @@ fn main() -> ExitCode {
                 Err(error) => report(&error),
             }
         }
-        _ => match app::viewer::boot() {
-            Ok(builder) => builder.run(),
+        _ => match app::viewer::boot().and_then(app::viewer::run) {
+            Ok(code) => code,
             Err(error) => report(&error),
         },
     }

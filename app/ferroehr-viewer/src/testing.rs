@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The viewer app as its tests build it: the files under this crate, no
-//! SSR, no span export and Laravel's session in memory.
+//! SSR and Laravel's session in memory.
 
 use ferrohealth_session::routes::SignIn;
 use laravel::foundation::ApplicationBuilder;
@@ -30,7 +30,6 @@ pub fn configure(
             ("APP_URL", "https://viewer.example.org"),
             ("CACHE_STORE", "memory"),
             ("INERTIA_SSR", "false"),
-            ("OTEL_SDK_DISABLED", "true"),
             ("SESSION_DRIVER", "memory"),
         ])
 }

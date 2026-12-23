@@ -370,9 +370,9 @@ level.
 
 The viewer's component library, `@ferrohealth/ui` (FerroUI), is pinned exactly
 in `app/ferroehr-viewer/package.json` (`0.34.5`), and the agent kit's rules,
-skills and hooks are copied verbatim from the tag `v0.31.0`; the
+skills and hooks are copied verbatim from FerroUI's commit `b51441724`; the
 viewer moves to a new FerroUI release in a change of its own. Its framework,
-`laravel-rust`, is pinned `=0.4.0` in the viewer's `Cargo.toml`.
+`laravel-rust`, is pinned `=0.5.0` in the viewer's `Cargo.toml`.
 
 ## CI tools
 
