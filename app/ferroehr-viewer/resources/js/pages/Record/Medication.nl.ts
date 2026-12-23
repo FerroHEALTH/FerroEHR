@@ -10,6 +10,7 @@ export const medication: typeof en.medication = {
     caption: 'De medicatieopdrachten van dit dossier',
     medication: 'Medicatie',
     directions: 'Dosis en tijdstip',
+    noDirections: 'Niet als tekst gegeven',
     route: 'Toedieningsweg',
     period: 'Periode',
     prescriber: 'Voorschrijver',

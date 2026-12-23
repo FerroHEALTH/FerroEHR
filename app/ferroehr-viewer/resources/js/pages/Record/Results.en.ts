@@ -16,6 +16,11 @@ export const results = {
     upper: 'Upper reference limit',
     lower: 'Lower reference limit',
     summary: '{count} results of {name} from {first} to {last}, the latest {value} {units}.',
+    undrawn: {
+        one: '{count} result with a bound such as < 5, another unit or no number is in the table only.',
+        other: '{count} results with a bound such as < 5, another unit or no number are in the table only.',
+    },
+    inComposition: 'In the composition',
     caption: 'The results of {name}',
     collected: 'Collected',
     value: 'Value',
