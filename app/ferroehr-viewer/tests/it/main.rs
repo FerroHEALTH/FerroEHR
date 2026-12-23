@@ -91,6 +91,8 @@ mod record;
 #[cfg(test)]
 mod refused_record;
 #[cfg(test)]
+mod repository;
+#[cfg(test)]
 mod retention;
 #[cfg(test)]
 mod sandbox;

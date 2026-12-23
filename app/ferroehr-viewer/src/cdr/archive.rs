@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! An EHR's export as an EHR Extract and its move to and from the CDR's
-//! archival tier.
+//! An EHR's export as an EHR Extract, and the move of an EHR or a party to
+//! and from the CDR's archival tier.
 //!
 //! The calls are FerroEHR's extensions `GET message/export/{ehr_id}` and
-//! `POST admin/archive/ehrs` with its `restore`. No ITS-REST operation
+//! `POST admin/archive/ehrs` and `POST admin/archive/parties`, each with its
+//! `restore`. No ITS-REST operation
 //! governs either: FerroEHR's own extensions, which the CDR's served OpenAPI
 //! document describes.
 
@@ -17,21 +18,25 @@ use uuid::Uuid;
 
 use crate::cdr::{Cdr, CdrError, Credential};
 
-/// Which way an archive call moves the EHRs it names.
+/// Which way an archive call moves what it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
 pub enum Move {
-    /// Into the archival tier (`POST admin/archive/ehrs`).
+    /// Into the archival tier (`POST admin/archive/{ehrs|parties}`).
     Archive,
-    /// Back to the primary tier (`POST admin/archive/ehrs/restore`).
+    /// Back to the primary tier (its `restore`).
     Restore,
 }
 
-/// The body both archive calls take.
-#[derive(Debug, Serialize)]
-struct EhrIds {
-    /// The EHRs moved.
-    ehr_ids: [Uuid; 1],
+/// What an archive call moves, as the body names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum Moved {
+    /// An EHR.
+    #[serde(rename = "ehr_ids")]
+    Ehr([Uuid; 1]),
+    /// A party of the demographic store.
+    #[serde(rename = "party_ids")]
+    Party([Uuid; 1]),
 }
 
 impl Cdr {
@@ -60,26 +65,28 @@ impl Cdr {
             .ok_or(CdrError::Shape)
     }
 
-    /// Moves the EHR `ehr_id` into the archival tier or back, by `way`; both
-    /// are idempotent at the CDR.
+    /// Moves `moved` into the archival tier or back, by `way`; both are
+    /// idempotent at the CDR.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `204`, among them the
-    /// `403` of a user outside the CDR's admin class and the `404` of an EHR
-    /// it does not hold, and the errors of the call.
-    pub async fn move_ehr(
+    /// `403` of a user outside the CDR's admin class and the `404` of an id it
+    /// does not hold, and the errors of the call.
+    pub async fn move_tier(
         &self,
         credential: &Credential,
-        ehr_id: Uuid,
+        moved: Moved,
         way: Move,
     ) -> Result<(), CdrError> {
-        let path = match way {
-            Move::Archive => "/admin/archive/ehrs",
-            Move::Restore => "/admin/archive/ehrs/restore",
+        let path = match (moved, way) {
+            (Moved::Ehr(_), Move::Archive) => "/admin/archive/ehrs",
+            (Moved::Ehr(_), Move::Restore) => "/admin/archive/ehrs/restore",
+            (Moved::Party(_), Move::Archive) => "/admin/archive/parties",
+            (Moved::Party(_), Move::Restore) => "/admin/archive/parties/restore",
         };
         let mut request = Request::new(Method::POST, String::from(path));
         request
-            .json_body(&EhrIds { ehr_ids: [ehr_id] }, None)
+            .json_body(&moved, None)
             .map_err(|source: ClientError| CdrError::Call { source })?;
         self.answer(
             &self.extensions,

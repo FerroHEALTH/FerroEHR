@@ -44,9 +44,12 @@ const shell: ShellWords = {
         review: 'Bekijken',
     },
     notices: {
+        bindingKeyChanged: 'De koppelsleutel is gewijzigd.',
         ehrArchived: 'Het CDR heeft het EHR gearchiveerd.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
         ehrRestored: 'Het CDR heeft het EHR uit het archief teruggezet.',
+        partyArchived: 'Het CDR heeft de partij gearchiveerd.',
+        partyRestored: 'Het CDR heeft de partij uit zijn archief gehaald.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
     } as Record<string, string>,
     shortcuts: {

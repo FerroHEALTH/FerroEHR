@@ -51,6 +51,17 @@ and the templates and stored queries the CDR lists. The counts of EHRs and
 compositions leave out every EHR whose `EHR_STATUS.is_queryable` is false; the
 admin reports do not.
 
+**Dump…** writes every EHR to an archive on the CDR's own file system
+(`POST /admin/dump`), as canonical JSON or XML, in loose files, a ZIP or a 7z
+file. The archive holds patient data, so protect the location as you protect
+the database. **Load…** reads such an archive back (`POST /admin/load`) and
+leaves out an EHR whose id the repository already holds. Both ask for a
+confirmation and need the CDR's admin API and its admin role. The page then
+names each EHR the CDR left out, with the CDR's reason, or shows the status
+of a refusal. The viewer waits as long as `[cdr] timeout` in its
+configuration, 30 seconds unless you set it; raise it for a large
+repository, or call the CDR yourself.
+
 ## Identity feed
 
 The identity feed at `/server/identity` lists the patient identity messages

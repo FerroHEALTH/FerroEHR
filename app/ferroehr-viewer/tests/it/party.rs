@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A party's page over a `wiremock` CDR: the party is read by its id with
-//! demographic AQL, its relationships run both ways with the other ends
+//! A party's page over a `wiremock` CDR: the party is read as the latest
+//! version of its id, its relationships run both ways with the other ends
 //! named, its details carry its versions, and a person's identifier never
 //! reaches the page whole.
 
@@ -13,7 +13,7 @@ use openehr_its::rest::generated::query::ResultSet;
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, serve_party};
 
 /// Where the CDR answers an ad hoc query.
 const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
@@ -57,7 +57,7 @@ async fn answers(
 /// Serves the ward, the members that hold a relationship with it and the
 /// names of the parties it points to.
 async fn serves_ward(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
-    answers(viewer, "LIKE $uid", &format!("{WARD}::*"), &[1]).await?;
+    serve_party(viewer, WARD).await?;
     answers(viewer, "relationships/target/id/value", WARD, &[2, 3, 6]).await?;
     answers(viewer, "LIKE $p0", "::*", &[0, 4, 5, 7]).await
 }
@@ -102,9 +102,7 @@ async fn a_party_shows_its_relationships_both_ways() {
 async fn a_party_shows_its_details_and_versions() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    answers(&viewer, "LIKE $uid", WARD, &[1])
-        .await
-        .expect("the CDR answers");
+    serve_party(&viewer, WARD).await.expect("the CDR answers");
     Mock::given(method("GET"))
         .and(path(format!(
             "/ferroehr/rest/openehr/v1/demographic/versioned_party/{WARD}/revision_history"
@@ -137,9 +135,7 @@ async fn a_party_shows_its_details_and_versions() {
 async fn a_persons_identifier_never_reaches_the_page_whole() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    answers(&viewer, "LIKE $uid", PERSON, &[2])
-        .await
-        .expect("the CDR answers");
+    serve_party(&viewer, PERSON).await.expect("the CDR answers");
     Mock::given(method("GET"))
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
@@ -165,9 +161,14 @@ async fn a_persons_identifier_never_reaches_the_page_whole() {
 async fn a_party_the_cdr_does_not_hold_is_its_not_found() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    answers(&viewer, "LIKE $uid", WARD, &[])
-        .await
-        .expect("the CDR answers");
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/demographic/versioned_party/{WARD}/version"
+        )))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
     let page = viewer
         .app
         .get(format!("/parties/{WARD}"))
@@ -183,8 +184,10 @@ async fn a_party_the_cdr_does_not_hold_is_its_not_found() {
 async fn a_refused_party_read_is_drawn_with_its_status() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path(AQL))
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/demographic/versioned_party/{WARD}/version"
+        )))
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
         .await;

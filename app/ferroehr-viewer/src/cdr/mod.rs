@@ -45,6 +45,7 @@ pub mod purpose;
 pub mod query;
 pub mod record;
 pub mod registers;
+pub mod repository;
 pub mod retention;
 pub mod server;
 pub mod status;

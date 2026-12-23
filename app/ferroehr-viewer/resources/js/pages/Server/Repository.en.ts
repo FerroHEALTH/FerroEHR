@@ -19,6 +19,41 @@ export const serverRepository = {
     parties: 'Parties',
     templates: 'Templates',
     storedQueries: 'Stored queries',
+    archive: 'Dump and load',
+    archiveLine: "Write every EHR to an archive on the CDR's own file system, or read one back.",
+    dump: 'Dump…',
+    dumpTitle: 'Dump the repository?',
+    dumpLine:
+        'The CDR writes every EHR it holds to the location you name. The archive holds patient data: keep it as you keep the repository. A large repository takes a while.',
+    dumpConfirm: 'Dump repository',
+    load: 'Load…',
+    loadTitle: 'Load an archive into this repository?',
+    loadLine:
+        'The CDR reads the archive at the location you name and adds what it holds. It leaves out an EHR whose id this repository already has.',
+    loadConfirm: 'Load archive',
+    location: 'Location on the CDR',
+    locationLine: "A folder on the CDR server's file system, not on your computer.",
+    format: 'Content',
+    compression: 'Container',
+    loose: 'Loose files',
+    archiveRole: "Needs the CDR's admin API and its ADMIN role.",
+    dumped: 'The CDR dumped every EHR to {at}.',
+    loaded: 'The CDR loaded the whole archive at {at}.',
+    leftOut: 'Left out: {count}. Everything else is done.',
+    leftOutCaption: 'What the CDR left out',
+    entity: 'Entity',
+    reason: 'Why',
+    noReason: 'The CDR gives no reason.',
+    stillRuns:
+        'The viewer has no answer. The CDR may still be busy with it: look at the location or the counts before you start again.',
+    refusals: {
+        'dump-400': 'The CDR does not take this location, content or container.',
+        'dump-405': 'The admin API of this CDR is off.',
+        'dump-500': 'The CDR could not write to this location.',
+        'load-400': 'The archive at this location is damaged or incomplete, or holds media this CDR has no store for.',
+        'load-405': 'The admin API of this CDR is off.',
+        'load-500': 'This location holds no archive, or the CDR may not read it.',
+    } as Record<string, string>,
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

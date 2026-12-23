@@ -42,6 +42,7 @@ pub mod party_offers;
 pub mod patients;
 pub mod preferences;
 pub mod record;
+pub mod repository;
 pub mod retention;
 pub mod server;
 pub mod status;

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { aql, fixture, get, json, post, put, read, type Answer } from '../answer.ts';
+import { aql, fixture, get, json, post, problem, put, read, type Answer } from '../answer.ts';
 
 /** One party of the invented list, as much of it as the stub reads. */
 type Party = {
@@ -61,6 +61,14 @@ function demographicParty(kind: string, uid: string): unknown {
     return carer.uid.value.startsWith(`${uid}::`) ? carer : undefined;
 }
 
+/** The latest version of the party `uid`, as its `VERSIONED_PARTY` answers it, or null. */
+function latestVersion(uid: string): unknown {
+    const party = demographicParty('person', uid) ?? demographicParty('group', uid);
+    return party
+        ? { ...read<Record<string, unknown>>('party-version.json'), uid: (party as Party).uid, data: party }
+        : null;
+}
+
 /** What a write of a party answers: the invented ward, which the party page then reads. */
 const ward = () => demographicParty('group', '1f00aa00-0000-4000-8000-000000000002');
 
@@ -70,6 +78,7 @@ const ward = () => demographicParty('group', '1f00aa00-0000-4000-8000-0000000000
  * `3c00cc00-`, are its own page's.
  */
 export const answers: Answer[] = [
+    post('extensions/v1/admin/party/binding-key', problem({ status: 409, title: 'Conflict' })),
     aql(
         'of the parties',
         (q) => / (VERSION v CONTAINS|FROM) (PARTY|PERSON|ORGANISATION|GROUP|AGENT|ROLE) p/.test(q),
@@ -78,6 +87,10 @@ export const answers: Answer[] = [
     get(/openehr\/v1\/demographic\/(person|organisation|group|agent|role)\/(?!3c00cc00-)([0-9a-f-]+)/, ({ parts }) => {
         const party = demographicParty(parts[0] ?? '', parts[1] ?? '');
         return party ? json(party) : json({ message: 'the stub CDR holds no such party' }, 404);
+    }),
+    get(/openehr\/v1\/demographic\/versioned_party\/([0-9a-f-]+)\/version/, ({ parts }) => {
+        const version = latestVersion(parts[0] ?? '');
+        return version ? json(version) : json({ message: 'the stub CDR holds no such party' }, 404);
     }),
     get(
         /openehr\/v1\/demographic\/versioned_party\/(?!3c00cc00-)[0-9a-f-]+\/revision_history/,

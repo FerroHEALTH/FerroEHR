@@ -36,6 +36,33 @@ export const party = {
     by: 'By',
     versionsNote: 'Parties are versioned like compositions; an older version stays readable.',
     logged: 'Your view of this party is logged.',
+    archive: 'Archive…',
+    restore: 'Restore from archive…',
+    archiveTitle: 'Archive this party?',
+    archiveLine: 'The CDR moves the party to its archival storage. Reads still serve it; queries no longer find it.',
+    archiveConfirm: 'Archive party',
+    restoreTitle: 'Restore this party?',
+    restoreLine: 'The CDR brings the party back from its archival storage, so queries find it again.',
+    restoreConfirm: 'Restore party',
+    adminRole: "Needs the CDR's admin API and its ADMIN role.",
+    rekey: 'Change binding key…',
+    rekeyTitle: 'Change the binding key?',
+    rekeyLine:
+        'The binding key ties a login to this person. After the change a login with the new key is this person, and one with the old key no longer is.',
+    rekeyConfirm: 'Change key',
+    rekeyIssuer: 'Issuer',
+    rekeyIssuerLine: "The identity provider, as the CDR's configuration names it.",
+    rekeyIssuerError: 'Name the issuer.',
+    rekeyKey: 'Id at the issuer',
+    rekeyKeyLine: 'The id the issuer gives this person. Check it: whoever logs in with it is taken for this person.',
+    rekeyKeyError: 'Give the id.',
+    rekeyRefusals: {
+        '403': 'You need the ADMIN role, and you cannot bind your own login.',
+        '404': 'The CDR holds no such person.',
+        '405': 'The admin API of this CDR is off.',
+        '409': 'This person has no key of that issuer, or the new key belongs to someone else.',
+        '422': 'The CDR does not take this issuer or id.',
+    } as Record<string, string>,
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

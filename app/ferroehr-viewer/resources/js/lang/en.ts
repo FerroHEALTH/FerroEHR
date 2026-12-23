@@ -43,9 +43,12 @@ const shell = {
         review: 'Review',
     },
     notices: {
+        bindingKeyChanged: 'The binding key is changed.',
         ehrArchived: 'The CDR archived the EHR.',
         ehrDeleted: 'The CDR deleted the EHR.',
         ehrRestored: 'The CDR restored the EHR from its archive.',
+        partyArchived: 'The CDR archived the party.',
+        partyRestored: 'The CDR restored the party from its archive.',
         pageExpired: 'The page expired. Please try again.',
     } as Record<string, string>,
     shortcuts: {
