@@ -63,6 +63,7 @@ pub fn web(route: &mut Router) {
         handlers::integrity::routes(route);
         handlers::justification::routes(route);
         handlers::launch::routes(route);
+        handlers::disposal_hold::routes(route);
         handlers::marks::routes(route);
         handlers::parties::routes(route);
         handlers::party::routes(route);

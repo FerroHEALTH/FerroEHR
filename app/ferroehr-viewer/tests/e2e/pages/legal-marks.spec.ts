@@ -54,3 +54,39 @@ test('a restricted record, which the patient list leaves out, opens its legal ma
     await expect(page.getByRole('button', { name: 'Place a restriction' })).toBeVisible();
     await capture(page, 'record-legal-marks-unlisted');
 });
+
+test('a record held from disposal, and the hold lifted', async ({ page }) => {
+    // A record of its own, which ends as it began for the next project's run.
+    await page.goto('/patients/a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177/legal-marks');
+    await page.getByRole('button', { name: 'Hold from disposal' }).click();
+    const hold = page.getByRole('alertdialog', { name: 'Hold this record from disposal' });
+    await expect(hold.getByLabel('Jurisdiction')).toHaveCount(0);
+    await hold.getByRole('button', { name: 'Place hold' }).click();
+    await expect(hold.getByText('Say why the record is held, in at most 500 characters.')).toBeVisible();
+    await hold.getByLabel('Ground').fill('Legal claim pending');
+    await capture(page, 'record-legal-marks-disposal', { fullPage: false });
+    await hold.getByRole('button', { name: 'Place hold' }).click();
+    await expect(page.getByText('The CDR holds the record from disposal.')).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toBeHidden();
+    await expect(page.getByText(/Legal claim pending$/)).toBeVisible();
+    // The hold keeps the jurisdiction and the anchor.
+    await expect(page.getByText('NL', { exact: true })).toBeVisible();
+    await capture(page, 'record-legal-marks-disposal-held');
+    await page.getByRole('button', { name: 'Lift the hold' }).click();
+    await page.getByRole('button', { name: 'Lift hold' }).click();
+    await expect(page.getByText('The CDR lifted the hold from disposal.')).toBeVisible();
+    await expect(page.getByText(/Legal claim pending$/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Hold from disposal' })).toBeVisible();
+});
+
+test('a hold of a record with no jurisdiction asks for one', async ({ page }) => {
+    await page.goto('/patients/5c0d8e17-3a9f-4b2e-8c7d-6f1e0a2b3368/legal-marks');
+    await page.getByRole('button', { name: 'Hold from disposal' }).click();
+    const hold = page.getByRole('alertdialog', { name: 'Hold this record from disposal' });
+    await expect(hold.getByLabel('Jurisdiction')).toBeVisible();
+    await hold.getByLabel('Jurisdiction').fill('');
+    await hold.getByLabel('Ground').fill('Legal claim pending');
+    await hold.getByRole('button', { name: 'Place hold' }).click();
+    await expect(hold.getByText('Name the jurisdiction the retention rules go by.')).toBeVisible();
+    await capture(page, 'record-legal-marks-disposal-jurisdiction', { fullPage: false });
+});

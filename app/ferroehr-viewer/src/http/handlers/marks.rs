@@ -60,6 +60,7 @@ pub fn routes(route: &mut Router) {
 /// Fails with a `404` when the CDR holds no EHR `ehr_id`.
 pub async fn show(
     cdr: Inject<Cdr>,
+    site: Inject<Site>,
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
@@ -96,26 +97,27 @@ pub async fn show(
             delays => Part::of("access delays", delayed, |read| delays(read, &by_object)),
             retention => Part::of("retention", retained, std::convert::identity),
             compositions => choices,
+            territory => &site.territory,
             now => jiff::Timestamp::now().to_string(),
         },
     ))
 }
 
 /// The answer to a write the CDR took: back to the marks with `notice`.
-fn done(ehr_id: Uuid, notice: &'static str) -> Redirect {
+pub(crate) fn done(ehr_id: Uuid, notice: &'static str) -> Redirect {
     Redirect::to(format!("/patients/{ehr_id}/legal-marks")).with(NOTICE, notice)
 }
 
 /// The answer to a write the CDR refused or failed: the form comes back with
 /// the failure's code under `cdr`.
-fn refused(write: &'static str, error: &CdrError) -> laravel::Result<Redirect> {
+pub(crate) fn refused(write: &'static str, error: &CdrError) -> laravel::Result<Redirect> {
     let failure = error.failure();
     tracing::warn!(write, kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
     invalid!(cdr => failure.to_string());
 }
 
 /// `text` trimmed, when it is not empty and at most [`MOST_CHARACTERS`] long.
-fn written(text: Option<String>) -> Option<String> {
+pub(crate) fn written(text: Option<String>) -> Option<String> {
     text.map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty() && text.chars().count() <= MOST_CHARACTERS)
 }

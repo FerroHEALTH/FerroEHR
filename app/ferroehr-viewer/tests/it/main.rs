@@ -55,6 +55,8 @@ mod contributions;
 mod dashboard;
 #[cfg(test)]
 mod directory;
+#[cfg(test)]
+mod disposal_hold;
 mod edited;
 #[cfg(test)]
 mod ehrs;

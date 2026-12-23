@@ -25,6 +25,7 @@ pub mod contribute;
 pub mod contributions;
 pub mod dashboard;
 pub mod directory;
+pub mod disposal_hold;
 pub mod ehrs;
 pub mod errors;
 pub mod give;

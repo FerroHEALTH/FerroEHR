@@ -25,6 +25,7 @@ import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { HoldComposition } from '@/components/HoldComposition';
+import { HoldDisposal } from '@/components/HoldDisposal';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
@@ -69,6 +70,8 @@ type Props = {
     delays: Part<DelayRow[]>;
     retention: Part<RetentionFacts>;
     compositions: MarkChoice[];
+    /** The site's country, offered for a record without a jurisdiction. */
+    territory: string | null;
     now: string;
 };
 
@@ -258,7 +261,7 @@ function Confirmed({
 
 /** What is open on the page: none, a dialog, or the confirmation of one row's write. */
 type Open =
-    | { dialog: 'none' | 'place' | 'object' | 'hold' }
+    | { dialog: 'none' | 'place' | 'object' | 'hold' | 'disposal' | 'liftDisposal' }
     | { dialog: 'lift'; covers: string }
     | { dialog: 'release'; covers: string };
 
@@ -275,6 +278,7 @@ export default function RecordLegalMarks({
     delays,
     retention,
     compositions,
+    territory,
     now,
 }: Readonly<Props>) {
     const t = useViewerMessages().legalMarks;
@@ -476,7 +480,21 @@ export default function RecordLegalMarks({
                         />
                     )}
                 </Mark>
-                <Mark title={t.retention} line={t.retentionLine}>
+                <Mark
+                    title={t.retention}
+                    line={t.retentionLine}
+                    action={
+                        retention.state === 'failed' ? undefined : retention.value.hold ? (
+                            <Button variant="outline" onClick={() => setOpen({ dialog: 'liftDisposal' })}>
+                                {t.liftDisposal}
+                            </Button>
+                        ) : (
+                            <Button variant="outline" onClick={() => setOpen({ dialog: 'disposal' })}>
+                                {t.holdDisposal}
+                            </Button>
+                        )
+                    }
+                >
                     {retention.state === 'failed' ? (
                         <FailureNote failure={retention.failure} />
                     ) : (
@@ -528,6 +546,25 @@ export default function RecordLegalMarks({
                 compositions={compositions}
                 label={choice}
                 open={open.dialog === 'hold'}
+                onOpenChange={closed}
+            />
+            {retention.state === 'read' ? (
+                <HoldDisposal
+                    ehrId={ehrId}
+                    jurisdiction={retention.value.jurisdiction}
+                    territory={territory}
+                    open={open.dialog === 'disposal'}
+                    onOpenChange={closed}
+                />
+            ) : null}
+            <Confirmed
+                href={`${base}/disposal-hold/lift`}
+                covers=""
+                title={t.liftDisposalTitle}
+                line={t.liftDisposalLine}
+                confirm={t.liftDisposalConfirm}
+                destructive
+                open={open.dialog === 'liftDisposal'}
                 onOpenChange={closed}
             />
             {open.dialog === 'lift' ? (
