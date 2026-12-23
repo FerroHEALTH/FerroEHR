@@ -37,6 +37,16 @@ pub enum Path {
     Team,
 }
 
+impl Path {
+    /// How a target of the class `class` holds a relationship.
+    pub(crate) fn of(class: &str) -> Self {
+        match class {
+            "GROUP" | "ORGANISATION" => Self::Team,
+            _ => Self::Direct,
+        }
+    }
+}
+
 /// Where the relationship stands on the day the list is read for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -114,54 +124,69 @@ fn day(value: &str) -> Option<Date> {
     value.get(..10).and_then(|day| day.parse().ok())
 }
 
+/// The `care_role` element of `relationship`.
+pub(crate) fn role_of(relationship: &PartyRelationship) -> Option<Role> {
+    let element = element(relationship.details.as_ref(), "care_role")?;
+    match element.value.as_deref()? {
+        DataValue::DvText(value) => Some(Role {
+            text: text(value).to_owned(),
+            code: code_of(value).map(str::to_owned),
+        }),
+        _ => None,
+    }
+}
+
+/// The first and last days `relationship` holds, `None` for an open bound.
+pub(crate) fn days_of(relationship: &PartyRelationship) -> (Option<String>, Option<String>) {
+    let validity = relationship.time_validity.as_deref();
+    (
+        validity
+            .and_then(|validity| validity.lower.as_ref())
+            .map(|date| date.value.clone()),
+        validity
+            .filter(|validity| !validity.upper_unbounded)
+            .and_then(|validity| validity.upper.as_ref())
+            .map(|date| date.value.clone()),
+    )
+}
+
+/// Where `relationship` stands on the day `on`.
+pub(crate) fn state_on(relationship: &PartyRelationship, on: Date) -> State {
+    let (from, until) = days_of(relationship);
+    // NOTE: draft access control package, Care Relationships: time_validity bounds the care
+    // in days, so a relationship is live on each day from its lower to its upper bound.
+    // An excluded last day is the first one it no longer holds, as an ended relationship has.
+    let closed = relationship
+        .time_validity
+        .as_deref()
+        .is_some_and(|validity| !validity.upper_included);
+    match (
+        from.as_deref().and_then(day),
+        until.as_deref().and_then(day),
+    ) {
+        (Some(start), _) if start > on => State::Planned,
+        (_, Some(end)) if end < on || (closed && end == on) => State::Ended,
+        _ => State::Live,
+    }
+}
+
 impl Row {
     /// The row of `relationship` on the day `on`, its carer named by
     /// `carer`.
     #[must_use]
     pub fn of(relationship: &PartyRelationship, carer: Part<String>, on: Date) -> Self {
-        let role = element(relationship.details.as_ref(), "care_role").and_then(|element| {
-            match element.value.as_deref()? {
-                DataValue::DvText(value) => Some(Role {
-                    text: text(value).to_owned(),
-                    code: code_of(value).map(str::to_owned),
-                }),
-                _ => None,
-            }
-        });
-        let validity = relationship.time_validity.as_deref();
-        let from = validity
-            .and_then(|validity| validity.lower.as_ref())
-            .map(|date| date.value.clone());
-        let until = validity
-            .filter(|validity| !validity.upper_unbounded)
-            .and_then(|validity| validity.upper.as_ref())
-            .map(|date| date.value.clone());
-        // NOTE: draft access control package, Care Relationships: time_validity bounds the care
-        // in days, so a relationship is live on each day from its lower to its upper bound.
-        // An excluded last day is the first one it no longer holds, as an ended relationship has.
-        let closed = validity.is_some_and(|validity| !validity.upper_included);
-        let state = match (
-            from.as_deref().and_then(day),
-            until.as_deref().and_then(day),
-        ) {
-            (Some(start), _) if start > on => State::Planned,
-            (_, Some(end)) if end < on || (closed && end == on) => State::Ended,
-            _ => State::Live,
-        };
+        let (from, until) = days_of(relationship);
         let kind = relationship.target.r#type.clone();
-        let path = match kind.as_str() {
-            "GROUP" | "ORGANISATION" => Path::Team,
-            _ => Path::Direct,
-        };
+        let path = Path::of(&kind);
         Self {
             uid: relationship.uid.as_ref().map(|uid| uid.value().to_owned()),
             carer,
             kind,
-            role,
+            role: role_of(relationship),
             from,
             until,
             path,
-            state,
+            state: state_on(relationship, on),
         }
     }
 }

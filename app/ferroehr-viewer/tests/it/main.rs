@@ -73,6 +73,8 @@ mod parties;
 #[cfg(test)]
 mod party;
 #[cfg(test)]
+mod party_care;
+#[cfg(test)]
 mod party_form;
 #[cfg(test)]
 mod patients;

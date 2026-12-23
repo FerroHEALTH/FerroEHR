@@ -72,6 +72,12 @@ impl Rows {
     }
 }
 
+/// The memberships of the care team or unit `$team`.
+const MEMBERSHIPS: &str = "SELECT r FROM PARTY_RELATIONSHIP r \
+     WHERE r/target/id/value = $team \
+     AND r/name/defining_code/terminology_id/value = 'openehr_access' \
+     AND r/name/defining_code/code_string = 'member_of'";
+
 /// The most parties one query names.
 pub const MOST_NAMED: usize = 50;
 
@@ -235,8 +241,35 @@ impl Cdr {
         if rows.limit == 0 {
             return Ok(Vec::new());
         }
-        let parameters = BTreeMap::from([("party", uid.to_string())]);
-        self.query(credential, Scope::Population, &rows.of(APART), &parameters)
+        self.stored_apart(credential, &rows.of(APART), ("party", uid.to_string()))
+            .await
+    }
+
+    /// Reads the memberships of the care team or unit `team`, ended ones too.
+    ///
+    /// # Errors
+    /// As [`Self::relationships_apart`].
+    pub async fn memberships(
+        &self,
+        credential: &Credential,
+        team: &str,
+    ) -> Result<Vec<PartyRelationship>, CdrError> {
+        self.stored_apart(credential, MEMBERSHIPS, ("team", team.to_owned()))
+            .await
+    }
+
+    /// The relationships `aql` answers for its one `parameter`, one a row.
+    ///
+    /// # Errors
+    /// As [`Self::relationships_apart`].
+    async fn stored_apart(
+        &self,
+        credential: &Credential,
+        aql: &str,
+        parameter: (&str, String),
+    ) -> Result<Vec<PartyRelationship>, CdrError> {
+        let parameters = BTreeMap::from([parameter]);
+        self.query(credential, Scope::Population, aql, &parameters)
             .await?
             .rows
             .iter()
@@ -310,7 +343,7 @@ impl Cdr {
 mod tests {
     use openehr_query::parser::parse_str;
 
-    use super::{APART, APART_OF, ONE, Rows, SOURCES, SOURCES_COUNT};
+    use super::{APART, APART_OF, MEMBERSHIPS, ONE, Rows, SOURCES, SOURCES_COUNT};
 
     #[test]
     fn every_party_page_query_parses() {
@@ -320,6 +353,7 @@ mod tests {
         };
         for aql in [
             ONE,
+            MEMBERSHIPS,
             SOURCES_COUNT,
             rows.of(SOURCES).as_str(),
             rows.of(APART).as_str(),

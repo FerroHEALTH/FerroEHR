@@ -46,6 +46,20 @@ export const party: typeof en.party = {
     by: 'Door',
     versionsNote: 'Partijen hebben versies zoals composities; een oudere versie blijft leesbaar.',
     logged: 'Uw inzage van deze partij wordt gelogd.',
+    care: 'Zorg',
+    careCaption: 'De zorgrelaties die deze partij bereiken',
+    careOfTeam: 'Patiënten voor wie deze partij vandaag zorgt. De leden hebben deze zorgrelaties.',
+    careOfCarer: 'Patiënten voor wie deze partij vandaag zorgt, zelf of als lid van een team.',
+    careLogged: 'Uw inzage van deze lijst wordt gelogd voor elke patiënt erop.',
+    patient: 'Patiënt',
+    careRole: 'Zorgrol',
+    since: 'Sinds',
+    members: 'Leden',
+    memberCount: { one: '{count} lid', other: '{count} leden' },
+    heldBy: 'Via',
+    heldDirectly: 'Deze partij zelf',
+    noCare: 'Geen zorgrelatie die u mag lezen bereikt deze partij vandaag.',
+    noMoreCare: 'Geen zorgrelaties meer.',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

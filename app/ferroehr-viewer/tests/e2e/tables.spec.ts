@@ -11,6 +11,7 @@ const PAGES: [string, string][] = [
     ['parties', '/parties'],
     ['party', '/parties/1f00aa00-0000-4000-8000-000000000002/relationships'],
     ['party-details', '/parties/1f00aa00-0000-4000-8000-000000000002'],
+    ['party-care', '/parties/1f00aa00-0000-4000-8000-000000000002/care'],
     ['archetypes', '/archetypes'],
     ['archetype', '/archetypes/openEHR-EHR-OBSERVATION.blood_pressure.v2'],
     ['templates', '/templates'],

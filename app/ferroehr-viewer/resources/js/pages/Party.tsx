@@ -34,6 +34,7 @@ import { PencilIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { PartyCare, type CareList } from '@/components/PartyCare';
 import { useViewerMessages } from '@/lang';
 import { fill, initials } from '@/lib/format';
 import { partyHref, revealIdentifier } from '@/lib/party';
@@ -89,10 +90,11 @@ type Details = {
 
 /** The page's props (`views::party::PartyPage`). */
 type PartyProps = {
-    tab: 'relationships' | 'details';
+    tab: 'relationships' | 'details' | 'care';
     header: Part<Header>;
     relationships: Part<RelationshipList> | null;
     details: Details | null;
+    care: Part<CareList> | null;
 };
 
 /** A column: its title, whether it holds short values on one line, and whether a phone writes it under the first cell. */
@@ -341,7 +343,7 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
     );
 }
 
-/** A party of the demographic store: its header, and its relationships or its details. */
+/** A party of the demographic store: its header, and its relationships, its details or the records it cares for. */
 export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
     const t = useViewerMessages().party;
     if (party.header.state === 'failed') {
@@ -372,11 +374,17 @@ export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
                             href: partyHref(header.uid, 'relationships'),
                             isActive: party.tab === 'relationships',
                         },
+                        {
+                            title: t.care,
+                            href: partyHref(header.uid, 'care'),
+                            isActive: party.tab === 'care',
+                        },
                     ]}
                 />
                 {party.relationships ? <Relationships uid={header.uid} part={party.relationships} /> : null}
                 {party.details ? <DetailsTab details={party.details} person={header.kind === 'PERSON'} /> : null}
-                <LoggedNote>{t.logged}</LoggedNote>
+                {party.care ? <PartyCare uid={header.uid} kind={header.kind} part={party.care} /> : null}
+                <LoggedNote>{party.tab === 'care' ? t.careLogged : t.logged}</LoggedNote>
             </div>
         </>
     );

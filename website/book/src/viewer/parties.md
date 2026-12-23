@@ -84,6 +84,19 @@ last day.
 
 [The same page in the dark theme](img/person-dark.png)
 
+**Care** (`/parties/{uid}/care`) lists the patients the party cares for
+today: each care relationship that reaches it as carer, with the patient, the
+care role and the first day. The list is
+`GET /ferroehr/rest/extensions/v1/care_relationship?carer={uid}`, a page at a
+time by `offset` and `fetch`, and holds only the relationships you may read.
+The CDR gives no total, so the pager offers the next page while the page is
+full. On a group or an organisation, **Members** counts the persons whose
+membership (a `PARTY_RELATIONSHIP` coded `member_of`) holds today. On any
+other party, **Held by** says whether the party holds the relationship itself
+or through a team, with that team's members. A patient's identifier is masked
+with **Reveal**. The CDR writes an access-log entry for each patient on the
+page.
+
 ## A new party and editing one
 
 **New party** above the list opens `/parties/new`. Choose the kind, then

@@ -26,6 +26,7 @@ use crate::cdr::party::Rows;
 use crate::views::composition::Revision;
 use crate::views::part::Part;
 use crate::views::parties::last_of;
+use crate::views::party_care::CareList;
 use crate::views::patients::Window;
 
 /// What every tab of a party page shows above it.
@@ -156,6 +157,8 @@ pub enum Tab {
     Relationships,
     /// The details.
     Details,
+    /// The records it cares for.
+    Care,
 }
 
 /// A party page.
@@ -170,6 +173,22 @@ pub struct PartyPage {
     pub relationships: Option<Part<RelationshipList>>,
     /// The details, on their tab.
     pub details: Option<Details>,
+    /// The care relationships that reach the party, on their tab.
+    pub care: Option<Part<CareList>>,
+}
+
+impl PartyPage {
+    /// The page of `tab` under `header`, with none of the tabs' parts.
+    #[must_use]
+    pub fn new(tab: Tab, header: Part<Header>) -> Self {
+        Self {
+            tab,
+            header,
+            relationships: None,
+            details: None,
+            care: None,
+        }
+    }
 }
 
 /// The text of `value`, or `None` for a value the page does not write.

@@ -42,7 +42,13 @@ function partyPage(aql: string, parameters: Record<string, string>) {
         }
         // The access policy names its parties from their own fixture.
         const policy = read<Record<string, { rows: [Party][] }>>('named-parties.json');
-        return { columns: set.columns, rows: [...named, ...ids.flatMap((id) => policy[id]?.rows ?? [])] };
+        // The patients of the Care tab stand outside the party list.
+        const { patients } = read<{ patients: Party[] }>('party-care.json');
+        const cared = patients.filter((one) => ids.some((id) => one.uid.value.startsWith(`${id}::`)));
+        return {
+            columns: set.columns,
+            rows: [...named, ...ids.flatMap((id) => policy[id]?.rows ?? []), ...cared.map((one) => [one])],
+        };
     }
     const rows = set.rows.filter(([party]) => {
         const words = (party.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');
@@ -112,6 +118,18 @@ export const answers: Answer[] = [
                 rows: held
                     .filter((one) => sources.includes(one.source.id.value))
                     .map((one) => [one.uid.value, one.source.id.value]),
+            });
+        },
+    ),
+    aql(
+        'of the members of a team',
+        (q) => q.includes('FROM PARTY_RELATIONSHIP r') && q.includes("'member_of'"),
+        (asked) => {
+            const team = asked.aql?.parameters.team;
+            const { memberships } = read<{ memberships: { target: { id: { value: string } } }[] }>('party-care.json');
+            return json({
+                columns: [{ name: '#0', path: 'r' }],
+                rows: memberships.filter((one) => one.target.id.value === team).map((one) => [one]),
             });
         },
     ),

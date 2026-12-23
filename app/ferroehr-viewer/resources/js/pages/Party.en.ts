@@ -44,6 +44,20 @@ export const party = {
     by: 'By',
     versionsNote: 'Parties are versioned like compositions; an older version stays readable.',
     logged: 'Your view of this party is logged.',
+    care: 'Care',
+    careCaption: 'The care relationships that reach this party',
+    careOfTeam: 'Patients this party cares for today. Its members hold these care relationships.',
+    careOfCarer: 'Patients this party cares for today, itself or as a member of a team.',
+    careLogged: 'Your view of this list is logged for each patient on it.',
+    patient: 'Patient',
+    careRole: 'Care role',
+    since: 'Since',
+    members: 'Members',
+    memberCount: { one: '{count} member', other: '{count} members' },
+    heldBy: 'Held by',
+    heldDirectly: 'This party itself',
+    noCare: 'No care relationship you may read reaches this party today.',
+    noMoreCare: 'No more care relationships.',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */
