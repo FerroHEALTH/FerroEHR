@@ -113,7 +113,7 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
                 row.original.uid ? (
                     <Link
                         href={compositionHref(row.original.ehrId, row.original.uid)}
-                        className="decoration-border font-medium underline underline-offset-3 hover:decoration-current"
+                        className="decoration-border inline-flex min-h-6 items-center font-medium underline underline-offset-3 hover:decoration-current"
                     >
                         {row.original.name ?? t.unnamed}
                     </Link>
@@ -175,6 +175,7 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
                     }
                     sorting={[]}
                     optionalColumns={['start', 'composer', 'version']}
+                    hiddenColumns={[]}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(narrowing, index, size)}
                     search={{

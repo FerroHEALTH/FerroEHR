@@ -13,6 +13,7 @@ import {
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { DefinitionId } from '@/components/DefinitionId';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted } from '@/lib/format';
@@ -66,7 +67,7 @@ export default function TemplatesPage({ templates }: Readonly<{ templates: Templ
             enableSorting: false,
             cell: ({ row }) => (
                 <Link href={templateHref(row.original.id)} className="font-mono text-sm font-medium hover:underline">
-                    {row.original.id}
+                    <DefinitionId id={row.original.id} />
                 </Link>
             ),
         },
@@ -163,6 +164,7 @@ export default function TemplatesPage({ templates }: Readonly<{ templates: Templ
                     }
                     rowActions={(row) => [{ id: 'open', label: t.open, href: templateHref(row.id) }]}
                     optionalColumns={['concept', 'archetypes', 'compositions', 'uploaded']}
+                    hiddenColumns={[]}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
                     empty={
