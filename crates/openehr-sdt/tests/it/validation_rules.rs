@@ -1344,15 +1344,13 @@ fn closed_world_rejects_foreign_content() {
         {"_type": "OBSERVATION", "archetype_node_id": "openEHR-EHR-OBSERVATION.foreign.v1",
          "name": {"_type": "DV_TEXT", "value": "o"}}
     ]});
-    // the closed-world admission rule (scope amendment, B2 close): an unmatched
-    // *archetype-rooted* child is tolerated (the flat OPT does not enumerate
-    // the full slot-fill universe; the CNF corpus itself commits such ENTRYs).
-    let msgs = walk_only(&inst, &root);
-    assert!(
-        msgs.is_empty(),
-        "foreign archetype-rooted content is tolerated (the closed-world admission rule), got {msgs:?}"
+    // AOM 1.4 `c_attribute.adoc`: `any_allowed` holds only where `children` is empty.
+    assert_eq!(
+        kinds(&walk_only(&inst, &root)),
+        vec![ValidationKind::Unexpected],
+        "an archetype the template does not name, where it leaves no slot open"
     );
-    // At-coded children remain closed: an at-coded child matching no sibling
+    // An at-coded child matching no sibling
     // constraint is rejected (closed-world rule 1).
     let at_foreign = json!({"_type": "COMPOSITION", "archetype_node_id": "x", "content": [
         {"_type": "SECTION", "archetype_node_id": "at0099",
