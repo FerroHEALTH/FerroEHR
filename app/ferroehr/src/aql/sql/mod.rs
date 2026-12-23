@@ -56,6 +56,7 @@ pub mod shape;
 mod shared_walk;
 mod stream;
 mod value;
+mod version_source;
 
 use crate::db::iden::{Ehr, Node};
 use crate::ids::EhrId;
