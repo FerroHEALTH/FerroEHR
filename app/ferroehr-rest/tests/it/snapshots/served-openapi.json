@@ -6566,6 +6566,121 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "definition-archetype"
+        ],
+        "summary": "Store an ADL 2 source archetype (`POST /definition/archetype/adl2`).",
+        "description": "**Our own extension: no ITS-REST operation governs this** (module\ndocs). It takes an `AUTHORED_ARCHETYPE` only (AM AOM2 §Archetypes); a\ntemplate, template overlay or operational template goes to the released\n`/definition/template/adl2` upload. The `openehr-adl` engine judges the\nsource as the template upload does.",
+        "operationId": "definition_archetype_adl2_upload",
+        "parameters": [
+          {
+            "name": "Content-Type",
+            "in": "header",
+            "description": "`text/plain`: ADL 2 source text (the only body form this route accepts). An absent header declares nothing to refuse and reads as ADL text.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "example": "text/plain"
+          }
+        ],
+        "requestBody": {
+          "description": "ADL 2 source of an authored archetype. The `ARCHETYPE_HRID` is read out of the source's own header: the client names the resource.",
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Stored. The body is the stored `ARCHETYPE_HRID`.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`<base_path>/definition/archetype/adl2/<archetype_id>`: the URL of the stored archetype."
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0"
+              }
+            }
+          },
+          "400": {
+            "description": "The source does not parse as ADL 2.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated (auth enabled, no valid principal). Refused before the body is read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated principal carries the configured read-only role: this route writes the definition store.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An artefact with the same HRID, in any case, is already stored. A stored ADL 2 artefact is never replaced.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request declares a `Content-Type` other than `text/plain`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The source is a template, template overlay or operational template, which this route does not store, or it fails the AOM2 validity rules (the rule codes are carried as the violations).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/ferroehr/rest/extensions/v1/definition/archetype/adl2/count": {
@@ -6680,6 +6795,60 @@
           },
           "406": {
             "description": "The list is served as `application/json` only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/definition/archetype/adl2/{archetype_id}": {
+      "get": {
+        "tags": [
+          "definition-archetype"
+        ],
+        "summary": "Retrieve one ADL 2 source archetype\n(`GET /definition/archetype/adl2/{archetype_id}`).",
+        "description": "**Our own extension: no ITS-REST operation governs this** (module\ndocs). It serves authored archetypes only; a template's source is read\nfrom the released `/definition/template/adl2/{template_id}`.",
+        "operationId": "definition_archetype_adl2_get",
+        "parameters": [
+          {
+            "name": "archetype_id",
+            "in": "path",
+            "description": "The full `ARCHETYPE_HRID`. Matched case-insensitively: BASE `master05` §\"Composite Identifiers and Case\".",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored ADL 2 source, byte-for-byte as uploaded, as `text/plain`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No archetype with that HRID; a template's HRID is no archetype's either.",
             "content": {
               "application/problem+json": {
                 "schema": {
