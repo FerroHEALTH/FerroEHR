@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 //! Emits what Help's About states of this build (`src/about.rs`): its commit,
-//! its date, the changelog's summary of its release and the versions of the
-//! components it is built on, read from the repository's committed lockfiles.
+//! its date, what is new in its release and the versions of the components it
+//! is built on, read from the repository's committed files.
 //!
-//! A component this script cannot find stops the build: the generated source
-//! carries a `compile_error!` naming what went wrong, so About never states a
-//! version with no source.
+//! A component this script cannot find, or a release lead written for another
+//! version, stops the build: the generated source carries a `compile_error!`
+//! naming what went wrong, so Help never states what has no source.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ fn main() {
         Err(reason) => format!(
             "compile_error!({reason:?});\n\
              /// The build this script could not read.\n\
-             const ABOUT: About = About {{ commit: \"\", built: \"\", notes: \"\", components: &[] }};\n"
+             const ABOUT: About = About {{ commit: \"\", built: \"\", notes: &[], components: &[] }};\n"
         ),
     };
     let path = Path::new(&out_dir).join("about.rs");
@@ -67,7 +67,7 @@ fn about(root: &Path) -> Result<String, String> {
     };
     let release = std::env::var("CARGO_PKG_VERSION")
         .map_err(|error| format!("cargo sets CARGO_PKG_VERSION: {error}"))?;
-    let notes = summary(&read(root, "CHANGELOG.md")?, &release);
+    let notes = news(&read(root, "RELEASE_LEAD.md")?, &release)?;
     let mut components = String::new();
     for (name, file) in COMPONENTS {
         let version = if file.ends_with("Cargo.lock") {
@@ -86,30 +86,72 @@ fn about(root: &Path) -> Result<String, String> {
          const ABOUT: About = About {{\n\
          \x20   commit: {:?},\n\
          \x20   built: {built:?},\n\
-         \x20   notes: {notes:?},\n\
+         \x20   notes: &{notes:?},\n\
          \x20   components: &[\n{components}    ],\n\
          }};\n",
         commit.trim()
     ))
 }
 
-/// The summary paragraph under the changelog's heading for `release`, on
-/// one line, or nothing when the changelog has no such heading yet.
-fn summary(changelog: &str, release: &str) -> String {
-    let heading = format!("## [{release}]");
-    let mut lines = changelog
-        .lines()
-        .skip_while(|line| !line.starts_with(&heading))
-        .skip(1)
-        .skip_while(|line| line.trim().is_empty());
-    let mut paragraph = Vec::new();
-    for line in lines.by_ref() {
-        if line.trim().is_empty() || line.starts_with('#') {
+/// What is new in `release`: the items of the first list of its lead, as plain
+/// text. The release PR writes the lead (docs/release.md).
+fn news(lead: &str, release: &str) -> Result<Vec<String>, String> {
+    let mut lines = lead.lines();
+    let heading = lines.next().unwrap_or_default();
+    if heading != format!("# {release}") {
+        return Err(format!(
+            "RELEASE_LEAD.md opens with {heading:?} and this is release {release}: \
+             the release PR writes the lead of its release (docs/release.md)."
+        ));
+    }
+    let mut items: Vec<String> = Vec::new();
+    for line in lines {
+        if let Some(item) = line.strip_prefix("- ") {
+            items.push(item.trim().to_owned());
+        } else if let (Some(item), true) = (items.last_mut(), line.starts_with("  ")) {
+            item.push(' ');
+            item.push_str(line.trim());
+        } else if !items.is_empty() && !line.trim().is_empty() {
             break;
         }
-        paragraph.push(line.trim());
     }
-    paragraph.join(" ")
+    if items.is_empty() {
+        return Err(format!(
+            "RELEASE_LEAD.md lists nothing that is new in {release}."
+        ));
+    }
+    Ok(items.iter().map(|item| plain(item)).collect())
+}
+
+/// `item` without its Markdown marks and issue numbers: a link keeps its text.
+fn plain(item: &str) -> String {
+    let mut out = String::new();
+    let mut rest = item;
+    while let Some((before, group)) = rest.split_once('(') {
+        let Some((inside, after)) = group.split_once(')') else {
+            break;
+        };
+        rest = after;
+        if let Some((head, text)) = before.strip_suffix(']').and_then(|b| b.rsplit_once('[')) {
+            out.push_str(head);
+            out.push_str(text);
+            continue;
+        }
+        let kept: Vec<&str> = inside
+            .split(", ")
+            .filter(|part| !part.starts_with('#'))
+            .collect();
+        if kept.is_empty() {
+            out.push_str(before.trim_end());
+        } else {
+            out.push_str(before);
+            out.push('(');
+            out.push_str(&kept.join(", "));
+            out.push(')');
+        }
+    }
+    out.push_str(rest);
+    out.replace("**", "").replace('`', "")
 }
 
 /// The version `Cargo.lock` records for the package `name`.

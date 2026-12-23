@@ -270,10 +270,32 @@ release_changes() {
   fi
 }
 
+# release_lead VERSION: the lead the notes of VERSION open with, from
+# RELEASE_LEAD.md: what a user of the release wants to know first. Its heading
+# names the release it was written for, and its first list is what the viewer's
+# help page shows as new (app/ferroehr-viewer/build.rs). No specification
+# governs this: our own design.
+release_lead() {
+  local version="$1" heading
+  heading="$(sed -n 1p RELEASE_LEAD.md 2>/dev/null)"
+  if [[ "$heading" != "# $version" ]]; then
+    echo "::error::RELEASE_LEAD.md opens with '$heading' and not with '# $version'. Write the lead of this release in its release PR (docs/release.md)." >&2
+    return 1
+  fi
+  if ! grep -q '^- ' RELEASE_LEAD.md; then
+    echo "::error::RELEASE_LEAD.md lists nothing that is new in $version." >&2
+    return 1
+  fi
+  tail -n +2 RELEASE_LEAD.md | sed '/./,$!d'
+}
+
 notes() {
-  local tag="$1" out="$2" version="${1#v}" released end url
+  local tag="$1" out="$2" version="${1#v}" released end url lead
+  lead="$(release_lead "$version")" || return 1
   release_changes "$version" "$out" || return 1
   summarise_section "$out" "$(full_list "$tag" "$version")"
+  printf '%s\n\n%s\n' "$lead" "$(sed '/./,$!d' "$out")" >"$out.lead"
+  mv "$out.lead" "$out"
   # CRA Art 13(19) and Annex II point 7: the end of the support commitment, at
   # least month and year, five years from the release date.
   if ! released="$(release_date "$version")" || ! end="$(support_end "$released")"; then
@@ -651,6 +673,14 @@ notes_self_test() {
   printf '\nShort.\n\n### Added\n\n- One.\n' >"$section"
   (cd "$stub" && summarise_section "$section" "$(full_list v9.0.0 9.0.0)")
   expect "a short section is kept whole" "$(grep -c '^- One.$' "$section")" "1"
+  printf '# 9.1.0-rc1\n\nThe lead of this candidate.\n\n- **One** thing is new.\n' >"$stub/RELEASE_LEAD.md"
+  expect "a lead is what stands under its heading" \
+    "$(cd "$stub" && release_lead 9.1.0-rc1)" $'The lead of this candidate.\n\n- **One** thing is new.'
+  expect "a lead of another release is refused" "$(cd "$stub" && release_lead 9.1.0-rc2 2>/dev/null || echo refused)" "refused"
+  printf '# 9.1.0-rc1\n\nNothing.\n' >"$stub/RELEASE_LEAD.md"
+  expect "a lead that lists nothing is refused" "$(cd "$stub" && release_lead 9.1.0-rc1 2>/dev/null || echo refused)" "refused"
+  rm "$stub/RELEASE_LEAD.md"
+  expect "a release without a lead is refused" "$(cd "$stub" && release_lead 9.1.0-rc1 2>/dev/null || echo refused)" "refused"
   rm -rf "${stub:?}"
 }
 

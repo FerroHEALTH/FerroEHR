@@ -61,8 +61,9 @@ optional:
   `## [X.Y.Z] - YYYY-MM-DD` under a fresh empty `[Unreleased]` from the
   fragments in Keep a Changelog order (`--preview` shows it first), moves the
   `[unreleased]` link reference on, adds the version's, and `git rm`s the
-  fragments (the `plan` job refuses a tag that still holds one). Add the
-  release's opening paragraph under the heading by hand. **A pre-release
+  fragments (the `plan` job refuses a tag that still holds one). Every
+  release, a pre-release included, writes its lead in `RELEASE_LEAD.md`, which
+  its notes open with (`docs/release.md`). **A pre-release
   (`vX.Y.Z-rcN`) takes no changelog section and runs no `--assemble`**
   (`--assemble` refuses one, #7981): its PR touches neither `changelog.d/`
   nor `CHANGELOG.md`, the `plan` job composes its notes from the fragments

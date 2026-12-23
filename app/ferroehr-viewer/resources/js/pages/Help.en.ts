@@ -24,7 +24,6 @@ export const help = {
     address: 'Postal address',
     contact: 'Contact',
     website: 'Website',
-    noNotes: 'The changelog has no summary of this release yet.',
     tasks: {
         dashboard: {
             title: 'Read the overview',
