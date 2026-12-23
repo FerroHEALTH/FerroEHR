@@ -114,3 +114,5 @@ mod template_compositions;
 mod template_upload;
 #[cfg(test)]
 mod templates;
+#[cfg(test)]
+mod value_set;

@@ -31,11 +31,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ihe_atna::atna::forwarder::Status;
-#[cfg(feature = "fhir")]
-use ihe_atna::atna::forwarder::{Forwarder, Outbox};
 use sqlx::PgPool;
-#[cfg(feature = "fhir")]
-use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 use super::event::AuditEvent;
@@ -55,6 +51,7 @@ pub(crate) mod inline;
 mod live;
 pub mod reconciler;
 mod records;
+mod sinks;
 
 use background::Background;
 use categories::Classifiers;
@@ -556,56 +553,6 @@ impl DeliveryStatus {
     }
 }
 
-/// Spawns `forwarder` onto the audit runtime as the delivery of `sink`, with
-/// the sampler that moves its delivered and retried counts onto the metrics.
-#[cfg(feature = "fhir")]
-fn deliver<O: Outbox + 'static>(
-    background: &Background,
-    sink: &'static str,
-    forwarder: &Arc<Forwarder<O>>,
-) -> Delivery {
-    let join = background.spawn(Arc::clone(forwarder).run());
-    let reader = Arc::clone(forwarder);
-    let stopper = Arc::clone(forwarder);
-    let sampled = Arc::clone(forwarder);
-    drop(background.spawn(sample(sink, move || sampled.status())));
-    Delivery {
-        sink,
-        status: Arc::new(move || reader.status()),
-        stop: Arc::new(move || stopper.stop()),
-        join,
-    }
-}
-
-/// How often a forwarder's counts move onto the metrics.
-#[cfg(feature = "fhir")]
-const SAMPLE_INTERVAL: Duration = Duration::from_secs(15);
-
-/// Moves the delivered and retried counts of `status` onto
-/// `atna_audit_sent` and `atna_audit_send_failed` as they grow, until the
-/// runtime ends the task.
-#[cfg(feature = "fhir")]
-#[expect(
-    clippy::infinite_loop,
-    reason = "a detached sampler ended by the runtime, as the reaper is"
-)]
-async fn sample(sink: &'static str, status: impl Fn() -> Status + Send + 'static) {
-    let mut seen = status();
-    loop {
-        tokio::time::sleep(SAMPLE_INTERVAL).await;
-        let now = status();
-        let metrics = crate::telemetry::metrics::metrics();
-        let label = [opentelemetry::KeyValue::new("sink", sink)];
-        metrics
-            .atna_audit_sent
-            .add(now.delivered.saturating_sub(seen.delivered), &label);
-        metrics
-            .atna_audit_send_failed
-            .add(now.retries.saturating_sub(seen.retries), &label);
-        seen = now;
-    }
-}
-
 /// The most EHRs whose subject the audit sender memoizes.
 pub const SUBJECTS: u64 = 100_000;
 
@@ -656,56 +603,17 @@ pub async fn start(
         .with_syslog(config.syslog.is_some())
         .with_gathering((&config.store).into())
         .with_render_policy(policy.clone());
+    #[cfg(feature = "fhir")]
+    let store = store.with_destinations(sinks::destinations(&config).await?);
     // NOTE: our own design (#5770), the background work runs on the audit runtime over its own pool.
     let behind = store.with_pool(behind);
     // NOTE: our own design (#6242), a sink's cursor starts before the first record it is owed.
     store.start_cursors().await?;
     warn_unconfigured_sinks(&store).await;
-    #[cfg_attr(
-        not(feature = "fhir"),
-        expect(unused_mut, reason = "a slim build has no sink")
-    )]
-    let mut deliveries = Vec::new();
-    #[cfg_attr(
-        not(feature = "fhir"),
-        expect(unused_mut, reason = "a slim build has no sink")
-    )]
-    let mut woken = Vec::new();
-    #[cfg_attr(
-        not(feature = "fhir"),
-        expect(unused_mut, reason = "a slim build has no sink")
-    )]
-    let mut clearings = Vec::new();
     #[cfg(feature = "fhir")]
-    if let Some(syslog) = &config.syslog {
-        let notify = Arc::new(Notify::new());
-        let (forwarder, clearing) = crate::system_log::syslog::forwarder(
-            syslog,
-            config.server_host.as_deref().unwrap_or_default(),
-            config.source_id(),
-            behind.clone(),
-            Arc::clone(&notify),
-        )
-        .await?;
-        deliveries.push(deliver(&background, "syslog", &forwarder));
-        clearings.extend(clearing);
-        woken.push(notify);
-    }
-    #[cfg(feature = "fhir")]
-    if let Some(fhir_feed) = &config.fhir_feed {
-        use crate::system_log::feed::{StoreOutbox, repository};
-        use crate::system_log::store::delivery::Sink;
-        let arr = repository(fhir_feed)?;
-        let notify = Arc::new(Notify::new());
-        let idle = Duration::max(fhir_feed.poll_interval.get(), Duration::from_millis(100));
-        let outbox = StoreOutbox::new(behind.clone(), Sink::FhirFeed, Arc::clone(&notify), idle);
-        deliveries.push(deliver(
-            &background,
-            "fhir_feed",
-            &Forwarder::fhir_feed_from(outbox, arr),
-        ));
-        woken.push(notify);
-    }
+    let sinks = sinks::start(&background, &config, &behind).await?;
+    #[cfg(not(feature = "fhir"))]
+    let sinks = sinks::Sinks::default();
 
     let CompiledPolicy {
         context: ctx,
@@ -714,7 +622,7 @@ pub async fn start(
     let live = Arc::new(LiveContext::new(policy, ctx));
     let mut workers = Vec::new();
     let chain_check = spawn_store_upkeep(&background, &behind, &config.store, &live, &mut workers);
-    let (chainer, wakes) = Chainer::spawn(&background, behind.clone(), woken);
+    let (chainer, wakes) = Chainer::spawn(&background, behind.clone(), sinks.woken);
     let sender = AuditSender {
         inner: Arc::new(SenderInner {
             enabled: config.enabled,
@@ -742,11 +650,11 @@ pub async fn start(
             chainer,
             wakes,
             workers,
-            deliveries,
+            deliveries: sinks.deliveries,
             background,
             behind,
             chain_check,
-            clearings,
+            clearings: sinks.clearings,
         },
     ))
 }

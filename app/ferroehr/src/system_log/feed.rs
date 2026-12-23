@@ -17,8 +17,8 @@
 //! stays until an operator retries or dismisses it (no specification governs
 //! where a refused record waits: our own design).
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use ferrohealth_smart::client::outbound::{OutboundClient, SendError};
@@ -26,7 +26,7 @@ use ferrohealth_smart::config::ServerTls;
 use http::Method;
 use http::header::CONTENT_TYPE;
 use ihe_atna::atna::feed::{FeedAnswer, FeedClient, FeedRepository, FeedSendError};
-use ihe_atna::atna::forwarder::{Outbox, OutboxError};
+use ihe_atna::atna::forwarder::{Failure, Outbox, OutboxError};
 use ihe_atna::atna::spool::{Depth, Stored};
 use secrecy::SecretSlice;
 use tokio::sync::Notify;
@@ -34,22 +34,88 @@ use tokio::sync::Notify;
 use crate::system_log::AuditError;
 use crate::system_log::config::FhirFeedConfig;
 use crate::system_log::store::AuditStore;
+use crate::system_log::store::delivery::status::DeliveryFailure;
 use crate::system_log::store::delivery::{Due, Parked, Sink};
 use crate::system_log::store::outbox::Delivered;
 
+/// Why the feed's client last sent nothing or had no answer, which
+/// `ihe-atna` leaves to the client ([`Failure::Transport`]).
+#[derive(Debug, Clone, Default)]
+pub(super) struct Unsent(Arc<Mutex<Option<DeliveryFailure>>>);
+
+impl Unsent {
+    fn note(&self, reason: DeliveryFailure) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(reason);
+    }
+
+    fn take(&self) -> Option<DeliveryFailure> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+}
+
+/// The class of `error`, a request that got no answer.
+fn unsent(error: &reqwest::Error) -> DeliveryFailure {
+    if error.is_timeout() {
+        DeliveryFailure::Timeout
+    } else if tls_refused(error) {
+        DeliveryFailure::TlsHandshake
+    } else if error.is_connect() {
+        DeliveryFailure::Connection
+    } else {
+        DeliveryFailure::NotSent
+    }
+}
+
+/// Whether a TLS error stands in the causes of `error`. An I/O error names
+/// the error it wraps apart from its source, so both are followed.
+fn tls_refused(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cause = Some(error);
+    while let Some(error) = cause {
+        if error.is::<rustls::Error>() {
+            return true;
+        }
+        if let Some(io) = error.downcast_ref::<std::io::Error>() {
+            let Some(inner) = io.get_ref() else {
+                return false;
+            };
+            cause = Some(inner);
+        } else {
+            cause = error.source();
+        }
+    }
+    false
+}
+
+/// The class the store keeps of a `failure` the forwarder reports; `unsent`
+/// holds the reason of one it leaves to the client.
+fn class_of(failure: Failure, unsent: &Unsent) -> DeliveryFailure {
+    match failure {
+        Failure::Connect => DeliveryFailure::Connection,
+        Failure::Handshake => DeliveryFailure::TlsHandshake,
+        Failure::Timeout => DeliveryFailure::Timeout,
+        Failure::Write => DeliveryFailure::Write,
+        Failure::Credentials => DeliveryFailure::Credentials,
+        Failure::Status(status) => DeliveryFailure::Status(status),
+        _ => unsent.take().unwrap_or(DeliveryFailure::NotSent),
+    }
+}
+
 /// The repository `config` names, over `ferrohealth-smart`'s outbound client
-/// of `[audit.fhir_feed.endpoint]`.
+/// of `[audit.fhir_feed.endpoint]`, noting in `reason` why it sent nothing.
 ///
 /// # Errors
 /// [`AuditError::Transport`] when the endpoint is refused or the URL is not an
 /// `http(s)` URL; boot validation refuses an incomplete table first.
-pub(super) fn repository(config: &FhirFeedConfig) -> Result<FeedRepository, AuditError> {
+pub(super) fn repository(
+    config: &FhirFeedConfig,
+    reason: Unsent,
+) -> Result<FeedRepository, AuditError> {
     let client = OutboundClient::build(&config.endpoint, "audit.fhir_feed.endpoint", &ServerTls)
         .map_err(|e| AuditError::Transport(Box::new(e)))?;
     let base = client.url().clone();
     let between_rounds = Duration::from(client.retry().max_backoff);
     let cleartext = base.scheme() == "http";
-    let client: Arc<dyn FeedClient> = Arc::new(Feed(client));
+    let client: Arc<dyn FeedClient> = Arc::new(Feed(client, reason));
     // NOTE: an `http` feed opens the `plaintext_audit_feed` deployment gap, which
     // production refuses unless it is accepted by name.
     if cleartext {
@@ -63,7 +129,7 @@ pub(super) fn repository(config: &FhirFeedConfig) -> Result<FeedRepository, Audi
 /// The FHIR Feed's client: the endpoint's own outbound client, with its TLS,
 /// timeouts, IUA bearer token and its renewal, and the tries of one round (no
 /// specification governs the seam: `ihe-atna`'s design).
-struct Feed(OutboundClient);
+struct Feed(OutboundClient, Unsent);
 
 #[async_trait::async_trait]
 impl FeedClient for Feed {
@@ -87,6 +153,7 @@ impl FeedClient for Feed {
             .await
             .map_err(|error| match error {
                 SendError::Transport(error) => {
+                    self.1.note(unsent(&error));
                     FeedSendError::Transport(Box::new(error.without_url()))
                 }
                 other => FeedSendError::Credentials(Box::new(other)),
@@ -94,10 +161,10 @@ impl FeedClient for Feed {
         let status = answer.status();
         // NOTE: RFC 9110 §10.2.3, the answer keeps the repository's Retry-After for the next try.
         let headers = answer.headers().clone();
-        let body = answer
-            .bytes()
-            .await
-            .map_err(|error| FeedSendError::Transport(Box::new(error.without_url())))?;
+        let body = answer.bytes().await.map_err(|error| {
+            self.1.note(unsent(&error));
+            FeedSendError::Transport(Box::new(error.without_url()))
+        })?;
         Ok(FeedAnswer::new(status, &headers, body.to_vec()))
     }
 }
@@ -118,6 +185,8 @@ pub(super) struct StoreOutbox {
     waiting: AtomicUsize,
     /// The records parked at the last read.
     parked: AtomicUsize,
+    /// Why the feed's client last sent nothing, for the FHIR Feed.
+    unsent: Unsent,
 }
 
 impl StoreOutbox {
@@ -132,7 +201,13 @@ impl StoreOutbox {
             idle,
             waiting: AtomicUsize::new(0),
             parked: AtomicUsize::new(0),
+            unsent: Unsent::default(),
         }
+    }
+
+    /// This outbox reading in `unsent` why the feed's client sent nothing.
+    pub(super) fn with_reason(self, unsent: Unsent) -> Self {
+        Self { unsent, ..self }
     }
 
     /// The outbox of the syslog route, whose frames `framer` writes.
@@ -259,6 +334,18 @@ impl Outbox for StoreOutbox {
         self.park(owed, Parked::Refused).await
     }
 
+    async fn failed(&self, failure: Failure) {
+        let failure = class_of(failure, &self.unsent);
+        if let Err(error) = self.store.note_failure(self.sink, failure).await {
+            tracing::warn!(
+                sink = self.sink.as_str(),
+                class = failure.as_str(),
+                error = %crate::error::ErrorChain::new(&error),
+                "ATNA audit delivery: the failed attempt could not be noted for the operator"
+            );
+        }
+    }
+
     fn depth(&self) -> Depth {
         let quarantined = self.parked.load(Ordering::Relaxed);
         Depth {
@@ -270,5 +357,48 @@ impl Outbox for StoreOutbox {
 
     fn is_durable(&self) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A TLS error is found behind the I/O errors that wrap it, and another
+    /// I/O error is none.
+    #[test]
+    fn a_tls_error_is_found_in_the_causes() {
+        let refused = rustls::Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer);
+        let wrapped = std::io::Error::other(std::io::Error::other(refused));
+        assert!(tls_refused(&wrapped));
+        let down = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
+        assert!(!tls_refused(&down));
+        assert!(!tls_refused(&std::io::Error::other(down)));
+    }
+
+    /// Each class the forwarder reports is the class the store keeps, and one
+    /// it leaves to the client is the client's, once.
+    #[test]
+    fn a_failure_left_to_the_client_takes_the_clients_reason() {
+        let unsent = Unsent::default();
+        for (failure, class) in [
+            (Failure::Connect, DeliveryFailure::Connection),
+            (Failure::Handshake, DeliveryFailure::TlsHandshake),
+            (Failure::Timeout, DeliveryFailure::Timeout),
+            (Failure::Write, DeliveryFailure::Write),
+            (Failure::Credentials, DeliveryFailure::Credentials),
+            (Failure::Status(429), DeliveryFailure::Status(429)),
+        ] {
+            assert_eq!(class_of(failure, &unsent), class);
+        }
+        unsent.note(DeliveryFailure::TlsHandshake);
+        assert_eq!(
+            class_of(Failure::Transport, &unsent),
+            DeliveryFailure::TlsHandshake
+        );
+        assert_eq!(
+            class_of(Failure::Transport, &unsent),
+            DeliveryFailure::NotSent
+        );
     }
 }

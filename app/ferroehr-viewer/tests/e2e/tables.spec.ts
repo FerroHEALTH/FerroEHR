@@ -16,6 +16,7 @@ const PAGES: [string, string][] = [
     ['templates', '/templates'],
     ['template-web', '/templates/Example%20vital%20signs.v1/web'],
     ['template-compositions', '/templates/Example%20vital%20signs.v1/compositions'],
+    ['value-set', '/terminology/value-sets/composition_category'],
     ['stored-queries', '/queries/stored'],
     ['stored-query', '/queries/stored/org.example.vitals::latest_blood_pressure'],
     ['stored-query-versions', '/queries/stored/org.example.vitals::latest_blood_pressure/versions'],
