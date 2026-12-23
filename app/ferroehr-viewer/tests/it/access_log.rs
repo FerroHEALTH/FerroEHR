@@ -239,6 +239,13 @@ async fn an_entry_the_log_does_not_hold_is_drawn_as_its_refusal() {
         .equals("entry.failure.status", 404);
 }
 
+/// The export as the page posts it.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Export {
+    ehr_id: &'static str,
+}
+
 /// A page of `count` invented records, each written with the spaces another
 /// writer would leave out.
 fn page(count: usize) -> String {
@@ -263,8 +270,9 @@ async fn the_export_holds_every_record_as_the_cdr_wrote_it() {
     }
     let file = viewer
         .app
-        .get(format!("/patients/{EHR}/access-log/export"))
+        .post("/access-log/export")
         .cookie(SESSION_COOKIE, &session)
+        .json(Export { ehr_id: EHR })
         .await;
     file.assert_ok();
     file.assert_header("cache-control", "no-store");
@@ -305,8 +313,9 @@ async fn an_export_with_a_page_that_fails_is_no_file() {
     }
     let refused = viewer
         .app
-        .get(format!("/patients/{EHR}/access-log/export"))
+        .post("/access-log/export")
         .cookie(SESSION_COOKIE, &session)
+        .json(Export { ehr_id: EHR })
         .await;
     assert_eq!(refused.status(), http::StatusCode::CONFLICT);
     assert!(refused.header("content-disposition").is_none());

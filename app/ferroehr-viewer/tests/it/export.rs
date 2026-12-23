@@ -118,6 +118,10 @@ async fn the_json_is_the_result_set_the_cdr_answered() {
         named.starts_with("attachment; filename=\"query-result-") && named.ends_with(".json\""),
         "{named}"
     );
+    assert!(
+        !named.contains("7d2f9a1c"),
+        "the name says nothing of whose rows they are"
+    );
 }
 
 #[tokio::test]
@@ -135,6 +139,7 @@ async fn the_csv_has_the_columns_and_a_line_per_row() {
         .await;
     file.assert_ok();
     file.assert_header("content-type", "text/csv; charset=utf-8; header=present");
+    file.assert_header("cache-control", "no-store");
     assert_eq!(file.text(), "ehr,note\r\na,'=1+1\r\nb,\r\n");
 }
 

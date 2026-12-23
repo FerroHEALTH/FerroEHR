@@ -7,7 +7,7 @@ import type { Failure } from '@/types/view';
 /** The kinds of file a result is written as (`handlers::export::Format`). */
 export type Format = 'csv' | 'json';
 
-/** A run to export: where it is asked for and what ran, which a page keeps from the run itself. */
+/** An export: the address it is posted to, which names no record, and what it is of, in the body. */
 export type Exported = { action: string; run: Record<string, unknown> };
 
 /** The file name `disposition` gives, or null when it gives none. */
@@ -15,8 +15,8 @@ export function fileName(disposition: string | null): string | null {
     return /filename="([^"/\\]+)"/.exec(disposition ?? '')?.[1] ?? null;
 }
 
-/** Downloads the whole result of `exported` as `format`; a refusal is answered, never kept as a file. */
-export async function download({ action, run }: Exported, format: Format): Promise<Failure | null> {
+/** Downloads what `exported` names; a refusal is answered, never kept as a file. */
+export async function download({ action, run }: Exported): Promise<Failure | null> {
     let answer: Response;
     try {
         answer = await fetch(action, {
@@ -24,7 +24,7 @@ export async function download({ action, run }: Exported, format: Format): Promi
             credentials: 'same-origin',
             cache: 'no-store',
             headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-            body: JSON.stringify({ ...run, format }),
+            body: JSON.stringify(run),
         });
     } catch {
         return { kind: 'unreachable', status: null };

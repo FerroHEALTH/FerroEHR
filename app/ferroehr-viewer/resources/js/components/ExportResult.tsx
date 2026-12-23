@@ -6,20 +6,41 @@ import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { useViewerMessages } from '@/lang';
-import { download, type Exported, type Format } from '@/lib/export';
+import { download, type Exported } from '@/lib/export';
 import { fill } from '@/lib/format';
 import type { Failure } from '@/types/view';
+
+/** One download at a time, with the failure of the last. */
+export function useDownload() {
+    const [busy, setBusy] = useState(false);
+    const [failure, setFailure] = useState<Failure | null>(null);
+    const save = (exported: Exported) => {
+        setBusy(true);
+        void download(exported).then((answered) => {
+            setFailure(answered);
+            setBusy(false);
+        });
+    };
+    return { busy, failure, save };
+}
+
+/** Why there is no file, with the CDR's status and `hint`, what the user can do about it. */
+export function ExportFailure({ failure, hint }: Readonly<{ failure: Failure | null; hint?: string }>) {
+    const t = useViewerMessages().failure;
+    if (!failure) return null;
+    return (
+        <p role="alert" className="text-destructive text-sm">
+            {[t[failure.kind], failure.status === null ? null : fill(t.status ?? '', { status: failure.status }), hint]
+                .filter(Boolean)
+                .join(' ')}
+        </p>
+    );
+}
 
 /** Downloads every row of the run on screen, as CSV or as the CDR's own result set, or says why it cannot. */
 export function ExportResult({ exported }: Readonly<{ exported: Exported }>) {
     const t = useViewerMessages();
-    const [busy, setBusy] = useState(false);
-    const [failure, setFailure] = useState<Failure | null>(null);
-    const save = async (format: Format) => {
-        setBusy(true);
-        setFailure(await download(exported, format));
-        setBusy(false);
-    };
+    const { busy, failure, save } = useDownload();
     return (
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">
@@ -30,24 +51,14 @@ export function ExportResult({ exported }: Readonly<{ exported: Exported }>) {
                         variant="outline"
                         size="sm"
                         disabled={busy}
-                        onClick={() => void save(format)}
+                        onClick={() => save({ ...exported, run: { ...exported.run, format } })}
                     >
                         <DownloadIcon aria-hidden="true" />
                         {t.query.exports[format]}
                     </Button>
                 ))}
             </div>
-            {failure ? (
-                <p role="alert" className="text-destructive text-sm">
-                    {[
-                        t.failure[failure.kind],
-                        failure.status === null ? null : fill(t.failure.status ?? '', { status: failure.status }),
-                        failure.status === 400 ? t.query.exportTooLarge : null,
-                    ]
-                        .filter(Boolean)
-                        .join(' ')}
-                </p>
-            ) : null}
+            <ExportFailure failure={failure} hint={failure?.status === 400 ? t.query.exportTooLarge : undefined} />
         </div>
     );
 }

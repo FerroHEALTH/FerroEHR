@@ -13,7 +13,9 @@ test('the access log of a record and one entry', async ({ page }) => {
     await expect(page.getByText('Dr Alex Mock').filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'record-access-log');
     const saved = page.waitForEvent('download');
-    await page.getByRole('link', { name: 'Export the whole log' }).click();
+    const asked = page.waitForRequest((request) => request.method() === 'POST');
+    await page.getByRole('button', { name: 'Export the whole log' }).click();
+    expect(new URL((await asked).url()).pathname, 'the address names no record').toBe('/access-log/export');
     expect((await saved).suggestedFilename()).toMatch(/^access-log-\d{4}-\d{2}-\d{2}\.json$/);
     await page.getByRole('switch', { name: 'Include the person’s own reads' }).click();
     await expect(page.getByText('8 accesses, last 30 days')).toBeVisible();
