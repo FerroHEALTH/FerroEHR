@@ -13,8 +13,8 @@ export const party: typeof en.party = {
     identifierLabel: 'de identificatie van {name}',
     revealRefused: 'Het CDR gaf de identificatie niet vrij.',
     relationships: 'Relaties',
-    relationshipsCount: '{count}, waarvan {live} lopend',
-    noRelationships: 'Deze partij neemt aan geen relatie deel.',
+    noRelationships: 'Deze partij neemt aan geen relatie deel die u mag lezen.',
+    noMoreRelationships: 'Geen relaties meer.',
     // De soorten relatie die de toegangsterminologie noemt.
     relationshipCodes: {
         acts_for: 'Handelt voor',

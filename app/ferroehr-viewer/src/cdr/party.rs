@@ -38,12 +38,34 @@ use crate::cdr::{Cdr, CdrError, Credential};
 const ONE: &str = "SELECT p FROM PARTY p WHERE p/uid/value LIKE $uid";
 
 /// The parties that hold a relationship whose target is `$party`.
-const SOURCES: &str = "SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party";
+const SOURCES: &str = "SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party \
+     ORDER BY p/uid/value";
+
+/// How many parties [`SOURCES`] has.
+const SOURCES_COUNT: &str = "SELECT COUNT(p/uid/value) FROM PARTY p \
+     WHERE p/relationships/target/id/value = $party";
 
 /// The relationships the CDR stores on their own with `$party` at either end:
 /// a query rooted at `PARTY` reaches only those a party's version holds.
 const APART: &str = "SELECT r FROM PARTY_RELATIONSHIP r \
-     WHERE r/source/id/value = $party OR r/target/id/value = $party";
+     WHERE r/source/id/value = $party OR r/target/id/value = $party \
+     ORDER BY r/uid/value";
+
+/// The rows a page takes of one query's answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rows {
+    /// The rows before them.
+    pub offset: u64,
+    /// How many, none when `0`.
+    pub limit: u64,
+}
+
+impl Rows {
+    /// `aql` over these rows alone.
+    fn of(self, aql: &str) -> String {
+        format!("{aql} LIMIT {} OFFSET {}", self.limit, self.offset)
+    }
+}
 
 /// The most parties one query names.
 pub const MOST_NAMED: usize = 50;
@@ -91,8 +113,23 @@ impl Cdr {
         }
     }
 
-    /// Reads the parties that hold a relationship with the party `uid` as
+    /// Counts the parties that hold a relationship with the party `uid` as
     /// its target.
+    ///
+    /// # Errors
+    /// Returns the errors of [`Cdr::count`].
+    pub async fn count_relationship_sources(
+        &self,
+        credential: &Credential,
+        uid: Uuid,
+    ) -> Result<u64, CdrError> {
+        let parameters = BTreeMap::from([("party", uid.to_string())]);
+        self.count(credential, Scope::Population, SOURCES_COUNT, &parameters)
+            .await
+    }
+
+    /// Reads `rows` of the parties that hold a relationship with the party
+    /// `uid` as its target; no row asks the CDR nothing.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when a row is not one party, and the
@@ -101,11 +138,20 @@ impl Cdr {
         &self,
         credential: &Credential,
         uid: Uuid,
+        rows: Rows,
     ) -> Result<Vec<Party>, CdrError> {
+        if rows.limit == 0 {
+            return Ok(Vec::new());
+        }
         let parameters = BTreeMap::from([("party", uid.to_string())]);
         parties(
             &self
-                .query(credential, Scope::Population, SOURCES, &parameters)
+                .query(
+                    credential,
+                    Scope::Population,
+                    &rows.of(SOURCES),
+                    &parameters,
+                )
                 .await?,
         )
     }
@@ -167,9 +213,10 @@ impl Cdr {
             .collect())
     }
 
-    /// Reads the relationships stored on their own that the party `uid` is
-    /// the source or the target of, ended ones too. The CDR leaves out a care
-    /// relationship the user may not read.
+    /// Reads `rows` of the relationships stored on their own that the party
+    /// `uid` is the source or the target of, ended ones too; no row asks the
+    /// CDR nothing. The CDR leaves out a care relationship the user may not
+    /// read, and logs the patient of each one it answers.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when a row is not one relationship, and
@@ -178,9 +225,13 @@ impl Cdr {
         &self,
         credential: &Credential,
         uid: Uuid,
+        rows: Rows,
     ) -> Result<Vec<PartyRelationship>, CdrError> {
+        if rows.limit == 0 {
+            return Ok(Vec::new());
+        }
         let parameters = BTreeMap::from([("party", uid.to_string())]);
-        self.query(credential, Scope::Population, APART, &parameters)
+        self.query(credential, Scope::Population, &rows.of(APART), &parameters)
             .await?
             .rows
             .iter()
@@ -214,14 +265,19 @@ impl Cdr {
 mod tests {
     use openehr_query::parser::parse_str;
 
-    use super::{APART, ONE, SOURCES};
+    use super::{APART, ONE, Rows, SOURCES, SOURCES_COUNT};
 
     #[test]
     fn every_party_page_query_parses() {
+        let rows = Rows {
+            offset: 25,
+            limit: 25,
+        };
         for aql in [
             ONE,
-            SOURCES,
-            APART,
+            SOURCES_COUNT,
+            rows.of(SOURCES).as_str(),
+            rows.of(APART).as_str(),
             "SELECT p FROM PARTY p WHERE p/uid/value LIKE $p0 OR p/uid/value LIKE $p1",
         ] {
             assert!(parse_str(aql).is_ok(), "{aql}");

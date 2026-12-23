@@ -9,7 +9,7 @@
 
 use std::collections::BTreeSet;
 
-use axum::extract::Path;
+use axum::extract::{Path, Query};
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -18,9 +18,14 @@ use uuid::Uuid;
 
 use crate::cdr::parties::Listed;
 use crate::cdr::{Cdr, CdrError, Credential, Failure, FailureKind};
+use crate::http::handlers::patients::PageQuery;
 use crate::views::composition::revisions;
 use crate::views::part::Part;
-use crate::views::party::{Details, Header, PartyPage, Tab, ends, relationships, targets};
+use crate::views::party::{
+    Details, Header, PartyPage, RelationshipList, Slots, Tab, ends, held, own, relationships,
+    targets,
+};
+use crate::views::patients::Window;
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -29,15 +34,21 @@ pub fn routes(route: &mut Router) {
     route.get("/parties/{uid}/details", details);
 }
 
-/// `GET /parties/{uid}`: the party and its relationships.
-pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<Uuid>) -> Page {
+/// `GET /parties/{uid}`: the party and a page of its relationships.
+pub async fn show(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path(uid): Path<Uuid>,
+    Query(query): Query<PageQuery>,
+) -> Page {
+    let window = Window::new(query.page, query.size);
     let page = match read(&cdr, &credential, uid).await {
         Ok((party, header)) => {
-            let read = related(&cdr, &credential, uid, &party).await;
+            let read = related(&cdr, &credential, uid, &party, window).await;
             PartyPage {
                 tab: Tab::Relationships,
                 header: Part::Read { value: header },
-                relationships: Some(Part::of("party relationships", read, |rows| rows)),
+                relationships: Some(Part::of("party relationships", read, |list| list)),
                 details: None,
             }
         }
@@ -108,24 +119,34 @@ pub(crate) async fn read(
     }
 }
 
-/// The relationships of `party` in both directions, those it or another party
-/// holds and those stored on their own, the other ends named.
+/// The page `window` of the relationships of `party` in both directions,
+/// those it or another party holds and those stored on their own, the other
+/// ends named. No party outside the page is read, since the CDR logs each one.
 async fn related(
     cdr: &Cdr,
     credential: &Credential,
     uid: Uuid,
     party: &Party,
-) -> Result<Vec<crate::views::party::Relationship>, CdrError> {
+    window: Window,
+) -> Result<RelationshipList, CdrError> {
+    let holders = cdr.count_relationship_sources(credential, uid).await?;
+    let slots = Slots::of(window, held(party), holders);
     let (sources, apart) = futures::future::try_join(
-        cdr.relationship_sources(credential, uid),
-        cdr.relationships_apart(credential, uid),
+        cdr.relationship_sources(credential, uid, slots.sources),
+        cdr.relationships_apart(credential, uid, slots.apart),
     )
     .await?;
+    let own = own(party, slots.own);
     let uid = uid.to_string();
-    let others: BTreeSet<String> = targets(party)
+    let others: BTreeSet<String> = targets(&own)
         .into_iter()
         .chain(ends(&apart, &uid))
         .collect();
     let names = cdr.party_names(credential, &others).await?;
-    Ok(relationships(party, &uid, &sources, &apart, &names))
+    Ok(RelationshipList {
+        rows: relationships(&uid, &own, &sources, &apart, &names),
+        index: window.index,
+        size: window.size,
+        more: u64::try_from(apart.len()).is_ok_and(|read| read == slots.apart.limit),
+    })
 }

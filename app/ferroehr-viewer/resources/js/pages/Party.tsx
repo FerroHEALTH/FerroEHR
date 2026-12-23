@@ -6,6 +6,7 @@ import {
     CardContent,
     CardHeader,
     CardTitle,
+    DataTable,
     DefinitionList,
     LoggedNote,
     MaskedIdentifier,
@@ -25,8 +26,10 @@ import {
     useFormat,
     useLocale,
     utcDay,
+    type DataTableColumn,
+    type PageSize,
 } from '@ferrohealth/ui';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { PencilIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -60,6 +63,9 @@ type Relationship = {
     to: string | null;
 };
 
+/** A page of them (`views::party::RelationshipList`). */
+type RelationshipList = { rows: Relationship[]; index: number; size: PageSize; more: boolean };
+
 /** A labelled value (`views::party::Line`). */
 type Line = { label: string; value: string };
 
@@ -85,7 +91,7 @@ type Details = {
 type PartyProps = {
     tab: 'relationships' | 'details';
     header: Part<Header>;
-    relationships: Part<Relationship[]> | null;
+    relationships: Part<RelationshipList> | null;
     details: Details | null;
 };
 
@@ -145,49 +151,60 @@ function usePeriod() {
         fill(t.periodRange, { from: from ? written(from) : t.unknown, to: to ? written(to) : t.open });
 }
 
-/** The Relationships tab: the party's own relationships and those of others that point to it. */
-function Relationships({ part }: Readonly<{ part: Part<Relationship[]> }>) {
+/** The Relationships tab: a page of the party's own relationships, of those of others that point to it and of those stored on their own. */
+function Relationships({ uid, part }: Readonly<{ uid: string; part: Part<RelationshipList> }>) {
     const t = useViewerMessages().party;
     const period = usePeriod();
     if (part.state === 'failed') return <FailureNote failure={part.failure} />;
-    const rows = part.value;
-    const live = rows.filter((row) => row.to === null).length;
+    const { rows, index, size, more } = part.value;
+    const columns: DataTableColumn<Relationship & { at: number }>[] = [
+        {
+            id: 'other',
+            header: t.otherParty,
+            cell: ({ row }) => (
+                <Link
+                    href={partyHref(row.original.other)}
+                    className="decoration-border font-medium underline underline-offset-3 hover:decoration-current"
+                >
+                    {row.original.otherName ?? t.unnamed}
+                </Link>
+            ),
+        },
+        {
+            id: 'relationship',
+            header: t.relationship,
+            cell: ({ row: { original } }) =>
+                (original.code === null ? undefined : t.relationshipCodes[original.code]) ?? original.name,
+        },
+        {
+            id: 'direction',
+            header: t.direction,
+            meta: { oneLine: true, phone: 'under' },
+            cell: ({ row }) => (row.original.direction === 'outgoing' ? t.outgoing : t.incoming),
+        },
+        {
+            id: 'period',
+            header: t.period,
+            meta: { oneLine: true, phone: 'under' },
+            cell: ({ row }) => period(row.original.from, row.original.to),
+        },
+    ];
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t.relationships}</CardTitle>
+        <DataTable
+            caption={t.relationships}
+            columns={columns}
+            rows={rows.map((row, at) => ({ ...row, at }))}
+            rowId={(row) => `${row.at}`}
+            page={{ index, size, more }}
+            sorting={[]}
+            onSortingChange={() => undefined}
+            onPageChange={(next) => router.get(partyHref(uid), { page: next.index, size: next.size })}
+            empty={
                 <p className="text-muted-foreground text-sm">
-                    {fill(t.relationshipsCount, { count: rows.length, live })}
+                    {index === 0 ? t.noRelationships : t.noMoreRelationships}
                 </p>
-            </CardHeader>
-            <CardContent>
-                {rows.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">{t.noRelationships}</p>
-                ) : (
-                    <Rows
-                        caption={t.relationships}
-                        head={[
-                            { title: t.otherParty },
-                            { title: t.relationship },
-                            { title: t.direction, oneLine: true, under: true },
-                            { title: t.period, oneLine: true, under: true },
-                        ]}
-                        rows={rows.map((row) => [
-                            <Link
-                                key="other"
-                                href={partyHref(row.other)}
-                                className="decoration-border font-medium underline underline-offset-3 hover:decoration-current"
-                            >
-                                {row.otherName ?? t.unnamed}
-                            </Link>,
-                            (row.code === null ? undefined : t.relationshipCodes[row.code]) ?? row.name,
-                            row.direction === 'outgoing' ? t.outgoing : t.incoming,
-                            period(row.from, row.to),
-                        ])}
-                    />
-                )}
-            </CardContent>
-        </Card>
+            }
+        />
     );
 }
 
@@ -356,7 +373,7 @@ export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
                         },
                     ]}
                 />
-                {party.relationships ? <Relationships part={party.relationships} /> : null}
+                {party.relationships ? <Relationships uid={header.uid} part={party.relationships} /> : null}
                 {party.details ? <DetailsTab details={party.details} person={header.kind === 'PERSON'} /> : null}
                 <LoggedNote>{t.logged}</LoggedNote>
             </div>

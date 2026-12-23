@@ -50,7 +50,8 @@ test("a party's relationships", async ({ page }) => {
     await page.goto('/parties');
     await page.getByRole('link', { name: 'Ward 4' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ward 4' })).toBeVisible();
-    await expect(page.getByText('10, of which 8 live')).toBeVisible();
+    // Four the ward holds, three others hold with it and three stored on their own.
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(11);
     // A coded membership, which the CDR stores on its own, stands beside those the parties hold.
     await expect(page.getByText('Member of', { exact: true }).filter({ visible: true })).toHaveCount(3);
     await expect(page.getByRole('cell', { name: /\d{4} to open/ }).first()).toBeVisible();

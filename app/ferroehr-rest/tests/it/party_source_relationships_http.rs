@@ -320,4 +320,26 @@ async fn a_party_query_leaves_out_what_a_party_read_shows() {
         .await;
         assert_eq!(found, vec![json!([held])], "by its {end}");
     }
+
+    // The viewer pages the relationships stored on their own, and counts them with a DISTINCT.
+    let page = |offset: usize| {
+        format!(
+            "SELECT r FROM PARTY_RELATIONSHIP r \
+             WHERE r/source/id/value = $party OR r/target/id/value = $party \
+             ORDER BY r/uid/value LIMIT 25 OFFSET {offset}"
+        )
+    };
+    let first = rows(&app, &page(0), json!({ "party": source })).await;
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert_eq!(first[0][0]["uid"]["value"], json!(held), "{first:?}");
+    let next = rows(&app, &page(1), json!({ "party": source })).await;
+    assert!(next.is_empty(), "{next:?}");
+    let counted = rows(
+        &app,
+        "SELECT DISTINCT r/uid/value, r/source/id/value FROM PARTY_RELATIONSHIP r \
+         WHERE r/source/id/value = $p0 OR r/source/id/value = $p1",
+        json!({ "p0": source, "p1": vo_of(&held) }),
+    )
+    .await;
+    assert_eq!(counted, vec![json!([held, source])]);
 }

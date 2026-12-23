@@ -11,8 +11,8 @@ export const party = {
     identifierLabel: 'the identifier of {name}',
     revealRefused: 'The CDR did not reveal the identifier.',
     relationships: 'Relationships',
-    relationshipsCount: '{count}, of which {live} live',
-    noRelationships: 'This party takes part in no relationship.',
+    noRelationships: 'This party takes part in no relationship you may read.',
+    noMoreRelationships: 'No more relationships.',
     // The kinds of relationship the access terminology names.
     relationshipCodes: {
         acts_for: 'Acts for',

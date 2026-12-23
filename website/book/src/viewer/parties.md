@@ -51,7 +51,7 @@ kind opens at one address.
 
 [The same page in the dark theme](img/party-dark.png)
 
-**Relationships** lists the relationships the party holds itself
+**Relationships** lists, a page at a time, the relationships the party holds itself
 (`PARTY.relationships`), *Outgoing*, and those other parties hold with it as
 their target, *Incoming*, read with
 `SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party`.
@@ -60,7 +60,9 @@ a care relationship, a representation and a kinship, and any written at
 `/demographic/party_relationship`. The page reads those from either end with
 `SELECT r FROM PARTY_RELATIONSHIP r WHERE r/source/id/value = $party OR
 r/target/id/value = $party`, and the CDR leaves out a care relationship you
-may not read.
+may not read. It writes an access-log entry for the patient of each one it
+answers, so the page reads only the rows it shows, and no other tab reads
+any. The CDR counts no care relationship, so the list has no total.
 Each row names the party on the other end, which opens that party, the
 relationship's name and its period (`time_validity`), *open* while it has no
 last day.

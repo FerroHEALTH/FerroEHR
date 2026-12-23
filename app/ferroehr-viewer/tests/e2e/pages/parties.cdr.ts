@@ -11,6 +11,12 @@ type Party = {
     relationships?: { target: { id: { value: string } } }[];
 };
 
+/** The rows of `rows` the window of `aql` takes, as the CDR pages them. */
+function windowed<T>(aql: string, rows: T[]): T[] {
+    const [, limit, offset] = / LIMIT (\d+) OFFSET (\d+)$/.exec(aql) ?? [];
+    return limit === undefined ? rows : rows.slice(Number(offset), Number(offset) + Number(limit));
+}
+
 /** The invented parties a party query keeps: its root class, a name part and whether one has a relationship. */
 function partyPage(aql: string, parameters: Record<string, string>) {
     const set = read<{
@@ -30,6 +36,10 @@ function partyPage(aql: string, parameters: Record<string, string>) {
                 ? (party.relationships ?? []).some((relationship) => relationship.target.id.value === parameters.party)
                 : ids.some((id) => party.uid.value.startsWith(`${id}::`)),
         );
+        if (parameters.party) {
+            if (aql.startsWith('SELECT COUNT')) return { columns: [{ name: '#0' }], rows: [[named.length]] };
+            return { columns: set.columns, rows: windowed(aql, named) };
+        }
         // The access policy names its parties from their own fixture.
         const policy = read<Record<string, { rows: [Party][] }>>('named-parties.json');
         return { columns: set.columns, rows: [...named, ...ids.flatMap((id) => policy[id]?.rows ?? [])] };
@@ -87,9 +97,10 @@ export const answers: Answer[] = [
             const held = read<Apart[]>('relationships-apart.json');
             return json({
                 columns: [{ name: '#0', path: 'r' }],
-                rows: held
-                    .filter((one) => one.source.id.value === party || one.target.id.value === party)
-                    .map((one) => [one]),
+                rows: windowed(
+                    asked.aql?.q ?? '',
+                    held.filter((one) => one.source.id.value === party || one.target.id.value === party),
+                ).map((one) => [one]),
             });
         },
     ),

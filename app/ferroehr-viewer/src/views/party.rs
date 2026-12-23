@@ -22,9 +22,11 @@ use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::Serialize;
 
 use crate::cdr::parties::{Listed, PartyKind, elements, id_text, object_id, parts, text_of};
+use crate::cdr::party::Rows;
 use crate::views::composition::Revision;
 use crate::views::part::Part;
 use crate::views::parties::last_of;
+use crate::views::patients::Window;
 
 /// What every tab of a party page shows above it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -165,7 +167,7 @@ pub struct PartyPage {
     /// The header.
     pub header: Part<Header>,
     /// The relationships, on their tab.
-    pub relationships: Option<Part<Vec<Relationship>>>,
+    pub relationships: Option<Part<RelationshipList>>,
     /// The details, on their tab.
     pub details: Option<Details>,
 }
@@ -298,29 +300,94 @@ impl Header {
     }
 }
 
-/// The ids of the parties `party`'s own relationships point to.
+/// A page of a party's relationships.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelationshipList {
+    /// The relationships: the party's own, then those other parties hold with
+    /// it, then those stored on their own.
+    pub rows: Vec<Relationship>,
+    /// The zero-based page.
+    pub index: u32,
+    /// The page size.
+    pub size: u16,
+    /// Whether another page may follow. The CDR counts no care relationship,
+    /// so the list has no total.
+    pub more: bool,
+}
+
+/// The part of each list a page takes, the three read one after another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Slots {
+    /// Of the relationships the party holds itself.
+    pub own: Rows,
+    /// Of the parties that hold one with it.
+    pub sources: Rows,
+    /// Of the relationships stored on their own, whose number is not known.
+    pub apart: Rows,
+}
+
+impl Slots {
+    /// The slots of the page `window` over `own` relationships, `sources`
+    /// parties and the relationships stored on their own after them.
+    #[must_use]
+    pub fn of(window: Window, own: u64, sources: u64) -> Self {
+        let from = u64::from(window.index).saturating_mul(u64::from(window.size));
+        let to = from.saturating_add(u64::from(window.size));
+        let within = |first: u64, last: u64| {
+            let (start, end) = (from.clamp(first, last), to.clamp(first, last));
+            Rows {
+                offset: start.saturating_sub(first),
+                limit: end.saturating_sub(start),
+            }
+        };
+        let known = own.saturating_add(sources);
+        Self {
+            own: within(0, own),
+            sources: within(own, known),
+            apart: within(known, u64::MAX),
+        }
+    }
+}
+
+/// The relationships of `rows` that `party` holds itself.
 #[must_use]
-pub fn targets(party: &Party) -> Vec<String> {
+pub fn own(party: &Party, rows: Rows) -> Vec<&PartyRelationship> {
+    let count = |rows: u64| usize::try_from(rows).unwrap_or(usize::MAX);
     parts(party)
         .relationships
         .iter()
+        .skip(count(rows.offset))
+        .take(count(rows.limit))
+        .collect()
+}
+
+/// How many relationships `party` holds itself.
+#[must_use]
+pub fn held(party: &Party) -> u64 {
+    u64::try_from(parts(party).relationships.len()).unwrap_or(u64::MAX)
+}
+
+/// The ids of the parties `own` point to.
+#[must_use]
+pub fn targets(own: &[&PartyRelationship]) -> Vec<String> {
+    own.iter()
         .map(|relationship| object_id(id_text(&relationship.target.id)).to_owned())
         .collect()
 }
 
-/// The relationships of `party` (`uid`): its own, outgoing, those of
-/// `sources` that target it, incoming, and those stored on their own, `apart`,
-/// either way, named from `names`.
+/// The rows of the party `uid`: its `own`, outgoing, those of `sources` that
+/// target it, incoming, and those stored on their own, `apart`, either way,
+/// named from `names`.
 #[must_use]
 pub fn relationships(
-    party: &Party,
     uid: &str,
+    own: &[&PartyRelationship],
     sources: &[Party],
     apart: &[PartyRelationship],
     names: &BTreeMap<String, String>,
 ) -> Vec<Relationship> {
-    let mut rows: Vec<Relationship> = parts(party)
-        .relationships
+    let mut rows: Vec<Relationship> = own
         .iter()
         .map(|relationship| {
             row(
@@ -393,7 +460,22 @@ mod tests {
     use crate::cdr::party::parties;
     use crate::views::part::Part;
 
-    use super::{Details, Direction, Header, relationships, targets};
+    use super::{Details, Direction, Header, Rows, Slots, held, own, relationships, targets};
+    use crate::views::patients::Window;
+
+    #[test]
+    fn a_page_takes_each_relationship_once_and_in_order() {
+        let take = |index, own, sources| {
+            let slots = Slots::of(Window { index, size: 25 }, own, sources);
+            [slots.own, slots.sources, slots.apart].map(|rows| (rows.offset, rows.limit))
+        };
+        assert_eq!(take(0, 4, 3), [(0, 4), (0, 3), (0, 18)]);
+        assert_eq!(take(1, 4, 3), [(4, 0), (3, 0), (18, 25)]);
+        assert_eq!(take(0, 4, 40), [(0, 4), (0, 21), (0, 0)]);
+        assert_eq!(take(1, 4, 40), [(4, 0), (21, 19), (0, 6)]);
+        assert_eq!(take(0, 0, 0), [(0, 0), (0, 0), (0, 25)]);
+        assert_eq!(take(0, 25, 0), [(0, 25), (0, 0), (0, 0)]);
+    }
 
     fn page() -> Vec<openehr_rm::v1_2::demographic::party::Party> {
         let set: ResultSet =
@@ -438,12 +520,18 @@ mod tests {
         let ward = all.get(1).expect("the ward");
         let target = "1f00aa00-0000-4000-8000-000000000001";
         let names = BTreeMap::from([(target.to_owned(), String::from("Acme Hospital"))]);
-        assert_eq!(targets(ward).len(), 4);
-        assert_eq!(targets(ward).first().map(String::as_str), Some(target));
+        let all_rows = Rows {
+            offset: 0,
+            limit: 25,
+        };
+        let own = own(ward, all_rows);
+        assert_eq!(held(ward), 4);
+        assert_eq!(targets(&own).len(), 4);
+        assert_eq!(targets(&own).first().map(String::as_str), Some(target));
         let sources: Vec<_> = all.iter().skip(2).cloned().collect();
         let rows = relationships(
-            ward,
             "1f00aa00-0000-4000-8000-000000000002",
+            &own,
             &sources,
             &[],
             &names,
