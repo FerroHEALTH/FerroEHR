@@ -9,8 +9,8 @@ const RECORD = '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821';
 const PAGES: [string, string][] = [
     ['patients', '/patients'],
     ['parties', '/parties'],
-    ['party', '/parties/1f00aa00-0000-4000-8000-000000000002'],
-    ['party-details', '/parties/1f00aa00-0000-4000-8000-000000000002/details'],
+    ['party', '/parties/1f00aa00-0000-4000-8000-000000000002/relationships'],
+    ['party-details', '/parties/1f00aa00-0000-4000-8000-000000000002'],
     ['archetypes', '/archetypes'],
     ['archetype', '/archetypes/openEHR-EHR-OBSERVATION.blood_pressure.v2'],
     ['templates', '/templates'],
