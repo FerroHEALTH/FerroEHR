@@ -42,6 +42,7 @@ pub fn web(route: &mut Router) {
         handlers::build::routes(route);
         handlers::care::routes(route);
         handlers::care_offers::routes(route);
+        handlers::care_one::routes(route);
         handlers::cohort::routes(route);
         handlers::compose::routes(route);
         handlers::composition::routes(route);
