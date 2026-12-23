@@ -246,6 +246,43 @@ pub async fn served_objects(
     vo_ids: &[VoId],
     person_withheld: bool,
 ) -> Result<BTreeSet<VoId>, StorageError> {
+    let (facts, withheld) = facts_and_withheld(conn, vo_ids, person_withheld).await?;
+    Ok(served(&facts, &withheld))
+}
+
+/// The objects among `vo_ids` the store holds and the running request is not
+/// served ([`served_objects`]), each under the EHDS Art. 3(3) delay where it
+/// holds on the object's EHR.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn hidden_objects(
+    conn: &mut sqlx::PgConnection,
+    vo_ids: &[VoId],
+) -> Result<BTreeSet<VoId>, StorageError> {
+    use crate::system_log::access_context::{AccessDelay, access_delay, access_delay_enforced_on};
+    let delayed = access_delay() != AccessDelay::Off;
+    let (facts, mut withheld) = facts_and_withheld(conn, vo_ids, delayed).await?;
+    for facts in &facts {
+        if !facts.ehr_id.is_some_and(access_delay_enforced_on) {
+            withheld.remove(&facts.vo_id);
+        }
+    }
+    let served = served(&facts, &withheld);
+    Ok(facts
+        .iter()
+        .map(|facts| facts.vo_id)
+        .filter(|vo_id| !served.contains(vo_id))
+        .collect())
+}
+
+/// The facts of `vo_ids`, and which of them are withheld from the person when
+/// `person_withheld`.
+async fn facts_and_withheld(
+    conn: &mut sqlx::PgConnection,
+    vo_ids: &[VoId],
+    person_withheld: bool,
+) -> Result<(Vec<HeadFacts>, BTreeSet<VoId>), StorageError> {
     let withheld: BTreeSet<VoId> = if person_withheld {
         let ids: Vec<Uuid> = vo_ids.iter().map(|id| id.0).collect();
         sqlx::query_scalar(
@@ -259,8 +296,7 @@ pub async fn served_objects(
     } else {
         BTreeSet::new()
     };
-    let facts = of_objects(conn, vo_ids).await?;
-    Ok(served(&facts, &withheld))
+    Ok((of_objects(conn, vo_ids).await?, withheld))
 }
 
 /// The objects of `facts` the evaluator admits, without the `withheld` ones.

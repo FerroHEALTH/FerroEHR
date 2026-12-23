@@ -203,7 +203,8 @@ impl Builder<'_> {
     }
 
     /// The index of the node group of `alias`, selecting its columns on
-    /// first use.
+    /// first use, its `data` without the references of a `FOLDER` the request
+    /// may not read ([`super::folder_refs`]).
     fn node_group(&mut self, alias: &str) -> usize {
         if let Some(at) = self.node_groups.iter().position(|(held, _)| held == alias) {
             return at;
@@ -211,12 +212,15 @@ impl Builder<'_> {
         let at = self.node_groups.len();
         let root = self.root_version_alias(alias);
         let (version_uid, template_id) = root_columns(alias, root.as_deref());
-        let columns = super::expr::node_columns(
+        let mut columns = super::expr::node_columns(
             alias,
             cast(col(alias, Node::ValueNum), "text"),
             version_uid,
             template_id,
         );
+        if let (Some(refs), Some(data)) = (self.folder_refs(), columns.first_mut()) {
+            *data = super::folder_refs::readable(alias, data, &refs);
+        }
         for (n, expr) in columns.into_iter().enumerate() {
             let name = format!("g{at}_{n}");
             match self

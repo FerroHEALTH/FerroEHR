@@ -13,11 +13,12 @@ use laravel::prelude::*;
 use std::collections::BTreeMap;
 
 use crate::cdr::Cdr;
-use crate::cdr::dashboard::{COMPOSITIONS, EHRS, TemplateKind};
+use crate::cdr::dashboard::{Adl, COMPOSITIONS, EHRS};
 use crate::cdr::parties::Narrowing;
 use crate::cdr::query::Scope;
 use crate::cdr::server::Report;
 use crate::views::dashboard::{StoredQueries, Templates};
+use crate::views::metrics::Metrics;
 use crate::views::part::Part;
 use crate::views::server::Standings;
 use crate::views::user::Signed;
@@ -27,6 +28,8 @@ pub fn routes(route: &mut Router) {
     route.get("/server", show);
     route.get("/server/health", health);
     route.get("/server/repository", repository);
+    route.get("/server/api", api);
+    route.get("/server/metrics", metrics);
 }
 
 /// The Server overview.
@@ -71,8 +74,8 @@ pub async fn repository(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
         cdr.report_count(&credential, Report::CompositionVersion),
         cdr.report_count(&credential, Report::Contribution),
         cdr.count(&credential, Scope::Population, &every_party, &bound),
-        cdr.templates(&credential, TemplateKind::Adl14),
-        cdr.templates(&credential, TemplateKind::Adl2),
+        cdr.templates(&credential, Adl::Adl14),
+        cdr.templates(&credential, Adl::Adl2),
         cdr.stored_queries(&credential),
     );
     let templates = adl14.and_then(|adl14| adl2.map(|adl2| Templates::of(&adl14, &adl2)));
@@ -87,6 +90,31 @@ pub async fn repository(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
             parties => Part::of("parties", parties, std::convert::identity),
             templates => Part::of("templates", templates, |templates| templates.adl14 + templates.adl2),
             storedQueries => Part::of("stored queries", stored, |list| StoredQueries::of(&list).total),
+        },
+    )
+}
+
+/// `GET /server/api`: the interfaces the CDR serves and how clients sign in.
+pub async fn api(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
+    let (build, discovery) = tokio::join!(cdr.build(&credential), cdr.discovery(&credential));
+    inertia::render(
+        "Server/Api",
+        props! {
+            bases => cdr.bases(),
+            build => Part::of("build", build, std::convert::identity),
+            smart => Part::of("SMART configuration", discovery, std::convert::identity),
+        },
+    )
+}
+
+/// `GET /server/metrics`: the values the CDR exports now.
+pub async fn metrics(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
+    let metrics = cdr.metrics(&credential).await;
+    inertia::render(
+        "Server/Metrics",
+        props! {
+            metrics => Part::of("metrics", metrics, Metrics::from),
+            prometheus => cdr.bases().prometheus,
         },
     )
 }

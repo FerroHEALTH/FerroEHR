@@ -1,125 +1,24 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! Giving a role of the access policy to a party, and the search for the
-//! party it goes to. Where the dialog sits is our own design.
+//! Giving a role of the access policy to a party. Where the dialog sits is our
+//! own design.
 
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::cdr::Cdr;
 use crate::cdr::give::{CREATION, Gift};
-use crate::cdr::parties::{Listed, Narrowing, PartyKind};
-use crate::cdr::query::Scope;
+use crate::cdr::parties::PartyKind;
 use crate::cdr::status::audit_details;
-use crate::cdr::{Cdr, Failure};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::user::Signed;
-
-/// The most parties one search offers.
-const MOST_OFFERED: u16 = 8;
-
-/// A search for the party a role goes to.
-#[laravel::input]
-#[validate(anyone)]
-pub struct ActorQuery {
-    /// A part of a name, or a whole identifier.
-    #[validate(required.message("q"))]
-    q: String,
-}
-
-impl std::fmt::Debug for ActorQuery {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ActorQuery").finish_non_exhaustive()
-    }
-}
-
-/// One party a role may go to: a person, an organisation, a group or an
-/// agent.
-#[derive(Serialize)]
-pub struct Actor {
-    /// Its versioned-object id.
-    id: String,
-    /// Its name.
-    name: Option<String>,
-    /// Its kind.
-    kind: ActorKind,
-}
-
-impl std::fmt::Debug for Actor {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Actor")
-            .field("kind", &self.kind)
-            .finish_non_exhaustive()
-    }
-}
-
-/// The parties a search found, or how it failed.
-#[derive(Debug, Serialize)]
-pub struct Actors {
-    /// The parties, newest first.
-    actors: Vec<Actor>,
-    /// How the search failed, when it did.
-    failure: Option<Failure>,
-}
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.post("/access-policy/grants", give);
-    route.post("/access-policy/actors", actors);
-}
-
-/// `POST /access-policy/actors`: the parties whose name holds the term or
-/// whose identifier is it, roles left out, since a role is performed by an
-/// actor.
-pub async fn actors(
-    cdr: Inject<Cdr>,
-    Signed(credential): Signed,
-    Valid(query): Valid<ActorQuery>,
-) -> Json<Actors> {
-    let narrowing = Narrowing {
-        term: Some(query.q.trim().to_owned()),
-        kind: None,
-        related: false,
-    };
-    let (aql, parameters) = narrowing.page(0, MOST_OFFERED);
-    Json(
-        match cdr
-            .query(&credential, Scope::Population, &aql, &parameters)
-            .await
-            .and_then(|set| Listed::of(&set))
-        {
-            Ok(listed) => Actors {
-                actors: listed
-                    .into_iter()
-                    .filter_map(|party| {
-                        let kind = match party.kind? {
-                            PartyKind::Person => ActorKind::Person,
-                            PartyKind::Organisation => ActorKind::Organisation,
-                            PartyKind::Group => ActorKind::Group,
-                            PartyKind::Agent => ActorKind::Agent,
-                            PartyKind::Role => return None,
-                        };
-                        Some(Actor {
-                            id: party.uid,
-                            name: party.name,
-                            kind,
-                        })
-                    })
-                    .collect(),
-                failure: None,
-            },
-            Err(error) => {
-                let failure = error.failure();
-                tracing::warn!(read = "actors", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-                Actors {
-                    actors: Vec::new(),
-                    failure: Some(failure),
-                }
-            }
-        },
-    )
 }
 
 /// The kind of party that performs a role: an actor (RM `ROLE.performer`).

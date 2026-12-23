@@ -42,8 +42,6 @@ export const grants = {
     giveLine: 'The CDR writes the role for the party to the access policy, and it applies to the next request.',
     giveTo: 'To',
     giveSearch: 'Search by name or identifier',
-    giveNoMatch: 'No party matches.',
-    giveSearchFailed: 'The CDR did not search the parties ({status}).',
     giveRoleLabel: 'Role',
     giveFrom: 'From',
     giveUntil: 'Until',

@@ -184,13 +184,14 @@ fn unique(body: &str, ehr: &str) -> String {
     problem.to_string().replace(ehr, "{ehr_id}")
 }
 
-/// Under a policy that requires a care relationship, an EHR id that names no
-/// EHR answers the nurse `404` before step 7 refuses, and a restricted EHR
-/// answers her the same: the two answers have one status and one body but
-/// for the EHR id each names. An EHR she has no care relationship with and
-/// no restriction answers `403 refused-no-care-relationship`.
+/// A restricted EHR never stands out (Regulation (EU) 2025/327, Art. 8), and
+/// the answers compared have one status and one body but for the EHR id each
+/// names. Where the nurse is served an EHR nobody restricted, a restricted one
+/// answers as an EHR id that names none. Under a policy that requires a care
+/// relationship she has with neither, it answers as the one nobody
+/// restricted: `403 refused-no-care-relationship`.
 #[tokio::test]
-async fn an_unknown_ehr_answers_as_a_restricted_one() {
+async fn a_restricted_ehr_answers_as_one_nobody_restricted_or_an_unknown_one() {
     let (_db, pool, svc, app) = Box::pin(app()).await;
     let (restricted, _) = ehr_with_composition(&app).await;
     let (uncared, _) = ehr_with_composition(&app).await;
@@ -202,6 +203,25 @@ async fn an_unknown_ehr_answers_as_a_restricted_one() {
         common::directive_settings(&[restriction]),
     )
     .await;
+    let unknown = "0f0e0d0c-0b0a-4908-8706-050403020100";
+    let read = |ehr: &str| format!("{BASE}/ehr/{ehr}");
+    let (status, body) = send(&app, "GET", &read(&uncared), "nurse", None, None).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "no relationship is required yet: {body}"
+    );
+    let (unknown_status, unknown_body) =
+        send(&app, "GET", &read(unknown), "nurse", None, None).await;
+    let (restricted_status, restricted_body) =
+        send(&app, "GET", &read(&restricted), "nurse", None, None).await;
+    assert_eq!(unknown_status, StatusCode::NOT_FOUND, "{unknown_body}");
+    assert_eq!(restricted_status, unknown_status, "{restricted_body}");
+    assert_eq!(
+        unique(&restricted_body, &restricted),
+        unique(&unknown_body, unknown),
+        "the restricted EHR answers byte for byte as the unknown one"
+    );
     let archetype = "openEHR-EHR-ACCESS_POLICY.controller.v1";
     let policy = json!({
         "_type": "ACCESS_POLICY",
@@ -226,8 +246,6 @@ async fn an_unknown_ehr_answers_as_a_restricted_one() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "the policy: {body}");
-    let unknown = "0f0e0d0c-0b0a-4908-8706-050403020100";
-    let read = |ehr: &str| format!("{BASE}/ehr/{ehr}");
     let (status, uncared_body) = send(&app, "GET", &read(&uncared), "nurse", None, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{uncared_body}");
     assert_eq!(
@@ -235,15 +253,14 @@ async fn an_unknown_ehr_answers_as_a_restricted_one() {
         json!("refused-no-care-relationship"),
         "{uncared_body}"
     );
-    let (unknown_status, unknown_body) =
-        send(&app, "GET", &read(unknown), "nurse", None, None).await;
     let (restricted_status, restricted_body) =
         send(&app, "GET", &read(&restricted), "nurse", None, None).await;
-    assert_eq!(unknown_status, StatusCode::NOT_FOUND, "{unknown_body}");
-    assert_eq!(restricted_status, unknown_status, "{restricted_body}");
+    assert_eq!(restricted_status, status, "{restricted_body}");
     assert_eq!(
         unique(&restricted_body, &restricted),
-        unique(&unknown_body, unknown),
-        "the restricted EHR answers byte for byte as the unknown one"
+        unique(&uncared_body, &uncared),
+        "the restricted EHR answers byte for byte as the one nobody restricted"
     );
+    let (unknown_status, _) = send(&app, "GET", &read(unknown), "nurse", None, None).await;
+    assert_eq!(unknown_status, StatusCode::NOT_FOUND);
 }

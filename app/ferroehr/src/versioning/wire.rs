@@ -177,13 +177,20 @@ pub(crate) async fn versioned_object(
     ehr_id: EhrId,
     rm_type: &str,
 ) -> Result<Option<(VersionedObject, jiff::Timestamp)>, ServiceError> {
-    let Some((_, time_created, last_modified)) =
+    let Some((_, time_created, last_modified, restricted)) =
         crate::storage::version_repo::meta::commit_bounds(pool, vo_id)
             .await?
-            .filter(|(owner, _, _)| *owner == Some(ehr_id))
+            .filter(|(owner, ..)| *owner == Some(ehr_id))
     else {
         return Ok(None);
     };
+    // Art. 18(2) admits no read of the container either, as of its history
+    // and its versions (`docs/law/eu/gdpr/text.html`). Our own design/extension.
+    if restricted {
+        return Err(ServiceError::restricted(&format!(
+            "versioned object {vo_id}"
+        )));
+    }
     // Both keys are UUIDs by type, so the conversions are total (BASE
     // `master05-identification_package.adoc` §Syntaxes:
     // `uid = iso_oid | uuid | internet_id`).

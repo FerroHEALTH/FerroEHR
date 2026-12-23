@@ -13,6 +13,7 @@
 
 mod duration;
 pub(crate) mod kinds;
+mod moment;
 pub(crate) mod number;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -151,7 +152,15 @@ impl Input {
                     _ => return Err(Refusal::Decimal),
                 }
             }
-            _ => FlatValue::Text(text.to_owned()),
+            kind => {
+                match kind {
+                    WebTemplateInputType::Date => moment::date(text)?,
+                    WebTemplateInputType::Time => moment::time(text)?,
+                    WebTemplateInputType::Datetime => moment::date_time(text)?,
+                    _ => {}
+                }
+                FlatValue::Text(text.to_owned())
+            }
         })
     }
 }
@@ -307,6 +316,15 @@ pub enum Refusal {
     /// A decimal input's value that is no finite number.
     #[error("not a number")]
     Decimal,
+    /// A text that is no ISO 8601 date.
+    #[error("not a date")]
+    Date,
+    /// A text that is no ISO 8601 time of a day.
+    #[error("not a time")]
+    Time,
+    /// A text that is no ISO 8601 date with its time.
+    #[error("not a date and time")]
+    DateTime,
     /// A value for an element that holds one of another kind.
     #[error("the element holds a value of another kind")]
     Taken,
@@ -328,6 +346,9 @@ impl Refusal {
             Self::Boolean => "boolean",
             Self::Integer => "integer",
             Self::Decimal => "decimal",
+            Self::Date => "date",
+            Self::Time => "time",
+            Self::DateTime => "dateTime",
             Self::Locked => "locked",
             Self::Required => "required",
             Self::Taken => "taken",
@@ -651,6 +672,9 @@ impl Form {
         let keys: Vec<String> = form.fields().map(|field| field.key.clone()).collect();
         for field in form.groups.iter_mut().flat_map(|group| &mut group.fields) {
             shared.describe(field, &keys);
+        }
+        for group in &mut form.groups {
+            kinds::from_before_to(&mut group.fields);
         }
         form
     }

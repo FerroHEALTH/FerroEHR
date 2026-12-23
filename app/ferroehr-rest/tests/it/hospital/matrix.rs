@@ -41,6 +41,9 @@ enum Outcome {
     Refused(&'static str, u8),
     /// `404`, with the code and step the log names.
     Absent(&'static str, u8),
+    /// `403` with the refusal code of the third field, which hides the code
+    /// and step the log names (EHDS Art. 8).
+    Hidden(&'static str, u8, &'static str),
     /// `403` before the evaluator, naming no refusal code: the coarse grant.
     Ungranted,
 }
@@ -71,6 +74,8 @@ fn table(world: &World) -> Vec<Row> {
     };
     let no_care = Outcome::Refused("refused-no-care-relationship", 7);
     let restricted = Outcome::Absent("refused-restricted", 2);
+    // Refused whether or not Eva restricted, so told as any other caller is.
+    let no_consent_either = Outcome::Hidden("refused-restricted", 2, "refused-consent-required");
     let consent = Outcome::Read(&["consent"]);
     let subject = Outcome::Read(&["subject of care"]);
     vec![
@@ -125,8 +130,8 @@ fn table(world: &World) -> Vec<Row> {
         row(
             "client:hie-outside",
             Some("TREAT"),
-            restricted,
-            restricted,
+            no_consent_either,
+            no_consent_either,
             Vec::new(),
         ),
         row(
@@ -139,8 +144,8 @@ fn table(world: &World) -> Vec<Row> {
         row(
             "client:lab",
             Some("TREAT"),
-            restricted,
-            restricted,
+            no_consent_either,
+            no_consent_either,
             Vec::new(),
         ),
     ]
@@ -178,6 +183,11 @@ fn judged(label: &str, answer: &Answer, outcome: Outcome) -> Expect {
             Expect::refused(code, step),
         ),
         Outcome::Absent(code, step) => (StatusCode::NOT_FOUND, None, Expect::refused(code, step)),
+        Outcome::Hidden(code, step, told) => (
+            StatusCode::FORBIDDEN,
+            Some(told),
+            Expect::refused(code, step),
+        ),
         Outcome::Ungranted => (StatusCode::FORBIDDEN, None, Expect::granted(&[])),
     };
     assert_eq!(answer.status, status, "{label}: {}", answer.body);
@@ -262,7 +272,9 @@ const SELECT: &str = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
 /// The access-log entry a row's query must write.
 fn query_expect(row: &Row) -> Expect {
     match row.paths {
-        Outcome::Absent(code, step) | Outcome::Refused(code, step) => Expect::refused(code, step),
+        Outcome::Absent(code, step)
+        | Outcome::Refused(code, step)
+        | Outcome::Hidden(code, step, _) => Expect::refused(code, step),
         Outcome::Emergency => Expect::granted(&["emergency"]).emergency(),
         Outcome::Read(grounds) => Expect::granted(grounds),
         Outcome::Ungranted => Expect::granted(&[]),

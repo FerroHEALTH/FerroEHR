@@ -1,0 +1,1 @@
+- The viewer's help page says what is new in a release candidate too: the first points of the release's lead, in plain text. It said that the changelog had no summary yet. Its link opens the releases instead of the changelog file.
