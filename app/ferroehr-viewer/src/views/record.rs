@@ -210,6 +210,10 @@ pub struct Reading {
     pub bound: Option<String>,
     /// The same of the diastolic value.
     pub second_bound: Option<String>,
+    /// The decimals the value was stated with (`DV_QUANTITY.precision`).
+    pub precision: Option<i32>,
+    /// The same of the diastolic value.
+    pub second_precision: Option<i32>,
 }
 
 impl fmt::Debug for Reading {
@@ -243,8 +247,16 @@ impl Reading {
             second: cell(pressure),
             bound: cell(true),
             second_bound: cell(pressure),
+            precision: cell(true).as_deref().and_then(decimals),
+            second_precision: cell(pressure).as_deref().and_then(decimals),
         }
     }
+}
+
+/// The precision `cell` states; -1 says nothing, as one that is no number.
+// NOTE: RM 1.2.0 DV_QUANTITY.precision: -1 is "any number of decimal places".
+fn decimals(cell: &str) -> Option<i32> {
+    cell.parse().ok().filter(|decimals| *decimals >= 0)
 }
 
 /// `DV_PROPORTION.type` of a proportion over one (RM 1.2.0 `PROPORTION_KIND`).
@@ -286,6 +298,12 @@ pub struct Analyte {
     /// A result that is no number: its text, its ordinal's value and symbol,
     /// or why it is absent.
     pub text: Option<String>,
+    /// The decimals the value was stated with (`DV_QUANTITY.precision`).
+    pub precision: Option<i32>,
+    /// The same of the lower end of the normal range.
+    pub low_precision: Option<i32>,
+    /// The same of its upper end.
+    pub high_precision: Option<i32>,
 }
 
 impl fmt::Debug for Analyte {
@@ -312,11 +330,16 @@ impl From<Entry> for Analyte {
             bound: cells.next().flatten(),
             over: None,
             text: None,
+            precision: None,
+            low_precision: None,
+            high_precision: None,
         };
         let mut rest = || cells.next().flatten();
         let (text, symbol) = (rest(), rest());
         let (numerator, denominator, kind) = (rest(), rest(), rest());
         let absent = rest();
+        let mut stated = || rest().as_deref().and_then(decimals);
+        let (precision, low_precision, high_precision) = (stated(), stated(), stated());
         let text = match (text, symbol) {
             (Some(value), Some(symbol)) => Some(format!("{value} {symbol}")),
             (text, symbol) => text.or(symbol),
@@ -331,6 +354,9 @@ impl From<Entry> for Analyte {
             units: row.units.or(units),
             over,
             text: text.or(absent),
+            precision,
+            low_precision,
+            high_precision,
             ..row
         }
     }
@@ -400,6 +426,30 @@ mod tests {
     }
 
     #[test]
+    fn the_precision_a_value_was_stated_in_is_kept() {
+        let entry = |cells: &[&str]| Entry {
+            composition: None,
+            cells: cells.iter().map(|cell| Some((*cell).to_owned())).collect(),
+        };
+        let row = Analyte::from(entry(&[
+            "test", "K", "4.0", "mmol/L", "N", "3.5", "5.0", "text", "time", "lab", "=", "", "",
+            "", "", "", "", "1", "1", "2",
+        ]));
+        assert_eq!(
+            (Some(1), Some(1), Some(2)),
+            (row.precision, row.low_precision, row.high_precision)
+        );
+        let pressure = Reading::of(
+            Vital::BloodPressure,
+            entry(&["t", "120", "N", "mm[Hg]", "80", "=", "=", "0", "-1"]),
+        );
+        assert_eq!(
+            (Some(0), None),
+            (pressure.precision, pressure.second_precision)
+        );
+    }
+
+    #[test]
     fn each_magnitude_of_a_blood_pressure_has_its_own_bound() {
         let cells = ["t", "60", "L", "mm[Hg]", "30", "<", "~"];
         let entry = |cells: &[&str]| Entry {
@@ -412,6 +462,7 @@ mod tests {
         assert_eq!(Some("~"), pressure.second_bound.as_deref());
         let saturation = Reading::of(Vital::Spo2, entry(&["t", "70", "L", "<"]));
         assert_eq!(None, saturation.units);
+        assert_eq!(None, saturation.precision);
         assert_eq!(Some("<"), saturation.bound.as_deref());
     }
 }

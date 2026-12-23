@@ -100,7 +100,7 @@ pub const ALLERGIES: &str = "SELECT c/uid/value, \
 /// `openEHR-EHR-CLUSTER.laboratory_test_analyte.v1`: `at0024`, `at0001`,
 /// `at0004`). A result that is no quantity comes as its text, its ordinal's
 /// symbol, its proportion or the null flavour of its absence, and a
-/// magnitude with its `DV_QUANTIFIED.magnitude_status`.
+/// magnitude with its `DV_QUANTIFIED.magnitude_status` and its precision.
 pub const RESULTS: &str = "SELECT c/uid/value, \
      o/data[at0001]/events[at0002]/data[at0003]/items[at0005]/value/value, \
      a/items[at0024]/value/value, \
@@ -118,7 +118,10 @@ pub const RESULTS: &str = "SELECT c/uid/value, \
      a/items[at0001]/value/numerator, \
      a/items[at0001]/value/denominator, \
      a/items[at0001]/value/type, \
-     a/items[at0001]/null_flavour/value \
+     a/items[at0001]/null_flavour/value, \
+     a/items[at0001]/value/precision, \
+     a/items[at0001]/value/normal_range/lower/precision, \
+     a/items[at0001]/value/normal_range/upper/precision \
      FROM EHR e CONTAINS COMPOSITION c \
      CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] \
      CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] \
@@ -145,10 +148,12 @@ pub enum Vital {
     News2,
 }
 
-/// The query of each vital sign: its latest reading, with the event's time,
-/// the value, the normal status it carries (RM 1.2.0 `DV_ORDERED`), its
-/// units, for a blood pressure the diastolic value, and the
-/// `DV_QUANTIFIED.magnitude_status` of each magnitude.
+/// The query of each vital sign, for its latest reading.
+///
+/// Each selects the event's time, the value, the normal status it carries
+/// (RM 1.2.0 `DV_ORDERED`), its units, for a blood pressure the diastolic
+/// value, and the `DV_QUANTIFIED.magnitude_status` and precision of
+/// each magnitude.
 pub const VITALS: [(Vital, &str); 7] = [
     (
         Vital::BloodPressure,
@@ -158,7 +163,9 @@ pub const VITALS: [(Vital, &str); 7] = [
          o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units, \
          o/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value/magnitude, \
          o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude_status, \
-         o/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value/magnitude_status \
+         o/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value/magnitude_status, \
+         o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/precision, \
+         o/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value/precision \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] \
          WHERE e/ehr_id/value = $ehr_id \
@@ -170,7 +177,8 @@ pub const VITALS: [(Vital, &str); 7] = [
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/normal_status/code_string, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/units, \
-         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude_status \
+         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude_status, \
+         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/precision \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse.v2] \
          WHERE e/ehr_id/value = $ehr_id \
@@ -182,7 +190,8 @@ pub const VITALS: [(Vital, &str); 7] = [
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/normal_status/code_string, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/units, \
-         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude_status \
+         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude_status, \
+         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/precision \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] \
          WHERE e/ehr_id/value = $ehr_id \
@@ -194,7 +203,8 @@ pub const VITALS: [(Vital, &str); 7] = [
          o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/normal_status/code_string, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/units, \
-         o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude_status \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude_status, \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/precision \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.respiration.v2] \
          WHERE e/ehr_id/value = $ehr_id \
@@ -205,7 +215,8 @@ pub const VITALS: [(Vital, &str); 7] = [
         "SELECT c/uid/value, o/data[at0001]/events[at0002]/time/value, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/numerator, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/normal_status/code_string, \
-         o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/magnitude_status \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/magnitude_status, \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/precision \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse_oximetry.v1] \
          WHERE e/ehr_id/value = $ehr_id \

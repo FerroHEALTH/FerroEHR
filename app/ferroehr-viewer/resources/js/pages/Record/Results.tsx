@@ -26,6 +26,7 @@ import { flagOf, writtenValue, type Flag } from '@/lib/clinical';
 import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
+import { magnitudeWriter } from '@/lib/magnitude';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow } from '@/types/view';
 
@@ -45,6 +46,9 @@ type Analyte = {
     bound: string | null;
     over: string | null;
     text: string | null;
+    precision: number | null;
+    lowPrecision: number | null;
+    highPrecision: number | null;
 };
 
 /** The page's props (`handlers::record::results`). */
@@ -84,15 +88,15 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
     const t = useViewerMessages().results;
     const { number, moment, recent, date, dayMonth } = useFormat();
     const locale = useLocale();
-    const magnitude = (value: string | null) => {
-        const parsed = Number(value);
-        return value !== null && Number.isFinite(parsed) ? number(parsed) : (value ?? '');
-    };
+    const write = magnitudeWriter(locale);
     const latest = series.rows[0];
     const units = latest?.units ?? '';
     const range =
         latest?.low != null && latest.high != null
-            ? fill(t.range, { low: magnitude(latest.low), high: magnitude(latest.high) })
+            ? fill(t.range, {
+                  low: writtenValue({ value: latest.low, precision: latest.lowPrecision }, write),
+                  high: writtenValue({ value: latest.high, precision: latest.highPrecision }, write),
+              })
             : (latest?.guidance ?? null);
     // The line joins measured points of one unit: "< 5" is no measured 5 and 4 mmol/L is no 4 mg/L.
     const timed = series.rows.filter(
@@ -132,7 +136,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                 {latest ? (
                     <p className="flex items-baseline gap-1.5">
                         <span className="text-3xl font-semibold tabular-nums">
-                            {writtenValue(latest, number) || t.inComposition}
+                            {writtenValue(latest, write) || t.inComposition}
                         </span>
                         <span className="text-muted-foreground text-sm">{units}</span>
                     </p>
@@ -152,7 +156,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                             name: series.name,
                             first: date(oldest),
                             last: date(newest),
-                            value: writtenValue(latest, number) || t.inComposition,
+                            value: writtenValue(latest, write) || t.inComposition,
                             units,
                         }),
                         undrawn > 0 ? counted(locale, undrawn, t.undrawn, number(undrawn)) : '',
@@ -186,8 +190,8 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                                 )}
                             </TableCell>
                             <TableCell className="text-right font-medium tabular-nums">
-                                {writtenValue(row, number)
-                                    ? `${writtenValue(row, number)} ${row.units ?? ''}`.trim()
+                                {writtenValue(row, write)
+                                    ? `${writtenValue(row, write)} ${row.units ?? ''}`.trim()
                                     : t.inComposition}
                             </TableCell>
                             <TableCell oneLine>
@@ -209,7 +213,8 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
  */
 export default function RecordResults({ ehrId, record, cut, results, units, now }: Readonly<Props>) {
     const t = useViewerMessages().results;
-    const { number, date } = useFormat();
+    const { date } = useFormat();
+    const write = magnitudeWriter(useLocale());
     const all = results.state === 'read' ? seriesOf(withPrintSymbols(results.value, units), t.unnamed) : [];
     const [picked, setPicked] = useState<string | null>(null);
     const shown = all.find((series) => series.name === picked) ?? all[0];
@@ -229,7 +234,7 @@ export default function RecordResults({ ehrId, record, cut, results, units, now 
                             <nav aria-label={t.analytes} className="flex min-w-0 flex-[1_1_200px] flex-col gap-0.5">
                                 {all.map((series) => {
                                     const latest = series.rows[0];
-                                    const written = latest ? writtenValue(latest, number) || t.inComposition : '';
+                                    const written = latest ? writtenValue(latest, write) || t.inComposition : '';
                                     return (
                                         <button
                                             key={series.name}

@@ -176,6 +176,23 @@ fn bounded(status: Option<&str>, text: &str) -> String {
     }
 }
 
+/// `value` with the decimals `precision` states (`DV_QUANTITY.precision`, RM
+/// 1.2.0), and with every digit it holds when it states none or fewer.
+fn decimal(value: f64, precision: Option<i32>) -> String {
+    let held = value.to_string();
+    let Some(stated) = precision.and_then(|stated| usize::try_from(stated).ok()) else {
+        return held;
+    };
+    let decimals = held
+        .split_once('.')
+        .map_or(0, |(_, decimals)| decimals.len());
+    if decimals > stated {
+        held
+    } else {
+        format!("{value:.stated$}")
+    }
+}
+
 /// The text of `value`; an identifier, which has its own list, has none, and
 /// a value that is no text or number is named by its class.
 pub(crate) fn value_text(value: &DataValue) -> Option<String> {
@@ -193,11 +210,19 @@ pub(crate) fn value_text(value: &DataValue) -> Option<String> {
         ),
         DataValue::DvQuantity(quantity) => bounded(
             quantity.magnitude_status.as_deref(),
-            &format!("{} {}", quantity.magnitude, quantity.units),
+            &format!(
+                "{} {}",
+                decimal(quantity.magnitude, quantity.precision),
+                quantity.units
+            ),
         ),
         DataValue::DvProportion(part) => bounded(
             part.magnitude_status.as_deref(),
-            &format!("{}/{}", part.numerator, part.denominator),
+            &format!(
+                "{}/{}",
+                decimal(part.numerator, part.precision),
+                decimal(part.denominator, part.precision)
+            ),
         ),
         DataValue::DvOrdinal(ordinal) => format!("{} {}", ordinal.value, ordinal.symbol.value),
         DataValue::DvScale(scale) => format!("{} {}", scale.value, scale.symbol.value),
@@ -368,6 +393,14 @@ impl Details {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_magnitude_has_the_decimals_it_was_stated_in() {
+        assert_eq!("5.0", super::decimal(5.0, Some(1)));
+        assert_eq!("5", super::decimal(5.0, None));
+        assert_eq!("5", super::decimal(5.0, Some(-1)));
+        assert_eq!("0.04", super::decimal(0.04, Some(1)));
+    }
+
     #[test]
     fn a_bound_is_written_before_its_value() {
         assert_eq!("< 5 kg", super::bounded(Some("<"), "5 kg"));

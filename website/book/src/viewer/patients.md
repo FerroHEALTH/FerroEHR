@@ -174,7 +174,10 @@ A unit is written by the print symbol UCUM gives it (`mm[Hg]` as
 "mm Hg", `Cel` as "°C"), as the CDR's terminology answers it from the
 terminology server; a unit it answers no symbol for, or a CDR whose terminology extension or
 terminology server is off, keeps the UCUM code the CDR stores. A value stored
-as a bound shows it, for example "< 5" (`DV_QUANTIFIED.magnitude_status`). **Trends** opens the
+as a bound shows it, for example "< 5" (`DV_QUANTIFIED.magnitude_status`). A magnitude has
+the decimals it was stated with (`DV_QUANTITY.precision`): 5 with precision 1 is
+"5.0". Where the record states none, the page adds none, and it never rounds a
+value. **Trends** opens the
 Results tab.
 
 The **Summary** shows the record's four latest compositions with their
