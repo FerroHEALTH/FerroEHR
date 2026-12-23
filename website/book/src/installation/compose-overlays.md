@@ -282,9 +282,11 @@ you ask for them:
   separately](../database-operations.md#dump-each-domain-separately) is the production
   procedure, including why a backup credential needs `BYPASSRLS`.
 
-Two additions change the server's configuration, which a profile cannot do, so
+Three additions change the server's configuration, which a profile cannot do, so
 each is a separate overlay file:
 
+- **HTTPS** is the `docker-compose.caddy.yml` overlay, on [Serve the viewer over
+  HTTPS](https-proxy.md).
 - **OIDC / Keycloak** is the `docker-compose.keycloak.yml` overlay above (and,
   in a repository checkout, a `keycloak` profile of the development override
   described below).

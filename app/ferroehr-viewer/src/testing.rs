@@ -8,20 +8,21 @@ use ferrohealth_session::routes::SignIn;
 use laravel::foundation::ApplicationBuilder;
 
 use crate::cdr::Cdr;
-use crate::config::{SignInSection, Site};
+use crate::config::{Server, SignInSection, Site};
 use crate::launch::Launcher;
 use crate::sign_in::ViewerPages;
 
-/// The viewer over `site`, the sign-in `offer`, `sign_in`, `cdr` and
-/// `launcher`, configured for a test.
+/// The viewer behind the proxies of `server`, over `site`, the sign-in
+/// `offer`, `sign_in`, `cdr` and `launcher`, configured for a test.
 pub fn configure(
+    server: Server,
     site: Site,
     offer: SignInSection,
     sign_in: SignIn<ViewerPages>,
     cdr: Cdr,
     launcher: Option<Launcher>,
 ) -> ApplicationBuilder {
-    crate::viewer::configure(site, offer, sign_in, cdr, launcher)
+    crate::viewer::configure(server, site, offer, sign_in, cdr, launcher)
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_ENV", "testing"),

@@ -10,7 +10,7 @@ use std::error::Error;
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
 use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, VITALS, Vital};
-use app::config::{Config, SignInSection, Site};
+use app::config::{Config, Server, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
 use ferrohealth_config::units::Duration;
@@ -284,6 +284,10 @@ impl Viewer {
             provider.serve_discovery().await?;
         }
         let config = Config {
+            // The test client sends from 127.0.0.1, which is no trusted proxy.
+            server: Server {
+                trusted_proxies: vec!["10.0.0.0/8".parse()?],
+            },
             site: Site {
                 organisation: String::from("Example Hospital"),
                 territory: territory.map(str::to_owned),
@@ -334,6 +338,7 @@ impl Viewer {
         let clock = ManualClock::new(jiff::Timestamp::now().as_second());
         let sign_in = sign_in(&settings, clock.clock()).await?;
         let app = app::testing::configure(
+            settings.server,
             settings.site,
             settings.sign_in,
             sign_in,

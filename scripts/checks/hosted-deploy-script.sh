@@ -212,7 +212,7 @@ launcher_posture() {
     rc=1
   fi
   if ! yq -e '.services.identity-issuer.networks.shared.aliases[] | select(. == "ferroehr")' "$compose" >/dev/null 2>&1 \
-    || ! yq -e '.services.caddy.networks[] | select(. == "shared")' "$compose" >/dev/null 2>&1; then
+    || [[ "$(yq '.services.caddy.networks | has("shared")' "$compose")" != true ]]; then
     echo "::error::$compose does not put the issuer (as ferroehr) and caddy on the shared network" >&2
     rc=1
   fi
@@ -240,6 +240,21 @@ launcher_posture() {
     echo "::error::the launch set in $readme is not the ehr_id and subject list of $manifest" >&2
     rc=1
   fi
+  return "$rc"
+}
+
+# The proxy the CDR and the viewer believe is Caddy at its fixed address, and
+# nothing wider (#8108). $1 compose, the rest the configuration files.
+proxy_address() {
+  local compose="$1" address file rc=0
+  shift
+  address="$(yq '.services.caddy.networks.front.ipv4_address // ""' "$compose")"
+  for file in "$@"; do
+    if [[ -z "$address" ]] || ! grep -Fxq "trusted_proxies = [\"$address\"]" "$file"; then
+      echo "::error::$file does not name Caddy's address in $compose (${address:-none}) as its one trusted proxy" >&2
+      rc=1
+    fi
+  done
   return "$rc"
 }
 
@@ -327,7 +342,7 @@ EOF
   yq '.services.ferroehr.ports = ["8080:8080"]' deploy/hosted/docker-compose.yml > "$scratch/ported.yml"
   sed '/^launch.ferrohealth.eu {$/,/^}$/{/import security_headers/d;}' deploy/hosted/Caddyfile > "$scratch/Caddyfile"
   yq '.networks.launcher-cdr.internal = false' deploy/hosted/docker-compose.yml > "$scratch/routed.yml"
-  yq '.services.caddy.networks += ["launcher-cdr"]' deploy/hosted/docker-compose.yml > "$scratch/joined.yml"
+  yq '.services.caddy.networks.launcher-cdr = {}' deploy/hosted/docker-compose.yml > "$scratch/joined.yml"
   jq '.ehrs[0].ehr_id = "00000000-0000-4000-8000-000000000000"' scripts/sandbox/seed/manifest.json > "$scratch/manifest.json"
   for seeded in "$scratch/ported.yml 1" "$scratch/routed.yml 1" "$scratch/joined.yml 1" "$scratch/Caddyfile 2" "$scratch/manifest.json 4"; do
     files=("${LAUNCHER_FILES[@]}")
@@ -338,6 +353,15 @@ EOF
     fi
   done
   launcher_posture "${LAUNCHER_FILES[@]}" >/dev/null
+  # The proxy's address: Caddy moved, or a configuration that trusts another.
+  yq '.services.caddy.networks.front.ipv4_address = "10.213.0.3"' deploy/hosted/docker-compose.yml > "$scratch/moved.yml"
+  sed 's/^trusted_proxies = .*/trusted_proxies = ["10.213.0.0\/29"]/' deploy/hosted/ferroehr-viewer.sandbox.toml > "$scratch/viewer.toml"
+  if proxy_address "$scratch/moved.yml" deploy/hosted/ferroehr.sandbox.toml >/dev/null 2>&1 \
+    || proxy_address deploy/hosted/docker-compose.yml "$scratch/viewer.toml" >/dev/null 2>&1; then
+    echo "::error::the self-test's proxy at an address the configuration does not trust was not caught" >&2
+    exit 1
+  fi
+  proxy_address deploy/hosted/docker-compose.yml deploy/hosted/ferroehr.sandbox.toml deploy/hosted/ferroehr-viewer.sandbox.toml >/dev/null
   echo "hosted-deploy-script: self-test OK (a seeded unquoted expansion, an unbaked compose path, a verb the script lacks, a verbs answer that disagrees, an identities verb whose seed names subjects outside privacy.subject_namespaces, a published CDR port, a launcher network with a route out or a second service, a launch site without the security headers and a misnamed launch set are caught, the committed files pass)."
   exit 0
 fi
@@ -368,6 +392,8 @@ seed_subjects "$script_tmp" deploy/hosted/ferroehr.sandbox.toml deploy/hosted/fe
 rm -f "$script_tmp"
 launcher_posture deploy/hosted/docker-compose.yml deploy/hosted/Caddyfile deploy/hosted/README.md \
   scripts/sandbox/seed/manifest.json || missing=1
+proxy_address deploy/hosted/docker-compose.yml deploy/hosted/ferroehr.sandbox.toml \
+  deploy/hosted/ferroehr-viewer.sandbox.toml || missing=1
 
 # An explicit exit: bash before 4.1 does not stop on a failing [[ ]] under set -e.
 if [[ "$missing" -ne 0 ]]; then

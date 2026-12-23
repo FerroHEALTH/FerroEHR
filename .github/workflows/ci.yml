@@ -2505,6 +2505,17 @@ jobs:
           PROBE_HOSPITAL_UPSTREAM: ${{ matrix.upstream }}
           PROBE_OUT: docs/conformance/deployment/hospital-${{ matrix.upstream }}.json
         run: bash scripts/deploy-probe.sh
+      # The proxy overlay runs the viewer, which this job alone packages. It
+      # names no upstream provider, so one leg of the matrix runs it.
+      - name: Probe the Caddy overlay
+        if: ${{ !cancelled() && matrix.upstream == 'keycloak' }}
+        env:
+          FERROEHR_IMAGE: ferroehr:deploy-probe
+          FERROEHR_VIEWER_IMAGE: ferroehr-viewer:deploy-probe
+          FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:deploy-probe
+          PROBE_ONLY: caddy
+          PROBE_OUT: docs/conformance/deployment/caddy.json
+        run: bash scripts/deploy-probe.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -125,6 +125,10 @@ token_types = ["JWT"]
 # The URL clients reach the server at, which every SCIM location names.
 [server]
 public_base_url = "https://sandbox.ferroehr.eu"
+# Caddy, at its fixed address on the compose file's `front` network. The audit
+# trail then names the visitor's address and not the proxy's.
+trusted_proxies = ["10.213.0.2"]
+forwarded_header = "x-forwarded-for"
 
 [auth.scim]
 

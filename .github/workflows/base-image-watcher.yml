@@ -197,6 +197,83 @@ jobs:
           type: Task
           labels: chore
 
+  # The proxy of the Caddy overlay (docker-compose.caddy.yml), digest-pinned,
+  # which no Dependabot ecosystem reads. The newest release is the one
+  # caddyserver/caddy marks Latest on GitHub, and its digest is the index
+  # Docker Hub serves for that tag.
+  caddy:
+    name: compare pinned Caddy to upstream
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # file/update the one tracking issue below
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the pinned Caddy to upstream
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ref=$(grep -m1 -oE 'caddy:[0-9]+\.[0-9]+\.[0-9]+-alpine@sha256:[0-9a-f]{64}' docker-compose.caddy.yml)
+          pinned_tag=${ref#*:}; pinned_tag=${pinned_tag%@*}
+          pinned_digest=${ref#*@}
+
+          newest=$(gh api repos/caddyserver/caddy/releases/latest --jq '.tag_name')
+          if ! grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$newest"; then
+            echo "::error::caddyserver/caddy's latest release '${newest}' is not a vX.Y.Z tag"
+            exit 1
+          fi
+          newest_tag="${newest#v}-alpine"
+
+          digest_of() {
+            curl -fsSL --retry 3 "https://hub.docker.com/v2/repositories/library/caddy/tags/$1" | jq -er '.digest'
+          }
+          current_digest=$(digest_of "$pinned_tag")
+          newest_digest=$(digest_of "$newest_tag")
+
+          stale=""
+          {
+            echo "Pinned: \`caddy:${pinned_tag}@${pinned_digest}\`"
+            if [ "$newest_tag" != "$pinned_tag" ]; then
+              stale=1
+              echo "- a newer release exists upstream: \`caddy:${newest_tag}@${newest_digest}\`"
+            fi
+            if [ "$current_digest" != "$pinned_digest" ]; then
+              stale=1
+              echo "- the pinned tag has been re-pointed upstream: \`${pinned_tag}\` now resolves to \`${current_digest}\`"
+            fi
+            if [ -z "$stale" ]; then
+              echo "- upstream has nothing newer; the pin is current"
+            fi
+          } > details.md
+          echo "stale=${stale:-0}" >> "$GITHUB_OUTPUT"
+          cat details.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write the tracking-issue body
+        if: steps.check.outputs.stale == '1'
+        run: |
+          set -euo pipefail
+          {
+            printf 'The weekly base-image watcher found the digest-pinned Caddy behind upstream.\n\n'
+            cat details.md
+            printf '\nRemedy: move the pin in `docker-compose.caddy.yml` and its row in `docs/VERSIONS.md` in one\n'
+            printf 'change, after reading the Caddy release notes of every version in between.\n'
+          } > body.md
+
+      - name: File or update the tracking issue
+        if: steps.check.outputs.stale == '1'
+        uses: ./.github/actions/file-watcher-issue # zizmor: ignore[self-repository] actionlint 1.7.12 refuses the $/ form (rhysd/actionlint#711)
+        with:
+          title: "chore(images): the pinned Caddy is stale — a newer upstream release exists"
+          body-file: body.md
+          type: Task
+          labels: chore
+
   # The ZITADEL example's images (docs/VERSIONS.md, Example identity
   # providers, #5829), digest-pinned, which no Dependabot ecosystem reads. The
   # newest release is the one zitadel/zitadel marks Latest on GitHub, and its

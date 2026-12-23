@@ -101,7 +101,9 @@
 # To reach the stack from another machine, name the interface explicitly:
 #   FERROEHR_BIND_HOST=0.0.0.0 docker compose up      # every interface
 #   FERROEHR_BIND_HOST=10.0.0.5 docker compose up     # one address
-# Prefer a reverse proxy on the host over publishing the database at all.
+# Prefer a reverse proxy on the host over publishing the database at all. For
+# the viewer and the API, docker-compose.caddy.yml is one: Caddy ends TLS and is
+# then the only service with a published port.
 #
 # Port already in use? Every published port is a variable (#2869) — no edit:
 #   FERROEHR_PORT=8081 docker compose up

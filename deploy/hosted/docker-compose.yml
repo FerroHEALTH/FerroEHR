@@ -23,7 +23,8 @@
 # §2), so the development issuer owns one network namespace that the CDR and
 # FerroPIX join, the way the quickstart runs them: all three see each other on
 # localhost (CDR 8080, FerroPIX 8090, issuer 8180), and the issuer answers to
-# the name `ferroehr` on the compose network for Caddy and the viewer.
+# the name `ferroehr` on the compose network and `ferroehr-front` for Caddy, whose
+# fixed address the CDR and the viewer trust as their proxy.
 #
 # The SMART on openEHR launcher at launch.ferrohealth.eu (#7452) is its own
 # compose project on the box (/opt/smart-launcher), released by the launcher
@@ -125,6 +126,9 @@ services:
       # namespace joins, and the CDR answers as ferroehr-cdr:8080.
       launcher-cdr:
         aliases: [ferroehr-cdr]
+      # Caddy's hop to the CDR, from the one address the CDR believes.
+      front:
+        aliases: [ferroehr-front]
     deploy:
       resources:
         limits:
@@ -576,6 +580,10 @@ services:
       - ./ferroehr-viewer.sandbox.toml:/etc/ferroehr/viewer.toml:ro
     depends_on:
       - ferroehr
+    # Caddy's network alone, so every request reaches the viewer from the one
+    # address its configuration trusts.
+    networks:
+      - front
     expose:
       - "3000"
 
@@ -594,10 +602,13 @@ services:
       # deploy loop meets a rate limit.
       - caddy_data:/data
       - caddy_config:/config
-    # The launcher's project joins `shared`, where Caddy reaches it.
     networks:
-      - default
-      - shared
+      # The address the CDR and the viewer name in `trusted_proxies`
+      # (ferroehr.sandbox.toml, ferroehr-viewer.sandbox.toml).
+      front:
+        ipv4_address: 10.213.0.2
+      # The launcher's project joins `shared`, where Caddy reaches it.
+      shared: {}
     deploy:
       resources:
         limits:
@@ -639,6 +650,12 @@ networks:
   launcher-cdr:
     name: ferroehr-launcher-cdr
     internal: true
+  # Caddy, the viewer and the CDR's namespace. The subnet is fixed so that
+  # Caddy keeps its address; the box's private network is 10.0.0.0/24.
+  front:
+    ipam:
+      config:
+        - subnet: 10.213.0.0/29
 
 volumes:
   caddy_data:

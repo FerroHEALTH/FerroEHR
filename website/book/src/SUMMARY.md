@@ -30,6 +30,7 @@
 - [Installation](installation/index.md)
   - [Docker Compose](installation/compose.md)
     - [Overlays and profiles](installation/compose-overlays.md)
+    - [Serve it over HTTPS](installation/https-proxy.md)
   - [Kubernetes & Helm](installation/kubernetes.md)
     - [Security posture, probes and authentication](installation/kubernetes-security.md)
     - [Integrations](installation/kubernetes-integrations.md)

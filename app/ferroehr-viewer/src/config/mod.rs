@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The viewer's own file: `[site]`, what the frame names, `[cdr]`, the
-//! FerroEHR CDR it is a client of, `[sign_in]`, the ways a user signs in,
-//! and `ferrohealth-session`'s `[oidc]` and `[session]`.
+//! The viewer's own file: `[server]`, the proxies in front of the viewer,
+//! `[site]`, what the frame names, `[cdr]`, the FerroEHR CDR it is a client
+//! of, `[sign_in]`, the ways a user signs in, and `ferrohealth-session`'s
+//! `[oidc]` and `[session]`.
 //!
 //! The file is the one `FERROEHR_VIEWER_CONFIG` names, with
 //! `FERROEHR_VIEWER__<SECTION>__<KEY>` overrides and the `_file` rule for
@@ -13,6 +14,9 @@
 //! our own design.
 //!
 //! ```toml
+//! [server]
+//! trusted_proxies = ["10.0.0.5"]
+//!
 //! [site]
 //! organisation = "Acme Hospital"
 //! profile_url = "https://smart.example.org/profile"
@@ -57,6 +61,7 @@ use std::time::Duration;
 
 use ferrohealth_config::loader::Loader;
 use ferrohealth_config::tls::TlsClientSection;
+use ferrohealth_server::client_address::TrustedProxy;
 use ferrohealth_session::config::client::OidcSettings;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::{SessionSection, SessionSettings};
@@ -75,6 +80,8 @@ pub const PREFIX: &str = "FERROEHR_VIEWER";
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    /// `[server]`: the proxies in front of the viewer.
+    pub server: Server,
     /// `[site]`: the organisation, the user's profile, the site's time zone
     /// and the products the site runs beside FerroEHR.
     pub site: Site,
@@ -91,6 +98,16 @@ pub struct Config {
     /// `[launch]`: the SMART apps a patient's record launches through
     /// FerroSMART, under the `[oidc]` client.
     pub launch: crate::launch::LaunchSection,
+}
+
+/// `[server]`, what the viewer knows of the proxy that ends its TLS.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Server {
+    /// The proxies whose `X-Forwarded-*` headers are believed, each an
+    /// address or a CIDR block. Empty, the headers of every request are
+    /// ignored.
+    pub trusted_proxies: Vec<TrustedProxy>,
 }
 
 /// `[site]`, which every page's frame shows. It holds no secret and no
@@ -243,6 +260,8 @@ pub struct DemoLink {
 /// The checked settings the viewer runs on.
 #[derive(Debug, Clone)]
 pub struct Settings {
+    /// The proxies in front of the viewer.
+    pub server: Server,
     /// What the frame names.
     pub site: Site,
     /// The CDR.
@@ -364,6 +383,7 @@ impl Config {
             .transpose()?;
         let launch = crate::launch::Launcher::from_sections(&self.launch, self.oidc.as_ref())?;
         Ok(Settings {
+            server: self.server.clone(),
             site: self.site.clone(),
             cdr: CdrSettings {
                 root,

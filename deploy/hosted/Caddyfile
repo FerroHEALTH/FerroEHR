@@ -31,7 +31,7 @@ sandbox.ferroehr.eu {
 
 	@cdr path /ferroehr/* /health /health/* /management /management/* /.well-known/*
 	handle @cdr {
-		reverse_proxy ferroehr:8080
+		reverse_proxy ferroehr-front:8080
 	}
 
 	handle {

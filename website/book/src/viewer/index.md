@@ -236,6 +236,7 @@ secret from that file.
 
 | Key | Default | Meaning |
 |---|---|---|
+| `server.trusted_proxies` | empty | The proxies in front of the viewer, each an address or a CIDR block, whose `X-Forwarded-*` headers are believed. Empty, the headers of every request are ignored, and the viewer takes a request a proxy sent for plain `http` ([Serve the viewer over HTTPS](../installation/https-proxy.md)). |
 | `site.organisation` | empty | The organisation, under the product name in the sidebar. |
 | `site.profile_url` | none | The user's profile page, the user menu's **Profile**. |
 | `site.time_zone` | `UTC` | The IANA time zone dates are shown in for a user who chose none. A zone the time zone database does not hold is a startup error. |

@@ -8,6 +8,12 @@
 # public REST base alone, so what it shows is what the public API serves, and
 # a visitor signs in with the demo account the API takes (ferroehr / ferroehr).
 
+[server]
+# Caddy, at its fixed address on the compose file's `front` network. Without it
+# the viewer takes every request for plain http, and a refused form does not go
+# back to its page.
+trusted_proxies = ["10.213.0.2"]
+
 [site]
 organisation = "FerroEHR sandbox"
 time_zone = "Europe/Amsterdam"

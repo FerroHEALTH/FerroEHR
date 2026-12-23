@@ -1,0 +1,88 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# FerroEHR quickstart, HTTPS variant: an overlay on docker-compose.yml that
+# serves the viewer and the CDR's API over HTTPS on one host name. Download it
+# and the Caddyfile beside docker-compose.yml and run
+#
+#   export FERROEHR_VIEWER_APP_KEY=$(openssl rand -base64 32)
+#   docker compose -f docker-compose.yml -f docker-compose.caddy.yml up
+#
+# Caddy ends TLS and is the only service with a published port, 80 and 443.
+# The viewer is at https://localhost/ and the API at
+# https://localhost/ferroehr/rest/openehr/v1. The viewer always runs with this
+# overlay, without `--profile viewer`.
+#
+# THE HOST NAME. Put these in a .env file beside the files:
+#
+#   FERROEHR_HOST=ehr.example.org
+#   FERROEHR_BIND_HOST=0.0.0.0
+#
+# The name has to resolve to this machine, and ports 80 and 443 have to be
+# reachable from the internet, so that Caddy can obtain the certificate. The
+# quickstart's dev credentials stay NOT for production (docker-compose.yml).
+#
+# ON LOCALHOST, without FERROEHR_HOST, Caddy signs with a CA of its own, which
+# your browser does not know. To trust it, export its certificate:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.caddy.yml \
+#     cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt
+
+services:
+  # Caddy, the viewer and the CDR share the issuer's network namespace, the one
+  # the base file puts the CDR in: they reach each other on 127.0.0.1, and that
+  # address is the only proxy the viewer and the CDR believe.
+  identity-issuer:
+    ports: !override
+      - "${FERROEHR_BIND_HOST:-127.0.0.1}:80:80"
+      - "${FERROEHR_BIND_HOST:-127.0.0.1}:443:443"
+
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    network_mode: service:identity-issuer
+    depends_on:
+      ferroehr-viewer:
+        condition: service_healthy
+    environment:
+      FERROEHR_HOST: ${FERROEHR_HOST:-localhost}
+    volumes:
+      - type: bind
+        source: ./Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+      # The certificate and the account key survive a restart: losing them means
+      # asking for a new certificate, which a CA limits.
+      - caddy-data:/data
+    tmpfs:
+      - /config
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  ferroehr:
+    environment:
+      FERROEHR__SERVER__PUBLIC_BASE_URL: https://${FERROEHR_HOST:-localhost}
+      FERROEHR__SERVER__TRUSTED_PROXIES__0: 127.0.0.1
+      FERROEHR__SERVER__FORWARDED_HEADER: x-forwarded-for
+
+  ferroehr-viewer:
+    profiles: !reset []
+    network_mode: service:identity-issuer
+    ports: !reset []
+    environment:
+      APP_URL: https://${FERROEHR_HOST:-localhost}
+      SERVER_HOST: 127.0.0.1
+      FERROEHR_VIEWER__SERVER__TRUSTED_PROXIES__0: 127.0.0.1
+      FERROEHR_VIEWER__CDR__BASE_URL: http://127.0.0.1:8080/ferroehr/rest/
+      FERROEHR_VIEWER__SESSION__SECURE_COOKIE: "true"
+
+volumes:
+  caddy-data:

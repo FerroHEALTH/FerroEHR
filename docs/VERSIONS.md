@@ -120,6 +120,14 @@ issue per image behind.
 | `zitadel` | `ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323` | AGPL-3.0-only, run unmodified |
 | `zitadel-login` | `ghcr.io/zitadel/zitadel-login:v4.23.2@sha256:a1fb209813750e6ca03b04d204c90c854d9b41ad3faa9951895ad9dc493873bf` | MIT (`apps/login/`) |
 
+The Caddy overlay (`docker-compose.caddy.yml`) ends TLS in front of the viewer
+and the CDR. The `caddy` job of `.github/workflows/base-image-watcher.yml`
+reads its row each week against the release caddyserver/caddy marks Latest.
+
+| Image | Pin | Licence |
+|---|---|---|
+| `caddy` | `caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0` | Apache-2.0, the official image |
+
 The ZITADEL and FerroSMART digests were resolved from `ghcr.io`, and the
 Keycloak digest from `quay.io`, on 2026-12-23. FerroSMART's and ZITADEL's PostgreSQL is the `postgres:19.0`
 digest the quickstart pins.
