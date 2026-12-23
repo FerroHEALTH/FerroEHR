@@ -1,0 +1,1 @@
+- Content of an archetype the template does not name is a `422` where the template constrains the attribute and leaves no slot open there. An ADL 1.4 template that allows one SECTION archetype in a COMPOSITION's `content` accepted any other archetype beside it. An open slot still admits what it allows, and an ADL2 template already behaved this way.
