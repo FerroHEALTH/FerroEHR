@@ -37,3 +37,16 @@ test('a care relationship is added', async ({ page }) => {
     await expect(page.getByText('The CDR added the care relationship.')).toBeVisible();
     await expect(sheet).toHaveCount(0);
 });
+
+test('a form refused in one tab shows its errors on its own page', async ({ page, context }) => {
+    const care = '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/care';
+    await page.goto(care);
+    const other = await context.newPage();
+    await other.goto('/preferences');
+    await page.getByRole('button', { name: 'Add a care relationship' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Add a care relationship' });
+    await sheet.getByRole('button', { name: 'Add relationship' }).click();
+    await expect(sheet.getByText('Choose a carer.')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${care}$`));
+    await expect(other).toHaveURL(/\/preferences$/);
+});
