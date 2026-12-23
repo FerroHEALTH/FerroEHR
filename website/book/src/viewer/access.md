@@ -1,10 +1,74 @@
 # Access policy
 
-**Access policy** under Console in the sidebar opens **Roles and grants**
-and **Registers**. Both read the CDR's demographic store with your own
-credential, so the CDR decides what you see and logs every read. A page the
-CDR refuses your account shows the no-access page; any other refusal is
-drawn with its status where the read would be.
+**Access policy** under Console in the sidebar opens **Policy**, **Roles and
+grants** and **Registers**. Each reads the CDR with your own credential, so
+the CDR decides what you see and logs every read. A page the CDR refuses
+your account shows the no-access page; any other refusal is drawn with its
+status where the read would be.
+
+## Policy
+
+**Policy**, at `/access-policy`, shows the access policy the CDR evaluates
+on every request: the newest version of its `ACCESS_POLICY`, from the draft
+access control package. The viewer reads the policy's versions
+(`GET /ferroehr/rest/extensions/v1/admin/access_policy/history`). Without
+the CDR's admin role you meet the no-access page.
+
+- The cards give the number of versions the CDR holds with when the newest
+  was committed and by whom, whether clinical access needs a live care
+  relationship and how long it admits access after it ends, and whether
+  every clinical access declares a purpose of use.
+- **Grounds for access** lists the care relationship and each justification:
+  justified access or an emergency, who may use it and the purposes it
+  admits. Below it the page says how long a self-declared care relationship
+  may last, or that one is refused.
+- **Classifications** lists the rules that label kinds of data, by the
+  archetypes, templates and categories they cover, with the labels they
+  give, and names the confidentiality levels whose refused records read as
+  absent.
+- **Rules** and **Catalogue** list the controller's directives and those a
+  patient can accept by identifier: kind, effect, who, the operations and
+  whether an emergency overrides them.
+- **Access log** lists what the patient's view of their access log
+  withholds under national law, and the page ends with how long the log
+  keeps each entry and the legal bounds on that period.
+
+A duration is written in your language, so `P14D` reads as 14 days.
+
+### Versions
+
+**Versions** lists every version the CDR holds, newest first, with who
+committed it, when and which members it changed. The version in force is
+marked. **Compare** shows below the list what a version removed and added of
+the one before it, and the version's number opens it as it was committed.
+The viewer works the changes out from the two versions, because the CDR's
+write takes no note on a version.
+
+### Edit
+
+**Edit policy** opens a form over the version in force. You change the care
+relationship and purpose rules in place, rename or remove an item of a list,
+and add one from a sheet:
+
+- **A ground** outside the care relationship, open to every professional for
+  the purposes you tick.
+- **A classification** that gives the data of one archetype a
+  confidentiality.
+- **A rule** of the controller, or a directive of the catalogue that a
+  patient accepts by its identifier.
+- **A log restriction** with the legal provision it rests on.
+
+A detail of the policy the form has no field for travels unchanged into the
+next version.
+
+**Review the change** shows what the next version removes and adds. Nothing
+is saved until you choose **Commit version**. The commit names the version
+your form was drawn from (`PUT
+/ferroehr/rest/extensions/v1/admin/access_policy` with `If-Match`), so when
+someone else committed first the page says so and saves nothing. The commit
+needs a grant of `write_access_policy`, and the CDR refuses a policy that
+breaks one of its rules, such as a log period under three years where the
+EHDS Regulation applies.
 
 ## Roles and grants
 

@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vite-plus/test';
 
+import { magnitudeWriter } from './magnitude';
 import { compare, readComposition, valueText } from './rm';
 
 /** An invented composition with one observation of two elements, one in a cluster. */
@@ -55,7 +56,7 @@ const document = JSON.stringify({
 
 describe('readComposition', () => {
     it('reads the facts and each element of an entry by its cluster path', () => {
-        const reading = readComposition(document);
+        const reading = readComposition(document, {});
         expect(reading.facts.template).toBe('example.vital_signs.v2');
         expect(reading.facts.composer).toBe('Sam Example');
         expect(reading.archetypes).toEqual(['openEHR-EHR-OBSERVATION.pulse.v2']);
@@ -68,15 +69,69 @@ describe('readComposition', () => {
 
 describe('valueText', () => {
     it('writes an ordinal with its symbol and a proportion as a fraction', () => {
-        expect(valueText({ _type: 'DV_ORDINAL', value: 2, symbol: { value: 'Moderate' } })).toBe('2 Moderate');
-        expect(valueText({ _type: 'DV_PROPORTION', numerator: 1, denominator: 4 })).toBe('1/4');
+        expect(valueText({ _type: 'DV_ORDINAL', value: 2, symbol: { value: 'Moderate' } }, {})).toBe('2 Moderate');
+        expect(valueText({ _type: 'DV_PROPORTION', numerator: 1, denominator: 4 }, {})).toBe('1/4');
+        expect(valueText({ _type: 'DV_PROPORTION', type: 2, numerator: 45, denominator: 100 }, {})).toBe('45 %');
+    });
+
+    it('writes the bound of a quantity and of a count', () => {
+        const quantity = { _type: 'DV_QUANTITY', magnitude_status: '<', magnitude: 5, units: 'mg/L' };
+        expect(valueText(quantity, {})).toBe('< 5 mg/L');
+        expect(valueText({ _type: 'DV_COUNT', magnitude_status: '~', magnitude: 40 }, {})).toBe('~ 40');
+        expect(valueText({ ...quantity, magnitude_status: '=' }, {})).toBe('5 mg/L');
+    });
+
+    it('writes a magnitude with the decimals it was stated in', () => {
+        const quantity = { _type: 'DV_QUANTITY', magnitude: 5, units: 'mg/L' };
+        expect(valueText({ ...quantity, precision: 1 }, {})).toBe('5.0 mg/L');
+        expect(valueText({ ...quantity, precision: -1 }, {})).toBe('5 mg/L');
+        expect(valueText({ ...quantity, precision: 1 }, {}, magnitudeWriter('nl'))).toBe('5,0 mg/L');
+        expect(valueText({ _type: 'DV_PROPORTION', precision: 1, type: 2, numerator: 45, denominator: 100 }, {})).toBe(
+            '45.0 %',
+        );
+    });
+
+    it('writes a UCUM unit by its print symbol, and any other by its code', () => {
+        const quantity = { _type: 'DV_QUANTITY', magnitude: 37.2, units: 'Cel' };
+        const symbols = { Cel: '°C' };
+        expect(valueText(quantity, symbols)).toBe('37.2 °C');
+        expect(valueText(quantity, {})).toBe('37.2 Cel');
+        expect(valueText({ ...quantity, units_system: 'http://example.org' }, symbols)).toBe('37.2 Cel');
+        expect(valueText({ ...quantity, units_display_name: 'degrees' }, symbols)).toBe('37.2 degrees');
+    });
+
+    it('writes an open interval by its comparison and a parsable by its value', () => {
+        const five = { _type: 'DV_QUANTITY', magnitude: 5, units: 'mm' };
+        expect(valueText({ _type: 'DV_INTERVAL', lower: five, upper_unbounded: true }, {})).toBe('≥ 5 mm');
+        expect(valueText({ _type: 'DV_INTERVAL', upper: five, upper_included: false }, {})).toBe('< 5 mm');
+        expect(valueText({ _type: 'DV_PARSABLE', value: 'x = 1', formalism: 'text/plain' }, {})).toBe('x = 1');
     });
 });
 
 describe('compare', () => {
     it('pairs each label with its value before and after', () => {
-        const after = readComposition(document);
+        const after = readComposition(document, {});
         const changes = compare(null, after);
         expect(changes[0]).toEqual({ label: 'Pulse › Rate', before: null, after: '104 /min' });
+    });
+
+    it('lists a repeated value on its own, so a change to the first is seen', () => {
+        const reading = (first: string) => ({
+            ...readComposition(document, {}),
+            entries: [
+                {
+                    title: 'Body temperature',
+                    archetype: null,
+                    lines: [
+                        { label: 'Temperature', value: first },
+                        { label: 'Temperature', value: '37.4 °C' },
+                    ],
+                },
+            ],
+        });
+        expect(compare(reading('37.2 °C'), reading('38.2 °C'))).toEqual([
+            { label: 'Body temperature › Temperature', before: '37.2 °C', after: '38.2 °C' },
+            { label: 'Body temperature › Temperature (2)', before: '37.4 °C', after: '37.4 °C' },
+        ]);
     });
 });
