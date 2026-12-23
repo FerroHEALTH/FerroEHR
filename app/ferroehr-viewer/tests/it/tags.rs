@@ -215,6 +215,90 @@ async fn a_set_puts_the_object_s_tags_back_with_the_new_one() {
         .assert_redirect_to(format!("/patients/{EHR}/tags"));
 }
 
+/// The admission note's tags as the CDR serves them under `etag`.
+fn listed(etag: &str, body: impl Into<Vec<u8>>) -> ResponseTemplate {
+    ResponseTemplate::new(200)
+        .insert_header("etag", etag)
+        .set_body_raw(body, "application/json")
+}
+
+/// Someone else sets a tag between the viewer's read and its write: the write
+/// is refused, and the second one carries both tags.
+#[tokio::test]
+async fn a_tag_set_by_someone_else_meanwhile_is_kept() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let tags = at(&format!("/composition/{NOTE}/tags"));
+    Mock::given(method("GET"))
+        .and(path(&tags))
+        .respond_with(listed("W/\"empty\"", "[]"))
+        .up_to_n_times(1)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(&tags))
+        .respond_with(listed(
+            "W/\"theirs\"",
+            fixture("target-tags.json").expect("a fixture"),
+        ))
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(&tags))
+        .and(header("if-match", "W/\"empty\""))
+        .and(body_json(vec![stored_tag("priority", Some("high"), None)]))
+        .respond_with(ResponseTemplate::new(412))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(&tags))
+        .and(header("if-match", "W/\"theirs\""))
+        .and(body_json(vec![
+            stored_tag("review", Some("pending"), None),
+            stored_tag("episode", Some("adm-2026-12-16"), Some("/context")),
+            stored_tag("priority", Some("high"), None),
+        ]))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/tags"))
+        .header("referer", format!("http://localhost/patients/{EHR}/tags"))
+        .form(tag("priority", "high"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/tags"));
+}
+
+#[tokio::test]
+async fn a_set_gives_up_when_the_tags_change_before_every_write() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let tags = at(&format!("/composition/{NOTE}/tags"));
+    Mock::given(method("GET"))
+        .and(path(&tags))
+        .respond_with(listed("W/\"old\"", "[]"))
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(&tags))
+        .respond_with(ResponseTemplate::new(412))
+        .expect(4)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/tags"))
+        .header("referer", format!("http://localhost/patients/{EHR}/tags"))
+        .form(tag("priority", "high"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("cdr", "refused:412")]);
+}
+
 #[tokio::test]
 async fn a_tag_on_the_status_goes_to_the_status_tags() {
     let viewer = Viewer::start().await.expect("the viewer starts");
