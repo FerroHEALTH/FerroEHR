@@ -1,0 +1,1 @@
+- **The audit search is served by `POST`.** `POST /ferroehr/rest/fhir/r4/AuditEvent/_search` takes the parameters of the `GET` in a form body, as FHIR R4 asks of a server that supports search, so a patient does not stand in the request line. The access rules, the answer and the access record are those of the `GET`.

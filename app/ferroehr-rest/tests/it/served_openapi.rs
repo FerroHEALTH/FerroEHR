@@ -1395,7 +1395,7 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         label: "the ITI-81 ATNA audit retrieval",
         prefixes: &["/ferroehr/rest/fhir/r4/AuditEvent"],
         flag: "no openehr spec governs this",
-        operations: 2,
+        operations: 3,
     },
     NonSpecFamily {
         label: "the PARTY_RELATIONSHIP demographic extension",
