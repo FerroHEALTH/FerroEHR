@@ -36,22 +36,31 @@ pub fn web(route: &mut Router) {
         // Each page module declares its own routes; one line per module, in name order.
         handlers::access::routes(route);
         handlers::access_log::routes(route);
+        handlers::access_review::routes(route);
         handlers::access_settings::routes(route);
         handlers::aql::routes(route);
+        handlers::archetype::routes(route);
+        handlers::archetype_upload::routes(route);
+        handlers::archetypes::routes(route);
         handlers::audit::routes(route);
         handlers::build::routes(route);
         handlers::care::routes(route);
         handlers::care_offers::routes(route);
+        handlers::care_one::routes(route);
         handlers::cohort::routes(route);
         handlers::compose::routes(route);
         handlers::composition::routes(route);
         handlers::compositions::routes(route);
+        handlers::contribute::routes(route);
         handlers::contributions::routes(route);
         handlers::dashboard::routes(route);
         handlers::directory::routes(route);
         handlers::ehrs::routes(route);
         handlers::give::routes(route);
+        handlers::party_offers::routes(route);
         handlers::help::routes(route);
+        handlers::identity::routes(route);
+        handlers::integrity::routes(route);
         handlers::justification::routes(route);
         handlers::launch::routes(route);
         handlers::marks::routes(route);
@@ -62,9 +71,14 @@ pub fn web(route: &mut Router) {
         handlers::preferences::routes(route);
         handlers::record::routes(route);
         handlers::retention::routes(route);
+        handlers::server::routes(route);
         handlers::status::routes(route);
         handlers::stored::routes(route);
         handlers::tags::routes(route);
+        handlers::template::routes(route);
+        handlers::template_compositions::routes(route);
+        handlers::template_upload::routes(route);
+        handlers::templates::routes(route);
     });
     route.fallback(handlers::errors::not_found);
 }

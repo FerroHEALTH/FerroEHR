@@ -12,6 +12,8 @@
               fragments and dynamic shapes"
 )]
 
+use std::collections::BTreeSet;
+
 use crate::versioning::body::Body;
 use openehr_base::validate::InvariantViolation;
 use serde_json::Value;
@@ -194,7 +196,8 @@ fn item_ref_root(id_value: &str) -> Option<uuid::Uuid> {
 }
 
 /// Refuse a FOLDER commit whose `items` contain a reference that CLAIMS this
-/// system but does not resolve to a versioned object in `ehr_id`.
+/// system but does not resolve to a versioned object in `ehr_id`, or names one
+/// of `hidden`, the objects the caller may not read, which is answered alike.
 ///
 /// Applies to every lifecycle state — an unresolvable local reference is
 /// *wrong* data, not *missing* data, so the `553|incomplete|` relaxation (RM
@@ -209,13 +212,15 @@ pub(crate) async fn check_folder_item_refs<'e>(
     executor: impl sqlx::PgExecutor<'e>,
     ehr_id: EhrId,
     refs: &[LocalItemRef],
+    hidden: &BTreeSet<VoId>,
 ) -> Result<(), ServiceError> {
     if refs.is_empty() {
         return Ok(());
     }
-    let known =
+    let mut known =
         crate::storage::ehr_repo::existing_vo_roots(executor, ehr_id, &item_ref_roots(refs))
             .await?;
+    known.retain(|id| !hidden.contains(&VoId(*id)));
     judge_folder_item_refs(ehr_id, refs, &known)
 }
 

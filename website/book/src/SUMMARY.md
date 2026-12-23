@@ -78,10 +78,14 @@
       - [Legal marks](viewer/record/legal-marks.md)
       - [Access log](viewer/record/access-log.md)
   - [Audit trail](viewer/audit.md)
+  - [Access log](viewer/access-log.md)
   - [Parties](viewer/parties.md)
+  - [Templates](viewer/templates.md)
+  - [Archetypes](viewer/archetypes.md)
   - [Queries](viewer/queries.md)
   - [Access policy](viewer/access.md)
   - [Retention](viewer/retention.md)
+  - [Server](viewer/server.md)
   - [Preferences](viewer/preferences.md)
 
 # Reference

@@ -14,6 +14,8 @@ mod access;
 #[cfg(test)]
 mod access_log;
 #[cfg(test)]
+mod access_review;
+#[cfg(test)]
 mod access_settings;
 #[cfg(test)]
 mod account;
@@ -21,6 +23,10 @@ mod account;
 mod amend;
 #[cfg(test)]
 mod aql;
+#[cfg(test)]
+mod archetype_upload;
+#[cfg(test)]
+mod archetypes;
 #[cfg(test)]
 mod audit;
 #[cfg(test)]
@@ -30,6 +36,8 @@ mod care;
 #[cfg(test)]
 mod care_add;
 #[cfg(test)]
+mod care_one;
+#[cfg(test)]
 mod cohort;
 #[cfg(test)]
 mod compose;
@@ -37,6 +45,8 @@ mod compose;
 mod composition;
 #[cfg(test)]
 mod compositions;
+#[cfg(test)]
+mod contribute;
 #[cfg(test)]
 mod contributions;
 #[cfg(test)]
@@ -51,6 +61,8 @@ mod give;
 #[cfg(test)]
 mod help;
 #[cfg(test)]
+mod identity;
+#[cfg(test)]
 mod justified;
 #[cfg(test)]
 mod launch;
@@ -60,6 +72,7 @@ mod marks;
 mod parties;
 #[cfg(test)]
 mod party;
+#[cfg(test)]
 mod party_form;
 #[cfg(test)]
 mod patients;
@@ -80,6 +93,8 @@ mod retention;
 #[cfg(test)]
 mod sandbox;
 #[cfg(test)]
+mod server;
+#[cfg(test)]
 mod sign_in;
 #[cfg(test)]
 mod status;
@@ -89,3 +104,11 @@ mod stored;
 mod support;
 #[cfg(test)]
 mod tags;
+#[cfg(test)]
+mod template;
+#[cfg(test)]
+mod template_compositions;
+#[cfg(test)]
+mod template_upload;
+#[cfg(test)]
+mod templates;

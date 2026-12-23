@@ -104,6 +104,9 @@ fields you change put into it:
   what goes, among it a group that is left empty. A value the template requires
   cannot be cleared.
 - The entries, events and items keep the order they were stored in.
+- A date or time with a time zone, and a date without its day, are edited as
+  text: `2026-12`, `2026-12-23T14:30+01:00`. A text that is no date or time, or a
+  date that does not exist, is refused.
 - A decimal number is shown and typed the way your language writes it: `38.4` in
   English, `38,4` in Dutch. A mark of thousands, or the decimal mark of the
   other language, is refused.

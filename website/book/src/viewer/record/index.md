@@ -47,7 +47,9 @@ in your browser, an address or a log.
 
 A purpose for everything you do is a choice under **Preferences**. Without
 one the viewer declares the purpose the site configures
-(`cdr.purpose_of_use`).
+(`cdr.purpose_of_use`). An access policy that requires a purpose
+(`purpose_required`) refuses every record to a user with neither, and the
+page then says so; a site with such a policy sets `cdr.purpose_of_use`.
 
 ## Summary
 

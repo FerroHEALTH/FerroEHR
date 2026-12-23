@@ -200,7 +200,7 @@ impl FerroEhrService {
                 .await
                 .map_err(Failure::analysis)?;
         let mut rejudge = super::stale::Rejudge::default();
-        let result = loop {
+        let mut result = loop {
             let access_settings = Box::pin(self.query_access_readers(&ehr_access))
                 .await
                 .map_err(Failure::analysis)?;
@@ -242,7 +242,7 @@ impl FerroEhrService {
                 },
             }
         };
-        Box::pin(self.judge_served_ehrs(&result))
+        Box::pin(self.settle_served(&halves.clinical, &mut result))
             .await
             .map_err(Failure::analysis)?;
         Ok(result)

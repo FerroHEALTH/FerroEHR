@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use http::{Method, StatusCode};
-use openehr_its::rest::client::Request;
+use openehr_its::rest::client::{ClientError, Request};
 use openehr_its::rest::generated::query::ResultSet;
 use uuid::Uuid;
 
@@ -283,12 +283,20 @@ impl Cdr {
     /// asked for and not the EHR, whose own read a CDR answers for a record
     /// under a restriction of processing too (GDPR Art. 18).
     ///
+    /// It prefers the representation, since a CDR names the code of its
+    /// refusal ([`CdrError::refusal`]) to such a request alone.
+    ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, the `403` of a
     /// refused record and the `404` of an unknown one among them, and the
     /// errors of the call.
     pub async fn readable(&self, credential: &Credential, ehr_id: Uuid) -> Result<(), CdrError> {
-        let request = Request::new(Method::GET, format!("/ehr/{ehr_id}/ehr_status"));
+        let mut request = Request::new(Method::GET, format!("/ehr/{ehr_id}/ehr_status"));
+        // NOTE: ITS-REST 1.1.0 overview Requests_and_responses.md: a service adds its error details
+        // to the answer of a request with this preference.
+        request
+            .header("Prefer", "return=representation")
+            .map_err(|source: ClientError| CdrError::Call { source })?;
         self.answer(&self.api, request, credential, StatusCode::OK)
             .await
             .map(drop)

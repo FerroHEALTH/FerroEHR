@@ -34,6 +34,7 @@ use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::form::form_fields;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateInputType, WebTemplateNode};
+use openehr_sdt::rm_instance::{ValidationKind, validate_composition_typed};
 use serde_json::{Value, json};
 
 /// The time the forms of these tests are opened.
@@ -910,6 +911,94 @@ fn each_ckm_template_changes_only_where_its_form_does() -> Result<()> {
 fn every_field_of_each_ckm_template_changes_only_itself() -> Result<()> {
     hold_examples(Scope::Every)?;
     hold_ckm(Scope::Every)
+}
+
+/// A date typed as text that is none is refused at its field, and one the
+/// version holds stays as it is, with its time zone.
+#[test]
+fn a_typed_moment_that_is_none_is_refused() -> Result<()> {
+    for (template, class, held, typed, refusal) in [
+        (
+            "dv_date_open.opt",
+            "DV_DATE",
+            "2020-02",
+            "03-02-2020",
+            Refusal::Date,
+        ),
+        (
+            "dv_time_open.opt",
+            "DV_TIME",
+            "10:11:12+01:00",
+            "25:00",
+            Refusal::Time,
+        ),
+        (
+            "dv_date_time_open.opt",
+            "DV_DATE_TIME",
+            "2020-02-03T10:11:12+01:00",
+            "2020-02-31T10:00:00+01:00",
+            Refusal::DateTime,
+        ),
+    ] {
+        let (stored, wt) = with_first_element(template, |element| {
+            element["value"] = json!({"_type": class, "value": held});
+        })?;
+        let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
+        let mut values = untouched(&edited);
+        let next = edited.next(&values, &wt)?;
+        assert_eq!(to_canonical_value(&next), stored, "{held}");
+        let field = fields(&edited).next().context("a field")?;
+        let input = field.inputs.first().context("an input")?;
+        values.insert(input.key.clone(), Some(typed.to_owned()));
+        let refused = edited.next(&values, &wt);
+        assert!(
+            matches!(&refused, Err(Unsaved::Form(Unwritten::Value { refusal: given, .. })) if *given == refusal),
+            "{typed}: {refused:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A cleared value in a group is refused at its field when the template misses
+/// it in the new version: the group keeps another value, or the template
+/// requires the group. A group that may go does go.
+#[test]
+fn a_cleared_value_the_template_misses_is_refused_at_its_field() -> Result<()> {
+    let missing = |composition: &Composition, wt: &WebTemplate| {
+        validate_composition_typed(composition, wt)
+            .iter()
+            .filter(|fault| fault.kind == ValidationKind::Required)
+            .count()
+    };
+    let (mut refused, mut saved) = (0, 0);
+    for path in corpus("ckm", ".opt")? {
+        let wt = web_template(&path)?;
+        let typed = composition(&example_composition(&wt, DetailLevel::Complete)?)?;
+        let edited = EditedComposition::open(&typed, &wt, NOW, Locale::En)?;
+        let values = untouched(&edited);
+        let lacking = missing(&typed, &wt);
+        let in_group = |field: &&Field| {
+            let clearing = field.clearing.as_ref();
+            clearing.is_some_and(|clearing| !clearing.clusters.is_empty())
+        };
+        let fields: Vec<&Field> = fields(&edited).filter(in_group).collect();
+        for field in fields.iter().step_by(fields.len().div_ceil(8).max(1)) {
+            match edited.next(&cleared(field, &values), &wt) {
+                Ok(next) => {
+                    assert_eq!(missing(&next, &wt), lacking, "{}", field.key);
+                    saved += 1;
+                }
+                Err(Unsaved::Form(Unwritten::Value { key, refusal })) => {
+                    assert_eq!(refusal, Refusal::Required, "{key}");
+                    assert!(field.inputs.iter().any(|input| input.key == key), "{key}");
+                    refused += 1;
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    assert!(refused > 0 && saved > 0, "{refused} refused, {saved} saved");
+    Ok(())
 }
 
 /// The diagnosis of a problem list entry is cleared: the entry stays with the

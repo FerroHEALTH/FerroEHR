@@ -17,13 +17,17 @@ import {
     ClockIcon,
     CodeIcon,
     ContactIcon,
+    FileClockIcon,
+    LayersIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
     LockIcon,
+    ServerIcon,
     ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
     UsersRoundIcon,
+    WorkflowIcon,
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
@@ -79,6 +83,23 @@ function useNav(url: string): NavGroup[] {
             ],
         },
         {
+            label: t.definitions,
+            items: [
+                {
+                    title: t.templates,
+                    href: '/templates',
+                    icon: <LayersIcon aria-hidden="true" />,
+                    isActive: within(url, '/templates'),
+                },
+                {
+                    title: t.archetypes,
+                    href: '/archetypes',
+                    icon: <WorkflowIcon aria-hidden="true" />,
+                    isActive: within(url, '/archetypes'),
+                },
+            ],
+        },
+        {
             label: t.queries,
             items: [
                 {
@@ -111,10 +132,43 @@ function useNav(url: string): NavGroup[] {
             label: t.console,
             items: [
                 {
+                    title: t.server,
+                    icon: <ServerIcon aria-hidden="true" />,
+                    isActive: within(url, '/server'),
+                    defaultOpen: within(url, '/server'),
+                    items: [
+                        { title: t.serverOverview, href: '/server', isActive: url.split('?')[0] === '/server' },
+                        { title: t.serverHealth, href: '/server/health', isActive: within(url, '/server/health') },
+                        { title: t.serverMetrics, href: '/server/metrics', isActive: within(url, '/server/metrics') },
+                        { title: t.serverApi, href: '/server/api', isActive: within(url, '/server/api') },
+                        {
+                            title: t.serverIntegrity,
+                            href: '/server/integrity',
+                            isActive: within(url, '/server/integrity'),
+                        },
+                        {
+                            title: t.serverRepository,
+                            href: '/server/repository',
+                            isActive: within(url, '/server/repository'),
+                        },
+                        {
+                            title: t.serverIdentity,
+                            href: '/server/identity',
+                            isActive: within(url, '/server/identity'),
+                        },
+                    ],
+                },
+                {
                     title: t.audit,
                     href: '/audit',
                     icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
+                },
+                {
+                    title: t.accessLog,
+                    href: '/access-log',
+                    icon: <FileClockIcon aria-hidden="true" />,
+                    isActive: within(url, '/access-log'),
                 },
                 {
                     title: t.accessPolicy,

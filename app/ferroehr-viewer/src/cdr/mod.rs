@@ -11,21 +11,28 @@
 //! its body never reaches a log or the browser.
 
 pub mod access_log;
+pub mod access_review;
 pub mod access_settings;
+pub mod archetypes;
 pub mod audit;
 pub mod care;
+pub mod care_change;
+pub mod care_edit;
 pub mod care_write;
 pub mod carried;
 pub mod cohort;
 pub mod compose;
 pub mod composition;
 pub mod compositions;
+pub mod contribute;
 pub mod contributions;
 pub mod dashboard;
 pub mod directory;
 pub mod ehrs;
 pub mod give;
 pub mod grants;
+pub mod identity;
+pub mod integrity;
 pub mod marks;
 pub mod parties;
 pub mod party;
@@ -38,9 +45,13 @@ pub mod query;
 pub mod record;
 pub mod registers;
 pub mod retention;
+pub mod server;
 pub mod status;
 pub mod stored;
 pub mod tags;
+pub mod template;
+pub mod template_compositions;
+pub mod templates;
 pub mod units;
 
 use ferrohealth_secret::secret::Secret;
@@ -225,6 +236,10 @@ impl std::fmt::Display for Failure {
     }
 }
 
+/// The most characters of the CDR's own words a refused form carries back,
+/// which [`CdrError::said`] states as a number.
+const SAID: usize = 600;
+
 /// The last part of the problem type of a record whose processing is
 /// restricted (GDPR Art. 18).
 const RESTRICTED: &str = "processing-restricted";
@@ -233,7 +248,9 @@ impl CdrError {
     /// The code under which the CDR refused the read of a record: the
     /// `refusal` member of its problem body (`refused-no-care-relationship`
     /// and the like), or `processing-restricted`, the problem type of a record
-    /// under a restriction of processing. `None` for any other failure.
+    /// under a restriction of processing. `None` for any other failure, and
+    /// for a request that did not carry `Prefer: return=representation`,
+    /// without which the CDR leaves the member out.
     #[must_use]
     pub fn refusal(&self) -> Option<String> {
         /// The member of the CDR's problem body that names a refusal.
@@ -260,6 +277,29 @@ impl CdrError {
             .then(|| RESTRICTED.to_owned())
     }
 
+    /// Whether the CDR refused the content sent to it for the node at `path`,
+    /// as the `errors` member of its problem body names each violation.
+    #[must_use]
+    pub fn refuses(&self, path: &str) -> bool {
+        /// The member of the CDR's problem body that lists the violations.
+        #[derive(Deserialize)]
+        struct Violations {
+            errors: Vec<Violation>,
+        }
+        /// One violation, by the path of its node.
+        #[derive(Deserialize)]
+        struct Violation {
+            path: String,
+        }
+        let Self::Status { body, .. } = self else {
+            return false;
+        };
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without one names
+        // no node.
+        serde_json::from_slice::<Violations>(body.raw())
+            .is_ok_and(|found| found.errors.iter().any(|violation| violation.path == path))
+    }
+
     /// The failure a page draws for this error.
     #[must_use]
     pub fn failure(&self) -> Failure {
@@ -281,6 +321,37 @@ impl CdrError {
             kind,
             status: status.map(|status| status.as_u16()),
         }
+    }
+
+    /// What the CDR said of its refusal: what its first three violations say,
+    /// then the `detail` of its problem body (RFC 9457 §3.1.4), one a line, cut
+    /// at 600 characters. `None` when the body says nothing. The text of
+    /// a refused definition file names the file's own nodes; a refusal about a
+    /// record is never drawn from here.
+    #[must_use]
+    pub fn said(&self) -> Option<String> {
+        /// The violations of the CDR's problem body.
+        #[derive(Deserialize)]
+        struct Violations {
+            errors: Vec<Violation>,
+        }
+        /// One of them.
+        #[derive(Deserialize)]
+        struct Violation {
+            detail: String,
+        }
+        let Self::Status { body, .. } = self else {
+            return None;
+        };
+        let detail = body.problem()?.detail()?.to_owned();
+        let mut said = Vec::new();
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a refusal without
+        // violations is said by its detail alone.
+        if let Ok(violations) = serde_json::from_slice::<Violations>(body.raw()) {
+            said.extend(violations.errors.into_iter().take(3).map(|one| one.detail));
+        }
+        said.push(detail);
+        Some(said.join("\n").chars().take(SAID).collect())
     }
 
     /// The status the CDR refused the call with.
@@ -337,22 +408,6 @@ pub enum Profile {
     Production,
 }
 
-/// The full status document the CDR's management surface serves at
-/// `{origin}/management/status`, typed over what the viewer reads of it.
-#[derive(Debug, Deserialize)]
-pub struct FullStatus {
-    /// The declared posture.
-    pub deployment: Posture,
-}
-
-/// The `deployment` block of the full status document.
-#[derive(Debug, Deserialize)]
-pub struct Posture {
-    /// The production safeguards this deployment has not put in place, each
-    /// counted and none read.
-    pub gaps: Vec<serde::de::IgnoredAny>,
-}
-
 /// The CDR the viewer is a client of.
 #[derive(Debug, Clone)]
 pub struct Cdr {
@@ -391,9 +446,6 @@ impl Cdr {
         let api = below("openehr/v1/")?;
         let extensions = below("extensions/v1/")?;
         let fhir = below("fhir/r4/")?;
-        // NOTE: no openEHR spec governs this: our own design; the CDR mounts its management
-        // surface at `/management` on the API's origin unless `[management]` moves it.
-        let management = below("/management/")?;
         Ok(Self {
             transport,
             tls: settings.tls.clone(),
@@ -401,7 +453,7 @@ impl Cdr {
             api,
             extensions,
             fhir,
-            management,
+            management: settings.management.clone(),
             purposes: purpose::Purposes::new(settings.purpose_of_use.clone()),
         })
     }
@@ -422,23 +474,6 @@ impl Cdr {
             .await
             .map_err(|source| CdrError::Call { source })?;
         decode(&answered(answer, StatusCode::OK)?)
-    }
-
-    /// Reads the CDR's full status document as the user
-    /// (`GET {origin}/management/status`), which names the production
-    /// safeguards the deployment has not put in place.
-    ///
-    /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
-    /// management surface that is off and the `403` of a user who may not
-    /// read it among them, and the errors of the call.
-    pub async fn full_status(&self, credential: &Credential) -> Result<FullStatus, CdrError> {
-        let request = Request::new(Method::GET, String::from("/status"));
-        decode(
-            &self
-                .answer(&self.management, request, credential, StatusCode::OK)
-                .await?,
-        )
     }
 
     /// Checks a CDR account's user name and password with a read every
@@ -516,6 +551,14 @@ fn answered(answer: Answer, expected: StatusCode) -> Result<Answer, CdrError> {
             body: answer.error_body(),
         })
     }
+}
+
+/// The body of a `200` answer as text; a body that is no UTF-8 is no text
+/// the viewer can show.
+fn text(answer: &Answer) -> Result<String, CdrError> {
+    String::from_utf8(answer.body().to_vec())
+        .ok()
+        .ok_or(CdrError::Shape)
 }
 
 /// The body of a `200` answer as `T`.

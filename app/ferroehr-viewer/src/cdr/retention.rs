@@ -10,7 +10,7 @@
 //! a row is the controller's decision.
 
 use http::{Method, StatusCode};
-use openehr_its::rest::client::Request;
+use openehr_its::rest::client::{ClientError, Request};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -83,7 +83,50 @@ pub struct Due {
     pub due: Vec<DueRow>,
 }
 
+/// A period to declare in the register.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NewPeriod {
+    /// The content kind: `EHR`, `COMPOSITION`, `EHR_STATUS` or `FOLDER`.
+    pub kind: String,
+    /// The ISO 3166-1 alpha-2 jurisdiction.
+    pub jurisdiction: String,
+    /// The EHDS priority category it is keyed on, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    /// The period, a PostgreSQL interval such as `20 years`.
+    pub period: String,
+    /// What the period is counted from.
+    pub anchor: Anchor,
+    /// The legal citation the period rests on.
+    pub source: String,
+}
+
 impl Cdr {
+    /// Declares a period, replacing any earlier one for its kind, category
+    /// and jurisdiction (`PUT {extensions}admin/retention/policy`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `204`, among them the
+    /// `400` of a period the register refuses, and the errors of the call.
+    pub async fn declare_retention(
+        &self,
+        credential: &Credential,
+        period: &NewPeriod,
+    ) -> Result<(), CdrError> {
+        let mut request = Request::new(Method::PUT, String::from("/admin/retention/policy"));
+        request
+            .json_body(period, None)
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        self.answer(
+            &self.extensions,
+            request,
+            credential,
+            StatusCode::NO_CONTENT,
+        )
+        .await
+        .map(drop)
+    }
+
     /// Reads the retention register (`GET {extensions}admin/retention/policy`).
     ///
     /// # Errors

@@ -145,6 +145,28 @@ impl FerroEhrService {
         })
     }
 
+    /// Leaves the references to objects the caller may not read out of every
+    /// resolved `FOLDER` version of `contribution`
+    /// ([`Self::leave_hidden_out`]). Such a version is served without its
+    /// `signature`, which does not sign what is served.
+    ///
+    /// # Errors
+    /// As [`Self::leave_hidden_out`].
+    async fn leave_hidden_out_of_folders(
+        &self,
+        ehr_id: EhrId,
+        contribution: &mut Value,
+    ) -> Result<(), ServiceError> {
+        let versions = contribution
+            .get_mut("versions")
+            .and_then(Value::as_array_mut)
+            .map_or(&mut [][..], Vec::as_mut_slice);
+        for version in versions {
+            self.leave_hidden_out_of_version(ehr_id, version).await?;
+        }
+        Ok(())
+    }
+
     /// The CONTRIBUTION `contribution` as it is served to the caller, and
     /// whether a version of it was redacted: one that commits an `EHR_ACCESS`
     /// version is judged as [`Self::ehr_contribution`] describes.
@@ -159,6 +181,10 @@ impl FerroEhrService {
         mut contribution: Value,
         resolve_refs: bool,
     ) -> Result<(Value, bool), ServiceError> {
+        if resolve_refs {
+            self.leave_hidden_out_of_folders(ehr_id, &mut contribution)
+                .await?;
+        }
         if !commits_ehr_access(&contribution) {
             return Ok((contribution, false));
         }
@@ -204,7 +230,11 @@ impl FerroEhrService {
         fetch: i64,
     ) -> Result<Value, ServiceError> {
         // Existence (the EHR-existence check → 404) + the unwindowed total in one call.
-        crate::storage::ehr_repo::require_ehr(&mut *acquire(&self.pool).await?, an_ehr_id).await?;
+        crate::storage::ehr_repo::require_processable_ehr(
+            &mut *acquire(&self.pool).await?,
+            an_ehr_id,
+        )
+        .await?;
         let served = self.contributions_served(an_ehr_id).await?;
         let total = crate::storage::version_repo::contribution::count_contributions(
             &self.pool, an_ehr_id, &served, None, None,
@@ -243,11 +273,7 @@ impl FerroEhrService {
     ) -> Result<crate::storage::version_repo::contribution::Served, ServiceError> {
         let settings = Box::pin(self.ehr_access_view(ehr_id)).await?.reads();
         let withheld = crate::system_log::access_context::access_delay_enforced_on(ehr_id);
-        let by_object = match crate::access_eval::condition::current() {
-            Some(access) => self.ehr_verdict(&access, ehr_id).await?.item_dependent(),
-            None => false,
-        };
-        let among = if withheld || by_object {
+        let among = if self.judged_by_object(ehr_id).await? {
             Some(
                 crate::storage::version_repo::contribution::served_contributions(
                     &self.pool, ehr_id, withheld,

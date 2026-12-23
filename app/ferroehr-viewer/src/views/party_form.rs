@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The party form's props: what the form shows of a stored party, and the
-//! parties "part of" chooses among.
+//! The party form's props: what the form shows of a stored party.
 //!
 //! A person's identifier reaches the form as its last four characters only;
 //! an empty identifier field keeps the stored one. No specification governs
@@ -13,7 +12,7 @@ use std::fmt;
 use openehr_rm::v1_2::demographic::party::Party;
 use serde::Serialize;
 
-use crate::cdr::parties::{Listed, PartyKind, id_text, identifier, object_id, parts, text_of};
+use crate::cdr::parties::{PartyKind, id_text, identifier, object_id, parts, text_of};
 use crate::cdr::party_edit::{address_text, fixed, type_text};
 use crate::cdr::party_name::party_name;
 use crate::cdr::party_write::{Field, PART_OF};
@@ -58,42 +57,6 @@ impl fmt::Debug for Draft {
     }
 }
 
-/// A party "part of" chooses.
-#[derive(Clone, PartialEq, Eq, Serialize)]
-pub struct Choice {
-    /// Its versioned-object id.
-    pub uid: String,
-    /// Its name.
-    pub name: Option<String>,
-    /// Its kind.
-    pub kind: PartyKind,
-}
-
-impl fmt::Debug for Choice {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Choice")
-            .field("uid", &self.uid)
-            .finish_non_exhaustive()
-    }
-}
-
-impl Choice {
-    /// The choices `listed` holds, a party of no known kind left out.
-    #[must_use]
-    pub fn of(listed: Vec<Listed>) -> Vec<Self> {
-        listed
-            .into_iter()
-            .filter_map(|party| {
-                Some(Self {
-                    kind: party.kind?,
-                    uid: party.uid,
-                    name: party.name,
-                })
-            })
-            .collect()
-    }
-}
-
 /// The form's props.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,10 +65,6 @@ pub struct PartyForm {
     pub uid: Option<String>,
     /// What it shows of that party.
     pub draft: Option<Part<Draft>>,
-    /// The organisations a party can be part of.
-    pub organisations: Part<Vec<Choice>>,
-    /// The persons that can perform a role.
-    pub persons: Part<Vec<Choice>>,
 }
 
 impl Draft {
