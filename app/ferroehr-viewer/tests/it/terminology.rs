@@ -124,26 +124,29 @@ async fn a_term_that_is_a_code_opens_its_concept() {
 
 #[tokio::test]
 async fn a_refusal_is_drawn_with_its_status() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    Mock::given(method("GET"))
-        .and(path_regex(format!("^{TERMINOLOGY}/")))
-        .respond_with(ResponseTemplate::new(403))
-        .mount(&viewer.cdr)
-        .await;
-    page(&viewer, "/terminology?q=mid")
-        .await
-        .assert_inertia()
-        .equals("terminology.matches.failure.status", 403)
-        .equals("terminology.concept.failure.status", 403);
-    page(&viewer, "/terminology/hierarchy?code=b&a=b&b=a")
-        .await
-        .assert_inertia()
-        .equals("hierarchy.concept.failure.status", 403)
-        .equals("hierarchy.test.relation.failure.status", 403);
-    page(&viewer, "/terminology/value-sets")
-        .await
-        .assert_inertia()
-        .equals("sets.listing.failure.status", 403);
+    for (at, failed) in [
+        (
+            "/terminology?q=mid",
+            &["terminology.matches", "terminology.concept"][..],
+        ),
+        (
+            "/terminology/hierarchy?code=b&a=b&b=a",
+            &["hierarchy.concept", "hierarchy.test.relation"],
+        ),
+        ("/terminology/value-sets", &["sets.listing"]),
+    ] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        Mock::given(method("GET"))
+            .and(path_regex(format!("^{TERMINOLOGY}/")))
+            .respond_with(ResponseTemplate::new(403))
+            .mount(&viewer.cdr)
+            .await;
+        let page = page(&viewer, at).await;
+        for part in failed {
+            page.assert_inertia()
+                .equals(&format!("{part}.failure.status"), 403);
+        }
+    }
 }
 
 #[tokio::test]
