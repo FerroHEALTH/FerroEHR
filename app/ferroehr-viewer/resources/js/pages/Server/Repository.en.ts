@@ -36,8 +36,11 @@ export const serverRepository = {
     format: 'Content',
     compression: 'Container',
     loose: 'Loose files',
-    archiveLimit:
-        'The CDR ends this work at its own request limit, 30 seconds unless its operator raised it. Keep this page open until the outcome shows.',
+    archiveStays:
+        'Keep this page open until the outcome shows. When you leave, the CDR goes on, and only its log says how it ended.',
+    starting: 'The CDR begins…',
+    atWork: 'EHRs done: {ehrs}. Parties done: {parties}.',
+    atWorkOf: 'EHRs done: {ehrs} of {total}. Parties done: {parties}.',
     archiveRole: "Needs the CDR's admin API and its ADMIN role.",
     dumped: 'The CDR dumped every EHR to {at}.',
     loaded: 'The CDR loaded the whole archive at {at}.',
@@ -47,19 +50,15 @@ export const serverRepository = {
     reason: 'Why',
     noReason: 'The CDR gives no reason.',
     stillRuns:
-        'The viewer got no answer, so it does not know whether this is done. An archive appears at the location only when a dump is complete, and a load can run again.',
+        'The viewer got no complete answer, so it does not know whether this is done. The log of the CDR tells. An archive appears at the location only when a dump is complete, and a load can run again.',
     refusals: {
         'dump-400': 'The CDR does not take this location, content or container.',
         'dump-405': 'The admin API of this CDR is off.',
         'dump-409': 'This location already holds an archive. The CDR left it as it is: name another location.',
         'dump-500': 'The CDR could not write to this location.',
-        'dump-503':
-            'The CDR ended the dump at its own request limit. There is no archive at this location. Raise `server.request_timeout` on the CDR and dump again.',
         'load-400': 'The archive at this location is damaged or incomplete, or holds media this CDR has no store for.',
         'load-405': 'The admin API of this CDR is off.',
         'load-500': 'This location holds no archive, or the CDR may not read it.',
-        'load-503':
-            'The CDR ended the load at its own request limit. The EHRs it had finished are in the repository. Raise `server.request_timeout` on the CDR and load again for the rest.',
     } as Record<string, string>,
 };
 

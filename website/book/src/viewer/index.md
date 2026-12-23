@@ -245,8 +245,7 @@ secret from that file.
 | `site.products` | empty | The other FerroHEALTH products the site runs, `{ id, url }` each, for the product switcher. |
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
 | `cdr.management_base_url` | `/management/` on the origin of `cdr.base_url` | The CDR's management surface, its base path included. Set it when the CDR serves that surface on its own listener (`management.listen`) or under another path (`management.base_path`). The [Server](server.md) pages read it. A URL with user information is a startup error. |
-| `cdr.timeout` | `30s` | How long one call to the CDR may take. Zero is a startup error. |
-| `cdr.archive_timeout` | `12h` | How long a dump or a load of the repository may take, in place of `cdr.timeout`. The CDR ends either at its own [`server.request_timeout`](../installation/config-server.md), so raise that one as well. Zero is a startup error. |
+| `cdr.timeout` | `30s` | How long one call to the CDR may take. A dump or a load of the repository may take longer, as long as the CDR is not silent for this time. Zero is a startup error. |
 | `cdr.purpose_of_use` | none | The purpose of use every request a user makes declares, a code the CDR accepts (`TREAT`; [`[audit] purpose_codes`](../installation/config-audit.md)). The viewer sends it in the header the CDR names. Without it the viewer declares none, and an access policy that requires a purpose refuses every record. |
 | `cdr.tls` | the platform's roots | `trust_roots_file`, `trust_roots_without_revocation_file`, `client_identity_file` and `min_version` of the connection to the CDR, as every FerroHEALTH client's TLS section. |
 | `sign_in.basic` | `false` | Offer the CDR account form. |

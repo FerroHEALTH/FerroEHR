@@ -26,6 +26,7 @@ import {
     TableHead,
     TableHeader,
     TableRow,
+    useFormat,
 } from '@ferrohealth/ui';
 import { DownloadIcon, UploadIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -33,7 +34,7 @@ import { useState } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
-import { moveRepository, type LeftOut } from '@/lib/repository';
+import { moveRepository, type LeftOut, type Progress } from '@/lib/repository';
 import type { Part } from '@/types/view';
 
 /** A dump or a load that ended: which of the two, where, and what the CDR left out. */
@@ -82,6 +83,16 @@ function Outcome({ ended }: Readonly<{ ended: Ended }>) {
     );
 }
 
+/** How far the CDR is with a dump or a load, which it says every two seconds. */
+function AtWork({ progress }: Readonly<{ progress: Progress | null }>) {
+    const r = useViewerMessages().serverRepository;
+    const { number } = useFormat();
+    if (progress === null) return <p className="text-sm">{r.starting}</p>;
+    const { ehrs, ehrsTotal, parties } = progress;
+    const values = { ehrs: number(ehrs), total: number(ehrsTotal ?? 0), parties: number(parties) };
+    return <p className="text-sm tabular-nums">{fill(ehrsTotal === null ? r.atWork : r.atWorkOf, values)}</p>;
+}
+
 /** The dump of the repository to, and its load from, an archive on the CDR's own file system. */
 export function RepositoryArchive() {
     const r = useViewerMessages().serverRepository;
@@ -90,18 +101,21 @@ export function RepositoryArchive() {
     const [format, setFormat] = useState('openehr_canonical_json');
     const [compression, setCompression] = useState('');
     const [running, setRunning] = useState(false);
+    const [progress, setProgress] = useState<Progress | null>(null);
     const [ended, setEnded] = useState<Ended | null>(null);
     const at = location.trim();
     const start = async () => {
         if (asking === null || at === '') return;
         const way = asking;
         setRunning(true);
+        setProgress(null);
         setEnded(null);
         const answer = await moveRepository(
             way,
             way === 'dump'
                 ? { location: at, format, ...(compression === '' ? {} : { compression }) }
                 : { location: at },
+            setProgress,
         );
         setRunning(false);
         setAsking(null);
@@ -195,7 +209,12 @@ export function RepositoryArchive() {
                         </>
                     )}
                 </FieldGroup>
-                <p className="text-sm">{r.archiveLimit}</p>
+                {running ? (
+                    <div role="status">
+                        <AtWork progress={progress} />
+                    </div>
+                ) : null}
+                <p className="text-sm">{r.archiveStays}</p>
                 <p className="text-muted-foreground text-sm">{r.archiveRole}</p>
             </ConfirmDialog>
         </Card>

@@ -60,13 +60,13 @@ confirmation and need the CDR's admin API and its admin role. The page then
 names each EHR the CDR left out, with the CDR's reason, or shows the status
 of a refusal.
 
-The CDR answers when the work is done and ends it at its own
-[`server.request_timeout`](../installation/config-server.md), 30 seconds unless
-you set it. Raise that limit before you dump or load a large repository, and
-keep the page open until it shows the outcome. The viewer waits up to
-`cdr.archive_timeout`, 12 hours unless you set it. A dump that was cut off
-leaves no archive that **Load…** would open. A load that was cut off keeps the
-EHRs it had finished; run it again for the rest.
+The dialog counts the EHRs and parties the CDR has done, and the work takes as
+long as it needs: `server.request_timeout` does not end it. Keep the page open
+until it shows the outcome. When you leave the page the CDR goes on, and only
+its log says how the work ended. The viewer gives up on a CDR that is silent
+for longer than `cdr.timeout`, and then says that it does not know the outcome.
+A dump that did not finish leaves no archive that **Load…** would open. A load
+that stopped keeps the EHRs it had finished; run it again for the rest.
 
 ## Identity feed
 

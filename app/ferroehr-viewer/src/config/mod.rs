@@ -173,9 +173,6 @@ pub struct Cdr {
     pub management_base_url: Option<String>,
     /// How long one call to the CDR may take.
     pub timeout: ferrohealth_config::units::Duration,
-    /// How long a dump or a load of the repository may take, in place of
-    /// `timeout`. The CDR ends either at its own `server.request_timeout`.
-    pub archive_timeout: ferrohealth_config::units::Duration,
     /// The purpose of use every request a user makes declares, a code the CDR
     /// lists at `GET {extensions}access/purposes`; without it the viewer
     /// declares none, and a policy that requires a purpose refuses each access.
@@ -192,7 +189,6 @@ impl Default for Cdr {
             base_url: String::from("http://127.0.0.1:8080/ferroehr/rest/"),
             management_base_url: None,
             timeout: ferrohealth_config::units::Duration::from_secs(30),
-            archive_timeout: ferrohealth_config::units::Duration::from_secs(12 * 60 * 60),
             purpose_of_use: None,
             tls: TlsClientSection::default(),
         }
@@ -270,8 +266,6 @@ pub struct CdrSettings {
     pub management: Url,
     /// How long one call may take.
     pub timeout: Duration,
-    /// How long a dump or a load of the repository may take.
-    pub archive_timeout: Duration,
     /// The purpose of use each request declares, when one is configured.
     pub purpose_of_use: Option<String>,
     /// The TLS configuration `[cdr.tls]` builds, which keeps the CDR's
@@ -331,14 +325,6 @@ impl Config {
             0 => return Err(Error::Zero { key: "cdr.timeout" }),
             millis => Duration::from_millis(millis),
         };
-        let archive_timeout = match self.cdr.archive_timeout.as_millis() {
-            0 => {
-                return Err(Error::Zero {
-                    key: "cdr.archive_timeout",
-                });
-            }
-            millis => Duration::from_millis(millis),
-        };
         if let Some(code) = &self.cdr.purpose_of_use
             && (code.is_empty() || !code.bytes().all(|byte| byte.is_ascii_graphic()))
         {
@@ -383,7 +369,6 @@ impl Config {
                 root,
                 management,
                 timeout,
-                archive_timeout,
                 purpose_of_use: self.cdr.purpose_of_use.clone(),
                 tls,
             },
@@ -521,20 +506,6 @@ mod tests {
         let refused = resolved("[cdr]\ntimeout = \"0s\"\n");
         assert!(
             matches!(refused, Err(Error::Zero { key: "cdr.timeout" })),
-            "{refused:?}"
-        );
-    }
-
-    #[test]
-    fn a_zero_archive_timeout_is_refused() {
-        let refused = resolved("[cdr]\narchive_timeout = \"0s\"\n");
-        assert!(
-            matches!(
-                refused,
-                Err(Error::Zero {
-                    key: "cdr.archive_timeout"
-                })
-            ),
             "{refused:?}"
         );
     }

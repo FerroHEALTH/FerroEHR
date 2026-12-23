@@ -415,8 +415,9 @@ pub enum Profile {
 #[derive(Debug, Clone)]
 pub struct Cdr {
     transport: ReqwestTransport,
-    /// The transport of a dump and a load, with their own limit.
-    archive_transport: ReqwestTransport,
+    /// The client of an answer read while the CDR writes it, which ends one
+    /// that stays silent for the time another call may take.
+    streaming: reqwest::Client,
     tls: PresentedTls,
     root: Url,
     api: Url,
@@ -434,12 +435,11 @@ impl Cdr {
     /// and [`CdrError::Call`] when the product root carries no openEHR API
     /// path.
     pub fn new(settings: &CdrSettings) -> Result<Self, CdrError> {
-        let within = |timeout| {
-            let builder = reqwest::Client::builder()
-                .use_preconfigured_tls(rustls::ClientConfig::clone(settings.tls.config()));
-            ReqwestTransport::with_builder_timeout(builder, timeout)
-                .map_err(|source| CdrError::Transport { source })
+        let builder = || {
+            reqwest::Client::builder()
+                .use_preconfigured_tls(rustls::ClientConfig::clone(settings.tls.config()))
         };
+        let unbuilt = |source| CdrError::Transport { source };
         let below = |path: &str| {
             settings
                 .root
@@ -454,8 +454,13 @@ impl Cdr {
         let extensions = below("extensions/v1/")?;
         let fhir = below("fhir/r4/")?;
         Ok(Self {
-            transport: within(settings.timeout)?,
-            archive_transport: within(settings.archive_timeout)?,
+            transport: ReqwestTransport::with_builder_timeout(builder(), settings.timeout)
+                .map_err(unbuilt)?,
+            streaming: builder()
+                .read_timeout(settings.timeout)
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .map_err(unbuilt)?,
             tls: settings.tls.clone(),
             root: settings.root.clone(),
             api,
