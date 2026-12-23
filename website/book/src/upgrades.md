@@ -61,6 +61,24 @@ v6 is the first stable release, and no 5.x installation is upgraded to it: a
 v6 installation starts fresh, on a new, empty PostgreSQL 18 or 19 database, and you
 reimport your data into it.
 
+### The viewer's configuration
+
+The viewer of v6 is a new application with a configuration of its own
+([Configuration](viewer/index.md#configuration)). It refuses a file that holds a
+key it does not know, so remove `server.tls`, the rest of `[server]` and
+`[telemetry]` from a 5.x file, or the viewer does not start.
+
+The viewer no longer ends TLS itself, asks for no client certificate and has no
+`[telemetry]` section, which the viewer of 5.7.0 had (#8108):
+
+- Put a proxy in front of the viewer that ends TLS and, where you need it, asks
+  for the client certificate.
+- Protect the hop from the proxy to the viewer. It is plain HTTP and carries the
+  session cookie and what the pages show, so run the two on one host or on a
+  network that encrypts, such as a service mesh.
+- Set the log with `LOG_FORMAT` and `LOG_LEVEL`. Set no `OTEL_*` variable: a trace
+  would carry the path of each page, and the path of a record holds its EHR id.
+
 ## How long the version you pinned is supported
 
 Plan the upgrade cadence around this:
@@ -140,7 +158,7 @@ Preview an upgrade against what you have installed with
 `helm diff`, or render the new chart version and read it:
 
 ```shell
-helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc14 \
+helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc15 \
   -n ferroehr -f my-values.yaml | less
 ```
 
@@ -164,7 +182,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc14 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc15 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

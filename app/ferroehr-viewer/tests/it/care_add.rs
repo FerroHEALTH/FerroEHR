@@ -181,6 +181,32 @@ async fn a_refusal_of_the_cdr_comes_back_as_its_status() {
     }
 }
 
+#[tokio::test]
+async fn a_period_the_policy_refuses_comes_back_at_its_last_day() {
+    for (until, expected) in [("", "untilNeeded"), ("2028-12-31", "untilRefused")] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve_status(&viewer).await;
+        Mock::given(method("POST"))
+            .and(path(CARE))
+            .respond_with(ResponseTemplate::new(422).set_body_raw(
+                r#"{"type":"about:blank","status":422,"errors":[{"path":"/time_validity","detail":"refused"}]}"#,
+                "application/problem+json",
+            ))
+            .expect(1)
+            .mount(&viewer.cdr)
+            .await;
+        viewer
+            .app
+            .post(format!("/patients/{EHR}/care"))
+            .header("referer", format!("http://localhost/patients/{EHR}/care"))
+            .form(form("2026-12-18", until))
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_invalid_messages(&[("until", expected)]);
+    }
+}
+
 /// Mounts HL7's value set of participation types at the CDR's terminology
 /// extension.
 async fn serve_roles(viewer: &Viewer) {
@@ -207,7 +233,7 @@ async fn an_empty_sheet_goes_back_to_the_page_it_names_and_to_no_other_origin() 
         viewer
             .app
             .post(&care)
-            .header("x-viewer-page", page)
+            .header("console-page", page)
             .form([("from", "2026-12-18")])
             .cookie(SESSION_COOKIE, &session)
             .await

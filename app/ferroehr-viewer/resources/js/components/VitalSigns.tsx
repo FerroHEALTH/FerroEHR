@@ -64,9 +64,7 @@ export function VitalSigns({ ehrId, vitals, now }: Readonly<{ ehrId: string; vit
         return (
             <Card className="min-w-0">
                 <CardHeader>
-                    <CardTitle>
-                        <h2>{t.vitals}</h2>
-                    </CardTitle>
+                    <CardTitle>{t.vitals}</CardTitle>
                 </CardHeader>
                 <CardContent>
                     <FailureNote failure={vitals.failure} />
@@ -87,9 +85,7 @@ export function VitalSigns({ ehrId, vitals, now }: Readonly<{ ehrId: string; vit
     return (
         <Card className="min-w-0">
             <CardHeader>
-                <CardTitle>
-                    <h2>{t.vitals}</h2>
-                </CardTitle>
+                <CardTitle>{t.vitals}</CardTitle>
                 {description.length > 0 ? <CardDescription>{description.join(' · ')}</CardDescription> : null}
                 <CardAction>
                     <Link

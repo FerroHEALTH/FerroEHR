@@ -7,7 +7,8 @@ import { capture } from '../capture';
 
 test('the access log of a record and one entry', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/contributions');
-    await page.getByRole('link', { name: 'Access log', exact: true }).click();
+    // The sidebar has an Access log of its own, over every record.
+    await page.locator('#main').getByRole('link', { name: 'Access log', exact: true }).click();
     await expect(page.getByText('7 accesses, last 30 days')).toBeVisible();
     await expect(page.getByText('Dr Alex Mock').filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'record-access-log');

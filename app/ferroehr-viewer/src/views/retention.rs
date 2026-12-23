@@ -20,7 +20,8 @@ pub struct Rule {
     pub jurisdiction: String,
     /// The content kind the period applies to.
     pub kind: String,
-    /// The EHDS priority category the period is keyed on, if any.
+    /// The category the period is keyed on, if any: an EHDS priority category
+    /// by its code, a national one as the register's `<system>|<code>`.
     pub category: Option<String>,
     /// The registered origin the period is keyed on, if any.
     pub origin: Option<String>,
@@ -32,12 +33,27 @@ pub struct Rule {
     pub source: String,
 }
 
+/// The code system of the EHDS priority categories, as the CDR's register
+/// names it (HL7 Europe, `EEHRxFDocumentPriorityCategoryCS`), with the bar
+/// before the code.
+const PRIORITY: &str =
+    "http://hl7.eu/fhir/health-data-api/CodeSystem/eehrxf-document-priority-category-cs|";
+
+/// The category `token` as the page writes it: without the system that every
+/// priority category shares.
+fn category(token: String) -> String {
+    match token.strip_prefix(PRIORITY) {
+        Some(code) => code.to_owned(),
+        None => token,
+    }
+}
+
 impl From<Declared> for Rule {
     fn from(period: Declared) -> Self {
         Self {
             jurisdiction: period.jurisdiction,
             kind: period.kind,
-            category: period.category,
+            category: period.category.map(category),
             origin: period.origin,
             period: period.period,
             anchor: period.anchor,

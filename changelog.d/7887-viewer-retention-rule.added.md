@@ -1,0 +1,1 @@
+- The viewer's retention page adds a rule from a sheet: jurisdiction, kind, category, years, what it counts from and the legal citation, declared through the CDR's retention register.

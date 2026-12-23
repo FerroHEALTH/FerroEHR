@@ -3,6 +3,7 @@
 
 //! The viewer app: its configuration, middleware, routes and services.
 
+use ferrohealth_server::console_page;
 use ferrohealth_session::clock::Clock;
 use ferrohealth_session::routes::{SessionLayer, SignIn};
 use laravel::Application;
@@ -15,13 +16,13 @@ use laravel::inertia;
 use laravel::prelude::*;
 
 use crate::cdr::Cdr;
+use crate::cdr::contribute::Provider;
 use crate::config::error::Error;
 use crate::config::{Config, SignInSection, Site};
 use crate::http::handlers::launch::Launch;
 use crate::http::middleware::content_security_policy::ContentSecurityPolicy;
 use crate::http::middleware::handle_inertia_requests::{HandleInertiaRequests, NOTICE};
 use crate::http::middleware::privacy_headers::privacy_headers;
-use crate::http::middleware::viewer_page::viewer_page;
 use crate::launch::Launcher;
 use crate::routes;
 use crate::sign_in::{self, Offer, ViewerPages};
@@ -74,6 +75,11 @@ pub fn configure(
 ) -> ApplicationBuilder {
     let sessions = sign_in.sessions().clone();
     let named = site.clone();
+    let provider = Provider(
+        sign_in
+            .party()
+            .map(|party| party.provider().issuer().to_owned()),
+    );
     let offer = Offer {
         provider: sign_in.party().is_some(),
         basic: offer.basic,
@@ -116,7 +122,7 @@ pub fn configure(
             move |middleware, config| {
                 middleware.append(policy.for_debug(config.app.debug));
                 middleware.append(privacy_headers);
-                middleware.append(viewer_page);
+                middleware.append(layer(axum::middleware::from_fn(console_page::referer)));
                 middleware.web(move |web| {
                     web.append(layer(SessionLayer::new(sign_in)))
                         .append(inertia::middleware(shared));
@@ -131,6 +137,7 @@ pub fn configure(
             app.instance(sessions);
             app.instance(offer);
             app.instance(named);
+            app.instance(provider);
             app.instance(Launch(launcher));
         })
 }

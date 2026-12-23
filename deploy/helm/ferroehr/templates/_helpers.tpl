@@ -751,7 +751,7 @@ FerroTERM is this line plus `terminology.image.digest` in values.yaml; the
 annotation is then checked against both rather than maintained a third time.
 */}}
 {{- define "ferroehr.terminologyPinnedVersion" -}}
-0.6.1
+0.7.8
 {{- end }}
 
 {{/*
@@ -1009,6 +1009,22 @@ adds for ITS-REST beside the CDR's `status` route.
 {{- fail (printf "viewer.enabled is set and config.api.base_path is %q: the viewer reaches ITS-REST at its product root plus `openehr/v1`, so the base path must end in `/openehr/v1`." $basePath) }}
 {{- end }}
 {{- printf "%s%s/" (include "ferroehr.cdrOrigin" .) (trimSuffix "openehr/v1" $basePath | trimSuffix "/") }}
+{{- end }}
+
+{{/*
+The in-cluster root of the release's own CDR management surface, its base path
+included, as the viewer's `[cdr] management_base_url` names it. On the API port
+it is on the CDR origin; on its own port (config.management.listen) the Service
+publishes that port and the listener serves plain HTTP whatever
+config.server.tls says, so the scheme there is always http.
+*/}}
+{{- define "ferroehr.cdrManagementUrl" -}}
+{{- $basePath := .Values.config.management.base_path | trimSuffix "/" }}
+{{- with include "ferroehr.managementOwnPort" . }}
+{{- printf "http://%s:%v%s/" (include "ferroehr.fullname" $) . $basePath }}
+{{- else }}
+{{- printf "%s%s/" (include "ferroehr.cdrOrigin" .) $basePath }}
+{{- end }}
 {{- end }}
 
 {{/*

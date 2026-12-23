@@ -3,7 +3,8 @@
 
 //! The root rules of the always-root EHR kinds, `EHR_STATUS`, `EHR_ACCESS`
 //! and FOLDER, over their canonical value, beside the whole-instance RM pass
-//! each runs ([`super::validation::validate_rm_invariants_for_commit`]).
+//! each runs ([`super::validation::validate_rm_invariants_for_commit`]),
+//! and the rule that an EHR holds one of each ([`reject_duplicate_singleton`]).
 //!
 //! Spec: RM ehr `ehr_status.adoc` / `ehr_access.adoc`, RM common `folder.adoc`
 //! and the inherited `locatable.adoc`; RM common master06 §Incomplete Content.
@@ -14,10 +15,15 @@
               commit and a server-built write are validated over"
 )]
 
+use openehr_rm::prelude::DvText;
 use serde_json::Value;
 
 use super::validation::validate_rm_invariants_for_commit;
 use crate::error::{ServiceError, Violation};
+use crate::ids::EhrId;
+use crate::service::FerroEhrService;
+use crate::versioning::Kind;
+use crate::versioning::body::Body;
 
 /// The ROOT-ONLY half of `LOCATABLE.Archetyped_valid` for the always-root EHR
 /// kinds (`EHR_STATUS`, `EHR_ACCESS` — RM ehr `ehr_status.adoc` /
@@ -206,4 +212,60 @@ pub(in crate::service) fn validate_folder(
         ));
     }
     validate_rm_invariants_for_commit(folder, "FOLDER", incomplete)
+}
+
+/// Reject the *creation* of a duplicate EHR structure. An EHR holds exactly
+/// one `EHR_STATUS` and one `EHR_ACCESS` (RM ehr, EHR class). A FOLDER
+/// creation is rejected when a LIVE hierarchy with the SAME root
+/// `archetype_node_id` already exists (CNF schedule master08
+/// §`commit_contribution` E.2 — creating the existing root FOLDER again is
+/// negative); a distinct hierarchy joins `EHR.folders` (RM ehr master04
+/// §Folders). COMPOSITIONs are unbounded.
+///
+/// # Errors
+/// [`ServiceError::Conflict`] on a duplicate `EHR_STATUS`/`EHR_ACCESS` or an
+/// already-live same-identity folder hierarchy; the lookup errors.
+pub(in crate::service) async fn reject_duplicate_singleton(
+    cx: &FerroEhrService,
+    ehr_id: EhrId,
+    kind: Kind,
+    body: &Body,
+) -> Result<(), ServiceError> {
+    match kind {
+        Kind::EhrStatus | Kind::EhrAccess => {
+            if cx.current_vo(ehr_id, kind).await?.is_some() {
+                return Err(ServiceError::conflict(format!(
+                    "EHR {ehr_id} already has a {}; only one is permitted (RM ehr, EHR class)",
+                    kind.as_str()
+                )));
+            }
+        }
+        Kind::Folder => {
+            let root = body.archetype_node_id().unwrap_or_default();
+            let name = match body {
+                Body::Folder(folder) => match &folder.name {
+                    DvText::DvCodedText(text) => text.value.as_str(),
+                    DvText::DvText(text) => text.value.as_str(),
+                },
+                other => other
+                    .canonical()
+                    .and_then(|data| data.pointer("/name/value"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            };
+            if crate::storage::ehr_repo::live_folder_root_exists(&cx.pool, ehr_id, root, name)
+                .await?
+            {
+                return Err(ServiceError::conflict(format!(
+                    "EHR {ehr_id} already has a folder hierarchy rooted at \
+                     {root:?} named {name:?}; re-creating an existing directory \
+                     is invalid (CNF schedule master08 §commit_contribution \
+                     E.2) — commit a modification, or a hierarchy with a \
+                     distinct root (RM ehr master04 §Folders)"
+                )));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
