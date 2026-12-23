@@ -92,6 +92,10 @@ services:
     environment:
       # The access policy requires a purpose of use for every access.
       FERROEHR_VIEWER__CDR__PURPOSE_OF_USE: TREAT
+      # What an administrator does in the viewer: the ADMIN API and the archetypes.
+      # FerroSMART grants each only to a role that holds it (hs_config).
+      FERROEHR_VIEWER__OIDC__SCOPES__4: user/template-*.cruds
+      FERROEHR_VIEWER__OIDC__SCOPES__5: __ferroehr.platform
       FERROEHR_VIEWER__LAUNCH__RESOURCE: $HS_BASE
       FERROEHR_VIEWER__LAUNCH__APP__0__NAME: Hospital app
       FERROEHR_VIEWER__LAUNCH__APP__0__CLIENT_ID: $HS_APP
@@ -1188,6 +1192,7 @@ probes_hospital() {
   hospital_ehr_launch
   hospital_viewer_records
   hospital_viewer_values
+  hospital_viewer_extensions
   hospital_log
   hospital_pixm
 
@@ -1868,6 +1873,111 @@ hospital_viewer_values() {
         elif .value.magnitude_status then "\(.value.magnitude_status) \(.value.magnitude + 0) \(.value.units)"
         else .value.value end] | join(", ")')" "the values the reading view reads"
   echo "      the results, the summary and the reading view keep the bound, the text and the null flavour"
+  h_viewer_leave
+  probe_done
+}
+
+# Sends the form or the method `args` to the viewer's `path` as the signed-in
+# user: its status in H_CODE and the page it goes to, without the viewer's
+# address, in H_TO.
+h_viewer_send() {
+  local path="$1" answer
+  shift
+  answer="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -c "$HS_JAR" -b "$HS_JAR" \
+    -H 'Sec-Fetch-Site: same-origin' "$@" "$(h_viewer)$path")"
+  H_CODE="${answer%% *}"
+  H_TO="${answer#* }"
+  H_TO="${H_TO#"$(h_viewer)"}"
+}
+
+# Asserts that the page h_viewer_page read is `component`, answered `200` with
+# no part the CDR refused or failed. A failed part is printed by its place,
+# its kind and its status alone.
+h_viewer_whole() {
+  local component="$1" what="$2" failed
+  assert_eq "200 $component" "$H_CODE $(h_viewer_prop .component)" "$what"
+  failed="$(jq -r '[.props | paths(objects | select(.state? == "failed")) as $at
+    | "\($at | map(tostring) | join(".")): \(getpath($at).failure | tostring)"] | join(", ")' <<<"$H_BODY" 2>/dev/null || echo "no page to read")"
+  assert_eq "" "$failed" "$what: the parts the CDR refused or failed"
+}
+
+# The viewer's pages over the routes FerroEHR serves beside the openEHR API,
+# below extensions/v1 (#8140): the archetypes, a template's ADL 2 form, the
+# legal marks, a record's access log, and the deletes of the ADMIN API. The
+# administrator Hans opens them, and the CDR is asked what each write stored.
+hospital_viewer_extensions() {
+  probe "P-HOSP-VIEWER-EXTENSIONS" "$PROBE_WORKING" "server" "#8140" \
+    "the viewer reads and writes the archetypes, the legal marks, the access log and the deletes of the ADMIN API"
+  local archetype="openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0" source="corpus/fixtures/adl2/archetype/cnf_encounter.adls"
+  local template="IDCR - Procedures List.v1" query="org.example.probe::viewer_delete" marked eva uid lab
+  h_call 1 admin POST /definition/template/adl1.4 "@$H_OPTS/$template.opt" "" application/xml
+  [[ "$H_CODE" = 201 ]] || h_fail_call "the template the viewer deletes"
+  h_call 1 admin PUT "/definition/query/$query/1.0.0" "SELECT e/ehr_id/value FROM EHR e" "" text/plain
+  [[ "$H_CODE" = 200 ]] || h_fail_call "the stored query the viewer deletes"
+  if ! h_viewer_sign_in hans; then
+    probe_fail "the administrator signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+
+  h_viewer_page /archetypes/upload
+  h_viewer_whole ArchetypeUpload "the upload form of an archetype"
+  h_viewer_send /archetypes/upload -F adl=2 -F "file=@$source;type=text/plain"
+  assert_eq "302 /archetypes?q=$archetype" "$H_CODE $H_TO" "the viewer uploads an archetype"
+  h_viewer_page "/archetypes?q=$archetype"
+  h_viewer_whole Archetypes "the archetypes"
+  assert_eq "$archetype" "$(h_viewer_prop '[.props.archetypes.listing.value.rows[].id] | join(" ")')" \
+    "the archetypes list the uploaded one"
+  h_viewer_page "/archetypes/$archetype"
+  h_viewer_whole Archetype "the archetype"
+  curl -s -o "$HS_JAR.adls" -c "$HS_JAR" -b "$HS_JAR" "$(h_viewer)/archetypes/$archetype/download"
+  assert_eq yes "$(cmp -s "$source" "$HS_JAR.adls" && echo yes || echo no)" "the downloaded archetype is the uploaded one"
+
+  h_viewer_page /templates/upload
+  h_viewer_whole TemplateUpload "the upload form of a template"
+  lab="$(jq -rn --arg t "$H_T_LAB" '$t|@uri')"
+  h_viewer_page "/templates/$lab/source?format=adl2"
+  assert_eq "200 Template read adl2" \
+    "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop .props.template.source.state) $(h_viewer_prop .props.template.source.value.format)" \
+    "an ADL 1.4 template in its ADL 2 form"
+  h_viewer_send "/templates/$(jq -rn --arg t "$template" '$t|@uri')" -X DELETE
+  assert_eq "302 /templates" "$H_CODE $H_TO" "the viewer deletes a template"
+  h_call 1 admin GET "/definition/template/adl1.4/$(jq -rn --arg t "$template" '$t|@uri')"
+  h_assert_code 404 "the deleted template"
+  h_viewer_send "/queries/stored/$query/versions/1.0.0" -X DELETE
+  assert_eq "302 /queries/stored" "$H_CODE $H_TO" "the viewer deletes a stored query version"
+  h_call 1 admin GET "/definition/query/$query/1.0.0"
+  h_assert_code 404 "the deleted query version"
+
+  marked="$(hv ehr_restricted)"
+  h_viewer_page "/patients/$marked/legal-marks"
+  h_viewer_whole Record/LegalMarks "the legal marks of the restricted record"
+  assert_eq "1 gdpr-18-1-a" \
+    "$(h_viewer_prop '.props.restrictions.value | "\(length) \(.[0].ground)"')" "its restriction of processing"
+  h_viewer_send "/patients/$marked/legal-marks/restriction/lift" --data-urlencode covers=
+  assert_eq "302 /patients/$marked/legal-marks" "$H_CODE $H_TO" "the viewer lifts the restriction"
+  h_call 1 admin GET "$HX/admin/restriction?ehr_id=$marked"
+  assert_eq "200 1 true" "$H_CODE $(jq -r '"\(.restrictions | length) \(.restrictions[0].lifted_at != null)"' <<<"$H_BODY" 2>/dev/null)" \
+    "the register keeps the lifted request (GDPR Art. 18(3))"
+  h_viewer_send "/patients/$marked/legal-marks/restriction" --data-urlencode covers= --data-urlencode ground=gdpr-18-1-a
+  assert_eq "302 /patients/$marked/legal-marks" "$H_CODE $H_TO" "the viewer places the restriction again"
+  h_viewer_page "/patients/$marked/legal-marks"
+  h_viewer_whole Record/LegalMarks "the legal marks after the restriction was placed in the viewer"
+  h_viewer_page "/patients/$marked/access-log"
+  h_viewer_whole Record/AccessLog "the access log of the restricted record"
+  marked="$(hv ehr_unqueryable)"
+  h_viewer_send "/patients/$marked/legal-marks/objection" -X POST
+  assert_eq "302 /patients/$marked/legal-marks" "$H_CODE $H_TO" "the viewer records an objection to research"
+  h_call 1 admin GET "$HX/admin/research-objection?ehr_id=$marked"
+  assert_eq "200 true" "$H_CODE $(jq -r '.objected // empty' <<<"$H_BODY" 2>/dev/null)" "the CDR holds the objection"
+
+  eva="$(hv ehr_eva)"
+  h_viewer_page "/patients/$eva/access-log"
+  h_viewer_whole Record/AccessLog "the access log of a record"
+  uid="$(h_viewer_prop '.props.log.value.rows[0].uid')"
+  assert_eq yes "$([[ -n "$uid" ]] && echo yes || echo no)" "the access log lists a record"
+  h_viewer_page "/patients/$eva/access-log/$(jq -rn --arg u "$uid" '$u|@uri')"
+  h_viewer_whole Record/AccessLogEntry "one record of the access log"
   h_viewer_leave
   probe_done
 }
