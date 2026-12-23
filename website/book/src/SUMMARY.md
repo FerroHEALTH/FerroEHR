@@ -71,6 +71,7 @@
   - [Queries](viewer/queries.md)
   - [Access policy](viewer/access.md)
   - [Retention](viewer/retention.md)
+  - [Server](viewer/server.md)
   - [Preferences](viewer/preferences.md)
 
 # Reference
