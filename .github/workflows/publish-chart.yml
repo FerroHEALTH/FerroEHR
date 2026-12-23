@@ -31,6 +31,12 @@
 # of failing (the tree's chart version is normally published for the whole cycle
 # after a release, which made dry runs impossible).
 #
+# After a publish WITHOUT `release-tag`, raise the chart version on main in the
+# next pull request. The version is taken then, and the pull-request guard
+# (scripts/checks/chart-version-guard.sh) reads the release tags alone, so it
+# cannot see that. The run says so in its last line, and the release preflight
+# refuses the taken version before the tag.
+#
 # WHY there is no `helm package --sign` / `.prov` provenance: PGP signing needs a
 # long-lived private key in CI, which is the exact thing the crates.io lane was
 # built to avoid (Trusted Publishing via OIDC, no long-lived token anywhere), and

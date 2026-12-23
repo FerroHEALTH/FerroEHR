@@ -53,7 +53,16 @@
 #                      [--state open|all] [--on-existing comment|update|skip]
 #                      [--repo R] [--dry-run]
 #   file-issue.sh find [--title T] [--dedup-key K]... [--state open|all] [--repo R]
+#   file-issue.sh milestone [--repo R]
 #   file-issue.sh self-test
+#
+# MILESTONE. A created issue goes into the milestone the tracker is working on
+# (.claude/rules/issue-workflow.md: one milestone at a time), so a finding
+# never waits where nobody looks: of the open milestones titled vX.Y.Z, the
+# lowest that still holds an open issue, or the lowest when none does. An
+# issue that exists keeps the milestone somebody gave it. `milestone` prints
+# that title, for a lane that creates its issue another way. A milestone that
+# cannot be read or set is a warning, never a lost finding.
 #
 # ISSUE TYPE. `--type` sets GitHub's native issue type on a created issue
 # (.claude/rules/issue-workflow.md §Type, priority and labels). It is set
@@ -83,6 +92,10 @@ case "$1 $2" in
   "issue list") printf '%s' "$STUB_LIST" ;;
   "issue create") echo "https://github.com/o/r/issues/9" ;;
   "issue comment" | "issue edit") : ;;
+  "api --paginate")
+    [ -z "${STUB_DOWN:-}" ] || { echo "gh: HTTP 503" >&2; exit 1; }
+    printf '%s' "$STUB_MILESTONES" ;;
+  "api --method") printf '%s\n' "$*" >>"$STUB_CALLS" ;;
   *) : ;;
 esac
 STUB
@@ -93,7 +106,7 @@ STUB
     local name="$1" list="$2" want="$3" got
     shift 3
     got="$(PATH="$dir:$PATH" STUB_LIST="$list" GITHUB_OUTPUT="" \
-      bash "$0" file --body-file "$dir/body" --repo o/r "$@" | awk '{print $2}')"
+      bash "$0" file --body-file "$dir/body" --repo o/r "$@" 2>/dev/null | awk '/^file-issue: / {print $2}')"
     if [ "$got" = "$want" ]; then
       echo "ok: $name"
     else
@@ -101,6 +114,40 @@ STUB
       fails=$((fails + 1))
     fi
   }
+  # $1 = case name, $2 = the milestones of the repository, $3 = the title wanted
+  milestone_is() {
+    local name="$1" got
+    got="$(PATH="$dir:$PATH" STUB_MILESTONES="$2" bash "$0" milestone --repo o/r 2>&1)" || true
+    if [ "$got" = "$3" ]; then echo "ok: $name"; else
+      echo "FAIL: $name (wanted $3, got ${got:-nothing})"
+      fails=$((fails + 1))
+    fi
+  }
+  milestone_is "the lowest open milestone with open issues is the current one" \
+    '[{"number":3,"title":"v6.1.0","open_issues":34}][{"number":2,"title":"v6.0.0","open_issues":9}]' v6.0.0
+  milestone_is "versions are compared as numbers" \
+    '[{"number":3,"title":"v0.0.10","open_issues":1},{"number":2,"title":"v0.0.9","open_issues":1}]' v0.0.9
+  milestone_is "a milestone with nothing left in it is passed over" \
+    '[{"number":1,"title":"v5.9.0","open_issues":0},{"number":2,"title":"v6.0.0","open_issues":9}]' v6.0.0
+  milestone_is "the lowest stands when every milestone is empty" \
+    '[{"number":2,"title":"v6.1.0","open_issues":0},{"number":1,"title":"v6.0.0","open_issues":0}]' v6.0.0
+  milestone_is "a milestone that is no release is never chosen" \
+    '[{"number":1,"title":"Verification","open_issues":5},{"number":2,"title":"v6.0.0","open_issues":9}]' v6.0.0
+  # The milestone a created issue is given, and an issue that exists keeps its own.
+  export STUB_MILESTONES='[{"number":2,"title":"v6.0.0","open_issues":9}]' STUB_CALLS="$dir/calls"
+  : >"$dir/calls"
+  check "a created issue" '[]' created --title "Pin behind"
+  if ! grep -q 'issues/9 -F milestone=2' "$dir/calls"; then
+    echo "FAIL: a created issue goes into the current milestone ($(cat "$dir/calls"))"
+    fails=$((fails + 1))
+  fi
+  : >"$dir/calls"
+  check "an existing issue" '[{"number":4,"title":"Pin behind"}]' updated --title "Pin behind" --on-existing update
+  if grep -q milestone "$dir/calls"; then
+    echo "FAIL: an existing issue keeps its milestone ($(cat "$dir/calls"))"
+    fails=$((fails + 1))
+  fi
+  STUB_DOWN=1 check "a finding is filed when the milestones do not answer" '[]' created --title "Pin behind"
   check "a new key files an issue" '[]' created \
     --title "EU act 32026R0999 adopted" --dedup-key 32026R0999
   check "an issue carrying the key is commented on" \
@@ -129,9 +176,9 @@ STUB
 verb="${1:-}"
 case "$verb" in
   self-test) self_test; exit $? ;;
-  file | find) shift ;;
+  file | find | milestone) shift ;;
   *)
-    echo "file-issue: expected verb 'file', 'find' or 'self-test', got '${verb:-<none>}'" >&2
+    echo "file-issue: expected verb 'file', 'find', 'milestone' or 'self-test', got '${verb:-<none>}'" >&2
     exit 2
     ;;
 esac
@@ -173,6 +220,26 @@ case "$on_existing" in
   comment | update | skip) ;;
   *) echo "file-issue: --on-existing must be comment, update or skip (got '$on_existing')" >&2; exit 2 ;;
 esac
+
+# current_milestone: "<number> <title>" of the milestone the tracker is working
+# on, or nothing when no open milestone is a release; fails when GitHub does
+# not answer.
+current_milestone() {
+  local target pages
+  target="${repo:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}" || return 1
+  pages="$(gh api --paginate "repos/$target/milestones?state=open&per_page=100")" || return 1
+  jq -rs '
+    [ add // [] | .[] | select(.title | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) ]
+    | sort_by(.title | ltrimstr("v") | split(".") | map(tonumber))
+    | (map(select(.open_issues > 0)) + .)[0] // empty
+    | "\(.number) \(.title)"' <<<"$pages"
+}
+
+if [ "$verb" = milestone ]; then
+  found="$(current_milestone)" || { echo "file-issue: the milestones could not be read" >&2; exit 1; }
+  printf '%s\n' "${found#* }"
+  exit 0
+fi
 
 # The dedup key defaults to the title, which is then matched exactly.
 exact=0
@@ -279,6 +346,12 @@ fi
 url="$(gh issue create "${gh_args[@]+"${gh_args[@]}"}" --title "$title" --body-file "$body_file" \
          "${label_args[@]+"${label_args[@]}"}")"
 number="${url##*/}"
+milestone="$(current_milestone)" || milestone=""
+if [ -z "$milestone" ] || ! gh api --method PATCH \
+     "repos/${repo:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}/issues/$number" \
+     -F milestone="${milestone%% *}" --silent 2>/dev/null; then
+  echo "::warning::#$number was filed without a milestone; give it the current one"
+fi
 if [ -n "$issue_type" ]; then
   target="${repo:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
   if ! gh api --method PATCH "repos/$target/issues/$number" \

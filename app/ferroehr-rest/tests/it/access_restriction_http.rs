@@ -74,7 +74,7 @@ fn basic(name: &str) -> String {
 /// an administrator and a clinician, a medic of [`MEDICS`], an access policy
 /// whose emergency justification for `ETREAT` names the medic, and the IPS
 /// template uploaded.
-async fn app() -> (testkit::TestDb, PgPool, Router) {
+pub(crate) async fn app() -> (testkit::TestDb, PgPool, Router) {
     let (db, pool) = common::migrated_pool().await;
     let audit = AuditConfig {
         purpose_codes: vec!["TREAT".to_owned(), "ETREAT".to_owned()],
@@ -170,7 +170,7 @@ async fn put_policy(app: &Router, medic: uuid::Uuid) {
 
 /// Sends `method uri` as `user`, with an optional declared purpose and body.
 /// [`STATED`] declares its purpose with its reason.
-async fn send(
+pub(crate) async fn send(
     app: &Router,
     method: &str,
     uri: &str,
@@ -203,7 +203,7 @@ async fn send(
 }
 
 /// Creates an EHR as the clinician and returns its id.
-async fn ehr(app: &Router) -> String {
+pub(crate) async fn ehr(app: &Router) -> String {
     let (status, body) = send(app, "POST", &format!("{BASE}/ehr"), "clinician", None, None).await;
     assert_eq!(status, StatusCode::CREATED, "EHR create: {body}");
     let value: Value = serde_json::from_str(&body).expect("EHR json");
@@ -215,7 +215,7 @@ async fn ehr(app: &Router) -> String {
 
 /// Commits the IPS composition into `ehr` as the clinician; returns its
 /// versioned-object id.
-async fn commit(app: &Router, ehr: &str) -> String {
+pub(crate) async fn commit(app: &Router, ehr: &str) -> String {
     let (status, headers, body) = common::send(
         app,
         Request::post(format!("{BASE}/ehr/{ehr}/composition"))
@@ -287,7 +287,7 @@ async fn commit_settings(
 /// The admin records (`lift = false`) a restriction directive of `vo`, or of
 /// the whole EHR, or lifts (`lift = true`) every restriction at that grain, by
 /// committing a new `EHR_ACCESS` version on the person's instruction.
-async fn mark(app: &Router, ehr: &str, vo: Option<&str>, lift: bool) {
+pub(crate) async fn mark(app: &Router, ehr: &str, vo: Option<&str>, lift: bool) {
     let (preceding, settings) = current_settings(app, ehr).await;
     let mut directives: Vec<Value> = settings["directives"]
         .as_array()
@@ -339,7 +339,7 @@ async fn composition_uids(app: &Router, user: &str, purpose: Option<&str>) -> Ve
 }
 
 /// The problem type of an error body.
-fn error_kind(body: &str) -> Value {
+pub(crate) fn error_kind(body: &str) -> Value {
     serde_json::from_str::<Value>(body).expect("an error body")["type"].clone()
 }
 

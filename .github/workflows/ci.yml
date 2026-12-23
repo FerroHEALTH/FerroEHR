@@ -2734,19 +2734,18 @@ jobs:
       - name: The release the change needs (cargo-semver-checks against crates.io)
         run: bash scripts/checks/semver.sh report
 
-  # Chart-version guard (the crate-version-guard pattern, issue #2108): a PR that
-  # changes PACKAGED chart content must bump `Chart.yaml` version in the same PR.
+  # Chart-version guard (issue #2108): a change to PACKAGED chart content
+  # (`deploy/helm/ferroehr/**`) carries a chart version above the one the newest
+  # release tag carries. Between two tags the chart may change under one
+  # unchanged version; scripts/checks/chart-version-guard.sh states the rule and
+  # what a chart published between releases asks of whoever publishes it.
   #
   # The immutability this protects is NOT the registry's own: an OCI tag is
   # mutable, and a second `helm push` of the same chart version silently replaces
   # the manifest (measured against a local registry — the digest changed with no
   # warning). So the publish lane refuses to overwrite a published version, and
-  # this guard makes sure a change carries a version to publish under. Artifact
-  # Hub indexes versions, so a re-used one is a listing that misdescribes itself.
+  # this guard makes sure a change carries a version to publish under.
   #
-  # PACKAGED content is `deploy/helm/ferroehr/**` only. The value overlays, the
-  # golden renders, the validator, the helm pin and the Artifact Hub metadata live
-  # one level up and ship in nothing — a change to those needs no bump.
   # Escape hatch: the `no-chart-bump` label, for a packaged diff that provably
   # cannot alter what a consumer gets. A comment in `values.yaml` does not
   # qualify: values.yaml ships.
@@ -2767,7 +2766,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Require a Chart.yaml version bump for packaged chart changes
+          fetch-tags: true # the newest release tag says which version is taken
+      - name: The guard's own cases
+        run: bash scripts/checks/chart-version-guard.sh --self-test
+      - name: A packaged chart change carries a version above the newest release's
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
@@ -2781,20 +2783,7 @@ jobs:
           if [ "$HAS_LABEL" = "true" ]; then
             echo "no-chart-bump label set — guard skipped."; exit 0
           fi
-          # From the merge base, as crate-version-guard (#4129).
-          . scripts/lib/changed-paths.sh
-          FORK=$(change_fork "$BASE" "$HEAD")
-          changed=$(change_paths "$BASE" "$HEAD")
-          if ! grep -qE '^deploy/helm/ferroehr/' <<<"$changed"; then
-            echo "No packaged chart content touched — guard not required."; exit 0
-          fi
-          old=$(git show "$FORK:deploy/helm/ferroehr/Chart.yaml" | sed -nE 's/^version: *(.+)$/\1/p')
-          new=$(git show "$HEAD:deploy/helm/ferroehr/Chart.yaml" | sed -nE 's/^version: *(.+)$/\1/p')
-          if [ "$old" = "$new" ]; then
-            echo "::error::This PR changes packaged chart content (deploy/helm/ferroehr/) but leaves Chart.yaml version at $new. A published chart version is taken — bump it (SemVer over the chart's values schema and rendered output), or apply 'no-chart-bump' if the diff provably cannot change what a consumer gets." >&2
-            exit 1
-          fi
-          echo "Chart version bumped $old -> $new — OK."
+          bash scripts/checks/chart-version-guard.sh "$BASE" "$HEAD"
 
   migration-immutability:
     name: migration-immutability

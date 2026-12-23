@@ -38,9 +38,12 @@ build your own EHR on the CDR.
 - **[Retention](retention.md)**, at `/retention`: the retention register and
   the EHRs due for disposal.
 - **[Server](server.md)**, at `/server`, `/server/health` and
-  `/server/repository`: the CDR's production safeguards, readiness,
-  components, build and licence, each check of its readiness probe, and the
-  repository's identity and contents.
+  `/server/api`, `/server/metrics`, `/server/repository`, `/server/identity`
+  and `/server/integrity`: the CDR's production safeguards, readiness,
+  components, build and licence, each check of its readiness probe, its
+  interfaces and SMART configuration, its traffic and gauges, the repository's identity and
+  contents, the refused patient identity messages with Retry and Settle, and
+  the storage integrity sweep.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they
