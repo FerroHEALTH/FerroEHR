@@ -3,8 +3,9 @@
 
 //! The access log review over a `wiremock` CDR: a page of the access log
 //! across the CDR (`GET {extensions}admin/access-log`), each patient read
-//! from the patient list by EHR id, and the verification of the chain
-//! (`POST {extensions}admin/access-log/verify`).
+//! from the patient list by EHR id, the verification of the chain
+//! (`POST {extensions}admin/access-log/verify`), the signed checkpoints and
+//! the erasure of an entry.
 
 use std::error::Error;
 
@@ -234,4 +235,205 @@ async fn a_cdr_without_its_audit_store_is_drawn_as_its_failure() {
     page.assert_inertia()
         .equals("review.listing.state", "failed")
         .equals("review.listing.failure.status", 409);
+}
+
+/// The checkpoint's route.
+const CHECKPOINT: &str = "/ferroehr/rest/extensions/v1/admin/access-log/checkpoint";
+
+/// The erasure's route.
+const ERASE: &str = "/ferroehr/rest/extensions/v1/admin/access-log/erase";
+
+/// The entry the cases erase, the first of the fixture.
+const ENTRY: &str = "0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a01";
+
+/// A checkpoint as the CDR answers it.
+const SEALED: &str = r#"{"_type":"ACCESS_LOG_CHECKPOINT","system_id":"cdr.example.org","sequence":48213,"digest":"00","algorithm":"SHA-256","time_sealed":{"_type":"DV_DATE_TIME","value":"2026-12-18T00:00:00Z"},"signer":{"_type":"PARTY_IDENTIFIED","name":"Example Hospital"},"proof":"synthetic-proof"}"#;
+
+/// An erasure as its dialog posts it.
+#[derive(Clone, Copy, serde::Serialize)]
+struct Erasure {
+    uid: &'static str,
+    law: &'static str,
+    provision: &'static str,
+    words: &'static str,
+}
+
+/// An erasure on GDPR Art. 17(1)(e).
+const ORDERED: Erasure = Erasure {
+    uid: ENTRY,
+    law: "http://data.europa.eu/eli/reg/2016/679/oj",
+    provision: "art_17.par_1.pnt_e",
+    words: "Erasure for a legal obligation",
+};
+
+/// Posts `form` to the act `route` of the filtered review.
+async fn act<T: serde::Serialize + ?Sized>(
+    viewer: &Viewer,
+    session: &str,
+    route: &str,
+    form: &T,
+) -> laravel::testing::TestResponse {
+    viewer
+        .app
+        .post(format!("/access-log/{route}?refused=true&size=50"))
+        .header("referer", "http://localhost/access-log")
+        .form(form)
+        .cookie(SESSION_COOKIE, session)
+        .await
+}
+
+/// A signed-in viewer whose CDR answers a `POST` to `route` with `status`, `calls` times.
+async fn answering(
+    route: &str,
+    status: u16,
+    calls: u64,
+) -> Result<(Viewer, String), Box<dyn Error>> {
+    let viewer = Viewer::start().await?;
+    let (session, _) = viewer.sign_in().await?;
+    Mock::given(method("POST"))
+        .and(path(route))
+        .respond_with(ResponseTemplate::new(status).set_body_raw(SEALED, "application/json"))
+        .expect(calls)
+        .mount(&viewer.cdr)
+        .await;
+    Ok((viewer, session))
+}
+
+#[tokio::test]
+async fn the_review_names_the_newest_checkpoint_with_its_time() {
+    let (viewer, session) = signed_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path(CHECKPOINT))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(SEALED, "application/json"))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get("/access-log")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("review.checkpoint.value.sequence", 48213)
+        .equals("review.checkpoint.value.sealed", "2026-12-18T00:00:00Z");
+}
+
+#[tokio::test]
+async fn a_log_without_a_checkpoint_is_said_to_have_none() {
+    let (viewer, session) = signed_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path(CHECKPOINT))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get("/access-log")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("review.checkpoint.state", "read")
+        .equals("review.checkpoint.value", serde_json::Value::Null);
+}
+
+#[tokio::test]
+async fn a_signed_checkpoint_returns_to_the_same_review() {
+    let (viewer, session) = answering(CHECKPOINT, 200, 1)
+        .await
+        .expect("the user signs in");
+    act(&viewer, &session, "checkpoint", "")
+        .await
+        .assert_redirect_to("/access-log?refused=true&size=50");
+}
+
+#[tokio::test]
+async fn a_checkpoint_the_cdr_refuses_comes_back_with_its_status() {
+    for (status, code) in [(403, "forbidden:403"), (409, "refused:409")] {
+        let (viewer, session) = answering(CHECKPOINT, status, 1)
+            .await
+            .expect("the user signs in");
+        act(&viewer, &session, "checkpoint", "")
+            .await
+            .assert_invalid_messages(&[("checkpoint", code)]);
+    }
+}
+
+#[tokio::test]
+async fn an_erasure_names_the_entry_and_the_provision_that_orders_it() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let wanted: serde_json::Value = serde_json::from_str(
+        r#"{"uid":"0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a01","grounds":[{"_type":"DV_CODED_TEXT","value":"Erasure for a legal obligation","defining_code":{"terminology_id":{"value":"http://data.europa.eu/eli/reg/2016/679/oj"},"code_string":"art_17.par_1.pnt_e"}}]}"#,
+    )
+    .expect("the body parses");
+    Mock::given(method("POST"))
+        .and(path(ERASE))
+        .and(body_partial_json(wanted))
+        .respond_with(ResponseTemplate::new(200).set_body_raw("{}", "application/json"))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    act(&viewer, &session, "erase", &ORDERED)
+        .await
+        .assert_redirect_to("/access-log?refused=true&size=50");
+}
+
+#[tokio::test]
+async fn an_erasure_without_a_ground_never_reaches_the_cdr() {
+    let (viewer, session) = answering(ERASE, 200, 0).await.expect("the user signs in");
+    for (form, field) in [
+        (Erasure { uid: "", ..ORDERED }, "uid"),
+        (Erasure { law: "", ..ORDERED }, "law"),
+        (
+            Erasure {
+                law: "the GDPR",
+                ..ORDERED
+            },
+            "law",
+        ),
+        (
+            Erasure {
+                provision: " ",
+                ..ORDERED
+            },
+            "provision",
+        ),
+        (
+            Erasure {
+                words: " ",
+                ..ORDERED
+            },
+            "words",
+        ),
+    ] {
+        act(&viewer, &session, "erase", &form)
+            .await
+            .assert_invalid_messages(&[(field, field)]);
+    }
+}
+
+#[tokio::test]
+async fn an_erasure_the_cdr_refuses_comes_back_with_its_status() {
+    for (status, code) in [
+        (403, "forbidden:403"),
+        (404, "refused:404"),
+        (409, "refused:409"),
+    ] {
+        let (viewer, session) = answering(ERASE, status, 1)
+            .await
+            .expect("the user signs in");
+        act(&viewer, &session, "erase", &ORDERED)
+            .await
+            .assert_invalid_messages(&[("cdr", code)]);
+    }
+}
+
+#[tokio::test]
+async fn neither_act_is_open_to_a_visitor() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    for route in ["/access-log/checkpoint", "/access-log/erase"] {
+        viewer.app.post(route).await.assert_redirect_to("/sign-in");
+    }
 }
