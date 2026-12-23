@@ -37,7 +37,7 @@ use uuid::Uuid;
 
 use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::cdr::composition::VersionUid;
-use crate::cdr::dashboard::TemplateKind;
+use crate::cdr::dashboard::Adl;
 use crate::cdr::status::audit_details;
 use crate::cdr::{Cdr, CdrError};
 use crate::config::Site;
@@ -131,7 +131,7 @@ pub async fn new(
         .filter(|template| !template.is_empty());
     let (head, templates, form) = futures::join!(
         cdr.record(&credential, ehr_id),
-        cdr.templates(&credential, TemplateKind::Adl14),
+        cdr.templates(&credential, Adl::Adl14),
         async {
             match &template {
                 Some(template) => Some(cdr.web_template(&credential, template).await),
