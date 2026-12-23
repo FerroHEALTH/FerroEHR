@@ -277,17 +277,20 @@ async fn the_post_writes_the_access_record_of_the_get() {
 /// served and of one that is refused.
 #[tokio::test]
 async fn no_parameter_of_the_body_is_logged() {
-    /// A synthetic BSN: it passes the eleven-test and names no one.
-    const BSN: &str = "111222333";
+    /// An invented patient number that fails the BSN eleven-test, so it is no one's.
+    const PATIENT: &str = "111222334";
     let everything = Everything::default();
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(everything.clone()));
     let (_pg, app, _store) = app(true, false).await;
     everything.lines.lock().expect("lock").clear();
     for (form, expected) in [
-        (format!("{WINDOW}&patient={BSN}"), StatusCode::OK),
-        (format!("patient={BSN}"), StatusCode::BAD_REQUEST),
-        (format!("{WINDOW}&patient={BSN} "), StatusCode::BAD_REQUEST),
+        (format!("{WINDOW}&patient={PATIENT}"), StatusCode::OK),
+        (format!("patient={PATIENT}"), StatusCode::BAD_REQUEST),
+        (
+            format!("{WINDOW}&patient={PATIENT} "),
+            StatusCode::BAD_REQUEST,
+        ),
     ] {
         let (status, _) = answer(&app, post("", &form, &basic("root"))).await;
         assert_eq!(status, expected);
@@ -298,6 +301,6 @@ async fn no_parameter_of_the_body_is_logged() {
         "the subscriber saw the request spans"
     );
     for line in lines.iter() {
-        assert!(!line.contains(BSN), "a parameter was logged: {line}");
+        assert!(!line.contains(PATIENT), "a parameter was logged: {line}");
     }
 }
