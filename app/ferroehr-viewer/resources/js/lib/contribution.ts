@@ -6,7 +6,7 @@ import type { StatusChange } from '@/components/StatusFields';
 
 import { instant } from './minute';
 import { postedValues, type Values } from './form';
-import type { EditedVersion, EhrStatusView, TemplateForm } from '@/types/view';
+import type { EditedVersion, EhrStatusView, FormInput, TemplateForm } from '@/types/view';
 
 /** A change staged in the browser until its contribution is committed; `id` holds while the list changes. */
 export type StagedChange = { id: string } & (
@@ -60,9 +60,65 @@ export function replacedVersion(change: StagedChange): string | null {
     return change.kind === 'version' ? change.version.uid : change.current.version;
 }
 
-/** The FLAT keys a composition's change writes, each with its text, in the template's order. */
-export function flatLines(form: TemplateForm, values: Values): { key: string; text: string }[] {
-    return Object.entries(postedValues(form, values))
-        .filter(([, text]) => text.trim() !== '')
-        .map(([key, text]) => ({ key, text }));
+/** One datum of a FLAT document: its key and its value in JSON. */
+type FlatLine = { key: string; json: string };
+
+/** The letters of an ISO 8601 duration by the input of each part, a day's parts apart. */
+const DURATION = {
+    date: { year: 'Y', month: 'M', week: 'W', day: 'D' },
+    time: { hour: 'H', minute: 'M', second: 'S' },
+};
+
+/** The decimal mark numbers are typed with in `locale` (Unicode CLDR, `decimal`). */
+export function decimalMark(locale: string): string {
+    const parts = new Intl.NumberFormat(locale).formatToParts(1.5);
+    return parts.find((part) => part.type === 'decimal')?.value ?? '.';
+}
+
+/**
+ * The JSON of `text`, typed in `input`: a number and a yes or no as such, any other as a text. A
+ * number of another notation stays the text it is, since the server refuses it.
+ */
+function jsonOf(input: FormInput, text: string, mark: string): string {
+    if (input.kind === 'BOOLEAN') return text;
+    if (['INTEGER', 'COUNT'].includes(input.kind) && /^-?\d+$/.test(text)) return text;
+    const [whole = '', rest, ...more] = text.split(mark);
+    const isDecimal = /^-?\d+$/.test(whole) && (rest === undefined || /^\d+$/.test(rest)) && more.length === 0;
+    if (['DECIMAL', 'QUANTITY'].includes(input.kind) && isDecimal) return String(Number(`${whole}.${rest ?? '0'}`));
+    return JSON.stringify(text);
+}
+
+/** The one text of a duration whose parts `texts` hold, by the suffix of their inputs. */
+function durationText(texts: Map<string | null, string>): string {
+    const parts = (letters: Record<string, string>) =>
+        Object.entries(letters)
+            .map(([part, letter]) => (texts.has(part) ? `${texts.get(part)}${letter}` : ''))
+            .join('');
+    const time = parts(DURATION.time);
+    return `P${parts(DURATION.date)}${time === '' ? '' : `T${time}`}`;
+}
+
+/**
+ * What a composition's change writes, as the server writes it in FLAT (`views::form::Field::write`), in
+ * the template's order. `mark` is the decimal mark the numbers are typed with.
+ */
+export function flatLines(form: TemplateForm, values: Values, mark: string): FlatLine[] {
+    const posted = postedValues(form, values);
+    return form.groups
+        .flatMap((group) => group.fields)
+        .flatMap((field): FlatLine[] => {
+            const given = [...field.inputs, ...(field.status ? [field.status] : [])]
+                .map((input) => ({ input, text: (posted[input.key] ?? '').trim() }))
+                .filter(({ text }) => text !== '');
+            if (given.length === 0) return [];
+            if (field.rmType === 'DV_DURATION') {
+                const texts = new Map(given.map(({ input, text }) => [input.suffix, text]));
+                return [{ key: field.key, json: JSON.stringify(durationText(texts)) }];
+            }
+            const isCoded = field.rmType === 'DV_ORDINAL' || field.rmType === 'DV_SCALE';
+            return given.map(({ input, text }) => ({
+                key: isCoded && input.suffix === null ? `${field.key}|code` : input.key,
+                json: jsonOf(input, text, mark),
+            }));
+        });
 }

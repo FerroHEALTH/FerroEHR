@@ -43,6 +43,7 @@ import { useViewerMessages } from '@/lang';
 import {
     changeCode,
     changeErrors,
+    decimalMark,
     flatLines,
     postedChange,
     replacedVersion,
@@ -281,10 +282,11 @@ function Editor({
 /** What a staged change writes: a composition's FLAT keys, or the status in words. */
 function Shown({ change, title }: Readonly<{ change: StagedChange; title: string }>) {
     const t = useViewerMessages().newContribution;
+    const locale = useLocale();
     const statusLines = useStatusLines();
     const from =
         change.kind === 'version' ? change.version.number : change.kind === 'status' ? change.current.number : null;
-    const lines = change.kind === 'status' ? [] : flatLines(change.form, change.values);
+    const lines = change.kind === 'status' ? [] : flatLines(change.form, change.values, decimalMark(locale));
     return (
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -301,7 +303,7 @@ function Shown({ change, title }: Readonly<{ change: StagedChange; title: string
                 <p className="text-muted-foreground text-sm">{t.nothing}</p>
             ) : (
                 <pre className="bg-muted rounded-md p-3 font-mono text-xs break-words whitespace-pre-wrap">
-                    {lines.map(({ key, text }) => `${key}: ${JSON.stringify(text)}`).join('\n')}
+                    {lines.map(({ key, json }) => `${key}: ${json}`).join('\n')}
                 </pre>
             )}
             {change.kind === 'creation' ? null : (
