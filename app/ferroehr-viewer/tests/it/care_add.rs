@@ -233,7 +233,7 @@ async fn an_empty_sheet_goes_back_to_the_page_it_names_and_to_no_other_origin() 
         viewer
             .app
             .post(&care)
-            .header("x-viewer-page", page)
+            .header("console-page", page)
             .form([("from", "2026-12-18")])
             .cookie(SESSION_COOKIE, &session)
             .await
