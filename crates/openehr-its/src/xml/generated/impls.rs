@@ -26386,9 +26386,7 @@ impl crate::xml::runtime::FromXml for openehr_rm::v1_2::demographic::agent::Agen
                     "roles" => {
                         __roles.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "reverse_relationships" => {
-                        return Err(crate::xml::runtime::unmodeled_child("AGENT", &__c));
-                    }
+                    "reverse_relationships" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "AGENT".to_owned(),
@@ -34902,9 +34900,7 @@ impl crate::xml::runtime::FromXml for openehr_rm::v1_2::demographic::group::Grou
                     "roles" => {
                         __roles.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "reverse_relationships" => {
-                        return Err(crate::xml::runtime::unmodeled_child("GROUP", &__c));
-                    }
+                    "reverse_relationships" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "GROUP".to_owned(),
@@ -38536,9 +38532,7 @@ impl crate::xml::runtime::FromXml for openehr_rm::v1_2::demographic::organisatio
                     "roles" => {
                         __roles.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "reverse_relationships" => {
-                        return Err(crate::xml::runtime::unmodeled_child("ORGANISATION", &__c));
-                    }
+                    "reverse_relationships" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ORGANISATION".to_owned(),
@@ -40218,9 +40212,7 @@ impl crate::xml::runtime::FromXml for openehr_rm::v1_2::demographic::person::Per
                     "roles" => {
                         __roles.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "reverse_relationships" => {
-                        return Err(crate::xml::runtime::unmodeled_child("PERSON", &__c));
-                    }
+                    "reverse_relationships" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "PERSON".to_owned(),
@@ -41162,9 +41154,7 @@ impl crate::xml::runtime::FromXml for openehr_rm::v1_2::demographic::role::Role 
                     "capabilities" => {
                         __capabilities.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "reverse_relationships" => {
-                        return Err(crate::xml::runtime::unmodeled_child("ROLE", &__c));
-                    }
+                    "reverse_relationships" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ROLE".to_owned(),

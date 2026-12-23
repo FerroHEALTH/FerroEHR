@@ -1099,6 +1099,23 @@ impl<'a> XmlReader<'a> {
             }
         }
     }
+
+    /// Reads past the element just opened, whose content the RM computes.
+    ///
+    /// # Errors
+    /// Propagates parse errors; errors on premature EOF.
+    pub fn skip_element(&mut self) -> Result<(), XmlError> {
+        let mut depth = 1i32;
+        while depth > 0 {
+            match self.read()? {
+                XmlEvent::Start(_) => depth += 1,
+                XmlEvent::End => depth -= 1,
+                XmlEvent::Eof => return Err(XmlError::Parse("unexpected EOF in element".into())),
+                XmlEvent::Text(_) => {}
+            }
+        }
+        Ok(())
+    }
 }
 
 fn to_start_tag(e: &BytesStart<'_>) -> Result<StartTag, XmlError> {

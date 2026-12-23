@@ -13,7 +13,9 @@ use crate::load::bmm::BmmSchema;
 use crate::load::xsd::XsdModel;
 use crate::plan::construction;
 use crate::plan::overrides::resolve_default;
-use crate::plan::xml_overrides::{xml_ancestor_shape, xml_schema_spelling, xml_value_wrapped};
+use crate::plan::xml_overrides::{
+    xml_ancestor_shape, xml_computed_element, xml_schema_spelling, xml_value_wrapped,
+};
 use crate::plan::{XmlField, XmlType};
 use crate::render::emit_xml_child_rules::{
     ChildRules, xsd_fixed_elements, xsd_nonempty_elements, xsd_unmodeled_elements,
@@ -746,7 +748,11 @@ fn emit_read_loop(
         }
     }
     for name in &children.unmodeled {
-        let _ = writeln!(b, "{}", unmodeled_arm(spec, name));
+        if xml_computed_element(spec, name) {
+            let _ = writeln!(b, "\"{name}\" => reader.skip_element()?,");
+        } else {
+            let _ = writeln!(b, "{}", unmodeled_arm(spec, name));
+        }
     }
     for (element, value) in &children.fixed {
         let _ = writeln!(

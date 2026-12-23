@@ -13,7 +13,8 @@ use crate::render::emit_xml::xsd_shape;
 
 /// What the read loop does with the children the fields alone do not settle.
 pub(super) struct ChildRules {
-    /// Declared elements no field reads, which are refused by name.
+    /// Declared elements no field reads, which are refused by name
+    /// unless the RM computes them.
     pub(super) unmodeled: Vec<String>,
     /// Boolean elements with a `fixed` value, checked and not kept.
     pub(super) fixed: BTreeMap<String, bool>,
@@ -62,7 +63,7 @@ pub(super) fn xsd_nonempty_elements(spec: &str, xsd: &XsdModel) -> BTreeSet<Stri
 }
 
 /// The elements the XSD declares for `spec` that no field reads, which the
-/// reader refuses by name.
+/// reader refuses by name unless the RM computes them.
 pub(super) fn xsd_unmodeled_elements(
     spec: &str,
     fields: &[XmlField],
