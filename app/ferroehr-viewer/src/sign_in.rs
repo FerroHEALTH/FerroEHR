@@ -12,6 +12,7 @@ use std::future::Future;
 
 use ferrohealth_session::clock::Clock;
 use ferrohealth_session::cookies::CookieNames;
+use ferrohealth_session::return_path::ReturnPath;
 use ferrohealth_session::routes::{Pages, SignIn, Stopped};
 use ferrohealth_session::sessions::Sessions;
 use http::request::Parts;
@@ -32,6 +33,45 @@ pub const SIGNED_OUT: &str = "/signed-out";
 
 /// Where a request whose session ended lands.
 pub const EXPIRED: &str = "/session-expired";
+
+/// The query parameter that carries the page a sign-in returns to, as the
+/// session library's `/login` reads it.
+const RETURN: &str = "return";
+
+/// The page of the viewer `text` names, for a sign-in to return to.
+///
+/// `None` for an address of another origin, for the pages around the sign-in
+/// and for the first page, where every sign-in lands anyway.
+#[must_use]
+pub fn page(text: &str) -> Option<ReturnPath> {
+    let route = text.split(['?', '#']).next().unwrap_or_default();
+    if ["/", SIGNED_OUT, EXPIRED].contains(&route) {
+        return None;
+    }
+    ReturnPath::parse(text, SIGN_IN)
+}
+
+/// The page the query `query` of a sign-in page names ([`page`]).
+#[must_use]
+pub fn page_in(query: Option<&str>) -> Option<ReturnPath> {
+    url::form_urlencoded::parse(query?.as_bytes())
+        .find(|(name, _)| name == RETURN)
+        .and_then(|(_, text)| page(&text))
+}
+
+/// `route` carrying `back`, the page to return to, when there is one.
+#[must_use]
+pub fn returning(route: &str, back: Option<&ReturnPath>) -> String {
+    back.map_or_else(
+        || route.to_owned(),
+        |back| {
+            let query = url::form_urlencoded::Serializer::new(String::new())
+                .append_pair(RETURN, back.as_str())
+                .finish();
+            format!("{route}?{query}")
+        },
+    )
+}
 
 /// The ways the sign-in page offers: the provider's button, the form for a
 /// CDR account, or both, and the account of a public demo.

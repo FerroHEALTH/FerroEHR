@@ -1,0 +1,1 @@
+- Signing in again returns to the page the session ended on, through the provider and with a CDR account, as before v6.0.0-rc12. A change sent after the session ended returns to its page and is not sent again.

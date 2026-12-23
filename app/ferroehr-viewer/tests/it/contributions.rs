@@ -11,7 +11,7 @@ use serde::Serialize;
 use wiremock::matchers::{body_partial_json, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture};
+use crate::support::{SESSION_COOKIE, Viewer, fixture, sign_in_to};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -81,7 +81,7 @@ async fn the_contributions_are_behind_the_sign_in() {
         .app
         .get(format!("/patients/{EHR}/contributions"))
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to(format!("/patients/{EHR}/contributions")));
 }
 
 #[tokio::test]

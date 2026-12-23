@@ -13,7 +13,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{body_json, body_partial_json, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, sign_in_to};
 
 /// Where the CDR serves its patient list.
 const LIST: &str = "/ferroehr/rest/extensions/v1/admin/patient-list";
@@ -40,7 +40,7 @@ async fn the_patient_list_is_behind_the_sign_in() {
         .app
         .get("/patients")
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to("/patients"));
 }
 
 #[tokio::test]

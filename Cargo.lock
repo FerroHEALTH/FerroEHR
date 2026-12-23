@@ -2565,7 +2565,6 @@ dependencies = [
  "futures",
  "http",
  "jiff 1.1.1",
- "jsonwebtoken",
  "laravel-rust",
  "openehr-base 0.20.0",
  "openehr-its",

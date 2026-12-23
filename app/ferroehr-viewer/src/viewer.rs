@@ -10,13 +10,13 @@ use laravel::crypt::Cipher;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::Head;
 use laravel::http::layer;
-use laravel::http::middleware::TokenMismatch;
+use laravel::http::middleware::{Timeout, TokenMismatch};
 use laravel::inertia;
 use laravel::prelude::*;
 
 use crate::cdr::Cdr;
 use crate::config::error::Error;
-use crate::config::{Config, SignInSection, Site};
+use crate::config::{Config, REQUEST_LIMIT, SignInSection, Site};
 use crate::http::handlers::launch::Launch;
 use crate::http::middleware::content_security_policy::ContentSecurityPolicy;
 use crate::http::middleware::handle_inertia_requests::{HandleInertiaRequests, NOTICE};
@@ -118,7 +118,8 @@ pub fn configure(
                 middleware.append(privacy_headers);
                 middleware.append(viewer_page);
                 middleware.web(move |web| {
-                    web.append(layer(SessionLayer::new(sign_in)))
+                    web.append(Timeout::after(REQUEST_LIMIT))
+                        .append(layer(SessionLayer::new(sign_in)))
                         .append(inertia::middleware(shared));
                 });
             }

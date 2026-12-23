@@ -10,7 +10,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{body_partial_json, header, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, carried, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, carried, fixture, sign_in_to};
 
 /// Where the CDR serves the ITI-81 search.
 const AUDIT_EVENTS: &str = "/ferroehr/rest/fhir/r4/AuditEvent";
@@ -68,7 +68,7 @@ async fn the_trail_is_behind_the_sign_in() {
         .app
         .get("/audit")
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to("/audit"));
 }
 
 #[tokio::test]
@@ -327,5 +327,5 @@ async fn the_export_is_behind_the_sign_in() {
         .app
         .get("/audit/export")
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to("/audit/export"));
 }

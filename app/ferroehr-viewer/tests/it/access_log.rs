@@ -11,7 +11,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{method, path, query_param, query_param_contains};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture};
+use crate::support::{SESSION_COOKIE, Viewer, fixture, sign_in_to};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -54,12 +54,12 @@ async fn the_access_log_is_behind_the_sign_in() {
         .app
         .get(format!("/patients/{EHR}/access-log"))
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to(format!("/patients/{EHR}/access-log")));
     viewer
         .app
         .get(format!("/patients/{EHR}/access-log/{ENTRY}"))
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to(format!("/patients/{EHR}/access-log/{ENTRY}")));
 }
 
 #[tokio::test]

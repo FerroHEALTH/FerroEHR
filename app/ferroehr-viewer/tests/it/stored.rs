@@ -15,7 +15,7 @@ use serde::Serialize;
 use wiremock::matchers::{body_json, header, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, sign_in_to};
 
 /// The invented stored query.
 const NAME: &str = "org.example.vitals::latest_blood_pressure";
@@ -68,7 +68,7 @@ async fn the_stored_queries_are_behind_the_sign_in() {
         .app
         .get("/queries/stored")
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to("/queries/stored"));
 }
 
 #[tokio::test]

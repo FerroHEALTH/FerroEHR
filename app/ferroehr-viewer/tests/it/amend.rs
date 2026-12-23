@@ -30,7 +30,7 @@ use wiremock::matchers::{body_json, header, headers, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::compose::{TEMPERATURE, UNIT, vital_signs};
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, sign_in_to};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -193,7 +193,7 @@ async fn the_edit_page_is_behind_the_sign_in() {
         .app
         .get(edit_page())
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to(edit_page()));
 }
 
 #[tokio::test]

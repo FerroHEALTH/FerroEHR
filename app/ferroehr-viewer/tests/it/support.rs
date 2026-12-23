@@ -18,6 +18,7 @@ use ferrohealth_secret::secret::Secret;
 use ferrohealth_session::clock::ManualClock;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::SessionSection;
+use ferrohealth_smart::jws::algorithm::Algorithm;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
@@ -248,6 +249,42 @@ impl Viewer {
                 ..SessionSection::default()
             },
         };
+        Self::on(config, provider, cdr, closed).await
+    }
+
+    /// A viewer that takes an ID Token signed with one of `algorithms` alone,
+    /// signing its user in at `provider`.
+    pub(crate) async fn verifying(
+        provider: Provider,
+        algorithms: Vec<Algorithm>,
+    ) -> Result<Self, Box<dyn Error>> {
+        let cdr = MockServer::start().await;
+        let config = Config {
+            cdr: app::config::Cdr {
+                base_url: format!("{}/ferroehr/rest/", cdr.uri()),
+                ..app::config::Cdr::default()
+            },
+            oidc: Some(OidcSection {
+                algorithms: Some(algorithms),
+                ..provider.section()
+            }),
+            session: SessionSection {
+                secure_cookie: false,
+                ..SessionSection::default()
+            },
+            ..Config::default()
+        };
+        Self::on(config, provider, cdr, None).await
+    }
+
+    /// The viewer of `config`, its CDR answering what every record page asks
+    /// first.
+    async fn on(
+        config: Config,
+        provider: Provider,
+        cdr: MockServer,
+        closed: Option<TcpSocket>,
+    ) -> Result<Self, Box<dyn Error>> {
         // NOTE: RM 1.2.0 EHR_STATUS.is_queryable and ITS-REST 1.1.0 docs/query/Request.md: a CDR
         // reads a query that names no EHR as one over the population, so a stub that answered it
         // would hide a record drawn as empty.
@@ -369,7 +406,15 @@ impl Viewer {
     /// Signs a user in at the provider and returns the session cookie's
     /// value, with every answer of the flow for a test that inspects them.
     pub(crate) async fn sign_in(&self) -> Result<(String, Vec<TestResponse>), Box<dyn Error>> {
-        let begun = self.app.get("/login?return=%2F").await;
+        self.sign_in_for("%2F").await
+    }
+
+    /// [`Viewer::sign_in`] for the page `back`, percent-encoded.
+    pub(crate) async fn sign_in_for(
+        &self,
+        back: &str,
+    ) -> Result<(String, Vec<TestResponse>), Box<dyn Error>> {
+        let begun = self.app.get(format!("/login?return={back}")).await;
         let location = Url::parse(begun.header("location").ok_or("a redirect")?)?;
         let query: BTreeMap<String, String> = location.query_pairs().into_owned().collect();
         let nonce = query.get("nonce").ok_or("a nonce")?;
@@ -411,4 +456,13 @@ fn vital_fixture(vital: Vital) -> &'static str {
         Vital::Consciousness => "vital-consciousness.json",
         Vital::News2 => "vital-news2.json",
     }
+}
+
+/// The sign-in page's address for a guest who asked for `page`, which it
+/// carries for the sign-in to return to.
+pub(crate) fn sign_in_to(page: impl AsRef<str>) -> String {
+    let back = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("return", page.as_ref())
+        .finish();
+    format!("/sign-in?{back}")
 }

@@ -16,7 +16,7 @@ use openehr_rm::v1_2::demographic::party::Party;
 use wiremock::matchers::{body_partial_json, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, sign_in_to};
 
 /// Where the CDR answers an ad hoc query.
 const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
@@ -83,7 +83,7 @@ async fn the_party_list_is_behind_the_sign_in() {
         .app
         .get("/parties")
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to("/parties"));
 }
 
 #[tokio::test]

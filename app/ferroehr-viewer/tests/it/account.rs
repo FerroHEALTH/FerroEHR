@@ -77,6 +77,23 @@ async fn an_account_the_cdr_accepts_is_signed_in_and_sent_with_basic() {
 }
 
 #[tokio::test]
+async fn an_account_signs_in_to_the_page_it_was_sent_from() {
+    let viewer = Viewer::offering(true).await.expect("the viewer starts");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    for (named, lands) in [
+        ("%2Fpatients%3Fpage%3D1", "/patients?page=1"),
+        ("%2F%2Felsewhere.example%2F", "/"),
+    ] {
+        viewer
+            .app
+            .post(format!("/sign-in?return={named}"))
+            .form(form(PASSWORD))
+            .await
+            .assert_redirect_to(lands);
+    }
+}
+
+#[tokio::test]
 async fn an_account_the_cdr_refuses_goes_back_with_the_account_error() {
     let viewer = Viewer::offering(true).await.expect("the viewer starts");
     Mock::given(method("GET"))

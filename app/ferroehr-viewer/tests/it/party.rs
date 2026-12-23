@@ -13,7 +13,7 @@ use openehr_its::rest::generated::query::ResultSet;
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, sign_in_to};
 
 /// Where the CDR answers an ad hoc query.
 const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
@@ -69,7 +69,7 @@ async fn a_party_page_is_behind_the_sign_in() {
         .app
         .get(format!("/parties/{WARD}"))
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to(format!("/parties/{WARD}")));
 }
 
 #[tokio::test]

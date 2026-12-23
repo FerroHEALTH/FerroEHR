@@ -29,6 +29,7 @@ import { useEffect, type ReactNode } from 'react';
 
 import { SandboxBand } from '@/components/SandboxBand';
 import { languages, useViewerMessages } from '@/lang';
+import { returning } from '@/lib/auth';
 import { product, siblings } from '@/lib/brand';
 import { fill } from '@/lib/format';
 import { changeLanguage, isSignedIn, signOut } from '@/lib/session';
@@ -203,7 +204,7 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
     useSessionWatch({
         session: session ?? null,
         isSignedIn,
-        onEnded: () => window.location.assign('/session-expired'),
+        onEnded: () => window.location.assign(returning('/session-expired', page.url)),
     });
     return (
         <LinkProvider link={InertiaLink}>

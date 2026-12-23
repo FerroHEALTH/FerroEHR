@@ -11,7 +11,7 @@ import {
 import { Head, useForm, usePage } from '@inertiajs/react';
 
 import { useViewerMessages } from '@/lang';
-import { useAuthFrame } from '@/lib/auth';
+import { returning, useAuthFrame } from '@/lib/auth';
 
 /** The account of a public demo (`config::DemoAccount`). */
 type Demo = { username: string; password: string; note?: string; links?: { label: string; href: string }[] };
@@ -25,17 +25,17 @@ function demoAccount({ password, ...demo }: Demo): DemoAccount {
 }
 
 /** Sign in, through FerroSMART, with a CDR account where the viewer offers one, or both. */
-export default function SignIn({ offer }: Readonly<{ offer: Offer }>) {
+export default function SignIn({ offer, back }: Readonly<{ offer: Offer; back: string | null }>) {
     const t = useViewerMessages();
     const { site } = usePage().props;
     const form = useForm({ username: '', password: '' });
     const errors: Partial<Record<string, string>> = form.errors;
     const refused = errors.account ?? errors.username ?? errors.password;
-    const provider: SignInProvider = { name: t.provider, href: '/login' };
+    const provider: SignInProvider = { name: t.provider, href: returning('/login', back) };
     const basic: BasicSignIn = {
         onSubmit: ({ username, secret }) => {
             form.transform(() => ({ username, password: secret }));
-            form.post('/sign-in', { onFinish: () => form.reset('password') });
+            form.post(returning('/sign-in', back), { onFinish: () => form.reset('password') });
         },
         error: refused ? (t.account[refused] ?? refused) : undefined,
         processing: form.processing,

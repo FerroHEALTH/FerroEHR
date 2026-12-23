@@ -10,7 +10,7 @@ use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer};
+use crate::support::{SESSION_COOKIE, Viewer, sign_in_to};
 
 /// The ad hoc query path.
 const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
@@ -58,7 +58,7 @@ async fn the_cohort_page_is_behind_the_sign_in() {
         .app
         .get("/queries/cohort")
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to("/queries/cohort"));
 }
 
 #[tokio::test]

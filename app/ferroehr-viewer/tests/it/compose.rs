@@ -16,7 +16,7 @@ use serde::Serialize;
 use wiremock::matchers::{body_json, header, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, sign_in_to};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -129,7 +129,11 @@ fn context() -> FlatDocument {
 #[tokio::test]
 async fn the_new_composition_page_is_behind_the_sign_in() {
     let viewer = Viewer::start().await.expect("the viewer starts");
-    viewer.app.get(page()).await.assert_redirect_to("/sign-in");
+    viewer
+        .app
+        .get(page())
+        .await
+        .assert_redirect_to(sign_in_to(page()));
 }
 
 #[tokio::test]

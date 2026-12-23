@@ -15,7 +15,7 @@ use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
 use wiremock::matchers::{body_json, header, headers, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, sign_in_to};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -75,7 +75,7 @@ async fn the_status_page_is_behind_the_sign_in() {
         .app
         .get(format!("/patients/{EHR}/status"))
         .await
-        .assert_redirect_to("/sign-in");
+        .assert_redirect_to(sign_in_to(format!("/patients/{EHR}/status")));
 }
 
 #[tokio::test]

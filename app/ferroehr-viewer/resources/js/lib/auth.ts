@@ -16,3 +16,8 @@ export function useAuthFrame(): { product: AuthProduct; language: AuthLanguage }
         language: { languages, language: locale ?? 'en', onLanguageChange: changeLanguage },
     };
 }
+
+/** `route` carrying `back`, the viewer's page a sign-in returns to, when there is one; the server checks it. */
+export function returning(route: string, back: string | null): string {
+    return back === null ? route : `${route}?${new URLSearchParams({ return: back }).toString()}`;
+}

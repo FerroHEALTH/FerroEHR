@@ -6,8 +6,10 @@
 use std::collections::BTreeMap;
 
 use app::config::Config;
+use ferrohealth_smart::jws::algorithm::Algorithm;
 use laravel::testing::MakesHttpRequests as _;
 
+use crate::provider::Provider;
 use crate::support::{SESSION_COOKIE, Viewer};
 
 #[tokio::test]
@@ -116,4 +118,117 @@ async fn an_unknown_path_answers_the_not_found_page() {
     let page = viewer.app.get("/no-such-page").await;
     page.assert_not_found();
     page.assert_inertia().component("Error");
+}
+
+/// A page of an invented record, with a query.
+const PAGE: &str = "/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions?page=1";
+
+/// [`PAGE`] as the value of a query parameter.
+const ENCODED: &str =
+    "%2Fpatients%2F7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821%2Fcompositions%3Fpage%3D1";
+
+#[tokio::test]
+async fn a_page_asked_for_without_a_session_is_carried_to_the_sign_in() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    viewer
+        .app
+        .get(PAGE)
+        .await
+        .assert_redirect_to(format!("/sign-in?return={ENCODED}"));
+    viewer
+        .app
+        .get(PAGE)
+        .cookie(SESSION_COOKIE, "synthetic-ended-session")
+        .await
+        .assert_redirect_to(format!("/session-expired?return={ENCODED}"));
+    for at in ["/sign-in", "/session-expired"] {
+        viewer
+            .app
+            .get(format!("{at}?return={ENCODED}"))
+            .await
+            .assert_inertia()
+            .equals("back", PAGE);
+    }
+}
+
+#[tokio::test]
+async fn a_write_without_a_session_returns_to_the_page_it_was_sent_from() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let write = "/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status";
+    viewer
+        .app
+        .put(write)
+        .header("x-viewer-page", PAGE)
+        .cookie(SESSION_COOKIE, "synthetic-ended-session")
+        .await
+        .assert_redirect_to(format!("/session-expired?return={ENCODED}"));
+    viewer
+        .app
+        .put(write)
+        .cookie(SESSION_COOKIE, "synthetic-ended-session")
+        .await
+        .assert_redirect_to("/session-expired");
+}
+
+#[tokio::test]
+async fn a_return_to_another_origin_or_to_the_sign_in_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    for refused in [
+        "https%3A%2F%2Felsewhere.example%2F",
+        "%2F%2Felsewhere.example%2F",
+        "%2F%5Celsewhere.example",
+        "%2Fsign-in",
+        "%2Fsession-expired%3Freturn%3D%252F",
+        "%2Fsigned-out",
+        "%2Flogin",
+        "%2Flogout",
+    ] {
+        viewer
+            .app
+            .get(format!("/sign-in?return={refused}"))
+            .await
+            .assert_inertia()
+            .equals("back", Option::<String>::None);
+    }
+}
+
+#[tokio::test]
+async fn a_signed_in_user_is_sent_to_the_page_the_sign_in_names() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer
+        .app
+        .get(format!("/sign-in?return={ENCODED}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(PAGE);
+}
+
+#[tokio::test]
+async fn the_provider_sign_in_ends_on_the_page_it_was_begun_for() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (_, answers) = viewer
+        .sign_in_for(ENCODED)
+        .await
+        .expect("the user signs in");
+    answers
+        .last()
+        .expect("the callback's answer")
+        .assert_redirect_to(PAGE);
+}
+
+#[tokio::test]
+async fn a_list_of_ml_dsa_alone_takes_no_classical_id_token() {
+    let post_quantum = Provider::post_quantum().await.expect("a provider");
+    let viewer = Viewer::verifying(post_quantum, vec![Algorithm::MlDsa65])
+        .await
+        .expect("the viewer starts");
+    viewer.sign_in().await.expect("an ML-DSA-65 token signs in");
+
+    let classical = Provider::start().await.expect("a provider");
+    let viewer = Viewer::verifying(classical, vec![Algorithm::MlDsa65])
+        .await
+        .expect("the viewer starts");
+    let refused = viewer.sign_in().await.expect_err("an ES256 token");
+    assert_eq!(refused.to_string(), "a session cookie", "no session begins");
 }
