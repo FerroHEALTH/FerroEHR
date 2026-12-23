@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The viewer's own file: `[server]`, the proxies in front of the viewer,
-//! `[site]`, what the frame names, `[cdr]`, the FerroEHR CDR it is a client
-//! of, `[sign_in]`, the ways a user signs in, and `ferrohealth-session`'s
-//! `[oidc]` and `[session]`.
+//! The viewer's own configuration file.
+//!
+//! It holds `[server]`, the proxies in front of the viewer, `[site]`, what
+//! the frame names, `[cdr]`, the FerroEHR CDR it is a client of, `[sign_in]`,
+//! the ways a user signs in, and `ferrohealth-session`'s `[oidc]` and
+//! `[session]`.
 //!
 //! The file is the one `FERROEHR_VIEWER_CONFIG` names, with
 //! `FERROEHR_VIEWER__<SECTION>__<KEY>` overrides and the `_file` rule for

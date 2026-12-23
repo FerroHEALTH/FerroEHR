@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The address of the person each call to the CDR is made for, which the
-//! CDR's audit record names (RFC 3881 §5.3.2).
+//! The address of the person each call to the CDR is made for.
+//!
+//! The CDR's audit record names it (RFC 3881 §5.3.2).
 
 use std::collections::BTreeMap;
 

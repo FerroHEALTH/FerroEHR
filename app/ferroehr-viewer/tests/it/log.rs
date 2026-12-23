@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The viewer's log names the route's template and never the path, the
-//! query or an id in either, whatever the answer and whatever the filter.
+//! The viewer's log names the route's template and never the path.
+//!
+//! Nor does it name the query or an id in either, whatever the answer and
+//! whatever the filter.
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};

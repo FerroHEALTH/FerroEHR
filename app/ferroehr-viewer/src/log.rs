@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The viewer's log: the family's console output in place of the
-//! framework's, whose lines all name the path of the request.
+//! The viewer's log, which names no address of a page.
+//!
+//! It is the family's console output in place of the framework's, whose lines
+//! all name the path of the request.
 //!
 //! `LOG_FORMAT` and `LOG_LEVEL` (or `RUST_LOG`) keep their meaning, and the
 //! lines go to standard output. No line names a path or a query, because
