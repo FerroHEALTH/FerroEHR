@@ -28,10 +28,20 @@ caddy_curl() {
   curl -sS --cacert "$PROBE_TMP/caddy-root.crt" -b "$PROBE_TMP/caddy.jar" -c "$PROBE_TMP/caddy.jar" "$@"
 }
 
-# The component of the Inertia page a body holds: a page with no content answers
-# 200 too, so the status alone does not say that it was drawn.
-page_component() {
-  sed -nE 's/.*<script data-page="app" type="application\/json">\{"component":"([^"]*)".*/\1/p'
+# The jq filter $1 over the Inertia page a body holds: a page with no content
+# answers 200 too, so the status alone does not say that it was drawn.
+page_data() {
+  sed -nE 's#.*<script data-page="app" type="application/json">(.*)</script><div.*#\1#p' | jq -r "$1"
+}
+
+# Where a form with a wrong password lands and what the page there says, for a
+# browser that names the form's page with the curl arguments given. A redirect
+# to http is not followed, and curl then answers with an error.
+caddy_refused() {
+  local at
+  at="$(caddy_curl -L --proto-redir '=https' -o "$PROBE_TMP/caddy-refused.html" -w '%{url_effective}' "$@" \
+    -d "_token=$token" -d username=ferroehr -d password=wrong "$CADDY_URL/sign-in")" || at="no page over https"
+  echo "$at $(page_data '"\(.component) \(.props.errors.account)"' < "$PROBE_TMP/caddy-refused.html")"
 }
 
 probes_caddy() {
@@ -41,7 +51,7 @@ probes_caddy() {
   probe "P-CADDY-HTTPS" "$PROBE_WORKING" "$CADDY_LAYER" "#8108" \
     "the viewer and the API answer over HTTPS on one host name"
   local viewer api
-  viewer="$(caddy_curl "$CADDY_URL/sign-in" | page_component)"
+  viewer="$(caddy_curl "$CADDY_URL/sign-in" | page_data .component)"
   api="$(caddy_curl -o /dev/null -w '%{http_code}' "$CADDY_URL/ferroehr/rest/status")"
   assert_eq "Auth/SignIn 200" "$viewer $api" "Caddy ends TLS and routes /ferroehr/* to the CDR"
   probe_done
@@ -52,19 +62,25 @@ probes_caddy() {
     "a browser that types the name lands on https"
   probe_done
 
-  # A form posts over https with a Secure cookie, and the answer names https:
-  # the viewer believes the proxy's X-Forwarded-Proto.
+  # A refused form goes back to its own page over https, because the viewer
+  # believes the proxy's X-Forwarded-Proto. A browser names that page in
+  # Console-Page, since the viewer answers Referrer-Policy: no-referrer; a full
+  # Referer is the case that went back over http.
+  probe "P-CADDY-REFUSED" "$PROBE_WORKING" "$CADDY_LAYER" "#8108" \
+    "a refused form lands on its own page over HTTPS with its message"
+  local token landed="$CADDY_URL/sign-in Auth/SignIn account"
+  token="$(caddy_curl "$CADDY_URL/sign-in" | sed -nE 's/.*name="csrf-token" content="([^"]*)".*/\1/p')"
+  assert_eq "$landed, $landed" \
+    "$(caddy_refused -e "$CADDY_URL/sign-in"), $(caddy_refused -H 'Console-Page: /sign-in')" \
+    "named by Referer and by Console-Page alike"
+  probe_done
+
   probe "P-CADDY-SIGN-IN" "$PROBE_WORKING" "$CADDY_LAYER" "#8108" \
     "a user signs in to the viewer over HTTPS and reads a page"
-  local token refused home
-  token="$(caddy_curl "$CADDY_URL/sign-in" | sed -nE 's/.*name="csrf-token" content="([^"]*)".*/\1/p')"
-  refused="$(caddy_curl -o /dev/null -w '%{redirect_url}' -e "$CADDY_URL/sign-in" \
-    -d "_token=$token" -d username=ferroehr -d password=wrong "$CADDY_URL/sign-in")"
   caddy_curl -o /dev/null -e "$CADDY_URL/sign-in" \
     -d "_token=$token" -d username=ferroehr -d password=ferroehr "$CADDY_URL/sign-in"
-  home="$(caddy_curl "$CADDY_URL/patients" | page_component)"
-  assert_eq "$CADDY_URL/sign-in Patients" "$refused $home" \
-    "a refused form goes back to its own page over https, and the account opens the patient list"
+  assert_eq "Patients" "$(caddy_curl "$CADDY_URL/patients" | page_data .component)" \
+    "the account opens the patient list"
   probe_done
 
   probe "P-CADDY-CLOSED" "$PROBE_WORKING" "$CADDY_LAYER" "#8108" \
