@@ -116,17 +116,48 @@ fn given(value: Option<String>) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-/// `status` with the switches and the subject `input` posts: an empty
-/// subject id keeps the stored id under the posted namespace.
+/// What a form changes of a status.
+#[derive(Clone)]
+pub(super) struct StatusChange {
+    /// `is_queryable`.
+    pub(super) queryable: bool,
+    /// `is_modifiable`.
+    pub(super) modifiable: bool,
+    /// The namespace of the subject reference.
+    pub(super) namespace: Option<String>,
+    /// A new subject id; empty keeps the stored one.
+    pub(super) subject: Option<String>,
+}
+
+impl std::fmt::Debug for StatusChange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StatusChange")
+            .field("queryable", &self.queryable)
+            .field("modifiable", &self.modifiable)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A subject id without its namespace, or a namespace without an id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a subject reference takes its namespace and its id")]
+pub(super) struct HalfSubject;
+
+/// `status` with the switches and the subject of `change`: an empty subject
+/// id keeps the stored id under the posted namespace.
 ///
 /// # Errors
-/// Fails validation with `subject` when a subject id comes without a
-/// namespace, or a namespace for a status with no subject and no new id.
-fn changed(mut status: EhrStatus, input: &StatusInput) -> laravel::Result<EhrStatus> {
-    status.is_queryable = input.queryable;
-    status.is_modifiable = input.modifiable;
-    let namespace = given(input.namespace.clone());
-    let subject = given(input.subject.clone());
+/// Returns [`HalfSubject`] when a subject id comes without a namespace, or a
+/// namespace for a status with no subject and no new id.
+pub(super) fn changed(
+    mut status: EhrStatus,
+    change: StatusChange,
+) -> Result<EhrStatus, HalfSubject> {
+    status.is_queryable = change.queryable;
+    status.is_modifiable = change.modifiable;
+    let namespace = given(change.namespace);
+    let subject = given(change.subject);
+
     status.subject.external_ref = match (namespace, subject, status.subject.external_ref.take()) {
         (Some(namespace), Some(id), _) => Some(Box::new(PartyRef {
             namespace: namespace.clone(),
@@ -141,7 +172,7 @@ fn changed(mut status: EhrStatus, input: &StatusInput) -> laravel::Result<EhrSta
             Some(reference)
         }
         (None, None, kept) => kept,
-        (None, Some(_), _) | (Some(_), None, None) => invalid!(subject => "both"),
+        (None, Some(_), _) | (Some(_), None, None) => return Err(HalfSubject),
     };
     Ok(status)
 }
@@ -167,7 +198,15 @@ pub async fn update(
         Ok(current) => current,
         Err(error) => return version_refused(&error, SAVE_STATUS),
     };
-    let status = changed(current, &input)?;
+    let change = StatusChange {
+        queryable: input.queryable,
+        modifiable: input.modifiable,
+        namespace: input.namespace,
+        subject: input.subject,
+    };
+    let Ok(status) = changed(current, change) else {
+        invalid!(subject => "both");
+    };
     match cdr
         .update_ehr_status(&credential, ehr_id, &input.version, &status, &audit)
         .await

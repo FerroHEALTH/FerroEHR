@@ -248,6 +248,25 @@ export type LogRow = {
     ownLogRead: boolean;
 };
 
+/** A record's current `EHR_STATUS` (`views::status::Status`); the subject id itself never arrives. */
+export type EhrStatusView = {
+    version: string | null;
+    number: number | null;
+    queryable: boolean;
+    modifiable: boolean;
+    hasSubject: boolean;
+    namespace: string | null;
+    otherDetails: string | null;
+};
+
+/** A version of a composition a form edits (`handlers::compose::Edited`). */
+export type EditedVersion = {
+    uid: string;
+    number: number | null;
+    name: string | null;
+    template: string | null;
+};
+
 /** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */
 export type Bounds = { min: number | null; max: number | null };
 
@@ -307,6 +326,9 @@ export type FormGroup = {
 
 /** The form a template builds (`views::form::Form`). */
 export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
+
+/** The form of a version and the text each of its inputs holds (`handlers::compose::OpenedForm`). */
+export type OpenedForm = { form: TemplateForm; filled: Record<string, string> };
 
 /** A patient a result names by EHR id (`views::aql::Named`). */
 export type NamedPatient = { ehrId: string; name: string | null; birthDate: string | null; sex: string | null };

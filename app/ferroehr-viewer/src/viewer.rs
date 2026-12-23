@@ -16,6 +16,7 @@ use laravel::inertia;
 use laravel::prelude::*;
 
 use crate::cdr::Cdr;
+use crate::cdr::contribute::Provider;
 use crate::config::error::Error;
 use crate::config::{Config, SignInSection, Site};
 use crate::http::handlers::launch::Launch;
@@ -74,6 +75,11 @@ pub fn configure(
 ) -> ApplicationBuilder {
     let sessions = sign_in.sessions().clone();
     let named = site.clone();
+    let provider = Provider(
+        sign_in
+            .party()
+            .map(|party| party.provider().issuer().to_owned()),
+    );
     let offer = Offer {
         provider: sign_in.party().is_some(),
         basic: offer.basic,
@@ -131,6 +137,7 @@ pub fn configure(
             app.instance(sessions);
             app.instance(offer);
             app.instance(named);
+            app.instance(provider);
             app.instance(Launch(launcher));
         })
 }

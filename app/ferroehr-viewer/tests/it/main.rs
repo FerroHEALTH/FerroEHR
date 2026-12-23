@@ -40,6 +40,8 @@ mod composition;
 #[cfg(test)]
 mod compositions;
 #[cfg(test)]
+mod contribute;
+#[cfg(test)]
 mod contributions;
 #[cfg(test)]
 mod dashboard;
