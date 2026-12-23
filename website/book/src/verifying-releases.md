@@ -348,6 +348,14 @@ passes declared inputs; it cannot add steps. The calling job has no steps at
 all, which is what makes the property hard to lose by accident, and it is why
 `--signer-workflow` is worth passing.
 
+No build that publishes restores a cache. SLSA asks that it "MUST NOT be possible
+for one build to inject false entries into a build cache used by another build",
+and the server and viewer binaries, the images, the archives, the chart and the
+crates are each made from the tagged commit, its lockfile and the registries it
+names. The two binaries inside the images are compiled by jobs of `release.yml`
+and handed to `build-image.yml` within the same run, which copies them into the
+image and signs it.
+
 **What is still not claimed**, in either lane: the isolation is GitHub's rather
 than this project's, and nothing here asserts a reproducible or hermetic build;
 those are separate SLSA tracks this project does not address. Provenance proves
