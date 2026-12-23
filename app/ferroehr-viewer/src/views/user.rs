@@ -55,18 +55,21 @@ impl User {
 pub fn credential(held: &Held) -> Option<Credential> {
     match held {
         Held::SignedIn(session) => Some(match session.credential() {
-            record::Credential::Bearer(token) => Credential::Bearer(token.clone()),
-            record::Credential::Basic { username, password } => Credential::Basic {
-                username: username.clone(),
-                password: password.clone(),
-            },
+            record::Credential::Bearer(token) => Credential::bearer(token.clone()),
+            record::Credential::Basic { username, password } => {
+                Credential::basic(username.clone(), password.clone())
+            }
         }),
         Held::TokenExpired | Held::Ended | Held::Absent => None,
     }
 }
 
-/// The signed-in user's credential, which every handler that calls the CDR
-/// takes as an extractor; a request without one answers `401`.
+/// The signed-in user's credential with what they declare, which every
+/// handler that calls the CDR takes as an extractor.
+///
+/// The gate in front of the signed-in pages
+/// ([`crate::http::middleware::signed_in`]) puts it in the request; a
+/// request without one answers `401`.
 #[derive(Debug)]
 pub struct Signed(pub Credential);
 
@@ -80,8 +83,8 @@ impl<S: Send + Sync> FromRequestParts<S> for Signed {
         ready(
             parts
                 .extensions
-                .get::<Held>()
-                .and_then(credential)
+                .get::<Credential>()
+                .cloned()
                 .map(Self)
                 .or_abort(401),
         )

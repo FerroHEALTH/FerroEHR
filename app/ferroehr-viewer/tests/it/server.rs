@@ -7,7 +7,7 @@
 //! extension), each read standing alone.
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{method, path, query_param};
+use wiremock::matchers::{body_string_contains, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
@@ -177,6 +177,15 @@ async fn the_repository_names_its_identity_and_counts_what_it_holds() {
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
         .await;
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .and(body_string_contains("FROM PARTY p"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r##"{"q":"SELECT COUNT(p/uid/value) FROM PARTY p","columns":[{"name":"#0"}],"rows":[[1206]]}"##,
+            "application/json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
     let page = viewer
         .app
         .get("/server/repository")
@@ -188,6 +197,7 @@ async fn the_repository_names_its_identity_and_counts_what_it_holds() {
         .equals("identity.value.systemId", "cdr.example.org")
         .equals("identity.value.profile", "sandbox")
         .equals("versions.value", 1_204_880)
+        .equals("parties.value", 1_206)
         .equals("contributions.state", "failed")
         .equals("contributions.failure.status", 403);
 }

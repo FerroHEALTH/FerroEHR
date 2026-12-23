@@ -53,6 +53,8 @@ mod help;
 #[cfg(test)]
 mod identity;
 #[cfg(test)]
+mod justified;
+#[cfg(test)]
 mod launch;
 #[cfg(test)]
 mod marks;

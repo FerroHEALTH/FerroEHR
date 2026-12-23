@@ -25,6 +25,7 @@ pub mod give;
 pub mod help;
 pub mod identity;
 pub mod integrity;
+pub mod justification;
 pub mod launch;
 pub mod marks;
 pub mod parties;

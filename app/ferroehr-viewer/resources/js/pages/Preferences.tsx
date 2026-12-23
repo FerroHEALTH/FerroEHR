@@ -1,7 +1,16 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { PreferencesPage, useTheme, type PreferenceValues } from '@ferrohealth/ui';
+import {
+    PreferencesPage,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    useTheme,
+    type PreferenceValues,
+} from '@ferrohealth/ui';
 import { Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -9,13 +18,20 @@ import { languages, useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { everyShortcut } from '@/lib/shortcuts';
 import type { FrameProps } from '@/types/global';
+import type { Purpose } from '@/types/view';
 
 /** The user's choices, kept in this browser; the theme stays with the browser's own storage. */
-export default function Preferences() {
+export default function Preferences({ purposes }: Readonly<{ purposes: Purpose[] }>) {
     const t = useViewerMessages();
     const { locale, site, preferences } = usePage().props;
     const { theme, setTheme } = useTheme();
     const [processing, setProcessing] = useState(false);
+    const [purpose, setPurpose] = useState(preferences.purpose ?? '');
+    const named = t.refused.purposes;
+    const items = [
+        { value: '', label: t.preferences.noPurpose },
+        ...purposes.map(({ code, display }) => ({ value: code, label: named[code] ?? display ?? code })),
+    ];
     const zones = Intl.supportedValuesOf('timeZone');
     const initial: PreferenceValues = {
         theme,
@@ -35,6 +51,7 @@ export default function Preferences() {
                 dateFormat: values.dateFormat,
                 timeZone: values.timeZone === site.time_zone ? null : values.timeZone,
                 singleKeyShortcuts: values.singleKeyShortcuts,
+                purpose: purpose === '' ? null : purpose,
             },
             {
                 preserveScroll: true,
@@ -58,6 +75,37 @@ export default function Preferences() {
                 ]}
                 shortcuts={everyShortcut(t.shortcuts)}
                 processing={processing}
+                sections={
+                    purposes.length > 0
+                        ? [
+                              {
+                                  id: 'purpose',
+                                  legend: t.preferences.purpose,
+                                  content: (
+                                      <div className="flex flex-col gap-2">
+                                          <Select
+                                              items={items}
+                                              value={purpose}
+                                              onValueChange={(value) => setPurpose(value ?? '')}
+                                          >
+                                              <SelectTrigger aria-label={t.preferences.purpose} className="w-full">
+                                                  <SelectValue />
+                                              </SelectTrigger>
+                                              <SelectContent>
+                                                  {items.map((item) => (
+                                                      <SelectItem key={item.value} value={item.value}>
+                                                          {item.label}
+                                                      </SelectItem>
+                                                  ))}
+                                              </SelectContent>
+                                          </Select>
+                                          <p className="text-muted-foreground text-sm">{t.preferences.purposeLine}</p>
+                                      </div>
+                                  ),
+                              },
+                          ]
+                        : undefined
+                }
             />
         </>
     );
