@@ -17,7 +17,7 @@ function windowed<T>(aql: string, rows: T[]): T[] {
     return limit === undefined ? rows : rows.slice(Number(offset), Number(offset) + Number(limit));
 }
 
-/** The invented parties a party query keeps: its root class, a name part and whether one has a relationship. */
+/** The invented parties a party query keeps: its root class and a name part. */
 function partyPage(aql: string, parameters: Record<string, string>) {
     const set = read<{
         columns: unknown[];
@@ -46,14 +46,10 @@ function partyPage(aql: string, parameters: Record<string, string>) {
     }
     const rows = set.rows.filter(([party]) => {
         const words = (party.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');
-        return (
-            (kind === 'PARTY' || party._type === kind) &&
-            (part === '' || words.toLowerCase().includes(part)) &&
-            (!aql.includes('EXISTS p/relationships') || (party.relationships ?? []).length > 0)
-        );
+        return (kind === 'PARTY' || party._type === kind) && (part === '' || words.toLowerCase().includes(part));
     });
     if (aql.startsWith('SELECT COUNT')) {
-        const narrowed = kind !== 'PARTY' || part !== '' || aql.includes('EXISTS');
+        const narrowed = kind !== 'PARTY' || part !== '';
         return { columns: [{ name: 'count' }], rows: [[narrowed ? rows.length : 1206]] };
     }
     return { columns: set.columns, rows };
@@ -101,6 +97,21 @@ export const answers: Answer[] = [
                     asked.aql?.q ?? '',
                     held.filter((one) => one.source.id.value === party || one.target.id.value === party),
                 ).map((one) => [one]),
+            });
+        },
+    ),
+    // A DISTINCT query serves no care relationship; the fixture holds none.
+    aql(
+        'of the relationships the parties of a page are the source of',
+        (q) => q.startsWith('SELECT DISTINCT r/uid/value, r/source/id/value FROM PARTY_RELATIONSHIP r'),
+        (asked) => {
+            const sources = Object.values(asked.aql?.parameters ?? {});
+            const held = read<(Apart & { uid: { value: string } })[]>('relationships-apart.json');
+            return json({
+                columns: [{ name: '#0' }, { name: '#1' }],
+                rows: held
+                    .filter((one) => sources.includes(one.source.id.value))
+                    .map((one) => [one.uid.value, one.source.id.value]),
             });
         },
     ),

@@ -1,0 +1,1 @@
+- The parties list of the viewer counts the relationships the CDR stores on their own, such as a care team membership. Care relationships are not counted, and the page says so. The filter **Has relationships** is gone: it left out every party whose relationships are stored that way.

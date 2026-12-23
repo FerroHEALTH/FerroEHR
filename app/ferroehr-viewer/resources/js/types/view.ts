@@ -143,7 +143,7 @@ export type PartyRow = {
     /** The last characters of a person's identifier; the server sends nothing more. */
     identifierLast: string | null;
     roles: string[];
-    relationships: number;
+    relationships: number | null;
 };
 
 /** An ADL release (`views::templates::Adl`). */

@@ -13,8 +13,6 @@ export const parties = {
     identifier: 'Identifier',
     roles: 'Roles',
     relationships: 'Relationships',
-    related: 'Has relationships',
-    relatedOption: 'One or more',
     clearFilter: 'Clear filter',
     kinds: {
         PERSON: 'Person',
@@ -28,6 +26,8 @@ export const parties = {
     identifierLabel: 'the identifier of {name}',
     revealRefused: 'The CDR did not reveal the identifier.',
     rolesFailed: 'The CDR did not name the roles ({status}).',
+    relationshipsFailed: 'The CDR did not count the relationships ({status}).',
+    relationshipsLine: 'Care relationships are not counted; the page of a party lists them.',
     none: 'The CDR holds no party yet.',
     noMatch: 'No party matches this search.',
     count: { one: '{count} party', other: '{count} parties' },

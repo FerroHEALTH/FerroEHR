@@ -100,16 +100,14 @@ const IDENTITY_TEXT: &str = "p/identities/details/items/value/value";
 /// The path of an identifier held in a cluster of a party's details.
 const IDENTIFIER: &str = "p/details/items/items/value/id";
 
-/// What narrows the list: a part of a name or a whole identifier, one kind,
-/// and whether a party holds a relationship.
+/// What narrows the list: a part of a name or a whole identifier, and one
+/// kind.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Narrowing {
     /// A part of a name, or a whole identifier.
     pub term: Option<String>,
     /// One kind, every kind when `None`.
     pub kind: Option<PartyKind>,
-    /// Only parties that hold a relationship.
-    pub related: bool,
 }
 
 impl std::fmt::Debug for Narrowing {
@@ -117,7 +115,6 @@ impl std::fmt::Debug for Narrowing {
         f.debug_struct("Narrowing")
             .field("term", &self.term.is_some())
             .field("kind", &self.kind)
-            .field("related", &self.related)
             .finish()
     }
 }
@@ -138,9 +135,6 @@ impl Narrowing {
             ));
             parameters.insert(String::from("name"), format!("*{}*", like_literal(term)));
             parameters.insert(String::from("identifier"), term.clone());
-        }
-        if self.related {
-            conditions.push(String::from("EXISTS p/relationships"));
         }
         let clause = if conditions.is_empty() {
             String::new()
@@ -204,7 +198,8 @@ pub struct Listed {
     pub identifier: Option<Identifier>,
     /// The ids of the roles it holds (RM `PARTY.roles`).
     pub roles: Vec<String>,
-    /// The relationships it holds (RM `PARTY.relationships`).
+    /// The relationships held in it (RM `PARTY.relationships`), without those
+    /// the CDR stores on their own.
     pub relationships: usize,
 }
 
@@ -444,7 +439,6 @@ mod tests {
         let narrowed = Narrowing {
             term: Some(String::from("ward")),
             kind: Some(PartyKind::Group),
-            related: true,
         };
         for narrowing in [Narrowing::default(), narrowed] {
             let (page, _) = narrowing.page(50, 25);

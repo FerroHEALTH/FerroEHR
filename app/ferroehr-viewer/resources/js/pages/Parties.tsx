@@ -26,10 +26,17 @@ import type { FrameProps } from '@/types/global';
 import type { Failure, Part, PartyRow } from '@/types/view';
 
 /** A page of the list (`views::parties::Listing`). */
-type Listing = { rows: PartyRow[]; total: number; index: number; size: PageSize; roles: Failure | null };
+type Listing = {
+    rows: PartyRow[];
+    total: number;
+    index: number;
+    size: PageSize;
+    roles: Failure | null;
+    relationships: Failure | null;
+};
 
 /** The page's props (`views::parties::Parties`). */
-type Parties = { search: string; kind: PartyRow['kind']; related: boolean; listing: Part<Listing> };
+type Parties = { search: string; kind: PartyRow['kind']; listing: Part<Listing> };
 
 /** The kinds the Kind filter offers, in the order of the RM demographic package. */
 const KINDS = ['PERSON', 'ORGANISATION', 'GROUP', 'ROLE', 'AGENT'] as const;
@@ -46,12 +53,12 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
     const { number } = useFormat();
     const locale = useLocale();
     const [term, setTerm] = useState(parties.search);
-    const { listing, search, kind, related } = parties;
+    const { listing, search, kind } = parties;
     const read = listing.state === 'read' ? listing.value : null;
 
-    const visit = (q: string, page = 0, size?: PageSize, kept = { kind, related }) => {
-        if (q === '' && kept.kind === null && !kept.related) router.get('/parties', size ? { page, size } : {});
-        else router.post('/parties', { q, page, size, kind: kept.kind ?? undefined, related: kept.related });
+    const visit = (q: string, page = 0, size?: PageSize, kept = kind) => {
+        if (q === '' && kept === null) router.get('/parties', size ? { page, size } : {});
+        else router.post('/parties', { q, page, size, kind: kept ?? undefined });
     };
     const reveal = (uid: string) => async () => {
         const identifier = await revealIdentifier(uid);
@@ -112,7 +119,10 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
             header: t.relationships,
             meta: { oneLine: true, phone: 'hide' },
             enableSorting: false,
-            cell: ({ row }) => <span className="tabular-nums">{number(row.original.relationships)}</span>,
+            cell: ({ row }) =>
+                row.original.relationships === null ? null : (
+                    <span className="tabular-nums">{number(row.original.relationships)}</span>
+                ),
         },
     ];
 
@@ -145,28 +155,17 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
                         placeholder: t.search,
                     }}
                     filters={
-                        <>
-                            <DataTableFacet
-                                title={t.kind}
-                                options={KINDS.map((value) => ({ value, label: t.kinds[value] ?? value }))}
-                                selected={kind ? [kind] : []}
-                                onChange={(selected) => {
-                                    // One kind roots the query at its class, so the newest choice replaces the last.
-                                    const chosen = selected.find((value) => value !== kind) ?? null;
-                                    visit(search, 0, read?.size, { kind: chosen as PartyRow['kind'], related });
-                                }}
-                                clearLabel={t.clearFilter}
-                            />
-                            <DataTableFacet
-                                title={t.related}
-                                options={[{ value: 'related', label: t.relatedOption }]}
-                                selected={related ? ['related'] : []}
-                                onChange={(selected) =>
-                                    visit(search, 0, read?.size, { kind, related: selected.includes('related') })
-                                }
-                                clearLabel={t.clearFilter}
-                            />
-                        </>
+                        <DataTableFacet
+                            title={t.kind}
+                            options={KINDS.map((value) => ({ value, label: t.kinds[value] ?? value }))}
+                            selected={kind ? [kind] : []}
+                            onChange={(selected) => {
+                                // One kind roots the query at its class, so the newest choice replaces the last.
+                                const chosen = selected.find((value) => value !== kind) ?? null;
+                                visit(search, 0, read?.size, chosen as PartyRow['kind']);
+                            }}
+                            clearLabel={t.clearFilter}
+                        />
                     }
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
@@ -184,9 +183,14 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
                         {fill(t.rolesFailed, { status: read.roles.status ?? '' })}
                     </p>
                 ) : null}
+                {read?.relationships ? (
+                    <p role="alert" className="text-sm">
+                        {fill(t.relationshipsFailed, { status: read.relationships.status ?? '' })}
+                    </p>
+                ) : null}
                 {read ? (
                     <p className="text-muted-foreground text-sm">
-                        {counted(locale, read.total, t.count, number(read.total))}
+                        {counted(locale, read.total, t.count, number(read.total))}. {t.relationshipsLine}
                     </p>
                 ) : null}
             </div>

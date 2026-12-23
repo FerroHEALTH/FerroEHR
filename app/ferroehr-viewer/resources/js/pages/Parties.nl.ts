@@ -15,8 +15,6 @@ export const parties: typeof en.parties = {
     identifier: 'Identificatie',
     roles: 'Rollen',
     relationships: 'Relaties',
-    related: 'Heeft relaties',
-    relatedOption: 'Een of meer',
     clearFilter: 'Filter wissen',
     kinds: {
         PERSON: 'Persoon',
@@ -30,6 +28,8 @@ export const parties: typeof en.parties = {
     identifierLabel: 'de identificatie van {name}',
     revealRefused: 'Het CDR gaf de identificatie niet vrij.',
     rolesFailed: 'Het CDR noemde de rollen niet ({status}).',
+    relationshipsFailed: 'Het CDR heeft de relaties niet geteld ({status}).',
+    relationshipsLine: 'Zorgrelaties tellen niet mee; de pagina van een partij toont ze.',
     none: 'Het CDR bevat nog geen partij.',
     noMatch: 'Geen partij past bij deze zoekopdracht.',
     count: { one: '{count} partij', other: '{count} partijen' },

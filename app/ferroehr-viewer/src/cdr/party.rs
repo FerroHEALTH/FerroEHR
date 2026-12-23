@@ -51,6 +51,11 @@ const APART: &str = "SELECT r FROM PARTY_RELATIONSHIP r \
      WHERE r/source/id/value = $party OR r/target/id/value = $party \
      ORDER BY r/uid/value";
 
+/// The relationships stored on their own of which one of the compared parties
+/// is the source, each with that source. The CDR serves no care relationship
+/// to a `DISTINCT` query, so a count reveals no patient and logs none.
+const APART_OF: &str = "SELECT DISTINCT r/uid/value, r/source/id/value FROM PARTY_RELATIONSHIP r";
+
 /// The rows a page takes of one query's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rows {
@@ -242,6 +247,46 @@ impl Cdr {
             .collect()
     }
 
+    /// Counts, for each party of `ids` that is the source of one, the
+    /// relationships stored on their own, care relationships left out,
+    /// [`MOST_NAMED`] parties in one query.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] when a row is not a relationship's id and
+    /// its source's, and the errors of the call.
+    pub async fn count_apart(
+        &self,
+        credential: &Credential,
+        ids: &[&str],
+    ) -> Result<BTreeMap<String, usize>, CdrError> {
+        let reads = ids.chunks(MOST_NAMED).map(|some| async move {
+            let mut parameters = BTreeMap::new();
+            let compared: Vec<String> = some
+                .iter()
+                .enumerate()
+                .map(|(index, id)| {
+                    parameters.insert(format!("p{index}"), (*id).to_owned());
+                    format!("r/source/id/value = $p{index}")
+                })
+                .collect();
+            let aql = format!("{APART_OF} WHERE {}", compared.join(" OR "));
+            self.query(credential, Scope::Population, &aql, &parameters)
+                .await
+        });
+        let mut counts = BTreeMap::new();
+        for set in futures::future::try_join_all(reads).await? {
+            for row in &set.rows {
+                let [_, source] = row.as_slice() else {
+                    return Err(CdrError::Shape);
+                };
+                let source = source.as_str().ok_or(CdrError::Shape)?;
+                let count: &mut usize = counts.entry(object_id(source).to_owned()).or_default();
+                *count = count.saturating_add(1);
+            }
+        }
+        Ok(counts)
+    }
+
     /// Reads the revision history of the party `uid`
     /// (`GET {api}demographic/versioned_party/{uid}/revision_history`).
     ///
@@ -265,7 +310,7 @@ impl Cdr {
 mod tests {
     use openehr_query::parser::parse_str;
 
-    use super::{APART, ONE, Rows, SOURCES, SOURCES_COUNT};
+    use super::{APART, APART_OF, ONE, Rows, SOURCES, SOURCES_COUNT};
 
     #[test]
     fn every_party_page_query_parses() {
@@ -278,6 +323,7 @@ mod tests {
             SOURCES_COUNT,
             rows.of(SOURCES).as_str(),
             rows.of(APART).as_str(),
+            format!("{APART_OF} WHERE r/source/id/value = $p0 OR r/source/id/value = $p1").as_str(),
             "SELECT p FROM PARTY p WHERE p/uid/value LIKE $p0 OR p/uid/value LIKE $p1",
         ] {
             assert!(parse_str(aql).is_ok(), "{aql}");

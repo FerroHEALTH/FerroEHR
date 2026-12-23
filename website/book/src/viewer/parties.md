@@ -22,12 +22,15 @@ Each row shows:
 - **Roles:** the names of the roles it holds (`PARTY.roles`), each read
   from the Demographic API (`GET /demographic/role/{uid_based_id}`). When
   the CDR refuses one, the list says so under the table with its status.
-- **Relationships:** how many relationships it holds
-  (`PARTY.relationships`).
+- **Relationships:** how many relationships it is the source of, those held
+  in the party (`PARTY.relationships`) and those the CDR stores on their own.
+  Care relationships are not counted, so the list reads no patient for a
+  number; the party's page lists them. When the CDR refuses the count, the
+  column stays empty and the list says so with its status.
 
 The search box takes a part of a name or a whole identifier. **Kind** keeps
-one kind and **Has relationships** the parties that hold one. A search and
-the filters travel in a `POST` body, and the term reaches the CDR as a query
+one kind. A search and
+the filter travel in a `POST` body, and the term reaches the CDR as a query
 parameter, so no name or identifier is in an address, a browser history or
 a proxy log.
 
