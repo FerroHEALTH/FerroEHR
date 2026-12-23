@@ -2389,8 +2389,7 @@ async fn updates_in_place(pool: &PgPool, from: &str, to: &str) -> u64 {
 /// is depends on every task the thread ran before, so without this step the
 /// seal falls on a request by chance (#7757). A flush cannot empty it, as
 /// the collection a flush runs defers the frees of the bags it takes, so
-/// `settle` defers no-ops until one seals the bag, which then holds that one,
-/// and [`Measured`] keeps it from being empty at any later poll.
+/// `settle` defers no-ops until one seals the bag; [`Measured`] keeps it filled.
 async fn settle(pools: &DomainPools) {
     tokio::time::sleep(SETTLE).await;
     for domain in Domain::ALL {
