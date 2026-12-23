@@ -6,6 +6,7 @@ import { usePage } from '@inertiajs/react';
 
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
+import type { WriteMagnitude } from '@/lib/magnitude';
 import type { Order, Problem } from '@/types/view';
 
 /**
@@ -52,10 +53,17 @@ export type Flag = 'high' | 'low' | null;
 /**
  * The flag of a value from the normal status it carries (the openEHR normal statuses `HHH`, `HH`,
  * `H`, `N`, `L`, `LL` and `LLL`, RM 1.2.0 `DV_ORDERED.normal_status`), or, when it carries none, from
- * the normal range it carries (`DV_ORDERED.normal_range`).
+ * the normal range it carries (`DV_ORDERED.normal_range`). A bound (`DV_QUANTIFIED.magnitude_status`)
+ * flags a value only when all it can be lies outside the range.
  */
 export function flagOf(
-    reading: Readonly<{ value: string | null; status: string | null; low?: string | null; high?: string | null }>,
+    reading: Readonly<{
+        value: string | null;
+        status: string | null;
+        bound?: string | null;
+        low?: string | null;
+        high?: string | null;
+    }>,
 ): Flag {
     if (reading.status !== null) {
         if (/^H{1,3}$/.test(reading.status)) return 'high';
@@ -64,7 +72,35 @@ export function flagOf(
     }
     const value = Number(reading.value);
     if (reading.value === null || !Number.isFinite(value)) return null;
-    if (reading.high != null && value > Number(reading.high)) return 'high';
-    if (reading.low != null && value < Number(reading.low)) return 'low';
+    const bound = reading.bound ?? '=';
+    const high = reading.high != null ? Number(reading.high) : Infinity;
+    const low = reading.low != null ? Number(reading.low) : -Infinity;
+    if (!bound.startsWith('<') && (value > high || (bound === '>' && value === high))) return 'high';
+    if (!bound.startsWith('>') && (value < low || (bound === '<' && value === low))) return 'low';
     return null;
+}
+
+/** A value as a query of the record reads it: its magnitude with its bound, or its text. */
+export type Recorded = Readonly<{
+    value: string | null;
+    bound?: string | null;
+    over?: string | null;
+    text?: string | null;
+    precision?: number | null;
+}>;
+
+/**
+ * `recorded` as a page writes it, without its units: the bound before the magnitude ("< 5",
+ * `DV_QUANTIFIED.magnitude_status`), a proportion as a fraction, or the text of a value that is no
+ * number. `write` writes a magnitude in the page's language with the decimals it was stated in.
+ */
+export function writtenValue(recorded: Recorded, write: WriteMagnitude): string {
+    const magnitude = (text: string) =>
+        Number.isFinite(Number(text)) ? write(Number(text), recorded.precision ?? null) : text;
+    if (recorded.value === null) return recorded.text ?? '';
+    return [
+        recorded.bound && recorded.bound !== '=' ? `${recorded.bound} ` : '',
+        magnitude(recorded.value),
+        recorded.over ? `/${magnitude(recorded.over)}` : '',
+    ].join('');
 }

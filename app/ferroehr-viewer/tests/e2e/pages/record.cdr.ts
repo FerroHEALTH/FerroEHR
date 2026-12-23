@@ -7,7 +7,6 @@ import { aql, done, fixture, get, json, read, remove, type Answer } from '../ans
 const LISTS: [string, string][] = [
     ['INSTRUCTION.medication_order.', 'record-medication.json'],
     ['EVALUATION.adverse_reaction_risk.', 'record-allergies.json'],
-    ['CLUSTER.laboratory_test_analyte.', 'record-results.json'],
     ['OBSERVATION.blood_pressure.v2', 'vital-blood-pressure.json'],
     ['OBSERVATION.pulse.v2', 'vital-pulse.json'],
     ['OBSERVATION.body_temperature.v2', 'vital-temperature.json'],
@@ -34,6 +33,16 @@ function manyProblems(): Problems {
     return { ...list, rows };
 }
 
+/** The results of a record: the fixture's, with one below its limit of detection and one that is a text. */
+function results(): { columns: unknown[]; rows: unknown[][] } {
+    const list = read<{ columns: unknown[]; rows: unknown[][] }>('record-results.json');
+    const [uid] = list.rows[0] ?? [];
+    const at = ['2026-12-18T09:50:00Z', 'City Lab'];
+    const troponin = [uid, 'Blood tests', 'Troponin T', 5, 'ng/L', null, 0, 14, '< 14 ng/L', ...at, '<'];
+    const influenza = [uid, 'Swab', 'Influenza A RNA', null, null, null, null, null, null, ...at, null, 'Not detected'];
+    return { ...list, rows: [...list.rows, troponin, influenza] };
+}
+
 /**
  * The print symbols the stub's terminology answers, as FerroTERM answers UCUM `$lookup`; any other
  * unit is unknown to it, so the page keeps its code.
@@ -48,6 +57,11 @@ export const answers: Answer[] = [
         'of the problems',
         (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-EVALUATION.problem_diagnosis.'),
         ({ aql }) => (aql?.parameters.ehr_id === LONG_EHR ? json(manyProblems()) : fixture('record-problems.json')),
+    ),
+    aql(
+        'of the laboratory results',
+        (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-CLUSTER.laboratory_test_analyte.'),
+        () => json(results()),
     ),
     ...LISTS.map(([archetype, name]) =>
         aql(

@@ -5,6 +5,8 @@
 
 pub mod access;
 pub mod access_log;
+pub mod access_policy;
+pub mod access_policy_edit;
 pub mod access_review;
 pub mod access_settings;
 pub mod aql;
@@ -13,6 +15,7 @@ pub mod archetype_upload;
 pub mod archetypes;
 pub mod archive;
 pub mod audit;
+pub mod audit_record;
 pub mod auth;
 pub mod build;
 pub mod care;

@@ -14,6 +14,10 @@ mod access;
 #[cfg(test)]
 mod access_log;
 #[cfg(test)]
+mod access_policy;
+#[cfg(test)]
+mod access_policy_edit;
+#[cfg(test)]
 mod access_review;
 #[cfg(test)]
 mod access_settings;
@@ -31,6 +35,8 @@ mod archetypes;
 mod archive;
 #[cfg(test)]
 mod audit;
+#[cfg(test)]
+mod audit_record;
 #[cfg(test)]
 mod build;
 #[cfg(test)]

@@ -11,6 +11,8 @@
 //! user's own request to the CDR (ITS-REST 1.1.0 EHR API), which writes it
 //! to its access log; no clinical value reaches a log line here.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use axum::Json;
 use axum::extract::{Path, Query};
 use http::StatusCode;
@@ -21,13 +23,12 @@ use openehr_rm::v1_2::composition::composition::Composition;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::cdr::Cdr;
 use crate::cdr::composition::{Format, VersionUid};
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::query::Scope;
-use crate::cdr::{CdrError, Failure};
+use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::http::handlers::record::header;
-use crate::views::composition::{Shown, revisions};
+use crate::views::composition::{Shown, quantity_units, revisions};
 use crate::views::compositions::Row;
 use crate::views::part::Part;
 use crate::views::user::Signed;
@@ -68,6 +69,30 @@ fn shown(
     }))
 }
 
+/// The print symbol of each UCUM unit of the quantities in `versions`, by
+/// code; a unit the CDR answers none for is left out.
+async fn symbols(
+    cdr: &Cdr,
+    credential: &Credential,
+    versions: impl IntoIterator<Item = &Part<Shown>>,
+) -> BTreeMap<String, String> {
+    let mut units = BTreeSet::new();
+    for version in versions {
+        let Part::Read { value } = version else {
+            continue;
+        };
+        let Some(document) = &value.document else {
+            continue;
+        };
+        match quantity_units(document) {
+            Ok(found) => units.extend(found),
+            // NOTE: our own design, a symbol only spells a unit, so the page then writes the codes.
+            Err(error) => tracing::warn!(line = error.line(), "a composition's units did not read"),
+        }
+    }
+    cdr.print_symbols(credential, units).await
+}
+
 /// `GET /patients/{ehr_id}/compositions/{uid}`: a version of a composition
 /// beside the record's latest compositions.
 ///
@@ -98,9 +123,11 @@ pub async fn show(
     let nearby = Part::of("nearby compositions", nearby.and_then(Listed::of), |rows| {
         rows.into_iter().map(Row::from).collect::<Vec<_>>()
     });
+    let units = symbols(&cdr, &credential, [&composition]).await;
     Ok(inertia::render(
         "Record/Composition",
         props! {
+            units => units,
             ehrId => ehr_id,
             record => record,
             composition => composition,
@@ -160,9 +187,16 @@ pub async fn versions(
         _ => None,
     };
     let revisions = Part::of("revision history", history, |history| revisions(&history));
+    let units = symbols(
+        &cdr,
+        &credential,
+        [&shown_version].into_iter().chain(&previous),
+    )
+    .await;
     Ok(inertia::render(
         "Record/Versions",
         props! {
+            units => units,
             ehrId => ehr_id,
             uid => uid.to_string(),
             record => record,
