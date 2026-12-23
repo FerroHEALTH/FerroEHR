@@ -26,6 +26,7 @@ use crate::views::user::Signed;
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/patients/{ehr_id}/access-log", index);
+    route.post("/access-log/export", export);
     route.get("/patients/{ehr_id}/access-log/{uid}", show);
 }
 
@@ -66,6 +67,56 @@ pub async fn index(
             now => jiff::Timestamp::now().to_string(),
         },
     ))
+}
+
+/// The log to export, as its page posts it.
+#[laravel::input]
+#[serde(rename_all = "camelCase")]
+#[validate(anyone)]
+pub struct ExportInput {
+    /// The record whose log it is.
+    ehr_id: Uuid,
+}
+
+impl std::fmt::Debug for ExportInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExportInput").finish_non_exhaustive()
+    }
+}
+
+/// `POST /access-log/export`: the whole log of a record as a file, each
+/// entry as the CDR answers it to this user, for the person who asks who
+/// read their data (Regulation (EU) 2025/327, Art. 9).
+///
+/// The record is named in the body, since a browser keeps the address of a
+/// download in a list of its own. A failure is answered under the CDR's own
+/// status for the page to draw.
+pub async fn export(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Valid(input): Valid<ExportInput>,
+) -> Response {
+    let now = jiff::Timestamp::now();
+    let whole = match cdr
+        .access_log_whole(&credential, input.ehr_id, &now.to_string())
+        .await
+    {
+        Ok(whole) => whole,
+        Err(error) => {
+            let failure = error.failure();
+            tracing::warn!(read = "access log export", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+            return (failure.answered(), Json(failure)).into_response();
+        }
+    };
+    let disposition = format!(
+        "attachment; filename=\"access-log-{}.json\"",
+        now.strftime("%Y-%m-%d")
+    );
+    (
+        [(http::header::CONTENT_DISPOSITION, disposition)],
+        Json(whole),
+    )
+        .into_response()
 }
 
 /// `GET /patients/{ehr_id}/access-log/{uid}`: one record of the log.

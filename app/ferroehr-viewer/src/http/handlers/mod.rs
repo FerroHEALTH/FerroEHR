@@ -27,6 +27,7 @@ pub mod dashboard;
 pub mod directory;
 pub mod ehrs;
 pub mod errors;
+pub mod export;
 pub mod give;
 pub mod help;
 pub mod identity;

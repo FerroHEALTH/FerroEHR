@@ -21,6 +21,7 @@ pub mod cohort;
 pub mod composition;
 pub mod compositions;
 pub mod contributions;
+pub mod csv;
 pub mod dashboard;
 pub mod directory;
 pub mod edited;

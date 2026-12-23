@@ -3,8 +3,8 @@
 
 import { toast } from '@ferrohealth/ui';
 
-/** The address of a stored query's page `view` (its definition when absent), by its qualified name. */
-export function storedHref(qualified: string, view?: 'run' | 'versions'): string {
+/** The address of a stored query's page `view` (its definition when absent) or of its export, by its qualified name. */
+export function storedHref(qualified: string, view?: 'run' | 'versions' | 'export'): string {
     const base = `/queries/stored/${qualified}`;
     return view ? `${base}/${view}` : base;
 }
