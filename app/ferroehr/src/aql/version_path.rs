@@ -114,7 +114,7 @@ pub(super) fn resolve_versioned_object_field(
 
 fn version_field_from_parts(parts: &[&str]) -> Result<VersionField, AqlError> {
     match parts {
-        ["uid", ..] => Ok(VersionField::Uid),
+        ["uid"] | ["uid", "value"] => Ok(VersionField::Uid),
         // The two CODED version fields are sub-path-sensitive: the stored
         // representation is the numeric group code, the rubric renders from the
         // openEHR terminology group, and the terminology id is the constant
@@ -126,13 +126,15 @@ fn version_field_from_parts(parts: &[&str]) -> Result<VersionField, AqlError> {
             VersionField::LifecycleStateRubric,
             VersionField::LifecycleStateTerminology,
         ),
-        ["contribution", ..] => Ok(VersionField::ContributionId),
+        ["contribution", "id"] | ["contribution", "id", "value"] => {
+            Ok(VersionField::ContributionId)
+        }
         ["commit_audit", rest @ ..] => match rest {
             // `time_committed` is a `DV_DATE_TIME` (RM common
             // `org.openehr.rm.common.audit_details.adoc`): the whole value
             // compares like its `value` (QUERY master03 §Dates and Times).
             ["time_committed"] | ["time_committed", "value"] => Ok(VersionField::TimeCommitted),
-            ["system_id", ..] => Ok(VersionField::SystemId),
+            ["system_id"] => Ok(VersionField::SystemId),
             ["change_type", rest2 @ ..] => coded_version_field(
                 rest2,
                 parts,
@@ -140,7 +142,13 @@ fn version_field_from_parts(parts: &[&str]) -> Result<VersionField, AqlError> {
                 VersionField::ChangeTypeRubric,
                 VersionField::ChangeTypeTerminology,
             ),
-            ["committer", ..] => Ok(VersionField::Committer),
+            // `AUDIT_DETAILS.committer` is a PARTY_PROXY; `name` is declared by
+            // its PARTY_IDENTIFIED subtype (RM common master04 §Party_proxy).
+            ["committer"] => Ok(VersionField::Committer),
+            ["committer", "name"] => Ok(VersionField::CommitterName),
+            ["committer", "external_ref", "id", "value"] => Ok(VersionField::CommitterRefId),
+            ["committer", "external_ref", "namespace"] => Ok(VersionField::CommitterRefNamespace),
+            ["committer", "external_ref", "type"] => Ok(VersionField::CommitterRefType),
             // The two mandatory ATTESTATION attributes of a commit audit that is
             // an ATTESTATION (RM common master06 §Attestation, "Marking content
             // for review and signing").
