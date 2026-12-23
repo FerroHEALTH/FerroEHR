@@ -7,7 +7,7 @@ import { usePage } from '@inertiajs/react';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import type { WriteMagnitude } from '@/lib/magnitude';
-import type { EntryWords } from '@/lib/rm';
+import { whoText, type EntryWords } from '@/lib/rm';
 import type { About, Order, Problem } from '@/types/view';
 
 /**
@@ -40,7 +40,7 @@ export function useOnset(): (value: string) => string {
 
 /** `about` in words: "About foetus, not the patient" (RM 1.2.0 `ENTRY.subject`). */
 export function aboutText(about: About, words: Pick<EntryWords, 'about' | 'another'>): string {
-    return fill(words.about, { who: [about.relationship, about.name].filter(Boolean).join(', ') || words.another });
+    return fill(words.about, { who: whoText(about.relationship, about.name) || words.another });
 }
 
 /** Whether a problem is an active one of the patient: it is the patient's, and has no date of resolution. */

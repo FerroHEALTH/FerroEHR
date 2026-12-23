@@ -619,9 +619,9 @@ h_ehr() {
 
 # The example composition of the template `template`, as the server makes it.
 h_example() {
-  local template="$1"
+  local template="$1" level="${2:-required}"
   curl -s -u "$BASIC" -H 'Accept: application/json' \
-    "$H1$HB/definition/template/adl1.4/$(jq -rn --arg t "$template" '$t|@uri')/example"
+    "$H1$HB/definition/template/adl1.4/$(jq -rn --arg t "$template" '$t|@uri')/example?detail_level=$level"
 }
 
 # The placeholder composer naming the professional `who` (`p:<user>`) by the
@@ -1802,7 +1802,7 @@ hospital_viewer_records() {
 h_commit_values() {
   local name="$1" ehr="$2" body="$3"
   h_call 1 p:carla POST "/ehr/$ehr/composition" "$(h_composed p:carla "$body")" TREAT
-  h_assert_code 201 "the composition $name: $(jq -c '[.message, .validationErrors] | tostring[0:300]' <<<"$H_BODY" 2>/dev/null)"
+  h_assert_code 201 "the composition $name: $(jq -c '[.message, .detail, .validationErrors] | tostring[0:300]' <<<"$H_BODY" 2>/dev/null)"
   hv_set "$name" "$(h_version)"
 }
 
@@ -1852,21 +1852,23 @@ hospital_viewer_entries() {
     | .math_function = {_type:"DV_CODED_TEXT",value:"mean",
         defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:"146"}}
     | (.data.items[] | select(.archetype_node_id == "at0004") | .value.magnitude) = 90)' <<<"$pulse")"
-  h_commit_values c_entry_foetus "$ehr" "$(jq -c '.content[0].subject = {_type:"PARTY_RELATED",
+  h_commit_values c_entry_foetus "$ehr" "$(jq -c '.content[0].subject = {_type:"PARTY_RELATED",name:"Foetus 1",
       relationship:{_type:"DV_CODED_TEXT",value:"foetus",
         defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:"3"}}}
     | .content[0].data.events[0] |= (._type = "POINT_EVENT" | del(.math_function, .width, .sample_count)
       | .time.value = (now - 60 | todate)
       | (.data.items[] | select(.archetype_node_id == "at0004") | .value.magnitude) = 140)' <<<"$pulse")"
 
-  order="$(h_example ferroehr_probe_medication_order.v1)"
+  # A required example leaves out what the template makes optional.
+  order="$(h_example "ferroehr_probe_medication_order.v1" medium)"
   for named in kept cancelled; do
     h_commit_values "c_order_$named" "$ehr" "$(jq -c --arg n "Synthetic $named" \
-      '(.. | objects | select(.archetype_node_id? == "at0070") | .value) = {_type:"DV_TEXT",value:$n}' <<<"$order")"
+      '(.. | objects | select(.archetype_node_id? == "at0002") | .items) = [{_type:"ELEMENT",
+        archetype_node_id:"at0070",name:{_type:"DV_TEXT",value:"Medication item"},value:{_type:"DV_TEXT",value:$n}}]' <<<"$order")"
   done
-  action="$(h_example ferroehr_probe_cancelled_action.v1 | jq -c --arg id "$(hv c_order_cancelled)" '
-    .content |= .[0:1] | .content[0].time.value = (now - 30 | todate)
-    | .content[0].ism_transition = {_type:"ISM_TRANSITION",archetype_node_id:"at0003",name:{_type:"DV_TEXT",value:"Planned"},
+  action="$(h_example ferroehr_probe_cancelled_action.v1 medium | jq -c --arg id "$(hv c_order_cancelled)" '
+    .content |= .[0:1] | del(.content[0].description.items) | .content[0].time.value = (now - 30 | todate)
+    | .content[0].ism_transition = {_type:"ISM_TRANSITION",
         current_state:{_type:"DV_CODED_TEXT",value:"cancelled",
           defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:"528"}},
         careflow_step:{_type:"DV_CODED_TEXT",value:"Planned",

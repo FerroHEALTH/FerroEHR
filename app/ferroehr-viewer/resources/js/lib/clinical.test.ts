@@ -129,6 +129,9 @@ describe('where an order stands', () => {
         expect(isActiveProblem({ ...problem, about: null })).toBe(true);
         const words = { about: 'About {who}, not the patient', another: 'another person' };
         expect(aboutText(about, words)).toBe('About foetus, not the patient');
+        expect(aboutText({ relationship: 'foetus', name: 'Foetus 1' }, words)).toBe(
+            'About foetus (Foetus 1), not the patient',
+        );
         expect(aboutText({ relationship: null, name: null }, words)).toBe('About another person, not the patient');
     });
 });

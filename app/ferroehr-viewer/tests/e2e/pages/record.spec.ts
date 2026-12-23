@@ -16,7 +16,7 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByText('NEWS2 score 5', { exact: false })).toBeVisible();
     await expect(page.getByText('38.6', { exact: true })).toBeVisible();
     await expect(page.getByText('Your view is logged')).toBeVisible();
-    await expect(page.getByText('About foetus, not the patient')).toBeVisible();
+    await expect(page.getByText('About foetus (Foetus 1), not the patient')).toBeVisible();
     await expect(page.getByText('Naproxen 250 mg')).toBeHidden();
     await capture(page, 'record-summary');
 });

@@ -370,13 +370,18 @@ function moment(value: unknown, how: ReadingWords): string {
     return accurate(data, bounded(data, whole ? how.when(text) : text), how.by.magnitude);
 }
 
+/** A party as "foetus (Foetus 1)": the relationship to the patient, and the name behind it. */
+export function whoText(relationship: string | null, name: string | null): string {
+    return relationship && name ? `${relationship} (${name})` : (relationship ?? name ?? '');
+}
+
 /** A party by its name, its identifier or its reference, with its relationship to the patient. */
 function party(value: unknown, words: EntryWords): string {
     const data = node(value);
     if (!data) return '';
     if (data._type === 'PARTY_SELF') return words.patient;
     const name = at(data, 'name') ?? at(list(data.identifiers)[0], 'id') ?? at(data, 'external_ref', 'id', 'value');
-    return [at(data, 'relationship', 'value'), name].filter(Boolean).join(', ');
+    return whoText(at(data, 'relationship', 'value'), name);
 }
 
 /**

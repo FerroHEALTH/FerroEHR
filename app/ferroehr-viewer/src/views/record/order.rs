@@ -129,7 +129,7 @@ impl Steps {
             let Some(uid) = order.composition.as_deref().map(object_of) else {
                 continue;
             };
-            let steps = self.of.get(uid).map(Vec::as_slice).unwrap_or_default();
+            let steps = self.of.get(uid).map_or_default(Vec::as_slice);
             let alone = held.get(uid).is_some_and(|count| *count == 1);
             // The name predicate of the instruction's path, where one order alone has that name.
             let predicate = order.instruction.as_ref().and_then(|name| {

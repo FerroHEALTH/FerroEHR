@@ -106,7 +106,12 @@ function pulse(rate: number, type: string, said: object, held: object = {}): obj
 
 /** Invented entries: a foetus's pulse, a mean over a day and a cancelled medication. */
 const entries = [
-    pulse(140, 'POINT_EVENT', {}, { subject: { _type: 'PARTY_RELATED', relationship: term('3', 'foetus') } }),
+    pulse(
+        140,
+        'POINT_EVENT',
+        {},
+        { subject: { _type: 'PARTY_RELATED', name: 'Foetus 1', relationship: term('3', 'foetus') } },
+    ),
     pulse(82, 'INTERVAL_EVENT', {
         width: { _type: 'DV_DURATION', value: 'PT24H' },
         math_function: term('146', 'mean'),

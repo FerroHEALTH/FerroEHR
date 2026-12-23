@@ -417,7 +417,7 @@ describe('what an entry says around its values', () => {
             workflow_id: { id: { value: 'example-workflow' } },
         };
         expect(said(entry)).toEqual({
-            'Information from': 'mother, Robin Sample',
+            'Information from': 'mother (Robin Sample)',
             interpreter: 'Lee Example | face-to-face',
             Guideline: 'example-guideline',
             Workflow: 'example-workflow',

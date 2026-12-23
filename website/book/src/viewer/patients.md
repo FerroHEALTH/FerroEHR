@@ -182,7 +182,8 @@ Results tab.
 
 An entry can be about another person than the patient, such as a foetus or a
 donor (RM 1.2.0 `ENTRY.subject`); it is never the patient's vital sign, and
-every list marks it "About foetus, not the patient". An interval event gives a
+every list marks it "About foetus (Foetus 1), not
+the patient". An interval event gives a
 sum over its width, such as a mean over a day
 (`INTERVAL_EVENT.math_function` and `width`). The strip takes the latest actual
 value among the ten latest readings, and only without one the latest interval,

@@ -62,6 +62,7 @@ type Rows = { columns: unknown[]; rows: unknown[][] };
 /** A relative of the patient, whom an entry of the record can be about (RM 1.2.0 `ENTRY.subject`). */
 const FOETUS = {
     _type: 'PARTY_RELATED',
+    name: 'Foetus 1',
     relationship: {
         _type: 'DV_CODED_TEXT',
         value: 'foetus',

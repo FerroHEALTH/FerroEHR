@@ -25,7 +25,7 @@ test('an entry says whose it is, what its value sums up and whether it was done'
     await page.goto(
         '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/5b6c7d8e-4f5a-4b6c-9d0e-2f3a4b5c6d7e::example.cdr::1',
     );
-    await expect(page.getByText('About foetus, not the patient').first()).toBeVisible();
+    await expect(page.getByText('About foetus (Foetus 1), not the patient').first()).toBeVisible();
     await expect(page.getByText('Mean over 24 hours', { exact: true })).toBeVisible();
     await expect(page.getByText('Cancelled', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Medication course cancelled')).toBeVisible();
