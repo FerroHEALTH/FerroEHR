@@ -1,0 +1,4 @@
+- **A FLAT or STRUCTURED read names each stored node once.** Three faults of the read, each also in 5.7.0:
+  - An entry, cluster or element whose name its template node constrains stood a second time under the unnamed node of the same archetype. Three problems could read as five, and a client that wrote the document back committed five.
+  - The uid, links, feeder audit and null flavour of an `ELEMENT` that allows several value types stood under the element and again under its value.
+  - Those of an `ELEMENT` with an interval whose bounds have nodes of their own were left out, so an interval recorded with a null flavour was missing from the document. Both formats now carry them, and a commit takes them.

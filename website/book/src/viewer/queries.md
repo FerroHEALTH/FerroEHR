@@ -1,6 +1,29 @@
 # Queries
 
-Queries in the sidebar holds the AQL editor and the stored queries.
+Queries in the sidebar holds the query builder, the AQL editor and the
+stored queries.
+
+## Build
+
+**Build**, at `/queries/build`, writes an AQL query from one operational
+template. Pick the template, then what the query returns: data points (one
+row per value), compositions, a count, or the EHRs that match. The data
+points come from the Web Template the viewer builds from the operational
+template (`GET /definition/template/adl1.4/{template_id}` as
+`application/xml`, ITS-REST 1.1.0 Definition API), the one the composition
+form is built from, each under its archetype root. Add the data points to
+read and the conditions on them, match all or any of the conditions, and
+set the order and the limit.
+
+The AQL beside the form is what **Run** sends with `POST /query/aql`. It
+keeps to the template with `$template`, and every value a condition compares
+is a parameter (`$v1`, `$v2` and on), never text in the AQL. The CDR's own
+parser checks it as it changes, and **Save to the CDR** saves it as a stored
+query, as on the AQL page.
+
+![The query builder with a template, a condition, the AQL it writes and one page of its rows](img/query-build.png)
+
+[The same page in the dark theme](img/query-build-dark.png)
 
 ## AQL
 
@@ -34,6 +57,29 @@ version; the name `aql` is reserved.
 ![The dialog that saves a query as a stored query version](img/save-query.png)
 
 [The same dialog in the dark theme](img/save-query-dark.png)
+
+## Cohort
+
+The cohort page at `/queries/cohort` counts the records that match a list
+of criteria without opening any of them. A criterion is a problem by its
+SNOMED CT concept, with or without its subtypes, a laboratory result above
+a value within a number of days, or an age of at least a number of years.
+The page counts the EHRs after each criterion, so you see how far each one
+narrows the cohort, against every EHR the CDR holds. The value a result is above
+is typed the way your language writes it: `7.5` in English, `7,5` in Dutch. A count below 10
+shows as "fewer than 10", and so does a count the CDR withholds under its
+own small-cell threshold.
+
+A problem and a result are counted with one AQL count over the EHRs, which
+**Show the AQL** shows and **Save as stored query** saves. An EHR holds no
+date of birth, so an age is counted through the CDR's cohort query over its
+`age_band` predicate (`POST /query/cohort`). That query answers only on a
+deployment that binds the predicate, and a cohort with an age is not saved
+as AQL.
+
+![The cohort page with three criteria and the count after each](img/cohort.png)
+
+[The same page in the dark theme](img/cohort-dark.png)
 
 ## Stored queries
 

@@ -16,13 +16,25 @@ import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { DeleteQueryVersion } from '@/components/DeleteQueryVersion';
+import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import { copyQualified, storedHref, written } from '@/lib/stored';
 import type { FrameProps } from '@/types/global';
-import type { Part, StoredListed } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** One stored query of the list, by its latest version (`views::stored::Listed`). */
+type StoredListed = {
+    qualified: string;
+    namespace: string | null;
+    name: string;
+    version: string;
+    versions: number;
+    parameters: string[];
+    saved: string;
+};
 
 /** The page's props (`handlers::stored::index`). */
 type Props = { queries: Part<StoredListed[]> };
@@ -55,7 +67,11 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         {
             id: 'namespace',
             header: t.namespace,
-            cell: ({ row }) => <span className="font-mono text-sm">{row.original.namespace ?? ''}</span>,
+            cell: ({ row }) => (
+                <span className="font-mono text-sm">
+                    <Codes codes={row.original.namespace ? [row.original.namespace] : []} />
+                </span>
+            ),
         },
         {
             id: 'name',
@@ -69,11 +85,13 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         {
             id: 'version',
             header: t.version,
+            meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) => <span className="tabular-nums">{row.original.version}</span>,
         },
         {
             id: 'versions',
             header: () => <span className="block text-right">{t.versions}</span>,
+            meta: { oneLine: true, phone: 'hide' },
             cell: ({ row }) => (
                 <span className="text-muted-foreground block text-right tabular-nums">
                     {number(row.original.versions)}
@@ -83,6 +101,7 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         {
             id: 'parameters',
             header: t.parameters,
+            meta: { phone: 'hide' },
             cell: ({ row }) => (
                 <span className="text-muted-foreground font-mono text-sm">{written(row.original.parameters)}</span>
             ),
@@ -90,9 +109,8 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         {
             id: 'saved',
             header: t.saved,
-            cell: ({ row }) => (
-                <span className="text-muted-foreground whitespace-nowrap">{moment(row.original.saved)}</span>
-            ),
+            meta: { oneLine: true, phone: 'under' },
+            cell: ({ row }) => <span className="text-muted-foreground">{moment(row.original.saved)}</span>,
         },
     ];
 

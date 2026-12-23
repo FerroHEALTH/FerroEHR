@@ -40,7 +40,7 @@ use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use openehr_rm::v1_2::demographic::person::Person;
 use openehr_rm::v1_2::demographic::role::Role;
 
-use crate::cdr::parties::{PartyKind, party_name, text_of};
+use crate::cdr::parties::PartyKind;
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The namespace of a reference to a party of the demographic store.
@@ -50,10 +50,10 @@ const DEMOGRAPHIC: &str = "demographic";
 pub const PART_OF: &str = "Part of";
 
 /// The name of the details element that holds a party's type.
-const TYPE: &str = "Type";
+pub(crate) const TYPE: &str = "Type";
 
 /// The name of the address element.
-const ADDRESS: &str = "Address";
+pub(crate) const ADDRESS: &str = "Address";
 
 /// The archetype of the relationship "part of" writes.
 const RELATIONSHIP: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.generic_relationship.v1";
@@ -72,13 +72,25 @@ pub struct Referred {
 
 impl Referred {
     /// The `PARTY_REF` of the party.
-    fn reference(&self) -> PartyRef {
+    pub(crate) fn reference(&self) -> PartyRef {
         PartyRef {
             namespace: String::from(DEMOGRAPHIC),
             r#type: String::from(self.kind.class()),
             id: ObjectId::HierObjectId(self.uid.clone()),
         }
     }
+}
+
+/// What the form says of the party a party is part of, or of the actor that
+/// performs a role.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PartOf {
+    /// The one the stored party names, whether or not the form can list it.
+    Kept,
+    /// None, chosen as such.
+    Nobody,
+    /// This one.
+    Named(Referred),
 }
 
 /// The parts of a party the form holds.
@@ -90,12 +102,13 @@ pub struct Written {
     pub kind_text: Option<String>,
     /// The issuer of its identifier.
     pub issuer: Option<String>,
-    /// Its identifier; `None` keeps the stored one.
+    /// Its identifier; `None` keeps a person's stored one and removes
+    /// another party's.
     pub identifier: Option<String>,
     /// Its address.
     pub address: Option<String>,
     /// The party it is part of, or for a role the actor that performs it.
-    pub part_of: Option<Referred>,
+    pub part_of: PartOf,
 }
 
 impl std::fmt::Debug for Written {
@@ -114,14 +127,28 @@ pub enum Unwritable {
     /// A role names no actor that performs it (RM `ROLE.performer`).
     #[error("a role names the actor that performs it")]
     NoPerformer,
-    /// The stored party's details are no tree, so the form cannot place its
-    /// type or identifier without dropping what they hold.
-    #[error("the party's details are no item tree")]
-    Details,
+    /// The stored party holds this part in a shape the form cannot write
+    /// without dropping what it holds.
+    #[error("the form cannot carry the party's {0:?}")]
+    Fixed(Field),
+}
+
+/// A part of a stored party, by its field of the form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Field {
+    /// The name.
+    Name,
+    /// The type.
+    KindText,
+    /// The issuer of the identifier, and the identifier.
+    Identifier,
+    /// The address.
+    Address,
 }
 
 /// A plain text.
-fn text(value: &str) -> DvText {
+pub(crate) fn text(value: &str) -> DvText {
     DvText::DvText(DvTextData {
         value: value.to_owned(),
         hyperlink: None,
@@ -133,7 +160,7 @@ fn text(value: &str) -> DvText {
 }
 
 /// An element named `name` holding `value`.
-fn element(node: &str, name: &str, value: DataValue) -> Item {
+pub(crate) fn element(node: &str, name: &str, value: DataValue) -> Item {
     Item::Element(Box::new(Element {
         name: text(name),
         archetype_node_id: node.to_owned(),
@@ -148,7 +175,7 @@ fn element(node: &str, name: &str, value: DataValue) -> Item {
 }
 
 /// A tree named `name` holding `items`.
-fn tree(node: &str, name: &str, items: Vec<Item>) -> ItemStructure {
+pub(crate) fn tree(node: &str, name: &str, items: Vec<Item>) -> ItemStructure {
     ItemStructure::ItemTree(Box::new(ItemTree {
         name: text(name),
         archetype_node_id: node.to_owned(),
@@ -178,7 +205,7 @@ fn identity(name: &str) -> PartyIdentity {
 }
 
 /// The cluster that holds an identifier.
-fn identifier_cluster(issuer: Option<&str>, id: &str) -> Item {
+pub(crate) fn identifier_cluster(issuer: Option<&str>, id: &str) -> Item {
     Item::Cluster(Box::new(Cluster {
         name: text("Identifier"),
         archetype_node_id: String::from(IDENTIFIER),
@@ -200,7 +227,7 @@ fn identifier_cluster(issuer: Option<&str>, id: &str) -> Item {
 }
 
 /// The contact that holds `address`.
-fn contact(address: &str) -> Contact {
+pub(crate) fn contact(address: &str) -> Contact {
     Contact {
         name: text("Contact"),
         archetype_node_id: String::from("at0200"),
@@ -226,7 +253,7 @@ fn contact(address: &str) -> Contact {
 }
 
 /// The relationship "part of" from `source` to `target`.
-fn part_of(source: &Referred, target: &Referred) -> PartyRelationship {
+pub(crate) fn part_of(source: &Referred, target: &Referred) -> PartyRelationship {
     PartyRelationship {
         name: text(PART_OF),
         archetype_node_id: String::from(RELATIONSHIP),
@@ -302,194 +329,13 @@ pub fn new_party(kind: PartyKind, written: &Written) -> Result<Party, Unwritable
             details,
             relationships: None,
             time_validity: None,
-            performer: written
-                .part_of
-                .as_ref()
-                .ok_or(Unwritable::NoPerformer)?
-                .reference(),
+            performer: match &written.part_of {
+                PartOf::Named(actor) => actor.reference(),
+                PartOf::Kept | PartOf::Nobody => return Err(Unwritable::NoPerformer),
+            },
             capabilities: None,
         })),
     })
-}
-
-/// The parts of a stored party the form writes into.
-struct Editable<'a> {
-    identities: &'a mut NonEmptyVec<PartyIdentity>,
-    contacts: &'a mut Option<NonEmptyVec<Contact>>,
-    details: &'a mut Option<ItemStructure>,
-    relationships: &'a mut Option<NonEmptyVec<PartyRelationship>>,
-    performer: Option<&'a mut PartyRef>,
-}
-
-/// The parts of `party` the form writes into.
-fn editable(party: &mut Party) -> Editable<'_> {
-    macro_rules! actor {
-        ($actor:expr) => {
-            Editable {
-                identities: &mut $actor.identities,
-                contacts: &mut $actor.contacts,
-                details: &mut $actor.details,
-                relationships: &mut $actor.relationships,
-                performer: None,
-            }
-        };
-    }
-    match party {
-        Party::Person(person) => actor!(person),
-        Party::Organisation(organisation) => actor!(organisation),
-        Party::Group(group) => actor!(group),
-        Party::Agent(agent) => actor!(agent),
-        Party::Role(role) => Editable {
-            identities: &mut role.identities,
-            contacts: &mut role.contacts,
-            details: &mut role.details,
-            relationships: &mut role.relationships,
-            performer: Some(&mut role.performer),
-        },
-    }
-}
-
-/// The top-level items of the details tree of a party, made when it has no
-/// details.
-fn detail_items(details: &mut Option<ItemStructure>) -> Result<&mut Vec<Item>, Unwritable> {
-    let structure = details.get_or_insert_with(|| tree("at0100", "Details", Vec::new()));
-    match structure {
-        ItemStructure::ItemTree(tree) => Ok(tree.items.get_or_insert_with(Vec::new)),
-        _ => Err(Unwritable::Details),
-    }
-}
-
-/// Whether `item` is the element named `name`.
-fn named(item: &Item, name: &str) -> bool {
-    matches!(item, Item::Element(element) if text_of(&element.name) == name)
-}
-
-/// The first `DV_IDENTIFIER` among `items` and the clusters they hold.
-fn first_identifier(items: &mut [Item]) -> Option<&mut DvIdentifier> {
-    items.iter_mut().find_map(|item| match item {
-        Item::Element(element) => match element.value.as_deref_mut() {
-            Some(DataValue::DvIdentifier(identifier)) => Some(identifier),
-            _ => None,
-        },
-        Item::Cluster(cluster) => first_identifier(&mut cluster.items),
-    })
-}
-
-/// Writes the type: sets the `Type` element, adds one, or removes it.
-fn write_type(items: &mut Vec<Item>, kind_text: Option<&str>) {
-    let at = items.iter().position(|item| named(item, TYPE));
-    match (at, kind_text) {
-        (Some(at), Some(value)) => {
-            if let Some(Item::Element(element)) = items.get_mut(at) {
-                element.value = Some(Box::new(DataValue::DvText(text(value))));
-            }
-        }
-        (Some(at), None) => drop(items.remove(at)),
-        (None, Some(value)) => items.push(element("at0110", TYPE, DataValue::DvText(text(value)))),
-        (None, None) => {}
-    }
-}
-
-/// Writes the address into the first address of the first contact, or adds
-/// a contact that holds it.
-fn write_address(contacts: &mut Option<NonEmptyVec<Contact>>, address: &str) {
-    let value = || Some(Box::new(DataValue::DvText(text(address))));
-    let held = contacts.as_mut().and_then(|contacts| {
-        contacts.iter_mut().find_map(|contact| {
-            contact
-                .addresses
-                .iter_mut()
-                .find_map(|stored| match &mut stored.details {
-                    ItemStructure::ItemTree(tree) => tree
-                        .items
-                        .iter_mut()
-                        .flatten()
-                        .find(|item| named(item, ADDRESS)),
-                    _ => None,
-                })
-        })
-    });
-    if let Some(Item::Element(element)) = held {
-        element.value = value();
-        return;
-    }
-    match contacts {
-        Some(contacts) => contacts.push(contact(address)),
-        None => *contacts = Some(NonEmptyVec::of(contact(address))),
-    }
-}
-
-/// Writes "part of": points the relationship at `target`, adds it, or
-/// removes it when `target` is `None`.
-fn write_part_of(
-    relationships: &mut Option<NonEmptyVec<PartyRelationship>>,
-    source: &Referred,
-    target: Option<&Referred>,
-) {
-    let mut held: Vec<PartyRelationship> = relationships.take().map_or_else(Vec::new, Vec::from);
-    let at = held
-        .iter()
-        .position(|relationship| text_of(&relationship.name) == PART_OF);
-    match (at, target) {
-        (Some(at), Some(target)) => {
-            if let Some(relationship) = held.get_mut(at) {
-                relationship.target = target.reference();
-            }
-        }
-        (Some(at), None) => drop(held.remove(at)),
-        (None, Some(target)) => held.push(part_of(source, target)),
-        (None, None) => {}
-    }
-    *relationships = NonEmptyVec::new(held).ok();
-}
-
-/// Writes `written` into the stored `party` whose container is `source`,
-/// keeping every part the form does not hold.
-///
-/// # Errors
-/// Returns [`Unwritable::Details`] when the type or the identifier has to
-/// go into details that are no tree, and [`Unwritable::NoPerformer`] when a
-/// role would lose its performer.
-pub fn edited(mut party: Party, source: &Referred, written: &Written) -> Result<Party, Unwritable> {
-    let rename = party_name(&party) != written.name;
-    let held = editable(&mut party);
-    if rename {
-        let first = held.identities.iter_mut().next();
-        if let Some(first) = first {
-            *first = PartyIdentity {
-                details: identity(&written.name).details,
-                ..first.clone()
-            };
-        }
-    }
-    let items = detail_items(held.details)?;
-    write_type(items, written.kind_text.as_deref());
-    if let Some(identifier) = &written.identifier {
-        match first_identifier(items) {
-            Some(stored) => {
-                stored.id.clone_from(identifier);
-                stored.issuer.clone_from(&written.issuer);
-            }
-            None => items.push(identifier_cluster(written.issuer.as_deref(), identifier)),
-        }
-    }
-    if items.is_empty() {
-        *held.details = None;
-    }
-    if let Some(address) = &written.address {
-        write_address(held.contacts, address);
-    }
-    match held.performer {
-        Some(performer) => {
-            *performer = written
-                .part_of
-                .as_ref()
-                .ok_or(Unwritable::NoPerformer)?
-                .reference();
-        }
-        None => write_part_of(held.relationships, source, written.part_of.as_ref()),
-    }
-    Ok(party)
 }
 
 impl Cdr {
@@ -548,22 +394,11 @@ impl Cdr {
 #[cfg(test)]
 mod tests {
     use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
-    use openehr_its::rest::generated::query::ResultSet;
     use openehr_rm::v1_2::demographic::party::Party;
 
-    use super::{PART_OF, Referred, Unwritable, Written, edited, new_party};
-    use crate::cdr::parties::{PartyKind, elements, identifier, parts, party_name, text_of};
-    use crate::cdr::party::parties;
-
-    /// The invented party at `row` of the list fixture.
-    fn stored(row: usize) -> Party {
-        let set: ResultSet =
-            serde_json::from_str(include_str!("../../tests/fixtures/cdr/parties.json"))
-                .expect("the fixture is a result set");
-        parties(&set)
-            .expect("every row is a party")
-            .swap_remove(row)
-    }
+    use super::{PartOf, Referred, Unwritable, Written, new_party};
+    use crate::cdr::parties::{PartyKind, elements, identifier, parts, text_of};
+    use crate::cdr::party_name::party_name;
 
     fn referred(uid: &str, kind: PartyKind) -> Referred {
         Referred {
@@ -579,7 +414,7 @@ mod tests {
             issuer: Some(String::from("acme.unit")),
             identifier: Some(String::from("W5")),
             address: Some(String::from("Building B, floor 5")),
-            part_of: Some(referred(
+            part_of: PartOf::Named(referred(
                 "1f00aa00-0000-4000-8000-000000000001",
                 PartyKind::Organisation,
             )),
@@ -629,87 +464,11 @@ mod tests {
             new_party(
                 PartyKind::Role,
                 &Written {
-                    part_of: None,
+                    part_of: PartOf::Nobody,
                     ..written()
                 }
             ),
             Err(Unwritable::NoPerformer)
         );
-    }
-
-    #[test]
-    fn an_edit_writes_the_form_and_keeps_the_rest() {
-        let ward = stored(1);
-        let source = referred("1f00aa00-0000-4000-8000-000000000002", PartyKind::Group);
-        let target = referred(
-            "1f00aa00-0000-4000-8000-000000000006",
-            PartyKind::Organisation,
-        );
-        let changed = edited(
-            ward.clone(),
-            &source,
-            &Written {
-                name: String::from("Ward 4"),
-                kind_text: Some(String::from("Day unit")),
-                issuer: Some(String::from("acme.unit")),
-                identifier: None,
-                address: Some(String::from("Building C")),
-                part_of: Some(target),
-            },
-        )
-        .expect("the ward is written");
-        let (before, after) = (parts(&ward), parts(&changed));
-        assert_eq!(
-            after.identities, before.identities,
-            "an unchanged name keeps its identity"
-        );
-        assert!(detail(&changed, "Type").is_some_and(|value| value.contains("Day unit")));
-        assert_eq!(
-            after.details.and_then(identifier).map(|found| found.id),
-            Some(String::from("W4")),
-            "no identifier keeps the stored one"
-        );
-        assert_eq!(after.languages, before.languages);
-        assert_eq!(after.relationships.len(), before.relationships.len());
-        let part_of = after
-            .relationships
-            .iter()
-            .find(|relationship| text_of(&relationship.name) == PART_OF)
-            .expect("a part of");
-        assert_eq!(
-            crate::cdr::parties::id_text(&part_of.target.id),
-            "1f00aa00-0000-4000-8000-000000000006"
-        );
-        let addresses = format!("{:?}", after.contacts);
-        assert!(addresses.contains("Building C") && addresses.contains("+31 20 555 0104"));
-    }
-
-    #[test]
-    fn an_edit_renames_and_drops_the_type_and_part_of_it_no_longer_holds() {
-        let ward = stored(1);
-        let source = referred("1f00aa00-0000-4000-8000-000000000002", PartyKind::Group);
-        let changed = edited(
-            ward,
-            &source,
-            &Written {
-                name: String::from("Ward 4 east"),
-                kind_text: None,
-                issuer: None,
-                identifier: None,
-                address: None,
-                part_of: None,
-            },
-        )
-        .expect("the ward is written");
-        assert_eq!(party_name(&changed), "Ward 4 east");
-        assert!(detail(&changed, "Type").is_none());
-        let after = parts(&changed);
-        assert!(
-            !after
-                .relationships
-                .iter()
-                .any(|relationship| text_of(&relationship.name) == PART_OF)
-        );
-        assert_eq!(after.relationships.len(), 3);
     }
 }

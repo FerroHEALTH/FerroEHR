@@ -19,6 +19,7 @@ use openehr_rm::prelude::ItemTag;
 
 use ferroehr::ids::EhrId;
 use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::ehr::tags::tags_state;
 
 use ferroehr::versioning::object_version_id::parse_uid_based_id;
 
@@ -180,10 +181,10 @@ pub(crate) async fn persist(
     let container_uid = container_uid(version_uid)?;
     let mut stored = StoredItemTags::default();
     if let Some(tags) = object_tags {
-        stored.object = Some(write(state, target, container_uid, tags).await?);
+        stored.object = Some(write(state, target, container_uid, tags, None).await?);
     }
     if let Some(tags) = version_tags {
-        stored.version = Some(write(state, target, version_uid.to_owned(), tags).await?);
+        stored.version = Some(write(state, target, version_uid.to_owned(), tags, None).await?);
     }
     Ok(stored)
 }
@@ -210,12 +211,14 @@ fn container_uid(version_uid: &str) -> Result<String, RestError> {
 }
 
 /// Replaces one target's `ITEM_TAG` list through the service seam its resource
-/// family owns.
+/// family owns, with `if_match` only over the list it names. The wrapper
+/// headers pass none: the `If-Match` beside them names the content's version.
 async fn write(
     state: &AppState,
     target: TagTarget,
     uid: String,
     tags: Vec<UpdateItemTag>,
+    if_match: Option<&str>,
 ) -> Result<Vec<ItemTag>, RestError> {
     let uid = parse_uid_based_id(&uid)?;
     Ok(match target {
@@ -225,11 +228,30 @@ async fn write(
         } => {
             state
                 .backend()
-                .target_tags_replace(ehr_id, uid, target_type, tags)
+                .target_tags_replace(ehr_id, uid, target_type, tags, if_match)
                 .await?
         }
-        TagTarget::Party(kind) => state.backend().party_tags_update(kind, uid, tags).await?,
+        TagTarget::Party(kind) => {
+            state
+                .backend()
+                .party_tags_update(kind, uid, tags, if_match)
+                .await?
+        }
     })
+}
+
+/// Answers a dedicated `ITEM_TAG` read of one target: `200` with its list, and
+/// the state of the list as the `ETag` a later update may name in `If-Match`.
+pub(crate) fn listed(headers: &HeaderMap, tags: &[ItemTag]) -> Response {
+    let mut resp = crate::negotiate::body::respond(
+        headers,
+        StatusCode::OK,
+        &openehr_its::json::to_canonical_value(&tags),
+    );
+    if resp.status() == StatusCode::OK {
+        crate::negotiate::resource::set_etag(&mut resp, &tags_state(tags));
+    }
+    resp
 }
 
 /// Answers a dedicated `ITEM_TAG` update operation (`composition_tags_update`,
@@ -237,10 +259,15 @@ async fn write(
 /// replaces the target's list through [`write()`], and answers `200` with the
 /// stored list on `Prefer: return=representation`, `204` when `Prefer` is
 /// missing or `return=minimal` (overview §Prefer, `person_tags_update.yaml`).
+/// The answer carries the new list's `ETag`.
+///
+/// NOTE: `person_tags_update.yaml` names no `If-Match`, and ITS-REST 1.1.0 overview, "If-Match and
+/// accidental overwrites", asks a service to honour one it receives; without it the write is unconditional.
 ///
 /// # Errors
 /// The body rejections [`crate::overview::negotiate::decode::typed_json`]
-/// states, a `400` for a malformed `uid`, and the service refusals.
+/// states, a `400` for a malformed `uid`, a `412` for an `If-Match` that does
+/// not name the stored list, and the service refusals.
 pub(crate) async fn replace(
     state: &AppState,
     target: TagTarget,
@@ -249,13 +276,16 @@ pub(crate) async fn replace(
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
     let body = crate::overview::negotiate::decode::typed_json(h, &parts.body, "JSON array body")?;
-    let tags = write(state, target, uid, body).await?;
-    Ok(crate::overview::negotiate::prefer::write_collection(
+    let if_match = crate::overview::version_id::if_match(h);
+    let tags = write(state, target, uid, body, if_match.as_deref()).await?;
+    let mut resp = crate::overview::negotiate::prefer::write_collection(
         h,
         StatusCode::NO_CONTENT,
         StatusCode::OK,
         &openehr_its::json::to_canonical_value(&tags),
-    ))
+    );
+    crate::negotiate::resource::set_etag(&mut resp, &tags_state(&tags));
+    Ok(resp)
 }
 
 /// Echoes stored `ITEM_TAG` lists onto a response: "Servers MAY include the

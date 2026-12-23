@@ -31,3 +31,8 @@ export const versions: typeof en.versions = {
     back: 'Terug naar de compositie',
     noChange: 'De twee versies leggen dezelfde waarden vast.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    versions: 'Versies',
+};

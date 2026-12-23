@@ -17,7 +17,8 @@
 #
 # The parsing lives in artifacthub-changes.awk beside this file. CHANGELOG names
 # another file to read, such as the scripts/release/changelog.sh --preview
-# output with the changelog.d/ fragments folded into [Unreleased].
+# output with the changelog.d/ fragments folded into [Unreleased], which is what
+# scripts/release/chart-annotations.sh hands it for a pre-release.
 #
 # Emits `artifacthub.io/changes` and, when the section has a `### Security`
 # subsection, `artifacthub.io/containsSecurityUpdates: "true"`.

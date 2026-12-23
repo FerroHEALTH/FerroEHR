@@ -12,7 +12,9 @@ use std::collections::BTreeMap;
 use http::Method;
 use openehr_its::rest::client::Request;
 use openehr_its::rest::generated::definition::{QueryList, TemplateList};
+use serde::{Deserialize, Serialize};
 
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// Every EHR the CDR holds.
@@ -32,18 +34,19 @@ pub const COMMITTED: &str = "SELECT COUNT(v/uid/value) FROM EHR e CONTAINS VERSI
      AND v/commit_audit/time_committed/value <= $to";
 
 impl Cdr {
-    /// Runs the count `aql` with `parameters` and reads its one cell.
+    /// Runs the count `aql` over `scope` with `parameters` and reads its one cell.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when the result set is not one row of one
     /// whole number, and the errors of the call.
-    pub async fn count<K: serde::Serialize>(
+    pub async fn count<K: AsRef<str> + Ord>(
         &self,
         credential: &Credential,
+        scope: Scope,
         aql: &str,
         parameters: &BTreeMap<K, String>,
     ) -> Result<u64, CdrError> {
-        let set = self.query(credential, aql, parameters).await?;
+        let set = self.query(credential, scope, aql, parameters).await?;
         match set.rows.as_slice() {
             [row] => match row.as_slice() {
                 [cell] => cell.as_u64().ok_or(CdrError::Shape),
@@ -53,22 +56,24 @@ impl Cdr {
         }
     }
 
-    /// Lists the operational templates of `kind`, `adl1.4` or `adl2`
-    /// (`GET {api}definition/template/{kind}`).
+    /// Lists the operational templates of `adl`
+    /// (`GET {api}definition/template/{adl}`).
     ///
     /// # Errors
     /// Returns the errors of the call.
     pub async fn templates(
         &self,
         credential: &Credential,
-        kind: TemplateKind,
+        adl: Adl,
     ) -> Result<TemplateList, CdrError> {
-        let path = match kind {
-            TemplateKind::Adl14 => "/definition/template/adl1.4",
-            TemplateKind::Adl2 => "/definition/template/adl2",
-        };
-        self.send(Request::new(Method::GET, path.to_owned()), credential)
-            .await
+        self.send(
+            Request::new(
+                Method::GET,
+                format!("/definition/template/{}", adl.segment()),
+            ),
+            credential,
+        )
+        .await
     }
 
     /// Lists every stored query version (`GET {api}definition/query`).
@@ -84,13 +89,37 @@ impl Cdr {
     }
 }
 
-/// The two template formats the Definition API lists.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TemplateKind {
-    /// Operational templates of ADL 1.4.
+/// The ADL release of a template or an archetype, which names its part of
+/// the Definition API.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Adl {
+    /// ADL 1.4.
+    #[serde(rename = "1.4")]
     Adl14,
-    /// Operational templates of ADL 2.
+    /// ADL 2.
+    #[serde(rename = "2")]
     Adl2,
+}
+
+impl Adl {
+    /// The release `text` names, `None` for any other text.
+    #[must_use]
+    pub fn of(text: &str) -> Option<Self> {
+        match text {
+            "1.4" => Some(Self::Adl14),
+            "2" => Some(Self::Adl2),
+            _ => None,
+        }
+    }
+
+    /// The release's segment of a Definition API path, `adl1.4` or `adl2`.
+    #[must_use]
+    pub const fn segment(self) -> &'static str {
+        match self {
+            Self::Adl14 => "adl1.4",
+            Self::Adl2 => "adl2",
+        }
+    }
 }
 
 #[cfg(test)]

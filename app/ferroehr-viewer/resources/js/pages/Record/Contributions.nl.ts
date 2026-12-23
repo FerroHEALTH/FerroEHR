@@ -12,6 +12,7 @@ export const contributions: typeof en.contributions = {
     series: 'Bijdragen',
     summary: '{count} bijdragen in de laatste {days} dagen, per dag van vastleggen.',
     caption: 'De bijdragen van de laatste 30 dagen, nieuwste eerst',
+    commitSeveral: 'Meerdere wijzigingen vastleggen',
     filter: 'Bijdragen filteren…',
     changeColumn: 'Wijziging',
     contribution: 'Bijdrage',
@@ -37,4 +38,9 @@ export const contributions: typeof en.contributions = {
         attestation: 'Bevestiging',
         unknown: 'Onbekend',
     } as Record<string, string>,
+};
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    contributions: 'Bijdragen',
 };

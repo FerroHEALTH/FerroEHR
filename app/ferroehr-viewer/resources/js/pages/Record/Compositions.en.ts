@@ -16,9 +16,23 @@ export const compositions = {
     copyUid: 'Copy version id',
     copied: 'The version id is on the clipboard.',
     clear: 'Clear filter',
-    none: 'This record holds no composition yet.',
+    none: 'The CDR returned no composition.',
     noMatch: 'No composition matches these filters.',
     newComposition: 'New composition',
     unnamed: 'Unnamed',
     count: { one: '{count} composition', other: '{count} compositions' },
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    compositions: 'Compositions',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        compositions: typeof compositions;
+    }
+    interface PageNav {
+        compositions: string;
+    }
+}

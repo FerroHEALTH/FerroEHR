@@ -19,7 +19,12 @@ export const medication: typeof en.medication = {
     between: '{start} tot {stop}',
     from: 'Vanaf {start}',
     until: 'Tot {stop}',
-    none: 'Geen medicatieopdracht vastgelegd.',
+    none: 'Het CDR gaf geen medicatieopdracht terug.',
     unnamed: 'Zonder naam',
     source: 'Gelezen uit openEHR-EHR-INSTRUCTION.medication_order.v3. Een gestopte opdracht houdt haar rij.',
+};
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    medication: 'Medicatie',
 };

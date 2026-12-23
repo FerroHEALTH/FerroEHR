@@ -326,7 +326,11 @@ fn error_kind(body: &str) -> Value {
 /// The `(action, principal, emergency)` of every stored record whose
 /// resource is `resource`, `emergency` whether it rested on an emergency
 /// justification, polled until `expected` have landed.
-async fn trail(pool: &PgPool, resource: &str, expected: usize) -> Vec<(String, String, bool)> {
+pub(crate) async fn trail(
+    pool: &PgPool,
+    resource: &str,
+    expected: usize,
+) -> Vec<(String, String, bool)> {
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     loop {
         let rows: Vec<(String, Option<String>, bool)> = sqlx::query_as(

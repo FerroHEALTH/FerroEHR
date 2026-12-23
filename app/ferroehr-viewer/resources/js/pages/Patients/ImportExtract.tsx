@@ -147,9 +147,7 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                         {current ? (
                             <Card>
                                 <CardHeader>
-                                    <CardTitle>
-                                        <h2>{t.checked.title}</h2>
-                                    </CardTitle>
+                                    <CardTitle>{t.checked.title}</CardTitle>
                                     <CardDescription>
                                         {fill(t.checked.compositions, { count: number(check.compositions) })}
                                     </CardDescription>
@@ -174,8 +172,8 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                                         <TableBody>
                                             {rows.map((row) => (
                                                 <TableRow key={row.id}>
-                                                    <TableCell className="whitespace-normal">{row.check}</TableCell>
-                                                    <TableCell className="whitespace-normal">
+                                                    <TableCell>{row.check}</TableCell>
+                                                    <TableCell>
                                                         <StatusBadge tone={row.failed === null ? 'ok' : 'bad'}>
                                                             {row.failed ?? t.checked.pass}
                                                         </StatusBadge>
@@ -190,9 +188,7 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                     </div>
                     <Card className="min-w-0 flex-[2_1_18rem]">
                         <CardHeader>
-                            <CardTitle>
-                                <h2>{t.how}</h2>
-                            </CardTitle>
+                            <CardTitle>{t.how}</CardTitle>
                         </CardHeader>
                         <CardContent>
                             <Stepper

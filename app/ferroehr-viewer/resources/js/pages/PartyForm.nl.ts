@@ -19,11 +19,13 @@ export const partyForm: typeof en.partyForm = {
     identifier: 'Identificatie',
     identifierPlaceholder: 'W5',
     identifierKept: 'Laat leeg om de opgeslagen identificatie te houden.',
+    fixed: 'Deze partij bewaart dit in een vorm die deze pagina niet kan wijzigen, dus het blijft zoals het is.',
     address: 'Adres',
     addressPlaceholder: 'Gebouw, verdieping',
     partOf: 'Onderdeel van',
     performer: 'Uitgevoerd door',
-    none: 'Geen',
+    searchPartOf: 'Zoek een organisatie op naam of identificatie',
+    searchPerformer: 'Zoek wie haar uitvoert op naam of identificatie',
     unnamed: 'Geen naam',
     create: 'Partij aanmaken',
     save: 'Versie {version} opslaan',
@@ -32,9 +34,23 @@ export const partyForm: typeof en.partyForm = {
         name: 'Geef de partij een naam.',
         nameLength: 'Een naam bevat hoogstens 200 tekens.',
         kind: 'Kies de soort partij.',
-        partOf: 'Kies de partij uit de lijst.',
-        performer: 'Een rol noemt de persoon die haar uitvoert.',
+        fixed: 'Deze pagina kan dit voor deze partij niet wijzigen.',
+        partOf: 'Kies de partij uit wat een zoekopdracht vindt.',
+        performer: 'Een rol noemt wie haar uitvoert.',
         version: 'Laad het formulier opnieuw om de nieuwste versie te bewerken.',
         stale: 'Iemand heeft een nieuwere versie opgeslagen sinds u het formulier opende. Laad het opnieuw om die versie te bewerken.',
     } as Record<string, string>,
+};
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    editParty: 'Bewerken',
+    newParty: 'Nieuwe partij',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    partOfRefused: 'Het CDR heeft de partij aangemaakt maar weigerde het onderdeel van. Kies het hier opnieuw.',
+    partyCreated: 'Het CDR heeft de partij aangemaakt.',
+    partySaved: 'Het CDR heeft de nieuwe versie van de partij opgeslagen.',
 };

@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/distroless-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-13T00:00:00Z",
-  "version": 18,
+  "timestamp": "2026-12-23T00:00:00Z",
+  "version": 19,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -2877,6 +2877,52 @@
       "status": "affected",
       "impact_statement": "https://security-tracker.debian.org/tracker/CVE-2026-148716 and GLIBC-SA-2026-0037: with the resolver option RES_NOAAAA set, the stub resolver's internal __res_noaaaa leaves its result length unset when a DNS response is malformed, so a crafted response from a compromised DNS server can make the process read past the response buffer and crash; the bytes it reads are not returned to the caller (glibc 2.36 and later; trixie: 2.41-12+deb13u5 and +deb13u6 unfixed, no DSA, minor issue). Both programs resolve the host names in their configuration (the database host, the OpenID issuer, outbound HTTP endpoints) through getaddrinfo, which each imports on amd64 and arm64 alike (objdump -T on the binaries of the :main images of 2026-12-13), so a lookup reaches the stub resolver. RES_NOAAAA is set only by an options no-aaaa line in /etc/resolv.conf or a no-aaaa entry in the RES_OPTIONS environment variable. Neither program sets it: each imports __res_init, which rereads that configuration, but none of __res_state, res_ninit, setenv or putenv, so it can change neither the resolver options nor its own environment. The images, the Helm chart and the compose files set neither. The container runtime writes /etc/resolv.conf and the operator sets the environment, so an operator's configuration can turn the option on, and the images are taken to be affected. The worst case is that the process crashes on the lookup and the orchestrator restarts it.",
       "action_statement": "Do not turn on no-aaaa in the resolver configuration of the ferroehr and ferroehr-viewer containers: on Kubernetes leave no-aaaa out of the pod's dnsConfig.options, on Docker or Podman do not pass --dns-option no-aaaa, and do not set RES_OPTIONS in the container environment. Point the containers at DNS servers you control. Debian has not released a fix for trixie; the images take it with the first gcr.io/distroless/cc-debian13 base that carries it."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-120664"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/ferroehr-viewer",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Both images are gcr.io/distroless/cc-debian13:nonroot plus one program: /usr/local/bin/ferroehr in ferroehr, /usr/local/bin/ferroehr-viewer in ferroehr-viewer. That program is the only ELF executable in each image (no shell, no openssl command, no setuid or setgid file). On amd64 and arm64 alike its DT_NEEDED list is libgcc_s.so.1, libm.so.6, libc.so.6 and the dynamic loader, with no RPATH or RUNPATH, and it imports neither dlopen nor dlmopen, so the Debian libssl.so.3 and libcrypto.so.3 that libssl3t64 installs are never mapped into either process. Both programs speak TLS through rustls, whose cryptography (the ring and aws-lc-rs crates) is compiled into the program, and the lock file holds no openssl-sys or native-tls crate. The flaw is in OpenSSL's certificate path validation (libcrypto, OpenSSL 3.5 before 3.5.11): a leaf certificate whose RFC 3779 IPAddrBlocks extension repeats an address family takes a disproportionate amount of work when the application's verify callback accepts verification errors (OpenSSL security advisory of 2026-12-22, severity Low). Only a process that loads libcrypto.so.3 and verifies a certificate with it reaches it, and neither program loads it. https://security-tracker.debian.org/tracker/CVE-2026-120664: trixie is vulnerable in 3.5.10-1~deb13u1, the fix postponed to the next DSA as a minor issue; the images take it with the first gcr.io/distroless/cc-debian13 base that carries it.",
+      "ferroehr:linkage": {
+        "binaries": [
+          "ferroehr",
+          "ferroehr-viewer"
+        ],
+        "needed": [
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6"
+        ],
+        "loader": {
+          "amd64": "ld-linux-x86-64.so.2",
+          "arm64": "ld-linux-aarch64.so.1"
+        },
+        "rpath": false,
+        "forbidden_imports": [
+          "dlmopen",
+          "dlopen"
+        ]
+      }
     }
   ]
 }

@@ -26,7 +26,6 @@ export const help: typeof en.help = {
     address: 'Postadres',
     contact: 'Contact',
     website: 'Website',
-    noNotes: 'De changelog heeft nog geen samenvatting van deze release.',
     tasks: {
         dashboard: {
             title: 'Het overzicht lezen',
@@ -48,4 +47,9 @@ export const help: typeof en.help = {
         api: 'REST API en OpenAPI',
         aql: 'AQL-naslag',
     },
+};
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    help: 'Help',
 };

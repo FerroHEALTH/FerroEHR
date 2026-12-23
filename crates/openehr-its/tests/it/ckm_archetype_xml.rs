@@ -31,16 +31,9 @@ use openehr_its::opt14::types::Archetype;
 /// asserts each read still fails, so a loosened codec cannot hide behind an
 /// entry.
 ///
-/// - A `C_DV_SCALE` no vendored `OpenehrProfile.xsd` declares (ITS-XML 1.0.2
-///   `ALL/`, ITS-XML 2.0.0 `AM/Release-1.4/`), and which CKM's ADL 1.4 export
-///   of the same archetype does not use.
 /// - A single-value `C_DURATION` written as a `<value>` child, which the AM 1.4
 ///   `C_DURATION` of both vendored `Archetype.xsd` releases does not declare.
 pub(crate) const ADJUDICATED: &[(&str, &str)] = &[
-    (
-        "openEHR-EHR-CLUSTER.lab_microscopy_culture.v0.xml",
-        "xsi:type=\"C_DV_SCALE\" is declared by no vendored openEHR schema",
-    ),
     (
         "openEHR-EHR-OBSERVATION.apgar.v2.xml",
         "<value> is not a child C_DURATION declares in the vendored AM 1.4 schemas",
@@ -58,24 +51,12 @@ pub(crate) const ADJUDICATED: &[(&str, &str)] = &[
         "<value> is not a child C_DURATION declares in the vendored AM 1.4 schemas",
     ),
     (
-        "openEHR-EHR-OBSERVATION.g8_screening_tool.v0.xml",
-        "xsi:type=\"C_DV_SCALE\" is declared by no vendored openEHR schema",
-    ),
-    (
-        "openEHR-EHR-OBSERVATION.harris_hip.v0.xml",
-        "xsi:type=\"C_DV_SCALE\" is declared by no vendored openEHR schema",
-    ),
-    (
         "openEHR-EHR-OBSERVATION.menstrual_diary.v1.xml",
         "<value> is not a child C_DURATION declares in the vendored AM 1.4 schemas",
     ),
     (
         "openEHR-EHR-OBSERVATION.mskcc_bowel_function_instrument.v0.xml",
         "<value> is not a child C_DURATION declares in the vendored AM 1.4 schemas",
-    ),
-    (
-        "openEHR-EHR-OBSERVATION.visual_acuity.v0.xml",
-        "xsi:type=\"C_DV_SCALE\" is declared by no vendored openEHR schema",
     ),
     (
         "openEHR-EHR-OBSERVATION.ygtss_revised.v1.xml",

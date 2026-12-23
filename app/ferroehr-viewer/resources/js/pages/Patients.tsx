@@ -21,6 +21,7 @@ import { PlusIcon, UploadIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { IdentifierCell } from '@/components/IdentifierCell';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
@@ -89,34 +90,31 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         {
             id: 'born',
             header: t.born,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (row.original.birthDate ? day.date(utcDay(row.original.birthDate)) : ''),
         },
         {
             id: 'sex',
             header: t.sex,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => row.original.sex ?? '',
         },
         {
             id: 'subject',
             header: t.subject,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) =>
                 row.original.subjectLast !== null ? (
-                    <span className="inline-flex flex-wrap items-center gap-1">
-                        {row.original.namespace ? (
-                            <span className="text-muted-foreground">{row.original.namespace} /</span>
-                        ) : null}
+                    <IdentifierCell namespace={row.original.namespace}>
                         <MaskedIdentifier
                             last={row.original.subjectLast}
                             label={fill(t.subjectLabel, { ehr: row.original.ehrId.slice(0, 8) })}
                             reveal={reveal(row.original.ehrId)}
                         />
-                    </span>
+                    </IdentifierCell>
                 ) : (
                     ''
                 ),
@@ -124,7 +122,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         {
             id: 'ehr',
             header: t.ehrId,
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             enableSorting: false,
             cell: ({ row }) => (
                 <code className="font-mono text-sm" title={row.original.ehrId}>
@@ -135,7 +133,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         {
             id: 'compositions',
             header: t.compositions,
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.compositions)}</span>,
         },
@@ -149,7 +147,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         {
             id: 'status',
             header: t.status,
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) =>
                 !row.original.queryable ? (

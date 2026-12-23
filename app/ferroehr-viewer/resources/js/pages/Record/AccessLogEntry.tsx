@@ -30,7 +30,21 @@ import { useLogWords } from '@/lib/access-log';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { LogRecord, Part, PatientRow } from '@/types/view';
+import type { LogCoded, LogRow, Part, PatientRow } from '@/types/view';
+
+/** One record of the access log, as its page draws it (`views::access_log::Record`). */
+type LogRecord =
+    | ({
+          kind: 'entry';
+          operation: string | null;
+          refusal: LogCoded | null;
+          purposes: string[];
+          authorisations: LogCoded[];
+          careRole: LogCoded | null;
+          client: string | null;
+          requestId: string | null;
+      } & LogRow)
+    | { kind: 'tombstone'; uid: string; recorded: string; removed: string; grounds: string[] };
 
 /** The page's props (`handlers::access_log::show`). */
 type Props = {
@@ -71,7 +85,7 @@ function Happened({ entry }: Readonly<{ entry: Extract<LogRecord, { kind: 'entry
     return (
         <Card className="min-w-0">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-                <CardTitle>{t.happened}</CardTitle>
+                <CardTitle level={3}>{t.happened}</CardTitle>
                 <Badge variant={entry.outcome.code === 'granted' ? 'outline' : 'destructive'}>
                     {words.outcome(entry.outcome)}
                 </Badge>
@@ -90,9 +104,9 @@ function Reached({ entry }: Readonly<{ entry: Extract<LogRecord, { kind: 'entry'
     return (
         <Card className="min-w-0">
             <CardHeader>
-                <CardTitle>{t.reachedTitle}</CardTitle>
+                <CardTitle level={3}>{t.reachedTitle}</CardTitle>
             </CardHeader>
-            <CardContent className="overflow-x-auto">
+            <CardContent>
                 {entry.reached.length === 0 ? (
                     <p className="text-muted-foreground text-sm">{t.nothing}</p>
                 ) : (
@@ -109,11 +123,9 @@ function Reached({ entry }: Readonly<{ entry: Extract<LogRecord, { kind: 'entry'
                         <TableBody>
                             {entry.reached.map((item, index) => (
                                 <TableRow key={`${index} ${item.version ?? ''}`}>
-                                    <TableCell>{words.type(item.rmType) ?? t.notApplicable}</TableCell>
-                                    <TableCell className="whitespace-normal">
-                                        {item.template ?? t.notApplicable}
-                                    </TableCell>
-                                    <TableCell>
+                                    <TableCell oneLine>{words.type(item.rmType) ?? t.notApplicable}</TableCell>
+                                    <TableCell>{item.template ?? t.notApplicable}</TableCell>
+                                    <TableCell oneLine>
                                         {item.version ? (
                                             <code className="font-mono text-xs" title={item.version}>
                                                 {`v${item.version.split('::').at(-1) ?? ''}`}
@@ -122,7 +134,7 @@ function Reached({ entry }: Readonly<{ entry: Extract<LogRecord, { kind: 'entry'
                                             t.notApplicable
                                         )}
                                     </TableCell>
-                                    <TableCell>{item.delivered ? t.yes : t.no}</TableCell>
+                                    <TableCell oneLine>{item.delivered ? t.yes : t.no}</TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>

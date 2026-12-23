@@ -24,7 +24,9 @@ use openehr_rm::v1_2::demographic::party::Party;
 use serde::Deserialize as _;
 use uuid::Uuid;
 
-use crate::cdr::parties::{object_id, party_name};
+use crate::cdr::parties::object_id;
+use crate::cdr::party_name::party_name;
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The party whose versions match `$uid`.
@@ -68,7 +70,9 @@ impl Cdr {
         uid: Uuid,
     ) -> Result<Option<Party>, CdrError> {
         let parameters = BTreeMap::from([("uid", versions_of(&uid.to_string()))]);
-        let set = self.query(credential, ONE, &parameters).await?;
+        let set = self
+            .query(credential, Scope::Population, ONE, &parameters)
+            .await?;
         let mut found = parties(&set)?;
         match found.len() {
             0 => Ok(None),
@@ -89,7 +93,11 @@ impl Cdr {
         uid: Uuid,
     ) -> Result<Vec<Party>, CdrError> {
         let parameters = BTreeMap::from([("party", uid.to_string())]);
-        parties(&self.query(credential, SOURCES, &parameters).await?)
+        parties(
+            &self
+                .query(credential, Scope::Population, SOURCES, &parameters)
+                .await?,
+        )
     }
 
     /// Reads the name of each party of `ids`, by its versioned-object id, at
@@ -117,7 +125,11 @@ impl Cdr {
             return Ok(BTreeMap::new());
         }
         let aql = format!("SELECT p FROM PARTY p WHERE {}", compared.join(" OR "));
-        let found = parties(&self.query(credential, &aql, &parameters).await?)?;
+        let found = parties(
+            &self
+                .query(credential, Scope::Population, &aql, &parameters)
+                .await?,
+        )?;
         Ok(found
             .iter()
             .filter_map(|party| {

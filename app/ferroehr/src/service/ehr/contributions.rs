@@ -145,6 +145,28 @@ impl FerroEhrService {
         })
     }
 
+    /// Leaves the references to objects the caller may not read out of every
+    /// resolved `FOLDER` version of `contribution`
+    /// ([`Self::leave_hidden_out`]). Such a version is served without its
+    /// `signature`, which does not sign what is served.
+    ///
+    /// # Errors
+    /// As [`Self::leave_hidden_out`].
+    async fn leave_hidden_out_of_folders(
+        &self,
+        ehr_id: EhrId,
+        contribution: &mut Value,
+    ) -> Result<(), ServiceError> {
+        let versions = contribution
+            .get_mut("versions")
+            .and_then(Value::as_array_mut)
+            .map_or(&mut [][..], Vec::as_mut_slice);
+        for version in versions {
+            self.leave_hidden_out_of_version(ehr_id, version).await?;
+        }
+        Ok(())
+    }
+
     /// The CONTRIBUTION `contribution` as it is served to the caller, and
     /// whether a version of it was redacted: one that commits an `EHR_ACCESS`
     /// version is judged as [`Self::ehr_contribution`] describes.
@@ -159,6 +181,10 @@ impl FerroEhrService {
         mut contribution: Value,
         resolve_refs: bool,
     ) -> Result<(Value, bool), ServiceError> {
+        if resolve_refs {
+            self.leave_hidden_out_of_folders(ehr_id, &mut contribution)
+                .await?;
+        }
         if !commits_ehr_access(&contribution) {
             return Ok((contribution, false));
         }
@@ -185,7 +211,8 @@ impl FerroEhrService {
     /// The EHR contribution-list extension (`GET /ehr/{ehr_id}/contribution`
     /// without a uid): the EHR's CONTRIBUTIONs newest first, paged, as
     /// `{ "rows": [ { uid, time_committed, committer, inserted_by_person,
-    /// change_type, change_type_rubric } ], "total" }`.
+    /// change_type, change_type_rubric } ], "total" }`. Both hold the
+    /// CONTRIBUTIONs [`Self::ehr_contribution`] serves the caller, no other.
     ///
     /// `committer` is the committer's `name`, `inserted_by_person` whether the
     /// committer is `PARTY_SELF` or `PARTY_RELATED` (EHDS Art. 5), and
@@ -203,13 +230,18 @@ impl FerroEhrService {
         fetch: i64,
     ) -> Result<Value, ServiceError> {
         // Existence (the EHR-existence check → 404) + the unwindowed total in one call.
-        crate::storage::ehr_repo::require_ehr(&mut *acquire(&self.pool).await?, an_ehr_id).await?;
+        crate::storage::ehr_repo::require_processable_ehr(
+            &mut *acquire(&self.pool).await?,
+            an_ehr_id,
+        )
+        .await?;
+        let served = self.contributions_served(an_ehr_id).await?;
         let total = crate::storage::version_repo::contribution::count_contributions(
-            &self.pool, an_ehr_id, None, None,
+            &self.pool, an_ehr_id, &served, None, None,
         )
         .await?;
         let rows = crate::storage::version_repo::contribution::list_contribution_summaries(
-            &self.pool, an_ehr_id, offset, fetch,
+            &self.pool, an_ehr_id, &served, offset, fetch,
         )
         .await?;
         let rows: Vec<Value> = rows
@@ -227,6 +259,31 @@ impl FerroEhrService {
             })
             .collect();
         Ok(json!({ "rows": rows, "total": total }))
+    }
+
+    /// Which CONTRIBUTIONs of `ehr_id` the running request is served: judged by
+    /// their objects only where the access decision depends on the object.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the settings, the verdict or the objects cannot
+    /// be read.
+    async fn contributions_served(
+        &self,
+        ehr_id: EhrId,
+    ) -> Result<crate::storage::version_repo::contribution::Served, ServiceError> {
+        let settings = Box::pin(self.ehr_access_view(ehr_id)).await?.reads();
+        let withheld = crate::system_log::access_context::access_delay_enforced_on(ehr_id);
+        let among = if self.judged_by_object(ehr_id).await? {
+            Some(
+                crate::storage::version_repo::contribution::served_contributions(
+                    &self.pool, ehr_id, withheld,
+                )
+                .await?,
+            )
+        } else {
+            None
+        };
+        Ok(crate::storage::version_repo::contribution::Served { settings, among })
     }
 
     /// The `POST /ehr/{ehr_id}/contribution` commit with the wire `Prefer`

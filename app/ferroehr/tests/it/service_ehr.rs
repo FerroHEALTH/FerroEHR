@@ -1330,6 +1330,7 @@ async fn item_tag_crud() {
             crate::fixtures::at(vo_id.clone()),
             "COMPOSITION",
             vec![ehr_tag("priority", Some("high"), None)],
+            None,
         )
         .await
         .expect("tag update");
@@ -1384,6 +1385,7 @@ async fn item_tag_wire_shape_is_the_rm_item_tag() {
             crate::fixtures::at(vo_id.clone()),
             "COMPOSITION",
             vec![ehr_tag("priority", Some("high"), Some("/context"))],
+            None,
         )
         .await
         .expect("tag put");
@@ -1445,6 +1447,7 @@ async fn item_tag_identity_is_the_key_and_target_path_pair() {
                 ehr_tag("flag", Some("b"), Some("/content[0]/name/value")),
                 ehr_tag("flag", Some("b2"), Some("/content[0]/name/value")),
             ],
+            None,
         )
         .await
         .expect("put pair-identified tags");
@@ -1503,6 +1506,7 @@ async fn item_tag_version_and_container_targets_are_distinct() {
             crate::fixtures::at(version_uid.clone()),
             "COMPOSITION",
             vec![ehr_tag("reviewed", Some("v1"), None)],
+            None,
         )
         .await
         .expect("tag the version");
@@ -1512,6 +1516,7 @@ async fn item_tag_version_and_container_targets_are_distinct() {
             crate::fixtures::at(vo_id.clone()),
             "COMPOSITION",
             vec![ehr_tag("workflow", Some("open"), None)],
+            None,
         )
         .await
         .expect("tag the container");
@@ -1552,6 +1557,7 @@ async fn item_tag_version_and_container_targets_are_distinct() {
             crate::fixtures::at(ghost),
             "COMPOSITION",
             vec![ehr_tag("nope", None, None)],
+            None,
         )
         .await
         .expect_err("a nonexistent version cannot be tagged");
@@ -1565,6 +1571,7 @@ async fn item_tag_version_and_container_targets_are_distinct() {
             crate::fixtures::at(vo_id),
             "EHR_STATUS",
             vec![ehr_tag("nope", None, None)],
+            None,
         )
         .await
         .expect_err("kind mismatch must be refused");
@@ -1602,6 +1609,7 @@ async fn a_surviving_tag_keeps_its_creation_instant_across_a_replace() {
         crate::fixtures::at(vo_id.clone()),
         "COMPOSITION",
         vec![ehr_tag("survivor", Some("v1"), None)],
+        None,
     )
     .await
     .expect("first put");
@@ -1631,6 +1639,7 @@ async fn a_surviving_tag_keeps_its_creation_instant_across_a_replace() {
             ehr_tag("survivor", Some("v2"), None),
             ehr_tag("newcomer", None, None),
         ],
+        None,
     )
     .await
     .expect("second put");
@@ -1652,6 +1661,7 @@ async fn a_surviving_tag_keeps_its_creation_instant_across_a_replace() {
         crate::fixtures::at(vo_id.clone()),
         "COMPOSITION",
         vec![],
+        None,
     )
     .await
     .expect("clear");
@@ -1660,6 +1670,7 @@ async fn a_surviving_tag_keeps_its_creation_instant_across_a_replace() {
         crate::fixtures::at(vo_id.clone()),
         "COMPOSITION",
         vec![ehr_tag("survivor", Some("v3"), None)],
+        None,
     )
     .await
     .expect("re-add");
@@ -1694,6 +1705,7 @@ async fn item_tag_put_replaces_the_whole_collection() {
                 ehr_tag("priority", Some("high"), None),
                 ehr_tag("status", Some("draft"), None),
             ],
+            None,
         )
         .await
         .expect("put two tags");
@@ -1706,6 +1718,7 @@ async fn item_tag_put_replaces_the_whole_collection() {
             crate::fixtures::at(vo_id.clone()),
             "COMPOSITION",
             vec![ehr_tag("status", Some("final"), None)],
+            None,
         )
         .await
         .expect("replace with one tag");
@@ -1720,6 +1733,7 @@ async fn item_tag_put_replaces_the_whole_collection() {
             crate::fixtures::at(vo_id.clone()),
             "COMPOSITION",
             vec![],
+            None,
         )
         .await
         .expect("clear with empty list");
@@ -1738,6 +1752,7 @@ async fn item_tag_put_replaces_the_whole_collection() {
                 crate::fixtures::at(vo_id.clone()),
                 "COMPOSITION",
                 vec![bad.clone()],
+                None,
             )
             .await;
         assert!(
@@ -1762,6 +1777,7 @@ async fn item_tag_put_replaces_the_whole_collection() {
                 ehr_tag("bare", None, None),
                 ehr_tag("valued", Some("v"), Some("")),
             ],
+            None,
         )
         .await
         .expect("the valid twins are stored");

@@ -31,13 +31,13 @@ use serde_json::Value;
 
 use crate::flat::error::FlatError;
 use crate::flat::instance::Instance;
+use crate::flat::sim::flat::DEPRECATED_UNITS_SUFFIX;
 use crate::flat::sim::{SimChild, SimNode};
 use crate::flat::typed::{self, Build, Obj, o};
 use crate::flat::webtemplate::model::{WebTemplateCodedValue, WebTemplateNode};
 
-/// Datum parts of `node` and its value-internal `_`-prefixed children → an RM
-/// leaf. `wt_node` supplies the input metadata defaults; `path` is for
-/// diagnostics.
+/// Datum parts of `node` → an RM leaf, without its `_`-prefixed children.
+/// `wt_node` supplies the input metadata defaults; `path` is for diagnostics.
 ///
 /// # Errors
 /// - [`FlatError::RawWithoutType`] — a `|raw` payload without a `_type`
@@ -53,7 +53,7 @@ use crate::flat::webtemplate::model::{WebTemplateCodedValue, WebTemplateNode};
 ///   a type master05 gives no mapping table.
 /// - [`FlatError::InvalidValue`] — the present datum parts do not form a value
 ///   of the leaf's type.
-pub(crate) fn build_leaf(
+pub(crate) fn build_datum(
     node: &SimNode,
     rm_type: &str,
     wt_node: Option<&WebTemplateNode>,
@@ -78,6 +78,14 @@ pub(crate) fn build_leaf(
 
     reject_unknown_suffixes(node, base, path)?;
 
+    // NOTE: ITS-REST master05 §DV_QUANTITY: `|unit` aliases `|units`, so a leaf gives one of them.
+    if node.attrs.contains_key("units") && node.attrs.contains_key(DEPRECATED_UNITS_SUFFIX) {
+        return Err(FlatError::InvalidValue {
+            path: path.to_owned(),
+            reason: "|unit is the deprecated alias of |units: give |units alone".to_owned(),
+        });
+    }
+
     // `|other` (master04 §"Open Value-Sets and the `|other` Suffix") is a `DV_TEXT`,
     // exclusive with the coded suffixes and refused on a closed value-set.
     if let Some(other) = node.attrs.get("other") {
@@ -95,13 +103,26 @@ pub(crate) fn build_leaf(
         return Ok(text);
     }
 
-    let built = data_values::build_leaf(node, rm_type, wt_node)?.ok_or_else(|| {
+    let built = data_values::build_datum(node, rm_type, wt_node)?.ok_or_else(|| {
         FlatError::InvalidValue {
             path: path.to_owned(),
             reason: format!("the datum parts do not form a valid {base}"),
         }
     })?;
     check_proportion_magnitude(node, &*built, path)?;
+    Ok(built)
+}
+
+/// [`build_datum`] with its value-internal `_`-prefixed children, for a leaf
+/// the template walk does not reach. A `|raw` or `|other` value is whole.
+///
+/// # Errors
+/// As [`build_datum`], and [`FlatError::Rm`] for a family the leaf refuses.
+pub(crate) fn build_leaf(node: &SimNode, rm_type: &str, path: &str) -> Result<Obj, FlatError> {
+    let mut built = build_datum(node, rm_type, None, path)?;
+    if node.raw.is_none() && !node.attrs.contains_key("other") {
+        data_values::attach_value_internal(&mut *built, base_name(rm_type), node)?;
+    }
     Ok(built)
 }
 
@@ -425,12 +446,14 @@ fn is_known_suffix(base: &str, suffix: &str) -> bool {
             "formatting",
         ],
         "CODE_PHRASE" => &["code", "terminology", "preferred_term"],
-        // master05 §DV_QUANTITY table + example block (the example carries
-        // `|precision`, an RM 1.2.0 `DV_QUANTITY.precision` field).
+        // master05 §DV_QUANTITY table, `|unit` its deprecated alias of `|units`.
         "DV_QUANTITY" => &[
             "magnitude",
-            "unit",
+            "units",
+            DEPRECATED_UNITS_SUFFIX,
             "precision",
+            "units_system",
+            "units_display_name",
             "magnitude_status",
             "normal_status",
             "accuracy",
@@ -523,7 +546,7 @@ mod tests {
             "raw",
             json!({"_type": "DV_QUANTITY", "magnitude": 120.0, "units": "mm[Hg]"}),
         )]);
-        let v = typed::canonical_of(&*build_leaf(&node, "DV_TEXT", None, "p").unwrap()).unwrap();
+        let v = typed::canonical_of(&*build_datum(&node, "DV_TEXT", None, "p").unwrap()).unwrap();
         assert_eq!(v["_type"], "DV_QUANTITY");
         assert_eq!(v["magnitude"], 120.0);
     }
@@ -533,7 +556,7 @@ mod tests {
     fn raw_without_type_is_rejected() {
         let node = leaf(&[("raw", json!({"magnitude": 1}))]);
         assert!(matches!(
-            build_leaf(&node, "DV_TEXT", None, "p"),
+            build_datum(&node, "DV_TEXT", None, "p"),
             Err(FlatError::RawWithoutType { .. })
         ));
     }
@@ -549,19 +572,19 @@ mod tests {
             ..SimNode::default()
         };
         let quantity = r#"{"_type": "DV_QUANTITY", "magnitude": 120.0, "units": "mm[Hg]"}"#;
-        let built = build_leaf(&text(quantity), "DV_TEXT", None, "p").unwrap();
+        let built = build_datum(&text(quantity), "DV_TEXT", None, "p").unwrap();
         assert_eq!(
             typed::canonical_of(&*built).unwrap(),
             json!({"_type": "DV_QUANTITY", "magnitude": 120.0, "units": "mm[Hg]"})
         );
         for untyped in [r#"{"magnitude": 1}"#, "5", r#"["x"]"#] {
             assert!(matches!(
-                build_leaf(&text(untyped), "DV_TEXT", None, "p"),
+                build_datum(&text(untyped), "DV_TEXT", None, "p"),
                 Err(FlatError::RawWithoutType { .. })
             ));
         }
         assert!(matches!(
-            build_leaf(
+            build_datum(
                 &text(r#"{"_type": "DV_QUANTITY", "magnitude": "x"}"#),
                 "DV_TEXT",
                 None,
@@ -570,7 +593,7 @@ mod tests {
             Err(FlatError::RawDecode { .. })
         ));
         assert!(matches!(
-            build_leaf(
+            build_datum(
                 &text(r#"{"_type": "HIER_OBJECT_ID", "value": "x"}"#),
                 "DV_TEXT",
                 None,
@@ -585,7 +608,7 @@ mod tests {
     fn other_conflicts_with_code() {
         let node = leaf(&[("other", json!("free")), ("code", json!("at0001"))]);
         assert!(matches!(
-            build_leaf(&node, "DV_CODED_TEXT", None, "p"),
+            build_datum(&node, "DV_CODED_TEXT", None, "p"),
             Err(FlatError::OtherSuffixConflict(_))
         ));
     }
@@ -595,7 +618,31 @@ mod tests {
     fn unknown_suffix_rejected() {
         let node = leaf(&[("magnitude", json!(1)), ("frobnicate", json!(2))]);
         assert!(matches!(
-            build_leaf(&node, "DV_QUANTITY", None, "p"),
+            build_datum(&node, "DV_QUANTITY", None, "p"),
+            Err(FlatError::UnknownSuffix { .. })
+        ));
+    }
+
+    // ITS-REST master05 §DV_QUANTITY: `|unit` aliases `|units`, so both on one leaf is refused.
+    #[test]
+    fn units_with_its_deprecated_alias_refused() {
+        let node = leaf(&[
+            ("magnitude", json!(1)),
+            ("units", json!("mg")),
+            ("unit", json!("mg")),
+        ]);
+        assert!(matches!(
+            build_datum(&node, "DV_QUANTITY", None, "p"),
+            Err(FlatError::InvalidValue { path, .. }) if path == "p"
+        ));
+    }
+
+    // ITS-REST master05 §DV_QUANTITY: `|unit` is not a suffix of any other type.
+    #[test]
+    fn deprecated_unit_alias_on_a_count_rejected() {
+        let node = leaf(&[("", json!(1)), ("unit", json!("mg"))]);
+        assert!(matches!(
+            build_datum(&node, "DV_COUNT", None, "p"),
             Err(FlatError::UnknownSuffix { .. })
         ));
     }

@@ -164,6 +164,8 @@ fn version_ref(row: &PgRow, vo_id: VoId) -> Result<VersionRef, StorageError> {
 pub struct ContributionRead {
     /// The CONTRIBUTION's own audit.
     pub audit: ContributionAudit,
+    /// Whether the whole EHR is under a restriction of processing.
+    pub restricted: bool,
     /// The versions it affected that the running request may read.
     pub refs: Vec<VersionRef>,
     /// The content identities of the versions it committed, for the access
@@ -205,7 +207,11 @@ macro_rules! contribution_select {
                      ) p ON true \
                      WHERE v.contribution_id = $1 \
                  ) x \
-             ) END AS content, ",
+             ) END AS content, \
+             (EXISTS (SELECT 1 FROM version WHERE contribution_id = c.id) \
+              OR EXISTS (SELECT 1 FROM vo_attestation WHERE contribution_id = c.id)) AS affects, \
+             EXISTS (SELECT 1 FROM ehr WHERE id = c.ehr_id AND restricted_at IS NOT NULL) \
+                 AS restricted, ",
             access_revision!("c.ehr_id"),
             " FROM contribution c JOIN commit_audit a ON a.id = c.commit_audit_id \
              LEFT JOIN LATERAL ( \
@@ -252,7 +258,8 @@ const CONTRIBUTION_READ: Statements = Statements {
 ///
 /// A version the access evaluator does not admit is left out, and with
 /// `person_withheld` one withheld from the person (EHDS Art. 8 and Art. 3(3)).
-/// `None` when the CONTRIBUTION does not exist in `ehr_id`.
+/// `None` when the CONTRIBUTION does not exist in `ehr_id`, or each version it
+/// affected was left out; one whose objects were erased is served empty.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
@@ -292,8 +299,12 @@ pub async fn ehr_contribution_read(
         }
         refs.push(version_ref(row, vo_id)?);
     }
+    if refs.is_empty() && first.try_get::<bool, _>("affects")? {
+        return Ok(None);
+    }
     Ok(Some(ContributionRead {
         audit: audit_of(first)?,
+        restricted: first.try_get("restricted")?,
         refs,
         content,
     }))
@@ -333,8 +344,83 @@ pub struct ContributionSummary {
     pub change_type: String,
 }
 
-/// An EHR's CONTRIBUTIONs, newest-first (audit `time_committed`, then id),
-/// flattened to the list-surface fields, paged by `offset`/`limit`.
+/// Which of an EHR's CONTRIBUTIONs a caller is served.
+#[derive(Debug, Clone, Default)]
+pub struct Served {
+    /// Whether those that commit an `EHR_ACCESS` version are among them.
+    pub settings: bool,
+    /// The CONTRIBUTIONs served, for an EHR whose access depends on the
+    /// object; `None` for every one.
+    pub among: Option<Vec<Uuid>>,
+}
+
+/// The condition holding the CONTRIBUTION `c` to a [`Served`]: its `settings`
+/// at `$4`, over the versions `c` committed or attested, its `among` at `$5`.
+macro_rules! served_condition {
+    () => {
+        "($4 OR NOT EXISTS (SELECT 1 FROM version v \
+              WHERE v.contribution_id = c.id AND v.kind = 'EHR_ACCESS' \
+              UNION ALL \
+              SELECT 1 FROM vo_attestation att JOIN vo_head h ON h.vo_id = att.vo_id \
+              WHERE att.contribution_id = c.id AND h.kind = 'EHR_ACCESS')) \
+         AND ($5::uuid[] IS NULL OR c.id = ANY($5))"
+    };
+}
+
+/// The CONTRIBUTIONs of `ehr_id` that affected a version the running request
+/// may read, or none any more, as [`ehr_contribution_read`] serves each one.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn served_contributions(
+    pool: &PgPool,
+    ehr_id: EhrId,
+    person_withheld: bool,
+) -> Result<Vec<Uuid>, StorageError> {
+    macro_rules! members_sql {
+        ($($facts:ident)?) => {
+            concat!(
+                "SELECT c.id AS contribution_id, h.vo_id, m.vo_id IS NOT NULL AS affects, \
+                        (h.person_withheld_until > now()) IS TRUE AS withheld, ",
+                head_facts!($($facts)?),
+                " FROM contribution c \
+                 LEFT JOIN LATERAL ( \
+                     SELECT vo_id FROM version WHERE contribution_id = c.id \
+                     UNION \
+                     SELECT vo_id FROM vo_attestation WHERE contribution_id = c.id \
+                 ) m ON true \
+                 LEFT JOIN vo_head h ON h.vo_id = m.vo_id \
+                 WHERE c.ehr_id = $1"
+            )
+        };
+    }
+    let rows = sqlx::query(crate::storage::access_facts::with_episodes(
+        members_sql!(),
+        members_sql!(episodes),
+    ))
+    .bind(ehr_id)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    let mut served = std::collections::BTreeSet::new();
+    for row in &rows {
+        let admitted = match row.try_get::<Option<VoId>, _>("vo_id")? {
+            // Nothing is left of what it affected; an object with no head is served to no one.
+            None => !row.try_get::<bool, _>("affects")?,
+            Some(vo_id) => {
+                let withheld = person_withheld && row.try_get::<bool, _>("withheld")?;
+                !withheld && crate::storage::access_facts::HeadFacts::read(row, vo_id)?.admitted()
+            }
+        };
+        if admitted {
+            served.insert(row.try_get("contribution_id")?);
+        }
+    }
+    Ok(served.into_iter().collect())
+}
+
+/// The CONTRIBUTIONs of an EHR in `served`, newest-first (audit
+/// `time_committed`, then id), flattened to the list-surface fields, paged by
+/// `offset`/`limit`.
 ///
 /// No openEHR spec governs the SQL — our own design; the ITS-REST contract
 /// defines only the by-uid CONTRIBUTION GET, so the paged list is an extension.
@@ -344,23 +430,29 @@ pub struct ContributionSummary {
 pub async fn list_contribution_summaries(
     pool: &PgPool,
     ehr_id: EhrId,
+    served: &Served,
     offset: i64,
     limit: i64,
 ) -> Result<Vec<ContributionSummary>, StorageError> {
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT c.id, a.time_committed, a.change_type, a.committer #>> '{name}' AS committer_name, \
                 COALESCE(a.committer ->> '_type' IN ('PARTY_SELF', 'PARTY_RELATED'), false) \
                     AS person \
          FROM contribution c JOIN commit_audit a ON a.id = c.commit_audit_id \
          WHERE c.ehr_id = $1 \
+           AND ",
+        served_condition!(),
+        " \
          -- newest-first: this extension is an activity feed (a UI-facing
          -- summary — our own extension, no openEHR spec governs it)
          ORDER BY a.time_committed DESC, c.id DESC \
          OFFSET $2 LIMIT $3",
-    )
+    ))
     .bind(ehr_id)
     .bind(offset)
     .bind(limit)
+    .bind(served.settings)
+    .bind(served.among.as_deref())
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
     rows.iter()
@@ -378,26 +470,31 @@ pub async fn list_contribution_summaries(
         .collect()
 }
 
-/// The number of an EHR's CONTRIBUTIONs within the optional inclusive
-/// commit-time window.
+/// The number of the CONTRIBUTIONs of an EHR in `served` within the optional
+/// inclusive commit-time window.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
 pub async fn count_contributions(
     pool: &PgPool,
     ehr_id: EhrId,
+    served: &Served,
     lower: Option<jiff::Timestamp>,
     upper: Option<jiff::Timestamp>,
 ) -> Result<i64, StorageError> {
-    Ok(sqlx::query_scalar(
+    Ok(sqlx::query_scalar(concat!(
         "SELECT count(*) FROM contribution c JOIN commit_audit_facts a ON a.id = c.commit_audit_id \
          WHERE c.ehr_id = $1 \
            AND ($2::timestamptz IS NULL OR a.time_committed >= $2::timestamptz) \
-           AND ($3::timestamptz IS NULL OR a.time_committed <= $3::timestamptz)",
-    )
+           AND ($3::timestamptz IS NULL OR a.time_committed <= $3::timestamptz) \
+           AND ",
+        served_condition!()
+    ))
     .bind(ehr_id)
     .bind(lower.map(|t| t.to_string()))
     .bind(upper.map(|t| t.to_string()))
+    .bind(served.settings)
+    .bind(served.among.as_deref())
     .fetch_one(&mut *acquire(pool).await?)
     .await?)
 }

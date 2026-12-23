@@ -13,6 +13,7 @@
 use sqlx::{PgConnection, PgPool, Row as _};
 
 use crate::db::acquire::acquire;
+use crate::storage::archetype_repo::{StoredArchetype, stored_archetype};
 use crate::storage::error::StorageError;
 
 /// The stored `kind` of a source archetype.
@@ -199,6 +200,21 @@ pub async fn adl(pool: &PgPool, hrid: &str) -> Result<Option<String>, StorageErr
     )
 }
 
+/// The ADL2 source of the archetype stored under `hrid`, or `None` when no
+/// artefact or an artefact of another kind is stored under it.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn archetype_adl(pool: &PgPool, hrid: &str) -> Result<Option<String>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT adl FROM adl2_artefact WHERE lower(hrid) = lower($1) AND kind = $2",
+    )
+    .bind(hrid)
+    .bind(ARCHETYPE_KIND)
+    .fetch_optional(&mut *acquire(pool).await?)
+    .await?)
+}
+
 /// The stored HRIDs of `kind` (every kind for `None`) in order, `offset` rows
 /// skipped and at most `limit` returned (`None` returns every row).
 ///
@@ -219,6 +235,30 @@ pub async fn list_hrids(
     .bind(limit)
     .fetch_all(&mut *acquire(pool).await?)
     .await?)
+}
+
+/// The stored ADL 2 archetypes (kind [`ARCHETYPE_KIND`]) in HRID order,
+/// `offset` rows skipped and at most `limit` returned (`None` returns every
+/// row).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure or a column that does not
+/// decode.
+pub async fn archetypes(
+    pool: &PgPool,
+    offset: i64,
+    limit: Option<i64>,
+) -> Result<Vec<StoredArchetype>, StorageError> {
+    let rows = sqlx::query(
+        "SELECT hrid AS id, adl, created_at FROM adl2_artefact WHERE kind = $1 \
+         ORDER BY hrid OFFSET $2 LIMIT $3",
+    )
+    .bind(ARCHETYPE_KIND)
+    .bind(offset)
+    .bind(limit)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    rows.iter().map(stored_archetype).collect()
 }
 
 /// How many artefacts of `kind` (every kind for `None`) are stored.

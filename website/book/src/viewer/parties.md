@@ -10,12 +10,12 @@ store, newest first: persons, organisations, groups, roles and agents.
 
 Each row shows:
 
-- **Party:** the text its first identity holds, such as a person's given
-  and family names, or the party's own name when its identity holds no
-  text.
+- **Party:** the full name, where the CDR's default patient and healthcare
+  professional definitions place one; else the texts of its first identity
+  joined, such as a given and a family name; else the party's own name.
 - **Kind:** its class, `PERSON`, `ORGANISATION`, `GROUP`, `ROLE` or `AGENT`.
-- **Identifier:** the first `DV_IDENTIFIER` of its details, after who issued
-  it. A person's identifier shows only its last four characters;
+- **Identifier:** the first `DV_IDENTIFIER` of its details, with who issued
+  it beneath. A person's identifier shows only its last four characters;
   **Reveal** reads the person again
   (`GET /demographic/person/{uid_based_id}`) and masks it again after 15
   seconds. Another party's identifier is shown whole.
@@ -77,7 +77,9 @@ and its versions with when and by whom each was saved
 **New party** above the list opens `/parties/new`. Choose the kind, then
 give the name, a type (*Care unit*, *Laboratory*), an identifier with its
 namespace, an address, and the organisation the party is part of; for a role,
-the person who performs it. **Create party** sends the party to the CDR with
+who performs it, a person, an organisation, a group or an agent. Both are found
+by a search on a part of a name or a whole identifier. **Create party** sends
+the party to the CDR with
 `POST /demographic/{kind}` and opens its page. The CDR refuses a new party
 that already carries a relationship, so the viewer writes *Part of* with a
 `PUT` once the party exists. If the CDR refuses that second write, the edit
@@ -90,11 +92,20 @@ form opens with a note to choose it again.
 **Edit** on a party's page opens `/parties/{uid}/edit` with what the party
 holds, and **Save version n** commits the next version with
 `PUT /demographic/{kind}/{uid}` and `If-Match` naming the version the form
-was drawn from. Everything the form does not show (other relationships,
-contacts, languages, roles) stays as it was. A person's identifier is shown
-masked; leave the field empty to keep it. If someone saved a newer version
+was drawn from. A save changes only what you changed: a part you leave alone
+stays exactly as it is stored, with its codes and its missing values, and so
+does everything the form does not show (other relationships, contacts,
+languages, roles). A person's identifier is shown masked; leave the field
+empty to keep it. An address, a type or another party's identifier that you
+empty is removed. **Part of** names the party's organisation. A search offers
+another, and nothing changes until you choose one; the cross behind the name
+removes it. A part the form cannot carry, such as a name stored in several parts, is
+locked and says so. If someone saved a newer version
 since you opened the form, the CDR answers `412` and the form says to reload.
 The kind is shown but cannot change, because the update names it in its path.
+A new name for a patient or a healthcare professional is written as the full
+name. The given and the family name stay when the new name still holds their
+words, and are removed when it does not.
 
 ![Editing a group: the form holds what the party holds, and saves it as the next version](img/party-edit.png)
 

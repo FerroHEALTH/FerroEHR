@@ -36,6 +36,9 @@ pub enum Error {
         /// The key.
         key: &'static str,
     },
+    /// A purpose of use that is empty or holds a character no code has.
+    #[error("`cdr.purpose_of_use` is no code: it is empty or holds a space or a control character")]
+    Purpose,
     /// A time zone the bundled IANA database does not hold.
     #[error("`site.time_zone` names no time zone of the IANA database")]
     TimeZone,
@@ -52,12 +55,21 @@ pub enum Error {
     /// Neither `[oidc]` nor `sign_in.basic` lets anyone sign in.
     #[error("no one can sign in: set `[oidc]`, `sign_in.basic = true`, or both")]
     NoSignIn,
+    /// `[sign_in.demo_account]` shows an account no visitor can use.
+    #[error("`sign_in.demo_account` {reason}")]
+    DemoAccount {
+        /// What is wrong with it.
+        reason: &'static str,
+    },
     /// The client of the CDR could not be built.
     #[error("the client of the CDR could not be built")]
     Client(#[source] crate::cdr::CdrError),
     /// The OpenID Provider could not be read at start.
     #[error("the OpenID Provider could not be read")]
     Provider(#[source] Box<ferrohealth_session::config::ConfigError>),
+    /// `[launch]` is refused.
+    #[error("the SMART launch configuration is refused")]
+    Launch(#[from] crate::launch::LaunchConfigError),
     /// The runtime the provider is read on could not start.
     #[error("the start-up runtime could not be built")]
     Runtime(#[source] std::io::Error),

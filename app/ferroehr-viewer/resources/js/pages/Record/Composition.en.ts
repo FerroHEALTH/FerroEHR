@@ -4,7 +4,6 @@
 /** The words of `pages/Record/Composition.tsx` in English. */
 export const composition = {
     nearby: 'Compositions of this record',
-    hold: 'Hold from the person',
     reading: 'Reading',
     document: 'Document',
     views: 'Views of this composition',
@@ -25,3 +24,9 @@ export const composition = {
     unnamed: 'Unnamed',
     edit: 'Edit as a new version',
 };
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        composition: typeof composition;
+    }
+}

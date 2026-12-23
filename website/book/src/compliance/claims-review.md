@@ -449,9 +449,9 @@ cut, after the texts in scope have been read.
 | 2026-10-25 | 5.4.2, after `2333f98ba` | none; the changes of this release updated their own pages in the pull requests that made them | nothing |
 | 2026-10-27 | 5.5.0, after `bed3543e3` | 1 claim, in the hazard log: H2 named a middleware test renamed by #4192 | the conformance chapter bars counted the CNF TDD cases until the Veredictum 0.3.3 record, which carries none, replaced them (#4204) |
 | 2026-11-04 | 5.6.0, after `25db5c69c` | 4 claims, in the README, the landing page and two book pages: each said FerroBRIDGE's broker delivery was in progress, which FerroBRIDGE 0.0.15 ships | the canonical-XML `reverse_relationships` left open by the 5.6.0-rc8 review shipped (#4778); a v2-namespace OPT 1.4 ordinal list stays tracked on #5258 |
-| 2026-11-05 | 5.6.1, after `75262e1ce` | 1 claim, in the Kubernetes installation: it said the chart pins FerroPIX 0.0.15, which the 5.6.1 pins moved to 0.0.16 | a v2-namespace OPT 1.4 ordinal list stays tracked on #5258 |
-| 2026-11-05 | 5.6.2, after `ea1190926` | none; the texts in scope make no claim this release changes | a v2-namespace OPT 1.4 ordinal list stays tracked on #5258 |
-| 2026-11-05 | 5.6.3, after `6b2ff1644` | none; the texts in scope make no claim this release changes | a v2-namespace OPT 1.4 ordinal list stays tracked on #5258 |
+| 2026-11-05 | 5.6.1, after `75262e1ce` | 1 claim, in the Kubernetes installation: it said the chart pins FerroPIX 0.0.15, which the 5.6.1 pins moved to 0.0.16 | a v2-namespace OPT 1.4 ordinal list stays tracked on #5258 (since shipped) |
+| 2026-11-05 | 5.6.2, after `ea1190926` | none; the texts in scope make no claim this release changes | a v2-namespace OPT 1.4 ordinal list stays tracked on #5258 (since shipped) |
+| 2026-11-05 | 5.6.3, after `6b2ff1644` | none; the texts in scope make no claim this release changes | a v2-namespace OPT 1.4 ordinal list stays tracked on #5258 (since shipped) |
 
 ## The review of 2026-10-20, for 5.2.0
 
@@ -1144,7 +1144,7 @@ in a stable-profile canonical-JSON party read (#4775); chart 21.0.0-rc8 with
 ### Left open on 2026-11-02, for 5.6.0-rc8
 
 - The development-profile run, shown beside the record and never counted
-  toward it, fails the row tracked on #5258; its badges show the run as it
+  toward it, fails the row tracked on #5258 (since shipped); its badges show the run as it
   stands, and no text claims it green. The two rows #4776 tracked pass: under
   the development profile an ADL 2 description without an author or a
   lifecycle state is refused.
@@ -1245,7 +1245,7 @@ read on every route as RFC 7240 §2 defines it (#4722); chart
 - Broker delivery waits on a FerroBRIDGE release (FerroHEALTH/FerroBRIDGE
   issue 1367), as the change-events page says.
 - Everything the 5.6.0-rc8 review left open: the development-profile run's
-  failed row tracked on #5258, the canonical-XML `reverse_relationships`
+  failed row tracked on #5258 (since shipped), the canonical-XML `reverse_relationships`
   (#4778), the 5.5.0 sandbox and the performance page's earlier figures.
 
 ## The review of 2026-11-04, for 5.6.0
@@ -1300,7 +1300,7 @@ conformance record of Veredictum 0.4.1 (#4971); chart 21.0.0 with `appVersion`
 ### Left open on 2026-11-04, for 5.6.0
 
 - A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is
-  accepted, tracked on #5258 for the next release.
+  accepted, tracked on #5258 (since shipped) for the next release.
 - The performance page keeps its earlier figures until a record measured on
   the reference host replaces them.
 
@@ -1342,7 +1342,7 @@ change no behaviour (#4987); chart 21.0.1 with `appVersion` 5.6.1.
 ### Left open on 2026-11-05, for 5.6.1
 
 - A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is
-  accepted, tracked on #5258 for 5.7.0.
+  accepted, tracked on #5258 (since shipped) for 5.7.0.
 - The performance page keeps its earlier figures until a record measured on
   the reference host replaces them.
 
@@ -1375,7 +1375,7 @@ in scope: CVE-2026-76844 in the zlib package of the three images, judged
 ### Left open on 2026-11-05, for 5.6.2
 
 - A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is
-  accepted, tracked on #5258 for 5.7.0.
+  accepted, tracked on #5258 (since shipped) for 5.7.0.
 - The performance page keeps its earlier figures until a record measured on
   the reference host replaces them.
 
@@ -1412,7 +1412,7 @@ with `appVersion` 5.6.3.
 ### Left open on 2026-11-05, for 5.6.3
 
 - A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is
-  accepted, tracked on #5258 for 5.7.0.
+  accepted, tracked on #5258 (since shipped) for 5.7.0.
 - The performance page keeps its earlier figures until a record measured on
   the reference host replaces them.
 
@@ -1451,7 +1451,7 @@ Read on the tree after commit `a6ce1927d`, for the FerroEHR release candidate
 ### Left open on 2026-11-10, for 5.7.0-rc1
 
 - The public sandbox runs 5.6.3 until the owner moves it to 5.7.0-rc1 for the reseed #5009 asks of the candidate. The release legs move it to 5.7.0 at the stable cut.
-- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258, now for 5.9.0.
+- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 (since shipped), now for 5.9.0.
 - The performance page keeps its earlier figures until a record measured on the reference host replaces them.
 
 ## The review of 2026-11-10, for 5.7.0-rc2
@@ -1473,7 +1473,7 @@ added since, checked in every text in scope:
 ### Left open on 2026-11-10, for 5.7.0-rc2
 
 - The public sandbox runs 5.6.3 until the owner moves it to 5.7.0-rc2 for the reseed #5009 asks of the candidate. The release legs move it to 5.7.0 at the stable cut.
-- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 for 5.9.0.
+- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 (since shipped) for 5.9.0.
 - The performance page keeps its earlier figures until a record measured on the reference host replaces them.
 
 ## The review of 2026-11-11, for 5.7.0-rc3
@@ -1501,7 +1501,7 @@ text in scope:
 ### Left open on 2026-11-11, for 5.7.0-rc3
 
 - The public sandbox runs 5.6.3 until the owner moves it to 5.7.0-rc3 for the reseed #5009 asks of the candidate. The release legs move it to 5.7.0 at the stable cut.
-- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 for 5.9.0.
+- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 (since shipped) for 5.9.0.
 - The performance page keeps its earlier figures until a record measured on the reference host replaces them.
 
 ## The review of 2026-11-11, for 5.7.0-rc4
@@ -1522,7 +1522,7 @@ candidates carried. The facts added since, checked in every text in scope:
 ### Left open on 2026-11-11, for 5.7.0-rc4
 
 - The public sandbox runs 5.6.3 until the owner moves it to 5.7.0-rc4 for the reseed #5009 asks of the candidate. The release legs move it to 5.7.0 at the stable cut.
-- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 for 5.9.0.
+- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 (since shipped) for 5.9.0.
 - The performance page keeps its earlier figures until a record measured on the reference host replaces them.
 
 ## The review of 2026-11-11, for 5.7.0
@@ -1547,7 +1547,7 @@ carried. The facts added since, checked in every text in scope:
 ### Left open on 2026-11-11, for 5.7.0
 
 - The public sandbox follows the `latest` image tags, which the release legs move to 5.7.0 once its images are scanned and tagged.
-- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 for 5.8.0.
+- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 (since shipped) for 5.8.0.
 - The performance page keeps its earlier figures until a record measured on the reference host replaces them.
 
 ## The review of 2026-11-13, for 5.7.1-rc1
@@ -1581,7 +1581,7 @@ carried. The facts added since, checked in every text in scope:
 
 - **The [instructions for use](https://ferrohealth.eu/docs/ehds/instructions-for-use.html)** at the pinned revision (2026-10-26) name keys 5.7.0 and 5.7.1 refuse at start: `deployment_profile`, `[audit.store] retention_years`, `[audit.syslog] host`, `[authz.professional]` and `[audit.categories]`, and say FerroEHR ships no category map. The page lives in the FerroHEALTH book, whose repository was paused. It was left open for the owner's call, and #5534 closed it: the pin moved to the 2026-11-16 revision, which names only keys FerroEHR reads.
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
-- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 for 5.8.0.
+- A v2-namespace OPT 1.4 whose ordinal list keeps `xsi:type DV_ORDINAL` is accepted, tracked on #5258 (since shipped) for 5.8.0.
 - The performance page keeps its earlier figures until a record measured on the reference host replaces them.
 
 ## The review of 2026-11-28, for 6.0.0-rc1
@@ -1910,4 +1910,101 @@ The facts added since 6.0.0-rc11, checked in every text in scope:
 ### Left open on 2026-12-21, for 6.0.0-rc12
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
+- The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-23, for 6.0.0-rc13
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc13.
+The facts added since 6.0.0-rc12, checked in every text in scope:
+
+- **The read of one audit record** (#7876); the [audit integrity](../audit-integrity.md#retrieving-audit-records-iti-81) page names the read, its admin role and its `404`s as the change wrote them, and the [hazard log](hazard-log.md) is changed below.
+- **Tables that hold real data** (#7996): a long name wraps and the first column and the header row stay in view; the book's captures show the pages as they now are.
+- **The demo account on the sign-in page** (#7993); [the viewer](../viewer/index.md) says who can read it, that it is off unless configured, and that it must never open real data. The hosted sandbox shows its own once it runs this candidate.
+- **A name shown once** (#8001), and a masked id with its namespace beneath it (#8000); [parties](../viewer/parties.md) says where the full name is read from and what a rename keeps.
+- **A SMART app launched from a patient's record** (#7779); [SMART App Launch](../smart-app-launch.md) names what the viewer sends, what the specification leaves open and the two cases in which the viewer refuses to start. The hospital scenario runs that launch behind Keycloak and behind ZITADEL (`P-HOSP-EHR-LAUNCH`); the page claims no run.
+- **The purpose of use the viewer declares** (#7779); [the viewer](../viewer/index.md) documents `cdr.purpose_of_use`, that it is unset by default, and what an access policy that requires a purpose then refuses.
+- **An edit of a party changes only what the person changed** (#8023); [parties](../viewer/parties.md) says what stays, what an emptied field removes and which part is locked.
+- **A FLAT or STRUCTURED commit stores each link, term mapping and other reference range once** (#8024); no text in scope described the doubling.
+- **A FLAT or STRUCTURED read names each stored node once** (#8042); no text in scope described the doubling.
+- **A record is never drawn as empty when it is refused, not queryable or cut off** (#8041); [patients](../viewer/patients.md) says what the viewer shows for each, and that an empty list states what the CDR returned.
+- **A new version of a composition keeps what nobody changed** (#8022), and the form writes a duration, an ordinal, a scale and a proportion (#7982, #8049); [patients](../viewer/patients.md) says what a changed or a cleared value takes with it and which field is locked. [Content negotiation](../using-the-api/content-negotiation.md) says what a simplified format leaves out of a read.
+- **The later viewer pages** (a record's access settings and their edit, its legal marks, its directory, its care relationships, the audit trail with its principal filter and export, the query builder, the AQL editor, the cohort count, the retention register, a new party and its edit, a role of the access policy given to a party, a unit's UCUM print symbol; #7836, #7837, #7832, #7835, #7866, #7973, #7862, #7861, #7884, #7886, #7881, #7871, #7805); [the viewer](../viewer/index.md) and its pages describe each with CI's captures.
+- **A care relationship create takes its subject from its address** (#7978); no text in scope describes the create's body beyond the access control draft, which says so.
+- **A value set's codes name their code system** (#7986); [terminology](../beyond-core/terminology.md) says so.
+- **Canonical XML in the ITS-XML latest order** (#7857); [content negotiation](../using-the-api/content-negotiation.md) says so.
+- **OPT 1.4 templates read as the ITS-XML development master defines them** (#5039); [templates and validation](../templates-validation.md) states what an export may carry and which two rules hold for the v2 namespace alone.
+- **A direct `PUT` refuses the change types that belong to a CONTRIBUTION** (#5033); content negotiation says which it takes and where the others go.
+- **A quantity's unit is written `|units` in FLAT and STRUCTURED** (#7825), as the ITS-REST development master has it, with `|unit` still read; the [conformance](../conformance.md) page and the record list the two OPTIONS cases this fails under Veredictum 0.4.1 as a deliberate deviation, with the decision and the upstream report (#8012).
+- **Chart 45.0.0-rc13** carries `appVersion` 6.0.0-rc13; its values are those of 45.0.0-rc12. The `openehr-*` crates stay stamped at 0.20.0, and a pre-release publishes none.
+
+### Changed on 2026-12-23, for 6.0.0-rc13
+
+- **The logging component's versions:** the [hazard log](hazard-log.md) named `ehds-logging` and `ihe-atna` 0.45.0; it now names 0.50.0, which `Cargo.toml` pins, and the read of one audit record beside the search.
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 45.0.0-rc13 and image 6.0.0-rc13.
+- **The public sandbox's release:** the reviews of the earlier 6.0.0 candidates left open that the sandbox stays on 5.7.0, since a pre-release moves no `latest` tag. The sandbox runs the 6.0.0 candidates, each rolled onto it by hand (#6717), and served 6.0.0-rc12 on the day of this review. This review states it so; the dated reviews stay as they were written.
+
+### Read and kept on 2026-12-23, for 6.0.0-rc13
+
+- Every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-23, for 6.0.0-rc13
+
+- The public sandbox serves 6.0.0-rc12 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+- [Access control](../access-control.md) says that the refusal of an emergency access without a reason never reveals a restriction. It does, by its status (#8052); the text stays until the answer is corrected.
+- The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-23, for 6.0.0-rc14
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc14.
+6.0.0-rc13 was tagged and not published, so the review for it stands for
+everything it carried. The facts added since, checked in every text in scope:
+
+- **The image findings:** CVE-2026-120664 in OpenSSL is judged `not_affected` in the `ferroehr` and `ferroehr-viewer` images and `affected` in `ferroehr-postgres`, for an operator who uses LDAP authentication over TLS with `TLS_REQCERT allow`; CVE-2026-144715 in krb5 is judged `not_affected` (#8076). No text in scope describes LDAP authentication of the database.
+- **The lists of a record follow the access decision**, as every other read does: its item tags, its contribution list and total, one contribution by its id, and a cohort query hold only what the caller may read. [Querying with AQL](../querying-aql.md) and [resource walkthroughs](../using-the-api/resources.md) say so, and what [Access control](../access-control.md) says of restricted data, that it reads as absent, now holds for them too.
+- **A tag list has an `ETag` and honours `If-Match`** (#8027); the resource walkthroughs say so and name it FerroEHR's own addition.
+- **A refused record opens on a purpose and a reason, in an emergency too** (#8025); [patients](../viewer/patients.md) describes it, and the flow [Access control](../access-control.md#justified-access-outside-the-care-relationships) names is back in the viewer. The hospital scenario does not run it yet (#8060), and no text claims that it does. Corrected on 2026-12-23, after the cut: against a real CDR the viewer of 6.0.0-rc14 does not offer the form for a purpose and a reason, because it does not ask for the refusal's code (#8082), so in that release the flow the two pages describe does not start.
+- **The composition form reads and shows a decimal number as the person's language writes it** (#8054); [patients](../viewer/patients.md) says so.
+- **Chart 45.0.0-rc14** carries `appVersion` 6.0.0-rc14.
+
+### Changed on 2026-12-23, for 6.0.0-rc14
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 45.0.0-rc14 and image 6.0.0-rc14.
+
+### Read and kept on 2026-12-23, for 6.0.0-rc14
+
+- The [exploitability record](../verifying-releases.md#the-exploitability-record) states that each finding of a release carries the OpenVEX statement that judges it, which the judgements of #8076 keep true; every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-23, for 6.0.0-rc14
+
+- The public sandbox serves 6.0.0-rc12 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+- [Access control](../access-control.md) says that the refusal of an emergency access without a reason never reveals a restriction. It does, by its status (#8052); the text stays until the answer is corrected.
+- The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-23, for 6.0.0-rc15
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc15.
+The facts added since 6.0.0-rc14, checked in every text in scope:
+
+- **One refusal for a restricted record and another** (#8052); [access control](../access-control.md) and [the access model](../explanation/access-model.md) say who is told what, and the claim that the refusal of an emergency access without a reason never reveals a restriction now holds.
+- **The directory follows the access decision**; [resource walkthroughs](../using-the-api/resources.md) says what a reader, a writer and a signer get.
+- **The viewer opens a refused record on a purpose and a reason against a real CDR** (#8082), and the hospital scenario runs it on both sign-in providers (#8060).
+- **The viewer's later pages:** the templates and archetypes with their uploads, the server, the access log of all records, a retention rule, several changes in one contribution, one care relationship (#7885, #7889, #7893, #7897, #7898, #7899, #7900, #7906, #7910, #7911, #7912, #7913, #7915, #7868, #7887, #7845, #8028); [the viewer](../viewer/index.md) and its pages describe each.
+- **The archetype lists with their facts and the ADL 2 archetype by its id** (#7896, #7943); [templates and validation](../templates-validation.md) lists the routes.
+- **The old ordinal shape is refused under every profile** (#5258), which the earlier reviews left open.
+- **Chart 45.0.0-rc15** carries `appVersion` 6.0.0-rc15.
+
+### Changed on 2026-12-23, for 6.0.0-rc15
+
+- **The viewer's configuration:** [upgrades](../upgrades.md) now says that the viewer ends no TLS itself and has no `[telemetry]` section, and what an operator who comes from 5.7.0 does (#8108).
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), the chart README and [verifying releases](../verifying-releases.md) name image 6.0.0-rc15.
+
+### Read and kept on 2026-12-23, for 6.0.0-rc15
+
+- Every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-23, for 6.0.0-rc15
+
+- [Querying with AQL](../querying-aql.md#version-paths) says that a path it does not list on a `VERSION` variable is refused. A path below `commit_audit/committer` is not: it answers with the whole committer (#7879).
+- The public sandbox holds none of HL7's value sets, so the viewer has no care role to choose there (#8110); no text in scope says otherwise.
+- The public sandbox serves 6.0.0-rc14 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
 - The performance verdict of a release candidate is advisory.

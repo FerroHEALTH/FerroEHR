@@ -14,12 +14,26 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use http::{Method, StatusCode};
-use openehr_its::rest::client::Request;
+use openehr_its::rest::client::{ClientError, Request};
 use openehr_its::rest::generated::query::ResultSet;
 use uuid::Uuid;
 
 use crate::cdr::patients::{Patient, PatientQuery};
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
+
+/// The most rows of one list of a record the viewer shows.
+///
+/// The query asks for one more, so a list the limit cuts off is known as
+/// such and never drawn as the whole of what the record holds.
+pub const MOST: usize = 200;
+
+/// The most laboratory results the viewer shows, one more of which
+/// [`RESULTS`] asks for.
+pub const MOST_RESULTS: usize = 500;
+
+/// The most compositions of the summary, of which it says "recent".
+pub const MOST_RECENT: usize = 4;
 
 /// The record's latest compositions, newest first.
 pub const RECENT: &str = "SELECT c/uid/value, c/name/value, c/composer/name, \
@@ -45,7 +59,7 @@ pub const PROBLEMS: &str = "SELECT c/uid/value, \
      FROM EHR e CONTAINS COMPOSITION c \
      CONTAINS EVALUATION p[openEHR-EHR-EVALUATION.problem_diagnosis.v1] \
      WHERE e/ehr_id/value = $ehr_id \
-     ORDER BY c/context/start_time/value DESC LIMIT 200";
+     ORDER BY c/context/start_time/value DESC LIMIT 201";
 
 /// The record's medication orders, newest first.
 ///
@@ -62,7 +76,7 @@ pub const MEDICATION: &str = "SELECT c/uid/value, \
      FROM EHR e CONTAINS COMPOSITION c \
      CONTAINS INSTRUCTION i[openEHR-EHR-INSTRUCTION.medication_order.v3] \
      WHERE e/ehr_id/value = $ehr_id \
-     ORDER BY c/context/start_time/value DESC LIMIT 200";
+     ORDER BY c/context/start_time/value DESC LIMIT 201";
 
 /// The record's allergies and intolerances with the manifestation of a
 /// reaction (`openEHR-EHR-EVALUATION.adverse_reaction_risk.v1`, `at0002` and
@@ -73,7 +87,7 @@ pub const ALLERGIES: &str = "SELECT c/uid/value, \
      FROM EHR e CONTAINS COMPOSITION c \
      CONTAINS EVALUATION a[openEHR-EHR-EVALUATION.adverse_reaction_risk.v1] \
      WHERE e/ehr_id/value = $ehr_id \
-     ORDER BY c/context/start_time/value DESC LIMIT 5";
+     ORDER BY c/context/start_time/value DESC LIMIT 201";
 
 /// The record's laboratory results, one row per analyte, newest first.
 ///
@@ -100,7 +114,7 @@ pub const RESULTS: &str = "SELECT c/uid/value, \
      CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] \
      CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] \
      WHERE e/ehr_id/value = $ehr_id \
-     ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 500";
+     ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 501";
 
 /// A vital sign the summary's strip shows, each read as its latest reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -219,6 +233,15 @@ impl fmt::Debug for Entry {
     }
 }
 
+/// The entries a query of a record answered, at most as many as were asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entries {
+    /// The entries, in the order of the query.
+    pub rows: Vec<Entry>,
+    /// Whether the record holds more of them than these.
+    pub more: bool,
+}
+
 impl Entry {
     /// The entries of `set`, one per row.
     ///
@@ -250,6 +273,35 @@ impl Entry {
 }
 
 impl Cdr {
+    /// Asks the CDR for the status of the EHR `ehr_id`
+    /// (`GET {api}ehr/{ehr_id}/ehr_status`, ITS-REST 1.1.0 EHR API), which it
+    /// answers only when the user may read the record and nothing restricts
+    /// its processing.
+    ///
+    /// A query leaves out what it may not serve and says nothing of it, so
+    /// this read alone tells a refused record from an empty one. The status is
+    /// asked for and not the EHR, whose own read a CDR answers for a record
+    /// under a restriction of processing too (GDPR Art. 18).
+    ///
+    /// It prefers the representation, since a CDR names the code of its
+    /// refusal ([`CdrError::refusal`]) to such a request alone.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, the `403` of a
+    /// refused record and the `404` of an unknown one among them, and the
+    /// errors of the call.
+    pub async fn readable(&self, credential: &Credential, ehr_id: Uuid) -> Result<(), CdrError> {
+        let mut request = Request::new(Method::GET, format!("/ehr/{ehr_id}/ehr_status"));
+        // NOTE: ITS-REST 1.1.0 overview Requests_and_responses.md: a service adds its error details
+        // to the answer of a request with this preference.
+        request
+            .header("Prefer", "return=representation")
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        self.answer(&self.api, request, credential, StatusCode::OK)
+            .await
+            .map(drop)
+    }
+
     /// Reads the patient-list row of the EHR `ehr_id`, or `None` when the
     /// CDR holds no such EHR.
     ///
@@ -269,7 +321,8 @@ impl Cdr {
         Ok(list.patients.into_iter().next())
     }
 
-    /// Runs the record query `aql` over the EHR `ehr_id` and reads its rows.
+    /// Runs the record query `aql` over the EHR `ehr_id` and reads its first
+    /// `most` rows and whether there are more.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when a row has no cell, and the errors of
@@ -279,9 +332,16 @@ impl Cdr {
         credential: &Credential,
         aql: &str,
         ehr_id: Uuid,
-    ) -> Result<Vec<Entry>, CdrError> {
-        let parameters = BTreeMap::from([("ehr_id", ehr_id.to_string())]);
-        Entry::of(self.query(credential, aql, &parameters).await?)
+        most: usize,
+    ) -> Result<Entries, CdrError> {
+        let none = BTreeMap::<&str, String>::new();
+        let set = self
+            .query(credential, Scope::Record(ehr_id), aql, &none)
+            .await?;
+        let mut rows = Entry::of(set)?;
+        let more = rows.len() > most;
+        rows.truncate(most);
+        Ok(Entries { rows, more })
     }
 
     /// Reads the latest reading of each vital sign of the EHR `ehr_id`, in
@@ -296,8 +356,8 @@ impl Cdr {
         ehr_id: Uuid,
     ) -> Result<Vec<(Vital, Entry)>, CdrError> {
         let reads = futures::future::join_all(VITALS.map(|(vital, aql)| async move {
-            let entries = self.entries(credential, aql, ehr_id).await?;
-            Ok::<_, CdrError>(entries.into_iter().next().map(|entry| (vital, entry)))
+            let entries = self.entries(credential, aql, ehr_id, 1).await?;
+            Ok::<_, CdrError>(entries.rows.into_iter().next().map(|entry| (vital, entry)))
         }))
         .await;
         reads.into_iter().filter_map(Result::transpose).collect()

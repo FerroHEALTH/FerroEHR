@@ -1,0 +1,345 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! Adding a care relationship over a `wiremock` CDR: the search for a carer
+//! and a provider, the care roles the terminology server lists, and the
+//! `POST {extensions}care_relationship` that names no source.
+
+use std::collections::BTreeMap;
+
+use laravel::testing::MakesHttpRequests as _;
+use wiremock::matchers::{body_string_contains, method, path, query_param};
+use wiremock::{Mock, ResponseTemplate};
+
+use crate::support::{SESSION_COOKIE, Viewer, fixture};
+
+/// The invented EHR.
+const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
+
+/// The care relationships at the CDR.
+const CARE: &str = "/ferroehr/rest/extensions/v1/care_relationship";
+
+/// The access policy at the CDR.
+const POLICY: &str = "/ferroehr/rest/extensions/v1/admin/access_policy";
+
+/// The AQL endpoint at the CDR.
+const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
+
+/// The invented carer, a `GROUP`.
+const CARER: &str = "1f00aa00-0000-4000-8000-000000000002";
+
+/// The invented provider, an `ORGANISATION`.
+const PROVIDER: &str = "1f00aa00-0000-4000-8000-000000000001";
+
+/// A `200` answer carrying the fixture `name`.
+fn answer(name: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_raw(fixture(name).expect("a fixture"), "application/json")
+}
+
+/// Mounts the record's status, which refers to the subject.
+async fn serve_status(viewer: &Viewer) {
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
+        )))
+        .respond_with(answer("ehr-status.json"))
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// The sheet's fields for a relationship from `from` until `until`.
+fn form(from: &'static str, until: &'static str) -> [(&'static str, &'static str); 8] {
+    [
+        ("carer", CARER),
+        ("kind", "GROUP"),
+        ("role", "CON"),
+        ("roleText", "consultant"),
+        ("roleTerminology", "HL7_ParticipationType"),
+        ("provider", PROVIDER),
+        ("from", from),
+        ("until", until),
+    ]
+}
+
+#[tokio::test]
+async fn a_relationship_is_added_to_the_subject_with_no_source() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_status(&viewer).await;
+    Mock::given(method("POST"))
+        .and(path(CARE))
+        .and(query_param("subject_id", "SYN-000-4821"))
+        .and(query_param("subject_namespace", "example.mrn"))
+        .and(body_string_contains(CARER))
+        .and(body_string_contains(PROVIDER))
+        .and(body_string_contains(r#""code_string":"CON""#))
+        .and(body_string_contains(r#""value":"2026-12-18""#))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/care"))
+        .header("referer", format!("http://localhost/patients/{EHR}/care"))
+        .form(form("2026-12-18", ""))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/care"));
+    let written = viewer
+        .cdr
+        .received_requests()
+        .await
+        .expect("the requests are recorded")
+        .into_iter()
+        .find(|request| request.method.as_str() == "POST" && request.url.path() == CARE)
+        .expect("the write");
+    let body = String::from_utf8(written.body).expect("a text body");
+    assert!(!body.contains(r#""source""#), "the CDR sets the source");
+    assert!(!body.contains("SYN-000-4821"), "the body names no subject");
+}
+
+#[tokio::test]
+async fn a_last_day_before_the_first_is_refused_before_the_cdr() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/care"))
+        .header("referer", format!("http://localhost/patients/{EHR}/care"))
+        .form(form("2026-12-18", "2026-12-17"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("until", "until")]);
+}
+
+#[tokio::test]
+async fn a_relationship_without_a_carer_a_role_or_a_provider_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/care"))
+        .header("referer", format!("http://localhost/patients/{EHR}/care"))
+        .form([("from", "2026-12-18")])
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[
+            ("carer", "carer"),
+            ("role", "role"),
+            ("provider", "provider"),
+        ]);
+}
+
+#[tokio::test]
+async fn the_empty_sheet_names_each_field_to_choose() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/care"))
+        .header("referer", format!("http://localhost/patients/{EHR}/care"))
+        .json(BTreeMap::from([
+            ("carer", ""),
+            ("kind", ""),
+            ("role", ""),
+            ("roleText", ""),
+            ("roleTerminology", ""),
+            ("provider", ""),
+            ("from", "2026-12-18"),
+            ("until", ""),
+        ]))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[
+            ("carer", "carer"),
+            ("role", "role"),
+            ("provider", "provider"),
+        ]);
+}
+
+#[tokio::test]
+async fn a_refusal_of_the_cdr_comes_back_as_its_status() {
+    for (status, code) in [(403, "forbidden:403"), (422, "refused:422")] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve_status(&viewer).await;
+        Mock::given(method("POST"))
+            .and(path(CARE))
+            .respond_with(ResponseTemplate::new(status))
+            .expect(1)
+            .mount(&viewer.cdr)
+            .await;
+        viewer
+            .app
+            .post(format!("/patients/{EHR}/care"))
+            .header("referer", format!("http://localhost/patients/{EHR}/care"))
+            .form(form("2026-12-18", "2027-01-31"))
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_invalid_messages(&[("cdr", code)]);
+    }
+}
+
+#[tokio::test]
+async fn a_period_the_policy_refuses_comes_back_at_its_last_day() {
+    for (until, expected) in [("", "untilNeeded"), ("2028-12-31", "untilRefused")] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve_status(&viewer).await;
+        Mock::given(method("POST"))
+            .and(path(CARE))
+            .respond_with(ResponseTemplate::new(422).set_body_raw(
+                r#"{"type":"about:blank","status":422,"errors":[{"path":"/time_validity","detail":"refused"}]}"#,
+                "application/problem+json",
+            ))
+            .expect(1)
+            .mount(&viewer.cdr)
+            .await;
+        viewer
+            .app
+            .post(format!("/patients/{EHR}/care"))
+            .header("referer", format!("http://localhost/patients/{EHR}/care"))
+            .form(form("2026-12-18", until))
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_invalid_messages(&[("until", expected)]);
+    }
+}
+
+/// Mounts HL7's value set of participation types at the CDR's terminology
+/// extension.
+async fn serve_roles(viewer: &Viewer) {
+    Mock::given(method("GET"))
+        .and(path(
+            "/ferroehr/rest/extensions/v1/terminology/HL7_ParticipationType/value_set/http:%2F%2Fterminology.hl7.org%2FValueSet%2Fv3-ParticipationType",
+        ))
+        .respond_with(answer("care-roles.json"))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+#[tokio::test]
+async fn an_empty_sheet_goes_back_to_the_page_it_names_and_to_no_other_origin() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let care = format!("/patients/{EHR}/care");
+    for (page, back) in [
+        (care.as_str(), care.as_str()),
+        ("https://elsewhere.example.org/", "/"),
+        ("//elsewhere.example.org/", "/"),
+    ] {
+        viewer
+            .app
+            .post(&care)
+            .header("console-page", page)
+            .form([("from", "2026-12-18")])
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_redirect_to(back);
+    }
+}
+
+#[tokio::test]
+async fn the_care_roles_are_hl7s_when_no_policy_can_be_read() {
+    for status in [403, 404] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        Mock::given(method("GET"))
+            .and(path(POLICY))
+            .respond_with(ResponseTemplate::new(status))
+            .expect(1)
+            .mount(&viewer.cdr)
+            .await;
+        serve_roles(&viewer).await;
+        let roles = viewer
+            .app
+            .get("/care-roles")
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        roles.assert_ok();
+        assert!(
+            roles.text().contains(
+                r#"{"text":"consultant","code":"CON","terminology":"HL7_ParticipationType"}"#
+            ),
+            "{}",
+            roles.text()
+        );
+        assert!(roles.text().contains(r#""failure":null"#));
+    }
+}
+
+#[tokio::test]
+async fn a_policy_read_that_fails_offers_no_roles_and_names_the_failure() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path(POLICY))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&viewer.cdr)
+        .await;
+    let roles = viewer
+        .app
+        .get("/care-roles")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    roles.assert_ok();
+    assert!(roles.text().contains(r#""roles":[]"#), "{}", roles.text());
+    assert!(roles.text().contains(r#""status":500"#), "{}", roles.text());
+}
+
+#[tokio::test]
+async fn a_carer_is_sought_by_its_term_among_people_groups_and_organisations() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_status(&viewer).await;
+    for kind in ["PERSON", "GROUP", "ORGANISATION"] {
+        Mock::given(method("POST"))
+            .and(path(AQL))
+            .and(body_string_contains(format!("{kind} p")))
+            .and(body_string_contains("Ward"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_raw(r#"{"columns":[],"rows":[]}"#, "application/json"),
+            )
+            .expect(1)
+            .mount(&viewer.cdr)
+            .await;
+    }
+    let offers = viewer
+        .app
+        .post(format!("/patients/{EHR}/care/offers"))
+        .form([("q", " Ward "), ("sought", "carer")])
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    offers.assert_ok();
+    assert!(
+        offers.text().contains(r#""failure":null"#),
+        "{}",
+        offers.text()
+    );
+}
+
+#[tokio::test]
+async fn a_search_the_cdr_refuses_names_its_status() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    let offers = viewer
+        .app
+        .post(format!("/patients/{EHR}/care/offers"))
+        .form([("q", "Ward"), ("sought", "provider")])
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    offers.assert_ok();
+    assert!(
+        offers.text().contains(r#""status":403"#),
+        "{}",
+        offers.text()
+    );
+}

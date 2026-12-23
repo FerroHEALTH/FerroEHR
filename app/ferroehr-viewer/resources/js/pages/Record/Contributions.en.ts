@@ -10,6 +10,7 @@ export const contributions = {
     series: 'Contributions',
     summary: '{count} contributions in the last {days} days, by the day they were committed.',
     caption: 'The contributions of the last 30 days, newest first',
+    commitSeveral: 'Commit several changes',
     filter: 'Filter contributions…',
     changeColumn: 'Change',
     contribution: 'Contribution',
@@ -36,3 +37,17 @@ export const contributions = {
         unknown: 'Unknown',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    contributions: 'Contributions',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        contributions: typeof contributions;
+    }
+    interface PageNav {
+        contributions: string;
+    }
+}

@@ -21,11 +21,13 @@ import {
 import { Head, Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
 import { isActiveOrder, isActiveProblem, useOnset } from '@/lib/clinical';
+import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
@@ -44,6 +46,7 @@ type Summary = {
     medication: Part<Order[]>;
     allergies: Part<Item[]>;
     vitals: Part<Reading[]>;
+    cut: { problems: boolean; medication: boolean; allergies: boolean };
 };
 
 /** The most entries a rail card shows; the rest are a click on its All link away. */
@@ -59,7 +62,15 @@ function Rail({
     none,
     line,
     all,
-}: Readonly<{ title: string; part: Part<Item[]>; none: string; line?: string; all?: All }>) {
+    cut,
+}: Readonly<{
+    title: string;
+    part: Part<Item[]>;
+    none: string;
+    line?: string;
+    all?: All;
+    cut: Part<unknown[]> | null;
+}>) {
     const t = useViewerMessages().summary;
     let body: ReactNode;
     if (part.state === 'failed') body = <FailureNote failure={part.failure} />;
@@ -80,9 +91,7 @@ function Rail({
     return (
         <Card>
             <CardHeader>
-                <CardTitle>
-                    <h2>{title}</h2>
-                </CardTitle>
+                <CardTitle>{title}</CardTitle>
                 {line ? <CardDescription>{line}</CardDescription> : null}
                 {all ? (
                     <CardAction>
@@ -96,7 +105,10 @@ function Rail({
                     </CardAction>
                 ) : null}
             </CardHeader>
-            <CardContent>{body}</CardContent>
+            <CardContent className="flex flex-col gap-3">
+                {body}
+                <CutNote cut={cut?.state === 'read'} count={cut?.state === 'read' ? cut.value.length : 0} />
+            </CardContent>
         </Card>
     );
 }
@@ -114,8 +126,15 @@ export default function RecordSummary({
     ehrId,
     record,
     summary,
+    units,
     now,
-}: Readonly<{ ehrId: string; record: Part<PatientRow>; summary: Summary; now: string }>) {
+}: Readonly<{
+    ehrId: string;
+    record: Part<PatientRow>;
+    summary: Summary;
+    units: Record<string, string>;
+    now: string;
+}>) {
     const t = useViewerMessages().summary;
     const { number, recent: written } = useFormat();
     const onset = useOnset();
@@ -125,16 +144,20 @@ export default function RecordSummary({
     const orderRows = summary.medication.state === 'read' ? summary.medication.value : [];
     const activeProblems = problemRows.filter(isActiveProblem).length;
     const activeOrders = orderRows.filter((order) => isActiveOrder(order, now)).length;
-    const problemCount = number(problemRows.length);
-    const orderCount = number(orderRows.length);
+    // A count stands on the link only when the list was read whole.
+    const counted = (part: Part<unknown[]>, cut: boolean, words: string) =>
+        part.state === 'read' && !cut ? fill(words, { count: number(part.value.length) }) : null;
     const problemLine =
-        problemRows.length > 0
+        problemRows.length > 0 && !summary.cut.problems
             ? fill(t.problemsLine, {
                   active: number(activeProblems),
                   resolved: number(problemRows.length - activeProblems),
               })
             : undefined;
-    const orderLine = orderRows.length > 0 ? fill(t.medicationLine, { active: number(activeOrders) }) : undefined;
+    const orderLine =
+        orderRows.length > 0 && !summary.cut.medication
+            ? fill(t.medicationLine, { active: number(activeOrders) })
+            : undefined;
     const problems = mapPart(summary.problems, (rows) =>
         rows
             .filter(isActiveProblem)
@@ -162,12 +185,18 @@ export default function RecordSummary({
                 <RecordHeader ehrId={ehrId} record={record} active="summary" now={now} />
                 <div className="grid gap-6 lg:grid-cols-3">
                     <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
-                        <VitalSigns ehrId={ehrId} vitals={summary.vitals} now={now} />
+                        <VitalSigns
+                            ehrId={ehrId}
+                            vitals={
+                                summary.vitals.state === 'read'
+                                    ? { state: 'read', value: withPrintSymbols(summary.vitals.value, units) }
+                                    : summary.vitals
+                            }
+                            now={now}
+                        />
                         <Card className="min-w-0">
                             <CardHeader>
-                                <CardTitle>
-                                    <h2>{t.recent}</h2>
-                                </CardTitle>
+                                <CardTitle>{t.recent}</CardTitle>
                                 {record.state === 'read' ? (
                                     <CardAction>
                                         <Link
@@ -199,7 +228,7 @@ export default function RecordSummary({
                                             {recent.value.map((row, index) => (
                                                 <TableRow key={row.composition ?? index}>
                                                     <TableCell
-                                                        className="font-medium whitespace-normal"
+                                                        className="font-medium"
                                                         under={[
                                                             {
                                                                 label: t.time,
@@ -220,10 +249,7 @@ export default function RecordSummary({
                                                         )}
                                                     </TableCell>
                                                     <TableCell phone="under">{row.composer ?? ''}</TableCell>
-                                                    <TableCell
-                                                        phone="under"
-                                                        className="text-muted-foreground whitespace-nowrap"
-                                                    >
+                                                    <TableCell phone="under" oneLine className="text-muted-foreground">
                                                         {row.start ? written(row.start, now) : ''}
                                                     </TableCell>
                                                 </TableRow>
@@ -238,26 +264,37 @@ export default function RecordSummary({
                         <Rail
                             title={t.problems}
                             part={problems}
-                            none={t.noProblems}
+                            none={problemRows.length > 0 ? t.noActiveProblems : t.noProblems}
+                            cut={summary.cut.problems ? summary.problems : null}
                             line={problemLine}
                             all={{
                                 href: recordHref(ehrId, 'problems'),
-                                text: fill(t.all, { count: problemCount }),
-                                label: fill(t.allProblems, { count: problemCount }),
+                                text: counted(summary.problems, summary.cut.problems, t.all) ?? t.allPlain,
+                                label:
+                                    counted(summary.problems, summary.cut.problems, t.allProblems) ??
+                                    `${t.allPlain}: ${t.problems}`,
                             }}
                         />
                         <Rail
                             title={t.medication}
                             part={medication}
-                            none={t.noMedication}
+                            none={orderRows.length > 0 ? t.noActiveMedication : t.noMedication}
+                            cut={summary.cut.medication ? summary.medication : null}
                             line={orderLine}
                             all={{
                                 href: recordHref(ehrId, 'medication'),
-                                text: fill(t.all, { count: orderCount }),
-                                label: fill(t.allMedication, { count: orderCount }),
+                                text: counted(summary.medication, summary.cut.medication, t.all) ?? t.allPlain,
+                                label:
+                                    counted(summary.medication, summary.cut.medication, t.allMedication) ??
+                                    `${t.allPlain}: ${t.medication}`,
                             }}
                         />
-                        <Rail title={t.allergies} part={summary.allergies} none={t.noAllergies} />
+                        <Rail
+                            title={t.allergies}
+                            part={summary.allergies}
+                            none={t.noAllergies}
+                            cut={summary.cut.allergies ? summary.allergies : null}
+                        />
                     </aside>
                 </div>
             </div>

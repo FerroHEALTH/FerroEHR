@@ -13,6 +13,7 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers;
+use crate::http::middleware::readable_record::readable_record;
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
 
@@ -29,29 +30,55 @@ pub fn web(route: &mut Router) {
     route.get(SIGNED_OUT, handlers::auth::ended);
     route.get(EXPIRED, handlers::auth::ended);
     route.put("/language", handlers::preferences::language);
-    route.middleware(signed_in).group(|route| {
+    // A page of a record is drawn only once the CDR let the user read it.
+    let gates = (signed_in, readable_record);
+    route.middleware(gates).group(|route| {
         // Each page module declares its own routes; one line per module, in name order.
         handlers::access::routes(route);
         handlers::access_log::routes(route);
+        handlers::access_review::routes(route);
         handlers::access_settings::routes(route);
         handlers::aql::routes(route);
+        handlers::archetype::routes(route);
+        handlers::archetype_upload::routes(route);
+        handlers::archetypes::routes(route);
         handlers::audit::routes(route);
+        handlers::build::routes(route);
+        handlers::care::routes(route);
+        handlers::care_offers::routes(route);
+        handlers::care_one::routes(route);
+        handlers::cohort::routes(route);
         handlers::compose::routes(route);
         handlers::composition::routes(route);
         handlers::compositions::routes(route);
+        handlers::contribute::routes(route);
         handlers::contributions::routes(route);
         handlers::dashboard::routes(route);
+        handlers::directory::routes(route);
         handlers::ehrs::routes(route);
+        handlers::give::routes(route);
+        handlers::party_offers::routes(route);
         handlers::help::routes(route);
+        handlers::identity::routes(route);
+        handlers::integrity::routes(route);
+        handlers::justification::routes(route);
+        handlers::launch::routes(route);
+        handlers::marks::routes(route);
         handlers::parties::routes(route);
         handlers::party::routes(route);
         handlers::party_form::routes(route);
         handlers::patients::routes(route);
         handlers::preferences::routes(route);
         handlers::record::routes(route);
+        handlers::retention::routes(route);
+        handlers::server::routes(route);
         handlers::status::routes(route);
         handlers::stored::routes(route);
         handlers::tags::routes(route);
+        handlers::template::routes(route);
+        handlers::template_compositions::routes(route);
+        handlers::template_upload::routes(route);
+        handlers::templates::routes(route);
     });
     route.fallback(handlers::errors::not_found);
 }

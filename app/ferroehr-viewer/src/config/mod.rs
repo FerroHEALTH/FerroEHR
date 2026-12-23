@@ -30,6 +30,14 @@
 //! [sign_in]
 //! basic = false
 //!
+//! # A public demo alone: the account its sign-in page shows to everyone.
+//! # It needs `basic = true`.
+//! # [sign_in.demo_account]
+//! # username = "demo"
+//! # password = "demo"
+//! # note = "Demo data only, reset every night."
+//! # links = [{ label = "Documentation", href = "https://ferroehr.eu/docs/latest/" }]
+//!
 //! [oidc]
 //! issuer = "https://smart.example.org"
 //! client_id = "ferroehr-viewer"
@@ -80,6 +88,9 @@ pub struct Config {
     pub oidc: Option<OidcSection>,
     /// `[session]`: the store and the lifetimes of a user's session.
     pub session: SessionSection,
+    /// `[launch]`: the SMART apps a patient's record launches through
+    /// FerroSMART, under the `[oidc]` client.
+    pub launch: crate::launch::LaunchSection,
 }
 
 /// `[site]`, which every page's frame shows. It holds no secret and no
@@ -151,8 +162,22 @@ pub struct Cdr {
     /// `openehr/v1/`, its extensions at `extensions/v1/` and its public
     /// status at `status`.
     pub base_url: String,
+    /// The CDR's management surface, its base path included; `/management/`
+    /// on the origin of `base_url` when unset.
+    ///
+    /// The CDR can serve that surface from a listener of its own
+    /// (`management.listen`) and under another path (`management.base_path`),
+    /// so this names the whole address. No openEHR specification governs a
+    /// management surface: our own design.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub management_base_url: Option<String>,
     /// How long one call to the CDR may take.
     pub timeout: ferrohealth_config::units::Duration,
+    /// The purpose of use every request a user makes declares, a code the CDR
+    /// lists at `GET {extensions}access/purposes`; without it the viewer
+    /// declares none, and a policy that requires a purpose refuses each access.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub purpose_of_use: Option<String>,
     /// `[cdr.tls]`: the trust roots beside the platform's, the client
     /// certificate and the TLS floor of the connection to the CDR.
     pub tls: TlsClientSection,
@@ -162,19 +187,57 @@ impl Default for Cdr {
     fn default() -> Self {
         Self {
             base_url: String::from("http://127.0.0.1:8080/ferroehr/rest/"),
+            management_base_url: None,
             timeout: ferrohealth_config::units::Duration::from_secs(30),
+            purpose_of_use: None,
             tls: TlsClientSection::default(),
         }
     }
 }
 
 /// `[sign_in]` as written.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SignInSection {
     /// Whether the sign-in page offers the form for a CDR account, whose
     /// user name and password the CDR checks with HTTP Basic.
     pub basic: bool,
+    /// `[sign_in.demo_account]`: the account of a public demo, which the
+    /// sign-in page shows to every visitor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub demo_account: Option<DemoAccount>,
+}
+
+/// `[sign_in.demo_account]`: what the sign-in page of a public demo shows.
+///
+/// The page shows it only where an operator writes it here. It is never
+/// derived from the CDR or from its profile, so no deployment publishes an
+/// account by accident. The password is public by intent, so it is no
+/// secret of the file and reaches the browser as written.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DemoAccount {
+    /// The account's user name.
+    pub username: String,
+    /// The account's password.
+    pub password: String,
+    /// What a visitor should know of the demo, such as when its data is
+    /// reset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Where a visitor reads more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<DemoLink>,
+}
+
+/// A link beside the demo account.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DemoLink {
+    /// The words of the link.
+    pub label: String,
+    /// Its address, an http or https URL.
+    pub href: String,
 }
 
 /// The checked settings the viewer runs on.
@@ -190,6 +253,8 @@ pub struct Settings {
     pub session: SessionSettings,
     /// The provider, when one is configured.
     pub oidc: Option<OidcSettings>,
+    /// The launcher of SMART apps, when `[launch]` lists one.
+    pub launch: Option<crate::launch::Launcher>,
 }
 
 /// `[cdr]` checked.
@@ -197,8 +262,12 @@ pub struct Settings {
 pub struct CdrSettings {
     /// The CDR's product root, ending in `/`.
     pub root: Url,
+    /// The CDR's management surface, ending in `/`.
+    pub management: Url,
     /// How long one call may take.
     pub timeout: Duration,
+    /// The purpose of use each request declares, when one is configured.
+    pub purpose_of_use: Option<String>,
     /// The TLS configuration `[cdr.tls]` builds, which keeps the CDR's
     /// origin cleared for revocation when its roots ask for that.
     pub tls: PresentedTls,
@@ -235,17 +304,32 @@ impl Config {
     /// # Errors
     /// Returns [`Error::Url`] or [`Error::UrlShape`] for an address that is
     /// not an http or https root, [`Error::Zero`] for a zero timeout,
+    /// [`Error::Purpose`] for a purpose of use that is no code,
     /// [`Error::TimeZone`] for a zone the IANA database does not hold,
     /// [`Error::Territory`] for a territory of no ISO 3166-1 code,
     /// [`Error::Tls`] for a `[cdr.tls]` file that does not read,
     /// [`Error::NoSignIn`] when neither a provider nor the Basic form is
-    /// offered, and [`Error::Session`] for a refused `[oidc]` or `[session]`.
+    /// offered, [`Error::DemoAccount`] for a demo account no visitor can use,
+    /// [`Error::Session`] for a refused `[oidc]` or `[session]`, and
+    /// [`Error::Launch`] for a refused `[launch]`.
     pub fn resolve(&self) -> Result<Settings, Error> {
         let root = base_url("cdr.base_url", &self.cdr.base_url)?;
+        let management = match &self.cdr.management_base_url {
+            Some(url) => base_url("cdr.management_base_url", url)?,
+            None => root.join("/management/").map_err(|source| Error::Url {
+                key: "cdr.base_url",
+                source,
+            })?,
+        };
         let timeout = match self.cdr.timeout.as_millis() {
             0 => return Err(Error::Zero { key: "cdr.timeout" }),
             millis => Duration::from_millis(millis),
         };
+        if let Some(code) = &self.cdr.purpose_of_use
+            && (code.is_empty() || !code.bytes().all(|byte| byte.is_ascii_graphic()))
+        {
+            return Err(Error::Purpose);
+        }
         if let Some(profile) = &self.site.profile_url {
             base_url("site.profile_url", profile)?;
         }
@@ -270,18 +354,50 @@ impl Config {
         if self.oidc.is_none() && !self.sign_in.basic {
             return Err(Error::NoSignIn);
         }
+        if let Some(account) = &self.sign_in.demo_account {
+            self.sign_in.check_demo_account(account)?;
+        }
         let oidc = self
             .oidc
             .as_ref()
             .map(|oidc| oidc.check_with_tls(&ServerTls).map_err(Error::from))
             .transpose()?;
+        let launch = crate::launch::Launcher::from_sections(&self.launch, self.oidc.as_ref())?;
         Ok(Settings {
             site: self.site.clone(),
-            cdr: CdrSettings { root, timeout, tls },
-            sign_in: self.sign_in,
+            cdr: CdrSettings {
+                root,
+                management,
+                timeout,
+                purpose_of_use: self.cdr.purpose_of_use.clone(),
+                tls,
+            },
+            sign_in: self.sign_in.clone(),
             session: self.session.check()?,
             oidc,
+            launch,
         })
+    }
+}
+
+impl SignInSection {
+    /// Checks that a visitor can use `account`: the page has the form it is
+    /// typed in, and nothing it shows is empty.
+    fn check_demo_account(&self, account: &DemoAccount) -> Result<(), Error> {
+        let refused = |reason| Err(Error::DemoAccount { reason });
+        if !self.basic {
+            return refused("needs `sign_in.basic = true`, the form a visitor types it in");
+        }
+        if account.username.is_empty() || account.password.is_empty() {
+            return refused("must name a `username` and a `password`");
+        }
+        for link in &account.links {
+            if link.label.is_empty() {
+                return refused("must give every link a `label`");
+            }
+            base_url("sign_in.demo_account.links.href", &link.href)?;
+        }
+        Ok(())
     }
 }
 
@@ -327,6 +443,47 @@ mod tests {
             "https://cdr.example.org/ferroehr/rest/",
             settings.cdr.root.as_str()
         );
+    }
+
+    #[test]
+    fn the_management_surface_is_on_the_cdrs_origin_unless_the_file_names_it() {
+        let settings = resolved("[cdr]\nbase_url = \"https://cdr.example.org/ferroehr/rest/\"\n")
+            .expect("the file is valid");
+        assert_eq!(
+            "https://cdr.example.org/management/",
+            settings.cdr.management.as_str()
+        );
+        let own = resolved("[cdr]\nmanagement_base_url = \"http://cdr.example.org:9464/ops\"\n")
+            .expect("the file is valid");
+        assert_eq!(
+            "http://cdr.example.org:9464/ops/",
+            own.cdr.management.as_str()
+        );
+    }
+
+    #[test]
+    fn a_management_address_that_is_no_web_address_is_refused() {
+        let refused = resolved("[cdr]\nmanagement_base_url = \"/ops\"\n");
+        assert!(
+            matches!(
+                refused,
+                Err(Error::Url {
+                    key: "cdr.management_base_url",
+                    ..
+                })
+            ),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_purpose_of_use_is_one_code() {
+        let settings = resolved("[cdr]\npurpose_of_use = \"TREAT\"\n").expect("the file is valid");
+        assert_eq!(settings.cdr.purpose_of_use.as_deref(), Some("TREAT"));
+        for refused in ["", "TREAT ETREAT"] {
+            let refused = resolved(&format!("[cdr]\npurpose_of_use = \"{refused}\"\n"));
+            assert!(matches!(refused, Err(Error::Purpose)), "{refused:?}");
+        }
     }
 
     #[test]
@@ -376,6 +533,66 @@ mod tests {
             .expect("an empty file reads")
             .resolve();
         assert!(matches!(refused, Err(Error::NoSignIn)), "{refused:?}");
+    }
+
+    const DEMO: &str = "[sign_in.demo_account]\nusername = \"demo\"\npassword = \"demo\"\n";
+
+    #[test]
+    fn a_demo_account_stands_only_where_the_file_names_it() {
+        let silent = resolved("").expect("the file is valid");
+        assert_eq!(None, silent.sign_in.demo_account);
+        let shown = resolved(DEMO).expect("the file is valid");
+        let account = shown.sign_in.demo_account.expect("the file names one");
+        assert_eq!(
+            ("demo", "demo"),
+            (account.username.as_str(), account.password.as_str())
+        );
+        assert_eq!((None, 0), (account.note, account.links.len()));
+    }
+
+    #[test]
+    fn a_demo_account_no_visitor_can_use_is_refused() {
+        for demo in [
+            "[sign_in.demo_account]\nusername = \"\"\npassword = \"demo\"\n",
+            "[sign_in.demo_account]\nusername = \"demo\"\npassword = \"\"\n",
+            &format!("{DEMO}links = [{{ label = \"\", href = \"https://example.org/\" }}]\n"),
+        ] {
+            let refused = resolved(demo);
+            assert!(
+                matches!(refused, Err(Error::DemoAccount { .. })),
+                "{refused:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_demo_account_without_the_form_is_refused() {
+        crate::viewer::install_tls_provider();
+        let oidc = "[oidc]\nissuer = \"https://smart.example.org\"\nclient_id = \"viewer\"\nredirect_uri = \"https://viewer.example.org/auth/callback\"\n";
+        let refused = Config::from_sources(Some(&format!("{DEMO}{oidc}")), &BTreeMap::new())
+            .expect("the file reads")
+            .resolve();
+        assert!(
+            matches!(refused, Err(Error::DemoAccount { .. })),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_demo_link_that_is_no_web_address_is_refused() {
+        let refused = resolved(&format!(
+            "{DEMO}links = [{{ label = \"Docs\", href = \"javascript:alert(1)\" }}]\n"
+        ));
+        assert!(
+            matches!(
+                refused,
+                Err(Error::UrlShape {
+                    key: "sign_in.demo_account.links.href",
+                    ..
+                })
+            ),
+            "{refused:?}"
+        );
     }
 
     #[test]

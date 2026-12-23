@@ -16,19 +16,16 @@ import {
     Input,
     PageHeader,
     SegmentedChoice,
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
 } from '@ferrohealth/ui';
 import { Head, Link, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { PartyPicker } from '@/components/PartyPicker';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
+import { offersAt } from '@/lib/parties';
 import { partyHref } from '@/lib/party';
 import type { FrameProps } from '@/types/global';
 import type { Part, PartyRow } from '@/types/view';
@@ -46,36 +43,30 @@ type Draft = {
     identifierLast: string | null;
     address: string | null;
     partOf: string | null;
+    /** The name of that party. */
+    partOfName: string | null;
+    /** The parts the party holds in a shape the form cannot carry. */
+    fixed: ('name' | 'kindText' | 'identifier' | 'address')[];
     version: string;
     next: number | null;
 };
-
-/** A party "part of" chooses (`views::party_form::Choice`). */
-type Choice = { uid: string; name: string | null; kind: Kind };
 
 /** The form's props (`views::party_form::PartyForm`). */
 type Props = {
     form: {
         uid: string | null;
         draft: Part<Draft> | null;
-        organisations: Part<Choice[]>;
-        persons: Part<Choice[]>;
     };
 };
 
 /** Every kind, in the order the form offers them. */
 const KINDS: Kind[] = ['PERSON', 'ORGANISATION', 'GROUP', 'ROLE', 'AGENT'];
 
-/** The value of "no party" in the choice of "part of". */
+/** The value of "no party" in the choice of "part of" (`handlers::party_form::NOBODY`). */
 const NONE = 'none';
 
 /** The fields of the form. */
-function Fields({
-    uid,
-    draft,
-    organisations,
-    persons,
-}: Readonly<{ uid: string | null; draft: Draft | null; organisations: Choice[]; persons: Choice[] }>) {
+function Fields({ uid, draft }: Readonly<{ uid: string | null; draft: Draft | null }>) {
     const t = useViewerMessages().partyForm;
     const kinds = useViewerMessages().parties.kinds;
     const form = useForm({
@@ -85,24 +76,27 @@ function Fields({
         issuer: draft?.issuer ?? '',
         identifier: draft?.identifier ?? '',
         address: draft?.address ?? '',
-        partOf: draft?.partOf ?? '',
+        partOf: draft?.partOf ?? NONE,
         partOfKind: '',
         version: draft?.version ?? '',
     });
     const errors: Partial<Record<string, string>> = form.errors;
     const role = form.data.kind === 'ROLE';
-    const choices = role ? persons : organisations;
-    const items = [
-        { value: NONE, label: t.none },
-        ...choices.map((choice) => ({ value: choice.uid, label: choice.name ?? t.unnamed })),
-    ];
+    // The party chosen: one a search found, the one the stored party has by its name, or none.
+    const [chosen, setChosen] = useState<PartyRow | string | null>(
+        draft?.partOf ? (draft.partOfName ?? t.unnamed) : null,
+    );
+    const choose = (party: PartyRow | null) => {
+        setChosen(party);
+        form.setData((data) => ({ ...data, partOf: party?.uid ?? NONE, partOfKind: party?.kind ?? '' }));
+    };
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        const chosen = choices.find((choice) => choice.uid === form.data.partOf);
-        form.transform((data) => ({ ...data, partOf: chosen?.uid ?? '', partOfKind: chosen?.kind ?? '' }));
         if (uid) form.put(partyHref(uid));
         else form.post('/parties/new');
     };
+    // The issuer is a part of the identifier.
+    const isFixed = (id: string) => (draft?.fixed ?? []).some((part) => part === (id === 'issuer' ? 'identifier' : id));
     const field = (
         id: 'name' | 'kindText' | 'issuer' | 'identifier' | 'address',
         label: string,
@@ -116,10 +110,13 @@ function Fields({
                 className={mono ? 'font-mono' : undefined}
                 autoComplete="off"
                 placeholder={placeholder}
+                disabled={isFixed(id)}
+                aria-describedby={isFixed(id) ? `${id}-fixed` : undefined}
                 aria-invalid={errors[id] ? true : undefined}
                 value={form.data[id]}
                 onChange={(event) => form.setData(id, event.target.value)}
             />
+            {isFixed(id) ? <FieldDescription id={`${id}-fixed`}>{t.fixed}</FieldDescription> : null}
             {errors[id] ? <FieldError>{t.errors[errors[id]] ?? errors[id]}</FieldError> : null}
         </Field>
     );
@@ -142,17 +139,20 @@ function Fields({
                                 name="kind"
                                 choices={KINDS.map((kind) => ({ value: kind, label: kinds[kind] ?? kind }))}
                                 value={form.data.kind}
-                                onChange={(kind) => form.setData({ ...form.data, kind: kind as Kind, partOf: '' })}
+                                onChange={(kind) => {
+                                    setChosen(null);
+                                    form.setData({ ...form.data, kind: kind as Kind, partOf: NONE, partOfKind: '' });
+                                }}
                             />
                         </div>
                         {errors.kind ? <FieldError>{t.errors.kind}</FieldError> : null}
                     </FieldSet>
                 )}
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-x-4 gap-y-7 sm:grid-cols-2">
                     {field('name', t.name, t.namePlaceholder)}
                     {field('kindText', t.type, t.typePlaceholder)}
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-x-4 gap-y-7 sm:grid-cols-2">
                     {field('issuer', t.issuer, t.issuerPlaceholder, true)}
                     <div className="flex flex-col gap-2">
                         {field(
@@ -165,26 +165,17 @@ function Fields({
                     </div>
                 </div>
                 {field('address', t.address, t.addressPlaceholder)}
-                <Field data-invalid={errors.partOf ? true : undefined}>
-                    <FieldLabel htmlFor="part-of">{role ? t.performer : t.partOf}</FieldLabel>
-                    <Select
-                        items={items}
-                        value={form.data.partOf === '' ? NONE : form.data.partOf}
-                        onValueChange={(value) => form.setData('partOf', value === NONE || !value ? '' : value)}
-                    >
-                        <SelectTrigger id="part-of" className="w-full">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {items.map((item) => (
-                                <SelectItem key={item.value} value={item.value}>
-                                    {item.label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    {errors.partOf ? <FieldError>{t.errors[errors.partOf]}</FieldError> : null}
-                </Field>
+                <PartyPicker
+                    key={role ? 'performer' : 'part-of'}
+                    id="part-of"
+                    label={role ? t.performer : t.partOf}
+                    placeholder={role ? t.searchPerformer : t.searchPartOf}
+                    error={errors.partOf ? t.errors[errors.partOf] : undefined}
+                    chosen={chosen}
+                    search={(term) => offersAt('/parties/offers', { q: term, sought: role ? 'actor' : 'organisation' })}
+                    onChoose={choose}
+                    onClear={role ? undefined : () => choose(null)}
+                />
                 <Field orientation="horizontal">
                     <Button type="submit" disabled={form.processing}>
                         {uid ? fill(t.save, { version: draft?.next ?? '' }) : t.create}
@@ -204,14 +195,7 @@ export default function PartyForm({ form }: Readonly<Props>) {
     const draft = form.draft?.state === 'read' ? form.draft.value : null;
     const title = form.uid ? fill(t.editTitle, { name: draft?.name ?? '' }) : t.title;
     const line = form.uid ? fill(t.editLine, { version: draft?.next ?? '' }) : t.line;
-    const failure =
-        form.draft?.state === 'failed'
-            ? form.draft.failure
-            : form.organisations.state === 'failed'
-              ? form.organisations.failure
-              : form.persons.state === 'failed'
-                ? form.persons.failure
-                : null;
+    const failure = form.draft?.state === 'failed' ? form.draft.failure : null;
     return (
         <>
             <Head title={title} />
@@ -221,12 +205,7 @@ export default function PartyForm({ form }: Readonly<Props>) {
                 {form.draft?.state === 'failed' ? null : (
                     <Card className="max-w-3xl">
                         <CardContent>
-                            <Fields
-                                uid={form.uid}
-                                draft={draft}
-                                organisations={form.organisations.state === 'read' ? form.organisations.value : []}
-                                persons={form.persons.state === 'read' ? form.persons.value : []}
-                            />
+                            <Fields uid={form.uid} draft={draft} />
                         </CardContent>
                     </Card>
                 )}

@@ -51,6 +51,7 @@ pub(in crate::service) mod created;
 mod directory;
 mod directory_commit;
 mod episodes;
+mod folder_refs;
 pub(in crate::service) mod kind_rules;
 pub(in crate::service) mod meta;
 pub mod object;
@@ -59,7 +60,7 @@ pub mod rendered;
 pub mod scope;
 pub(crate) mod service;
 pub(in crate::service) mod status;
-pub(in crate::service) mod tags;
+pub mod tags;
 pub(crate) mod validation;
 pub(crate) mod version_copy;
 

@@ -11,7 +11,8 @@ use jiff::{SignedDuration, Timestamp, ToSpan as _};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE, TemplateKind};
+use crate::cdr::dashboard::{Adl, COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::views::dashboard::{Dashboard, Day, Ehrs, Server, StoredQueries, Templates};
@@ -34,9 +35,9 @@ pub async fn show(cdr: Inject<Cdr>, site: Inject<Site>, Signed(credential): Sign
     let none = BTreeMap::<&str, String>::new();
     let (ehrs, compositions, adl14, adl2, stored, committed, status) = tokio::join!(
         ehrs(&cdr, &credential, now),
-        cdr.count(&credential, COMPOSITIONS, &none),
-        cdr.templates(&credential, TemplateKind::Adl14),
-        cdr.templates(&credential, TemplateKind::Adl2),
+        cdr.count(&credential, Scope::Population, COMPOSITIONS, &none),
+        cdr.templates(&credential, Adl::Adl14),
+        cdr.templates(&credential, Adl::Adl2),
         cdr.stored_queries(&credential),
         committed(&cdr, &credential, today, &zone),
         cdr.status(),
@@ -67,8 +68,8 @@ async fn ehrs(cdr: &Cdr, credential: &Credential, now: Timestamp) -> Result<Ehrs
     )]);
     let none = BTreeMap::<&str, String>::new();
     let (total, this_week) = tokio::join!(
-        cdr.count(credential, EHRS, &none),
-        cdr.count(credential, EHRS_SINCE, &since),
+        cdr.count(credential, Scope::Population, EHRS, &none),
+        cdr.count(credential, Scope::Population, EHRS_SINCE, &since),
     );
     Ok(Ehrs {
         total: total?,
@@ -101,7 +102,9 @@ async fn committed(
         async move {
             Ok::<Day, CdrError>(Day {
                 day: day.to_string(),
-                committed: cdr.count(credential, COMMITTED, &bounds).await?,
+                committed: cdr
+                    .count(credential, Scope::Population, COMMITTED, &bounds)
+                    .await?,
             })
         }
     });

@@ -9,6 +9,8 @@
 //! to the form as the `cdr` error, a version that is no longer the latest as
 //! the `version` error. No identifier reaches a log line.
 
+use std::collections::BTreeSet;
+
 use axum::extract::Path;
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
@@ -17,13 +19,14 @@ use laravel::validation::invalid;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use uuid::Uuid;
 
-use crate::cdr::parties::{Listed, Narrowing, PartyKind, parts};
-use crate::cdr::party_write::{Referred, Unwritable, Written, edited, new_party};
+use crate::cdr::parties::{PartyKind, parts};
+use crate::cdr::party_edit::edited;
+use crate::cdr::party_write::{Field, PartOf, Referred, Unwritable, Written, new_party};
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::party::read;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
-use crate::views::party_form::{Choice, Draft, PartyForm};
+use crate::views::party_form::{Draft, PartyForm};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -34,8 +37,11 @@ pub fn routes(route: &mut Router) {
     route.put("/parties/{uid}", update);
 }
 
-/// The most parties "part of" chooses among, of each kind.
-const MOST_CHOICES: u16 = 100;
+/// What the form posts for a party that is part of none.
+///
+/// It is a choice of its own, so an answer that names nothing never removes
+/// the stored one.
+const NOBODY: &str = "none";
 
 /// A party as the form posts it.
 #[laravel::input]
@@ -55,7 +61,8 @@ pub struct PartyInput {
     identifier: Option<String>,
     /// Its address.
     address: Option<String>,
-    /// The party it is part of, or for a role the actor that performs it.
+    /// The party it is part of, or for a role the actor that performs it;
+    /// `none` for none, and empty for the one the party has.
     part_of: Option<String>,
     /// That party's kind.
     part_of_kind: Option<String>,
@@ -79,22 +86,25 @@ fn given(text: Option<String>) -> Option<String> {
 }
 
 impl PartyInput {
-    /// The parts the form posted.
+    /// The parts the form posted, for a party that is part of `held`.
     ///
     /// # Errors
     /// Fails validation with `partOf` for a party named without its kind.
-    fn written(self) -> laravel::Result<Written> {
-        let named = given(self.part_of).map(|uid| {
-            let kind = self.part_of_kind.as_deref().and_then(PartyKind::of_class);
-            (Uuid::parse_str(&uid).ok(), kind)
-        });
-        let part_of = match named {
-            Some((Some(uid), Some(kind))) => Some(Referred {
-                uid: HierObjectId::from(uid),
-                kind,
-            }),
-            None => None,
-            Some(_) => invalid!(partOf => "partOf"),
+    fn written(self, held: Option<&str>) -> laravel::Result<Written> {
+        let part_of = match given(self.part_of) {
+            None => PartOf::Kept,
+            Some(uid) if uid == NOBODY => PartOf::Nobody,
+            Some(uid) if Some(uid.as_str()) == held => PartOf::Kept,
+            Some(uid) => {
+                let kind = self.part_of_kind.as_deref().and_then(PartyKind::of_class);
+                let (Ok(uid), Some(kind)) = (Uuid::parse_str(&uid), kind) else {
+                    invalid!(partOf => "partOf");
+                };
+                PartOf::Named(Referred {
+                    uid: HierObjectId::from(uid),
+                    kind,
+                })
+            }
         };
         Ok(Written {
             name: self.name.trim().to_owned(),
@@ -107,55 +117,44 @@ impl PartyInput {
     }
 }
 
-/// The parties of `kind` "part of" chooses among.
-async fn choices(cdr: &Cdr, credential: &Credential, kind: PartyKind) -> Part<Vec<Choice>> {
-    let narrowing = Narrowing {
-        kind: Some(kind),
-        ..Narrowing::default()
-    };
-    let (query, parameters) = narrowing.page(0, MOST_CHOICES);
-    let read = cdr
-        .query(credential, &query, &parameters)
-        .await
-        .and_then(|set| Listed::of(&set));
-    Part::of("party choices", read, Choice::of)
-}
-
-/// The form with the choices of "part of" and `draft`.
-async fn form(
-    cdr: &Cdr,
-    credential: &Credential,
-    uid: Option<Uuid>,
-    draft: Option<Part<Draft>>,
-) -> Page {
-    let (organisations, persons) = futures::future::join(
-        choices(cdr, credential, PartyKind::Organisation),
-        choices(cdr, credential, PartyKind::Person),
-    )
-    .await;
+/// `GET /parties/new`: the form of a new party.
+pub async fn new() -> Page {
     let form = PartyForm {
-        uid: uid.map(|uid| uid.to_string()),
-        draft,
-        organisations,
-        persons,
+        uid: None,
+        draft: None,
     };
     inertia::render("PartyForm", props! { form => form })
 }
 
-/// `GET /parties/new`: the form of a new party.
-pub async fn new(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
-    form(&cdr, &credential, None, None).await
+/// `draft` with the name of the party it is part of. A name the CDR does not
+/// answer leaves the form without it.
+async fn named(cdr: &Cdr, credential: &Credential, mut draft: Draft) -> Draft {
+    let ids: BTreeSet<String> = draft.part_of.iter().cloned().collect();
+    match cdr.party_names(credential, &ids).await {
+        Ok(mut names) => {
+            draft.part_of_name = draft.part_of.as_ref().and_then(|uid| names.remove(uid));
+        }
+        Err(error) => {
+            let failure = error.failure();
+            tracing::warn!(read = "part of", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+        }
+    }
+    draft
 }
 
 /// `GET /parties/{uid}/edit`: the form of the party's next version.
 pub async fn edit(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<Uuid>) -> Page {
     let draft = match read(&cdr, &credential, uid).await {
         Ok((party, _)) => Part::Read {
-            value: Draft::of(&party),
+            value: named(&cdr, &credential, Draft::of(&party)).await,
         },
         Err(failure) => Part::Failed { failure },
     };
-    form(&cdr, &credential, Some(uid), Some(draft)).await
+    let form = PartyForm {
+        uid: Some(uid.to_string()),
+        draft: Some(draft),
+    };
+    inertia::render("PartyForm", props! { form => form })
 }
 
 /// `POST /parties/new`: creates the party, then writes "part of" into it,
@@ -173,7 +172,7 @@ pub async fn create(
     let Some(kind) = input.kind.as_deref().and_then(PartyKind::of_class) else {
         invalid!(kind => "kind");
     };
-    let written = input.written()?;
+    let written = input.written(None)?;
     let party = match new_party(kind, &written) {
         Ok(party) => party,
         Err(error) => return unwritable(error),
@@ -192,7 +191,7 @@ pub async fn create(
     else {
         return refused(&CdrError::Shape, "create a party");
     };
-    if kind != PartyKind::Role && written.part_of.is_some() {
+    if kind != PartyKind::Role && matches!(written.part_of, PartOf::Named(_)) {
         let source = Referred {
             uid: HierObjectId::from(uid),
             kind,
@@ -229,11 +228,11 @@ pub async fn update(
     let Some(version) = given(input.version.clone()) else {
         invalid!(version => "version");
     };
-    let written = input.written()?;
     let current = match read(&cdr, &credential, uid).await {
         Ok((party, _)) => party,
         Err(failure) => invalid!(cdr => failure.to_string()),
     };
+    let written = input.written(Draft::of(&current).part_of.as_deref())?;
     let kind = parts(&current).class;
     let source = Referred {
         uid: HierObjectId::from(uid),
@@ -254,10 +253,13 @@ pub async fn update(
 
 /// The form error for parts the form cannot write.
 fn unwritable<T>(error: Unwritable) -> laravel::Result<T> {
-    if error == Unwritable::NoPerformer {
-        invalid!(partOf => "performer");
+    match error {
+        Unwritable::NoPerformer => invalid!(partOf => "performer"),
+        Unwritable::Fixed(Field::Name) => invalid!(name => "fixed"),
+        Unwritable::Fixed(Field::KindText) => invalid!(kindText => "fixed"),
+        Unwritable::Fixed(Field::Identifier) => invalid!(identifier => "fixed"),
+        Unwritable::Fixed(Field::Address) => invalid!(address => "fixed"),
     }
-    invalid!(cdr => "details");
 }
 
 /// The form error for a write the CDR refused: a `412` is a newer version

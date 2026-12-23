@@ -585,3 +585,259 @@ async fn the_mark_reads_refuse_a_bad_or_unknown_ehr() {
         assert_eq!(status, StatusCode::NOT_FOUND, "{path} unknown: {body}");
     }
 }
+
+/// The query a client reads one record's compositions with.
+const COMPOSITIONS: &str = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
+     WHERE e/ehr_id/value = $ehr_id";
+
+/// The compositions [`COMPOSITIONS`] answers for `ehr_id`, the request naming
+/// the EHR when `named` says so (ITS-REST `docs/query/Request.md`, "About the
+/// `ehr_id` parameter").
+async fn compositions(app: &axum::Router, ehr_id: &str, named: bool) -> usize {
+    let mut asked = post_json(
+        "/query/aql",
+        &serde_json::json!({ "q": COMPOSITIONS, "query_parameters": { "ehr_id": ehr_id } })
+            .to_string(),
+    );
+    if named {
+        asked.headers_mut().insert(
+            "openehr-ehr-id",
+            http::HeaderValue::from_str(ehr_id).expect("an EHR id"),
+        );
+    }
+    let (status, body) = send_body(app, asked).await;
+    assert_eq!(status, StatusCode::OK, "the query runs: {body}");
+    let set: serde_json::Value = serde_json::from_str(&body).expect("a result set");
+    set["rows"].as_array().expect("rows").len()
+}
+
+/// A new EHR holding one composition; its id.
+async fn ehr_with_a_composition(app: &axum::Router) -> String {
+    let ehr_id = create_ehr(app).await;
+    let (status, body) = send_body(
+        app,
+        post_json(
+            &format!("/ehr/{ehr_id}/composition"),
+            &common::ips_canonical_composition().to_string(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "composition commit: {body}");
+    ehr_id
+}
+
+/// What a client that draws one record can know of it, for a record that is
+/// not queryable, one whose person objected to research and one whose
+/// processing is restricted (#8041).
+///
+/// A query answers no rows and no error for a record it leaves out, so a
+/// client that took no rows for an empty record would state a falsehood. The
+/// read of the `EHR_STATUS` tells the two apart, and the query that names the
+/// EHR reads every record that read lets through.
+#[tokio::test]
+async fn a_record_a_query_leaves_out_is_told_from_an_empty_one() {
+    let (_pg, app) = common::app(common::api_config(true)).await;
+    let req = common::req("POST", format!("{BASE}/definition/template/adl1.4"))
+        .header(http::header::CONTENT_TYPE, "application/xml")
+        .body(common::ips_opt_xml())
+        .build();
+    let (status, body) = send_body(&app, req).await;
+    assert_eq!(status, StatusCode::CREATED, "OPT upload: {body}");
+
+    let unqueryable = ehr_with_a_composition(&app).await;
+    let (_, body) = send_body(&app, get(&format!("/ehr/{unqueryable}/ehr_status"))).await;
+    let mut ehr_status: serde_json::Value = serde_json::from_str(&body).expect("status json");
+    let uid = ehr_status["uid"]["value"]
+        .as_str()
+        .expect("status uid")
+        .to_owned();
+    let fields = ehr_status.as_object_mut().expect("status object");
+    fields.remove("uid");
+    fields.insert("is_queryable".to_owned(), serde_json::Value::Bool(false));
+    let mut update = put_json(
+        &format!("/ehr/{unqueryable}/ehr_status"),
+        &ehr_status.to_string(),
+    );
+    update.headers_mut().insert(
+        http::header::IF_MATCH,
+        http::HeaderValue::from_str(&format!("\"{uid}\"")).expect("an ETag"),
+    );
+    let (status, body) = send_body(&app, update).await;
+    assert!(status.is_success(), "the status update: {status} {body}");
+
+    let objecting = ehr_with_a_composition(&app).await;
+    let (status, body) = send_body(
+        &app,
+        post_json(
+            "/admin/research-objection",
+            &format!(r#"{{"ehr_id":"{objecting}","objected":true}}"#),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "object: {body}");
+
+    for (record, ehr_id) in [("not queryable", &unqueryable), ("objecting", &objecting)] {
+        let (status, body) = send_body(&app, get(&format!("/ehr/{ehr_id}/ehr_status"))).await;
+        assert_eq!(status, StatusCode::OK, "{record}: {body}");
+        assert_eq!(
+            compositions(&app, ehr_id, false).await,
+            0,
+            "{record}: a query that names no EHR is one over the population"
+        );
+        assert_eq!(
+            compositions(&app, ehr_id, true).await,
+            1,
+            "{record}: a query that names the EHR reads it"
+        );
+    }
+
+    let restricted = ehr_with_a_composition(&app).await;
+    let (status, body) = send_body(
+        &app,
+        post_json(
+            "/admin/restriction",
+            &format!(r#"{{"ehr_id":"{restricted}","ground":"gdpr-18-1-a"}}"#),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "restrict: {body}");
+    assert_eq!(
+        compositions(&app, &restricted, true).await,
+        0,
+        "a restriction holds in a query that names the EHR too"
+    );
+    let (status, body) = send_body(&app, get(&format!("/ehr/{restricted}/ehr_status"))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "the restriction: {body}");
+    let problem: serde_json::Value = serde_json::from_str(&body).expect("a problem");
+    assert!(
+        problem["type"]
+            .as_str()
+            .is_some_and(|kind| kind.ends_with("processing-restricted")),
+        "the refusal names the restriction: {body}"
+    );
+}
+
+/// The value each path parameter of a released EHR read takes in the record
+/// `ehr`, so a read the specification adds is asked too, or fails for want of
+/// a value.
+struct Record {
+    ehr: String,
+    composition: String,
+    status: String,
+    directory: String,
+    contribution: String,
+}
+
+impl Record {
+    /// The path of the released operation `op` at `template`, its parameters
+    /// filled in.
+    fn path(&self, op: &str, template: &str) -> String {
+        let object = |version: &str| version.split("::").next().unwrap_or_default().to_owned();
+        let version = if op.contains("ehr_status") {
+            &self.status
+        } else if op.contains("directory") {
+            &self.directory
+        } else {
+            &self.composition
+        };
+        let path = template
+            .replace("{ehr_id}", &self.ehr)
+            .replace("{contribution_uid}", &self.contribution)
+            .replace("{version_uid}", version)
+            .replace("{versioned_object_uid}", &object(version))
+            .replace("{uid_based_id}", &object(version));
+        assert!(!path.contains('{'), "{op}: no value for {path}");
+        path
+    }
+}
+
+/// A record with a composition, a directory and a tag, whose subject is
+/// `subject` in the namespace [`common::TEST_SUBJECTS`].
+async fn record(app: &axum::Router, subject: &str) -> Record {
+    let template = common::req("POST", format!("{BASE}/definition/template/adl1.4"))
+        .header(http::header::CONTENT_TYPE, "application/xml")
+        .body(common::ips_opt_xml())
+        .build();
+    let (code, body) = send_body(app, template).await;
+    assert_eq!(code, StatusCode::CREATED, "the template: {body}");
+    let created = post_json("/ehr", &common::subject_status(subject));
+    let (code, headers, body) = common::send(app, created).await;
+    assert_eq!(code, StatusCode::CREATED, "the EHR: {body}");
+    let ehr = common::etag_uid(&headers);
+    let folder = serde_json::json!({ "_type": "FOLDER",
+        "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
+        "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.1.0",
+            "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" } },
+        "name": { "_type": "DV_TEXT", "value": "root" } });
+    let request = post_json(&format!("/ehr/{ehr}/directory"), &folder.to_string());
+    let (code, headers, body) = common::send(app, request).await;
+    assert_eq!(code, StatusCode::CREATED, "the directory: {body}");
+    let directory = common::etag_uid(&headers);
+    let request = post_json(
+        &format!("/ehr/{ehr}/composition"),
+        &common::ips_canonical_composition().to_string(),
+    );
+    let (code, headers, body) = common::send(app, request).await;
+    assert_eq!(code, StatusCode::CREATED, "the composition: {body}");
+    let composition = common::etag_uid(&headers);
+    let (code, body) = common::send_json(app, get(&format!("/ehr/{ehr}/ehr_status"))).await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    let status = body["uid"]["value"].as_str().expect("a uid").to_owned();
+    let envelope = format!(
+        "/ehr/{ehr}/versioned_composition/{}/version/{composition}",
+        composition.split("::").next().unwrap_or_default()
+    );
+    let (code, body) = common::send_json(app, get(&envelope)).await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    let contribution = body["contribution"]["id"]["value"]
+        .as_str()
+        .expect("a contribution")
+        .to_owned();
+    Record {
+        ehr,
+        composition,
+        status,
+        directory,
+        contribution,
+    }
+}
+
+/// Every read the EHR API releases answers `403 processing-restricted` for a
+/// record under a restriction of processing, the lookup by subject and
+/// FerroEHR's own contribution list among them, and reads again once it is
+/// lifted.
+#[tokio::test]
+async fn every_released_read_of_a_restricted_ehr_is_refused() {
+    let (_pg, app) = common::app(common::api_config(true)).await;
+    let subject = "7d6e5c4b-3a29-4817-8f06-e5d4c3b2a190";
+    let record = record(&app, subject).await;
+    let mut paths: Vec<String> = openehr_its::rest::generated::ehr::ROUTES
+        .iter()
+        .filter(|(method, _, op)| *method == "GET" && *op != "ehr_get_by_subject")
+        .map(|(_, template, op)| common::full(&record.path(op, template)))
+        .collect();
+    assert!(paths.len() > 15, "the released reads: {paths:?}");
+    paths.push(common::full(&format!(
+        "/ehr?subject_id={subject}&subject_namespace={}",
+        common::TEST_SUBJECTS
+    )));
+    paths.push(format!("{}/ehr/{}/contribution", common::EXT, record.ehr));
+    let ask = async |expected: StatusCode, when: &str| {
+        for path in &paths {
+            let (status, body) = send_body(&app, common::get(path)).await;
+            assert_eq!(status, expected, "{when}, {path}: {body}");
+            if expected == StatusCode::FORBIDDEN {
+                assert!(body.contains("processing-restricted"), "{path}: {body}");
+            }
+        }
+    };
+    ask(StatusCode::OK, "before the mark").await;
+    let mark = format!(r#"{{"ehr_id":"{}","ground":"gdpr-18-1-a"}}"#, record.ehr);
+    let (status, body) = send_body(&app, post_json("/admin/restriction", &mark)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "restrict: {body}");
+    ask(StatusCode::FORBIDDEN, "under the mark").await;
+    let lift = format!(r#"{{"ehr_id":"{}"}}"#, record.ehr);
+    let (status, body) = send_body(&app, post_json("/admin/restriction/lift", &lift)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "lift: {body}");
+    ask(StatusCode::OK, "after the lift").await;
+}

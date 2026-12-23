@@ -26,7 +26,7 @@ const FERROTERM_IMAGE: &str = "ghcr.io/ferrohealth/ferroterm";
 /// Tag AND index digest, the reference the overlay carries: the digest is what
 /// is pulled, so this suite measures the exact bytes a deployment runs.
 const FERROTERM_TAG: &str =
-    "0.6.1@sha256:897217b3df592cac626d2d69346e02d30bdb48fc499e8a393c43485bc6337578";
+    "0.7.8@sha256:86ec54cbc201222ef0e2ec9524049b89a56aac00c67e9f197c272b86d9ed3572";
 const FERROTERM_PORT: ContainerPort = ContainerPort::Tcp(8080);
 /// The shaped code system the seed serves (`docker/terminology/seed/`).
 const SHAPED_SYSTEM: &str = "http://cnf.example.test/fhir/CodeSystem/sct-shaped";
@@ -34,17 +34,17 @@ const SHAPED_SYSTEM: &str = "http://cnf.example.test/fhir/CodeSystem/sct-shaped"
 const SHAPED_MEMBER: &str = "1000001";
 const SHAPED_ABSENT: &str = "9999999";
 
-struct FerroTerm {
+pub(crate) struct FerroTerm {
     _container: ContainerAsync<GenericImage>,
     /// The R4B base URL the CDR's provider points at.
-    base: String,
+    pub(crate) base: String,
 }
 
 impl FerroTerm {
     /// Start `FerroTERM` over the shaped seed and wait until its own health route
     /// answers (the image carries a `HEALTHCHECK`, but readiness is asserted
     /// from here so a slow pull never races the first lookup).
-    async fn start() -> Self {
+    pub(crate) async fn start() -> Self {
         let seed = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../docker/terminology/seed")
             .canonicalize()

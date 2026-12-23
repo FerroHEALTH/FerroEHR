@@ -1,0 +1,88 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import { describe, expect, it } from 'vite-plus/test';
+
+import type { FormField, FormInput, TemplateForm } from '@/types/view';
+
+import { controlType, postedValues, startingValues } from './form';
+
+const input = (key: string, suffix: string | null, choices: string[] = []): FormInput => ({
+    key,
+    suffix,
+    kind: suffix === 'magnitude' ? 'DECIMAL' : 'CODED_TEXT',
+    choices: choices.map((value) => ({ value, label: value })),
+});
+
+const weight: FormField = {
+    key: 'w',
+    label: 'Weight',
+    required: false,
+    rmType: 'DV_QUANTITY',
+    inputs: [input('w|magnitude', 'magnitude'), input('w|units', 'units', ['kg'])],
+    status: input('w|magnitude_status', 'magnitude_status', ['<', '~']),
+};
+
+const form = (field: FormField): TemplateForm => ({
+    template: 't',
+    language: 'en',
+    groups: [{ name: 'g', archetype: null, fields: [field] }],
+});
+
+const stored = { 'w|magnitude': '71.5', 'w|units': 'kg', 'w|magnitude_status': '~' };
+
+describe('the values of a form', () => {
+    it('post what was stored when nobody touched them', () => {
+        expect(postedValues(form(weight), startingValues(form(weight), stored))).toEqual(stored);
+    });
+
+    it('post a status the person took back as empty', () => {
+        expect(postedValues(form(weight), { ...stored, 'w|magnitude_status': '' })).toEqual({
+            ...stored,
+            'w|magnitude_status': '',
+        });
+    });
+
+    it('post no lone unit or status of an emptied quantity', () => {
+        expect(postedValues(form(weight), { ...stored, 'w|magnitude': '' })).toEqual({});
+    });
+
+    it('start with the one kind a proportion allows and post it with its numbers alone', () => {
+        const share: FormField = {
+            key: 'p',
+            label: 'Share',
+            required: false,
+            rmType: 'DV_PROPORTION',
+            inputs: [
+                input('p|numerator', 'numerator'),
+                input('p|denominator', 'denominator'),
+                input('p|type', 'type', ['2']),
+            ],
+        };
+        const start = startingValues(form(share));
+        expect(start).toEqual({ 'p|type': '2' });
+        expect(postedValues(form(share), start)).toEqual({});
+        const filled = { ...start, 'p|numerator': '40', 'p|denominator': '100' };
+        expect(postedValues(form(share), filled)).toEqual(filled);
+    });
+
+    it('post nothing of a field the form cannot carry', () => {
+        expect(postedValues(form({ ...weight, locked: { reason: 'part', texts: ['71.5', 'kg'] } }), stored)).toEqual(
+            {},
+        );
+    });
+});
+
+describe('the control of a date and time', () => {
+    it('is the one of the browser for an empty value and one it can hold', () => {
+        expect(controlType('DATETIME', '')).toBe('datetime-local');
+        expect(controlType('DATETIME', '2026-12-18T10:42')).toBe('datetime-local');
+        expect(controlType('DATE', '2026-12-18')).toBe('date');
+    });
+
+    it('is a text one for a value the browser would show as empty', () => {
+        expect(controlType('DATETIME', '2026-12-18T10:42:00Z')).toBe('text');
+        expect(controlType('DATE', '2026-12')).toBe('text');
+        expect(controlType('TIME', '10:42:00+01:00')).toBe('text');
+    });
+});

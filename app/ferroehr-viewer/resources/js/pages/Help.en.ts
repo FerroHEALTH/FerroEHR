@@ -24,7 +24,6 @@ export const help = {
     address: 'Postal address',
     contact: 'Contact',
     website: 'Website',
-    noNotes: 'The changelog has no summary of this release yet.',
     tasks: {
         dashboard: {
             title: 'Read the overview',
@@ -47,3 +46,17 @@ export const help = {
         aql: 'AQL reference',
     },
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    help: 'Help',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        help: typeof help;
+    }
+    interface PageNav {
+        help: string;
+    }
+}

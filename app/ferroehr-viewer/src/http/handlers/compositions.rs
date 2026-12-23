@@ -15,6 +15,7 @@ use laravel::prelude::*;
 use uuid::Uuid;
 
 use crate::cdr::compositions::{COMPOSERS, Listed, Narrowing, TEMPLATES, values};
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, Credential};
 use crate::http::handlers::patients::PageQuery;
 use crate::http::handlers::record::header;
@@ -104,18 +105,18 @@ async fn render(
     window: Window,
 ) -> laravel::Result<Page> {
     let (page, page_parameters) = narrowing.page(
-        ehr_id,
         u64::from(window.index).saturating_mul(u64::from(window.size)),
         window.size,
     );
-    let (count, count_parameters) = narrowing.count(ehr_id);
-    let parameters = std::collections::BTreeMap::from([("ehr_id", ehr_id.to_string())]);
+    let (count, count_parameters) = narrowing.count();
+    let of = Scope::Record(ehr_id);
+    let none = std::collections::BTreeMap::<&str, String>::new();
     let (head, rows, total, templates, composers) = futures::join!(
         cdr.record(credential, ehr_id),
-        cdr.query(credential, &page, &page_parameters),
-        cdr.count(credential, &count, &count_parameters),
-        cdr.query(credential, TEMPLATES, &parameters),
-        cdr.query(credential, COMPOSERS, &parameters),
+        cdr.query(credential, of, &page, &page_parameters),
+        cdr.count(credential, of, &count, &count_parameters),
+        cdr.query(credential, of, TEMPLATES, &none),
+        cdr.query(credential, of, COMPOSERS, &none),
     );
     let record = header(head)?;
     let listed = rows.and_then(Listed::of).and_then(|rows| {

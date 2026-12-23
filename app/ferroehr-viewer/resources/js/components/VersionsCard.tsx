@@ -22,17 +22,23 @@ import type { Part, Revision } from '@/types/view';
 /**
  * The versions of one of a record's own objects, newest first: each one's number, commit time,
  * committer and the reason given for it. A version the CDR committed itself names no committer, so
- * it names the system the CDR runs as, `system`.
+ * it names the system the CDR runs as, `system`. `created` says how the first version came to be where
+ * the object was not made with the EHR.
  */
-export function VersionsCard({ revisions, system }: Readonly<{ revisions: Part<Revision[]>; system: string }>) {
+export function VersionsCard({
+    revisions,
+    system,
+    created,
+}: Readonly<{ revisions: Part<Revision[]>; system: string; created?: string }>) {
     const t = useViewerMessages().ehrStatus;
     const { moment } = useFormat();
+    const changes = created === undefined ? t.changes : { ...t.changes, creation: created };
     return (
         <Card className="min-w-0">
             <CardHeader>
                 <CardTitle>{t.versions}</CardTitle>
             </CardHeader>
-            <CardContent className="overflow-x-auto">
+            <CardContent>
                 {revisions.state === 'failed' ? (
                     <FailureNote failure={revisions.failure} />
                 ) : (
@@ -40,25 +46,35 @@ export function VersionsCard({ revisions, system }: Readonly<{ revisions: Part<R
                         <TableHeader>
                             <TableRow>
                                 <TableHead>{t.version}</TableHead>
-                                <TableHead>{t.committed}</TableHead>
-                                <TableHead>{t.committer}</TableHead>
+                                <TableHead phone="under">{t.committed}</TableHead>
+                                <TableHead phone="under">{t.committer}</TableHead>
                                 <TableHead>{t.change}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {revisions.value.map((revision) => (
                                 <TableRow key={revision.uid}>
-                                    <TableCell className="font-medium tabular-nums">
+                                    <TableCell
+                                        oneLine
+                                        className="font-medium tabular-nums"
+                                        under={[
+                                            {
+                                                label: t.committed,
+                                                value: revision.commit ? moment(revision.commit.committed) : '',
+                                            },
+                                            { label: t.committer, value: revision.commit?.committer ?? system },
+                                        ]}
+                                    >
                                         {revision.number === null ? '' : `v${revision.number}`}
                                     </TableCell>
-                                    <TableCell className="whitespace-nowrap">
+                                    <TableCell phone="under" oneLine>
                                         {revision.commit ? moment(revision.commit.committed) : ''}
                                     </TableCell>
-                                    <TableCell>{revision.commit?.committer ?? system}</TableCell>
-                                    <TableCell className="whitespace-normal">
+                                    <TableCell phone="under">{revision.commit?.committer ?? system}</TableCell>
+                                    <TableCell>
                                         {revision.commit
                                             ? (revision.commit.description ??
-                                              t.changes[revision.commit.change] ??
+                                              changes[revision.commit.change] ??
                                               revision.commit.change)
                                             : ''}
                                     </TableCell>

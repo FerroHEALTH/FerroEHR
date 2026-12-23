@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The party form's props: what the form shows of a stored party, and the
-//! parties "part of" chooses among.
+//! The party form's props: what the form shows of a stored party.
 //!
 //! A person's identifier reaches the form as its last four characters only;
 //! an empty identifier field keeps the stored one. No specification governs
@@ -10,15 +9,13 @@
 
 use std::fmt;
 
-use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
-use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
 use openehr_rm::v1_2::demographic::party::Party;
 use serde::Serialize;
 
-use crate::cdr::parties::{
-    Listed, PartyKind, elements, id_text, identifier, object_id, parts, party_name, text_of,
-};
-use crate::cdr::party_write::PART_OF;
+use crate::cdr::parties::{PartyKind, id_text, identifier, object_id, parts, text_of};
+use crate::cdr::party_edit::{address_text, fixed, type_text};
+use crate::cdr::party_name::party_name;
+use crate::cdr::party_write::{Field, PART_OF};
 use crate::views::part::Part;
 use crate::views::parties::last_of;
 
@@ -42,6 +39,10 @@ pub struct Draft {
     pub address: Option<String>,
     /// The party it is part of, or for a role the actor that performs it.
     pub part_of: Option<String>,
+    /// That party's name, once the CDR has answered it.
+    pub part_of_name: Option<String>,
+    /// The parts the party holds in a shape the form cannot carry.
+    pub fixed: Vec<Field>,
     /// The version the form edits, the one a save replaces.
     pub version: String,
     /// The number of the version a save commits.
@@ -56,42 +57,6 @@ impl fmt::Debug for Draft {
     }
 }
 
-/// A party "part of" chooses.
-#[derive(Clone, PartialEq, Eq, Serialize)]
-pub struct Choice {
-    /// Its versioned-object id.
-    pub uid: String,
-    /// Its name.
-    pub name: Option<String>,
-    /// Its kind.
-    pub kind: PartyKind,
-}
-
-impl fmt::Debug for Choice {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Choice")
-            .field("uid", &self.uid)
-            .finish_non_exhaustive()
-    }
-}
-
-impl Choice {
-    /// The choices `listed` holds, a party of no known kind left out.
-    #[must_use]
-    pub fn of(listed: Vec<Listed>) -> Vec<Self> {
-        listed
-            .into_iter()
-            .filter_map(|party| {
-                Some(Self {
-                    kind: party.kind?,
-                    uid: party.uid,
-                    name: party.name,
-                })
-            })
-            .collect()
-    }
-}
-
 /// The form's props.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -100,23 +65,6 @@ pub struct PartyForm {
     pub uid: Option<String>,
     /// What it shows of that party.
     pub draft: Option<Part<Draft>>,
-    /// The organisations a party can be part of.
-    pub organisations: Part<Vec<Choice>>,
-    /// The persons that can perform a role.
-    pub persons: Part<Vec<Choice>>,
-}
-
-/// The text of the element named `name` among the elements of `structure`.
-fn named_text(structure: &ItemStructure, name: &str) -> Option<String> {
-    elements(structure).into_iter().find_map(|element| {
-        if text_of(&element.name) != name {
-            return None;
-        }
-        match element.value.as_deref()? {
-            DataValue::DvText(text) => Some(text_of(text).to_owned()),
-            _ => None,
-        }
-    })
 }
 
 impl Draft {
@@ -129,11 +77,6 @@ impl Draft {
         let (issuer, id) = found.map_or((None, None), |identifier| {
             (identifier.issuer, Some(identifier.id))
         });
-        let address = held
-            .contacts
-            .iter()
-            .flat_map(|contact| contact.addresses.iter())
-            .find_map(|address| named_text(&address.details, "Address"));
         let part_of = match party {
             Party::Role(role) => Some(id_text(&role.performer.id)),
             _ => held
@@ -148,12 +91,14 @@ impl Draft {
         Self {
             kind: held.class,
             name: party_name(party),
-            kind_text: held.details.and_then(|details| named_text(details, "Type")),
+            kind_text: type_text(held.details),
             issuer,
             identifier_last: id.as_deref().filter(|_| person).map(last_of),
             identifier: id.filter(|_| !person),
-            address,
+            address: address_text(held.contacts),
             part_of: part_of.map(|id| object_id(id).to_owned()),
+            part_of_name: None,
+            fixed: fixed(&held),
             next: version
                 .rsplit("::")
                 .next()

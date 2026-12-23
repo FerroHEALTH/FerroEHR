@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    buttonVariants,
     ChartCard,
     DataTable,
     DataTableFacet,
@@ -10,7 +11,7 @@ import {
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -19,7 +20,32 @@ import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { ContributionRow, ContributionWindow, Committing, Part, PatientRow } from '@/types/view';
+import type { Part, PatientRow } from '@/types/view';
+
+/** What one committed version is (`views::contributions::Committing`). */
+type Committing =
+    | { kind: 'composition'; name: string | null }
+    | { kind: 'ehrStatus' | 'ehrAccess' | 'directory' }
+    | { kind: 'other'; name: string };
+
+/** One contribution of a record (`views::contributions::Row`). */
+type ContributionRow = {
+    uid: string;
+    committed: string;
+    committer: string | null;
+    byPerson: boolean;
+    change: string;
+    versions: Part<Committing[]>;
+};
+
+/** The contributions of a window of days (`views::contributions::Window`). */
+type ContributionWindow = {
+    days: number;
+    from: string;
+    rows: ContributionRow[];
+    capped: boolean;
+    total: number;
+};
 
 /** The page's props (`handlers::contributions::index`). */
 type Props = {
@@ -102,6 +128,7 @@ export default function RecordContributions({ ehrId, record, contributions, now 
         {
             id: 'uid',
             header: t.contribution,
+            meta: { oneLine: true },
             cell: ({ row }) => (
                 <code className="font-mono text-xs" title={row.original.uid}>
                     {`${row.original.uid.slice(0, 4)}…${row.original.uid.slice(-4)}`}
@@ -111,12 +138,19 @@ export default function RecordContributions({ ehrId, record, contributions, now 
         {
             id: 'committed',
             header: t.committed,
-            cell: ({ row }) => <span className="whitespace-nowrap">{moment(row.original.committed)}</span>,
+            meta: { oneLine: true, phone: 'under' },
+            cell: ({ row }) => moment(row.original.committed),
         },
-        { id: 'committer', header: t.committer, cell: ({ row }) => committerOf(row.original) },
+        {
+            id: 'committer',
+            header: t.committer,
+            meta: { phone: 'under' },
+            cell: ({ row }) => committerOf(row.original),
+        },
         {
             id: 'change',
             header: t.changeColumn,
+            meta: { phone: 'under' },
             cell: ({ row }) => t.changes[row.original.change] ?? row.original.change,
         },
         {
@@ -124,7 +158,7 @@ export default function RecordContributions({ ehrId, record, contributions, now 
             header: t.versions,
             cell: ({ row }) =>
                 row.original.versions.state === 'read' ? (
-                    <span className="whitespace-normal">{row.original.versions.value.map(named).join(', ')}</span>
+                    row.original.versions.value.map(named).join(', ')
                 ) : (
                     <span className="text-muted-foreground">{t.unread}</span>
                 ),
@@ -132,6 +166,7 @@ export default function RecordContributions({ ehrId, record, contributions, now 
         {
             id: 'count',
             header: t.count,
+            meta: { oneLine: true, phone: 'hide' },
             cell: ({ row }) =>
                 row.original.versions.state === 'read' ? (
                     <span className="tabular-nums">{number(row.original.versions.value.length)}</span>
@@ -143,7 +178,17 @@ export default function RecordContributions({ ehrId, record, contributions, now 
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <RecordHeader ehrId={ehrId} record={record} active="contributions" now={now} />
+                <RecordHeader
+                    ehrId={ehrId}
+                    record={record}
+                    active="contributions"
+                    now={now}
+                    primary={
+                        <Link href={recordHref(ehrId, 'contributions/new')} className={buttonVariants()}>
+                            {t.commitSeveral}
+                        </Link>
+                    }
+                />
                 {contributions.state === 'failed' ? (
                     <FailureNote failure={contributions.failure} />
                 ) : (

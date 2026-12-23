@@ -177,6 +177,12 @@ Where they work:
   simplified media type applies only to each composition payload inside
   `versions[].data`.
 
+A composition read in a simplified format is not a complete copy. The Simplified
+Formats have no key for a name the composition gives a node itself, the
+hyperlink of a text, the time of a participation and the other details of a
+feeder audit, so a FLAT or STRUCTURED read leaves them out. To change a stored
+composition, read it as canonical JSON or XML, change that, and send it back.
+
 Two rules to know when committing a composition in a simplified format:
 
 - A FLAT/STRUCTURED payload cannot carry its own template id, so the
@@ -426,6 +432,13 @@ supplied description, committer, and system id land on that commit, and
 first version), so restating `249` is accepted while any other change type is
 rejected. A `DELETE` accepts the headers as well: a logical delete commits a
 `523|deleted|` version, and the audit metadata rides with it.
+
+A `PUT` that updates a resource commits `251|modification|` unless the client
+states `250|amendment|` or `253|unknown|`. A change type that contradicts the
+method (`249|creation|` or `523|deleted|` on an update) is refused with a **400**.
+So are `252|synthesis|`, `666|attestation|`, `816|restoration|` and
+`817|format conversion|` on any direct method: commit such a version through the
+CONTRIBUTION endpoint, whose audit states its change type explicitly.
 
 > [!NOTE]
 > openEHR itself deprecated an earlier spelling of these headers in

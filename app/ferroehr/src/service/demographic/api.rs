@@ -313,9 +313,12 @@ impl FerroEhrService {
     }
 
     /// Replace the whole `ITEM_TAG` collection of a party (PUT full-collection
-    /// semantics; an empty list clears all; duplicate keys are last-wins).
+    /// semantics; an empty list clears all; duplicate keys are last-wins). With
+    /// `if_match`, the value of the request header, only over the collection
+    /// it names.
     ///
     /// # Errors
+    /// - [`ServiceError`] mapped from `412` — the collection is in another state.
     /// - [`ServiceError`] mapped from `404` — no live party of the routed kind.
     /// - [`ServiceError`] mapped from `422` — a tag misses its key or violates
     ///   `Inv_key_valid`/`Inv_value_valid` (RM `common.item_tag`).
@@ -325,9 +328,10 @@ impl FerroEhrService {
         kind: PartyKind,
         target: UidAddress,
         body: Vec<openehr_its::rest::generated::common::UpdateItemTag>,
+        if_match: Option<&str>,
     ) -> Result<Vec<ItemTag>, ServiceError> {
         let (vo_id, version) = (target.vo_id, target.version);
-        self.replace_party_tags(kind, vo_id, version.as_ref(), &body)
+        self.replace_party_tags(kind, vo_id, version.as_ref(), &body, if_match)
             .await
     }
 

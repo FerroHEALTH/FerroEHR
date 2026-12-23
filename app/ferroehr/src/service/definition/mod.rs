@@ -42,6 +42,7 @@
 
 mod adl14;
 mod adl2;
+mod adl2_archetype;
 mod adl2_dependents;
 mod adl2_engine;
 mod adl2_resolution;
@@ -53,6 +54,7 @@ pub mod load;
 mod opt14;
 mod query;
 pub mod registered;
+pub mod summary;
 mod version_selector;
 mod wire;
 

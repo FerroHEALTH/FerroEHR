@@ -690,10 +690,12 @@ fn every_refusal_is_recorded_with_its_code_and_step() {
         } else {
             decide_on_subject(&access, Some(settings), &item, subject)
         };
-        let expected = if refusal.is_invisible() {
-            Outcome::Absent(refusal)
-        } else {
-            Outcome::Refused(refusal)
+        // The caller is told the consent deny that stands behind the restriction (EHDS Art. 8),
+        // and the record names the restriction.
+        let expected = match refusal {
+            Refusal::Restricted => Outcome::Refused(Refusal::ConsentDenied),
+            Refusal::OptOut => Outcome::Absent(refusal),
+            _ => Outcome::Refused(refusal),
         };
         assert_eq!(outcome, expected, "{code}");
         let refused = decision.refused.as_ref().expect("the refusal is noted");

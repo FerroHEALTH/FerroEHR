@@ -352,6 +352,45 @@ async fn a_save_keeps_renames_removes_and_adds_directives() {
     assert_eq!(settings.default_access.defining_code.code_string, "open");
 }
 
+#[tokio::test]
+async fn a_kept_directive_keeps_the_code_of_its_name() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_access(&viewer).await;
+    let stored = fixture("ehr-access.json").expect("a fixture");
+    let plain = r#"{ "_type": "DV_TEXT", "value": "No research use" }"#;
+    assert!(stored.contains(plain), "the fixture holds the plain name");
+    let coded = stored.replace(
+        plain,
+        r#"{ "_type": "DV_CODED_TEXT", "value": "No research use", "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "local" }, "code_string": "at0009" } }"#,
+    );
+    Mock::given(method("GET"))
+        .and(path(access_path()))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(coded, "application/json"))
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(access_path()))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let edit = Edit {
+        version: VERSION,
+        directives: vec![kept(1, "No research use", false)],
+        reason: "Patient asked on the phone",
+    };
+    put(&viewer, &session, &edit)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/access"));
+    let received = viewer.cdr.received_requests().await.unwrap_or_default();
+    let sent = received
+        .iter()
+        .find(|request| request.method.as_str() == "PUT")
+        .expect("the PUT");
+    assert!(String::from_utf8_lossy(&sent.body).contains("at0009"));
+}
+
 /// The text of a `DV_TEXT`.
 fn text_of(text: &DvText) -> &str {
     match text {

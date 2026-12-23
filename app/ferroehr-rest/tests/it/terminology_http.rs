@@ -309,3 +309,47 @@ async fn terminology_server_refusals_keep_their_wire_status() {
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
     assert!(!body.contains("upstream-secret-detail"), "{body}");
 }
+
+/// A term read naming `attribute=printSymbol` answers the property the
+/// terminology server's `$lookup` returned, for a terminology id and a code
+/// sent as percent-encoded path segments.
+#[tokio::test]
+async fn a_term_read_answers_the_attributes_it_names() {
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(path("/CodeSystem/$lookup"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r#"{"resourceType":"Parameters","parameter":[{"name":"name","valueString":"UCUM"},{"name":"display","valueString":"mm[Hg]"},{"name":"property","part":[{"name":"code","valueCode":"printSymbol"},{"name":"value","valueString":"mm\u00a0Hg"}]}]}"#,
+            "application/fhir+json",
+        ))
+        .mount(&server)
+        .await;
+    let (_pg, app) = app_with_server(&server.uri()).await;
+    let (status, body) = send_body(
+        &app,
+        get(&format!(
+            "{EXT}/terminology/http:%2F%2Funitsofmeasure.org/term/mm%5BHg%5D?attribute=printSymbol"
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v: Value = serde_json::from_str(&body).expect("json body");
+    assert_eq!(
+        v["terms"]["mm[Hg]"]["attributes"]["printSymbol"],
+        "mm\u{a0}Hg"
+    );
+}
+
+/// An `attribute` parameter that names nothing is a `400`.
+#[tokio::test]
+async fn a_term_read_naming_an_empty_attribute_is_400() {
+    let (_pg, app) = app(true).await;
+    let (status, body) = send_body(
+        &app,
+        get(&format!("{EXT}/terminology/{KNOWN}/term/249?attribute=")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}

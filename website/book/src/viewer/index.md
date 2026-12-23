@@ -22,15 +22,33 @@ build your own EHR on the CDR.
 - **[Audit trail](audit.md)**, at `/audit`: the CDR's audit records of a
   range of days through IHE ITI-81, each patient by name, sex and date of
   birth.
+- **[Access log](access-log.md)**, at `/access-log`: every access to every
+  record, for the privacy officer, and the check of the log's chain.
 - **[Parties](parties.md)**, at `/parties`: every party of the demographic
   store with its kind, identifier, roles and relationships, and a search of
   them.
-- **[Queries](queries.md)**, at `/queries/aql` and `/queries/stored`: an
-  AQL editor the CDR's parser checks as you write, and the CDR's stored
-  queries, each with its AQL, its runs and its versions.
+- **[Templates](templates.md)**, at `/templates`: the ADL 1.4 and ADL 2
+  templates, the archetypes each uses and the compositions that use it.
+- **[Archetypes](archetypes.md)**, at `/archetypes`: the ADL 1.4 and ADL 2
+  archetypes, one archetype with its nodes and what each constrains, and the
+  templates that use it.
+- **[Queries](queries.md)**, at `/queries/build`, `/queries/aql`,
+  `/queries/cohort` and `/queries/stored`: a query builder over a
+  template's data points, an AQL editor the CDR's parser checks as you
+  write, a cohort count by criteria, and the CDR's stored queries, each
+  with its AQL, its runs and its versions.
 - **[Access policy](access.md)**, at `/access-policy/grants` and
   `/access-policy/registers`: the roles and system agents that hold grants,
   one role with its grants and versions, and the registers the policy reads.
+- **[Retention](retention.md)**, at `/retention`: the retention register and
+  the EHRs due for disposal.
+- **[Server](server.md)**, at `/server`, `/server/health` and
+  `/server/api`, `/server/metrics`, `/server/repository`, `/server/identity`
+  and `/server/integrity`: the CDR's production safeguards, readiness,
+  components, build and licence, each check of its readiness probe, its
+  interfaces and SMART configuration, its traffic and gauges, the repository's identity and
+  contents, the refused patient identity messages with Retry and Settle, and
+  the storage integrity sweep.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they
@@ -80,7 +98,9 @@ A CDR declares its deployment profile on its public status document
 `sandbox`, every signed-in page opens with a band that says the deployment
 must not hold real patient data. Where your account may read the CDR's full
 status document (`GET /management/status`, on the CDR's origin), the band
-also counts the production safeguards the deployment has not put in place.
+also counts the production safeguards the deployment has not put in place,
+and its Review button opens the [Server overview](server.md) that names
+them.
 A management surface that is off, or that refuses your account, leaves the
 count out. A CDR of the `production` profile raises no band. The hosted
 sandbox and the quickstart run as `sandbox`.
@@ -166,6 +186,29 @@ The sign-in page, `/sign-in`, offers what the configuration turns on:
   with them, and keeps them in the server-side session for the CDR calls
   that follow.
 
+A public demo can show the account to sign in with. Write it in
+`[sign_in.demo_account]`, and the sign-in page shows the user name and the
+password, each with a button that copies it, above your note and links:
+
+```toml
+[sign_in]
+basic = true
+
+[sign_in.demo_account]
+username = "demo"
+password = "demo"
+note = "Demo data only, reset every night."
+links = [{ label = "Documentation", href = "https://ferroehr.eu/docs/latest/" }]
+```
+
+Everyone who reaches the page can read this account, so never write one here
+that opens real data. The viewer shows no account you did not write here,
+also over a CDR that runs the `sandbox` profile.
+
+![The sign-in page of the hosted sandbox: the demo account with a copy button beside the user name and the password, above the sign-in form](img/sign-in-demo.png)
+
+[The same page in the dark theme](img/sign-in-demo-dark.png)
+
 A configuration that offers neither is refused at startup. The browser holds
 only the session cookie, an opaque id; a CDR credential or a token never
 reaches it. The routes are `/sign-in`, `/login` (the start of the OpenID
@@ -199,9 +242,12 @@ secret from that file.
 | `site.territory` | none | The country the site cares in, an ISO 3166-1 alpha-2 code (`NL`), which every composition the viewer writes records as its territory. Without it the viewer writes no composition. A code ISO 3166-1 does not hold is a startup error. |
 | `site.products` | empty | The other FerroHEALTH products the site runs, `{ id, url }` each, for the product switcher. |
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
+| `cdr.management_base_url` | `/management/` on the origin of `cdr.base_url` | The CDR's management surface, its base path included. Set it when the CDR serves that surface on its own listener (`management.listen`) or under another path (`management.base_path`). The [Server](server.md) pages read it. A URL with user information is a startup error. |
 | `cdr.timeout` | `30s` | How long one call to the CDR may take. Zero is a startup error. |
+| `cdr.purpose_of_use` | none | The purpose of use every request a user makes declares, a code the CDR accepts (`TREAT`; [`[audit] purpose_codes`](../installation/config-audit.md)). The viewer sends it in the header the CDR names. Without it the viewer declares none, and an access policy that requires a purpose refuses every record. |
 | `cdr.tls` | the platform's roots | `trust_roots_file`, `trust_roots_without_revocation_file`, `client_identity_file` and `min_version` of the connection to the CDR, as every FerroHEALTH client's TLS section. |
 | `sign_in.basic` | `false` | Offer the CDR account form. |
+| `sign_in.demo_account` | none | The account of a public demo, which the sign-in page shows to everyone: `username`, `password`, and optionally a `note` and `links`, `{ label, href }` each. An account without `sign_in.basic`, an empty value or a link that is no web address is a startup error. |
 | `oidc.*` | none | `ferrohealth-session`'s OpenID client: `issuer`, `client_id`, `client_secret_file` or `private_key_file` with `kid`, `redirect_uri`, `post_logout_redirect_uri`, `scopes` and `tls`. |
 | `session.*` | memory store | `ferrohealth-session`'s `store`, `secure_cookie`, `idle_timeout`, `absolute_timeout` and session limits. |
 
