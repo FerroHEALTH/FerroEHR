@@ -19,6 +19,26 @@ async function signIn(page: Page, user: string) {
     await page.getByRole('button', { name: /Sign in/ }).click();
 }
 
+/**
+ * Ends the session on the server and leaves this browser its cookie, which then names a session that
+ * ended. The viewer reads only cookies it sealed itself, so an invented value would name none.
+ */
+async function endSession(page: Page) {
+    const cookies = (await page.context().cookies()).filter(({ name }) => name === 'ferroehr_viewer_session');
+    expect(cookies, 'the session has its cookie').toHaveLength(1);
+    const left = await page.evaluate(async () => {
+        const token = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+        const answer = await fetch('/logout', {
+            method: 'POST',
+            body: new URLSearchParams({ _token: token }),
+            redirect: 'manual',
+        });
+        return answer.type;
+    });
+    expect(left, 'the server ends the session and sends the browser on').toBe('opaqueredirect');
+    await page.context().addCookies(cookies);
+}
+
 /** Opens a record as `ONE` and ends the session, as the server does when nobody used it for too long. */
 async function endOnARecord(page: Page) {
     await signIn(page, ONE);
@@ -27,7 +47,7 @@ async function endOnARecord(page: Page) {
     await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();
     expect(await kept(page), 'nothing is kept while the session lives').toBeNull();
     const { origin } = new URL(page.url());
-    await page.context().addCookies([{ name: 'ferroehr_viewer_session', value: 'synthetic-ended', url: origin }]);
+    await endSession(page);
     await page.locator('#main').getByRole('link', { name: 'Medication', exact: true }).click();
     await expect(page).toHaveURL(`${origin}/session-expired`);
     expect(await kept(page), 'the page is kept once the session ended').not.toBeNull();
