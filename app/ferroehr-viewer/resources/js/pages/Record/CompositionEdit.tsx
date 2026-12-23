@@ -26,12 +26,16 @@ import type { FormEvent } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
-import { postedValues, startingValues, TemplateFields, type Values } from '@/components/TemplateFields';
+import { TemplateFields } from '@/components/TemplateFields';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
+import { postedValues, startingValues, type Values } from '@/lib/form';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow, TemplateForm } from '@/types/view';
+
+/** The form of a version and the text each of its inputs holds (`handlers::compose::OpenedForm`). */
+type OpenedForm = { form: TemplateForm; filled: Record<string, string> };
 
 /** The version the page edits (`handlers::compose::Edited`). */
 type Edited = { uid: string; number: number | null; name: string | null; template: string | null };
@@ -41,8 +45,8 @@ type Props = {
     ehrId: string;
     record: Part<PatientRow>;
     version: Part<Edited>;
-    form: Part<TemplateForm> | null;
-    filled: Part<Record<string, string>>;
+    /** `null` for a version of no template, its value `null` for one the form does not open. */
+    form: Part<OpenedForm | null> | null;
     changeTypes: string[];
     now: string;
 };
@@ -182,18 +186,12 @@ function Amend({
  * with `If-Match`, the change type and the reason. A refusal, a newer version among them, is drawn
  * beside the kept input.
  */
-export default function CompositionEdit({ ehrId, record, version, form, filled, changeTypes, now }: Readonly<Props>) {
+export default function CompositionEdit({ ehrId, record, version, form, changeTypes, now }: Readonly<Props>) {
     const t = useViewerMessages().compositionEdit;
     const edited = version.state === 'read' ? version.value : null;
     const name = edited?.name ?? edited?.template ?? '';
-    const failure =
-        version.state === 'failed'
-            ? version.failure
-            : form?.state === 'failed'
-              ? form.failure
-              : filled.state === 'failed'
-                ? filled.failure
-                : null;
+    const failure = version.state === 'failed' ? version.failure : form?.state === 'failed' ? form.failure : null;
+    const opened = form?.state === 'read' ? form.value : null;
     return (
         <>
             <Head title={fill(t.title, { name })} />
@@ -207,12 +205,12 @@ export default function CompositionEdit({ ehrId, record, version, form, filled, 
                         ‹ {fill(t.back, { name })}
                     </Link>
                 ) : null}
-                {edited && form?.state === 'read' && filled.state === 'read' ? (
+                {edited && opened ? (
                     <Amend
                         ehrId={ehrId}
                         version={edited}
-                        form={form.value}
-                        filled={filled.value}
+                        form={opened.form}
+                        filled={opened.filled}
                         changeTypes={changeTypes}
                     />
                 ) : (
@@ -221,7 +219,7 @@ export default function CompositionEdit({ ehrId, record, version, form, filled, 
                             {failure ? (
                                 <FailureNote failure={failure} />
                             ) : (
-                                <p className="text-muted-foreground text-sm">{t.noTemplate}</p>
+                                <p className="text-muted-foreground text-sm">{form ? t.notOpened : t.noTemplate}</p>
                             )}
                         </CardContent>
                     </Card>

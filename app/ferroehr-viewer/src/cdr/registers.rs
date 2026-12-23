@@ -14,6 +14,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// One register of the access policy.
@@ -91,8 +92,8 @@ impl Cdr {
     ) -> Result<Held, CdrError> {
         let none = BTreeMap::<&str, String>::new();
         let (entries, newest) = tokio::join!(
-            self.count(credential, register.count(), &none),
-            self.query(credential, register.newest(), &none),
+            self.count(credential, Scope::Population, register.count(), &none),
+            self.query(credential, Scope::Population, register.newest(), &none),
         );
         let changed = match newest?.rows.as_slice() {
             [] => None,

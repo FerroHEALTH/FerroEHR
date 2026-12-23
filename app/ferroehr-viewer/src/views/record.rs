@@ -157,10 +157,23 @@ impl From<Entry> for Order {
     }
 }
 
+/// The lists of the summary the record holds more of than were read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Cut {
+    /// The problems and diagnoses.
+    pub problems: bool,
+    /// The medication orders.
+    pub medication: bool,
+    /// The allergies and intolerances.
+    pub allergies: bool,
+}
+
 /// The summary of a record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
+    /// Which lists the record holds more of than they show.
+    pub cut: Cut,
     /// The latest compositions.
     pub recent: Part<Vec<Recent>>,
     /// The problems and diagnoses.

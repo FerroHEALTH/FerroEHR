@@ -13,6 +13,7 @@ export const serverRepository: typeof en.serverRepository = {
     versionScheme: 'Schema van versie-id',
     profile: 'Profiel',
     contents: 'Inhoud',
+    contentsLine: 'EPD’s en composities tellen dossiers die niet doorzoekbaar zijn niet mee.',
     ehrs: 'EPD’s',
     compositions: 'Composities',
     versions: 'Versies van composities',

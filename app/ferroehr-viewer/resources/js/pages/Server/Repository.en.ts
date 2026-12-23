@@ -11,6 +11,7 @@ export const serverRepository = {
     versionScheme: 'Version id scheme',
     profile: 'Profile',
     contents: 'Contents',
+    contentsLine: 'EHRs and compositions leave out every record that is not queryable.',
     ehrs: 'EHRs',
     compositions: 'Compositions',
     versions: 'Composition versions',

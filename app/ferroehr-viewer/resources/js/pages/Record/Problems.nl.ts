@@ -18,7 +18,8 @@ export const problems: typeof en.problems = {
     active: 'Actief',
     resolved: 'Opgelost',
     all: 'Alle',
-    none: 'Hier staat geen probleem of diagnose.',
+    none: 'Het CDR gaf geen probleem of diagnose terug.',
+    noneShown: 'Geen probleem in deze lijst.',
     unnamed: 'Zonder naam',
     source: 'Gelezen uit openEHR-EHR-EVALUATION.problem_diagnosis.v1 in elke compositie van dit dossier. Een probleem met een datum van oplossing is opgelost.',
 };
