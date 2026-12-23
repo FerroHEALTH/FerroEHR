@@ -1,0 +1,326 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The Compositions tab of a template over a `wiremock` CDR: a page is an
+//! AQL query with the template and every filter value as parameters, each
+//! record's patient comes from the CDR's patient list, and a read that fails
+//! is drawn as its failure.
+
+use laravel::testing::{MakesHttpRequests as _, TestResponse};
+use serde::Serialize;
+use wiremock::matchers::{body_string_contains, method, path};
+use wiremock::{Mock, ResponseTemplate};
+
+use crate::support::{SESSION_COOKIE, Viewer, fixture};
+
+/// The tab of the invented vital signs template.
+const TAB: &str = "/templates/Example%20vital%20signs.v1/compositions";
+
+/// Where the CDR answers an ad hoc query.
+const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
+
+/// Where the CDR serves its patient list.
+const PATIENTS: &str = "/ferroehr/rest/extensions/v1/admin/patient-list";
+
+/// The invented record of Jordan Sample.
+const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
+
+/// A narrowing as the page posts it.
+#[derive(Default, Serialize)]
+struct Posted<'a> {
+    q: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    days: Option<u16>,
+    composer: &'a [&'a str],
+}
+
+/// Answers a query whose body holds every one of `parts` with `answer`.
+async fn answers(viewer: &Viewer, parts: &[&str], answer: ResponseTemplate, times: u64) {
+    parts
+        .iter()
+        .fold(Mock::given(method("POST")).and(path(AQL)), |mock, part| {
+            mock.and(body_string_contains(*part))
+        })
+        .respond_with(answer)
+        .expect(times..)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// The JSON fixture `name` as an answer.
+fn json(name: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_raw(fixture(name).expect("a fixture"), "application/json")
+}
+
+/// A patient list of `total` patients that holds the record of
+/// [`EHR`], or none when `total` is zero.
+fn patients(total: u64) -> ResponseTemplate {
+    let patients = if total == 0 {
+        String::new()
+    } else {
+        format!(
+            r#"{{"ehr_id":"{EHR}","time_created":"2026-01-01T00:00:00Z","is_queryable":true,
+            "is_modifiable":true,"subject_id":"****4821","subject_namespace":"example.mrn",
+            "name":"Jordan Sample","birth_date":"1980-01-01","sex":"Female","compositions":2,
+            "last_committed":null}}"#
+        )
+    };
+    ResponseTemplate::new(200).set_body_raw(
+        format!(r#"{{"patients":[{patients}],"total":{total}}}"#),
+        "application/json",
+    )
+}
+
+/// A signed-in viewer over the template lists.
+async fn signed_in() -> (Viewer, String) {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the CDR answers");
+    (viewer, session)
+}
+
+/// Serves the patient list's `total`, the composers, a page of rows and the
+/// counts to every query.
+async fn serve(viewer: &Viewer, total: u64) {
+    Mock::given(method("POST"))
+        .and(path(PATIENTS))
+        .respond_with(patients(total))
+        .mount(&viewer.cdr)
+        .await;
+    answers(
+        viewer,
+        &["SELECT DISTINCT c/composer/name"],
+        json("record-composers.json"),
+        0,
+    )
+    .await;
+    answers(
+        viewer,
+        &["SELECT e/ehr_id/value"],
+        json("template-compositions.json"),
+        0,
+    )
+    .await;
+    answers(
+        viewer,
+        &["$template", "$from"],
+        json("count-template-compositions-today.json"),
+        0,
+    )
+    .await;
+    answers(
+        viewer,
+        &["$template"],
+        json("count-template-compositions.json"),
+        0,
+    )
+    .await;
+}
+
+/// Posts `posted` to the tab.
+async fn narrowed(viewer: &Viewer, session: &str, posted: &Posted<'_>) -> TestResponse {
+    viewer
+        .app
+        .post(TAB)
+        .json(posted)
+        .cookie(SESSION_COOKIE, session)
+        .await
+}
+
+#[tokio::test]
+async fn the_tab_lists_the_compositions_with_their_patients() {
+    let (viewer, session) = signed_in().await;
+    serve(&viewer, 1).await;
+    let page = viewer.app.get(TAB).cookie(SESSION_COOKIE, &session).await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("TemplateCompositions")
+        .equals("page.id", "Example vital signs.v1")
+        .equals("page.listing.value.total", 41220)
+        .equals("page.today", 2914)
+        .has_count("page.listing.value.rows", 5)
+        .equals("page.listing.value.rows.2.version", 2)
+        .equals("page.patients.value.0.name", "Jordan Sample")
+        .equals("page.patients.value.0.subjectLast", "4821")
+        .missing("page.patients.value.0.namespace");
+}
+
+#[tokio::test]
+async fn a_page_reads_its_own_window() {
+    let (viewer, session) = signed_in().await;
+    answers(
+        &viewer,
+        &["SELECT e/ehr_id/value", "LIMIT 50 OFFSET 100"],
+        json("template-compositions.json"),
+        1,
+    )
+    .await;
+    serve(&viewer, 1).await;
+    viewer
+        .app
+        .get(format!("{TAB}?page=2&size=50"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("page.listing.value.index", 2)
+        .equals("page.listing.value.size", 50);
+}
+
+#[tokio::test]
+async fn a_patient_search_keeps_the_records_it_finds() {
+    let (viewer, session) = signed_in().await;
+    answers(
+        &viewer,
+        &["SELECT e/ehr_id/value", "e/ehr_id/value = $ehr0", EHR],
+        json("template-compositions.json"),
+        1,
+    )
+    .await;
+    serve(&viewer, 1).await;
+    let posted = Posted {
+        q: "Jordan",
+        ..Posted::default()
+    };
+    narrowed(&viewer, &session, &posted)
+        .await
+        .assert_inertia()
+        .equals("page.search", "Jordan")
+        .equals("page.today", serde_json::Value::Null)
+        .has_count("page.listing.value.rows", 5);
+}
+
+#[tokio::test]
+async fn a_patient_search_that_finds_nobody_lists_nothing() {
+    let (viewer, session) = signed_in().await;
+    serve(&viewer, 0).await;
+    let posted = Posted {
+        q: "Nobody",
+        ..Posted::default()
+    };
+    narrowed(&viewer, &session, &posted)
+        .await
+        .assert_inertia()
+        .equals("page.listing.value.total", 0)
+        .has_count("page.listing.value.rows", 0)
+        .equals("page.tooMany", serde_json::Value::Null);
+}
+
+#[tokio::test]
+async fn a_patient_search_that_finds_too_many_says_how_many() {
+    let (viewer, session) = signed_in().await;
+    serve(&viewer, 57).await;
+    let posted = Posted {
+        q: "a",
+        ..Posted::default()
+    };
+    narrowed(&viewer, &session, &posted)
+        .await
+        .assert_inertia()
+        .equals("page.tooMany", 57)
+        .has_count("page.listing.value.rows", 0);
+}
+
+#[tokio::test]
+async fn a_period_compares_the_start_of_the_context() {
+    let (viewer, session) = signed_in().await;
+    answers(
+        &viewer,
+        &[
+            "SELECT e/ehr_id/value",
+            "c/context/start_time/value >= $from",
+        ],
+        json("template-compositions.json"),
+        1,
+    )
+    .await;
+    serve(&viewer, 1).await;
+    let posted = Posted {
+        days: Some(30),
+        ..Posted::default()
+    };
+    narrowed(&viewer, &session, &posted)
+        .await
+        .assert_inertia()
+        .equals("page.days", 30)
+        .equals("page.listing.value.total", 2914);
+}
+
+#[tokio::test]
+async fn a_composer_is_compared_as_a_parameter() {
+    let (viewer, session) = signed_in().await;
+    answers(
+        &viewer,
+        &[
+            "SELECT e/ehr_id/value",
+            "c/composer/name = $composer0",
+            "Lee Sample",
+        ],
+        json("template-compositions.json"),
+        1,
+    )
+    .await;
+    serve(&viewer, 1).await;
+    let posted = Posted {
+        composer: &["Lee Sample"],
+        ..Posted::default()
+    };
+    narrowed(&viewer, &session, &posted)
+        .await
+        .assert_inertia()
+        .equals("page.composers.0", "Lee Sample");
+}
+
+#[tokio::test]
+async fn a_template_no_composition_uses_lists_nothing() {
+    let (viewer, session) = signed_in().await;
+    let none = |rows: &str| {
+        ResponseTemplate::new(200).set_body_raw(
+            format!(r#"{{"columns":[{{"name":"c"}}],"rows":{rows}}}"#),
+            "application/json",
+        )
+    };
+    answers(&viewer, &["SELECT COUNT"], none("[[0]]"), 1).await;
+    answers(&viewer, &["$template"], none("[]"), 1).await;
+    viewer
+        .app
+        .get(TAB)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("page.listing.value.total", 0)
+        .has_count("page.listing.value.rows", 0)
+        .has_count("page.patients.value", 0);
+}
+
+#[tokio::test]
+async fn a_refused_list_is_drawn_with_its_status() {
+    let (viewer, session) = signed_in().await;
+    answers(
+        &viewer,
+        &["SELECT e/ehr_id/value"],
+        ResponseTemplate::new(403),
+        1,
+    )
+    .await;
+    serve(&viewer, 1).await;
+    viewer
+        .app
+        .get(TAB)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("page.listing.state", "failed")
+        .equals("page.listing.failure.status", 403);
+}
+
+#[tokio::test]
+async fn a_template_the_cdr_does_not_hold_is_not_found() {
+    let (viewer, session) = signed_in().await;
+    serve(&viewer, 1).await;
+    viewer
+        .app
+        .get("/templates/Example%20absent.v1/compositions")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_not_found();
+}

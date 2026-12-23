@@ -5,7 +5,7 @@ import type * as en from './LegalMarks.en';
 
 /** The words of `pages/Record/LegalMarks.tsx` in Dutch. */
 export const legalMarks: typeof en.legalMarks = {
-    tab: 'Juridische markeringen',
+    tab: 'Juridisch',
     title: 'Juridische markeringen',
     line: 'De vier markeringen die de wet een bewaarplaats naast de inhoud laat bijhouden. Elke wijziging wacht op een bevestiging.',
     restriction: 'Beperking van de verwerking',
