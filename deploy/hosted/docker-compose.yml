@@ -129,6 +129,7 @@ services:
       # Caddy's hop to the CDR, from the one address the CDR believes.
       front:
         aliases: [ferroehr-front]
+        ipv4_address: 10.213.0.4
     deploy:
       resources:
         limits:
@@ -581,9 +582,11 @@ services:
     depends_on:
       - ferroehr
     # Caddy's network alone, so every request reaches the viewer from the one
-    # address its configuration trusts.
+    # address its configuration trusts. The viewer calls the CDR from the fixed
+    # address the CDR trusts to name the visitor's (ferroehr.sandbox.toml).
     networks:
-      - front
+      front:
+        ipv4_address: 10.213.0.3
     expose:
       - "3000"
 
@@ -650,8 +653,9 @@ networks:
   launcher-cdr:
     name: ferroehr-launcher-cdr
     internal: true
-  # Caddy, the viewer and the CDR's namespace. The subnet is fixed so that
-  # Caddy keeps its address; the box's private network is 10.0.0.0/24.
+  # Caddy, the viewer and the CDR's namespace, each at a fixed address: Docker
+  # could give a container without one the address of another. The box's private
+  # network is 10.0.0.0/24.
   front:
     ipam:
       config:

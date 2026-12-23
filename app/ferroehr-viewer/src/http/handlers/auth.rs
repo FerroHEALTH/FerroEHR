@@ -64,8 +64,13 @@ pub async fn basic(
         laravel::abort!(404);
     }
     let headers = request.headers().clone();
+    let address = request.ip();
     let input: AccountInput = request.validate().await?;
-    let credential = Credential::basic(input.username.clone(), Secret::new(input.password.clone()));
+    let credential = Credential::basic(
+        input.username.clone(),
+        Secret::new(input.password.clone()),
+        address,
+    );
     if let Err(error) = cdr.check(&credential).await {
         let failure = error.failure();
         tracing::info!(kind = ?failure.kind, status = ?failure.status, "a CDR account sign-in was refused");

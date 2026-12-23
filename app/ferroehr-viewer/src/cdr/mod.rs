@@ -54,9 +54,11 @@ pub mod template_compositions;
 pub mod templates;
 pub mod units;
 
+use std::net::IpAddr;
+
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;
-use http::{Method, StatusCode};
+use http::{HeaderValue, Method, StatusCode};
 use openehr_its::rest::client::{
     Answer, Client, ClientError, Credentials, ErrorBody, Request, ReqwestTransport,
 };
@@ -80,10 +82,17 @@ enum SignedAs {
     },
 }
 
+/// The header that names the user's own address to the CDR, which believes it
+/// from the viewer when its `[server] trusted_proxies` names the viewer and
+/// `forwarded_header` is `x-forwarded-for`.
+const FORWARDED_FOR: &str = "x-forwarded-for";
+
 /// Who a call to the CDR is made as, and what they declare with it.
 #[derive(Debug, Clone)]
 pub struct Credential {
     signed_as: SignedAs,
+    /// The address their request to the viewer came from.
+    address: IpAddr,
     /// The purpose of use the user chose for all they do.
     purpose: Option<String>,
     /// Why they open one record the CDR refused them.
@@ -107,21 +116,23 @@ pub struct Stated {
 }
 
 impl Credential {
-    /// The holder of an access token.
+    /// The holder of an access token, at `address`.
     #[must_use]
-    pub const fn bearer(token: Secret) -> Self {
+    pub const fn bearer(token: Secret, address: IpAddr) -> Self {
         Self {
             signed_as: SignedAs::Bearer(token),
+            address,
             purpose: None,
             stated: None,
         }
     }
 
-    /// A CDR account.
+    /// A CDR account, used at `address`.
     #[must_use]
-    pub const fn basic(username: String, password: Secret) -> Self {
+    pub const fn basic(username: String, password: Secret, address: IpAddr) -> Self {
         Self {
             signed_as: SignedAs::Basic { username, password },
+            address,
             purpose: None,
             stated: None,
         }
@@ -144,6 +155,14 @@ impl Credential {
     #[must_use]
     pub fn stating(self, stated: Option<Stated>) -> Self {
         Self { stated, ..self }
+    }
+
+    /// The user's address as the CDR reads it, `None` where the connection
+    /// names no peer.
+    fn forwarded_for(&self) -> Option<HeaderValue> {
+        (!self.address.is_unspecified())
+            .then(|| HeaderValue::try_from(self.address.to_string()).ok())
+            .flatten()
     }
 
     fn credentials(&self) -> Credentials {
@@ -527,10 +546,15 @@ impl Cdr {
     async fn exchange(
         &self,
         base: &Url,
-        request: Request,
+        mut request: Request,
         credential: &Credential,
         expected: StatusCode,
     ) -> Result<Answer, CdrError> {
+        // NOTE: RFC 3881 §5.3.2: the network access point is the user's, "which may be distinct
+        // from the server that performed the action", so the CDR's audit record needs it.
+        if let Some(address) = credential.forwarded_for() {
+            request.headers_mut().insert(FORWARDED_FOR, address);
+        }
         self.tls.clear(&self.root).await;
         let client = Client::new(self.transport.clone(), base.clone())
             .map_err(|source| CdrError::Call { source })?

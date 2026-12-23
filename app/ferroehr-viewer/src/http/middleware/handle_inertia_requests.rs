@@ -122,7 +122,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             Some(Held::SignedIn(session)) => Some(session.left()),
             _ => None,
         };
-        let signed = held.and_then(credential);
+        let signed = held.and_then(|held| credential(held, request.ip()));
         let locale = Locale::of(request);
         let preferences = Preferences::of(request);
         let site = self.site.clone();

@@ -20,9 +20,10 @@ time_zone = "Europe/Amsterdam"
 territory = "NL"
 
 [cdr]
-# The public product root: the viewer calls the same origin a visitor's own
-# tooling calls, never a private channel.
-base_url = "https://sandbox.ferroehr.eu/ferroehr/rest/"
+# The CDR on the compose file's `front` network. The viewer calls it directly,
+# because Caddy would replace the visitor's address the viewer names. The API
+# is the one a visitor's own tooling calls, at the public address below.
+base_url = "http://ferroehr-front:8080/ferroehr/rest/"
 public_base_url = "https://sandbox.ferroehr.eu/ferroehr/rest/"
 
 [sign_in]
