@@ -18,6 +18,7 @@ import { router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { ReasonHolds } from '@/components/ReasonHolds';
 import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
 import { SubjectMask } from '@/components/SubjectMask';
 import { useViewerMessages } from '@/lang';
@@ -129,6 +130,7 @@ export function RecordHeader({
         });
     const tabs = (
         <>
+            <ReasonHolds ehrId={ehrId} />
             <PageTabs
                 label={t.views}
                 tabs={recordTabs.map((tab) => ({

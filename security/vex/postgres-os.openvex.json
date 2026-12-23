@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-22T00:00:00Z",
-  "version": 29,
+  "timestamp": "2026-12-23T00:00:00Z",
+  "version": 30,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -3996,6 +3996,57 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "The NULL dereference is in xmlRegExecPushStringInternal, which runs a regular expression compiled by xmlRegexpCompile from XML Schema regular-expression syntax; the crash needs a pattern with a negated Unicode property class and a fixed count, fed through xmlRegExecPushString2 (GNOME libxml2 issue 1256). In libxml2 2.9.14, the upstream version of Debian's 2.12.7+dfsg+really2.9.14 package, xmlRegexpCompile is called only by the XML Schema validator (xmlschemas.c), which compiles a pattern facet of a loaded schema. xmlRegExecPushString2 is called there and by the RELAX NG validator (relaxng.c), which runs only automata it builds from element names with xmlAutomataCompile, never a compiled pattern; DTD validation builds its automata the same way (valid.c), and neither holds a character class. Five ELF files of the image link libxml2.so.2: the PostgreSQL server, contrib's pgxml.so, libxslt, libexslt and libLLVM. None of them loads or validates against an XML Schema or a RELAX NG schema: PostgreSQL's xml type, XMLPARSE, XMLSERIALIZE, xpath() and XMLTABLE parse, serialise and evaluate XPath (src/backend/utils/adt/xml.c), pgxml.so evaluates XPath and runs XSLT (contrib/xml2), libxslt and libexslt compile XSLT match patterns with their own pattern code, and libLLVM reads Windows manifests with the tree API. Read in the source of PostgreSQL 18 and 19 on 2026-12-22 (REL_18_STABLE and REL_19_STABLE: xml.c, and xpath.c and xslt_proc.c of contrib/xml2): none of these files calls a function of the XML Schema validator, the RELAX NG validator, the text reader or the regular-expression engine, or includes one of their headers. So no SQL a session sends reaches a compiled pattern of the kind the finding needs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-120664"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl-provider-legacy"
+            }
+          ]
+        }
+      ],
+      "status": "affected",
+      "impact_statement": "The ferroehr-postgres image is the official postgres image on Debian trixie (postgres:18.6 in the published 5.7.0 release, postgres:19.0 in the image built from main) with Debian's security updates applied, the build-time GnuPG toolchain purged and gosu replaced by a POSIX-sh wrapper; its processes are the PostgreSQL server and its children, started by the upstream docker-entrypoint.sh. The flaw is in OpenSSL's certificate path validation (libcrypto, OpenSSL 3.5 before 3.5.11): a leaf certificate whose RFC 3779 IPAddrBlocks extension repeats an address family takes a disproportionate amount of work, up to about a minute of CPU time for one chain, when the application's verify callback accepts verification errors; no memory is corrupted or disclosed and the chain is rejected (OpenSSL security advisory of 2026-12-22, severity Low). In the image built for 6.0.0-rc13 (sha256:cf9ef83c, 992 ELF files on amd64 and 991 on arm64, read with nm -D), these files set a verify callback: the PostgreSQL server, libpq, libldap, apt's http method and /usr/bin/openssl. The callbacks of the server (be-secure-openssl.c) and of libpq (fe-secure-openssl.c) return the result they are given, in the 19.0 and the 18.6 sources alike, so a client certificate or a server certificate with a verification error ends the validation. No process of the image runs apt or openssl. libldap 2.6.10 sets a callback that accepts every error (tlso_verify_ok in tls_o.c) when its TLS_REQCERT option is allow. The server links libldap and uses it only for a pg_hba.conf entry with the ldap method; it sets no TLS option itself, libldap's default is demand, and neither the image, FerroEHR's compose file nor its chart sets the option or uses the ldap method. An operator who configures LDAP authentication over TLS and sets TLS_REQCERT allow (in ldap.conf, an ldaprc file or the LDAPTLS_REQCERT environment variable) reaches the code: the LDAP server, or whoever answers in its place, can then keep the backend of that login busy for up to about a minute.",
+      "action_statement": "If you use the ldap method in pg_hba.conf with TLS, leave libldap's TLS_REQCERT at its default, demand, and never set it to allow; allow also accepts a forged LDAP server. Debian has postponed the fix for trixie to its next openssl update (https://security-tracker.debian.org/tracker/CVE-2026-120664); the image's security-upgrade layer installs it on the first build after Debian publishes it."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-144715"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libgssapi-krb5-2"
+            },
+            {
+              "@id": "pkg:deb/debian/libk5crypto3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5-3"
+            },
+            {
+              "@id": "pkg:deb/debian/libkrb5support0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The integer overflow is in the key encryption of the Kerberos database library (src/lib/kdb/encrypt_key.c, libkdb5), which kadmind runs when an administrator with key-setting rights sends an oversized key. The image carries the krb5 client libraries PostgreSQL links (libkrb5-3, libgssapi-krb5-2, libk5crypto3, libkrb5support0) and no Kerberos server: the krb5-kdc, krb5-admin-server, libkdb5 and libkadm5srv packages are not installed, and no krb5kdc, kadmind, kpropd, libkdb5 or libkadm5srv file is in the image built for 6.0.0-rc13 (sha256:cf9ef83c, both platforms), so the vulnerable code is not present. https://security-tracker.debian.org/tracker/CVE-2026-144715: trixie is vulnerable in 1.21.3-5+deb13u2 with no fix yet."
     }
   ]
 }
