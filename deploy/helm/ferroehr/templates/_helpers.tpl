@@ -1012,6 +1012,22 @@ adds for ITS-REST beside the CDR's `status` route.
 {{- end }}
 
 {{/*
+The in-cluster root of the release's own CDR management surface, its base path
+included, as the viewer's `[cdr] management_base_url` names it. On the API port
+it is on the CDR origin; on its own port (config.management.listen) the Service
+publishes that port and the listener serves plain HTTP whatever
+config.server.tls says, so the scheme there is always http.
+*/}}
+{{- define "ferroehr.cdrManagementUrl" -}}
+{{- $basePath := .Values.config.management.base_path | trimSuffix "/" }}
+{{- with include "ferroehr.managementOwnPort" . }}
+{{- printf "http://%s:%v%s/" (include "ferroehr.fullname" $) . $basePath }}
+{{- else }}
+{{- printf "%s%s/" (include "ferroehr.cdrOrigin" .) $basePath }}
+{{- end }}
+{{- end }}
+
+{{/*
 Where an in-chart client finds the CA that signed the server's own
 certificate, mounted from service.tls.caExistingSecret.
 */}}

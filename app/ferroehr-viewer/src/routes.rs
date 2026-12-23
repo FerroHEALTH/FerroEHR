@@ -64,6 +64,7 @@ pub fn web(route: &mut Router) {
         handlers::preferences::routes(route);
         handlers::record::routes(route);
         handlers::retention::routes(route);
+        handlers::server::routes(route);
         handlers::status::routes(route);
         handlers::stored::routes(route);
         handlers::tags::routes(route);
