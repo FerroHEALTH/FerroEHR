@@ -123,6 +123,11 @@ const shell: ShellWords = {
         untilLine: 'De laatste dag van de termijn. Leeg houdt haar achter zo lang als het CDR toestaat.',
         untilError: 'Deze dag heeft geen begin in de tijdzone van de site.',
     },
+    codeSystem: {
+        label: 'Codesysteem',
+        other: 'Een ander',
+        url: 'URL van het codesysteem',
+    },
     partyPicker: {
         unnamed: 'Geen naam',
         clear: '{label} leegmaken',
