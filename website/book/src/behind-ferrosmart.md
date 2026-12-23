@@ -10,7 +10,7 @@ carry the launch context: `patient`, `encounter`, `fhirUser` and, at an
 openEHR base, `ehrId`. FerroEHR runs behind it as a resource server. The
 person never signs in to FerroEHR, and FerroEHR never sees the provider's
 tokens. FerroSMART's architecture describes the whole deployment in
-§13.21, A product behind FerroSMART, of its [architecture](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.13.0/docs/architecture.md).
+§13.21, A product behind FerroSMART, of its [architecture](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.22.0/docs/architecture.md).
 This page is FerroEHR's side of it.
 
 ```mermaid
@@ -34,6 +34,11 @@ base = "https://ehr.example.org/ferroehr/rest/openehr/v1"
 kind = "openehr"
 subject_namespace = "examples"
 ```
+
+FerroSMART draws no page itself. The sign-in chooser, the consent, the
+patient picker and the logout are pages of its console, a separate image,
+which `[ferrosmart.interaction]` names. FerroSMART refuses to start without
+that table. FerroEHR talks to FerroSMART alone and never to the console.
 
 ## FerroEHR trusts FerroSMART
 
