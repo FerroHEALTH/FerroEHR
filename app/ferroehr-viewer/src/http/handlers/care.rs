@@ -151,7 +151,7 @@ pub async fn index(
 
 /// The care roles the sheet offers, or how their read failed.
 #[derive(Debug, Serialize)]
-pub struct Roles {
+pub struct Offered {
     /// The roles, by their text.
     roles: Vec<CareRole>,
     /// The URL of the value set they are from; `None` when the read of the
@@ -161,7 +161,7 @@ pub struct Roles {
     failure: Option<Failure>,
 }
 
-impl Roles {
+impl Offered {
     /// No roles, for the failed read of `set`.
     fn unread(set: Option<String>, error: &CdrError) -> Self {
         let failure = error.failure();
@@ -175,18 +175,18 @@ impl Roles {
 }
 
 /// `GET /care-roles`: the care roles a relationship may take.
-pub async fn roles(cdr: Inject<Cdr>, Signed(credential): Signed) -> Json<Roles> {
+pub async fn roles(cdr: Inject<Cdr>, Signed(credential): Signed) -> Json<Offered> {
     let set = match cdr.care_role_set(&credential).await {
         Ok(set) => set,
-        Err(error) => return Json(Roles::unread(None, &error)),
+        Err(error) => return Json(Offered::unread(None, &error)),
     };
     Json(match cdr.care_roles(&credential, &set).await {
-        Ok(roles) => Roles {
+        Ok(roles) => Offered {
             roles,
             set: Some(set),
             failure: None,
         },
-        Err(error) => Roles::unread(Some(set), &error),
+        Err(error) => Offered::unread(Some(set), &error),
     })
 }
 
