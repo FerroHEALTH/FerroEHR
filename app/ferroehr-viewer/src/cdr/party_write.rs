@@ -28,6 +28,8 @@ use openehr_rm::v1_2::data_structures::representation::element::Element;
 use openehr_rm::v1_2::data_structures::representation::item::Item;
 use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
 use openehr_rm::v1_2::data_types::basic::dv_identifier::DvIdentifier;
+use openehr_rm::v1_2::data_types::quantity::date_time::dv_date::DvDate;
+use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
 use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
 use openehr_rm::v1_2::demographic::address::Address;
 use openehr_rm::v1_2::demographic::agent::Agent;
@@ -252,10 +254,15 @@ pub(crate) fn contact(address: &str) -> Contact {
     }
 }
 
-/// The relationship "part of" from `source` to `target`.
-pub(crate) fn part_of(source: &Referred, target: &Referred) -> PartyRelationship {
+/// The relationship `name` from `source` to `target` over `validity`.
+pub(crate) fn relationship(
+    source: &Referred,
+    target: &Referred,
+    name: &str,
+    validity: Option<DvInterval<DvDate>>,
+) -> PartyRelationship {
     PartyRelationship {
-        name: text(PART_OF),
+        name: text(name),
         archetype_node_id: String::from(RELATIONSHIP),
         uid: None,
         links: None,
@@ -263,7 +270,7 @@ pub(crate) fn part_of(source: &Referred, target: &Referred) -> PartyRelationship
         feeder_audit: None,
         details: None,
         target: target.reference(),
-        time_validity: None,
+        time_validity: validity.map(Box::new),
         source: source.reference(),
     }
 }

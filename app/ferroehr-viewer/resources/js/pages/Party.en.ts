@@ -44,11 +44,47 @@ export const party = {
     by: 'By',
     versionsNote: 'Parties are versioned like compositions; an older version stays readable.',
     logged: 'Your view of this party is logged.',
+    add: {
+        title: 'Add a relationship',
+        line: 'Relationships connect {party} to another party, for example the organisation it is part of.',
+        other: 'Other party',
+        otherParty: 'the other party',
+        search: 'Search parties by name or identifier',
+        relationship: 'Relationship',
+        relationshipPlaceholder: 'Part of, Employed by, Consults',
+        relationshipLine: 'A name of your own. It gives nobody access to a record.',
+        direction: 'Direction',
+        outgoing: 'Outgoing: from {party} to {other}',
+        incoming: 'Incoming: from {other} to {party}',
+        from: 'From',
+        to: 'To',
+        toLine: 'Leave it empty while it is open.',
+        confirm: 'Add relationship',
+        cancel: 'Cancel',
+        refusals: {
+            '404': 'The CDR no longer holds one of the two parties.',
+            '412': 'Someone saved a newer version of the party in the meantime. Add the relationship again.',
+            '422': 'The CDR refused the relationship as it is written here.',
+        } as Record<string, string>,
+        errors: {
+            other: 'Choose a party from the search.',
+            name: 'Name the relationship.',
+            nameLength: 'A relationship name holds at most 200 characters.',
+            membership: 'A membership decides who may open records, so it is not added here. Use Add a membership.',
+            direction: 'Choose a direction.',
+            period: 'The last day cannot be before the first.',
+        } as Record<string, string>,
+    },
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */
 export const nav = {
     party: 'Party',
+};
+
+/** What the shell says once after a write of the page. */
+export const notices = {
+    relationshipAdded: 'The CDR stored the relationship.',
 };
 
 declare module '@/lang/compose' {

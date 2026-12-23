@@ -13,12 +13,8 @@ import {
     CardTitle,
     ConfirmDialog,
     DefinitionList,
-    Field,
-    FieldDescription,
     FieldError,
     FieldGroup,
-    FieldLabel,
-    Input,
     Sheet,
     SheetContent,
     SheetDescription,
@@ -35,6 +31,7 @@ import { useState, type FormEvent } from 'react';
 
 import { CareRoleField, type OfferedRoles } from '@/components/CareRoleField';
 import { FailureNote } from '@/components/FailureNote';
+import { PeriodFields } from '@/components/PeriodFields';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { VersionsCard } from '@/components/VersionsCard';
@@ -144,32 +141,21 @@ function ChangeForm({
                         });
                     }}
                 />
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <Field>
-                        <FieldLabel htmlFor="care-from">{care.from}</FieldLabel>
-                        <Input
-                            id="care-from"
-                            type="date"
-                            value={form.data.from}
-                            onChange={(event) => change({ from: event.target.value })}
-                        />
-                        <FieldDescription>{kept(relationship.from, relationship.fromDay)}</FieldDescription>
-                    </Field>
-                    <Field data-invalid={error('until') ? true : undefined}>
-                        <FieldLabel htmlFor="care-until">{care.until}</FieldLabel>
-                        <Input
-                            id="care-until"
-                            type="date"
-                            value={form.data.until}
-                            onChange={(event) => change({ until: event.target.value })}
-                            aria-invalid={error('until') ? true : undefined}
-                        />
-                        <FieldDescription>
-                            {kept(relationship.until, relationship.untilDay) ?? care.untilLine}
-                        </FieldDescription>
-                        {error('until') ? <FieldError>{error('until')}</FieldError> : null}
-                    </Field>
-                </div>
+                <PeriodFields
+                    id="care"
+                    from={{
+                        label: care.from,
+                        value: form.data.from,
+                        line: kept(relationship.from, relationship.fromDay),
+                    }}
+                    until={{
+                        label: care.until,
+                        value: form.data.until,
+                        line: kept(relationship.until, relationship.untilDay) ?? care.untilLine,
+                        error: error('until'),
+                    }}
+                    onChange={change}
+                />
             </FieldGroup>
             <SheetFooter className="flex-row">
                 <Button type="submit" disabled={form.processing || !form.isDirty}>

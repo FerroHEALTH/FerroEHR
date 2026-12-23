@@ -27,6 +27,7 @@ use crate::cdr::care_edit::{Unwritable, Written, edited, ended};
 use crate::cdr::care_write::CareRole;
 use crate::cdr::parties::object_id;
 use crate::cdr::party_name::party_name;
+use crate::cdr::relationship_change::Resource;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::care::period_accepted;
 use crate::http::handlers::record::header;
@@ -104,7 +105,7 @@ pub async fn show(
     let (head, found, history) = futures::join!(
         cdr.record(&credential, ehr_id),
         find(&cdr, &credential, ehr_id, uid),
-        cdr.care_relationship_history(&credential, uid),
+        cdr.relationship_history(&credential, Resource::Care, uid),
     );
     let record = header(head)?;
     let relationship = match found {
@@ -225,7 +226,13 @@ pub async fn update(
         invalid!(role => "roleMissing");
     };
     let saved = cdr
-        .change_care_relationship(&credential, at.1, &input.version, &relationship)
+        .change_relationship(
+            &credential,
+            Resource::Care,
+            at.1,
+            &input.version,
+            &relationship,
+        )
         .await;
     match saved {
         Ok(()) => Ok(back(at, "careChanged")),
@@ -254,7 +261,13 @@ pub async fn end(
         Err(Unwritable::NotBegun | Unwritable::Role) => invalid!(end => "notBegun"),
     };
     let saved = cdr
-        .change_care_relationship(&credential, at.1, &input.version, &relationship)
+        .change_relationship(
+            &credential,
+            Resource::Care,
+            at.1,
+            &input.version,
+            &relationship,
+        )
         .await;
     match saved {
         Ok(()) => Ok(back(at, "careEnded")),

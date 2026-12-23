@@ -27,20 +27,20 @@ use crate::cdr::party_name::{
 };
 use crate::cdr::party_write::{
     ADDRESS, Field, PART_OF, PartOf, Referred, TYPE, Unwritable, Written, contact, element,
-    identifier_cluster, part_of, text, tree,
+    identifier_cluster, relationship, text, tree,
 };
 
 /// The parts of a stored party the form writes into.
-struct Editable<'a> {
+pub(crate) struct Editable<'a> {
     identities: &'a mut NonEmptyVec<PartyIdentity>,
     contacts: &'a mut Option<NonEmptyVec<Contact>>,
     details: &'a mut Option<ItemStructure>,
-    relationships: &'a mut Option<NonEmptyVec<PartyRelationship>>,
+    pub(crate) relationships: &'a mut Option<NonEmptyVec<PartyRelationship>>,
     performer: Option<&'a mut PartyRef>,
 }
 
 /// The parts of `party` the form writes into.
-fn editable(party: &mut Party) -> Editable<'_> {
+pub(crate) fn editable(party: &mut Party) -> Editable<'_> {
     macro_rules! actor {
         ($actor:expr) => {
             Editable {
@@ -290,7 +290,7 @@ fn write_part_of(
             }
         }
         (Some(at), None) => drop(held.remove(at)),
-        (None, Some(target)) => held.push(part_of(source, target)),
+        (None, Some(target)) => held.push(relationship(source, target, PART_OF, None)),
         (None, None) => {}
     }
     *relationships = NonEmptyVec::new(held).ok();

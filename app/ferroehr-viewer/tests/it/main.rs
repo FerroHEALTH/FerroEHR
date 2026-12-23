@@ -74,12 +74,15 @@ mod justified;
 mod launch;
 #[cfg(test)]
 mod marks;
+mod membership;
 #[cfg(test)]
 mod parties;
 #[cfg(test)]
 mod party;
 #[cfg(test)]
 mod party_form;
+#[cfg(test)]
+mod party_relationship;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]

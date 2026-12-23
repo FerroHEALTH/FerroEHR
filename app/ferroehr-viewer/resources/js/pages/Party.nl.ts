@@ -46,9 +46,45 @@ export const party: typeof en.party = {
     by: 'Door',
     versionsNote: 'Partijen hebben versies zoals composities; een oudere versie blijft leesbaar.',
     logged: 'Uw inzage van deze partij wordt gelogd.',
+    add: {
+        title: 'Een relatie toevoegen',
+        line: 'Relaties verbinden {party} met een andere partij, bijvoorbeeld de organisatie waar het deel van is.',
+        other: 'Andere partij',
+        otherParty: 'de andere partij',
+        search: 'Zoek partijen op naam of identificatie',
+        relationship: 'Relatie',
+        relationshipPlaceholder: 'Part of, Employed by, Consults',
+        relationshipLine: 'Een eigen naam. Hij geeft niemand toegang tot een dossier.',
+        direction: 'Richting',
+        outgoing: 'Uitgaand: van {party} naar {other}',
+        incoming: 'Inkomend: van {other} naar {party}',
+        from: 'Van',
+        to: 'Tot en met',
+        toLine: 'Laat leeg zolang de relatie loopt.',
+        confirm: 'Relatie toevoegen',
+        cancel: 'Annuleren',
+        refusals: {
+            '404': 'Het CDR bevat een van de twee partijen niet meer.',
+            '412': 'Iemand heeft intussen een nieuwere versie van de partij opgeslagen. Voeg de relatie opnieuw toe.',
+            '422': 'Het CDR weigerde de relatie zoals die hier staat.',
+        } as Record<string, string>,
+        errors: {
+            other: 'Kies een partij uit de zoekresultaten.',
+            name: 'Geef de relatie een naam.',
+            nameLength: 'De naam van een relatie heeft hoogstens 200 tekens.',
+            membership:
+                'Een lidmaatschap bepaalt wie dossiers mag openen en wordt daarom niet hier toegevoegd. Gebruik Lidmaatschap toevoegen.',
+            direction: 'Kies een richting.',
+            period: 'De laatste dag kan niet voor de eerste liggen.',
+        } as Record<string, string>,
+    },
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */
 export const nav: typeof en.nav = {
     party: 'Partij',
+};
+
+export const notices: typeof en.notices = {
+    relationshipAdded: 'Het CDR heeft de relatie opgeslagen.',
 };

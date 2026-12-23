@@ -35,12 +35,18 @@ const keyOf = (role: CareRole) => `${role.terminology}::${role.code}`;
 export function CareRoleField({
     offered,
     chosen,
+    label,
+    none,
     line,
     error,
     onChoose,
 }: Readonly<{
     offered: OfferedRoles;
     chosen: CareRole | null;
+    /** What the role is called, a care role unless said. */
+    label?: string;
+    /** The choice of no role, where a role may be left out. */
+    none?: string;
     /** What the field says of a stored role it cannot show. */
     line?: string;
     error: string | undefined;
@@ -50,18 +56,21 @@ export function CareRoleField({
     const listed = offered === null || offered.roles.length > 0 ? (offered?.roles ?? []) : [PARTICIPATION];
     const known = chosen === null || listed.some((role) => keyOf(role) === keyOf(chosen));
     const roles = known ? listed : [chosen, ...listed];
-    const items = roles.map((role) => ({ value: keyOf(role), label: `${role.text} · ${role.code}` }));
+    const items = [
+        ...(none === undefined ? [] : [{ value: '', label: none }]),
+        ...roles.map((role) => ({ value: keyOf(role), label: `${role.text} · ${role.code}` })),
+    ];
     return (
         <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor="care-role">{t.role}</FieldLabel>
+            <FieldLabel htmlFor="care-role">{label ?? t.role}</FieldLabel>
             <Select
                 items={items}
-                value={chosen ? keyOf(chosen) : null}
+                value={chosen ? keyOf(chosen) : none === undefined ? null : ''}
                 onValueChange={(key: string | null) => onChoose(roles.find((role) => keyOf(role) === key) ?? null)}
             >
                 <SelectTrigger
                     id="care-role"
-                    aria-label={t.role}
+                    aria-label={label ?? t.role}
                     className="w-full"
                     disabled={offered === null}
                     aria-invalid={error ? true : undefined}

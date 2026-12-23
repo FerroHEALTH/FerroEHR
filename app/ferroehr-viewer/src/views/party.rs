@@ -21,6 +21,7 @@ use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::Serialize;
 
+use crate::cdr::membership::membership_uid;
 use crate::cdr::parties::{Listed, PartyKind, elements, id_text, object_id, parts, text_of};
 use crate::cdr::party::Rows;
 use crate::views::composition::Revision;
@@ -85,6 +86,9 @@ pub struct Relationship {
     pub from: Option<String>,
     /// The last day it holds, `None` while it is open.
     pub to: Option<String>,
+    /// The versioned-object id of a person's membership, which has a page of
+    /// its own.
+    pub membership: Option<String>,
 }
 
 impl fmt::Debug for Relationship {
@@ -330,6 +334,7 @@ fn row(relationship: &PartyRelationship, other: &str, direction: Direction) -> R
         direction,
         from,
         to,
+        membership: membership_uid(relationship).map(str::to_owned),
     }
 }
 
