@@ -1058,7 +1058,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: terminology
-          image: "ghcr.io/ferrohealth/ferroterm@sha256:897217b3df592cac626d2d69346e02d30bdb48fc499e8a393c43485bc6337578"
+          image: "ghcr.io/ferrohealth/ferroterm@sha256:86ec54cbc201222ef0e2ec9524049b89a56aac00c67e9f197c272b86d9ed3572"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

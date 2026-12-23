@@ -93,6 +93,12 @@ jobs:
               echo "to the release's tag and index digest, with the configuration that release reads,"
               echo "and re-run the gates."
               echo
+              # No workflow token may set the organisation's Priority field.
+              line="$(grep -F "STALE      $image: " family.txt)"
+              if grep -qF ", priority High " <<<"$line"; then
+                echo "**Set the priority to High at pickup:** the pin is more than two releases behind."
+                echo
+              fi
               echo "Reported by [this run]($RUN_URL)."
             } > body.md
             # The watcher family's filing engine: one open issue per title,
@@ -174,8 +180,11 @@ jobs:
             else
               # This job's default token may not read the organisation's issue
               # types, and then the issue lands with its label alone.
-              bash scripts/gh/fields.sh new task medium low \
-                --title "$title" --body-file body.md --label ci
+              args=(--title "$title" --body-file body.md --label ci)
+              if milestone="$(bash .github/actions/file-watcher-issue/file-issue.sh milestone)" && [ -n "$milestone" ]; then
+                args+=(--milestone "$milestone")
+              fi
+              bash scripts/gh/fields.sh new task medium low "${args[@]}"
             fi
           done < behind.txt
 
