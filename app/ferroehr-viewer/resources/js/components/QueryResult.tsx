@@ -22,8 +22,10 @@ import { usePage } from '@inertiajs/react';
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { ExportResult } from '@/components/ExportResult';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
+import type { Exported } from '@/lib/export';
 import { counted, fill } from '@/lib/format';
 import { chartOf } from '@/lib/result';
 import type { NamedPatient, Part, StoredRan } from '@/types/view';
@@ -71,6 +73,7 @@ export function QueryResult({
     notRun,
     note,
     busy,
+    exported,
     onPage,
 }: Readonly<{
     run: Part<StoredRan> | null;
@@ -79,6 +82,8 @@ export function QueryResult({
     /** A line the heading adds, such as that the query carries its own window. */
     note?: string;
     busy: boolean;
+    /** What the rows on screen are of, for the export of all of them. */
+    exported: Exported | null;
     onPage: (page: number) => void;
 }>) {
     const t = useViewerMessages().query;
@@ -169,6 +174,7 @@ export function QueryResult({
                 ) : null}
             </div>
             {ran ? <code className="text-muted-foreground font-mono text-xs">{ran.request}</code> : null}
+            {ran && ran.rows.length > 0 && exported ? <ExportResult exported={exported} /> : null}
             {patients?.state === 'failed' ? <FailureNote failure={patients.failure} /> : null}
             {body}
             {ran && (ran.page > 0 || ran.more) ? (
