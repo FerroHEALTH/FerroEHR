@@ -133,7 +133,12 @@ impl Cdr {
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
     /// of the call.
     pub async fn retention_register(&self, credential: &Credential) -> Result<Register, CdrError> {
-        let request = Request::new(Method::GET, String::from("/admin/retention/policy"));
+        let mut request = Request::new(Method::GET, String::from("/admin/retention/policy"));
+        // NOTE: ITS-REST 1.1.0 overview Requests_and_responses.md: a service adds its error details,
+        // here the role the read needs, to the answer of a request with this preference.
+        request
+            .header("Prefer", "return=representation")
+            .map_err(|source: ClientError| CdrError::Call { source })?;
         super::decode(
             &self
                 .answer(&self.extensions, request, credential, StatusCode::OK)

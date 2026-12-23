@@ -235,6 +235,17 @@ impl std::fmt::Display for Failure {
     }
 }
 
+/// The role an operation the CDR refused needs, and the user's own.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NeededRole {
+    /// The role, as the site names it.
+    #[serde(rename(serialize = "role", deserialize = "required_role"))]
+    pub role: String,
+    /// The user's roles, which the CDR holds in upper case.
+    #[serde(rename(serialize = "held", deserialize = "roles"))]
+    pub held: Vec<String>,
+}
+
 /// The last part of the problem type of a record whose processing is
 /// restricted (GDPR Art. 18).
 const RESTRICTED: &str = "processing-restricted";
@@ -253,15 +264,7 @@ impl CdrError {
         struct Refused {
             refusal: String,
         }
-        let body = match self {
-            Self::Status { body, .. }
-            | Self::Call {
-                source: ClientError::Forbidden { body, .. },
-            } => body,
-            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
-                return None;
-            }
-        };
+        let body = self.body()?;
         // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without one is
         // a refusal the CDR gave no code for.
         if let Ok(refused) = serde_json::from_slice::<Refused>(body.raw()) {
@@ -270,6 +273,29 @@ impl CdrError {
         body.problem()
             .is_some_and(|problem| problem.problem_type().ends_with(RESTRICTED))
             .then(|| RESTRICTED.to_owned())
+    }
+
+    /// The role the refused operation needs and the user's own roles, `None`
+    /// when the CDR names neither: a refusal for another cause, or a request
+    /// that did not carry `Prefer: return=representation`.
+    #[must_use]
+    pub fn needed_role(&self) -> Option<NeededRole> {
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without both is
+        // a refusal for another cause than a role.
+        serde_json::from_slice(self.body()?.raw()).ok()
+    }
+
+    /// The body of the CDR's refusal, `None` for a failure without one.
+    fn body(&self) -> Option<&ErrorBody> {
+        match self {
+            Self::Status { body, .. }
+            | Self::Call {
+                source: ClientError::Forbidden { body, .. },
+            } => Some(body),
+            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
+                None
+            }
+        }
     }
 
     /// Whether the CDR refused the content sent to it for the node at `path`,

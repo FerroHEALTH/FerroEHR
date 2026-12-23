@@ -80,6 +80,11 @@ the command menu (`Ctrl K`) are on every signed-in page.
 
 [The same page in the dark theme](img/not-found-dark.png)
 
+A page the CDR refuses your account says so, with the request id and the time to
+give an administrator. The retention register and the access log need the CDR's
+admin role, so there it also names that role, as your site calls it, and the
+roles you hold.
+
 ![The page for a page the CDR does not grant you](img/forbidden.png)
 
 [The same page in the dark theme](img/forbidden-dark.png)

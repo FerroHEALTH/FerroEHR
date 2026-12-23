@@ -14,8 +14,9 @@ use laravel::validation::invalid;
 
 use crate::cdr::patients::PatientQuery;
 use crate::cdr::retention::{Anchor, DUE_LIMIT, NewPeriod};
-use crate::cdr::{Cdr, Credential, FailureKind};
+use crate::cdr::{Cdr, Credential};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::http::no_access::admitted;
 use crate::views::part::Part;
 use crate::views::patients::{Person, Subject};
 use crate::views::retention::{DueList, DueRecord, Retention, Rule};
@@ -37,12 +38,7 @@ pub async fn index(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Res
         cdr.retention_due(&credential)
     );
     // NOTE: the register is the CDR's admin role's; a refusal of it is the no-access page.
-    if register
-        .as_ref()
-        .is_err_and(|error| error.failure().kind == FailureKind::Forbidden)
-    {
-        laravel::abort!(403);
-    }
+    admitted(&register)?;
     let due = match due {
         Ok(due) => Ok(due_list(&cdr, &credential, due.due).await),
         Err(error) => Err(error),

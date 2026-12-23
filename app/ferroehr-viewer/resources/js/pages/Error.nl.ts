@@ -7,6 +7,10 @@ import type * as en from './Error.en';
 export const error: typeof en.error = {
     forbidden: 'U hebt geen toegang tot deze pagina',
     forbiddenLine: 'Het CDR geeft uw account geen toegang tot deze pagina. Vraag een beheerder om toegang.',
+    neededRole: 'Voor deze pagina is de rol {role} nodig. {held} Vraag een beheerder om toegang.',
+    held: 'Uw rollen: {roles}.',
+    noRole: 'U hebt geen rol.',
+    help: 'Hulp',
     notFound: 'Deze pagina bestaat niet',
     notFoundLine: 'Het adres klopt misschien niet, of de pagina is verplaatst.',
     unavailable: 'Het CDR is niet beschikbaar',

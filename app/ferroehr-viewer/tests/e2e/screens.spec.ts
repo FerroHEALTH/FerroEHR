@@ -64,8 +64,8 @@ test('the not-found page', async ({ page }) => {
 });
 
 /**
- * Answers `/` with the error page for `status`, drawn in the signed-in frame: no route of the
- * viewer answers 403 or 503 for a whole page, so the page object the server sent is rewritten to
+ * Answers `/` with the error page for `status`, drawn in the signed-in frame: a refusal
+ * without a role and a CDR that is down are not the stub's to give, so the page object the server sent is rewritten to
  * the `Error` component the framework renders for an aborted request.
  */
 async function errorPage(page: Page, status: number) {
@@ -114,6 +114,18 @@ test.describe('another CDR account', () => {
         await signIn(page, 'synthetic-empty');
         await expect(page.getByText('The CDR holds no stored query.')).toBeVisible();
         await capture(page, 'empty');
+    });
+
+    test('a page the role does not reach names the role it needs', async ({ page }) => {
+        await signIn(page, 'synthetic-no-role');
+        const answer = await page.goto('/access-log');
+        expect(answer?.status()).toBe(403);
+        await expect(page.getByRole('heading', { name: 'You do not have access to this page' })).toBeVisible();
+        await expect(
+            page.getByText('This page needs the role Records administrator. Your roles: CLINICIAN.'),
+        ).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Get help' })).toHaveAttribute('href', '/help');
+        await capture(page, 'no-access');
     });
 
     test('the overview lists every read the CDR refused', async ({ page }) => {

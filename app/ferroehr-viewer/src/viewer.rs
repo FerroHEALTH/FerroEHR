@@ -23,6 +23,7 @@ use crate::http::handlers::launch::Launch;
 use crate::http::middleware::content_security_policy::ContentSecurityPolicy;
 use crate::http::middleware::handle_inertia_requests::{HandleInertiaRequests, NOTICE};
 use crate::http::middleware::privacy_headers::privacy_headers;
+use crate::http::no_access::NoAccess;
 use crate::launch::Launcher;
 use crate::routes;
 use crate::sign_in::{self, Offer, ViewerPages};
@@ -105,6 +106,9 @@ pub fn configure(
                     .is_some()
                     .then(|| Redirect::back().status(303).with(NOTICE, "pageExpired"))
             });
+            errors
+                .status::<NoAccess>(403)
+                .render(|refused: &NoAccess, request, status| refused.page(request, status));
         })
         .with_logging(|logging, _| {
             // NOTE: W3C Trace Context §3: a browser's `traceparent` is never continued, as

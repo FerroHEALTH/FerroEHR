@@ -26,6 +26,7 @@ use crate::cdr::audit::{Action, AuditBundle, AuditQuery, FHIR_JSON};
 use crate::cdr::patients::PatientQuery;
 use crate::cdr::{Cdr, CdrError, Credential, FailureKind};
 use crate::config::Site;
+use crate::http::no_access::admitted;
 use crate::views::audit::{Filters, Listing, Row, Trail};
 use crate::views::part::Part;
 use crate::views::patients::{PAGE_SIZES, Person, Subject};
@@ -72,12 +73,7 @@ pub async fn index(
     let filters = filters(query, &zone);
     let read = page(&cdr, &credential, &filters, &zone).await;
     // NOTE: ITI-81 is the CDR's admin role's; a refusal of it is the no-access page.
-    if read
-        .as_ref()
-        .is_err_and(|error| error.failure().kind == FailureKind::Forbidden)
-    {
-        laravel::abort!(403);
-    }
+    admitted(&read)?;
     let trail = Trail {
         filters,
         listing: Part::of("audit", read, |listing| listing),

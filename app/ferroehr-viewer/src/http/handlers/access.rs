@@ -28,6 +28,7 @@ use crate::cdr::party;
 use crate::cdr::query::Scope;
 use crate::cdr::registers::Register;
 use crate::cdr::{Cdr, CdrError, Failure, FailureKind};
+use crate::http::no_access::admitted;
 use crate::views::access::{AgentRow, History, Listing, RegisterRow, RoleDetail, RoleRow};
 use crate::views::part::Part;
 use crate::views::user::Signed;
@@ -96,9 +97,7 @@ pub async fn grants(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Re
         cdr.query(&credential, Scope::Population, AGENTS, &none),
         cdr.query(&credential, Scope::Population, ACTS_FOR, &none),
     );
-    if roles.as_ref().is_err_and(forbidden) {
-        laravel::abort!(403);
-    }
+    admitted(&roles)?;
     let roles = roles.and_then(|set| Ok((roles_of(&set)?, set.rows.len() >= MOST)));
     let agents = agents.and_then(|set| {
         let links = acts_for_of(&links?)?;
