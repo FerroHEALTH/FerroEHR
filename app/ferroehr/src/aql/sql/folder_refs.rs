@@ -7,10 +7,12 @@
 //! `FOLDER.items` names versioned objects (RM common `folder.adoc`), so a
 //! path into it, in the projection or a condition, would name an object no
 //! row of the query may come from. The fragment such a path reads leaves the
-//! reference out, judged by the predicates every head row carries
-//! ([`super::gates::Gates::on_head`]). A whole folder served as a cell is
-//! filtered once it is read (`crate::service::ehr::folder_refs`). No openEHR
-//! spec governs this: our own design.
+//! reference out, both where the statement evaluates the path and where it
+//! hands the stored columns to the executor ([`super::project`]), judged by
+//! the predicates every head row carries ([`super::gates::Gates::on_head`]).
+//! A whole folder served as a cell is filtered once it is read
+//! (`crate::service::ehr::folder_refs`). No openEHR spec governs this: our
+//! own design.
 
 use sea_query::Expr;
 

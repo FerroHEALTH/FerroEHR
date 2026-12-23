@@ -74,7 +74,7 @@ impl FerroEhrService {
         let committed = self
             .commit_gated(&self.pool, move || {
                 async move |conn| {
-                    let gate = gate::read(conn, directory_ask(ehr_id, items)).await?;
+                    let mut gate = gate::read(conn, directory_ask(ehr_id, items)).await?;
                     self.ensure_gate_policy_held().await?;
                     if gate.is_modifiable.is_none() {
                         return Err(ServiceError::not_found(
@@ -90,7 +90,11 @@ impl FerroEhrService {
                     } else {
                         Kept::default()
                     };
-                    judge_folder_item_refs(ehr_id, refs, &kept.known(&gate.known_items))?;
+                    judge_folder_item_refs(
+                        ehr_id,
+                        refs,
+                        &kept.known(std::mem::take(&mut gate.known_items)),
+                    )?;
                     ensure_modifiable(&gate, ehr_id)?;
                     // `POST /directory` manages the single directory slot = EHR.directory
                     // (= folders[1], RM ehr §EHR Class Directory_in_folders), conflicting
@@ -192,7 +196,11 @@ impl FerroEhrService {
                     } else {
                         Kept::default()
                     };
-                    judge_folder_item_refs(ehr_id, refs, &kept.known(&gate.known_items))?;
+                    judge_folder_item_refs(
+                        ehr_id,
+                        refs,
+                        &kept.known(std::mem::take(&mut gate.known_items)),
+                    )?;
                     // is_modifiable = False forbids content writes to the directory (RM
                     // ehr master04 §EHR Active Status), after the FOLDER's 422.
                     ensure_modifiable(&gate, ehr_id)?;

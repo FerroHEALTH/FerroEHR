@@ -214,7 +214,17 @@ async fn a_hidden_composition_is_named_as_an_unknown_one_is() {
     let (unknown_status, _, unknown) = write(&app, &ehr, Some(&first), &naming(UNKNOWN_VO)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{told}");
     assert_eq!(status, unknown_status);
-    assert_eq!(told.replace(&hidden, UNKNOWN_VO), unknown);
+    let lasting = |body: &str| {
+        let mut body: Value = serde_json::from_str(body).expect("a problem body");
+        body.as_object_mut()
+            .expect("an object")
+            .shift_remove("instance");
+        body
+    };
+    assert_eq!(
+        lasting(&told.replace(&hidden, UNKNOWN_VO)),
+        lasting(&unknown)
+    );
 }
 
 /// The answer to the clinician's CONTRIBUTION that commits `tree` over the
@@ -232,8 +242,7 @@ async fn contribute(
             "defining_code": { "_type": "CODE_PHRASE", "code_string": code,
                 "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } })
     };
-    let audit = json!({ "change_type": coded("251", "modification"),
-        "committer": { "_type": "PARTY_IDENTIFIED", "name": "Clinician" } });
+    let audit = json!({ "change_type": coded("251", "modification") });
     let mut version = json!({
         "preceding_version_uid": { "_type": "OBJECT_VERSION_ID", "value": preceding },
         "lifecycle_state": coded("532", "complete"),

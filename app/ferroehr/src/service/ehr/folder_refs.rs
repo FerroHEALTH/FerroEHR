@@ -61,12 +61,9 @@ pub(in crate::service) struct Kept {
 impl Kept {
     /// `known`, the objects the store holds, without those the caller may not
     /// read: naming one is answered as naming an object no store holds.
-    pub(in crate::service) fn known(&self, known: &[uuid::Uuid]) -> Vec<uuid::Uuid> {
+    pub(in crate::service) fn known(&self, mut known: Vec<uuid::Uuid>) -> Vec<uuid::Uuid> {
+        known.retain(|id| !self.hidden.contains(&VoId(*id)));
         known
-            .iter()
-            .filter(|id| !self.hidden.contains(&VoId(**id)))
-            .copied()
-            .collect()
     }
 
     /// Puts the stored tree's hidden references back into `body`, the
@@ -180,7 +177,7 @@ impl FerroEhrService {
         ir: &QueryIr,
         result: &mut QueryResult,
     ) -> Result<(), ServiceError> {
-        Box::pin(self.judge_served_ehrs(result)).await?;
+        self.judge_served_ehrs(result).await?;
         let folders =
             |source: &Source| matches!(source, Source::Rm(rm) if rm.rm_type.contains("FOLDER"));
         let Some(access) = crate::access_eval::condition::current() else {
