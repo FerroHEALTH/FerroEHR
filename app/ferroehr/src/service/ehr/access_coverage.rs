@@ -97,8 +97,10 @@ pub struct Coverage {
 }
 
 /// The `ACCESS_DATA_SCOPE`s `scopes` states, held to every rule of a settings
-/// write: they are read as the `data` of a restriction, so what this accepts
-/// the write accepts, and a refusal names the scope as the write would.
+/// write.
+///
+/// They are read as the `data` of a restriction, so what this accepts the
+/// write accepts, and a refusal names the scope as the write would.
 ///
 /// # Errors
 /// The `400` or `422` of [`check_written_settings`].
@@ -230,8 +232,9 @@ impl FerroEhrService {
     }
 
     /// The positions of the directives of `settings`, about to be written to
-    /// `ehr_id`, that name a category of data and cover no composition of the
-    /// record now. Nothing for a caller who does not read the settings in
+    /// `ehr_id`, that name a category and cover no composition now.
+    ///
+    /// Nothing for a caller who does not read the settings in
     /// force, whom the write refuses.
     ///
     /// # Errors
@@ -340,8 +343,10 @@ impl StoredTemplate {
 }
 
 /// Whether a gate-keeper is told of a composition the evaluator answers them
-/// with `outcome`: one they may read, or one a directive of the settings they
-/// read keeps from them. A refusal that rests on anything else, such as the
+/// with `outcome`.
+///
+/// They are told of one they may read and of one a directive of the settings
+/// they read keeps from them. A refusal that rests on anything else, such as the
 /// controller's marking, which they are not shown, leaves it out.
 const fn told_of(outcome: Outcome) -> bool {
     // NOTE: our own design (#8158), the first rule that refuses decides, so a composition both a
@@ -360,5 +365,5 @@ const fn told_of(outcome: Outcome) -> bool {
 
 /// How many `items` there are.
 fn counted<T>(items: impl Iterator<Item = T>) -> u64 {
-    items.fold(0, |count, _| count + 1)
+    u64::try_from(items.count()).unwrap_or(u64::MAX)
 }

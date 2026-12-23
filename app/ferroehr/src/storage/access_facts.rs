@@ -236,7 +236,9 @@ pub async fn of_objects(
 }
 
 /// The facts of every composition `ehr_id` holds, its episodes among them, in
-/// id order, as a query lists them: without the deleted ones and those under
+/// id order.
+///
+/// They are the ones a query lists: without the deleted ones and those under
 /// restriction of processing, and without the ones withheld from the person
 /// when `person_withheld` (EHDS Art. 3(3)).
 ///
