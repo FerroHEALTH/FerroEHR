@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A party's Care tab over a `wiremock` CDR: the relationships that reach
-//! the party, their patients masked, the members of a team counted by their
+//! A party's Care tab over a `wiremock` CDR.
+//!
+//! It holds the relationships that reach the party, their patients masked, the members of a team counted by their
 //! live memberships, and a refusal drawn with its status.
 
 use std::error::Error;

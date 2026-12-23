@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A record's hold from disposal: `POST
-//! /patients/{ehr_id}/legal-marks/disposal-hold` places it with its ground
-//! and `.../disposal-hold/lift` ends it.
+//! A record's hold from disposal.
+//!
+//! `POST /patients/{ehr_id}/legal-marks/disposal-hold` places it with its
+//! ground and `.../disposal-hold/lift` ends it.
 //!
 //! The CDR's register takes the retention facts of an EHR whole, so each
 //! write reads them first and sends the jurisdiction and the anchor back as

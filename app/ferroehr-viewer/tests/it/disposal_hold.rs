@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A record held from disposal over a `wiremock` CDR: the register takes the
-//! retention facts whole, so a hold and a lift send the jurisdiction and the
+//! A record held from disposal over a `wiremock` CDR.
+//!
+//! The register takes the retention facts whole, so a hold and a lift send the jurisdiction and the
 //! anchor back as they were read.
 
 #![expect(

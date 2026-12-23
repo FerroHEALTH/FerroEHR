@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A party's Care tab: the care relationships that reach the party as carer,
-//! each with its patient, its care role, its first day and who holds it.
+//! A party's Care tab.
+//!
+//! It lists the care relationships that reach the party as carer, each with
+//! its patient, its care role, its first day and who holds it.
 //!
 //! A relationship reaches a party that is its target, and a professional
 //! through the care team or unit it names. The members of that team are the

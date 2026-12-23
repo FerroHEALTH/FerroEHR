@@ -6,8 +6,8 @@
 //! `GET /patients/{ehr_id}/compositions/{uid}` draws a version,
 //! `.../versions` its revision history with the changes of a version against
 //! the one before, and `.../document` answers its content in one format as
-//! JSON. `DELETE /patients/{ehr_id}/compositions/{uid}`
-//! commits a deleted version after the version `uid` and opens it.
+//! JSON. `DELETE /patients/{ehr_id}/compositions/{uid}` commits a deleted
+//! version after the version `uid` and opens it.
 //!
 //! The path holds the ids the CDR minted and nothing else. Every read is the
 //! user's own request to the CDR (ITS-REST 1.1.0 EHR API), which writes it

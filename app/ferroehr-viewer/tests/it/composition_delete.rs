@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A composition deleted over a `wiremock` CDR: the `DELETE` names the
-//! version the page showed and carries the reason in
+//! A composition deleted over a `wiremock` CDR.
+//!
+//! The `DELETE` names the version the page showed and carries the reason in
 //! `openehr-audit-details` (ITS-REST 1.1.0 EHR API), and each refusal comes
 //! back to the dialog.
 
