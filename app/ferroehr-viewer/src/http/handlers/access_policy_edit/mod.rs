@@ -269,7 +269,7 @@ pub async fn edit(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Resu
 /// of the version in force; nothing is committed.
 ///
 /// # Errors
-/// Fails validation as [`next`] does.
+/// Fails validation as `next` does.
 pub async fn review(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
@@ -282,7 +282,7 @@ pub async fn review(
 /// `PUT /access-policy`: commits the posted members as the next version.
 ///
 /// # Errors
-/// Fails validation as [`next`] does, with `version` when another version
+/// Fails validation as `next` does, with `version` when another version
 /// was committed since the form was drawn, and with `cdr` for any other
 /// refusal or failure of the CDR.
 pub async fn commit(
