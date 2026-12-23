@@ -137,7 +137,8 @@ pub struct CohortQueryRequest {
 pub struct CohortOutcome {
     /// The inner AQL outcome, with the rows withheld when suppressed.
     pub query: QueryOutcome,
-    /// How many EHRs the cohort resolved to, before the query ran.
+    /// How many EHRs the caller may see the cohort resolved to, before the
+    /// query ran.
     pub cohort_size: u64,
     /// How many EHRs the served rows came from; `0` when suppressed.
     pub served_ehrs: u64,
@@ -304,7 +305,14 @@ impl FerroEhrService {
             }
             (true, true) => return Err(CohortError::NoPredicates),
         };
-        let ehr_ids: Vec<EhrId> = selected.into_iter().collect();
+        // NOTE: EHDS Art. 8 and 10, a record that reads as absent to the caller is not in the
+        // cohort, as one no store holds would not be.
+        let mut ehr_ids: Vec<EhrId> = selected.into_iter().collect();
+        let visible = self
+            .visible_ehr_ids(&ehr_ids)
+            .await
+            .map_err(CohortError::Query)?;
+        ehr_ids.retain(|ehr_id| visible.contains(&ehr_id.0));
         let cohort_size = u64::try_from(ehr_ids.len()).unwrap_or(u64::MAX);
 
         // Step three. An empty cohort scopes nothing, and an unscoped AQL is a

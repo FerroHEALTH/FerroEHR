@@ -14,12 +14,15 @@ pub mod access_log;
 pub mod access_settings;
 pub mod audit;
 pub mod care;
+pub mod care_change;
+pub mod care_edit;
 pub mod care_write;
 pub mod carried;
 pub mod cohort;
 pub mod compose;
 pub mod composition;
 pub mod compositions;
+pub mod contribute;
 pub mod contributions;
 pub mod dashboard;
 pub mod directory;
@@ -41,6 +44,9 @@ pub mod retention;
 pub mod status;
 pub mod stored;
 pub mod tags;
+pub mod template;
+pub mod template_compositions;
+pub mod templates;
 pub mod units;
 
 use ferrohealth_secret::secret::Secret;
@@ -260,6 +266,29 @@ impl CdrError {
         body.problem()
             .is_some_and(|problem| problem.problem_type().ends_with(RESTRICTED))
             .then(|| RESTRICTED.to_owned())
+    }
+
+    /// Whether the CDR refused the content sent to it for the node at `path`,
+    /// as the `errors` member of its problem body names each violation.
+    #[must_use]
+    pub fn refuses(&self, path: &str) -> bool {
+        /// The member of the CDR's problem body that lists the violations.
+        #[derive(Deserialize)]
+        struct Violations {
+            errors: Vec<Violation>,
+        }
+        /// One violation, by the path of its node.
+        #[derive(Deserialize)]
+        struct Violation {
+            path: String,
+        }
+        let Self::Status { body, .. } = self else {
+            return false;
+        };
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without one names
+        // no node.
+        serde_json::from_slice::<Violations>(body.raw())
+            .is_ok_and(|found| found.errors.iter().any(|violation| violation.path == path))
     }
 
     /// The failure a page draws for this error.
@@ -518,6 +547,14 @@ fn answered(answer: Answer, expected: StatusCode) -> Result<Answer, CdrError> {
             body: answer.error_body(),
         })
     }
+}
+
+/// The body of a `200` answer as text; a body that is no UTF-8 is no text
+/// the viewer can show.
+fn text(answer: &Answer) -> Result<String, CdrError> {
+    String::from_utf8(answer.body().to_vec())
+        .ok()
+        .ok_or(CdrError::Shape)
 }
 
 /// The body of a `200` answer as `T`.

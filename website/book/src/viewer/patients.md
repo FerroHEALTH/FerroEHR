@@ -477,6 +477,28 @@ contributions lists the newest 200 and says so.
 
 [The same page in the dark theme](img/record-contributions-narrowed-dark.png)
 
+### Commit several changes
+
+**Commit several changes** opens `/patients/{ehr_id}/contributions/new`, where
+you stage changes and commit them as one contribution, which the CDR takes
+whole or not at all. **Stage a change** offers a new composition, in the form
+its template builds, a new version of one of the record's 50 newest
+compositions, in its form filled from the version it replaces, and a change of
+the EHR status. Your browser holds the staged changes until you commit; the
+viewer's server keeps none, so leaving the page drops them. Select a staged
+change to see what it writes, **Edit** it, or remove it.
+
+Give a description and the change type for the audit, and commit. The
+description is written to the contribution's audit and to each version's. When
+someone saved a newer version of one of them since you staged it, the CDR
+refuses the contribution with a `412`. This and every other refusal commits
+nothing and keeps every staged change.
+
+The write is ITS-REST 1.1.0's `POST /ehr/{ehr_id}/contribution`. Each new
+version names the version it replaces. The committer the viewer states is your
+login at the provider, or your user name when you sign in with a CDR account;
+the CDR checks it against the caller.
+
 ## Tags
 
 The **Tags** tab at `/patients/{ehr_id}/tags` lists every item tag of the
@@ -589,6 +611,27 @@ terminology server, so the list needs `FERROEHR__API__TERMINOLOGY=true` and a
 configured server. Without them the sheet offers *Participation* (`PART`)
 only. The CDR checks every role against the bound value set when it commits,
 and a refusal shows its status with what you entered kept.
+
+A carer's name opens the relationship at `/patients/{ehr_id}/care/{uid}`: the
+carer, the care role, the provider, the period, the path and the state, with
+every version and who committed it. From there you change, end or remove it.
+Each write names the version the page was drawn from, so a relationship someone
+else changed meanwhile is refused and nothing is overwritten.
+
+- **Change** saves a new role or period as the next version. A part you leave as
+  it is goes back to the CDR as it was, with what the form does not show, such as
+  the mappings of a role. The last day belongs to the period. An empty one
+  leaves the end to the access policy, which gives a default end, keeps the
+  period open or asks for a last day; the form then says so at the date.
+- **End** closes the period today and leaves today out of it, so the carer loses
+  the access from that moment on. Time the access policy allows after an end (its
+  grace) still runs. The CDR judges the day in UTC. One that began today ends
+  today too, with no day left in its period. A relationship that has not begun
+  cannot be ended. If the CDR refuses an end, the page says that the carer still
+  has access and points to **Remove**.
+- **Remove** takes away one written by mistake
+  (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
+  versions.
 
 ## Access log
 

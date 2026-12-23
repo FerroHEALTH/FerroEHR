@@ -42,7 +42,7 @@ export const care = {
     rolesUnread: 'The CDR lists no care roles, so only the general role is offered.',
     from: 'From',
     until: 'Until',
-    untilLine: 'Empty keeps it open.',
+    untilLine: 'Empty leaves the end to the access policy.',
     errors: {
         carer: 'Choose a carer.',
         carerSelf: 'The carer is the subject of this record.',
@@ -50,6 +50,8 @@ export const care = {
         provider: 'Choose a provider.',
         from: 'Give the first day.',
         until: 'The last day is before the first.',
+        untilNeeded: 'The access policy asks for a last day in this role.',
+        untilRefused: 'The access policy does not allow this role for so long. Choose an earlier last day.',
     } as Record<string, string>,
     refusals: {
         '403': 'Your role may not add care relationships to this record.',

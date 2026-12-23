@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    buttonVariants,
     ChartCard,
     DataTable,
     DataTableFacet,
@@ -10,7 +11,7 @@ import {
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -177,7 +178,17 @@ export default function RecordContributions({ ehrId, record, contributions, now 
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <RecordHeader ehrId={ehrId} record={record} active="contributions" now={now} />
+                <RecordHeader
+                    ehrId={ehrId}
+                    record={record}
+                    active="contributions"
+                    now={now}
+                    primary={
+                        <Link href={recordHref(ehrId, 'contributions/new')} className={buttonVariants()}>
+                            {t.commitSeveral}
+                        </Link>
+                    }
+                />
                 {contributions.state === 'failed' ? (
                     <FailureNote failure={contributions.failure} />
                 ) : (
