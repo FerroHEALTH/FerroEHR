@@ -48,10 +48,11 @@ pub fn csv(set: &ResultSet) -> String {
     written
 }
 
-/// The whole measured value `json` holds, with its bound
-/// (`DV_QUANTIFIED.magnitude_status`, RM 1.2.0) and its unit, denominator or
-/// symbol, as `< 5 mg/L`; `None` for anything else, which the file keeps as
-/// its JSON.
+/// The whole measured value `json` holds, as `< 5 mg/L`.
+///
+/// It keeps the bound (`DV_QUANTIFIED.magnitude_status`, RM 1.2.0) and the
+/// unit, denominator or symbol. `None` is anything else, which the file keeps
+/// as its JSON.
 fn measured(json: &str) -> Option<String> {
     if !json.starts_with('{') {
         return None;
