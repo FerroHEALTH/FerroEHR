@@ -1369,7 +1369,9 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         label: "the terminology extension wire",
         prefixes: &["/ferroehr/rest/extensions/v1/terminology"],
         flag: "no openehr spec governs this",
-        operations: 6,
+        // 6 + the concept search, a concept with its parents and children, the value
+        // set list and a value set's count (#7901).
+        operations: 10,
     },
     NonSpecFamily {
         label: "the outbox feed extension",

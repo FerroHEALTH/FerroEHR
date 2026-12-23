@@ -21,6 +21,8 @@
 //!   client of the one FHIR R4B terminology server (opt-in via
 //!   [`TerminologyServerConfig`](config::TerminologyServerConfig)).
 //! - `routing` — the lookup and validation calls on `FerroEhrService`.
+//! - [`browse`] — the concept search, a concept with its parents and children,
+//!   and the value set list with its counts, routed the same way.
 //! - `binding` — commit-time resolution of archetype constraint bindings
 //!   (ac-code value sets) against the terminology server.
 //! - `expander` — the AQL `TERMINOLOGY()` seam
@@ -39,6 +41,7 @@
 //! configured, the default, this is byte-identical to a bundle-only service.
 
 mod binding;
+pub mod browse;
 pub mod bundle;
 pub mod config;
 mod expander;
