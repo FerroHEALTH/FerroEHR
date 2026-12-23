@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { get, json, post, type Answer } from '../answer.ts';
+import { get, json, post, problem, type Answer } from '../answer.ts';
 import { accessLogPage, coded } from './access-log.cdr.ts';
 
 /** The EHRs of the invented patients the review's accesses are about, in turn. */
@@ -58,7 +58,34 @@ function accessLogReview(search: URLSearchParams) {
     };
 }
 
-/** The review of every record's accesses, and the check of the log's chain. */
+/** The newest signed checkpoint of the log. */
+const CHECKPOINT = {
+    _type: 'ACCESS_LOG_CHECKPOINT',
+    system_id: 'cdr.example.org',
+    sequence: 48213,
+    digest: '00',
+    algorithm: 'SHA-256',
+    time_sealed: { _type: 'DV_DATE_TIME', value: '2026-12-18T00:00:00Z' },
+    signer: { _type: 'PARTY_IDENTIFIED', name: 'Example Hospital' },
+    proof: 'synthetic-proof',
+};
+
+/** The tombstone the erasure `body` asks for leaves, or a refusal without a ground. */
+function erased(body: string) {
+    const { uid, grounds } = JSON.parse(body) as { uid?: string; grounds?: unknown[] };
+    return uid && grounds?.length
+        ? json({
+              _type: 'ACCESS_LOG_TOMBSTONE',
+              uid: { _type: 'HIER_OBJECT_ID', value: uid },
+              system_id: 'cdr.example.org',
+              time_recorded: { _type: 'DV_DATE_TIME', value: '2026-12-18T09:00:00Z' },
+              time_removed: { _type: 'DV_DATE_TIME', value: '2026-12-18T10:00:00Z' },
+              grounds,
+          })
+        : problem({ status: 400, title: 'Bad Request' });
+}
+
+/** The review of every record's accesses, the check of the log's chain, its checkpoints and an erasure. */
 export const answers: Answer[] = [
     get('extensions/v1/admin/access-log', ({ search }) => json(accessLogReview(search))),
     post(
@@ -71,4 +98,7 @@ export const answers: Answer[] = [
             imported: [],
         }),
     ),
+    get('extensions/v1/admin/access-log/checkpoint', json(CHECKPOINT)),
+    post('extensions/v1/admin/access-log/checkpoint', json(CHECKPOINT)),
+    post('extensions/v1/admin/access-log/erase', ({ body }) => erased(body)),
 ];

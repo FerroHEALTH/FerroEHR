@@ -717,6 +717,10 @@ person, their representative and a reviewer, and records each read of it in the 
 itself, so opening this page is logged. A window with more than 1000
 entries lists the newest 1000 and says so.
 
+**Export the whole log** saves every entry since the record began, not the last
+30 days alone, as JSON. Each entry is what the CDR answers you, unchanged, so it
+also holds what the page leaves out, such as the reason of a justified access.
+
 ![The Access log tab: the accesses of the last 30 days with their accessor, action, what they reached and their outcome, one justified and one emergency access marked](img/record-access-log.png)
 
 [The same page in the dark theme](img/record-access-log-dark.png)
