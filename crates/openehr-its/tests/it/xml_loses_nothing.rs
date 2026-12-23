@@ -135,3 +135,59 @@ fn the_schema_spelling_of_workflow_id_is_read() {
         "got {err:?}"
     );
 }
+
+/// Comments, processing instructions, references and line ends inside a value
+/// (XML 1.0 §2.5, §2.6, §4.1 and §2.11): the value is the character data.
+#[test]
+fn a_value_is_its_character_data_and_nothing_else() {
+    for (written, read) in [
+        ("Hyper<!-- a note -->tension", "Hypertension"),
+        ("Hyper<?tool state?>tension", "Hypertension"),
+        ("a &lt; b &amp; c &#62; &#x64;", "a < b & c > d"),
+        ("first\r\nsecond\rthird", "first\nsecond\nthird"),
+        ("<![CDATA[first\r\nsecond]]>", "first\nsecond"),
+        ("kept&#13;as written", "kept\ras written"),
+        ("  spaces kept  ", "  spaces kept  "),
+    ] {
+        let value = text(&format!("<value>{written}</value>")).expect("character data");
+        assert_eq!(value.value, read, "{written:?}");
+    }
+}
+
+#[test]
+fn an_entity_the_document_cannot_resolve_is_refused() {
+    text("<value>a &nbsp; b</value>").expect_err("no DTD declares the entity");
+}
+
+/// XML Schema 1.1 Part 1 §3.3.4.3: only a `nillable` element may carry
+/// `xsi:nil`, and the schemas declare none.
+#[test]
+fn a_nil_element_is_refused() {
+    for nil in ["true", "false"] {
+        let err = text(&format!(
+            "<value xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"{nil}\"/>"
+        ))
+        .expect_err("no element of the schemas is nillable");
+        assert!(
+            matches!(&err, XmlError::NilElement { element, .. } if element == "value"),
+            "got {err:?}"
+        );
+    }
+}
+
+/// Namespaces in XML 1.0 §4: the prefix a document binds to a namespace has no
+/// meaning itself, so `i:type` names the class as `xsi:type` does.
+#[test]
+fn the_schema_instance_prefix_is_the_documents_own() {
+    let composition: Composition = openehr_its::json::from_canonical_json(include_str!(
+        "../vendor/openehr_sdk/composition/canonical_json/minimal_evaluation.json"
+    ))
+    .expect("the vendored composition");
+    let xml = to_xml(&composition, "composition", Namespace::V1).expect("its XML form");
+    let renamed = xml
+        .replace("xmlns:xsi=", "xmlns:i=")
+        .replace("xsi:type=", "i:type=");
+    assert!(renamed.contains(" i:type="), "{renamed}");
+    let read: Composition = from_xml(&renamed).expect("the same document, another prefix");
+    assert_eq!(read, composition);
+}

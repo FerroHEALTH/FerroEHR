@@ -159,6 +159,16 @@ pub enum XmlError {
         /// The type the text was found in.
         owner: String,
     },
+    /// An element carries `xsi:nil`. No element of the schemas is `nillable`, so
+    /// none may carry it (XML Schema 1.1 Part 1 §3.3.4.3), and reading past it
+    /// would keep an empty value the document says is absent.
+    #[error("{location}: <{element}> carries xsi:nil, which no element of the schema admits")]
+    NilElement {
+        /// Where the element sits.
+        location: Box<Location>,
+        /// The element's name.
+        element: String,
+    },
     /// An element the schema declares and the model has no attribute for, so
     /// reading past it would lose it.
     #[error("<{child}> of {owner} has no attribute in the reference model, so it cannot be kept")]
@@ -896,6 +906,43 @@ impl<'a> XmlReader<'a> {
             .map(|(_, uri)| uri.as_str())
     }
 
+    /// Gives the attributes of `start` from the XML Schema instance namespace
+    /// the prefix `xsi`, whatever prefix the document binds to it.
+    fn name_schema_instance(&self, start: &mut StartTag) {
+        // NOTE: Namespaces in XML 1.0 §4, a prefix stands for its namespace and has no meaning itself.
+        let bound: Vec<(usize, String)> = start
+            .attrs
+            .iter()
+            .enumerate()
+            .filter_map(|(at, (key, _))| {
+                let (prefix, local) = key.split_once(':')?;
+                if matches!(prefix, "xsi" | "xmlns" | "xml") {
+                    return None;
+                }
+                let own = start
+                    .attrs
+                    .iter()
+                    .find(|(k, _)| k.strip_prefix("xmlns:") == Some(prefix))
+                    .map(|(_, uri)| uri.as_str());
+                (own.or_else(|| self.namespace_uri(prefix)) == Some(XSI_NS))
+                    .then(|| (at, format!("xsi:{local}")))
+            })
+            .collect();
+        for (at, name) in bound {
+            if let Some((key, _)) = start.attrs.get_mut(at) {
+                *key = name;
+            }
+        }
+    }
+
+    /// The refusal of `start`, which carries `xsi:nil`.
+    fn nil_element(&self, start: &StartTag) -> XmlError {
+        XmlError::NilElement {
+            location: Box::new(self.located_open()),
+            element: start.name.clone(),
+        }
+    }
+
     /// Pop the frame of the element just closed, remembering it as the element
     /// a following construction failure describes.
     fn close(&mut self) {
@@ -972,8 +1019,12 @@ impl<'a> XmlReader<'a> {
                             "element nesting exceeds the {MAX_DEPTH}-level limit"
                         )));
                     }
-                    let start = to_start_tag(&e)?;
+                    let mut start = to_start_tag(&e)?;
+                    self.name_schema_instance(&mut start);
                     self.open(&start, at);
+                    if start.attr("xsi:nil").is_some() {
+                        return Err(self.nil_element(&start));
+                    }
                     return Ok(XmlEvent::Start(start));
                 }
                 Event::End(_) => {
@@ -985,7 +1036,9 @@ impl<'a> XmlReader<'a> {
                     // quick-xml 0.42 constructs events as validated UTF-8
                     // `&str` (a non-UTF-8 document fails at `read_event`), so
                     // only the entity unescape remains on this side.
-                    let s = quick_xml::escape::unescape(t.as_ref())
+                    // NOTE: XML 1.0 §2.11, a line ends in one line feed however it is written.
+                    let text = t.xml10_content();
+                    let s = quick_xml::escape::unescape(&text)
                         .map_err(|e| XmlError::parse_source("unescaping element text", e))?;
                     return Ok(XmlEvent::Text(s.into_owned()));
                 }
@@ -1021,7 +1074,7 @@ impl<'a> XmlReader<'a> {
                     ));
                 }
                 // NOTE: XML 1.0 §2.7, a CDATA section holds character data, taken as written.
-                Event::CData(c) => return Ok(XmlEvent::Text(c.as_ref().to_owned())),
+                Event::CData(c) => return Ok(XmlEvent::Text(c.xml10_content().into_owned())),
                 // A declaration, comment or processing instruction carries no content.
                 _ => {}
             }
@@ -1058,8 +1111,10 @@ fn to_start_tag(e: &BytesStart<'_>) -> Result<StartTag, XmlError> {
     for a in e.attributes() {
         let a = a.map_err(|e| XmlError::parse_source("reading a start-tag attribute", e))?;
         let k = a.key.as_ref().to_owned();
-        let v = quick_xml::escape::unescape(a.value.as_ref())
-            .map_err(|e| XmlError::parse_source("unescaping an attribute value", e))?
+        // NOTE: XML 1.0 §3.3.3, white space written as itself reads as a space.
+        let v = a
+            .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+            .map_err(|e| XmlError::parse_source("reading an attribute value", e))?
             .into_owned();
         attrs.push((k, v));
     }
