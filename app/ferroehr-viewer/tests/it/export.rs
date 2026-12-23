@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A query's whole result as a file, over a `wiremock` CDR: the run is sent
-//! without a window (ITS-REST 1.1.0 Query API), the JSON is the CDR's answer
-//! byte for byte, and a refusal is a status and never a file.
+//! A query's whole result as a file, over a `wiremock` CDR.
+//!
+//! The run is sent without a window (ITS-REST 1.1.0 Query API), the JSON is
+//! the CDR's answer byte for byte, and a refusal is a status and never a
+//! file.
 
 use std::collections::BTreeMap;
 
