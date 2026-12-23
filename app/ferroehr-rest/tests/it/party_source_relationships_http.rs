@@ -261,3 +261,63 @@ async fn an_xml_read_shows_the_relationships_too() {
         );
     }
 }
+
+/// The rows the AQL query `aql` answers for `parameters`.
+async fn rows(app: &Router, aql: &str, parameters: Value) -> Vec<Value> {
+    let (status, text) = send_body(
+        app,
+        common::req("POST", format!("{BASE}/query/aql"))
+            .accept("application/json")
+            .json(json!({ "q": aql, "query_parameters": parameters }).to_string())
+            .build(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{aql}: {text}");
+    let mut set: Value = serde_json::from_str(&text).expect("a RESULT_SET");
+    match set["rows"].take() {
+        Value::Array(rows) => rows,
+        other => panic!("{aql}: no rows: {other}"),
+    }
+}
+
+/// A query rooted at `PARTY` reads what the party's version holds, so a
+/// relationship of its own is in no such row, in neither direction; one
+/// rooted at `PARTY_RELATIONSHIP` finds it from either end (#8114).
+#[tokio::test]
+async fn a_party_query_leaves_out_what_a_party_read_shows() {
+    let db = common::test_db().await;
+    let app = common::router_for_profile(SpecProfile::Development, &db.pool()).await;
+    let (_, source_v2, held) = related(&app).await;
+    let source = vo_of(&source_v2);
+    let current = get_json(&app, &format!("{BASE}/demographic/person/{source}")).await;
+    assert_eq!(shown(&current), vec![held.clone()], "the read: {current}");
+    let target = current["relationships"][0]["target"]["id"]["value"].clone();
+
+    let party = rows(
+        &app,
+        "SELECT p FROM PARTY p WHERE p/uid/value LIKE $uid",
+        json!({ "uid": format!("{source}::*") }),
+    )
+    .await;
+    assert_eq!(party.len(), 1, "{party:?}");
+    assert!(shown(&party[0][0]).is_empty(), "the query: {party:?}");
+    let holders = rows(
+        &app,
+        "SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party",
+        json!({ "party": target.clone() }),
+    )
+    .await;
+    assert!(holders.is_empty(), "the reverse query: {holders:?}");
+
+    for (end, party) in [("source", json!(source)), ("target", target)] {
+        let found = rows(
+            &app,
+            &format!(
+                "SELECT r/uid/value FROM PARTY_RELATIONSHIP r WHERE r/{end}/id/value = $party"
+            ),
+            json!({ "party": party }),
+        )
+        .await;
+        assert_eq!(found, vec![json!([held])], "by its {end}");
+    }
+}
