@@ -149,12 +149,14 @@ async fn mark(viewer: &Viewer, form: BTreeMap<&str, &str>) -> String {
 }
 
 #[tokio::test]
-async fn a_user_keeps_one_mark_that_no_other_user_has() {
+async fn every_copy_gives_a_user_one_mark_that_no_other_user_has() {
     let viewer = Viewer::offering(true).await.expect("the viewer starts");
     viewer.serve_fixtures().await.expect("the fixtures mount");
+    let copy = Viewer::offering(true).await.expect("a second copy starts");
+    copy.serve_fixtures().await.expect("the fixtures mount");
     let first = mark(&viewer, form(PASSWORD)).await;
-    let again = mark(&viewer, form(PASSWORD)).await;
-    assert_eq!(first, again, "the same user has the same mark");
+    assert_eq!(first, mark(&viewer, form(PASSWORD)).await, "the same user");
+    assert_eq!(first, mark(&copy, form(PASSWORD)).await, "another copy");
     let other = BTreeMap::from([("username", "synthetic-other"), ("password", PASSWORD)]);
     let other = mark(&viewer, other).await;
     assert_ne!(first, other, "another user has another");

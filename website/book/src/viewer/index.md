@@ -158,7 +158,8 @@ client's redirection endpoint at the provider. The
 lists the rest.
 
 The viewer keeps its sessions in its own process, so a restart signs everyone
-out, and more than one replica needs sticky sessions at the ingress.
+out, and more than one replica needs sticky sessions at the ingress. Give every
+replica the same `APP_KEY`.
 
 ## Signing in
 
@@ -217,7 +218,8 @@ Connect sign-in), `/auth/callback` and `/logout`.
 When you sign in again within 15 minutes of the end of a session, in the same
 browser tab, you return to the page it ended on. The viewer keeps that page in the
 tab alone, never in an address, and gives it to nobody else: another user, and
-anyone after you signed out, starts on the overview. A change you sent after the
+anyone after you signed out, starts on the overview. It tells users apart by a
+mark made with `APP_KEY`, which names nobody. A change you sent after the
 session ended is not sent again.
 
 ![The page shown when a sign-in was stopped](img/sign-in-stopped.png)

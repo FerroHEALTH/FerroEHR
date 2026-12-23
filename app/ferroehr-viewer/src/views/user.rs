@@ -6,14 +6,14 @@
 
 use std::fmt::Write as _;
 use std::future::ready;
-use std::sync::LazyLock;
 
 use axum::extract::FromRequestParts;
 use ferrohealth_session::record::{self, Held};
+use hmac::{Hmac, KeyInit as _, Mac as _};
 use http::request::Parts;
 use laravel::prelude::*;
 use serde::Serialize;
-use sha2::{Digest as _, Sha256};
+use sha2::Sha256;
 
 use crate::cdr::Credential;
 
@@ -27,26 +27,26 @@ pub enum Via {
     Account,
 }
 
-/// What [`key`] digests before a user, made anew at each start, as the
-/// sessions are.
-static SALT: LazyLock<String> = LazyLock::new(|| laravel::str::random(64));
-
-/// The mark of the user `id` who signed in `via`, in hexadecimal.
-fn key(via: Via, id: &str) -> String {
+/// The mark of the user `id` who signed in `via`, in hexadecimal: an
+/// HMAC-SHA-256 (RFC 2104) under the application's key, which every copy of
+/// the viewer holds. `None` without a key.
+fn key(via: Via, id: &str) -> Option<String> {
+    let secret = laravel::config().app.key.clone()?;
     let way = match via {
         Via::Provider => "provider",
         Via::Account => "account",
     };
-    let digest = Sha256::new()
-        .chain_update(SALT.as_bytes())
-        .chain_update(way)
-        .chain_update([0_u8])
-        .chain_update(id)
-        .finalize();
-    digest.iter().fold(String::new(), |mut hex, byte| {
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).ok()?;
+    // The label keeps the mark apart from everything else the key seals.
+    for part in ["ferroehr-viewer user mark", way, id] {
+        mac.update(part.as_bytes());
+        mac.update(&[0]);
+    }
+    let digest = mac.finalize().into_bytes();
+    Some(digest.iter().fold(String::new(), |mut hex, byte| {
         let _ = write!(hex, "{byte:02x}");
         hex
-    })
+    }))
 }
 
 /// The signed-in user.
@@ -56,9 +56,9 @@ pub struct User {
     pub name: Option<String>,
     /// How they signed in.
     pub via: Via,
-    /// A mark that is the same for the same user as long as this process
-    /// lives, and says nothing of who that is, so a page left behind in a
-    /// browser is given back to nobody else.
+    /// A mark that is the same for the same user in every copy of the viewer
+    /// and says nothing of who that is, so a page left behind in a browser is
+    /// given back to nobody else.
     pub key: Option<String>,
 }
 
@@ -76,7 +76,7 @@ impl User {
         Some(Self {
             name: session.operator().map(str::to_owned),
             via,
-            key: id.map(|id| key(via, id)),
+            key: id.and_then(|id| key(via, id)),
         })
     }
 }

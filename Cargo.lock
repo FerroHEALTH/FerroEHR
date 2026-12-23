@@ -2564,6 +2564,7 @@ dependencies = [
  "ferrohealth-session",
  "ferrohealth-smart",
  "futures",
+ "hmac 0.13.0",
  "http",
  "jiff 1.1.1",
  "laravel-rust",
