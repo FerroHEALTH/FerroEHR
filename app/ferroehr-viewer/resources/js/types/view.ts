@@ -159,6 +159,16 @@ export type TemplateRow = {
     uploaded: string;
 };
 
+/** One archetype of the archetype list, which is also an archetype's header (`views::archetypes::Row`). */
+export type ArchetypeRow = {
+    id: string;
+    concept: string | null;
+    adl: Adl;
+    templates: number;
+    lifecycle: string | null;
+    uploaded: string;
+};
+
 /** A care role: its text, its code and the code's terminology (`cdr::care_write::CareRole`). */
 export type CareRole = { text: string; code: string; terminology: string };
 
@@ -247,6 +257,11 @@ export type LogRow = {
     ground: 'justification' | 'emergency' | null;
     ownLogRead: boolean;
 };
+
+/** One record of an access log list (`views::access_log::Listed`). */
+export type LogListed =
+    | ({ kind: 'entry' } & LogRow)
+    | { kind: 'tombstone'; uid: string; recorded: string; removed: string };
 
 /** A record's current `EHR_STATUS` (`views::status::Status`); the subject id itself never arrives. */
 export type EhrStatusView = {

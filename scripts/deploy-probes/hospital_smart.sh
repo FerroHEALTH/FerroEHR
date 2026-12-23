@@ -8,8 +8,8 @@
 # PROBE_HOSPITAL_UPSTREAM names (`keycloak`, the default, or `zitadel`) serves
 # only the login. A professional's or a patient's token comes from the
 # authorization code flow with PKCE of a public SMART app, `hospital-app`,
-# through the provider's login, FerroSMART's patient picker and its consent
-# page, as a browser without script takes them (SMART App Launch 2.2.0,
+# through the provider's login and the patient picker and consent page of
+# FerroSMART's console, as a browser without script takes them (SMART App Launch 2.2.0,
 # Obtain authorization code). A system client's token comes from the client
 # credentials grant with a `private_key_jwt` assertion (SMART App Launch
 # 2.2.0, Backend Services). The person a token names binds to FerroEHR by
@@ -20,6 +20,8 @@
 
 HS_UPSTREAM="${PROBE_HOSPITAL_UPSTREAM:-keycloak}"
 HS_ISSUER="http://localhost:8280"
+# FerroSMART's console, which draws every page a person decides on.
+HS_CONSOLE="http://localhost:8281"
 HS_BASE="http://localhost:8080/ferroehr/rest/openehr/v1"
 HS_APP="hospital-app"
 HS_REDIRECT="http://localhost:9999/callback"
@@ -42,6 +44,8 @@ HS_USER_SCOPE="openid user/composition-*.cruds user/aql-*.cruds user/template-*.
 # shellcheck disable=SC2034 # read by hospital.sh
 HS_SYSTEM_SCOPE="system/composition-*.cruds system/aql-*.cruds system/template-*.r"
 HS_PATIENT_SCOPE="openid launch/patient patient/composition-*.crs patient/aql-*.rs"
+# The scopes an app that registered itself may hold.
+HS_SELF_SCOPE="openid launch/patient patient/composition-*.rs"
 
 hs_dir() { printf '%s' "$PROBE_TMP/ferrosmart"; }
 
@@ -77,6 +81,16 @@ listen = "0.0.0.0:8280"
 [ferrosmart]
 issuer = "$HS_ISSUER"
 assurance_minimum = "none"
+
+[ferrosmart.interaction]
+url = "$HS_CONSOLE/interaction"
+client_id = "ferrosmart-console"
+
+# An app may register itself for patient scopes, as SMART App Launch 2.2.0
+# recommends (Register App with EHR); P-HOSP-SELF-REGISTERED does.
+[ferrosmart.registration]
+open = true
+scope = "$HS_SELF_SCOPE"
 
 [ferrosmart.database]
 url_file = "/run/secrets/ferrosmart_database_url"
@@ -131,6 +145,8 @@ hs_documents() {
   # it signs its users in and registers the EHR launch (system/launch.c), at the
   # base this boot serves.
   jq --arg base "$HS_BASE" '.resources = [$base]' "$(hs_dir)/viewer_client.json" > "$dir/$HS_VIEWER.json"
+  # The console's, as docker/ferrosmart/secrets.sh writes it with its key.
+  cp "$(hs_dir)/console_client.json" "$dir/ferrosmart-console.json"
   for client in $HS_SYSTEMS; do
     scope="system/composition-*.cruds system/aql-*.cruds system/template-*.r"
     [[ "$client" == hospital-scim ]] && scope="ferroehr/scim"
@@ -151,7 +167,7 @@ hs_documents() {
 # one-shot reads them.
 hs_document_paths() {
   local client
-  for client in "$HS_APP" "$HS_VIEWER" $HS_SYSTEMS; do
+  for client in "$HS_APP" "$HS_VIEWER" ferrosmart-console $HS_SYSTEMS; do
     printf '/etc/ferrosmart/clients/%s.json' "$client"
     [[ "$client" == "${HS_SYSTEMS##* }" ]] || printf ', '
   done
@@ -179,7 +195,7 @@ hs_prepare() {
   hs_config "$namespace"
   hs_documents
   chmod 0755 "$dir/clients" "$dir/documents" "$dir/zitadel"
-  chmod 0644 "$dir"/*.pem "$dir"/*.json "$dir/clients"/* "$dir"/zitadel_* "$dir/database_url" "$dir/postgres_password" "$dir/documents"/*
+  chmod 0644 "$dir"/*.pem "$dir"/*.json "$dir/console.env" "$dir/clients"/* "$dir"/zitadel_* "$dir/database_url" "$dir/postgres_password" "$dir/documents"/*
   # A fresh stack forgets every grant, so no token of the last one is kept.
   rm -f "$dir/tokens/"*
 }
@@ -363,8 +379,8 @@ hs_answered() {
   page="$(tr -s '\n' ' ' < "$HS_JAR.page" 2>/dev/null)"
   echo "      FerroSMART answered $(cat "$HS_JAR.status" 2>/dev/null): $(sed -nE 's/.*<title>([^<]*)<\/title>.*/\1/p' <<<"$page")" >&2
   echo "        $(sed -E 's/.*<body[^>]*>//; s/<[^>]*>/ /g; s/ +/ /g' <<<"$page" | cut -c1-400)" >&2
-  if [[ -s "$HS_JAR.picker" ]]; then
-    echo "        the picker page before it: $(tr -s '\n' ' ' < "$HS_JAR.picker" | sed -E 's/.*<body[^>]*>//; s/<[^>]*>/ /g; s/ +/ /g' | cut -c1-400)" >&2
+  if [[ -s "$HS_JAR.console" ]]; then
+    echo "        the console's page before it: $(tr -s '\n' ' ' < "$HS_JAR.console" | sed -E 's/.*<body[^>]*>//; s/<[^>]*>/ /g; s/ +/ /g' | cut -c1-400)" >&2
   fi
   # Every refusal both instances logged in the last two minutes, whatever its
   # route: the picker's lookup reaches whichever layer answers it.
@@ -373,7 +389,7 @@ hs_answered() {
     | grep -E 'status=4[0-9][0-9]|refused|denied' | sed -E 's/request\{[^}]*\}: //' \
     | tail -n 12 | cut -c1-400 | sed 's/^/        /' >&2
   hs_lookup_records
-  hdc logs --no-color --tail 15 ferrosmart 2>&1 | sed 's/^/        /' >&2
+  hdc logs --no-color --tail 15 ferrosmart ferrosmart-console 2>&1 | sed 's/^/        /' >&2
 }
 
 # Prints the access record of each EHR lookup by subject either instance
@@ -391,12 +407,65 @@ hs_lookup_records() {
   done
 }
 
+# The page object of the Inertia page on stdin: the JSON its document embeds
+# (Inertia protocol, The Page Object).
+hs_page_object() {
+  tr -d '\n' | sed -nE 's/.*<script data-page="app" type="application\/json">//p' | sed 's/<\/script>.*//'
+}
+
+# Answers the page FerroSMART's console draws for the challenge at `url` as a
+# browser that runs no script does, by posting its form: the subject `subject`
+# in the patient picker when the app asks for a patient, and every scope
+# offered approved. The page is rendered on the server and holds its form, and
+# its page object says what the form asks (Inertia protocol, The Page Object;
+# FerroSMART docs/architecture.md §13.34). Prints the redirect back to the app.
+hs_consent() {
+  local user="$1" url="$2" subject="${3:-}" ehr="${4:-}" page props token challenge found location offered
+  page="$(curl -sS -c "$HS_JAR" -b "$HS_JAR" -H 'Accept-Language: en' "$url")"
+  printf '%s' "$page" > "$HS_JAR.console"
+  # A case that reads the page itself names a file for it.
+  if [[ -n "${HS_CONSENT_PAGE:-}" ]]; then printf '%s' "$page" > "$HS_CONSENT_PAGE"; fi
+  token="$(hs_attribute "$page" '<input[^>]*name="_token"[^>]*>' value)"
+  props="$(hs_page_object <<<"$page")"
+  if [[ "$(jq -r '.component // empty' <<<"$props" 2>/dev/null)" != Auth/Consent || -z "$token" ]]; then
+    echo "      FerroSMART's console drew no consent form for $user: $(jq -r '.component // empty' <<<"$props" 2>/dev/null)" >&2
+    hs_answered
+    return 1
+  fi
+  challenge="$(jq -r '.props.consent.challenge' <<<"$props")"
+  local -a allow=(--data-urlencode "_token=$token" --data-urlencode "decision=accept" --data-urlencode "challenge=$challenge")
+  if jq -e '.props.consent.picker != null' <<<"$props" >/dev/null; then
+    # The picker of an openEHR base looks a patient up by the EHR's subject id.
+    found="$(jq -nc --arg c "$challenge" --arg s "$subject" '{challenge: $c, identifier: $s}' \
+      | curl -sS -c "$HS_JAR" -b "$HS_JAR" -H "$HS_JSON" -H 'Accept: application/json' -H "X-CSRF-TOKEN: $token" \
+        "$HS_CONSOLE/interaction/patients" --data-binary @-)"
+    if [[ "$(jq -r '.patients[0].id // empty' <<<"$found" 2>/dev/null)" != "$subject" ]]; then
+      echo "      the picker found no patient '$subject' (EHR '$ehr') for $user: $(jq -c '{error, found: (.patients // [] | length)}' <<<"$found" 2>/dev/null)" >&2
+      hs_answered
+      return 1
+    fi
+    allow+=(--data-urlencode "patient=$subject")
+  fi
+  if jq -e '.props.consent.asksConsent' <<<"$props" >/dev/null; then
+    allow+=(--data-urlencode "decides=1")
+    while IFS= read -r offered; do
+      allow+=(--data-urlencode "scope[]=$offered")
+    done < <(jq -r '.props.consent.scopes[].scope' <<<"$props")
+  fi
+  location="$(hs_redirect "${allow[@]}" "$HS_CONSOLE/interaction/consent")"
+  case "$location" in "$HS_ISSUER"/interaction/return*) ;; *)
+    echo "      the console did not hand $user back to FerroSMART: ${location:0:200}" >&2
+    hs_answered
+    return 1 ;; esac
+  hs_redirect "$location"
+}
+
 # Takes the person `user` through FerroSMART's authorization request `url`:
-# the provider's login, FerroSMART's picker (choosing the EHR `ehr` of the
-# subject `subject`) when it shows one, and its consent page, approving every
-# scope offered. Prints the redirect back to the app.
+# the provider's login and the page of FerroSMART's console (hs_consent), with
+# the subject `subject` of the EHR `ehr` for its patient picker. Prints the
+# redirect back to the app.
 hs_authorize() {
-  local user="$1" url="$2" subject="${3:-}" ehr="${4:-}" location page action form_token
+  local user="$1" url="$2" subject="${3:-}" ehr="${4:-}" location page action
   location="$(hs_redirect "$url")"
   case "$HS_UPSTREAM" in
     zitadel)
@@ -424,24 +493,18 @@ hs_authorize() {
   case "$location" in "$HS_ISSUER"/callback*) ;; *)
     echo "      the login of $user did not return to FerroSMART: ${location:0:200}" >&2; return 1 ;; esac
   location="$(hs_redirect "$location")"
-  if [[ "$location" == "$HS_ISSUER"/picker* ]]; then
-    page="$(curl -sS -c "$HS_JAR" -b "$HS_JAR" -G "$HS_ISSUER/picker" --data-urlencode "subject_id=$subject")"
-    printf '%s' "$page" > "$HS_JAR.picker"
-    form_token="$(hs_attribute "$page" '<input[^>]*name="form_token"[^>]*>' value)"
-    location="$(hs_redirect --data-urlencode "form_token=$form_token" --data-urlencode "subject_id=$subject" \
-      --data-urlencode "ehr_id=$ehr" "$HS_ISSUER/picker")"
-  fi
-  case "$location" in "$HS_ISSUER"/consent*) ;; *)
-    echo "      FerroSMART did not ask $user for consent (picker subject '$subject', EHR '$ehr'): ${location:0:200}" >&2
-    hs_answered; return 1 ;; esac
-  page="$(curl -sS -c "$HS_JAR" -b "$HS_JAR" "$location")"
-  form_token="$(hs_attribute "$page" '<input[^>]*name="form_token"[^>]*>' value)"
-  local -a approve=(--data-urlencode "form_token=$form_token" --data-urlencode "decision=approve")
-  local offered
-  while IFS= read -r offered; do
-    [[ -n "$offered" ]] && approve+=(--data-urlencode "scope=$offered")
-  done < <(grep -oE '<input[^>]*name="scope"[^>]*>' <<<"$page" | grep -oE 'value="[^"]*"' | sed -E 's/^value="//; s/"$//')
-  hs_redirect "${approve[@]}" "$HS_ISSUER/consent"
+  # FerroSMART's picker or consent step sends the browser on to its console.
+  case "$location" in "$HS_ISSUER"/picker* | "$HS_ISSUER"/consent*) location="$(hs_redirect "$location")" ;; *) ;; esac
+  case "$location" in
+    "$HS_CONSOLE"/interaction\?challenge=*) hs_consent "$user" "$location" "$subject" "$ehr" ;;
+    "" | "$HS_ISSUER"* | "$HS_CONSOLE"*)
+      echo "      FerroSMART did not send $user to its console (picker subject '$subject', EHR '$ehr'): ${location:0:200}" >&2
+      hs_answered
+      return 1 ;;
+    # The app's registration answered for the person, so the code went to the
+    # app at once (FerroSMART docs/architecture.md §13.6 item 6).
+    *) printf '%s' "$location" ;;
+  esac
 }
 
 # The token response of `user`'s authorization code flow through the app for
@@ -465,6 +528,16 @@ hs_code_flow() {
   curl -s "$HS_ISSUER/token" --data-urlencode grant_type=authorization_code --data-urlencode "code=$code" \
     --data-urlencode "redirect_uri=$HS_REDIRECT" --data-urlencode "client_id=$HS_APP" \
     --data-urlencode "code_verifier=$verifier"
+}
+
+# Registers an app named `name` at FerroSMART without an administrator (RFC
+# 7591 §3, open registration) and prints the client id it is given.
+hs_self_register() {
+  local name="$1"
+  jq -nc --arg name "$name" --arg redirect "$HS_REDIRECT" --arg scope "$HS_SELF_SCOPE" \
+    '{client_name: $name, token_endpoint_auth_method: "none", redirect_uris: [$redirect], scope: $scope,
+      grant_types: ["authorization_code"]}' \
+    | curl -s -H "$HS_JSON" "$HS_ISSUER/register" --data-binary @- | jq -r '.client_id // empty' 2>/dev/null
 }
 
 # A professional's token through the app.

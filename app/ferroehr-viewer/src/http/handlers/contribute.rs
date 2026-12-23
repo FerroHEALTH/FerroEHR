@@ -32,7 +32,7 @@ use uuid::Uuid;
 use crate::cdr::composition::VersionUid;
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::contribute::{Audit, Change, Committer, Provider, composition};
-use crate::cdr::dashboard::TemplateKind;
+use crate::cdr::dashboard::Adl;
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
@@ -169,7 +169,7 @@ pub async fn new(
     let (newest, parameters) = Narrowing::default().page(0, OFFERED);
     let (head, templates, compositions, draft) = futures::join!(
         cdr.record(&credential, ehr_id),
-        cdr.templates(&credential, TemplateKind::Adl14),
+        cdr.templates(&credential, Adl::Adl14),
         cdr.query(&credential, Scope::Record(ehr_id), &newest, &parameters),
         draft(&cdr, &credential, ehr_id, query, locale),
     );

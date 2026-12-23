@@ -352,6 +352,11 @@ docker compose -f docker-compose.yml -f docker-compose.ferrosmart.yml \
   `FERROSMART_SUBJECT_NAMESPACE` (the FerroPIX domain `urn:oid:2.999.7.1` by
   default), and `docker/ferrosmart/secrets.sh` writes its secrets under
   `./secrets/ferrosmart` (`FERROSMART_SECRETS`).
+  FerroSMART's console draws every page a person sees there: the sign-in
+  chooser, the consent, the patient picker and the logout. It runs at
+  `http://localhost:8281`, a fixed port because the browser and FerroSMART
+  name it by one URL, with a second container that renders its pages. The
+  picker shows at most 20 patients and says when a search has more.
 - `docker-compose.ferrosmart-keycloak.yml` runs Keycloak upstream at
   `http://localhost:8380`, with the realm `docker/ferrosmart/keycloak/realm.json`
   and the demo user `clinician`/`clinician`.

@@ -9,9 +9,12 @@
 
 pub mod access;
 pub mod access_log;
+pub mod access_review;
 pub mod access_settings;
 pub mod activity;
 pub mod aql;
+pub mod archetype;
+pub mod archetypes;
 pub mod audit;
 pub mod build;
 pub mod care;

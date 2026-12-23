@@ -79,9 +79,7 @@ function Traffic({ traffic }: Readonly<{ traffic: NonNullable<ServerMetrics['tra
             </div>
             <Card>
                 <CardHeader>
-                    <CardTitle>
-                        <h2>{t.slowest}</h2>
-                    </CardTitle>
+                    <CardTitle>{t.slowest}</CardTitle>
                 </CardHeader>
                 <CardContent>
                     <Table>
@@ -181,9 +179,7 @@ export default function Metrics({ metrics, prometheus }: Readonly<Props>) {
                         )}
                         <Card>
                             <CardHeader>
-                                <CardTitle>
-                                    <h2>{t.gauges}</h2>
-                                </CardTitle>
+                                <CardTitle>{t.gauges}</CardTitle>
                             </CardHeader>
                             <CardContent>
                                 {metrics.value.gauges.length === 0 ? (

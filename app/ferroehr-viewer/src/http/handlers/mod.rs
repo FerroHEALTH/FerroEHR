@@ -5,8 +5,12 @@
 
 pub mod access;
 pub mod access_log;
+pub mod access_review;
 pub mod access_settings;
 pub mod aql;
+pub mod archetype;
+pub mod archetype_upload;
+pub mod archetypes;
 pub mod audit;
 pub mod auth;
 pub mod build;
@@ -46,4 +50,6 @@ pub mod stored;
 pub mod tags;
 pub mod template;
 pub mod template_compositions;
+pub mod template_upload;
 pub mod templates;
+pub mod upload;

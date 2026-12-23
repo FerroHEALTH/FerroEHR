@@ -36,11 +36,34 @@ export const retention = {
     more: 'The first {count} are shown; more are due.',
     disposal:
         "The CDR disposes of nothing on a timer. Disposing of a due record is the controller's decision, carried out as a physical delete; the audit trail keeps that it happened.",
+    addRule: 'Add a rule',
+    addTitle: 'Add a retention rule',
+    addLine:
+        'A rule says how long a kind of record is kept. It replaces an earlier rule for the same kind, category and jurisdiction.',
+    jurisdictionLine: 'Two capital letters, ISO 3166-1, such as NL.',
+    category: 'Category',
+    categoryLine:
+        'An EHDS priority category, such as Medical-Imaging. Empty keys the rule on every object of the kind.',
+    keepsYears: 'Keeps, in years',
+    groundLine: 'The legal citation the period rests on.',
+    add: 'Add rule',
+    cancel: 'Cancel',
+    ruleErrors: {
+        jurisdiction: 'Give two capital letters.',
+        category: '',
+        years: 'Give a whole number of years from 1 to 200.',
+        source: 'Give the legal citation, at most 500 characters.',
+    },
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */
 export const nav = {
     retention: 'Retention',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    retentionDeclared: 'The CDR added the retention rule.',
 };
 
 declare module '@/lang/compose' {
