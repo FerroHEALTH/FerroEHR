@@ -85,6 +85,6 @@ export function accessLogPage() {
 
 /** A record's access log and one of its entries: the draft access log package's resource. */
 export const answers: Answer[] = [
-    get(/openehr\/v1\/ehr\/[0-9a-f-]+\/access_log/, () => json(accessLogPage())),
-    get(/openehr\/v1\/ehr\/[0-9a-f-]+\/access_log\/.+/, fixture('access-log-entry.json')),
+    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/access_log/, () => json(accessLogPage())),
+    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/access_log\/.+/, fixture('access-log-entry.json')),
 ];
