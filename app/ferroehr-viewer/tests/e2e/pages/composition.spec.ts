@@ -97,6 +97,24 @@ test('a composition edited as a new version', async ({ page }) => {
     await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
 });
 
+test.describe('in Dutch', () => {
+    test.use({ locale: 'nl-NL' });
+
+    test('a number is shown and typed with a decimal comma', async ({ page }) => {
+        await page.goto(
+            '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2/edit',
+        );
+        const temperature = page.getByRole('textbox', { name: /^Temperature/ });
+        await expect(temperature).toHaveValue('37,2');
+        await temperature.fill('37.9');
+        await page.getByRole('textbox', { name: 'Reden van de wijziging' }).fill('Verkeerd afgelezen');
+        await page.getByRole('button', { name: 'Versie 3 opslaan' }).click();
+        await expect(page.getByText(/^Vul een getal in zoals 1234,5/)).toBeVisible();
+        await expect(temperature).toHaveValue('37.9');
+        await capture(page, 'composition-edit-decimal-comma');
+    });
+});
+
 test('a value stored as less than 5 stays so through a save that changes nothing', async ({ page }) => {
     // A composition of its own, so no other journey saves a version of it.
     const edit = (version: number) =>

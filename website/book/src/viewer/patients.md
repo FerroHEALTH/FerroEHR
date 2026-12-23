@@ -328,6 +328,9 @@ fields you change put into it:
   what goes, among it a group that is left empty. A value the template requires
   cannot be cleared.
 - The entries, events and items keep the order they were stored in.
+- A decimal number is shown and typed the way your language writes it: `38.4` in
+  English, `38,4` in Dutch. A mark of thousands, or the decimal mark of the
+  other language, is refused.
 - A value the form cannot carry is shown without a control, with the reason.
   That holds for multimedia, an interval, a duration with a fraction or below
   zero, a value outside the template's list, and an ordinal or a scale whose

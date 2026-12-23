@@ -442,6 +442,44 @@ async fn a_refused_field_names_its_change_and_nothing_is_committed() {
     assert!(committed(&viewer).await.is_empty(), "nothing is committed");
 }
 
+/// Every number of a contribution is typed as the person's language writes it.
+#[tokio::test]
+async fn a_dutch_contribution_reads_a_decimal_comma() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer).await;
+    commits_answer(&viewer, 201).await;
+    let mut version = amendment();
+    if let Staged::Version { values, .. } = &mut version {
+        for (key, text) in values.iter_mut() {
+            if key.ends_with("|magnitude") {
+                *text = text.replace('.', ",");
+            }
+        }
+    }
+    let form = posted(vec![creation("37,5"), version]);
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/contributions"))
+        .header("referer", format!("http://localhost{}", page()))
+        .header("accept-language", "nl")
+        .json(&form)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/contributions"));
+    let sent = committed(&viewer).await;
+    let [contribution] = sent.as_slice() else {
+        panic!("one contribution, not {}", sent.len());
+    };
+    let [_, amended] = contribution.versions.as_slice() else {
+        panic!("two versions");
+    };
+    let Some(Versionable::Composition(amended)) = &amended.data else {
+        panic!("a composition");
+    };
+    assert_eq!(to_canonical_value(amended), corrected());
+}
+
 /// A new version in a contribution follows the rules of the edit page.
 #[tokio::test]
 async fn a_required_value_is_not_cleared_in_a_contribution() {

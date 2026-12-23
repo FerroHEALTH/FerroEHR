@@ -18,6 +18,7 @@
 
 use std::collections::BTreeMap;
 
+use app::preferences::Locale;
 use app::views::edited::EditedComposition;
 use laravel::testing::MakesHttpRequests as _;
 use openehr_its::json::{from_canonical_value, to_canonical_value};
@@ -93,7 +94,7 @@ pub(crate) fn untouched(composition: &Value) -> BTreeMap<String, String> {
     let opt = openehr_its::opt14::from_xml(&vital_signs()).expect("an OPT");
     let wt = build_web_template(&opt).expect("a Web Template");
     let composition: Composition = from_canonical_value(composition).expect("a composition");
-    EditedComposition::open(&composition, &wt, "2026-12-22T10:00:00Z")
+    EditedComposition::open(&composition, &wt, "2026-12-22T10:00:00Z", Locale::En)
         .expect("the composition opens")
         .filled()
 }
@@ -221,6 +222,53 @@ async fn the_form_is_filled_from_the_version() {
         .equals(&format!("form.value.filled.{WEIGHT}|magnitude_status"), "~")
         .equals("changeTypes.0", "250")
         .equals("changeTypes.1", "251");
+}
+
+/// A person whose language writes a decimal comma reads and types one. The
+/// stored numbers nobody touched stay, and a number with a point is refused.
+#[tokio::test]
+async fn a_dutch_form_shows_and_reads_a_decimal_comma() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_version(&viewer).await;
+    let answer = viewer
+        .app
+        .get(edit_page())
+        .header("accept-language", "nl-NL")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer
+        .assert_inertia()
+        .equals(&format!("form.value.filled.{TEMPERATURE}"), "37,2")
+        .equals(&format!("form.value.filled.{WEIGHT}|magnitude"), "71,5");
+
+    let mut form = posted();
+    form.values
+        .insert(format!("{WEIGHT}|magnitude"), String::from("71,5"));
+    let save = async |form: &Posted| {
+        viewer
+            .app
+            .put(format!("/patients/{EHR}/compositions/{VERSION}"))
+            .header("referer", format!("http://localhost{}", edit_page()))
+            .header("accept-language", "nl-NL")
+            .json(form)
+            .cookie(SESSION_COOKIE, &session)
+            .await
+    };
+    for text in ["37.9", "1.037,9"] {
+        form.values
+            .insert(String::from(TEMPERATURE), String::from(text));
+        let key = format!("values.{TEMPERATURE}");
+        save(&form)
+            .await
+            .assert_invalid_messages(&[(key.as_str(), "decimal")]);
+    }
+    expect_save(&viewer, &corrected(), "change_type.code_string=\"250\"").await;
+    form.values
+        .insert(String::from(TEMPERATURE), String::from("37,9"));
+    save(&form)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
 }
 
 #[tokio::test]

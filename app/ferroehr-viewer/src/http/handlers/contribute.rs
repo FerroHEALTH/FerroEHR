@@ -43,6 +43,7 @@ use crate::http::handlers::composition::version_uid;
 use crate::http::handlers::record::header;
 use crate::http::handlers::status::{HalfSubject, StatusChange, changed};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::preferences::Locale;
 use crate::views::compositions::Row;
 use crate::views::edited::EditedComposition;
 use crate::views::form::Form;
@@ -115,6 +116,7 @@ async fn draft(
     credential: &Credential,
     ehr_id: Uuid,
     query: DraftQuery,
+    locale: Locale,
 ) -> laravel::Result<Option<Draft>> {
     if let Some(template) = query.template {
         let read = cdr.web_template(credential, template.trim()).await;
@@ -131,7 +133,7 @@ async fn draft(
             (Some(template), Some(composition)) => Some(Part::of(
                 "template",
                 cdr.web_template(credential, &template).await,
-                |wt| OpenedForm::of(composition, &wt),
+                |wt| OpenedForm::of(composition, &wt, locale),
             )),
             _ => None,
         };
@@ -160,6 +162,7 @@ async fn draft(
 pub async fn new(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
+    locale: Locale,
     Path(ehr_id): Path<Uuid>,
     Query(query): Query<DraftQuery>,
 ) -> laravel::Result<Page> {
@@ -168,7 +171,7 @@ pub async fn new(
         cdr.record(&credential, ehr_id),
         cdr.templates(&credential, TemplateKind::Adl14),
         cdr.query(&credential, Scope::Record(ehr_id), &newest, &parameters),
-        draft(&cdr, &credential, ehr_id, query),
+        draft(&cdr, &credential, ehr_id, query, locale),
     );
     let record = header(head)?;
     Ok(inertia::render(
@@ -302,6 +305,8 @@ struct Desk<'a> {
     site: &'a Site,
     user: Option<User>,
     now: jiff::Timestamp,
+    /// The language the numbers are typed in.
+    locale: Locale,
 }
 
 impl Desk<'_> {
@@ -333,7 +338,7 @@ impl Desk<'_> {
         };
         let context = context(self.site, self.user.as_ref(), &form.language, event)?;
         let document = form
-            .document(&staged.values, context)
+            .document(&staged.values, context, self.locale)
             .map_err(Refused::from)?;
         let built =
             composition(&document, &wt, self.now).map_err(|_unbuilt| field("values", "refused"))?;
@@ -358,7 +363,7 @@ impl Desk<'_> {
         let template = template_of(&read).ok_or_else(|| field("template", "none"))?;
         let stored = read.data.ok_or_else(|| field("template", "none"))?;
         let wt = self.cdr.web_template(self.credential, &template).await?;
-        let edited = EditedComposition::open(&stored, &wt, &self.now.to_string())
+        let edited = EditedComposition::open(&stored, &wt, &self.now.to_string(), self.locale)
             .map_err(|_unopened| field("values", "unopened"))?;
         let next = edited.next(&staged.values, &wt).map_err(Refused::from)?;
         Ok(Change {
@@ -425,8 +430,8 @@ pub async fn commit(
     cdr: Inject<Cdr>,
     site: Inject<Site>,
     provider: Inject<Provider>,
-    Signed(credential): Signed,
-    Extension(held): Extension<Held>,
+    (Signed(credential), Extension(held)): (Signed, Extension<Held>),
+    locale: Locale,
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<ContributionInput>,
 ) -> laravel::Result<Redirect> {
@@ -449,6 +454,7 @@ pub async fn commit(
         site: &site,
         user: User::of(&held),
         now: jiff::Timestamp::now(),
+        locale,
     };
     let mut changes = Vec::with_capacity(input.changes.len());
     for (index, staged) in input.changes.into_iter().enumerate() {

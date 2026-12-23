@@ -44,6 +44,7 @@ use crate::config::Site;
 use crate::http::handlers::composition::version_uid;
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::preferences::Locale;
 use crate::views::composition::text;
 use crate::views::edited::{EditedComposition, Unsaved};
 use crate::views::form::{Form, Unwritten};
@@ -263,6 +264,7 @@ pub async fn create(
     site: Inject<Site>,
     Signed(credential): Signed,
     Extension(held): Extension<Held>,
+    locale: Locale,
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<NewCompositionInput>,
 ) -> laravel::Result<Redirect> {
@@ -277,7 +279,7 @@ pub async fn create(
         setting: &input.setting,
     };
     let document = context(&site, User::of(&held).as_ref(), &form.language, event)
-        .and_then(|context| Ok(form.document(&input.values, context)?))
+        .and_then(|context| Ok(form.document(&input.values, context, locale)?))
         .or_else(Refused::raise)?;
     match cdr
         .create_composition(&credential, ehr_id, template, &document)
@@ -353,11 +355,11 @@ pub(super) struct OpenedForm {
 }
 
 impl OpenedForm {
-    /// `composition` in the form of its template `wt`, `None` when the form
-    /// does not open it.
-    pub(super) fn of(composition: &Composition, wt: &WebTemplate) -> Option<Self> {
+    /// `composition` in the form of its template `wt`, its numbers as
+    /// `locale` writes them, `None` when the form does not open it.
+    pub(super) fn of(composition: &Composition, wt: &WebTemplate, locale: Locale) -> Option<Self> {
         let now = jiff::Timestamp::now().to_string();
-        match EditedComposition::open(composition, wt, &now) {
+        match EditedComposition::open(composition, wt, &now, locale) {
             Ok(edited) => Some(Self {
                 form: edited.form().clone(),
                 filled: edited.filled(),
@@ -413,6 +415,7 @@ pub(super) const CHANGE_TYPES: [AuditChangeType; 2] =
 pub async fn edit(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
+    locale: Locale,
     Path((ehr_id, uid)): Path<(Uuid, String)>,
 ) -> laravel::Result<Page> {
     let uid = version_uid(&uid)?;
@@ -438,7 +441,7 @@ pub async fn edit(
         (Some(template), Some(composition)) => Some(Part::of(
             "template",
             cdr.web_template(&credential, template).await,
-            |wt| OpenedForm::of(composition, &wt),
+            |wt| OpenedForm::of(composition, &wt, locale),
         )),
         _ => None,
     };
@@ -502,6 +505,7 @@ impl std::fmt::Debug for NewVersionInput {
 pub async fn update(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
+    locale: Locale,
     Path((ehr_id, uid)): Path<(Uuid, String)>,
     Valid(input): Valid<NewVersionInput>,
 ) -> laravel::Result<Redirect> {
@@ -531,7 +535,7 @@ pub async fn update(
         Err(error) => return refused(WRITE, &error),
     };
     let now = jiff::Timestamp::now().to_string();
-    let Ok(edited) = EditedComposition::open(&composition, &wt, &now) else {
+    let Ok(edited) = EditedComposition::open(&composition, &wt, &now, locale) else {
         invalid!(values => "unopened");
     };
     let next = edited
