@@ -103,8 +103,10 @@ optional:
   releases — `prerelease` is true only for an explicitly suffixed tag
   (`vX.Y.Z-rc1`, ...) — owner sign-off 2026-07-31.
 - **The Helm chart, in the SAME release PR:** set `appVersion` and the
-  `artifacthub.io/images` tags to X.Y.Z (the sweep step below), and bump the
-  chart's own `version` — EVERY release, not only on chart diffs: every
+  `artifacthub.io/images` tags to X.Y.Z (the sweep step below), and give the
+  chart a `version` nobody has published — EVERY release, not only on chart
+  diffs. A chart change since the last tag may have raised it already; else
+  the release PR does. Every
   release ships a DISTINCT packaged chart (the changes annotation is injected
   at package time), and an unbumped version collides with refuse-overwrite at
   the tag (#2818 — the pipeline's
@@ -147,7 +149,14 @@ optional:
   `artifacthub.io/changes` from this changelog, pushes to
   `oci://ghcr.io/ferrohealth/charts`, attests it through Sigstore, and
   re-pushes the Artifact Hub ownership tag. A chart-only fix between releases
-  uses the same lane by `workflow_dispatch` with `publish: true`. **Never
+  uses the same lane by `workflow_dispatch` with `publish: true`, and whoever
+  runs it raises the chart version on main in the next pull request.
+  **A chart change needs a version above the newest release tag's**
+  (`chart-version-guard`, `scripts/checks/chart-version-guard.sh`): between two
+  tags the chart changes under one unchanged version, so pull requests do not
+  fight over the number, and the first change after a tag raises it. The guard
+  reads the tags alone; a version published without a tag is refused by the
+  release preflight. **Never
   re-publish a chart version — bump it:** an OCI tag is MUTABLE, so `helm push`
   would silently replace it with a different digest, and the immutability the
   guards assume exists only because the lane enforces it.

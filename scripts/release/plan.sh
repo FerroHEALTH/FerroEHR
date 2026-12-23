@@ -423,7 +423,7 @@ check_chart_unpublished() {
   }
   ver="$(awk '$1 == "version:" {print $2; exit}' deploy/helm/ferroehr/Chart.yaml)"
   if helm show chart "oci://${ref}" --version "$ver" >/dev/null 2>&1; then
-    echo "::error::chart version ${ver} is already published at ${ref} — every release ships a distinct packaged chart (injected release facts), so bump deploy/helm/ferroehr/Chart.yaml version in the release PR." >&2
+    echo "::error::chart version ${ver} is already published at ${ref} — every release ships a distinct packaged chart (injected release facts). Raise the chart version on main (deploy/helm/ferroehr/Chart.yaml, then deploy/helm/validate.sh --update) before you tag." >&2
     return 1
   fi
   echo "chart ${ver} is unpublished — the chart leg can ship it"
