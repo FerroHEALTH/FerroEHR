@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::cdr::give::{CREATION, Gift};
 use crate::cdr::parties::{Listed, Narrowing, PartyKind};
+use crate::cdr::query::Scope;
 use crate::cdr::status::audit_details;
 use crate::cdr::{Cdr, Failure};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -85,7 +86,7 @@ pub async fn actors(
     let (aql, parameters) = narrowing.page(0, MOST_OFFERED);
     Json(
         match cdr
-            .query(&credential, &aql, &parameters)
+            .query(&credential, Scope::Population, &aql, &parameters)
             .await
             .and_then(|set| Listed::of(&set))
         {

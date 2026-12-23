@@ -128,14 +128,17 @@ export function RecordHeader({
             },
         });
     const tabs = (
-        <PageTabs
-            label={t.views}
-            tabs={recordTabs.map((tab) => ({
-                title: tab.title(messages),
-                href: recordHref(ehrId, tab.view),
-                isActive: active === tab.key,
-            }))}
-        />
+        <>
+            <PageTabs
+                label={t.views}
+                tabs={recordTabs.map((tab) => ({
+                    title: tab.title(messages),
+                    href: recordHref(ehrId, tab.view),
+                    isActive: active === tab.key,
+                }))}
+            />
+            <p className="text-muted-foreground text-xs">{t.readable}</p>
+        </>
     );
     if (record.state === 'failed') {
         return (

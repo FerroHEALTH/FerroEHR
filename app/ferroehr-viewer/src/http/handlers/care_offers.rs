@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::cdr::care::subject_of;
 use crate::cdr::parties::{Listed, Narrowing, PartyKind};
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::views::parties::Row;
 use crate::views::user::Signed;
@@ -99,7 +100,10 @@ async fn find(
             related: false,
         };
         let (aql, parameters) = narrowing.page(0, MOST_OFFERED);
-        Listed::of(&cdr.query(credential, &aql, &parameters).await?)
+        Listed::of(
+            &cdr.query(credential, Scope::Population, &aql, &parameters)
+                .await?,
+        )
     });
     let found: Vec<Listed> = try_join_all(reads)
         .await?

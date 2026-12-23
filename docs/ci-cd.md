@@ -85,7 +85,8 @@ pull requests, so code scanning finds every configuration `main` carries
 - **`nightly.yml`:** perf A/B (`scripts/perf/gate.sh ab`) against the commit
   the previous night measured, the hot-path CPU budget on optimised code, the
   clippy feature-combination sweeps (the slim server, `openehr-its` and
-  `openehr-sdt` on wasm32, the ITS-REST features) and the MSRV check with
+  `openehr-sdt` on wasm32, the ITS-REST features), the viewer's edit form
+  over every field of the CKM templates and the MSRV check with
   cargo-hack
   (<https://doc.rust-lang.org/cargo/guide/continuous-integration.html#verifying-rust-version>).
 - **`fuzz.yml`:** each fuzz target for its time budget.

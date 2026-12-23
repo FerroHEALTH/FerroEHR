@@ -15,6 +15,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::cdr::dashboard::EHRS;
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, Credential};
 use crate::views::cohort::{Counted, Criterion, counting};
 use crate::views::part::Part;
@@ -159,7 +160,7 @@ fn since(days: u16) -> String {
 /// The cohort page for `criteria`, with the count after each.
 async fn page(cdr: &Cdr, credential: &Credential, criteria: Vec<Criterion>) -> Page {
     let none = BTreeMap::<&str, String>::new();
-    let total = cdr.count(credential, EHRS, &none);
+    let total = cdr.count(credential, Scope::Population, EHRS, &none);
     let steps = futures::future::join_all((1..=criteria.len()).map(|end| {
         let written = counting(criteria.get(..end).unwrap_or_default(), &since);
         async move { cdr.cohort_count(credential, &written).await }

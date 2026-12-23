@@ -36,9 +36,8 @@ use crate::flat::sim::{SimChild, SimNode};
 use crate::flat::typed::{self, Build, Obj, o};
 use crate::flat::webtemplate::model::{WebTemplateCodedValue, WebTemplateNode};
 
-/// Datum parts of `node` and its value-internal `_`-prefixed children → an RM
-/// leaf. `wt_node` supplies the input metadata defaults; `path` is for
-/// diagnostics.
+/// Datum parts of `node` → an RM leaf, without its `_`-prefixed children.
+/// `wt_node` supplies the input metadata defaults; `path` is for diagnostics.
 ///
 /// # Errors
 /// - [`FlatError::RawWithoutType`] — a `|raw` payload without a `_type`
@@ -54,7 +53,7 @@ use crate::flat::webtemplate::model::{WebTemplateCodedValue, WebTemplateNode};
 ///   a type master05 gives no mapping table.
 /// - [`FlatError::InvalidValue`] — the present datum parts do not form a value
 ///   of the leaf's type.
-pub(crate) fn build_leaf(
+pub(crate) fn build_datum(
     node: &SimNode,
     rm_type: &str,
     wt_node: Option<&WebTemplateNode>,
@@ -104,13 +103,26 @@ pub(crate) fn build_leaf(
         return Ok(text);
     }
 
-    let built = data_values::build_leaf(node, rm_type, wt_node)?.ok_or_else(|| {
+    let built = data_values::build_datum(node, rm_type, wt_node)?.ok_or_else(|| {
         FlatError::InvalidValue {
             path: path.to_owned(),
             reason: format!("the datum parts do not form a valid {base}"),
         }
     })?;
     check_proportion_magnitude(node, &*built, path)?;
+    Ok(built)
+}
+
+/// [`build_datum`] with its value-internal `_`-prefixed children, for a leaf
+/// the template walk does not reach. A `|raw` or `|other` value is whole.
+///
+/// # Errors
+/// As [`build_datum`], and [`FlatError::Rm`] for a family the leaf refuses.
+pub(crate) fn build_leaf(node: &SimNode, rm_type: &str, path: &str) -> Result<Obj, FlatError> {
+    let mut built = build_datum(node, rm_type, None, path)?;
+    if node.raw.is_none() && !node.attrs.contains_key("other") {
+        data_values::attach_value_internal(&mut *built, base_name(rm_type), node)?;
+    }
     Ok(built)
 }
 
@@ -534,7 +546,7 @@ mod tests {
             "raw",
             json!({"_type": "DV_QUANTITY", "magnitude": 120.0, "units": "mm[Hg]"}),
         )]);
-        let v = typed::canonical_of(&*build_leaf(&node, "DV_TEXT", None, "p").unwrap()).unwrap();
+        let v = typed::canonical_of(&*build_datum(&node, "DV_TEXT", None, "p").unwrap()).unwrap();
         assert_eq!(v["_type"], "DV_QUANTITY");
         assert_eq!(v["magnitude"], 120.0);
     }
@@ -544,7 +556,7 @@ mod tests {
     fn raw_without_type_is_rejected() {
         let node = leaf(&[("raw", json!({"magnitude": 1}))]);
         assert!(matches!(
-            build_leaf(&node, "DV_TEXT", None, "p"),
+            build_datum(&node, "DV_TEXT", None, "p"),
             Err(FlatError::RawWithoutType { .. })
         ));
     }
@@ -560,19 +572,19 @@ mod tests {
             ..SimNode::default()
         };
         let quantity = r#"{"_type": "DV_QUANTITY", "magnitude": 120.0, "units": "mm[Hg]"}"#;
-        let built = build_leaf(&text(quantity), "DV_TEXT", None, "p").unwrap();
+        let built = build_datum(&text(quantity), "DV_TEXT", None, "p").unwrap();
         assert_eq!(
             typed::canonical_of(&*built).unwrap(),
             json!({"_type": "DV_QUANTITY", "magnitude": 120.0, "units": "mm[Hg]"})
         );
         for untyped in [r#"{"magnitude": 1}"#, "5", r#"["x"]"#] {
             assert!(matches!(
-                build_leaf(&text(untyped), "DV_TEXT", None, "p"),
+                build_datum(&text(untyped), "DV_TEXT", None, "p"),
                 Err(FlatError::RawWithoutType { .. })
             ));
         }
         assert!(matches!(
-            build_leaf(
+            build_datum(
                 &text(r#"{"_type": "DV_QUANTITY", "magnitude": "x"}"#),
                 "DV_TEXT",
                 None,
@@ -581,7 +593,7 @@ mod tests {
             Err(FlatError::RawDecode { .. })
         ));
         assert!(matches!(
-            build_leaf(
+            build_datum(
                 &text(r#"{"_type": "HIER_OBJECT_ID", "value": "x"}"#),
                 "DV_TEXT",
                 None,
@@ -596,7 +608,7 @@ mod tests {
     fn other_conflicts_with_code() {
         let node = leaf(&[("other", json!("free")), ("code", json!("at0001"))]);
         assert!(matches!(
-            build_leaf(&node, "DV_CODED_TEXT", None, "p"),
+            build_datum(&node, "DV_CODED_TEXT", None, "p"),
             Err(FlatError::OtherSuffixConflict(_))
         ));
     }
@@ -606,7 +618,7 @@ mod tests {
     fn unknown_suffix_rejected() {
         let node = leaf(&[("magnitude", json!(1)), ("frobnicate", json!(2))]);
         assert!(matches!(
-            build_leaf(&node, "DV_QUANTITY", None, "p"),
+            build_datum(&node, "DV_QUANTITY", None, "p"),
             Err(FlatError::UnknownSuffix { .. })
         ));
     }
@@ -620,7 +632,7 @@ mod tests {
             ("unit", json!("mg")),
         ]);
         assert!(matches!(
-            build_leaf(&node, "DV_QUANTITY", None, "p"),
+            build_datum(&node, "DV_QUANTITY", None, "p"),
             Err(FlatError::InvalidValue { path, .. }) if path == "p"
         ));
     }
@@ -630,7 +642,7 @@ mod tests {
     fn deprecated_unit_alias_on_a_count_rejected() {
         let node = leaf(&[("", json!(1)), ("unit", json!("mg"))]);
         assert!(matches!(
-            build_leaf(&node, "DV_COUNT", None, "p"),
+            build_datum(&node, "DV_COUNT", None, "p"),
             Err(FlatError::UnknownSuffix { .. })
         ));
     }
