@@ -19,5 +19,5 @@ export const answers: Answer[] = [
     // `aql` is the ad hoc run, which the page that writes the query answers.
     post(/openehr\/v1\/query\/(?!aql$)[^/]+/, fixture('stored-query-run.json')),
     post(/openehr\/v1\/query\/[^/]+\/[^/]+/, fixture('stored-query-run.json')),
-    remove(/openehr\/v1\/admin\/query\/[^/]+\/[^/]+/, done),
+    remove(/extensions\/v1\/admin\/query\/[^/]+\/[^/]+/, done),
 ];

@@ -45,3 +45,12 @@ test('the legal marks of a record', async ({ page }) => {
     await page.getByRole('button', { name: 'Release composition' }).click();
     await expect(page.getByText('The CDR released the composition to the person.')).toBeVisible();
 });
+
+test('a restricted record, which the patient list leaves out, opens its legal marks', async ({ page }) => {
+    // The invented CDR lists no such record, as a CDR lists none under a restriction of processing.
+    await page.goto('/patients/0f1e2d3c-4b5a-4968-8776-655443322110/legal-marks');
+    await expect(page.getByRole('heading', { name: 'Record not in the patient list' })).toBeVisible();
+    await expect(page.getByText('Accuracy contested by the person')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Place a restriction' })).toBeVisible();
+    await capture(page, 'record-legal-marks-unlisted');
+});

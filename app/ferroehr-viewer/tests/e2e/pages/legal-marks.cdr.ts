@@ -5,16 +5,16 @@ import { aql, done, fixture, get, post, type Answer } from '../answer.ts';
 
 /** A record's legal marks: the registers it reads, the marks it writes and the compositions to hold. */
 export const answers: Answer[] = [
-    get('openehr/v1/admin/restriction', fixture('marks-restrictions.json')),
-    get('openehr/v1/admin/research-objection', fixture('marks-objection.json')),
-    get('openehr/v1/admin/access-delay', fixture('marks-delays.json')),
-    get('openehr/v1/admin/retention/anchor', fixture('marks-anchor.json')),
-    get('openehr/v1/admin/retention/hold', fixture('marks-holds.json')),
-    post('openehr/v1/admin/restriction', done),
-    post('openehr/v1/admin/restriction/lift', done),
-    post('openehr/v1/admin/research-objection', done),
-    post('openehr/v1/admin/access-delay', done),
-    post('openehr/v1/admin/access-delay/release', done),
+    get('extensions/v1/admin/restriction', fixture('marks-restrictions.json')),
+    get('extensions/v1/admin/research-objection', fixture('marks-objection.json')),
+    get('extensions/v1/admin/access-delay', fixture('marks-delays.json')),
+    get('extensions/v1/admin/retention/anchor', fixture('marks-anchor.json')),
+    get('extensions/v1/admin/retention/hold', fixture('marks-holds.json')),
+    post('extensions/v1/admin/restriction', done),
+    post('extensions/v1/admin/restriction/lift', done),
+    post('extensions/v1/admin/research-objection', done),
+    post('extensions/v1/admin/access-delay', done),
+    post('extensions/v1/admin/access-delay/release', done),
     aql(
         'of the compositions a hold can name',
         (q) =>
