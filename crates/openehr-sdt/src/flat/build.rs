@@ -22,7 +22,7 @@ use std::sync::LazyLock;
 
 use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::access;
-use openehr_rm::v1_2::access::{RmObject, RmValue};
+use openehr_rm::v1_2::access::{RmObject, RmRef, RmValue};
 use openehr_rm::v1_2::paths::PathSegment;
 use openehr_rm::v1_2::typing::base_name;
 use serde_json::Value;
@@ -161,7 +161,7 @@ pub(crate) fn composition_tree(
 
     // The template's narrowings of the folded wrappers, so a re-materialised
     // node takes its constrained type (master04 §Level Removal).
-    let build_ctx = BuildCtx::new(wt, options);
+    let build_ctx = BuildCtx::new(wt, options).with_defaults(&defaults);
 
     let mut comp = match build(&wt.tree, data_root, root_id, &build_ctx)? {
         Some(built) => built,
@@ -477,6 +477,10 @@ struct BuildCtx<'a> {
     slots_fingerprint: std::cell::OnceCell<u64>,
     /// The value written into every `archetype_details.rm_version`.
     rm_version: &'a str,
+    /// Whether `ctx/instruction_narrative` supplies `INSTRUCTION.narrative` (master06).
+    narrative_in_ctx: bool,
+    /// Whether `ctx/action_ism_transition_current_state` supplies the ISM state (master06).
+    state_in_ctx: bool,
 }
 
 impl<'a> BuildCtx<'a> {
@@ -487,7 +491,16 @@ impl<'a> BuildCtx<'a> {
             slots: std::cell::OnceCell::new(),
             slots_fingerprint: std::cell::OnceCell::new(),
             rm_version: options.rm_version,
+            narrative_in_ctx: false,
+            state_in_ctx: false,
         }
+    }
+
+    /// This context, with what `defaults` supplies known.
+    fn with_defaults(mut self, defaults: &ctx::CtxDefaults) -> Self {
+        self.narrative_in_ctx = defaults.instruction_narrative.is_some();
+        self.state_in_ctx = defaults.action_ism_current_state.is_some();
+        self
     }
 
     /// The fingerprint a prepared walk plan's wrappers must carry to be read.
@@ -608,6 +621,7 @@ fn build(
         return typed::raw_object(raw, path).map(Some);
     }
     map::apply_container_datum_attrs(node, sim, path, &mut *obj)?;
+    require_stated(&*obj, path, ctx)?;
 
     finish_identity(&mut *obj, node, false, "", ctx.rm_version)?;
     // Applied after HISTORY exists, so the datum wins the default.
@@ -618,6 +632,35 @@ fn build(
     }
     apply_interval_flags(&mut *obj, &node.rm_type)?;
     Ok(Some(obj))
+}
+
+/// Refuses an `INSTRUCTION`, `ACTION` or `INTERVAL_EVENT` without the statement
+/// only its sender can make: the narrative, the state of the action, and the
+/// width of the interval.
+///
+/// NOTE: master05 §§INSTRUCTION, ACTION, ISM_TRANSITION, INTERVAL_EVENT mark each `Required: yes`
+/// and no text states a default; master06 lets `ctx/` supply the first two.
+///
+/// # Errors
+/// [`FlatError::MissingRequiredSuffix`] naming the FLAT key.
+fn require_stated(obj: &dyn RmObject, path: &str, ctx: &BuildCtx<'_>) -> Result<(), FlatError> {
+    let missing = match obj.rm_type() {
+        "INSTRUCTION" if !ctx.narrative_in_ctx && !obj.is_set("narrative") => "narrative",
+        "ACTION" if !ctx.state_in_ctx && !states_ism(obj) => "ism_transition/current_state|code",
+        "INTERVAL_EVENT" if !obj.is_set("width") => "width",
+        _ => return Ok(()),
+    };
+    Err(FlatError::MissingRequiredSuffix {
+        key: format!("{path}/{missing}"),
+    })
+}
+
+/// Whether `action` states the current state of its transition.
+fn states_ism(action: &dyn RmObject) -> bool {
+    matches!(
+        action.attribute("ism_transition"),
+        Some(RmRef::Object(transition)) if transition.is_set("current_state")
+    )
 }
 
 /// Builds the DATA_VALUE of a leaf node; `Ok(None)` for [`is_null_flavoured`].
@@ -1608,8 +1651,6 @@ fn fill_mandatory_entry_attributes(
         "EVALUATION" | "ADMIN_ENTRY" => obj.or_put("data", || {
             Ok(o(structural_from_stub(node, "data", "ITEM_TREE", "Tree")?))
         }),
-        // NOTE: master06 §§instruction_narrative, action_ism_transition_current_state make
-        // `INSTRUCTION.narrative` and the ISM state ctx defaults, so complete_tree fills them last.
         "ACTION" => {
             obj.or_put("time", || Ok(o(typed::dv_date_time(DEFAULT_TIME)?)))?;
             obj.or_put("description", || {
@@ -1796,13 +1837,14 @@ fn fill_structural_mandatory(obj: &mut dyn RmObject, rm_type: &str) -> Result<()
         "INTERVAL_EVENT" => {
             obj.or_put("time", || date_time(DEFAULT_TIME))?;
             obj.or_put("data", empty_item_tree)?;
-            // width + math_function are RM-mandatory on INTERVAL_EVENT but
-            // never data-entry leaves (openEHR `146` = "mean").
+            // NOTE: master04 §"Conditionally Collapsed Wrapper Types" leaves a collapsed event no key
+            // for its `width`, so one without a node of its own reads as P0D: our own design.
             obj.or_put("width", || {
                 Ok(o(typed::make("DV_DURATION", [("value", s("P0D"))])?))
             })?;
+            // RM `interval_event.adoc`, math_function: "Default value 640|actual|".
             obj.or_put("math_function", || {
-                Ok(o(typed::dv_coded_text("mean", "openehr", "146")?))
+                Ok(o(typed::dv_coded_text("actual", "openehr", "640")?))
             })
         }
         // ITEM_SINGLE's mandatory `item`: a null-flavoured ELEMENT, `253` "unknown".
@@ -1824,13 +1866,6 @@ fn fill_structural_mandatory(obj: &mut dyn RmObject, rm_type: &str) -> Result<()
             obj.or_put("action_archetype_id", || Ok(s("/.*/")))?;
             obj.or_put("description", empty_item_tree)
         }
-        "ISM_TRANSITION" => obj.or_put("current_state", || {
-            Ok(o(typed::dv_coded_text("initial", "openehr", "524")?))
-        }),
-        "INSTRUCTION" => obj.or_put("narrative", || Ok(o(typed::dv_text("<narrative>")?))),
-        "ACTION" => obj.or_put("ism_transition", || {
-            Ok(o(access::construct("ISM_TRANSITION")?))
-        }),
         // The ITEM_TREE / ITEM_LIST / CLUSTER `items` and the ITEM_TABLE `rows`
         // stay unwritten when empty (ITS-REST Resources.md §JSON Format).
         _ => Ok(()),

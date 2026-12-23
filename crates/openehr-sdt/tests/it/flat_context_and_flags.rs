@@ -109,10 +109,16 @@ fn activity_action_archetype_id_is_the_rm_string() {
         "the flat output carries the string"
     );
 
-    let doc = flat(&[(
-        &format!("{INSTRUCTION}/current_activity/partial_date"),
-        json!("2019-03"),
-    )]);
+    let doc = flat(&[
+        (
+            &format!("{INSTRUCTION}/narrative"),
+            json!("Human readable instruction narrative"),
+        ),
+        (
+            &format!("{INSTRUCTION}/current_activity/partial_date"),
+            json!("2019-03"),
+        ),
+    ]);
     let composition = composition_from_flat(&doc, &wt, NOW)
         .unwrap_or_else(|e| panic!("convert without the id: {e}"));
     assert_eq!(
@@ -324,4 +330,44 @@ fn a_missing_required_suffix_is_refused_by_name() {
             "{given}: {refused}"
         );
     }
+}
+
+/// master05 marks `INSTRUCTION/narrative` and `ACTION/ism_transition` as
+/// `Required: yes` and states no default, so a document without them is refused
+/// by the key. master06 lets `ctx/` supply either.
+#[test]
+fn an_instruction_or_action_without_its_statement_is_refused_by_name() {
+    let instruction = web_template("all_types/Test_all_types.opt");
+    let date = format!("{INSTRUCTION}/current_activity/partial_date");
+    let refused = composition_from_flat(&flat(&[(&date, json!("2019-03"))]), &instruction, NOW)
+        .expect_err("nobody said what the instruction is about");
+    assert_eq!(
+        refused.to_string(),
+        format!("{INSTRUCTION}/narrative is required")
+    );
+    let supplied = flat(&[
+        (&date, json!("2019-03")),
+        ("ctx/instruction_narrative", json!("Take with food")),
+    ]);
+    composition_from_flat(&supplied, &instruction, NOW)
+        .unwrap_or_else(|e| panic!("the context supplies it: {e}"));
+
+    let action = web_template("minimal/minimal_action.opt");
+    let media = [
+        (
+            "minimal/minimal:0/multimedia",
+            json!("http://med.tube.com/sample"),
+        ),
+        (
+            "minimal/minimal:0/multimedia|mediatype",
+            json!("application/pdf"),
+        ),
+        ("minimal/minimal:0/multimedia|size", json!(504_903_212)),
+    ];
+    let refused = composition_from_flat(&flat(&media), &action, NOW)
+        .expect_err("nobody said how far the action is");
+    assert_eq!(
+        refused.to_string(),
+        "minimal/minimal:0/ism_transition/current_state|code is required"
+    );
 }

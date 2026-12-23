@@ -919,8 +919,8 @@ fn master05_instruction() {
             "/narrative",
             At(Str),
             "yes",
-            "RM ehr §INSTRUCTION `narrative` is 1..1: the builder fills a `<narrative>` \
-             placeholder rather than rejecting a document without the row",
+            "RM ehr §INSTRUCTION `narrative` is 1..1: the builder refuses a document without the \
+             row or `ctx/instruction_narrative` by name",
         ),
         row(
             "/_expiry_time",
@@ -957,8 +957,8 @@ fn master05_action() {
             "/ism_transition",
             At(Sub("/current_state|code")),
             "Yes",
-            "RM ehr §ACTION `ism_transition` is 1..1: the builder fills the openEHR \
-             `524|initial` state rather than rejecting",
+            "RM ehr §ACTION `ism_transition` is 1..1: the builder refuses a document without \
+             the state or `ctx/action_ism_transition_current_state` by name",
         ),
         row(
             "/_instruction_details",
@@ -1503,8 +1503,8 @@ fn master05_ism_transition() {
                 "/current_state",
                 At(Sub("|code")),
                 "yes",
-                "RM ehr §ISM_TRANSITION declares `current_state` 1..1; the flat build fills \
-                 the openEHR `524|initial` state rather than rejecting",
+                "RM ehr §ISM_TRANSITION declares `current_state` 1..1; the flat build \
+                 refuses a missing one by name",
             ),
             row("/transition", At(Sub("|code")), "no", ""),
             row("/careflow_step", At(Sub("|code")), "no", ""),
@@ -1828,8 +1828,8 @@ fn master05_interval_event() {
         }),
     );
     let enforced = "RM data_structures §INTERVAL_EVENT declares `width` and `math_function` \
-                    1..1; the flat build fills `P0D` and the openEHR `146|mean` default \
-                    rather than rejecting";
+                    1..1; the flat build refuses a missing `width` by name and gives \
+                    `math_function` the RM default, `640|actual|`";
     check(
         &flat,
         EVENT,
