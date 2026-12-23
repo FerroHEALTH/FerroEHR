@@ -37,6 +37,9 @@ pub(crate) struct NodeWalk {
     /// index-aligned with [`WebTemplateNode::children`], for the FLAT build
     /// and flatten.
     pub(crate) child_segments: Vec<Vec<PathSegment>>,
+    /// Per child, the names its siblings claim at each step of its path
+    /// ([`rmpath::claimed_names`]), for the FLAT flatten.
+    pub(crate) claimed_names: Vec<rmpath::ClaimedNames>,
     /// Per child, the template's record of each structural wrapper its
     /// relative path passes ([`crate::flat::build::wrapper_types`]); empty
     /// when the plan was built without the template's slots.
@@ -247,18 +250,20 @@ impl NodeWalk {
             ..paths.finish()
         };
 
+        let child_segments: Vec<_> = node
+            .children
+            .iter()
+            .map(|c| rmpath::relative(aql, &c.aql_path))
+            .collect();
         Self {
+            claimed_names: rmpath::claimed_names(&child_segments),
             child_groups,
             existence,
             cardinalities,
             closed,
             slot_groups,
             name_fallback,
-            child_segments: node
-                .children
-                .iter()
-                .map(|c| rmpath::relative(aql, &c.aql_path))
-                .collect(),
+            child_segments,
             child_wrappers: Vec::new(),
             aql_path: aql.to_owned(),
             child_paths: node.children.iter().map(|c| c.aql_path.clone()).collect(),

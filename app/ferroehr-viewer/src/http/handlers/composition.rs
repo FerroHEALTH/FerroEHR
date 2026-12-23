@@ -24,6 +24,7 @@ use uuid::Uuid;
 use crate::cdr::Cdr;
 use crate::cdr::composition::{Format, VersionUid};
 use crate::cdr::compositions::{Listed, Narrowing};
+use crate::cdr::query::Scope;
 use crate::cdr::{CdrError, Failure};
 use crate::http::handlers::record::header;
 use crate::views::composition::{Shown, revisions};
@@ -79,12 +80,17 @@ pub async fn show(
     Path((ehr_id, uid)): Path<(Uuid, String)>,
 ) -> laravel::Result<Page> {
     let uid = version_uid(&uid)?;
-    let (nearby_aql, nearby_parameters) = Narrowing::default().page(ehr_id, 0, NEARBY);
+    let (nearby_aql, nearby_parameters) = Narrowing::default().page(0, NEARBY);
     let (head, version, history, nearby) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.composition_version(&credential, ehr_id, &uid),
         cdr.revision_history(&credential, ehr_id, uid.object()),
-        cdr.query(&credential, &nearby_aql, &nearby_parameters),
+        cdr.query(
+            &credential,
+            Scope::Record(ehr_id),
+            &nearby_aql,
+            &nearby_parameters
+        ),
     );
     let record = header(head)?;
     let composition = shown(&uid, version)?;

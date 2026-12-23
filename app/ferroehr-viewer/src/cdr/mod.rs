@@ -15,6 +15,7 @@ pub mod access_settings;
 pub mod audit;
 pub mod care;
 pub mod care_write;
+pub mod carried;
 pub mod cohort;
 pub mod compose;
 pub mod composition;
@@ -158,7 +159,41 @@ impl std::fmt::Display for Failure {
     }
 }
 
+/// The last part of the problem type of a record whose processing is
+/// restricted (GDPR Art. 18).
+const RESTRICTED: &str = "processing-restricted";
+
 impl CdrError {
+    /// The code under which the CDR refused the read of a record: the
+    /// `refusal` member of its problem body (`refused-no-care-relationship`
+    /// and the like), or `processing-restricted`, the problem type of a record
+    /// under a restriction of processing. `None` for any other failure.
+    #[must_use]
+    pub fn refusal(&self) -> Option<String> {
+        /// The member of the CDR's problem body that names a refusal.
+        #[derive(Deserialize)]
+        struct Refused {
+            refusal: String,
+        }
+        let body = match self {
+            Self::Status { body, .. }
+            | Self::Call {
+                source: ClientError::Forbidden { body, .. },
+            } => body,
+            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
+                return None;
+            }
+        };
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without one is
+        // a refusal the CDR gave no code for.
+        if let Ok(refused) = serde_json::from_slice::<Refused>(body.raw()) {
+            return Some(refused.refusal);
+        }
+        body.problem()
+            .is_some_and(|problem| problem.problem_type().ends_with(RESTRICTED))
+            .then(|| RESTRICTED.to_owned())
+    }
+
     /// The failure a page draws for this error.
     #[must_use]
     pub fn failure(&self) -> Failure {

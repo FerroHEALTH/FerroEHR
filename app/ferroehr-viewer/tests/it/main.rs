@@ -43,6 +43,7 @@ mod contributions;
 mod dashboard;
 #[cfg(test)]
 mod directory;
+mod edited;
 #[cfg(test)]
 mod ehrs;
 #[cfg(test)]
@@ -70,6 +71,8 @@ mod provider;
 mod purpose;
 #[cfg(test)]
 mod record;
+#[cfg(test)]
+mod refused_record;
 #[cfg(test)]
 mod retention;
 #[cfg(test)]

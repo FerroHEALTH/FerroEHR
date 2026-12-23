@@ -25,9 +25,10 @@ import type { FormEvent, ReactNode } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
-import { postedValues, startingValues, TemplateFields, type Values } from '@/components/TemplateFields';
+import { TemplateFields } from '@/components/TemplateFields';
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
+import { postedValues, startingValues, type Values } from '@/lib/form';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow, TemplateForm } from '@/types/view';
 
