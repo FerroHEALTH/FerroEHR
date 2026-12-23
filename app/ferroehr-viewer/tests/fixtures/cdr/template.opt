@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<template xmlns="http://schemas.openehr.org/v1">
+  <language><terminology_id><value>ISO_639-1</value></terminology_id><code_string>en</code_string></language>
+  <description>
+    <original_author id="name">Example modelling team</original_author>
+    <lifecycle_state>published</lifecycle_state>
+  </description>
+  <template_id><value>Example vital signs.v1</value></template_id>
+  <concept>Vital signs</concept>
+  <definition>
+    <rm_type_name>COMPOSITION</rm_type_name>
+    <archetype_id><value>openEHR-EHR-COMPOSITION.encounter.v1</value></archetype_id>
+  </definition>
+</template>

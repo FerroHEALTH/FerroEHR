@@ -528,8 +528,9 @@ The response is an ordinary `RESULT_SET` with one extra block:
 }
 ```
 
-`size` is how many EHRs the cohort resolved to, `served_ehrs` how many the rows
-actually came from, and `definition` a SHA-256 digest of the predicate list:
+`size` is how many EHRs the cohort resolved to, of those you may see,
+`served_ehrs` how many the rows actually came from, and `definition` a SHA-256
+digest of the predicate list:
 the cohort's identity, carrying none of its values.
 
 **Small-cell suppression.** A result set narrow enough to name one person
