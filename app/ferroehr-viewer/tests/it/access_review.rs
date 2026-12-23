@@ -343,7 +343,7 @@ async fn a_signed_checkpoint_returns_to_the_same_review() {
     let (viewer, session) = answering(CHECKPOINT, 200, 1)
         .await
         .expect("the user signs in");
-    act(&viewer, &session, "checkpoint", "")
+    act(&viewer, &session, "checkpoint", &())
         .await
         .assert_redirect_to("/access-log?refused=true&size=50");
 }
@@ -354,7 +354,7 @@ async fn a_checkpoint_the_cdr_refuses_comes_back_with_its_status() {
         let (viewer, session) = answering(CHECKPOINT, status, 1)
             .await
             .expect("the user signs in");
-        act(&viewer, &session, "checkpoint", "")
+        act(&viewer, &session, "checkpoint", &())
             .await
             .assert_invalid_messages(&[("checkpoint", code)]);
     }
