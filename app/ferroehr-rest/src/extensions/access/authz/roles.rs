@@ -52,39 +52,39 @@ impl Denial {
     }
 }
 
-/// Gate an operation class against the caller's roles and the RBAC config.
+/// Whether a caller holding `roles` may run an operation of `class`.
+///
 /// When `rbac.enabled` is `false` every class is allowed (auth-only
-/// behaviour). Role matching is ASCII-case-insensitive.
+/// behaviour). Role matching is ASCII-case-insensitive. A question with no
+/// refusal to answer asks this, which builds none.
+#[must_use]
+pub fn admits(class: OperationClass, roles: &[String], rbac: &RbacConfig) -> bool {
+    !rbac.enabled
+        || match class {
+            OperationClass::Public | OperationClass::Authenticated => true,
+            OperationClass::Clinical => !roles.is_empty(),
+            OperationClass::Admin => roles
+                .iter()
+                .any(|role| role.eq_ignore_ascii_case(&rbac.admin_role)),
+        }
+}
+
+/// Gate an operation class against the caller's roles and the RBAC config
+/// ([`admits`]), naming why it refuses.
 #[must_use]
 pub fn authorize(class: OperationClass, roles: &[String], rbac: &RbacConfig) -> RbacDecision {
-    if !rbac.enabled {
+    if admits(class, roles, rbac) {
         return RbacDecision::Allow;
     }
-    let has = |name: &str| roles.iter().any(|r| r.eq_ignore_ascii_case(name));
-    let require_authenticated = || {
-        if roles.is_empty() {
-            RbacDecision::Deny(Denial::unnamed(
-                "operation requires an authenticated principal with at least one role",
-            ))
-        } else {
-            RbacDecision::Allow
+    RbacDecision::Deny(match class {
+        OperationClass::Admin => Denial {
+            reason: format!("operation requires the '{}' role", rbac.admin_role),
+            required_role: Some(rbac.admin_role.clone()),
+        },
+        OperationClass::Public | OperationClass::Authenticated | OperationClass::Clinical => {
+            Denial::unnamed("operation requires an authenticated principal with at least one role")
         }
-    };
-    let require_admin = || {
-        if has(&rbac.admin_role) {
-            RbacDecision::Allow
-        } else {
-            RbacDecision::Deny(Denial {
-                reason: format!("operation requires the '{}' role", rbac.admin_role),
-                required_role: Some(rbac.admin_role.clone()),
-            })
-        }
-    };
-    match class {
-        OperationClass::Public | OperationClass::Authenticated => RbacDecision::Allow,
-        OperationClass::Clinical => require_authenticated(),
-        OperationClass::Admin => require_admin(),
-    }
+    })
 }
 
 /// The read-only restriction: refuse a principal carrying the read-only role

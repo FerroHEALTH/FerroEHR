@@ -17,7 +17,9 @@ pub mod roles;
 
 use crate::api::operation::{Operation, operation};
 use crate::extensions::access::authz::classify::OperationClass;
-use crate::extensions::access::authz::roles::{RbacDecision, authorize, authorize_readonly};
+use crate::extensions::access::authz::roles::{
+    RbacDecision, admits, authorize, authorize_readonly,
+};
 use ferroehr::config::authz::{AuthzConfig, EhrAccessDefault, RbacConfig};
 
 use std::collections::HashMap;
@@ -238,6 +240,11 @@ impl RbacGate {
                 .get(&(method.clone(), mp.to_owned()))
                 .map_or_else(|| extension_is_write(method, mp), |row| row.is_write()),
         }
+    }
+
+    /// Whether the caller's roles admit an operation of `class`.
+    pub(crate) fn admits(&self, class: OperationClass, principal_roles: &[String]) -> bool {
+        admits(class, principal_roles, &self.rules)
     }
 
     /// Apply the RBAC decision for a class + the caller's roles.
