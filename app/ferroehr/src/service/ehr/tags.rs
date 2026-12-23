@@ -34,7 +34,8 @@ use crate::service::FerroEhrService;
 use crate::versioning::object_version_id::{UidAddress, VersionIdError};
 
 impl FerroEhrService {
-    /// `GET /ehr/{ehr_id}/tags` — all tags in an EHR, optionally filtered.
+    /// `GET /ehr/{ehr_id}/tags` — the tags in an EHR, optionally filtered, of
+    /// the targets the caller may read.
     ///
     /// # Errors
     /// [`ServiceError`] if the tag listing fails.
@@ -58,7 +59,15 @@ impl FerroEhrService {
             target_path,
         )
         .await?;
+        let targets: Vec<VoId> = rows.iter().map(|row| row.target_vo_id).collect();
+        let served = crate::storage::access_facts::served_objects(
+            &mut *acquire(&self.pool).await?,
+            &targets,
+            crate::system_log::access_context::access_delay_enforced_on(ehr_id),
+        )
+        .await?;
         rows.iter()
+            .filter(|row| served.contains(&row.target_vo_id))
             .map(|r| Self::stored_item_tag(ehr_id, r))
             .collect::<Result<Vec<_>, _>>()
     }
