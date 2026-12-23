@@ -433,7 +433,9 @@ impl Builder<'_> {
             return Ok(version_uid_text(voa).binary(binoper(sp.op), cast(Expr::val(value), "text")));
         }
         let jp = jsonpath(&sp.path);
-        let base = jsonb_path(fragment_source(node, Some(&jp), root.as_deref()), &jp, None);
+        let refs = self.folder_refs();
+        let source = fragment_source(node, Some(&jp), root.as_deref(), refs.as_ref());
+        let base = jsonb_path(source, &jp, None);
         let types = sp.types.names();
         if sp.coercion == Coercion::Raw {
             let partner = RawPartner::of(value, types);

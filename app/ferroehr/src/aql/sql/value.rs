@@ -34,6 +34,7 @@ use super::expr::{
     call, cast, col, derived_col, extract_base, fragment_source, iden, order_coercion, to_jsonb,
     version_field_expr,
 };
+use super::folder_refs::FolderRefs;
 use super::from::{attribute_child, is_vo_root_type};
 use super::jsonpath::jsonpath_vars;
 use super::{Builder, ValueMode};
@@ -118,13 +119,17 @@ impl Builder<'_> {
         let projected_array =
             matches!(mode, ValueMode::Projection) && jp.is_some() && leaf.fragment_multi_valued();
         let presence = self.presence_only;
+        let refs = self.folder_refs();
+        let refs = refs.as_ref();
         let extract = |alias: &str, root: Option<&str>| -> Expr {
             let vars = fragment.as_ref().and_then(|(_, v)| v.clone());
             match (&jp, projected_array) {
-                (Some(jp), true) => {
-                    super::expr::jsonb_path_array(fragment_source(alias, Some(jp), root), jp, vars)
-                }
-                _ => fragment_read(alias, leaf, jp.as_deref(), vars, presence, root),
+                (Some(jp), true) => super::expr::jsonb_path_array(
+                    fragment_source(alias, Some(jp), root, refs),
+                    jp,
+                    vars,
+                ),
+                _ => fragment_read(alias, leaf, jp.as_deref(), vars, presence, (root, refs)),
             }
         };
 
@@ -287,10 +292,12 @@ impl Builder<'_> {
         let (mut sub, aliases) = self.anchored_walk(&start, rest)?;
         let last = aliases.last().cloned().unwrap_or_else(|| start.clone());
         let root = self.root_version_alias(&last);
+        let refs = self.folder_refs();
+        let refs = refs.as_ref();
         let base = match (fragment, multi) {
             (Some((jp, vars)), true) => fragment_items(
                 &mut sub,
-                fragment_source(&last, Some(&jp), root.as_deref()),
+                fragment_source(&last, Some(&jp), root.as_deref(), refs),
                 &jp,
                 vars,
                 self.next_ctr(),
@@ -303,7 +310,7 @@ impl Builder<'_> {
                     jp.as_deref(),
                     vars.flatten(),
                     self.presence_only,
-                    root.as_deref(),
+                    (root.as_deref(), refs),
                 )
             }
         };
@@ -348,12 +355,14 @@ impl Builder<'_> {
         let fragment = self.fragment_path(leaf)?;
         let multi = fragment.is_some() && leaf.fragment_multi_valued();
         let root = self.root_version_alias(at);
+        let refs = self.folder_refs();
+        let refs = refs.as_ref();
         Ok(match (fragment, multi) {
             (Some((jp, vars)), true) => {
                 let mut sub = Query::select();
                 let base = fragment_items(
                     &mut sub,
-                    fragment_source(at, Some(&jp), root.as_deref()),
+                    fragment_source(at, Some(&jp), root.as_deref(), refs),
                     &jp,
                     vars,
                     self.next_ctr(),
@@ -368,7 +377,7 @@ impl Builder<'_> {
                     jp.as_deref(),
                     vars.flatten(),
                     self.presence_only,
-                    root.as_deref(),
+                    (root.as_deref(), refs),
                 );
                 (None, coerce_value(base, mode, leaf.types.names()))
             }
@@ -792,7 +801,7 @@ fn fragment_read(
     jp: Option<&str>,
     vars: Option<Expr>,
     presence: bool,
-    root: Option<&str>,
+    (root, refs): (Option<&str>, Option<&FolderRefs>),
 ) -> Expr {
     if presence && jp.is_none() {
         return to_jsonb(col(alias, Node::Num));
@@ -831,7 +840,7 @@ fn fragment_read(
     let Some(path) = jp
         .filter(|_| !reads.is_empty() && leaf.fragment.iter().all(|step| step.predicate.is_none()))
     else {
-        return extract_base(fragment_source(alias, jp, root), jp, vars);
+        return extract_base(fragment_source(alias, jp, root, refs), jp, vars);
     };
     let value_type = || col(alias, Node::ValueType);
     let mut case = sea_query::CaseStatement::new().case(
