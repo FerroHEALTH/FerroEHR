@@ -305,7 +305,7 @@ async fn page(
             limit: 1,
             ..PatientQuery::default()
         };
-        (ehr_id, person(cdr, credential, &query).await)
+        (ehr_id, person(cdr, credential, &query).await.0)
     }))
     .await;
     let rows = review

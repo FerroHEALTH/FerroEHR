@@ -30,6 +30,8 @@ mod archetypes;
 #[cfg(test)]
 mod audit;
 #[cfg(test)]
+mod audit_record;
+#[cfg(test)]
 mod build;
 #[cfg(test)]
 mod care;

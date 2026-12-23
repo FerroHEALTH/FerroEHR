@@ -24,6 +24,7 @@ const PAGES: [string, string][] = [
     ['registers', '/access-policy/registers'],
     ['access-log', '/access-log'],
     ['audit', '/audit'],
+    ['audit-record', '/audit/access-log-4711'],
     ['retention', '/retention'],
     ['record-summary', RECORD],
     ['record-problems', `${RECORD}/problems`],
