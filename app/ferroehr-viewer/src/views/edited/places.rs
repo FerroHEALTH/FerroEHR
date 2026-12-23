@@ -19,8 +19,8 @@ use crate::views::edited::keys::{
     element_of, is_bound, is_data, is_of_the_element, says_why_null, uid_key,
 };
 use crate::views::form::kinds::below;
-use crate::views::form::number::shown;
 use crate::views::form::{Choice, Clearing, Field, Input, LockReason, Locked, text_of};
+use crate::views::number::shown;
 
 /// The values of `magnitude_status` (RM `DV_QUANTIFIED`, invariant
 /// `Magnitude_status_valid`).

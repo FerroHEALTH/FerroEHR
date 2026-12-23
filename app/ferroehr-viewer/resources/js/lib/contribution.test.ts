@@ -3,7 +3,16 @@
 
 import { describe, expect, it } from 'vite-plus/test';
 
-import { changeCode, changeErrors, postedChange, replacedVersion, type StagedChange } from './contribution';
+import {
+    changeCode,
+    changeErrors,
+    decimalMark,
+    flatLines,
+    postedChange,
+    replacedVersion,
+    type StagedChange,
+} from './contribution';
+import type { FormField, FormInput } from '@/types/view';
 
 /** An invented status change. */
 const status: StagedChange = {
@@ -30,6 +39,56 @@ const amendment: StagedChange = {
     changeType: '250',
     values: { 'note/unknown': 'x' },
 };
+
+/** A field of `rmType` whose inputs are `inputs`, each its suffix and its kind. */
+function field(key: string, rmType: string, inputs: [string | null, FormInput['kind']][]): FormField {
+    return {
+        key,
+        label: key,
+        required: false,
+        rmType,
+        inputs: inputs.map(([suffix, kind]) => ({ key: suffix ? `${key}|${suffix}` : key, suffix, kind, choices: [] })),
+    };
+}
+
+describe('the FLAT lines of a composition', () => {
+    const weight = field('t/weight', 'DV_QUANTITY', [
+        ['magnitude', 'DECIMAL'],
+        ['units', 'CODED_TEXT'],
+    ]);
+    const lines = (fields: FormField[], values: Record<string, string>, locale: string) =>
+        flatLines(
+            { template: 't', language: 'en', groups: [{ name: 'T', archetype: null, fields }] },
+            values,
+            decimalMark(locale),
+        ).map(({ key, json }) => `${key}: ${json}`);
+
+    it('hold a number as it is sent, in every language', () => {
+        const kilos = (text: string) => ({ 't/weight|magnitude': text, 't/weight|units': 'kg' });
+        const sent = ['t/weight|magnitude: 71.5', 't/weight|units: "kg"'];
+        expect(lines([weight], kilos('71,5'), 'nl')).toEqual(sent);
+        expect(lines([weight], kilos('71.5'), 'en')).toEqual(sent);
+    });
+
+    it('show a number of another notation as typed, since it is refused', () => {
+        const typed = (text: string, locale: string) =>
+            lines([weight], { 't/weight|magnitude': text, 't/weight|units': 'kg' }, locale)[0];
+        expect(typed('71.5', 'nl')).toBe('t/weight|magnitude: "71.5"');
+        expect(typed('1.234,5', 'nl')).toBe('t/weight|magnitude: "1.234,5"');
+        expect(typed('71,5', 'en')).toBe('t/weight|magnitude: "71,5"');
+    });
+
+    it('write an ordinal by its code and a duration as one text', () => {
+        const pain = field('t/pain', 'DV_ORDINAL', [[null, 'CODED_TEXT']]);
+        const since = field('t/since', 'DV_DURATION', [
+            ['day', 'INTEGER'],
+            ['hour', 'INTEGER'],
+            ['minute', 'INTEGER'],
+        ]);
+        const values = { 't/pain': 'at0005', 't/since|day': '2', 't/since|minute': '30' };
+        expect(lines([pain, since], values, 'en')).toEqual(['t/pain|code: "at0005"', 't/since: "P2DT30M"']);
+    });
+});
 
 describe('a staged change', () => {
     it('posts the version it replaces and only what its form holds', () => {
