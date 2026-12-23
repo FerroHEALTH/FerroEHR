@@ -21,6 +21,8 @@ use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::Serialize;
 
+use crate::cdr::care_edit::shown_days;
+use crate::cdr::parties::{PartyKind, id_text, object_id};
 use crate::views::composition::text;
 use crate::views::part::Part;
 
@@ -136,12 +138,14 @@ impl Row {
             .map(|date| date.value.clone());
         // NOTE: draft access control package, Care Relationships: time_validity bounds the care
         // in days, so a relationship is live on each day from its lower to its upper bound.
+        // An excluded last day is the first one it no longer holds, as an ended relationship has.
+        let closed = validity.is_some_and(|validity| !validity.upper_included);
         let state = match (
             from.as_deref().and_then(day),
             until.as_deref().and_then(day),
         ) {
             (Some(start), _) if start > on => State::Planned,
-            (_, Some(end)) if end < on => State::Ended,
+            (_, Some(end)) if end < on || (closed && end == on) => State::Ended,
             _ => State::Live,
         };
         let kind = relationship.target.r#type.clone();
@@ -158,6 +162,77 @@ impl Row {
             until,
             path,
             state,
+        }
+    }
+}
+
+/// One care relationship on its own page: the row of the list, and what the
+/// form that changes it starts from.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Detail {
+    /// The row, as the list draws it.
+    #[serde(flatten)]
+    pub row: Row,
+    /// The terminology of the care role's code.
+    pub terminology: Option<String>,
+    /// The carer's party.
+    pub carer_uid: Option<String>,
+    /// The provider's identifier: its issuer and its id.
+    pub provider: Option<Provider>,
+    /// The first day the form shows, `None` for a bound that is no whole day.
+    pub from_day: Option<String>,
+    /// The last day the form shows, `None` for a bound that is no whole day.
+    pub until_day: Option<String>,
+}
+
+/// The organisation in whose care a relationship is, as it names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Provider {
+    /// The issuer of the identifier.
+    pub issuer: Option<String>,
+    /// The identifier.
+    pub id: String,
+}
+
+impl fmt::Debug for Detail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Detail")
+            .field("row", &self.row)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Detail {
+    /// The page's view of `relationship` on the day `on`, its carer named by
+    /// `carer`.
+    #[must_use]
+    pub fn of(relationship: &PartyRelationship, carer: Part<String>, on: Date) -> Self {
+        let details = relationship.details.as_ref();
+        let terminology =
+            element(details, "care_role").and_then(|element| match element.value.as_deref()? {
+                DataValue::DvText(DvText::DvCodedText(role)) => {
+                    Some(role.defining_code.terminology_id.value.clone())
+                }
+                _ => None,
+            });
+        let provider =
+            element(details, "provider").and_then(|element| match element.value.as_deref()? {
+                DataValue::DvIdentifier(provider) => Some(Provider {
+                    issuer: provider.issuer.clone(),
+                    id: provider.id.clone(),
+                }),
+                _ => None,
+            });
+        let (from, until) = shown_days(relationship);
+        Self {
+            row: Row::of(relationship, carer, on),
+            terminology,
+            carer_uid: PartyKind::of_class(&relationship.target.r#type)
+                .map(|_kind| object_id(id_text(&relationship.target.id)).to_owned()),
+            provider,
+            from_day: from.map(|day| day.to_string()),
+            until_day: until.map(|day| day.to_string()),
         }
     }
 }

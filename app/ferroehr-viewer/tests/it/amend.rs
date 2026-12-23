@@ -65,7 +65,7 @@ fn edit_page() -> String {
 }
 
 /// The composition of the version, as the reference model writes it.
-fn stored() -> Value {
+pub(crate) fn stored() -> Value {
     let version = fixture("composition-version-1.json").expect("a fixture");
     let mut version: Value = serde_json::from_slice(version.as_ref()).expect("a version");
     let composition: Composition =
@@ -82,7 +82,7 @@ fn stored_with(place: &str, change: impl Fn(&mut Value)) -> Value {
 
 /// [`stored`] with the temperature corrected to 37.9 Cel, which takes the
 /// normal status of the old value with it.
-fn corrected() -> Value {
+pub(crate) fn corrected() -> Value {
     stored_with(TEMPERATURE_VALUE, |value| {
         *value = json!({"_type": "DV_QUANTITY", "magnitude": 37.9, "units": "Cel"});
     })
@@ -90,7 +90,7 @@ fn corrected() -> Value {
 
 /// The text of every input of the form of the version `composition`, as its
 /// page posts it when nobody touched it.
-fn untouched(composition: &Value) -> BTreeMap<String, String> {
+pub(crate) fn untouched(composition: &Value) -> BTreeMap<String, String> {
     let opt = openehr_its::opt14::from_xml(&vital_signs()).expect("an OPT");
     let wt = build_web_template(&opt).expect("a Web Template");
     let composition: Composition = from_canonical_value(composition).expect("a composition");

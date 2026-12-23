@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 use std::error::Error;
-use std::net::SocketAddr;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
@@ -14,6 +13,7 @@ use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, VITALS,
 use app::config::{Config, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
+use ferrohealth_config::units::Duration;
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_session::clock::ManualClock;
 use ferrohealth_session::config::oidc::OidcSection;
@@ -22,7 +22,8 @@ use ferrohealth_smart::jws::algorithm::Algorithm;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
-use tokio::net::TcpSocket;
+use tokio::net::TcpListener;
+use tokio::task::JoinSet;
 use url::Url;
 use wiremock::matchers::{body_partial_json, method, path, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -101,6 +102,56 @@ fn unnamed(request: &wiremock::Request) -> bool {
     reads.q.contains("$ehr_id") && (compared.is_none() || named != compared.as_deref())
 }
 
+/// A CDR that never answers: a loopback port of its own, which no other server is
+/// given for as long as this lives, and what it does with a connection.
+struct Away {
+    /// The task that holds the port, stopped when this is dropped.
+    _port: JoinSet<()>,
+    /// The root the viewer calls.
+    root: String,
+    /// How long the viewer waits for it.
+    timeout: Duration,
+}
+
+impl Away {
+    /// A CDR that resets each connection it accepts.
+    async fn resetting() -> std::io::Result<Self> {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        let root = format!("http://{}/ferroehr/rest/", listener.local_addr()?);
+        let mut port = JoinSet::new();
+        port.spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                if stream.set_zero_linger().is_err() {
+                    break;
+                }
+            }
+        });
+        Ok(Self {
+            _port: port,
+            root,
+            timeout: app::config::Cdr::default().timeout,
+        })
+    }
+
+    /// A CDR that keeps each connection it accepts and says nothing on it.
+    async fn silent(timeout: Duration) -> std::io::Result<Self> {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        let root = format!("http://{}/ferroehr/rest/", listener.local_addr()?);
+        let mut port = JoinSet::new();
+        port.spawn(async move {
+            let mut kept = Vec::new();
+            while let Ok((stream, _)) = listener.accept().await {
+                kept.push(stream);
+            }
+        });
+        Ok(Self {
+            _port: port,
+            root,
+            timeout,
+        })
+    }
+}
+
 /// A viewer signed in at a test provider, over a `wiremock` CDR.
 pub(crate) struct Viewer {
     /// The app.
@@ -111,9 +162,8 @@ pub(crate) struct Viewer {
     pub(crate) cdr: MockServer,
     /// The clock of the sessions, which stands still until a case moves it.
     pub(crate) clock: ManualClock,
-    /// The loopback port of an unreachable CDR, held bound with no listener
-    /// so it refuses every call and no other server is given it.
-    _closed: Option<TcpSocket>,
+    /// The CDR that never answers, when the viewer calls one.
+    _away: Option<Away>,
 }
 
 impl Viewer {
@@ -192,17 +242,24 @@ impl Viewer {
         .await
     }
 
-    /// A viewer whose CDR address refuses every call: a loopback port bound
-    /// for the viewer's lifetime with no listener on it.
+    /// A viewer whose CDR resets every connection.
     pub(crate) async fn unreachable() -> Result<Self, Box<dyn Error>> {
-        let closed = TcpSocket::new_v4()?;
-        closed.bind(SocketAddr::from(([127, 0, 0, 1], 0)))?;
-        let at = closed.local_addr()?;
+        Self::without_cdr(Away::resetting().await?).await
+    }
+
+    /// A viewer whose CDR accepts every connection and never answers, waiting
+    /// `timeout` for it.
+    pub(crate) async fn unanswered(timeout: Duration) -> Result<Self, Box<dyn Error>> {
+        Self::without_cdr(Away::silent(timeout).await?).await
+    }
+
+    /// A viewer that calls `away`.
+    async fn without_cdr(away: Away) -> Result<Self, Box<dyn Error>> {
         Self::over(
             MockServer::start().await,
-            format!("http://{at}/ferroehr/rest/"),
+            away.root.clone(),
             form(false),
-            Some(closed),
+            Some(away),
             Some("NL"),
             None,
             None,
@@ -210,14 +267,14 @@ impl Viewer {
         .await
     }
 
-    /// A viewer whose calls go to `root`, with `cdr` and the `closed` port of
-    /// an unreachable CDR kept beside it, at a site in `territory`, declaring
+    /// A viewer whose calls go to `root`, with `cdr` and the CDR
+    /// that is `away` kept beside it, at a site in `territory`, declaring
     /// `purpose`.
     async fn over(
         cdr: MockServer,
         root: String,
         offer: SignInSection,
-        closed: Option<TcpSocket>,
+        away: Option<Away>,
         territory: Option<&str>,
         purpose: Option<&str>,
         launch: Option<(LaunchSection, Secret)>,
@@ -236,6 +293,9 @@ impl Viewer {
             cdr: app::config::Cdr {
                 base_url: root,
                 purpose_of_use: purpose.map(str::to_owned),
+                timeout: away
+                    .as_ref()
+                    .map_or_else(|| app::config::Cdr::default().timeout, |away| away.timeout),
                 ..app::config::Cdr::default()
             },
             sign_in: offer,
@@ -323,7 +383,7 @@ impl Viewer {
             provider,
             cdr,
             clock,
-            _closed: closed,
+            _away: away,
         })
     }
 
@@ -465,4 +525,23 @@ pub(crate) fn sign_in_to(page: impl AsRef<str>) -> String {
         .append_pair("return", page.as_ref())
         .finish();
     format!("/sign-in?{back}")
+}
+
+/// The CDR's `403` under the refusal `code`. As a CDR does, it names the code
+/// in a member of its own only to a request that prefers the representation
+/// (ITS-REST 1.1.0 overview, `Requests_and_responses.md`).
+pub(crate) fn refusal(code: &str) -> impl wiremock::Respond + use<> {
+    let named = format!(
+        r#"{{"type":"about:blank","title":"Forbidden","status":403,"detail":"{code}","refusal":"{code}"}}"#
+    );
+    let unnamed =
+        format!(r#"{{"type":"about:blank","title":"Forbidden","status":403,"detail":"{code}"}}"#);
+    move |request: &wiremock::Request| {
+        let prefers = request
+            .headers
+            .get("prefer")
+            .is_some_and(|value| value == "return=representation");
+        let body = if prefers { &named } else { &unnamed };
+        ResponseTemplate::new(403).set_body_raw(body.clone(), "application/problem+json")
+    }
 }
