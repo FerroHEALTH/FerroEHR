@@ -1443,14 +1443,14 @@ terminology:
     # -- Pull policy.
     pullPolicy: IfNotPresent
     # -- Image tag. Empty falls back to the FerroTERM release this chart is
-    # pinned to (0.6.0) — never `.Chart.appVersion`, which is FerroEHR's line.
+    # pinned to — never `.Chart.appVersion`, which is FerroEHR's line.
     # A tag other than that pin is REFUSED while `digest` below is non-empty:
     # the digest wins, so the tag would be inert while the values file claimed
     # otherwise. Clear `digest` to deploy a tag.
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:897217b3df592cac626d2d69346e02d30bdb48fc499e8a393c43485bc6337578
+    digest: sha256:86ec54cbc201222ef0e2ec9524049b89a56aac00c67e9f197c272b86d9ed3572
   service:
     # -- Service type. ClusterIP deliberately: the CDR is the only caller.
     type: ClusterIP
@@ -1606,7 +1606,7 @@ bridge:
     # -- Pull policy.
     pullPolicy: IfNotPresent
     # -- Image tag. Empty falls back to the FerroBRIDGE release this chart is
-    # pinned to (0.0.35), never `.Chart.appVersion`, which is FerroEHR's line.
+    # pinned to, never `.Chart.appVersion`, which is FerroEHR's line.
     # A tag other than that pin is REFUSED while `digest` below is non-empty:
     # the digest wins, so the tag would be inert. Clear `digest` to deploy a tag.
     tag: ""

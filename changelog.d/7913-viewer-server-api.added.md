@@ -1,0 +1,1 @@
+- The viewer lists the interfaces the CDR serves with their releases and base paths, and its SMART configuration.

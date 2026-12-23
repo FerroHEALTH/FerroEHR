@@ -121,6 +121,13 @@ const shell: ShellWords = {
         untilLine: 'De laatste dag van de termijn. Leeg houdt haar achter zo lang als het CDR toestaat.',
         untilError: 'Deze dag heeft geen begin in de tijdzone van de site.',
     },
+    partyPicker: {
+        unnamed: 'Geen naam',
+        clear: '{label} leegmaken',
+        noMatch: 'Geen partij gevonden.',
+        failed: 'Het CDR beantwoordde de zoekvraag niet ({status}).',
+        failedPlain: 'Het CDR beantwoordde de zoekvraag niet.',
+    },
     composeForm: {
         required: 'Verplicht',
         none: 'Geen',
@@ -239,6 +246,9 @@ const shell: ShellWords = {
             decimal: 'Vul een getal in zoals 1234,5, met een decimale komma en zonder punten.',
             integer: 'Vul een geheel getal in.',
             boolean: 'Kies ja of nee.',
+            date: 'Vul een datum in die bestaat, zoals 2026-12-23.',
+            time: 'Vul een tijd in zoals 14:30.',
+            dateTime: 'Vul een datum en tijd in zoals 2026-12-23T14:30.',
             choice: 'Kies een waarde uit de lijst.',
             locked: 'Het formulier kan deze waarde niet schrijven.',
             required: 'Deze waarde kan niet leeg blijven.',

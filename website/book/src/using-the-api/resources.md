@@ -305,6 +305,21 @@ curl -u ferroehr:ferroehr \
   directory, so this read is FerroEHR's own extension; an EHR with no
   directory answers **404**.
 
+A folder tree names in `items` only the objects you may read, on every route
+that serves one and in AQL. An update never removes a reference its writer may
+not read: when you read a tree, change it and write it back, the server keeps
+each such reference in its folder, also in one you moved or renamed when the
+folder has a `uid`. That of a folder you removed, or renamed without a `uid`,
+goes to the nearest folder above it that is left. Deleting the directory deletes it whole, and its
+earlier versions keep every reference. Naming an object you may not read is
+refused with **422**, as naming one that does not exist is.
+
+A signature covers the whole tree. A folder version served to a caller who may
+not read everything it names carries no `signature`. A signature a client sends
+with a version is stored only when the server commits exactly the tree that was
+signed. When it is not stored, the access log of the EHR holds a record
+`directory-signature-not-stored` naming the directory.
+
 Folder `items` are `OBJECT_REF`s, and the server validates the ones that claim
 **this system**: a reference whose `namespace` is `local` (or the server's
 configured system id) must resolve to a versioned object in that EHR, or the

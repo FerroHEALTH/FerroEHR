@@ -913,6 +913,52 @@ fn every_field_of_each_ckm_template_changes_only_itself() -> Result<()> {
     hold_ckm(Scope::Every)
 }
 
+/// A date typed as text that is none is refused at its field, and one the
+/// version holds stays as it is, with its time zone.
+#[test]
+fn a_typed_moment_that_is_none_is_refused() -> Result<()> {
+    for (template, class, held, typed, refusal) in [
+        (
+            "dv_date_open.opt",
+            "DV_DATE",
+            "2020-02",
+            "03-02-2020",
+            Refusal::Date,
+        ),
+        (
+            "dv_time_open.opt",
+            "DV_TIME",
+            "10:11:12+01:00",
+            "25:00",
+            Refusal::Time,
+        ),
+        (
+            "dv_date_time_open.opt",
+            "DV_DATE_TIME",
+            "2020-02-03T10:11:12+01:00",
+            "2020-02-31T10:00:00+01:00",
+            Refusal::DateTime,
+        ),
+    ] {
+        let (stored, wt) = with_first_element(template, |element| {
+            element["value"] = json!({"_type": class, "value": held});
+        })?;
+        let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
+        let mut values = untouched(&edited);
+        let next = edited.next(&values, &wt)?;
+        assert_eq!(to_canonical_value(&next), stored, "{held}");
+        let field = fields(&edited).next().context("a field")?;
+        let input = field.inputs.first().context("an input")?;
+        values.insert(input.key.clone(), Some(typed.to_owned()));
+        let refused = edited.next(&values, &wt);
+        assert!(
+            matches!(&refused, Err(Unsaved::Form(Unwritten::Value { refusal: given, .. })) if *given == refusal),
+            "{typed}: {refused:?}"
+        );
+    }
+    Ok(())
+}
+
 /// A cleared value in a group is refused at its field when the template misses
 /// it in the new version: the group keeps another value, or the template
 /// requires the group. A group that may go does go.

@@ -120,6 +120,13 @@ const shell = {
         untilLine: 'The last day of the hold. Empty holds it as long as the CDR allows.',
         untilError: "This day has no start in the site's time zone.",
     },
+    partyPicker: {
+        unnamed: 'No name',
+        clear: 'Clear {label}',
+        noMatch: 'No party matches.',
+        failed: 'The CDR did not answer the search ({status}).',
+        failedPlain: 'The CDR did not answer the search.',
+    },
     composeForm: {
         required: 'Required',
         none: 'None',
@@ -238,6 +245,9 @@ const shell = {
             decimal: 'Enter a number such as 1234.5, with a decimal point and no commas.',
             integer: 'Enter a whole number.',
             boolean: 'Pick yes or no.',
+            date: 'Enter a date that exists, such as 2026-12-23.',
+            time: 'Enter a time such as 14:30.',
+            dateTime: 'Enter a date and time such as 2026-12-23T14:30.',
             choice: 'Pick a value from the list.',
             locked: 'The form cannot write this value.',
             required: 'This value cannot be left empty.',

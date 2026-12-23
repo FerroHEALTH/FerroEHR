@@ -17,9 +17,10 @@ optional:
   container/compose/Helm artifacts, feature flags. The CI `changelog-guard`
   job (`scripts/checks/changelog-guard.sh`) fails the PR without a fragment
   (escape hatch: the `no-changelog` label, only for genuinely invisible
-  changes such as internal refactors, CI and docs), and fails any PR that
-  writes under `[Unreleased]`, label or not, because that section is the
-  lines every open PR used to conflict on.
+  changes such as internal refactors, CI and docs), except the cut of a
+  pre-release, which it knows by its diff, and fails any PR that writes
+  under `[Unreleased]`, label or not, because that section is the lines
+  every open PR used to conflict on.
 - A fragment's `<section>` is one of the standard subsections: `added`,
   `changed`, `deprecated`, `removed`, `fixed`, `security` (`### Added` and
   the rest at the cut). Write for the end user (what changed for them), not
@@ -60,8 +61,9 @@ optional:
   `## [X.Y.Z] - YYYY-MM-DD` under a fresh empty `[Unreleased]` from the
   fragments in Keep a Changelog order (`--preview` shows it first), moves the
   `[unreleased]` link reference on, adds the version's, and `git rm`s the
-  fragments (the `plan` job refuses a tag that still holds one). Add the
-  release's opening paragraph under the heading by hand. **A pre-release
+  fragments (the `plan` job refuses a tag that still holds one). Every
+  release, a pre-release included, writes its lead in `RELEASE_LEAD.md`, which
+  its notes open with (`docs/release.md`). **A pre-release
   (`vX.Y.Z-rcN`) takes no changelog section and runs no `--assemble`**
   (`--assemble` refuses one, #7981): its PR touches neither `changelog.d/`
   nor `CHANGELOG.md`, the `plan` job composes its notes from the fragments
@@ -103,8 +105,10 @@ optional:
   releases — `prerelease` is true only for an explicitly suffixed tag
   (`vX.Y.Z-rc1`, ...) — owner sign-off 2026-07-31.
 - **The Helm chart, in the SAME release PR:** set `appVersion` and the
-  `artifacthub.io/images` tags to X.Y.Z (the sweep step below), and bump the
-  chart's own `version` — EVERY release, not only on chart diffs: every
+  `artifacthub.io/images` tags to X.Y.Z (the sweep step below), and give the
+  chart a `version` nobody has published — EVERY release, not only on chart
+  diffs. A chart change since the last tag may have raised it already; else
+  the release PR does. Every
   release ships a DISTINCT packaged chart (the changes annotation is injected
   at package time), and an unbumped version collides with refuse-overwrite at
   the tag (#2818 — the pipeline's
@@ -147,7 +151,14 @@ optional:
   `artifacthub.io/changes` from this changelog, pushes to
   `oci://ghcr.io/ferrohealth/charts`, attests it through Sigstore, and
   re-pushes the Artifact Hub ownership tag. A chart-only fix between releases
-  uses the same lane by `workflow_dispatch` with `publish: true`. **Never
+  uses the same lane by `workflow_dispatch` with `publish: true`, and whoever
+  runs it raises the chart version on main in the next pull request.
+  **A chart change needs a version above the newest release tag's**
+  (`chart-version-guard`, `scripts/checks/chart-version-guard.sh`): between two
+  tags the chart changes under one unchanged version, so pull requests do not
+  fight over the number, and the first change after a tag raises it. The guard
+  reads the tags alone; a version published without a tag is refused by the
+  release preflight. **Never
   re-publish a chart version — bump it:** an OCI tag is MUTABLE, so `helm push`
   would silently replace it with a different digest, and the immutability the
   guards assume exists only because the lane enforces it.

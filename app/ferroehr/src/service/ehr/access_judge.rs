@@ -216,7 +216,7 @@ impl FerroEhrService {
         };
         let verdict = self.ehr_verdict(&access, ehr_id).await?;
         let caller = access.caller();
-        let hidden = match verdict.outcome(&Item::Ehr) {
+        let hidden = match verdict.answer(&Item::Ehr).outcome {
             // NOTE: draft access control, The Decision Procedure, Refusals: a look-up of an EHR
             // by its subject always leaves a record refused for its confidentiality out.
             Outcome::Absent(_) | Outcome::Refused(Refusal::Confidentiality) => true,
@@ -229,9 +229,10 @@ impl FerroEhrService {
         Ok(hidden)
     }
 
-    /// The ids of `ids` that name an EHR of this store the running request
-    /// may see: an EHR the evaluator answers as absent (EHDS Art. 8 and 10)
-    /// is named by no query.
+    /// The ids of `ids` that name an EHR of this store, without those the
+    /// running request is told are absent (EHDS Art. 8 and 10): an EHR it is
+    /// refused for another reason is named, and serves it no row, as one its
+    /// subject did not restrict ([`crate::access_eval::procedure::answer`]).
     ///
     /// # Errors
     /// The storage error of the existence read, and as
@@ -250,7 +251,18 @@ impl FerroEhrService {
             })?;
         let mut present = std::collections::HashSet::with_capacity(existing.len());
         for id in existing {
-            if !self.ehr_hidden_from_request(id).await? {
+            let told = match current() {
+                Some(access) => {
+                    let verdict = self.ehr_verdict(&access, id).await?;
+                    let told = verdict.answer(&Item::Ehr).outcome;
+                    if matches!(told, Outcome::Absent(_)) {
+                        access.note(id, &verdict, &Item::Ehr);
+                    }
+                    told
+                }
+                None => Outcome::Admit,
+            };
+            if !matches!(told, Outcome::Absent(_)) {
                 present.insert(id.0);
             }
         }

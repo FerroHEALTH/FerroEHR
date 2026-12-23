@@ -108,6 +108,7 @@ use crate::service::ehr::access_rule::SettingsCaller;
 use crate::service::ehr::access_settings::EhrAccessSettings;
 use crate::versioning::episode::EpisodeKey;
 
+pub mod answer;
 mod confidentiality;
 mod covering;
 mod narrowing;

@@ -16,6 +16,7 @@ import {
     TableHeader,
     TableRow,
     useFormat,
+    useLocale,
     type Tone,
 } from '@ferrohealth/ui';
 import { Head } from '@inertiajs/react';
@@ -148,15 +149,15 @@ function Components({ readiness }: Readonly<Pick<Props, 'readiness'>>) {
                         {readiness.value.indicators.map((indicator) => (
                             <li
                                 key={indicator.name}
-                                className="flex flex-wrap items-center justify-between gap-2 border-b py-2 text-sm last:border-b-0"
+                                className="flex items-center justify-between gap-3 border-b py-2 text-sm last:border-b-0"
                             >
-                                <span className="flex min-w-0 flex-col">
+                                <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
                                     <span>{indicator.name}</span>
                                     {indicator.detail ? (
                                         <span className="text-muted-foreground text-xs">{indicator.detail}</span>
                                     ) : null}
                                 </span>
-                                <StatusBadge tone={stateTone[indicator.state]}>
+                                <StatusBadge className="shrink-0" tone={stateTone[indicator.state]}>
                                     {t.states[indicator.state] ?? indicator.state}
                                 </StatusBadge>
                             </li>
@@ -172,6 +173,14 @@ function Components({ readiness }: Readonly<Pick<Props, 'readiness'>>) {
 function Build({ status, build }: Readonly<Pick<Props, 'status' | 'build'>>) {
     const t = useViewerMessages().server;
     const { date } = useFormat();
+    const locale = useLocale();
+    // The CDR names the last month of the support period, `2031-12`; anything else is drawn as it is.
+    const month = (value: string) =>
+        /^\d{4}-\d{2}$/.test(value)
+            ? new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(
+                  new Date(`${value}-01T00:00:00Z`),
+              )
+            : value;
     const licence = status.state === 'read' ? status.value.licence : null;
     const support = status.state === 'read' ? status.value.support : null;
     return (
@@ -218,7 +227,9 @@ function Build({ status, build }: Readonly<Pick<Props, 'status' | 'build'>>) {
                     ) : null}
                     {support ? (
                         <Fact term={t.support}>
-                            {fill(t.supports[support.status] ?? support.status, { date: support.ends ?? '' })}
+                            {fill(t.supports[support.status] ?? support.status, {
+                                date: support.ends ? month(support.ends) : '',
+                            })}
                         </Fact>
                     ) : null}
                 </dl>
