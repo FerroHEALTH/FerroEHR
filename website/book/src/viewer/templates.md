@@ -15,7 +15,8 @@ Each row shows:
   (`Accept: application/openehr.wt+json`); for an ADL 2 template, its root
   archetype and the component archetypes of its operational template.
 - **Compositions:** the compositions that use the template, an AQL `COUNT`
-  over `c/archetype_details/template_id/value`.
+  over `c/archetype_details/template_id/value`, without the EHRs
+  whose status is not queryable.
 
 A count the CDR does not answer shows *unknown*, never zero.
 
@@ -86,4 +87,6 @@ the records you may not read and writes your view to its access log.
 
 The search and the filters travel in a `POST` body, so no name is in an
 address. The line under the list counts it, and for the whole list also the
-compositions that started today in the site's time zone.
+compositions that started today in the site's time zone. An EHR whose status is
+not queryable is in neither: the CDR leaves it out of every query over the
+population.

@@ -22,6 +22,7 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 
 use crate::cdr::dashboard::TemplateKind;
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The ids of the templates a composition uses.
@@ -90,7 +91,12 @@ impl Cdr {
         credential: &Credential,
     ) -> Result<BTreeSet<String>, CdrError> {
         let set = self
-            .query(credential, IN_USE, &BTreeMap::<String, String>::new())
+            .query(
+                credential,
+                Scope::Population,
+                IN_USE,
+                &BTreeMap::<String, String>::new(),
+            )
             .await?;
         set.rows
             .iter()
@@ -111,7 +117,8 @@ impl Cdr {
         template_id: &str,
     ) -> Result<u64, CdrError> {
         let parameters = BTreeMap::from([("template", template_id.to_owned())]);
-        self.count(credential, USES, &parameters).await
+        self.count(credential, Scope::Population, USES, &parameters)
+            .await
     }
 
     /// The archetypes the template `template_id` of `kind` uses: the

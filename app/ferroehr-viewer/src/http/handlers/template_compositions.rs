@@ -14,6 +14,7 @@ use laravel::prelude::*;
 use uuid::Uuid;
 
 use crate::cdr::compositions::values;
+use crate::cdr::query::Scope;
 use crate::cdr::template_compositions::{COMPOSERS, Committed, MOST_PATIENTS, Narrowing};
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
@@ -160,8 +161,8 @@ async fn listing(
     let (page, page_parameters) = narrowing.page(offset, window.size);
     let (count, count_parameters) = narrowing.count();
     let (set, total) = futures::future::try_join(
-        cdr.query(credential, &page, &page_parameters),
-        cdr.count(credential, &count, &count_parameters),
+        cdr.query(credential, Scope::Population, &page, &page_parameters),
+        cdr.count(credential, Scope::Population, &count, &count_parameters),
     )
     .await?;
     Ok(Listing {
@@ -188,7 +189,10 @@ async fn today(cdr: &Cdr, site: &Site, credential: &Credential, template_id: &st
         ..Narrowing::default()
     }
     .count();
-    match cdr.count(credential, &count, &parameters).await {
+    match cdr
+        .count(credential, Scope::Population, &count, &parameters)
+        .await
+    {
         Ok(count) => Some(count),
         Err(error) => {
             let failure = error.failure();
@@ -251,7 +255,7 @@ async fn render(
     let (header, rows, options, today) = futures::join!(
         header,
         rows,
-        cdr.query(credential, COMPOSERS, &parameters),
+        cdr.query(credential, Scope::Population, COMPOSERS, &parameters),
         async {
             if whole {
                 today(cdr, site, credential, &template_id).await
