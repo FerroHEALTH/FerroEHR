@@ -59,9 +59,7 @@ function Safeguards({ status }: Readonly<{ status: ServerStatus }>) {
     return (
         <Card>
             <CardHeader className="flex flex-row items-center gap-2">
-                <CardTitle>
-                    <h2>{t.safeguards}</h2>
-                </CardTitle>
+                <CardTitle>{t.safeguards}</CardTitle>
                 {open > 0 ? <StatusBadge tone="bad">{t.open(open)}</StatusBadge> : null}
             </CardHeader>
             <CardContent>
@@ -100,9 +98,7 @@ function Status({ status, readiness }: Readonly<Pick<Props, 'status' | 'readines
     return (
         <Card>
             <CardHeader>
-                <CardTitle>
-                    <h2>{t.status}</h2>
-                </CardTitle>
+                <CardTitle>{t.status}</CardTitle>
             </CardHeader>
             <CardContent>
                 <dl>
@@ -140,9 +136,7 @@ function Components({ readiness }: Readonly<Pick<Props, 'readiness'>>) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>
-                    <h2>{t.components}</h2>
-                </CardTitle>
+                <CardTitle>{t.components}</CardTitle>
             </CardHeader>
             <CardContent>
                 {readiness.state === 'failed' ? <FailureNote failure={readiness.failure} /> : null}
@@ -183,9 +177,7 @@ function Build({ status, build }: Readonly<Pick<Props, 'status' | 'build'>>) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>
-                    <h2>{t.build}</h2>
-                </CardTitle>
+                <CardTitle>{t.build}</CardTitle>
             </CardHeader>
             <CardContent>
                 {build.state === 'failed' ? <FailureNote failure={build.failure} /> : null}
