@@ -20,6 +20,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::cdr::parties::{Listed, Narrowing, PartyKind};
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::http::handlers::patients::PageQuery;
 use crate::views::part::Part;
@@ -145,8 +146,8 @@ async fn listing(
     let (page, page_parameters) = narrowing.page(offset, window.size);
     let (count, count_parameters) = narrowing.count();
     let (set, total) = futures::future::try_join(
-        cdr.query(credential, &page, &page_parameters),
-        cdr.count(credential, &count, &count_parameters),
+        cdr.query(credential, Scope::Population, &page, &page_parameters),
+        cdr.count(credential, Scope::Population, &count, &count_parameters),
     )
     .await?;
     let parties = Listed::of(&set)?;

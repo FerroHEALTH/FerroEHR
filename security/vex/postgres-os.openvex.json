@@ -4,7 +4,7 @@
   "author": "Cadasto B.V.",
   "role": "vendor",
   "timestamp": "2026-12-22T00:00:00Z",
-  "version": 28,
+  "version": 29,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -3995,7 +3995,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "The NULL dereference is in xmlRegExecPushStringInternal, which runs a regular expression compiled by xmlRegexpCompile from XML Schema regular-expression syntax; the crash needs a pattern with a negated Unicode property class and a fixed count, fed through xmlRegExecPushString2 (GNOME libxml2 issue 1256). In libxml2 2.9.14, the upstream version of Debian's 2.12.7+dfsg+really2.9.14 package, xmlRegexpCompile and xmlRegExecPushString2 are called only by the XML Schema validator (xmlschemas.c), which compiles a pattern facet of a loaded schema; DTD validation builds its automata from element names and holds no character class. Five ELF files of the image link libxml2.so.2: the PostgreSQL server, contrib's pgxml.so, libxslt, libexslt and libLLVM. None of them loads or validates against an XML Schema: PostgreSQL's xml type, XMLPARSE, XMLSERIALIZE, xpath() and XMLTABLE parse, serialise and evaluate XPath (src/backend/utils/adt/xml.c), pgxml.so evaluates XPath and runs XSLT (contrib/xml2), libxslt and libexslt compile XSLT match patterns with their own pattern code, and libLLVM reads Windows manifests with the tree API. So no SQL a session sends reaches a compiled pattern of the kind the finding needs."
+      "impact_statement": "The NULL dereference is in xmlRegExecPushStringInternal, which runs a regular expression compiled by xmlRegexpCompile from XML Schema regular-expression syntax; the crash needs a pattern with a negated Unicode property class and a fixed count, fed through xmlRegExecPushString2 (GNOME libxml2 issue 1256). In libxml2 2.9.14, the upstream version of Debian's 2.12.7+dfsg+really2.9.14 package, xmlRegexpCompile is called only by the XML Schema validator (xmlschemas.c), which compiles a pattern facet of a loaded schema. xmlRegExecPushString2 is called there and by the RELAX NG validator (relaxng.c), which runs only automata it builds from element names with xmlAutomataCompile, never a compiled pattern; DTD validation builds its automata the same way (valid.c), and neither holds a character class. Five ELF files of the image link libxml2.so.2: the PostgreSQL server, contrib's pgxml.so, libxslt, libexslt and libLLVM. None of them loads or validates against an XML Schema or a RELAX NG schema: PostgreSQL's xml type, XMLPARSE, XMLSERIALIZE, xpath() and XMLTABLE parse, serialise and evaluate XPath (src/backend/utils/adt/xml.c), pgxml.so evaluates XPath and runs XSLT (contrib/xml2), libxslt and libexslt compile XSLT match patterns with their own pattern code, and libLLVM reads Windows manifests with the tree API. Read in the source of PostgreSQL 18 and 19 on 2026-12-22 (REL_18_STABLE and REL_19_STABLE: xml.c, and xpath.c and xslt_proc.c of contrib/xml2): none of these files calls a function of the XML Schema validator, the RELAX NG validator, the text reader or the regular-expression engine, or includes one of their headers. So no SQL a session sends reaches a compiled pattern of the kind the finding needs."
     }
   ]
 }

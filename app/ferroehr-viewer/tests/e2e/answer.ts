@@ -21,6 +21,8 @@ export type Asked = {
     parts: string[];
     search: URLSearchParams;
     accept: string;
+    /** The `If-Match` value as it was sent, or empty. */
+    ifMatch: string;
     body: string;
     /** The AQL text and its parameters, of a `POST` to the query endpoint alone. */
     aql: { q: string; parameters: Record<string, string> } | null;

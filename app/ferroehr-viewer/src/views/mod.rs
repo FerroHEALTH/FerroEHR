@@ -21,6 +21,7 @@ pub mod compositions;
 pub mod contributions;
 pub mod dashboard;
 pub mod directory;
+pub mod edited;
 pub mod form;
 pub mod import;
 pub mod marks;

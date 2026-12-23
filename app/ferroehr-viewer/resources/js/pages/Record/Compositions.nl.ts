@@ -18,7 +18,7 @@ export const compositions: typeof en.compositions = {
     copyUid: 'Versie-id kopiëren',
     copied: 'Het versie-id staat op het klembord.',
     clear: 'Filter wissen',
-    none: 'Dit dossier bevat nog geen compositie.',
+    none: 'Het CDR gaf geen compositie terug.',
     noMatch: 'Geen compositie past bij deze filters.',
     newComposition: 'Nieuwe compositie',
     unnamed: 'Zonder naam',

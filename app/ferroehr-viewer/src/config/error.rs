@@ -36,6 +36,9 @@ pub enum Error {
         /// The key.
         key: &'static str,
     },
+    /// A purpose of use that is empty or holds a character no code has.
+    #[error("`cdr.purpose_of_use` is no code: it is empty or holds a space or a control character")]
+    Purpose,
     /// A time zone the bundled IANA database does not hold.
     #[error("`site.time_zone` names no time zone of the IANA database")]
     TimeZone,

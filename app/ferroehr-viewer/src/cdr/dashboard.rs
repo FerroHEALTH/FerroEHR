@@ -13,6 +13,7 @@ use http::Method;
 use openehr_its::rest::client::Request;
 use openehr_its::rest::generated::definition::{QueryList, TemplateList};
 
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// Every EHR the CDR holds.
@@ -32,18 +33,19 @@ pub const COMMITTED: &str = "SELECT COUNT(v/uid/value) FROM EHR e CONTAINS VERSI
      AND v/commit_audit/time_committed/value <= $to";
 
 impl Cdr {
-    /// Runs the count `aql` with `parameters` and reads its one cell.
+    /// Runs the count `aql` over `scope` with `parameters` and reads its one cell.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when the result set is not one row of one
     /// whole number, and the errors of the call.
-    pub async fn count<K: serde::Serialize>(
+    pub async fn count<K: AsRef<str> + Ord>(
         &self,
         credential: &Credential,
+        scope: Scope,
         aql: &str,
         parameters: &BTreeMap<K, String>,
     ) -> Result<u64, CdrError> {
-        let set = self.query(credential, aql, parameters).await?;
+        let set = self.query(credential, scope, aql, parameters).await?;
         match set.rows.as_slice() {
             [row] => match row.as_slice() {
                 [cell] => cell.as_u64().ok_or(CdrError::Shape),

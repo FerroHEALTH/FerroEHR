@@ -47,6 +47,7 @@ mod contributions;
 mod dashboard;
 #[cfg(test)]
 mod directory;
+mod edited;
 #[cfg(test)]
 mod ehrs;
 #[cfg(test)]
@@ -71,7 +72,11 @@ mod privacy;
 #[cfg(test)]
 mod provider;
 #[cfg(test)]
+mod purpose;
+#[cfg(test)]
 mod record;
+#[cfg(test)]
+mod refused_record;
 #[cfg(test)]
 mod retention;
 #[cfg(test)]

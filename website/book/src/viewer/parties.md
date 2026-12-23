@@ -90,9 +90,15 @@ form opens with a note to choose it again.
 **Edit** on a party's page opens `/parties/{uid}/edit` with what the party
 holds, and **Save version n** commits the next version with
 `PUT /demographic/{kind}/{uid}` and `If-Match` naming the version the form
-was drawn from. Everything the form does not show (other relationships,
-contacts, languages, roles) stays as it was. A person's identifier is shown
-masked; leave the field empty to keep it. If someone saved a newer version
+was drawn from. A save changes only what you changed: a part you leave alone
+stays exactly as it is stored, with its codes and its missing values, and so
+does everything the form does not show (other relationships, contacts,
+languages, roles). A person's identifier is shown masked; leave the field
+empty to keep it. An address, a type or another party's identifier that you
+empty is removed. **Part of** names the party's organisation also when it is
+not among the newest ones the list offers, and only the choice *None* removes
+it. A part the form cannot carry, such as a name stored in several parts, is
+locked and says so. If someone saved a newer version
 since you opened the form, the CDR answers `412` and the form says to reload.
 The kind is shown but cannot change, because the update names it in its path.
 A new name for a patient or a healthcare professional is written as the full

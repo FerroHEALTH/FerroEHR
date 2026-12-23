@@ -23,7 +23,7 @@ use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
 use tokio::net::TcpSocket;
 use url::Url;
-use wiremock::matchers::{body_partial_json, method, path};
+use wiremock::matchers::{body_partial_json, method, path, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::provider::Provider;
@@ -70,6 +70,36 @@ fn form(basic: bool) -> SignInSection {
     }
 }
 
+/// The part of an ad hoc query that says which record it reads.
+#[derive(serde::Deserialize)]
+struct Reads {
+    q: String,
+    query_parameters: Option<Compared>,
+}
+
+/// The EHR a query compares, among its parameters.
+#[derive(serde::Deserialize)]
+struct Compared {
+    ehr_id: Option<String>,
+}
+
+/// Whether `request` is one of the viewer's own queries over one record that
+/// does not name its EHR in `openehr-ehr-id`, or that names another.
+fn unnamed(request: &wiremock::Request) -> bool {
+    if !request.url.path().ends_with("/query/aql") {
+        return false;
+    }
+    let Ok(reads) = serde_json::from_slice::<Reads>(&request.body) else {
+        return false;
+    };
+    let compared = reads.query_parameters.and_then(|compared| compared.ehr_id);
+    let named = request
+        .headers
+        .get("openehr-ehr-id")
+        .and_then(|value| value.to_str().ok());
+    reads.q.contains("$ehr_id") && (compared.is_none() || named != compared.as_deref())
+}
+
 /// A viewer signed in at a test provider, over a `wiremock` CDR.
 pub(crate) struct Viewer {
     /// The app.
@@ -94,14 +124,14 @@ impl Viewer {
     pub(crate) async fn offering(basic: bool) -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, form(basic), None, Some("NL"), None).await
+        Self::over(cdr, root, form(basic), None, Some("NL"), None, None).await
     }
 
     /// A viewer whose sign-in page shows the demo account of `sign_in`.
     pub(crate) async fn signing_in(sign_in: SignInSection) -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, sign_in, None, Some("NL"), None).await
+        Self::over(cdr, root, sign_in, None, Some("NL"), None, None).await
     }
 
     /// A viewer that launches one app, Growth chart, through the provider,
@@ -130,6 +160,7 @@ impl Viewer {
             form(false),
             None,
             Some("NL"),
+            None,
             Some((section, Secret::new(key))),
         )
         .await
@@ -139,7 +170,23 @@ impl Viewer {
     pub(crate) async fn without_territory() -> Result<Self, Box<dyn Error>> {
         let cdr = MockServer::start().await;
         let root = format!("{}/ferroehr/rest/", cdr.uri());
-        Self::over(cdr, root, form(false), None, None, None).await
+        Self::over(cdr, root, form(false), None, None, None, None).await
+    }
+
+    /// A viewer that declares `purpose` on every request to the CDR.
+    pub(crate) async fn declaring(purpose: &str) -> Result<Self, Box<dyn Error>> {
+        let cdr = MockServer::start().await;
+        let root = format!("{}/ferroehr/rest/", cdr.uri());
+        Self::over(
+            cdr,
+            root,
+            form(false),
+            None,
+            Some("NL"),
+            Some(purpose),
+            None,
+        )
+        .await
     }
 
     /// A viewer whose CDR address refuses every call: a loopback port bound
@@ -155,18 +202,21 @@ impl Viewer {
             Some(closed),
             Some("NL"),
             None,
+            None,
         )
         .await
     }
 
     /// A viewer whose calls go to `root`, with `cdr` and the `closed` port of
-    /// an unreachable CDR kept beside it, at a site in `territory`.
+    /// an unreachable CDR kept beside it, at a site in `territory`, declaring
+    /// `purpose`.
     async fn over(
         cdr: MockServer,
         root: String,
         offer: SignInSection,
         closed: Option<TcpSocket>,
         territory: Option<&str>,
+        purpose: Option<&str>,
         launch: Option<(LaunchSection, Secret)>,
     ) -> Result<Self, Box<dyn Error>> {
         let (launch, key) = launch.unzip();
@@ -182,6 +232,7 @@ impl Viewer {
             },
             cdr: app::config::Cdr {
                 base_url: root,
+                purpose_of_use: purpose.map(str::to_owned),
                 ..app::config::Cdr::default()
             },
             sign_in: offer,
@@ -195,6 +246,28 @@ impl Viewer {
                 ..SessionSection::default()
             },
         };
+        // NOTE: RM 1.2.0 EHR_STATUS.is_queryable and ITS-REST 1.1.0 docs/query/Request.md: a CDR
+        // reads a query that names no EHR as one over the population, so a stub that answered it
+        // would hide a record drawn as empty.
+        Mock::given(unnamed)
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_raw(r#"{"q":"","columns":[],"rows":[]}"#, "application/json"),
+            )
+            .with_priority(1)
+            .mount(&cdr)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                "^/ferroehr/rest/openehr/v1/ehr/[0-9a-f-]{36}/ehr_status$",
+            ))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_raw(fixture("ehr-status.json")?, "application/json"),
+            )
+            .with_priority(200)
+            .mount(&cdr)
+            .await;
         let settings = config.resolve()?;
         let sign_in = sign_in(&settings, Clock::system()).await?;
         let app = app::testing::configure(
