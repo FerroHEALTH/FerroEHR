@@ -51,17 +51,51 @@ function archetypeOf(value: unknown): string | null {
     return at(value, 'archetype_details', 'archetype_id', 'value') ?? at(value, 'archetype_node_id');
 }
 
-/** A data value as text, by its RM type (RM 1.2.0 data types). */
-export function valueText(value: unknown): string {
+/** The print symbol of each UCUM unit the CDR's terminology server answered one for, by code. */
+export type UnitSymbols = Readonly<Record<string, string>>;
+
+/** UCUM's code system URI, the system of a `DV_QUANTITY`'s units when it names none. */
+const UCUM = 'http://unitsofmeasure.org';
+
+/** The unit of a quantity as it is displayed: its own display name, its print symbol, else its code. */
+function unitText(quantity: Node, symbols: UnitSymbols): string | null {
+    const code = at(quantity, 'units');
+    const symbol = (at(quantity, 'units_system') ?? UCUM) === UCUM ? symbols[code ?? ''] : undefined;
+    return at(quantity, 'units_display_name') ?? symbol ?? code;
+}
+
+/** `text` behind the bound the value carries (`DV_QUANTIFIED.magnitude_status`): "< 5". */
+function bounded(data: Node, text: string): string {
+    const status = at(data, 'magnitude_status');
+    return status === null || status === '=' ? text : `${status} ${text}`;
+}
+
+/** A `DV_INTERVAL` as text, an open side by its comparison. */
+function intervalText(data: Node, symbols: UnitSymbols): string {
+    const lower = valueText(data.lower, symbols);
+    const upper = valueText(data.upper, symbols);
+    if (lower === '') return upper === '' ? '' : `${data.upper_included === false ? '<' : '≤'} ${upper}`;
+    if (upper === '') return `${data.lower_included === false ? '>' : '≥'} ${lower}`;
+    return `${lower} – ${upper}`;
+}
+
+/** A data value as text, by its RM type (RM 1.2.0 data types), its unit by `symbols`. */
+export function valueText(value: unknown, symbols: UnitSymbols): string {
     const data = node(value);
     if (!data) return '';
     switch (data._type) {
         case 'DV_QUANTITY':
-            return [at(data, 'magnitude'), at(data, 'units')].filter(Boolean).join(' ');
+            return bounded(data, [at(data, 'magnitude'), unitText(data, symbols)].filter(Boolean).join(' '));
         case 'DV_COUNT':
-            return at(data, 'magnitude') ?? '';
+            return bounded(data, at(data, 'magnitude') ?? '');
         case 'DV_PROPORTION':
-            return `${at(data, 'numerator') ?? ''}/${at(data, 'denominator') ?? ''}`;
+            // NOTE: RM 1.2.0 PROPORTION_KIND: 2 is pk_percent, whose denominator is always 100.
+            return bounded(
+                data,
+                data.type === 2
+                    ? `${at(data, 'numerator') ?? ''} %`
+                    : `${at(data, 'numerator') ?? ''}/${at(data, 'denominator') ?? ''}`,
+            );
         case 'DV_ORDINAL':
         case 'DV_SCALE':
             return [at(data, 'value'), at(data, 'symbol', 'value')].filter(Boolean).join(' ');
@@ -70,57 +104,57 @@ export function valueText(value: unknown): string {
         case 'DV_IDENTIFIER':
             return at(data, 'id') ?? '';
         case 'DV_MULTIMEDIA':
-        case 'DV_PARSABLE':
-            return at(data, 'media_type', 'code_string') ?? at(data, 'formalism') ?? at(data, '_type') ?? '';
+            return at(data, 'alternate_text') ?? at(data, 'media_type', 'code_string') ?? 'DV_MULTIMEDIA';
         case 'DV_INTERVAL':
-            return `${valueText(data.lower)} – ${valueText(data.upper)}`.trim();
+            return intervalText(data, symbols);
         default:
-            return at(data, 'value') ?? at(data, '_type') ?? '';
+            return bounded(data, at(data, 'value') ?? at(data, '_type') ?? '');
     }
 }
 
 /** Every element below `value`, each labelled with the cluster names that lead to it. */
-function lines(value: unknown, trail: string[], out: Line[]): void {
+function lines(value: unknown, trail: string[], symbols: UnitSymbols, out: Line[]): void {
     if (Array.isArray(value)) {
-        for (const item of value) lines(item, trail, out);
+        for (const item of value) lines(item, trail, symbols, out);
         return;
     }
     const here = node(value);
     if (!here) return;
     if (here._type === 'ELEMENT') {
         const label = [...trail, nameOf(here) ?? ''].filter(Boolean).join(' › ');
-        const shown = here.value !== undefined ? valueText(here.value) : (at(here, 'null_flavour', 'value') ?? '');
+        const shown =
+            here.value !== undefined ? valueText(here.value, symbols) : (at(here, 'null_flavour', 'value') ?? '');
         out.push({ label, value: shown });
         return;
     }
     const next = here._type === 'CLUSTER' ? [...trail, nameOf(here) ?? ''] : trail;
     for (const [key, child] of Object.entries(here)) {
         if (key === 'name' || key === 'archetype_details' || key === 'feeder_audit' || key === 'subject') continue;
-        lines(child, next, out);
+        lines(child, next, symbols, out);
     }
 }
 
 /** The entries of a content list, a section's own entries among them. */
-function entries(content: unknown, out: Entry[]): void {
+function entries(content: unknown, symbols: UnitSymbols, out: Entry[]): void {
     if (!Array.isArray(content)) return;
     for (const item of content) {
         const here = node(item);
         if (!here) continue;
         if (here._type === 'SECTION') {
-            entries(here.items, out);
+            entries(here.items, symbols, out);
             continue;
         }
         const found: Line[] = [];
-        lines(here, [], found);
+        lines(here, [], symbols, found);
         out.push({ title: nameOf(here) ?? '', archetype: archetypeOf(here), lines: found });
     }
 }
 
-/** The reading of the canonical JSON `document`. */
-export function readComposition(document: string): Reading {
+/** The reading of the canonical JSON `document`, each quantity's unit by `symbols`. */
+export function readComposition(document: string, symbols: UnitSymbols): Reading {
     const composition = node(JSON.parse(document)) ?? {};
     const content: Entry[] = [];
-    entries(composition.content, content);
+    entries(composition.content, symbols, content);
     const context = node(composition.context);
     return {
         facts: {
@@ -141,14 +175,24 @@ export function readComposition(document: string): Reading {
 /** One row of a comparison: a label with its value before and after, either absent. */
 export type Change = { label: string; before: string | null; after: string | null };
 
-/** The lines of `before` and `after` side by side, in the order they first appear. */
+/**
+ * The lines of `before` and `after` side by side, in the order they first appear. A label that
+ * repeats, such as the value of each event of one observation, is numbered, so none hides another.
+ */
 export function compare(before: Reading | null, after: Reading): Change[] {
-    const flat = (reading: Reading | null) =>
-        new Map(
-            (reading?.entries ?? []).flatMap((entry) =>
-                entry.lines.map((line) => [`${entry.title} › ${line.label}`, line.value] as const),
-            ),
-        );
+    const flat = (reading: Reading | null) => {
+        const values = new Map<string, string>();
+        const seen = new Map<string, number>();
+        for (const entry of reading?.entries ?? []) {
+            for (const line of entry.lines) {
+                const label = `${entry.title} › ${line.label}`;
+                const nth = (seen.get(label) ?? 0) + 1;
+                seen.set(label, nth);
+                values.set(nth === 1 ? label : `${label} (${String(nth)})`, line.value);
+            }
+        }
+        return values;
+    };
     const left = flat(before);
     const right = flat(after);
     const labels = [...new Set([...left.keys(), ...right.keys()])];

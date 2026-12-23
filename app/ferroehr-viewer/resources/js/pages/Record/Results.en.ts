@@ -14,6 +14,8 @@ export const results = {
     result: 'Result',
     upper: 'Upper reference limit',
     summary: '{count} results of {name} from {first} to {last}, the latest {value} {units}.',
+    bounded: 'A value with a bound, such as < 5, is drawn at its magnitude.',
+    inComposition: 'In the composition',
     caption: 'The results of {name}',
     collected: 'Collected',
     value: 'Value',

@@ -16,6 +16,8 @@ export const results: typeof en.results = {
     result: 'Uitslag',
     upper: 'Bovengrens referentiebereik',
     summary: '{count} uitslagen van {name} van {first} tot {last}, de laatste {value} {units}.',
+    bounded: 'Een waarde met een grens, zoals < 5, staat op haar getal.',
+    inComposition: 'In de compositie',
     caption: 'De uitslagen van {name}',
     collected: 'Afgenomen',
     value: 'Waarde',

@@ -22,7 +22,7 @@ import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
-import { flagOf, type Flag } from '@/lib/clinical';
+import { flagOf, writtenValue, type Flag } from '@/lib/clinical';
 import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
@@ -42,6 +42,9 @@ type Analyte = {
     guidance: string | null;
     time: string | null;
     laboratory: string | null;
+    bound: string | null;
+    over: string | null;
+    text: string | null;
 };
 
 /** The page's props (`handlers::record::results`). */
@@ -91,11 +94,14 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
         latest?.low != null && latest.high != null
             ? fill(t.range, { low: magnitude(latest.low), high: magnitude(latest.high) })
             : (latest?.guidance ?? null);
-    const timed = series.rows.filter((row) => row.time !== null && Number.isFinite(Number(row.value)));
+    const timed = series.rows.filter(
+        (row) => row.time !== null && row.value !== null && row.over === null && Number.isFinite(Number(row.value)),
+    );
     const data: ChartPoint[] = timed
         .slice()
         .reverse()
         .map((row) => ({ when: row.time ?? '', value: Number(row.value) }));
+    const bounded = timed.some((row) => row.bound !== null && row.bound !== '=');
     const high = latest?.high != null ? Number(latest.high) : null;
     const oldest = timed.at(-1)?.time;
     const newest = timed[0]?.time;
@@ -118,7 +124,9 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                 </div>
                 {latest ? (
                     <p className="flex items-baseline gap-1.5">
-                        <span className="text-3xl font-semibold tabular-nums">{magnitude(latest.value)}</span>
+                        <span className="text-3xl font-semibold tabular-nums">
+                            {writtenValue(latest, number) || t.inComposition}
+                        </span>
                         <span className="text-muted-foreground text-sm">{units}</span>
                     </p>
                 ) : null}
@@ -131,14 +139,19 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                     series={[{ key: 'value', label: t.result }]}
                     formatX={(value) => dayMonth(String(value))}
                     reference={high !== null && Number.isFinite(high) ? { value: high, label: t.upper } : undefined}
-                    summary={fill(t.summary, {
-                        count: number(data.length),
-                        name: series.name,
-                        first: date(oldest),
-                        last: date(newest),
-                        value: magnitude(latest.value),
-                        units,
-                    })}
+                    summary={[
+                        fill(t.summary, {
+                            count: number(data.length),
+                            name: series.name,
+                            first: date(oldest),
+                            last: date(newest),
+                            value: writtenValue(timed[0] ?? latest, number),
+                            units: timed[0]?.units ?? '',
+                        }),
+                        bounded ? t.bounded : '',
+                    ]
+                        .filter(Boolean)
+                        .join(' ')}
                 />
             ) : null}
             <Table>
@@ -165,8 +178,10 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                                     moment(row.time)
                                 )}
                             </TableCell>
-                            <TableCell oneLine className="text-right font-medium tabular-nums">
-                                {`${magnitude(row.value)} ${row.units ?? ''}`.trim()}
+                            <TableCell className="text-right font-medium tabular-nums">
+                                {writtenValue(row, number)
+                                    ? `${writtenValue(row, number)} ${row.units ?? ''}`.trim()
+                                    : t.inComposition}
                             </TableCell>
                             <TableCell oneLine>
                                 <FlagBadge flag={flagOf(row)} />
@@ -207,11 +222,7 @@ export default function RecordResults({ ehrId, record, cut, results, units, now 
                             <nav aria-label={t.analytes} className="flex min-w-0 flex-[1_1_200px] flex-col gap-0.5">
                                 {all.map((series) => {
                                     const latest = series.rows[0];
-                                    const value = Number(latest?.value);
-                                    const written =
-                                        latest?.value != null && Number.isFinite(value)
-                                            ? number(value)
-                                            : (latest?.value ?? '');
+                                    const written = latest ? writtenValue(latest, number) || t.inComposition : '';
                                     return (
                                         <button
                                             key={series.name}
