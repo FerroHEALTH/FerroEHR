@@ -4,14 +4,15 @@
 import { useFormat } from '@ferrohealth/ui';
 
 import { useViewerMessages } from '@/lang';
+import { useDirectiveWords } from '@/lib/access';
 import { fill } from '@/lib/format';
-import type { AccessDirective, DocumentKind, MarkChoice } from '@/types/view';
+import type { AccessDirective, DataChoices, DocumentKind, MarkChoice } from '@/types/view';
 
 /** A party a new directive names or leaves out, with the name the search gave. */
 export type DirectiveParty = { uid: string; kind: string; name: string };
 
 /** What a new directive covers. */
-export type DirectiveCovers = 'record' | 'documents' | 'kinds';
+export type DirectiveCovers = 'record' | 'documents' | 'kinds' | 'categories' | 'sensitivities';
 
 /** One row of the form (`handlers::access_settings::DirectiveInput`): a kept directive by its place, or a new one. */
 export type DirectiveRow = {
@@ -22,6 +23,8 @@ export type DirectiveRow = {
     covers?: DirectiveCovers;
     documents?: string[];
     kinds?: string[];
+    categories?: string[];
+    sensitivities?: string[];
     storedFrom?: string;
     storedUntil?: string;
     names?: DirectiveParty[];
@@ -54,10 +57,20 @@ export function posted(row: DirectiveRow) {
  * draft access control package's decision procedure: a restriction reads as absent, any other denial is
  * told to the caller, and a permit lifts no denial.
  */
-export function useConsequences(documents: MarkChoice[], kinds: DocumentKind[]) {
+export function useConsequences(documents: MarkChoice[], kinds: DocumentKind[], data: DataChoices) {
     const t = useViewerMessages().directive;
+    const words = useDirectiveWords();
     const { date, number } = useFormat();
     const list = (parts: string[]) => parts.join(', ');
+    /** What `row` chose that the CDR counts, null where it covers the record or single documents. */
+    const chosenOf = (row: DirectiveRow): { name: string; held: number }[] | null => {
+        if (row.covers === 'kinds') return kinds.filter((one) => row.kinds?.includes(one.id));
+        if (row.covers !== 'categories' && row.covers !== 'sensitivities') return null;
+        const ids = row[row.covers];
+        return data[row.covers]
+            .filter((one) => ids?.includes(one.id))
+            .map((one) => ({ name: words.data(one), held: one.held }));
+    };
     const what = (row: DirectiveRow) => {
         const stored = [
             row.storedFrom ? fill(t.storedFrom, { from: date(row.storedFrom) }) : '',
@@ -67,11 +80,10 @@ export function useConsequences(documents: MarkChoice[], kinds: DocumentKind[]) 
             const named = documents.filter((one) => row.documents?.includes(one.voId)).map((one) => one.name);
             return fill(t.theDocuments, { documents: list(named) }) + stored;
         }
-        if (row.covers === 'kinds') {
-            const named = kinds
-                .filter((one) => row.kinds?.includes(one.id))
-                .map((one) => fill(t.kindNow, { kind: one.name, count: number(one.held) }));
-            return fill(t.theKinds, { kinds: list(named) }) + stored;
+        const chosen = chosenOf(row);
+        if (chosen) {
+            const named = list(chosen.map((one) => fill(t.kindNow, { kind: one.name, count: number(one.held) })));
+            return fill((row.covers && t.theChosen[row.covers]) ?? t.theRecord, { chosen: named }) + stored;
         }
         return t.theRecord + stored;
     };
@@ -91,7 +103,7 @@ export function useConsequences(documents: MarkChoice[], kinds: DocumentKind[]) 
             return fill(deny ? t.refuses : t.permits, { who: names || t.everyone, what: covers });
         };
         const except = list((row.except ?? []).map((party) => party.name));
-        const none = row.covers === 'kinds' && kinds.every((one) => !row.kinds?.includes(one.id) || one.held === 0);
+        const none = chosenOf(row)?.every((one) => one.held === 0) ?? false;
         return [
             sentence(),
             except ? fill(t.exceptLine, { who: except }) : null,

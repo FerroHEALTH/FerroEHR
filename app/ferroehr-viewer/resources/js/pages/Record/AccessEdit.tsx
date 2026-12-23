@@ -38,7 +38,15 @@ import { posted, useConsequences, type DirectiveRow } from '@/lib/directive';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { AccessDirective, AccessSettings, DocumentKind, MarkChoice, Part, PatientRow } from '@/types/view';
+import type {
+    AccessDirective,
+    AccessSettings,
+    DataChoices,
+    DocumentKind,
+    MarkChoice,
+    Part,
+    PatientRow,
+} from '@/types/view';
 
 /** The page's props (`handlers::access_settings::edit`). */
 type Props = {
@@ -47,6 +55,7 @@ type Props = {
     settings: Part<AccessSettings>;
     documents: Part<MarkChoice[]>;
     kinds: Part<DocumentKind[]>;
+    data: Part<DataChoices>;
     now: string;
 };
 
@@ -58,6 +67,7 @@ function EditForm({
     stored,
     documents,
     kinds,
+    data,
 }: Readonly<{
     ehrId: string;
     version: string;
@@ -65,11 +75,12 @@ function EditForm({
     stored: AccessDirective[];
     documents: MarkChoice[];
     kinds: DocumentKind[];
+    data: DataChoices;
 }>) {
     const t = useViewerMessages().access;
     const words = useDirectiveWords();
     const d = useViewerMessages().directive;
-    const consequences = useConsequences(documents, kinds);
+    const consequences = useConsequences(documents, kinds, data);
     const [adding, setAdding] = useState(false);
     const [checking, setChecking] = useState(false);
     const form = useForm<{ version: string; directives: DirectiveRow[]; reason: string }>({
@@ -118,6 +129,13 @@ function EditForm({
                 .filter((one) => row.kinds?.includes(one.id))
                 .map((one) => one.name)
                 .join(', ');
+        if (row.covers === 'categories' || row.covers === 'sensitivities') {
+            const ids = row[row.covers];
+            return data[row.covers]
+                .filter((one) => ids?.includes(one.id))
+                .map(words.data)
+                .join(', ');
+        }
         return t.wholeRecord;
     };
     const named = (row: DirectiveRow) => {
@@ -298,6 +316,7 @@ function EditForm({
             <AddDirective
                 documents={documents}
                 kinds={kinds}
+                data={data}
                 open={adding}
                 onOpenChange={setAdding}
                 onAdd={(row) => form.setData('directives', [...rows, row])}
@@ -307,7 +326,7 @@ function EditForm({
 }
 
 /** The form that commits a record's next access settings, from the canvas's Edit access settings. */
-export default function RecordAccessEdit({ ehrId, record, settings, documents, kinds, now }: Readonly<Props>) {
+export default function RecordAccessEdit({ ehrId, record, settings, documents, kinds, data, now }: Readonly<Props>) {
     const t = useViewerMessages().access;
     const body = () => {
         if (settings.state === 'failed') return <FailureNote failure={settings.failure} />;
@@ -323,6 +342,7 @@ export default function RecordAccessEdit({ ehrId, record, settings, documents, k
                 stored={value.directives}
                 documents={documents.state === 'read' ? documents.value : []}
                 kinds={kinds.state === 'read' ? kinds.value : []}
+                data={data.state === 'read' ? data.value : { categories: [], sensitivities: [] }}
             />
         );
     };
@@ -340,6 +360,7 @@ export default function RecordAccessEdit({ ehrId, record, settings, documents, k
                 </div>
                 {documents.state === 'failed' ? <FailureNote failure={documents.failure} /> : null}
                 {kinds.state === 'failed' ? <FailureNote failure={kinds.failure} /> : null}
+                {data.state === 'failed' ? <FailureNote failure={data.failure} /> : null}
                 {body()}
             </div>
         </>

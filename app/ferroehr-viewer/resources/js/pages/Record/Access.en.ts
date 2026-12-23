@@ -49,6 +49,15 @@ export const access = {
         organisation_type: 'Organisation type',
         caller_kind: 'Caller kind',
     } as Record<string, string>,
+    /** The priority categories of electronic health data (Regulation (EU) 2025/327, Art. 14(1)). */
+    categories: {
+        'Patient-Summaries': 'Patient summaries',
+        'Electronic-Prescriptions': 'Electronic prescriptions',
+        'Electronic-Dispensations': 'Electronic dispensations',
+        'Medical-Imaging': 'Medical images and their reports',
+        'Laboratory-Reports': 'Laboratory and other test results',
+        'Discharge-Reports': 'Discharge reports',
+    } as Record<string, string>,
     purposes: 'For {purposes}',
     unnamed: '{count} documents you may not read',
     storedSince: 'stored since {from}',
@@ -93,7 +102,7 @@ export const access = {
         period: 'The period ends before it starts.',
         kept: 'A directive changed since this page opened. Open it again.',
         covers: 'Choose what the directive covers.',
-        gone: 'A document or kind you chose is no longer at the CDR. Choose again.',
+        gone: 'Something you chose is no longer at the CDR. Choose again.',
         optOut: 'An opt-out covers the whole record and names nobody.',
         except: 'Only a directive that denies can leave someone out.',
         both: 'The directive names and leaves out the same party.',
@@ -115,6 +124,8 @@ export const nav = {
 /** What the shell says once after a write of this page. */
 export const notices = {
     accessSaved: 'The CDR saved the new version of the access settings.',
+    accessSavedCoversNone:
+        'The CDR saved the new version of the access settings. A directive on a category covers none of the documents now.',
 };
 
 declare module '@/lang/compose' {

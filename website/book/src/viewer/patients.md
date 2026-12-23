@@ -577,10 +577,25 @@ and says so; any other refusal shows the CDR's status.
 
 A new directive says:
 
-- **What it covers:** the whole record, documents you pick from the record, or
-  kinds of document, which are the CDR's templates by their readable names.
-  Beside each kind stands how many documents of this record it covers now. A
-  kind also covers documents that are added later. **Only stored from** and
+- **What it covers:** the whole record, or one of these:
+  - **Categories of data**, such as laboratory and other test results: the
+    priority categories of EHDS Art. 14(1), and the national ones your
+    deployment declares, by their code. The CDR's
+    [category map](../installation/config-audit.md#the-audit-category-register)
+    decides which documents a category holds, and the form says when it holds
+    no kind of document at all.
+  - **Data the access policy marks**, such as mental health: the sensitivities
+    by which the access policy classifies documents, under the names it gives
+    them. The form offers them to whoever may read that policy, and leaves the
+    choice out where the policy classifies nothing.
+  - **Kinds of document**, which are the CDR's templates by their readable names.
+  - **Documents** you pick from the record.
+
+  Beside each category, mark and kind stands how many documents of this record
+  it covers now. A zero reads "None that this covers now": the count can leave
+  out a result a professional has not released to the person yet, so do not read
+  it as "there are no such documents". All but picked documents also cover what
+  is added later. **Only stored from** and
   **until** narrow it to documents the CDR stored in those days. The viewer
   checks each choice against the CDR before it saves.
 - **Whom it is about:** everyone, or the parties you find with the search.
@@ -603,9 +618,13 @@ what, whom that leaves out, and whether an emergency still opens it. With a
 restriction it reminds you to tell the person that hiding data can affect the
 care they get, as EHDS Art. 8 asks.
 
-The form offers no categories such as "laboratory results", because the CDR
-does not say which documents a category covers. A restriction that covers
-nothing would look like one that works.
+When a directive on a category covers none of the documents, the CDR saves it
+and the page says so after the save.
+
+The categories come from `GET /access/categories`, the marks from
+`GET /admin/access_policy` and the counts from
+`POST /ehr/{ehr_id}/ehr_access/coverage`, all below the extensions path. No
+openEHR specification governs them: they are the CDR's own extensions.
 
 ## Care
 

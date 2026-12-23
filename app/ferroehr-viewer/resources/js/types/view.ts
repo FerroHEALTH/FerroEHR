@@ -207,6 +207,12 @@ export type DirectiveException = { covers: ScopeFacet[][]; names: ScopeFacet[][]
 /** A kind of document a directive can cover, with how many the record holds now (`views::access_settings::DocumentKind`). */
 export type DocumentKind = { id: string; name: string; held: number };
 
+/** A category of data or a sensitivity a directive can cover (`views::access_settings::DataChoice`). */
+export type DataChoice = { id: string; code: string; name: string | null; mapped: boolean; held: number };
+
+/** What a directive can cover by the meaning of the data (`views::access_settings::DataChoices`). */
+export type DataChoices = { categories: DataChoice[]; sensitivities: DataChoice[] };
+
 /** One directive of a record's access settings (`views::access::Directive`). */
 export type AccessDirective = {
     name: string;

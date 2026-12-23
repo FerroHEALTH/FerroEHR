@@ -31,21 +31,23 @@ import { useViewerMessages } from '@/lang';
 import { useDirectiveWords } from '@/lib/access';
 import { denies, type DirectiveCovers, type DirectiveRow } from '@/lib/directive';
 import { fill } from '@/lib/format';
-import type { DocumentKind, MarkChoice } from '@/types/view';
+import type { DataChoices, DocumentKind, MarkChoice } from '@/types/view';
 
 /** The kinds a directive of an EHR takes (draft access control, `ACCESS_DIRECTIVE.kind`). */
 const KINDS = ['consent', 'restriction', 'opt_out', 'delegation'];
 
 /** What a directive covers, in the form's order. */
-const COVERS: DirectiveCovers[] = ['record', 'documents', 'kinds'];
+const COVERS: DirectiveCovers[] = ['record', 'categories', 'sensitivities', 'kinds', 'documents'];
+
+/** Nothing chosen yet, whatever the directive covers. */
+const NOTHING = { documents: [], kinds: [], categories: [], sensitivities: [] };
 
 const BLANK: DirectiveRow = {
     name: '',
     kind: 'consent',
     effect: 'permit',
     covers: 'record',
-    documents: [],
-    kinds: [],
+    ...NOTHING,
     storedFrom: '',
     storedUntil: '',
     names: [],
@@ -153,12 +155,14 @@ export function AddDirective({
     onAdd,
     documents,
     kinds,
+    data,
 }: Readonly<{
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onAdd: (row: DirectiveRow) => void;
     documents: MarkChoice[];
     kinds: DocumentKind[];
+    data: DataChoices;
 }>) {
     const t = useViewerMessages().access;
     const d = useViewerMessages().directive;
@@ -172,8 +176,10 @@ export function AddDirective({
         row.name.trim() === '' ||
         isBackwards(row.from, row.until) ||
         isBackwards(row.storedFrom, row.storedUntil) ||
-        (row.covers === 'documents' && row.documents?.length === 0) ||
-        (row.covers === 'kinds' && row.kinds?.length === 0);
+        (row.covers !== undefined && row.covers !== 'record' && row[row.covers]?.length === 0);
+    // A policy that classifies nothing by sensitivity has none to offer.
+    const offered = COVERS.filter((covers) => covers !== 'sensitivities' || data.sensitivities.length > 0);
+    const held = (count: number) => (count === 0 ? d.heldNone : fill(d.held, { count: number(count) }));
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (unfinished) return;
@@ -190,7 +196,7 @@ export function AddDirective({
             // EHDS Art. 11(5) opens restricted data where a life is at stake, so that is where a restriction starts.
             emergency: kind === 'restriction',
             ...(kind === 'opt_out'
-                ? { covers: 'record', documents: [], kinds: [], storedFrom: '', storedUntil: '', names: [], except: [] }
+                ? { covers: 'record', ...NOTHING, storedFrom: '', storedUntil: '', names: [], except: [] }
                 : {}),
         });
     };
@@ -242,11 +248,9 @@ export function AddDirective({
                                     id="directive-covers"
                                     label={t.covers}
                                     line={d.coversLines[row.covers ?? 'record']}
-                                    values={COVERS.map((value) => ({ value, label: d.coversWords[value] ?? value }))}
+                                    values={offered.map((value) => ({ value, label: d.coversWords[value] ?? value }))}
                                     value={row.covers ?? 'record'}
-                                    onChange={(covers) =>
-                                        change({ covers: covers as DirectiveCovers, documents: [], kinds: [] })
-                                    }
+                                    onChange={(covers) => change({ covers: covers as DirectiveCovers, ...NOTHING })}
                                 />
                                 {row.covers === 'documents' ? (
                                     <DirectiveChoices
@@ -270,11 +274,31 @@ export function AddDirective({
                                         choices={kinds.map((one) => ({
                                             value: one.id,
                                             label: one.name,
-                                            hint:
-                                                one.held === 0 ? d.heldNone : fill(d.held, { count: number(one.held) }),
+                                            hint: held(one.held),
                                         }))}
                                         chosen={row.kinds ?? []}
                                         onChange={(chosen) => change({ kinds: chosen })}
+                                    />
+                                ) : null}
+                                {row.covers === 'categories' || row.covers === 'sensitivities' ? (
+                                    <DirectiveChoices
+                                        key={row.covers}
+                                        id="directive-data"
+                                        legend={d.coversWords[row.covers] ?? row.covers}
+                                        empty={d.noData}
+                                        choices={data[row.covers].map((one) => ({
+                                            value: one.id,
+                                            label: words.data(one),
+                                            hint: one.mapped ? held(one.held) : d.unmapped,
+                                        }))}
+                                        chosen={row[row.covers] ?? []}
+                                        onChange={(chosen) =>
+                                            change(
+                                                row.covers === 'categories'
+                                                    ? { categories: chosen }
+                                                    : { sensitivities: chosen },
+                                            )
+                                        }
                                     />
                                 ) : null}
                                 <DayRange

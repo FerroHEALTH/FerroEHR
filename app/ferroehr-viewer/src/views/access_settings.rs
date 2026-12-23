@@ -388,6 +388,31 @@ pub struct DocumentKind {
     pub held: u64,
 }
 
+/// A category of data or a sensitivity a directive can cover.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DataChoice {
+    /// Its code system and code, as the form posts it.
+    pub id: String,
+    /// Its code.
+    pub code: String,
+    /// What the access policy calls the data; a category has a code alone.
+    pub name: Option<String>,
+    /// Whether any template of the CDR belongs to it, as far as the CDR says.
+    pub mapped: bool,
+    /// How many documents of the record it covers now, as the CDR counts
+    /// them for this user.
+    pub held: u64,
+}
+
+/// What a directive can cover by the meaning of the data.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct DataChoices {
+    /// The categories of the CDR's map in force.
+    pub categories: Vec<DataChoice>,
+    /// The sensitivities the access policy classifies data by.
+    pub sensitivities: Vec<DataChoice>,
+}
+
 impl DocumentKind {
     /// The kinds of `templates` with their count in `held`: the kinds the
     /// record holds first, each part by name.

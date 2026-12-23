@@ -5,7 +5,7 @@
 //! offers for the data it covers.
 //!
 //! A directive covers the whole record, single documents of it or kinds of
-//! document, each optionally narrowed to when they were stored, and names
+//! document, of a category of data or of a sensitivity, each optionally narrowed to when they were stored, and names
 //! everyone its kind binds or single parties. It carries whom it leaves out
 //! as an exception inside it, because a deny decides over any permit beside
 //! it (draft access control, The Decision Procedure). Every part names
@@ -32,6 +32,7 @@ use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
 use uuid::Uuid;
 
+use crate::cdr::access_coverage::DataCode;
 use crate::cdr::care_write::DEMOGRAPHIC;
 use crate::cdr::compositions::TEMPLATES;
 use crate::cdr::parties::PartyKind;
@@ -90,6 +91,29 @@ pub enum Covers {
     Documents(BTreeSet<Uuid>),
     /// Every document of these templates, later ones included.
     Kinds(BTreeSet<String>),
+    /// Every document of these categories of data, later ones included.
+    Categories(Vec<Term>),
+    /// Every document of these sensitivities, later ones included.
+    Sensitivities(Vec<Term>),
+}
+
+/// A code a data scope names, with its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Term {
+    /// The code.
+    pub code: DataCode,
+    /// Its text.
+    pub text: String,
+}
+
+impl Term {
+    /// The `DV_CODED_TEXT` this is.
+    fn coded(&self) -> DvCodedText {
+        DvCodedText {
+            value: self.text.clone(),
+            ..coded(&self.code.code, &self.code.system)
+        }
+    }
 }
 
 /// A party a directive names.
@@ -121,7 +145,7 @@ pub enum Unwritable {
     /// A period that ends before it starts.
     #[error("period")]
     Period,
-    /// No document or kind of document is chosen.
+    /// Nothing is chosen that the directive covers.
     #[error("covers")]
     Covers,
     /// An opt-out that names data or a party: it covers the whole record and
@@ -219,37 +243,55 @@ impl NewDirective<'_> {
     /// The data scope, `None` for the whole record.
     fn data(&self, zone: &TimeZone) -> Result<Option<NonEmptyVec<AccessDataScope>>, Unwritable> {
         let recorded = period(self.stored, zone)?;
-        let (objects, templates) = match &self.covers {
-            Covers::Record if recorded.is_none() => return Ok(None),
-            Covers::Record => (None, None),
-            Covers::Documents(documents) => (
-                Some(
-                    NonEmptyVec::new(documents.iter().copied().map(document).collect())
-                        .map_err(|_empty| Unwritable::Covers)?,
-                ),
-                None,
-            ),
-            Covers::Kinds(templates) => (
-                None,
-                Some(
-                    NonEmptyVec::new(templates.iter().cloned().collect())
-                        .map_err(|_empty| Unwritable::Covers)?,
-                ),
-            ),
+        if self.covers == Covers::Record && recorded.is_none() {
+            return Ok(None);
+        }
+        let scope = AccessDataScope {
+            recorded,
+            ..self.covers.scope()?
         };
-        Ok(NonEmptyVec::new(vec![AccessDataScope {
-            objects,
-            templates,
+        Ok(NonEmptyVec::new(vec![scope]).ok())
+    }
+}
+
+impl Covers {
+    /// The data scope that covers this, whenever the data were stored; one
+    /// for the whole record names nothing.
+    ///
+    /// # Errors
+    /// Returns [`Unwritable::Covers`] when nothing is chosen.
+    pub fn scope(&self) -> Result<AccessDataScope, Unwritable> {
+        let mut scope = AccessDataScope {
+            objects: None,
+            templates: None,
             archetypes: None,
             categories: None,
             sensitivities: None,
             confidentialities: None,
             origins: None,
             episodes: None,
-            recorded,
-        }])
-        .ok())
+            recorded: None,
+        };
+        match self {
+            Self::Record => {}
+            Self::Documents(uids) => {
+                scope.objects = Some(chosen(uids.iter().copied().map(document))?)
+            }
+            Self::Kinds(templates) => scope.templates = Some(chosen(templates.iter().cloned())?),
+            Self::Categories(terms) => {
+                scope.categories = Some(chosen(terms.iter().map(Term::coded))?)
+            }
+            Self::Sensitivities(terms) => {
+                scope.sensitivities = Some(chosen(terms.iter().map(Term::coded))?);
+            }
+        }
+        Ok(scope)
     }
+}
+
+/// The choices of `items`, at least one.
+fn chosen<T>(items: impl Iterator<Item = T>) -> Result<NonEmptyVec<T>, Unwritable> {
+    NonEmptyVec::new(items.collect()).map_err(|_empty| Unwritable::Covers)
 }
 
 /// The reference to the versioned composition `uid` of the record.
@@ -510,6 +552,46 @@ mod tests {
     }
 
     #[test]
+    fn a_category_and_a_sensitivity_carry_their_code_system_and_text() {
+        let term = |system: &str, code: &str, text: &str| Term {
+            code: DataCode {
+                system: system.to_owned(),
+                code: code.to_owned(),
+            },
+            text: text.to_owned(),
+        };
+        let written = |covers| {
+            let scopes = round_trip(&hidden(covers))
+                .data
+                .expect("a data scope")
+                .into_vec();
+            assert_eq!(1, scopes.len());
+            scopes[0].clone()
+        };
+        let category = written(Covers::Categories(vec![term(
+            "urn:example:categories",
+            "Laboratory-Reports",
+            "Laboratory-Reports",
+        )]));
+        let named = category.categories.expect("a category").into_vec();
+        assert_eq!("Laboratory-Reports", named[0].defining_code.code_string);
+        assert_eq!(
+            "urn:example:categories",
+            named[0].defining_code.terminology_id.value
+        );
+        assert!(category.sensitivities.is_none());
+        let sensitivity = written(Covers::Sensitivities(vec![term(
+            "HL7_Confidentiality",
+            "V",
+            "Mental health",
+        )]));
+        let named = sensitivity.sensitivities.expect("a sensitivity").into_vec();
+        assert_eq!("Mental health", named[0].value);
+        assert_eq!("V", named[0].defining_code.code_string);
+        assert!(sensitivity.categories.is_none());
+    }
+
+    #[test]
     fn the_whole_record_carries_no_scope() {
         assert!(round_trip(&hidden(Covers::Record)).data.is_none());
     }
@@ -528,6 +610,10 @@ mod tests {
         assert_eq!(
             Unwritable::Covers,
             refused(&|new| new.covers = Covers::Kinds(BTreeSet::new()))
+        );
+        assert_eq!(
+            Unwritable::Covers,
+            refused(&|new| new.covers = Covers::Categories(Vec::new()))
         );
         assert_eq!(Unwritable::Effect, refused(&|new| new.denies = false));
         assert_eq!(

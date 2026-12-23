@@ -5,7 +5,7 @@ import { useFormat } from '@ferrohealth/ui';
 
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
-import type { AccessDirective, ScopeFacet } from '@/types/view';
+import type { AccessDirective, DataChoice, ScopeFacet } from '@/types/view';
 
 /** The words a directive's row draws, shared by the access page and its edit form. */
 export function useDirectiveWords() {
@@ -25,6 +25,8 @@ export function useDirectiveWords() {
                 ]
                     .filter((bound) => bound !== null)
                     .join(', ');
+            case 'categories':
+                return `${t.facets.categories}: ${facet.values.map((one) => t.categories[one] ?? one).join(', ')}`;
             default:
                 return `${t.facets[facet.kind] ?? facet.kind}: ${facet.values.join(', ')}`;
         }
@@ -65,6 +67,8 @@ export function useDirectiveWords() {
         covers: (directive: AccessDirective) => scopes(directive.covers, t.wholeRecord),
         names,
         period,
+        /** A category by its name in the page's language, a sensitivity by the access policy's, else the code. */
+        data: (choice: Pick<DataChoice, 'code' | 'name'>) => choice.name ?? t.categories[choice.code] ?? choice.code,
         kind: (kind: string) => t.kinds[kind] ?? kind,
         effect: (effect: string) => t.effects[effect] ?? effect,
     };

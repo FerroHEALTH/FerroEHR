@@ -12,10 +12,17 @@ const kinds = [
     { id: 'notes.v1', name: 'Mental health note', held: 3 },
     { id: 'lab.v1', name: 'Laboratory report', held: 0 },
 ];
+const data = {
+    categories: [
+        { id: 'urn:a|Laboratory-Reports', code: 'Laboratory-Reports', name: null, mapped: true, held: 3 },
+        { id: 'urn:a|Medical-Imaging', code: 'Medical-Imaging', name: null, mapped: false, held: 0 },
+    ],
+    sensitivities: [{ id: 'urn:b|V', code: 'V', name: 'Mental health', mapped: true, held: 1 }],
+};
 const gp = { uid: 'p1', kind: 'PERSON', name: 'GP Lou Sample' };
 
 function Said({ stored, rows }: Readonly<{ stored: AccessDirective[]; rows: DirectiveRow[] }>) {
-    const { changes, hides } = useConsequences(documents, kinds)(stored, rows);
+    const { changes, hides } = useConsequences(documents, kinds, data)(stored, rows);
     return (
         <p>
             {changes.map((one) => `${one.name}: ${one.lines.join(' ')}`).join(' ')} hides={String(hides)}
@@ -51,8 +58,25 @@ describe('the summary before the settings are committed', () => {
     });
 
     it('warns that a kind the record holds none of hides nothing yet', () => {
-        expect(said([{ ...hidden, kinds: ['lab.v1'] }])).toContain('This record holds none of these documents now');
-        expect(said([hidden])).not.toContain('holds none');
+        expect(said([{ ...hidden, kinds: ['lab.v1'] }])).toContain(
+            'There is none that this covers now. It covers what is added later.',
+        );
+        expect(said([hidden])).not.toContain('none that this covers');
+    });
+
+    it('names a category in words and a sensitivity as the access policy does, each with its count', () => {
+        expect(
+            said([{ ...hidden, covers: 'categories', kinds: [], categories: ['urn:a|Laboratory-Reports'] }]),
+        ).toContain('no longer sees every document of these categories: Laboratory and other test results (3 now).');
+        expect(said([{ ...hidden, covers: 'sensitivities', kinds: [], sensitivities: ['urn:b|V'] }])).toContain(
+            'every document the access policy marks as: Mental health (1 now)',
+        );
+    });
+
+    it('never says that the person has no such documents', () => {
+        const text = said([{ ...hidden, covers: 'categories', kinds: [], categories: ['urn:a|Medical-Imaging'] }]);
+        expect(text).toContain('There is none that this covers now.');
+        expect(text).not.toMatch(/record holds none|no such|has no/);
     });
 
     it('never calls a refusal hidden', () => {

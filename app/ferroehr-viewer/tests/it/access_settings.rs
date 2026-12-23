@@ -728,3 +728,199 @@ async fn a_stored_exception_and_its_period_are_drawn() {
             "party",
         );
 }
+
+/// The code system of the invented category map.
+const CATEGORIES: &str = "urn:example:categories";
+
+/// Mounts the CDR's category map and its access policy with one classification.
+async fn serve_categories(viewer: &Viewer) {
+    let extensions = "/ferroehr/rest/extensions/v1";
+    let answer = |body: serde_json::Value| ResponseTemplate::new(200).set_body_json(body);
+    let term = |system: &str, code: &str| {
+        json!({ "_type": "DV_CODED_TEXT", "value": code, "defining_code": {
+            "_type": "CODE_PHRASE", "code_string": code,
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": system } } })
+    };
+    Mock::given(method("GET"))
+        .and(path(format!("{extensions}/access/categories")))
+        .respond_with(answer(json!({
+            "version": 1, "source": "declared", "unmapped_templates": [],
+            "categories": [
+                { "system": CATEGORIES, "code": "Laboratory-Reports", "templates": ["lab.v1"],
+                  "archetypes": [], "stored_templates": ["lab.v1"] },
+                { "system": CATEGORIES, "code": "Medical-Imaging", "templates": [],
+                  "archetypes": [], "stored_templates": [] },
+            ],
+        })))
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("{extensions}/admin/access_policy")))
+        .respond_with(answer(json!({
+            "_type": "ACCESS_POLICY",
+            "name": { "_type": "DV_TEXT", "value": "Example policy" },
+            "archetype_node_id": "openEHR-EHR-ACCESS_POLICY.controller.v1",
+            "controller": { "_type": "PARTY_REF", "namespace": "demographic", "type": "ORGANISATION",
+                "id": { "_type": "HIER_OBJECT_ID", "value": "0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f01" } },
+            "classifications": [{
+                "_type": "ACCESS_CLASSIFICATION",
+                "name": { "_type": "DV_TEXT", "value": "Mental health" },
+                "archetype_node_id": "at0002",
+                "data": { "_type": "ACCESS_DATA_SCOPE", "templates": ["notes.v1"] },
+                "sensitivities": [term("HL7_Confidentiality", "V")],
+            }],
+            "care_relationship_required": true,
+            "purpose_required": false,
+        })))
+        .with_priority(10)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// Mounts a coverage read that answers `each`.
+async fn serve_coverage(viewer: &Viewer, each: &[u64]) {
+    Mock::given(method("POST"))
+        .and(path(format!("{}/coverage", access_path())))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "compositions": 12, "each": each, "together": 4,
+        })))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+#[tokio::test]
+async fn the_edit_page_offers_each_category_and_sensitivity_with_what_it_covers_now() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    serve_categories(&viewer).await;
+    serve_coverage(&viewer, &[4, 0, 1]).await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/access/edit"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("data.state", "read")
+        .has_count("data.value.categories", 2)
+        .equals(
+            "data.value.categories.0.id",
+            format!("{CATEGORIES}|Laboratory-Reports"),
+        )
+        .equals("data.value.categories.0.held", 4)
+        .equals("data.value.categories.0.mapped", true)
+        .equals("data.value.categories.1.held", 0)
+        .equals("data.value.categories.1.mapped", false)
+        .has_count("data.value.sensitivities", 1)
+        .equals("data.value.sensitivities.0.name", "Mental health")
+        .equals("data.value.sensitivities.0.held", 1);
+    let received = viewer.cdr.received_requests().await.unwrap_or_default();
+    let asked = received
+        .iter()
+        .find(|request| request.url.path().ends_with("/coverage"))
+        .expect("the coverage read");
+    let asked: serde_json::Value = serde_json::from_slice(&asked.body).expect("JSON");
+    assert_eq!(
+        "Medical-Imaging",
+        asked["scopes"][1]["categories"][0]["defining_code"]["code_string"]
+    );
+    assert_eq!(
+        "V",
+        asked["scopes"][2]["sensitivities"][0]["defining_code"]["code_string"]
+    );
+}
+
+#[tokio::test]
+async fn a_policy_the_user_may_not_read_offers_no_sensitivity() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    Mock::given(method("GET"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/access_policy"))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+    serve_categories(&viewer).await;
+    serve_coverage(&viewer, &[4, 0]).await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/access/edit"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .has_count("data.value.categories", 2)
+        .has_count("data.value.sensitivities", 0);
+}
+
+/// A restriction of the invented record on the scope `scope`.
+fn restricting(scope: serde_json::Value) -> Edit {
+    let mut row = added("restriction", "deny");
+    row.scope = scope;
+    Edit {
+        version: VERSION,
+        directives: vec![row],
+        reason: "Patient asked",
+    }
+}
+
+#[tokio::test]
+async fn a_category_is_written_by_its_code_and_a_warning_of_the_cdr_is_told() {
+    for (warned, notice) in [
+        (None, "accessSaved"),
+        (Some("directives[0]"), "accessSavedCoversNone"),
+    ] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve_current(&viewer).await;
+        serve_categories(&viewer).await;
+        let saved = ResponseTemplate::new(204);
+        Mock::given(method("PUT"))
+            .and(path(access_path()))
+            .and(body_string_contains(CATEGORIES))
+            .and(body_string_contains("Laboratory-Reports"))
+            .respond_with(match warned {
+                Some(named) => saved.insert_header("covers-nothing", named),
+                None => saved,
+            })
+            .expect(1)
+            .mount(&viewer.cdr)
+            .await;
+        let edit = restricting(json!({
+            "covers": "categories",
+            "categories": [format!("{CATEGORIES}|Laboratory-Reports")],
+        }));
+        let answer = put(&viewer, &session, &edit).await;
+        answer.assert_redirect_to(format!("/patients/{EHR}/access"));
+        answer.assert_session_has("notice", notice);
+    }
+}
+
+#[tokio::test]
+async fn a_category_the_cdr_does_not_name_is_refused_on_the_form() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    serve_categories(&viewer).await;
+    for (scope, message) in [
+        (
+            json!({ "covers": "categories", "categories": ["urn:example:categories|Mental-Health"] }),
+            "gone",
+        ),
+        (
+            json!({ "covers": "sensitivities", "sensitivities": ["HL7_Confidentiality|R"] }),
+            "gone",
+        ),
+        (
+            json!({ "covers": "categories", "categories": [] }),
+            "covers",
+        ),
+    ] {
+        put(&viewer, &session, &restricting(scope))
+            .await
+            .assert_invalid_messages(&[("directives", message)]);
+    }
+}
