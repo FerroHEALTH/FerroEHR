@@ -119,6 +119,7 @@ export function PartyPicker({
                                 onClick={() => {
                                     onChoose(party);
                                     setFound(null);
+                                    setTerm('');
                                 }}
                             >
                                 {describe(party)}
