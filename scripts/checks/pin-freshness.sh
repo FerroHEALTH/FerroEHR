@@ -50,6 +50,8 @@ ferrosmart	FerroSMART	ferrosmart-v
 ferroterm	FerroTERM	v
 ferroterm-console	FerroTERM	v
 ferroterm-sync	FerroTERM	v"
+# A product image pin more releases behind than this is priority High.
+readonly MAX_BEHIND=2
 readonly GHCR_INDEX='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json'
 
 # family_pins FILE...: one "image<TAB>tag<TAB>digest<TAB>files<TAB>held reason"
@@ -89,14 +91,28 @@ family_newest() {
     }' | sort -V | tail -n 1
 }
 
+# family_behind PREFIX PINNED: how many of the release tags on stdin that read
+# PREFIX followed by a dotted version are newer than the version PINNED.
+family_behind() {
+  local prefix="$1" pinned="$2"
+  { printf '%s%s\n' "$prefix" "$pinned"; cat; } | awk -v prefix="$prefix" '
+    index($0, prefix) == 1 {
+      version = substr($0, length(prefix) + 1)
+      if (version ~ /^[0-9]+(\.[0-9]+)*$/) print version
+    }' | sort -uV | awk -v pinned="$pinned" 'found { n++ } $0 == pinned { found = 1 } END { print n + 0 }'
+}
+
 # family_verdict IMAGE PINNED_TAG PINNED_DIGEST FILES HELD REPO RELEASE_TAG
-# VERSION DIGEST: the line one product image pin gets against the latest
+# VERSION DIGEST BEHIND: the line one product image pin gets against the latest
 # release of REPO, tagged RELEASE_TAG for VERSION, whose image index GHCR
 # serves at DIGEST. A pin at the latest version and digest is current; a pin
 # behind it is STALE, or HELD when its line records a reason.
 family_verdict() {
   local image="$1" pinned_tag="$2" pinned_digest="$3" files="$4" held="$5"
-  local repo="$6" release_tag="$7" version="$8" digest="$9"
+  local repo="$6" release_tag="$7" version="$8" digest="$9" behind="${10}" priority=""
+  # More than two releases behind, a stack runs faults the product corrected
+  # long ago: such a pin is current-focus work. Our own design.
+  [[ "$behind" -le "$MAX_BEHIND" ]] || priority=", priority High"
   local release="https://github.com/FerroHEALTH/$repo/releases/tag/$release_tag"
   if [[ "$pinned_tag" = "$version" && "$pinned_digest" = "$digest" ]]; then
     printf 'current    ghcr.io/ferrohealth/%s %s (%s %s; %s)\n' "$image" "$pinned_tag" "$repo" "$release_tag" "$files"
@@ -107,8 +123,8 @@ family_verdict() {
     printf 'STALE      ghcr.io/ferrohealth/%s: pinned %s@%s in %s, but GHCR serves the index of %s at %s now (%s)\n' \
       "$image" "$pinned_tag" "$pinned_digest" "$files" "$version" "$digest" "$release"
   else
-    printf 'STALE      ghcr.io/ferrohealth/%s: pinned %s in %s, latest release %s %s (%s) at %s@%s; check the Upgrade notes, Changed and Removed sections of every %s release after %s for configuration the pin moves with (https://github.com/FerroHEALTH/%s/releases)\n' \
-      "$image" "$pinned_tag" "$files" "$repo" "$release_tag" "$release" "$version" "$digest" "$repo" "$pinned_tag" "$repo"
+    printf 'STALE      ghcr.io/ferrohealth/%s: pinned %s in %s, latest release %s %s, %s release(s) behind%s (%s) at %s@%s; check the Upgrade notes, Changed and Removed sections of every %s release after %s for configuration the pin moves with (https://github.com/FerroHEALTH/%s/releases)\n' \
+      "$image" "$pinned_tag" "$files" "$repo" "$release_tag" "$behind" "$priority" "$release" "$version" "$digest" "$repo" "$pinned_tag" "$repo"
   fi
 }
 
@@ -168,7 +184,8 @@ family_check() {
         "$image" "$tag" "$files" "$repo" "$prefix" "$version"
       continue
     fi
-    line="$(family_verdict "$image" "$tag" "$digest" "$files" "$held" "$repo" "$prefix$version" "$version" "$newest")"
+    line="$(family_verdict "$image" "$tag" "$digest" "$files" "$held" "$repo" "$prefix$version" "$version" "$newest" \
+      "$(family_behind "$prefix" "$tag" <<< "$tags")")"
     printf '%s\n' "$line"
     [[ "$line" != STALE* ]] || stale=1
   done <<< "$pins"
@@ -369,16 +386,24 @@ self_test() {
   expect "0.0.10" "$got" "the newest stable release of a v-tagged product"
   got="$(printf '%s\n' ferrohealth-smart-v0.33.1 ferrosmart-v0.3.0 ferrosmart-v0.2.0 | family_newest ferrosmart-v)"
   expect "0.3.0" "$got" "the newest server release among crate releases"
-  got="$(family_verdict ferroterm 0.4.7 "$d1" f "" FerroTERM v0.4.7 0.4.7 "$d1" | cut -c1-10)"
+  got="$(family_verdict ferroterm 0.4.7 "$d1" f "" FerroTERM v0.4.7 0.4.7 "$d1" 0 | cut -c1-10)"
   expect "current   " "$got" "a pin at the latest release and digest"
-  got="$(family_verdict ferroterm 0.4.7 "$d1" f "" FerroTERM v0.4.7 0.4.7 "$d2" | cut -c1-10)"
+  got="$(family_verdict ferroterm 0.4.7 "$d1" f "" FerroTERM v0.4.7 0.4.7 "$d2" 0 | cut -c1-10)"
   expect "STALE     " "$got" "a pin whose tag now serves another digest"
-  got="$(family_verdict ferroterm 0.4.2 "$d1" f "" FerroTERM v0.4.7 0.4.7 "$d2")"
+  got="$(printf '%s\n' v0.0.9 v0.0.10 v0.0.12-rc1 v0.0.11 v0.0.8 | family_behind v 0.0.9)"
+  expect 2 "$got" "the releases newer than a pin"
+  got="$(printf '%s\n' v0.0.9 v0.0.10 | family_behind v 0.0.7)"
+  expect 2 "$got" "the releases newer than a pin whose own release is gone"
+  got="$(family_verdict ferroterm 0.4.5 "$d1" f "" FerroTERM v0.4.7 0.4.7 "$d2" 2)"
+  case "$got" in *"2 release(s) behind ("*) ;; *) expect "no priority" "$got" "a pin two releases behind" ;; esac
+  got="$(family_verdict ferroterm 0.4.4 "$d1" f "" FerroTERM v0.4.7 0.4.7 "$d2" 3)"
+  case "$got" in *"3 release(s) behind, priority High ("*) ;; *) expect "priority High" "$got" "a pin three releases behind" ;; esac
+  got="$(family_verdict ferroterm 0.4.2 "$d1" f "" FerroTERM v0.4.7 0.4.7 "$d2" 5)"
   case "$got" in
-    "STALE      ghcr.io/ferrohealth/ferroterm: pinned 0.4.2 in f, latest release FerroTERM v0.4.7 "*"Upgrade notes"*) ;;
+    "STALE      ghcr.io/ferrohealth/ferroterm: pinned 0.4.2 in f, latest release FerroTERM v0.4.7, 5 release(s) behind"*"Upgrade notes"*) ;;
     *) expect "a STALE line naming the release and the upgrade notes" "$got" "a pin behind the latest release" ;;
   esac
-  got="$(family_verdict ferroterm 0.4.2 "$d1" f "a reason" FerroTERM v0.4.7 0.4.7 "$d2" | cut -c1-10)"
+  got="$(family_verdict ferroterm 0.4.2 "$d1" f "a reason" FerroTERM v0.4.7 0.4.7 "$d2" 5 | cut -c1-10)"
   expect "HELD      " "$got" "a held pin behind the latest release"
   for source in "${FAMILY_SOURCES[@]}"; do
     got="$(family_pins "$source" | wc -l | tr -d ' ')"
