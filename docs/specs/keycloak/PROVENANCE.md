@@ -1,16 +1,16 @@
-# Provenance: Keycloak 26.8.2 documentation (excerpt)
+# Provenance: Keycloak 26.8.3 documentation (excerpt)
 
 - Source: <https://github.com/keycloak/keycloak>, the AsciiDoc sources of the Server
   Administration Guide (`docs/documentation/server_admin/topics/`), the Securing Applications guide
   (`docs/guides/securing-apps/`) and the release notes (`docs/documentation/release_notes/topics/`)
-- Version: Keycloak 26.8.2, the newest 26.x release when retrieved; tag
-  `26.8.2` resolves to commit `e514445f9dcdabc5bdcf67cab56c1e49655de067` (2026-11-05T15:27:24Z), which the
+- Version: Keycloak 26.8.3, the newest 26.x release when retrieved; tag
+  `26.8.3` resolves to commit `877a59c2b810b774b743818e805d132983803b0c` (2026-12-15T15:12:02Z), which the
   script fetches, each file checked against the sha256 below
-- Retrieved: 2026-11-05
+- Retrieved: 2026-12-23
 - Upstream licence: Apache License 2.0, the repository's `LICENSE.txt`,
   vendored beside this file. The guide's own licence chapter,
   `docs/documentation/server_admin/topics/License.adoc`, also vendored, reads: "Keycloak codebase is
-  distributed under the ASL 2.0 license." Read 2026-11-05.
+  distributed under the ASL 2.0 license." Read 2026-12-23.
 - Layout: the upstream paths, unchanged. Text only: the figures the sections
   reference under `docs/documentation/server_admin/images/` and
   `docs/guides/images/` are not taken; fetch them from the repository at
@@ -26,11 +26,11 @@
 | `docs/documentation/release_notes/topics/26_8_0.adoc` | `651b61584ac2e9d92aca48211af99c8b4040a4d7b03d803d774a3bd731665051` |
 | `docs/guides/securing-apps/token-exchange.adoc` | `99d6d660675f2d4d35cbdc0825ffab7f5aeeb39d970c580340b1d472a72d7afa` |
 | `docs/documentation/server_admin/topics/assembly-managing-scim.adoc` | `44adf4d081429aaae0b4874380e52bfd7900e906e8b8ef903dce2269f8d39474` |
-| `docs/documentation/server_admin/topics/scim/accessing-endpoints.adoc` | `16d240d0a6731e9b4f139b54e1e817b41f69ffa3dc3e07abb22b6e127ff7d257` |
+| `docs/documentation/server_admin/topics/scim/accessing-endpoints.adoc` | `20f3f9f2675245ba93e0b468947f7446f1f58132c8ed6379c3f8a6e99d0e5d56` |
 | `docs/documentation/server_admin/topics/scim/accessing-service-config.adoc` | `872c5af7242095431e023527fa23b0f9648b319129942f651c079386a075a1df` |
 | `docs/documentation/server_admin/topics/scim/admin-resource-protection.adoc` | `19d5b1b420b2f7cd87a2b8f43d4e52d93c2e7d49d00a617ab312f6182f17501d` |
 | `docs/documentation/server_admin/topics/scim/enabling-scim.adoc` | `e087c0c2c0891eaa2086701ff4abb48e63a8f4e40996b57d8837adab2ad411a9` |
-| `docs/documentation/server_admin/topics/scim/filtering-resources.adoc` | `03b963c5d958a7bfa585122e8173bdf173489fac3e9cb4c20512a128e3129644` |
+| `docs/documentation/server_admin/topics/scim/filtering-resources.adoc` | `2ee3df8dfe39df3e47e7e185dbbdd0420ab164c31444c4a308c57528fbb46d4d` |
 | `docs/documentation/server_admin/topics/scim/intro.adoc` | `9f25f9f1e1f948965c81910af57fb2a11e4bc9b44bb2e360a9e5141227d0b830` |
 | `docs/documentation/server_admin/topics/scim/managing-groups.adoc` | `c2692720465aa7bdc9acb042c64e7cacb46ebe0c0e5f088e21af9f520ce47a44` |
 | `docs/documentation/server_admin/topics/scim/managing-schema-extensions.adoc` | `bf16a9ca9547cd5d4b70b7a120ce0d8b4eb4d0aafaf87f5f4801c17149eae8e7` |
@@ -42,7 +42,7 @@
 | `docs/documentation/server_admin/topics/users/proc-enabling-user-registration.adoc` | `e4f1e2d74ea2708dbb237eab8a82c3805ccf827c5d80b098cb349a356797694e` |
 | `docs/documentation/server_admin/topics/users/con-user-impersonation.adoc` | `261e7a7207910f9759c1b57d57b89019763eb3400d7d822195e8a2774fbe9e34` |
 | `docs/documentation/server_admin/topics/identity-broker/overview.adoc` | `3aacdef256bbd82cc9964512a6353cc1f97541299b2e6e02e543246e3dc56356` |
-| `docs/documentation/server_admin/topics/identity-broker/saml.adoc` | `74d027736077bee4ba103c7ba3a476a3a016347ea1aa8bda2262e8189efe97f2` |
+| `docs/documentation/server_admin/topics/identity-broker/saml.adoc` | `74e00b77bd35c198ec25802ee0ea479b1f095b3185b3e0cc898a290771f6badb` |
 | `docs/documentation/server_admin/topics/identity-broker/first-login-flow.adoc` | `1e7d08c9e4d1373b92f3cf8eae1d087760fb0603b6d2411caa30d72d18fd6c3a` |
 | `docs/documentation/server_admin/topics/identity-broker/mappers.adoc` | `dc40786affd3dad049a6ab116317ad5dcbd536db3a4a5791e827874ede9247e9` |
 | `docs/documentation/server_admin/topics/clients/oidc/con-audience.adoc` | `ff9f6c0adf79a2b16f94daac4596f1ed0aa67bae1bf4da6e55703df818882225` |

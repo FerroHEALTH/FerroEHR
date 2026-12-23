@@ -39,6 +39,9 @@ pub fn web(route: &mut Router) {
         handlers::access_review::routes(route);
         handlers::access_settings::routes(route);
         handlers::aql::routes(route);
+        handlers::archetype::routes(route);
+        handlers::archetype_upload::routes(route);
+        handlers::archetypes::routes(route);
         handlers::audit::routes(route);
         handlers::build::routes(route);
         handlers::care::routes(route);
@@ -74,6 +77,7 @@ pub fn web(route: &mut Router) {
         handlers::tags::routes(route);
         handlers::template::routes(route);
         handlers::template_compositions::routes(route);
+        handlers::template_upload::routes(route);
         handlers::templates::routes(route);
         handlers::your_access::routes(route);
     });

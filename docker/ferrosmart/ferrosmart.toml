@@ -7,7 +7,7 @@
 # provider for login only. The upstream overlay beside it names the provider
 # (docker-compose.ferrosmart-keycloak.yml, docker-compose.ferrosmart-zitadel.yml).
 # FerroSMART's own documentation is the reference for every key:
-# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.13.0/docs/architecture.md#1310-the-configuration
+# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.22.0/docs/architecture.md#1310-the-configuration
 
 [server]
 # FerroSMART shares the issuer's network namespace with FerroEHR, which holds
@@ -23,6 +23,13 @@ issuer = "http://localhost:8280"
 # A deployment in the EU keeps the substantial floor and maps its provider's
 # values under [ferrosmart.upstream.assurance] (§13.28).
 assurance_minimum = "none"
+
+# The console draws every page a person decides on, and FerroSMART refuses to
+# start without this table (§13.34). The browser and FerroSMART name it by one
+# URL.
+[ferrosmart.interaction]
+url = "http://localhost:8281/interaction"
+client_id = "ferrosmart-console"
 
 [ferrosmart.database]
 url_file = "/run/secrets/ferrosmart_database_url"

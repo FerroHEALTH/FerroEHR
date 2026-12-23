@@ -91,9 +91,7 @@ function Rail({
     return (
         <Card>
             <CardHeader>
-                <CardTitle>
-                    <h2>{title}</h2>
-                </CardTitle>
+                <CardTitle>{title}</CardTitle>
                 {line ? <CardDescription>{line}</CardDescription> : null}
                 {all ? (
                     <CardAction>
@@ -198,9 +196,7 @@ export default function RecordSummary({
                         />
                         <Card className="min-w-0">
                             <CardHeader>
-                                <CardTitle>
-                                    <h2>{t.recent}</h2>
-                                </CardTitle>
+                                <CardTitle>{t.recent}</CardTitle>
                                 {record.state === 'read' ? (
                                     <CardAction>
                                         <Link

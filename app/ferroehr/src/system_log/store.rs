@@ -25,7 +25,6 @@
               FHIR Feed an already-rendered FHIR document; the ITI-81 page is typed (#5716)"
 )]
 
-#[cfg(feature = "fhir")]
 use std::collections::BTreeMap;
 use std::sync::Arc;
 #[cfg(feature = "fhir")]
@@ -201,6 +200,8 @@ pub struct AuditStore {
     /// The sinks that deliver from this store, so each record chained is
     /// owed to them.
     owed: Owed,
+    /// Where each configured sink delivers.
+    destinations: Arc<BTreeMap<delivery::Sink, delivery::status::Destination>>,
     /// The policies the records this store writes are rendered under.
     writing: Arc<Writers>,
     /// The policies of the records this store has read.
@@ -243,6 +244,7 @@ impl AuditStore {
         AuditStore {
             pool,
             owed: Owed::default(),
+            destinations: Arc::default(),
             writing: Arc::new(Writers::new(RenderPolicy::default())),
             #[cfg(feature = "fhir")]
             policies: Arc::new(Mutex::new(BTreeMap::new())),
@@ -286,6 +288,27 @@ impl AuditStore {
     pub fn with_syslog(mut self, owed: bool) -> Self {
         self.owed.syslog = owed;
         self
+    }
+
+    /// This store naming where each configured sink delivers, for the
+    /// operator's view.
+    #[must_use]
+    pub fn with_destinations(
+        mut self,
+        destinations: BTreeMap<delivery::Sink, delivery::status::Destination>,
+    ) -> Self {
+        self.destinations = Arc::new(destinations);
+        self
+    }
+
+    /// How long the access policy in force keeps a record, an ISO 8601
+    /// duration; `None` when it is kept without end.
+    fn local_retention(&self) -> Option<String> {
+        use crate::system_log::config::Retention;
+        match self.writing.current().policy.retention.period {
+            Retention::Forever => None,
+            period => Some(period.describe()),
+        }
     }
 
     /// The sinks that deliver from this store.

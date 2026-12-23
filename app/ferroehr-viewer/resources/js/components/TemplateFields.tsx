@@ -246,6 +246,7 @@ function TemplateField({
         const code = errors[`values.${input.key}`];
         return code ? (t.valueErrors[code] ?? code) : undefined;
     };
+    // One run of text inside the label, whose parts would else wrap as blocks beside each other.
     const label = (
         <>
             {field.label}
@@ -278,7 +279,9 @@ function TemplateField({
         const error = errorOf(pair.magnitude) ?? errorOf(pair.unit);
         return (
             <Field data-invalid={error ? true : undefined}>
-                <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                <FieldLabel htmlFor={id}>
+                    <span>{label}</span>
+                </FieldLabel>
                 {statusSelect}
                 <div className="grid grid-cols-[1fr_7.5rem] items-center gap-2">
                     <Control
@@ -317,13 +320,15 @@ function TemplateField({
                 return (
                     <Field key={input.key} data-invalid={error ? true : undefined}>
                         <FieldLabel htmlFor={inputId}>
-                            {label}
-                            {field.inputs.length > 1 && input.suffix ? (
-                                <span className="text-muted-foreground font-normal">
-                                    {' '}
-                                    ({t.suffixes[input.suffix] ?? input.suffix})
-                                </span>
-                            ) : null}
+                            <span>
+                                {label}
+                                {field.inputs.length > 1 && input.suffix ? (
+                                    <span className="text-muted-foreground font-normal">
+                                        {' '}
+                                        ({t.suffixes[input.suffix] ?? input.suffix})
+                                    </span>
+                                ) : null}
+                            </span>
                         </FieldLabel>
                         {index === 0 ? statusSelect : null}
                         <Control
@@ -365,7 +370,9 @@ export function TemplateFields({
             {form.groups.map((group, groupIndex) => (
                 <Card key={`${group.name}-${groupIndex}`}>
                     <CardHeader className="flex flex-row flex-wrap items-baseline gap-2">
-                        <CardTitle className="mr-auto">{group.name}</CardTitle>
+                        <CardTitle level={3} className="mr-auto">
+                            {group.name}
+                        </CardTitle>
                         {group.archetype ? (
                             <span className="text-muted-foreground font-mono text-xs">{group.archetype}</span>
                         ) : null}

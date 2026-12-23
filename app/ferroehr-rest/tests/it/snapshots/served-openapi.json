@@ -1736,7 +1736,7 @@
         "operationId": "admin_audit_delivery",
         "responses": {
           "200": {
-            "description": "`cursors`: each sink's cursor of each log (`system`, `access_log`) with its `through_id`, how many records it is `behind`, and whether the configuration names the sink (`configured`); `parked`: the records a sink parked, oldest first, at most 1000, each with its `reason` (`unrenderable`, `refused`, `reaped`, `tombstoned`), `parked_at` and whether a `retry` is asked.",
+            "description": "`sinks`: each sink (`fhir_feed`, `syslog`) with its `format` (`fhir_r4`, `dicom_syslog`), its `destination` (`host`, `port` and `client_certificate_expires_at`), how many records it `delivered_today` (since midnight UTC), its `last_delivered_at`, how many it is `behind` and when the oldest of them was recorded (`oldest_waiting_at`), how many it `parked`, and its `last_error` while it cannot deliver: a `class` (`connection`, `tls_handshake`, `timeout`, `write`, `not_sent`, `credentials`, or `status` with the HTTP `status`) and `at`. `local_retention`: how long the local copy of a record is kept, an ISO 8601 duration, `null` without end. `cursors`: each sink's cursor of each log (`system`, `access_log`) with its `through_id`, how many records it is `behind`, and whether the configuration names the sink (`configured`); `parked`: the records a sink parked, oldest first, at most 1000, each with its `reason` (`unrenderable`, `refused`, `reaped`, `tombstoned`), `parked_at` and whether a `retry` is asked.",
             "content": {
               "application/json": {
                 "schema": {}
@@ -1960,10 +1960,10 @@
         "tags": [
           "admin-audit-delivery"
         ],
-        "summary": "Ask a sink to deliver a parked record again\n(`POST /admin/audit-delivery/retry`). **Our own extension.**",
+        "summary": "Ask a sink to deliver a parked record again, or every sink to deliver\nevery parked record again (`POST /admin/audit-delivery/retry`). **Our\nown extension.**",
         "operationId": "admin_retry_parked_audit_record",
         "requestBody": {
-          "description": "`{ \"sink\": …, \"chain\": …, \"record_id\": … }`: the sink (`fhir_feed`, `syslog`), the log (`system`, `access_log`) and the record's id in it.",
+          "description": "`{ \"sink\": …, \"chain\": …, \"record_id\": … }`: the sink (`fhir_feed`, `syslog`), the log (`system`, `access_log`) and the record's id in it. Or `{ \"all\": true }`: every parked record of every sink.",
           "content": {
             "application/json": {
               "schema": {},
@@ -1977,6 +1977,14 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "`all` was asked: `retried`, how many records are offered again. A record retention removed first (`reaped`, `tombstoned`) has nothing left to deliver and stays parked.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
           "204": {
             "description": "The sink offers the record before the next record past its cursor; delivered, it leaves the parked set, refused again, it stays parked."
           },

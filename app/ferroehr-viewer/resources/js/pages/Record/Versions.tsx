@@ -58,9 +58,7 @@ function Changes({ version, previous }: Readonly<{ version: ShownVersion; previo
     return (
         <Card className="min-w-0">
             <CardHeader>
-                <CardTitle>
-                    <h2>{fill(t.changes, { from: number - 1, to: number })}</h2>
-                </CardTitle>
+                <CardTitle>{fill(t.changes, { from: number - 1, to: number })}</CardTitle>
                 <CardDescription>{fill(t.tally, { added, removed })}</CardDescription>
             </CardHeader>
             <CardContent>
@@ -229,9 +227,7 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                         <Changes version={version.value} previous={previous} />
                         <Card className="self-start">
                             <CardHeader>
-                                <CardTitle>
-                                    <h2>{fill(t.envelope, { number: version.value.number ?? '' })}</h2>
-                                </CardTitle>
+                                <CardTitle>{fill(t.envelope, { number: version.value.number ?? '' })}</CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <DefinitionList

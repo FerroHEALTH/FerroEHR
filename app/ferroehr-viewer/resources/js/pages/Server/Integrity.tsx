@@ -146,9 +146,7 @@ export default function Integrity({ report }: Readonly<Props>) {
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
                     <Card>
                         <CardHeader>
-                            <CardTitle>
-                                <h2>{t.scope}</h2>
-                            </CardTitle>
+                            <CardTitle>{t.scope}</CardTitle>
                         </CardHeader>
                         <CardContent>
                             <form
@@ -196,9 +194,7 @@ export default function Integrity({ report }: Readonly<Props>) {
                     </Card>
                     <Card>
                         <CardHeader>
-                            <CardTitle>
-                                <h2>{t.result}</h2>
-                            </CardTitle>
+                            <CardTitle>{t.result}</CardTitle>
                         </CardHeader>
                         <CardContent>
                             {report === null ? (
