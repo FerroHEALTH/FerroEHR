@@ -24,3 +24,9 @@ export const composition = {
     unnamed: 'Unnamed',
     edit: 'Edit as a new version',
 };
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        composition: typeof composition;
+    }
+}

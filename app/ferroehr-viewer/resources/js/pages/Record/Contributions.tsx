@@ -19,7 +19,32 @@ import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { ContributionRow, ContributionWindow, Committing, Part, PatientRow } from '@/types/view';
+import type { Part, PatientRow } from '@/types/view';
+
+/** What one committed version is (`views::contributions::Committing`). */
+type Committing =
+    | { kind: 'composition'; name: string | null }
+    | { kind: 'ehrStatus' | 'ehrAccess' | 'directory' }
+    | { kind: 'other'; name: string };
+
+/** One contribution of a record (`views::contributions::Row`). */
+type ContributionRow = {
+    uid: string;
+    committed: string;
+    committer: string | null;
+    byPerson: boolean;
+    change: string;
+    versions: Part<Committing[]>;
+};
+
+/** The contributions of a window of days (`views::contributions::Window`). */
+type ContributionWindow = {
+    days: number;
+    from: string;
+    rows: ContributionRow[];
+    capped: boolean;
+    total: number;
+};
 
 /** The page's props (`handlers::contributions::index`). */
 type Props = {

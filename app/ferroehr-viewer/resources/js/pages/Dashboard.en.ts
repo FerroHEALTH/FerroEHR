@@ -43,3 +43,17 @@ export const dashboard = {
     serverRestApi: 'ITS-REST',
     up: 'Up',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    dashboard: 'Overview',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        dashboard: typeof dashboard;
+    }
+    interface PageNav {
+        dashboard: string;
+    }
+}

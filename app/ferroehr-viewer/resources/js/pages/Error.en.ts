@@ -11,3 +11,9 @@ export const error = {
     unavailableLine: 'The viewer could not reach the CDR. Try again in a moment.',
     back: 'Back to the overview',
 };
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        error: typeof error;
+    }
+}

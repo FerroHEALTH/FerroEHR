@@ -46,3 +46,17 @@ export const help = {
         aql: 'AQL reference',
     },
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    help: 'Help',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        help: typeof help;
+    }
+    interface PageNav {
+        help: string;
+    }
+}
