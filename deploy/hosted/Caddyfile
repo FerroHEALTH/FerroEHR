@@ -11,6 +11,14 @@
 # everything else. launch.ferrohealth.eu is the SMART on openEHR launcher
 # (#7452), its own compose project on the box, reached on the shared network.
 
+{
+	# There is no access log, and Caddy's own log leaves out the lines of a
+	# failed request: they name its address, which can name a record.
+	log default {
+		exclude http.log http.handlers
+	}
+}
+
 # The response headers every site of the box sends.
 (security_headers) {
 	header {
