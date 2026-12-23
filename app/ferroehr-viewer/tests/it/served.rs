@@ -29,6 +29,10 @@ fn document() -> PathBuf {
 }
 
 /// The part of an OpenAPI document that names its operations.
+#[expect(
+    clippy::zero_sized_map_values,
+    reason = "serde reads a JSON object as a map, never as a set"
+)]
 #[derive(serde::Deserialize)]
 struct Document {
     paths: BTreeMap<String, BTreeMap<String, IgnoredAny>>,
@@ -104,9 +108,9 @@ impl Served {
 /// Fails the case whose viewer asks `cdr` for an address the CDR does not
 /// serve. Mounted before every other answer, at the first priority.
 pub(crate) async fn guard(cdr: &MockServer) -> std::io::Result<()> {
-    let served = Arc::new(Served::read()?);
+    let routes = Arc::new(Served::read()?);
     Mock::given(move |request: &Request| {
-        !served.serves(request.method.as_str(), request.url.path())
+        !routes.serves(request.method.as_str(), request.url.path())
     })
     .respond_with(ResponseTemplate::new(404))
     .with_priority(1)
