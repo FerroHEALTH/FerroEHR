@@ -495,9 +495,9 @@ instead of `OBJECT_REF`s (see
 [Content negotiation & errors](content-negotiation.md#prefer-resolve_refs)).
 
 `GET /ferroehr/rest/extensions/v1/ehr/{ehr_id}/contribution` (no uid) lists the
-EHR's contributions, newest first. It is a FerroEHR extension (the openEHR REST
-API defines only the by-uid read), so it sits under the extensions root beside
-the openEHR API. Paginate with `?offset=` (default 0) and `?fetch=` (default 20, capped at
+EHR's contributions you may open, newest first. It is a FerroEHR extension (the
+openEHR REST API defines only the by-uid read), so it sits under the extensions
+root beside the openEHR API. Paginate with `?offset=` (default 0) and `?fetch=` (default 20, capped at
 100). It returns **200** with a JSON summary, or **404** for an unknown EHR:
 
 ```json
@@ -519,7 +519,9 @@ the openEHR API. Paginate with `?offset=` (default 0) and `?fetch=` (default 20,
 full `PARTY_PROXY`. `change_type` is the openEHR audit-change-type code and
 `change_type_rubric` its display rubric from the same terminology the by-uid
 read uses, so a client never maps codes locally. `total` counts **all** of the
-EHR's contributions, not just the returned window.
+contributions you may open, not just the returned window. A contribution of
+which you may read no version is neither listed nor counted, and opening it
+answers **404**.
 
 > [!NOTE]
 > A contribution is committed as **canonical JSON only**: no released schema
@@ -577,7 +579,7 @@ defines none for a tag list, and it names the list only, never a version of the
 tagged object. The `ETag` works the same way on the tags of an EHR_STATUS and of
 a demographic party.
 
-- `GET /ehr/{ehr_id}/tags`: every tag in the EHR, whatever it targets. The
+- `GET /ehr/{ehr_id}/tags`: every tag in the EHR on a target you may read. The
   optional `tag_key`, `tag_value` and `tag_target_path` filters are exact,
   case-sensitive, and AND-combined; an omitted filter constrains nothing. An EHR
   with no matching tag answers **200** with `[]`, never 404.
