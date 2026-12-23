@@ -36,7 +36,6 @@ sandbox.ferroehr.eu {
 
 	redir /favicon.ico /ferroehr/rest/swagger-ui/favicon-32x32.png
 
-
 	@cdr path /ferroehr/* /health /health/* /management /management/* /.well-known/*
 	handle @cdr {
 		reverse_proxy ferroehr-front:8080

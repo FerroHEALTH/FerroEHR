@@ -82,6 +82,7 @@ services:
       SERVER_HOST: 127.0.0.1
       FERROEHR_VIEWER__SERVER__TRUSTED_PROXIES__0: 127.0.0.1
       FERROEHR_VIEWER__CDR__BASE_URL: http://127.0.0.1:8080/ferroehr/rest/
+      FERROEHR_VIEWER__CDR__PUBLIC_BASE_URL: https://${FERROEHR_HOST:-localhost}/ferroehr/rest/
       FERROEHR_VIEWER__SESSION__SECURE_COOKIE: "true"
 
 volumes:
