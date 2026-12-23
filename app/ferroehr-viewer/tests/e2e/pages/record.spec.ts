@@ -48,6 +48,11 @@ test('the laboratory results of a record', async ({ page }) => {
     await page.getByRole('button', { name: /Potassium/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Potassium' })).toBeVisible();
     await capture(page, 'record-results-potassium');
+    await page.getByRole('button', { name: /Troponin T/ }).click();
+    await expect(page.getByRole('cell', { name: '< 5 ng/L', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Influenza A RNA/ }).click();
+    await expect(page.getByRole('cell', { name: 'Not detected', exact: true })).toBeVisible();
+    await capture(page, 'record-results-text');
 });
 
 test('a record the CDR refuses is its refusal, never an empty record', async ({ page }) => {
