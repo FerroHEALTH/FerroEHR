@@ -103,12 +103,23 @@ pub(crate) fn build_datum(
         return Ok(text);
     }
 
-    let built = data_values::build_datum(node, rm_type, wt_node)?.ok_or_else(|| {
-        FlatError::InvalidValue {
+    if let Some(suffix) = data_values::missing_number(node, base, wt_node) {
+        return Err(FlatError::MissingRequiredSuffix {
+            key: format!("{path}|{suffix}"),
+        });
+    }
+
+    let built = data_values::build_datum(node, rm_type, wt_node)
+        .map_err(|error| match error {
+            FlatError::MissingRequiredSuffix { key } => FlatError::MissingRequiredSuffix {
+                key: format!("{path}{key}"),
+            },
+            other => other,
+        })?
+        .ok_or_else(|| FlatError::InvalidValue {
             path: path.to_owned(),
             reason: format!("the datum parts do not form a valid {base}"),
-        }
-    })?;
+        })?;
     check_proportion_magnitude(node, &*built, path)?;
     Ok(built)
 }

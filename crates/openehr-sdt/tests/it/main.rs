@@ -36,6 +36,7 @@ mod list_families;
 mod master05_tables;
 mod model_walkgen;
 mod null_flavour;
+mod number_of_a_code;
 mod ordinal_terminology;
 mod party_build;
 mod prohibited_context;
