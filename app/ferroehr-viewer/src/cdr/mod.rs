@@ -46,6 +46,7 @@ pub mod record;
 pub mod registers;
 pub mod retention;
 pub mod server;
+pub mod standing;
 pub mod status;
 pub mod stored;
 pub mod tags;
@@ -420,6 +421,7 @@ pub struct Cdr {
     fhir: Url,
     management: Url,
     purposes: purpose::Purposes,
+    standing: standing::Standing,
 }
 
 impl Cdr {
@@ -456,6 +458,7 @@ impl Cdr {
             fhir,
             management: settings.management.clone(),
             purposes: purpose::Purposes::new(settings.purpose_of_use.clone()),
+            standing: standing::Standing::default(),
         })
     }
 

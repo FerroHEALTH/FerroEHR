@@ -36,7 +36,7 @@ pub struct Server {
 
 /// The help page.
 pub async fn show(cdr: Inject<Cdr>) -> Page {
-    let server = Part::of("status", cdr.status().await, |status| Server {
+    let server = Part::of("status", cdr.standing().await, |status| Server {
         version: status.server_version,
         rest_api: status.openehr_rest_api_version,
     });

@@ -40,7 +40,7 @@ pub async fn show(cdr: Inject<Cdr>, site: Inject<Site>, Signed(credential): Sign
         cdr.templates(&credential, Adl::Adl2),
         cdr.stored_queries(&credential),
         committed(&cdr, &credential, today, &zone),
-        cdr.status(),
+        cdr.standing(),
     );
     let templates = adl14.and_then(|adl14| adl2.map(|adl2| Templates::of(&adl14, &adl2)));
     let dashboard = Dashboard {

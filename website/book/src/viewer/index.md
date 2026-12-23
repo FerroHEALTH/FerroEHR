@@ -278,7 +278,10 @@ the request's nonce and what that script loads (`script-src 'nonce-…'
 the viewer's origin and `data:`, connections to the viewer's origin alone,
 forms that post to the viewer and the OpenID Provider (`form-action`), and
 no framing (`frame-ancestors 'none'`). Every response is
-`Cache-Control: no-store` and `Referrer-Policy: no-referrer`, and the pages
+`Cache-Control: no-store` and `Referrer-Policy: no-referrer`. The one
+exception to `no-store` is a file under `/build/assets/` with the hash of
+its content in its name: it holds nothing of a user or a patient, so the
+browser keeps it for a year. The pages
 encrypt what they keep in the browser's history. A request that changes
 state is refused `403` unless the browser's `Sec-Fetch-Site` says it came
 from the viewer's own pages or it carries the session's CSRF token.

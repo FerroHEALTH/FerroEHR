@@ -149,6 +149,13 @@ test('no response is stored by a cache', async ({ page }) => {
     expect(answer?.headers()['cache-control']).toBe('no-store');
 });
 
+test('a built file is kept by the browser, by the hash in its name', async ({ page }) => {
+    const built = /\/build\/assets\/app-[^/]+\.js$/;
+    const script = page.waitForResponse((answer) => built.test(new URL(answer.url()).pathname));
+    await page.goto('/');
+    expect((await script).headers()['cache-control']).toBe('public, max-age=31536000, immutable');
+});
+
 test('every script runs by its nonce', async ({ page }) => {
     const answer = await page.goto('/');
     const policy = answer?.headers()['content-security-policy'] ?? '';
