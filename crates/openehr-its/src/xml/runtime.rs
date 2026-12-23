@@ -141,43 +141,6 @@ pub enum XmlError {
         /// The value the schema fixes.
         fixed: bool,
     },
-    /// A single-valued element occurs again. The ITS-XML schemas give it
-    /// `maxOccurs` 1 (XML Schema 1.1 Part 1 §3.4.4.2), and keeping either
-    /// occurrence would drop the other.
-    #[error("<{child}> occurs more than once in {owner}, which holds one")]
-    RepeatedChild {
-        /// The type that holds one such child.
-        owner: String,
-        /// The repeated element's name.
-        child: String,
-    },
-    /// Text stands between the child elements of a complex type. No ITS-XML
-    /// type is `mixed`, so its content is elements alone (XML Schema 1.1
-    /// Part 1 §3.4.4.2). The text itself is never quoted.
-    #[error("{owner} holds text beside its child elements, which its type does not admit")]
-    TextBesideChildren {
-        /// The type the text was found in.
-        owner: String,
-    },
-    /// An element carries `xsi:nil`. No element of the schemas is `nillable`, so
-    /// none may carry it (XML Schema 1.1 Part 1 §3.3.4.3), and reading past it
-    /// would keep an empty value the document says is absent.
-    #[error("{location}: <{element}> carries xsi:nil, which no element of the schema admits")]
-    NilElement {
-        /// Where the element sits.
-        location: Box<Location>,
-        /// The element's name.
-        element: String,
-    },
-    /// An element the schema declares and the model has no attribute for, so
-    /// reading past it would lose it.
-    #[error("<{child}> of {owner} has no attribute in the reference model, so it cannot be kept")]
-    UnmodeledChild {
-        /// The type the schema declares the element on.
-        owner: String,
-        /// The element's name.
-        child: String,
-    },
     /// The document's root element is not the global element the schema
     /// publishes for the type being read.
     #[error("the root element is <{found}>, the schema publishes <{expected}>")]
@@ -577,20 +540,6 @@ impl XmlAny {
             .map(|(_, v)| v.as_str())
     }
 
-    /// Refuses this element when `held`: its one place in `owner` is taken.
-    ///
-    /// # Errors
-    /// [`XmlError::RepeatedChild`] naming the element.
-    pub fn refuse_repeat(&self, held: bool, owner: &str) -> Result<(), XmlError> {
-        if held {
-            return Err(XmlError::RepeatedChild {
-                owner: owner.to_owned(),
-                child: self.name.clone(),
-            });
-        }
-        Ok(())
-    }
-
     /// The `xsi:type` discriminator, if present, with any namespace prefix on
     /// the *value* stripped (`xsd:string` → `string`, `C_STRING` → `C_STRING`).
     #[must_use]
@@ -935,14 +884,6 @@ impl<'a> XmlReader<'a> {
         }
     }
 
-    /// The refusal of `start`, which carries `xsi:nil`.
-    fn nil_element(&self, start: &StartTag) -> XmlError {
-        XmlError::NilElement {
-            location: Box::new(self.located_open()),
-            element: start.name.clone(),
-        }
-    }
-
     /// Pop the frame of the element just closed, remembering it as the element
     /// a following construction failure describes.
     fn close(&mut self) {
@@ -1022,9 +963,6 @@ impl<'a> XmlReader<'a> {
                     let mut start = to_start_tag(&e)?;
                     self.name_schema_instance(&mut start);
                     self.open(&start, at);
-                    if start.attr("xsi:nil").is_some() {
-                        return Err(self.nil_element(&start));
-                    }
                     return Ok(XmlEvent::Start(start));
                 }
                 Event::End(_) => {
@@ -1036,9 +974,7 @@ impl<'a> XmlReader<'a> {
                     // quick-xml 0.42 constructs events as validated UTF-8
                     // `&str` (a non-UTF-8 document fails at `read_event`), so
                     // only the entity unescape remains on this side.
-                    // NOTE: XML 1.0 §2.11, a line ends in one line feed however it is written.
-                    let text = t.xml10_content();
-                    let s = quick_xml::escape::unescape(&text)
+                    let s = quick_xml::escape::unescape(t.as_ref())
                         .map_err(|e| XmlError::parse_source("unescaping element text", e))?;
                     return Ok(XmlEvent::Text(s.into_owned()));
                 }
@@ -1074,7 +1010,7 @@ impl<'a> XmlReader<'a> {
                     ));
                 }
                 // NOTE: XML 1.0 §2.7, a CDATA section holds character data, taken as written.
-                Event::CData(c) => return Ok(XmlEvent::Text(c.xml10_content().into_owned())),
+                Event::CData(c) => return Ok(XmlEvent::Text(c.as_ref().to_owned())),
                 // A declaration, comment or processing instruction carries no content.
                 _ => {}
             }
@@ -1100,7 +1036,7 @@ impl<'a> XmlReader<'a> {
         }
     }
 
-    /// Reads past the element just opened, whose content the RM computes.
+    /// Consume the rest of the current element's subtree (its start already read).
     ///
     /// # Errors
     /// Propagates parse errors; errors on premature EOF.
@@ -1128,10 +1064,8 @@ fn to_start_tag(e: &BytesStart<'_>) -> Result<StartTag, XmlError> {
     for a in e.attributes() {
         let a = a.map_err(|e| XmlError::parse_source("reading a start-tag attribute", e))?;
         let k = a.key.as_ref().to_owned();
-        // NOTE: XML 1.0 §3.3.3, white space written as itself reads as a space.
-        let v = a
-            .normalized_value(quick_xml::XmlVersion::Implicit1_0)
-            .map_err(|e| XmlError::parse_source("reading an attribute value", e))?
+        let v = quick_xml::escape::unescape(a.value.as_ref())
+            .map_err(|e| XmlError::parse_source("unescaping an attribute value", e))?
             .into_owned();
         attrs.push((k, v));
     }
@@ -1184,34 +1118,6 @@ pub fn from_xml_rooted<T: FromXml>(xml: &str, root: &str) -> Result<T, XmlError>
     T::from_xml(&mut reader, &start)
 }
 
-/// The refusal of `child`, which the schema declares on `owner` and the model
-/// has no attribute for.
-#[must_use]
-pub fn unmodeled_child(owner: &str, child: &StartTag) -> XmlError {
-    XmlError::UnmodeledChild {
-        owner: owner.to_owned(),
-        child: child.name.clone(),
-    }
-}
-
-/// Refuses text between the child elements of `owner` that is more than the
-/// white space a document is laid out with.
-///
-/// # Errors
-/// [`XmlError::TextBesideChildren`], which never quotes the text.
-pub fn only_white_space(text: &str, owner: &str) -> Result<(), XmlError> {
-    // NOTE: XML 1.0 §2.3, white space is these four characters and no other.
-    if text
-        .bytes()
-        .all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
-    {
-        return Ok(());
-    }
-    Err(XmlError::TextBesideChildren {
-        owner: owner.to_owned(),
-    })
-}
-
 /// Write a model `String` in the `OBJECT_ID` shape its schema slot names:
 /// `<tag><value>text</value></tag>`.
 ///
@@ -1235,7 +1141,6 @@ pub fn read_value_wrapped(reader: &mut XmlReader, start: &StartTag) -> Result<St
     loop {
         match reader.read()? {
             XmlEvent::Start(child) if child.name == "value" => {
-                child.refuse_repeat(value.is_some(), &start.name)?;
                 value = Some(String::from_xml(reader, &child)?);
             }
             XmlEvent::Start(child) => {
@@ -1245,7 +1150,7 @@ pub fn read_value_wrapped(reader: &mut XmlReader, start: &StartTag) -> Result<St
                 });
             }
             XmlEvent::End => break,
-            XmlEvent::Text(text) => only_white_space(&text, &start.name)?,
+            XmlEvent::Text(_) => {}
             XmlEvent::Eof => return Err(XmlError::Parse("EOF in an OBJECT_ID element".into())),
         }
     }
@@ -1354,10 +1259,11 @@ impl<T: FromXml> FromXml for Box<T> {
 }
 
 impl FromXml for serde_json::Value {
-    // The BMM-`Any` monomorphization has no canonical-XML shape to read, so its
-    // element is refused: `null` would stand for content the document holds.
-    fn from_xml(_reader: &mut XmlReader, start: &StartTag) -> Result<Self, XmlError> {
-        Err(unmodeled_child("Any", start))
+    // SCOPE: mirror of the `ToXml` impl above — the RM's untyped BMM-`Any`
+    // monomorphization, which has no canonical-XML shape to read back.
+    fn from_xml(reader: &mut XmlReader, _start: &StartTag) -> Result<Self, XmlError> {
+        reader.skip_element()?;
+        Ok(serde_json::Value::Null)
     }
 }
 

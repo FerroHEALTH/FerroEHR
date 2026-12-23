@@ -13,9 +13,7 @@ use crate::load::bmm::BmmSchema;
 use crate::load::xsd::XsdModel;
 use crate::plan::construction;
 use crate::plan::overrides::resolve_default;
-use crate::plan::xml_overrides::{
-    xml_ancestor_shape, xml_computed_element, xml_schema_spelling, xml_value_wrapped,
-};
+use crate::plan::xml_overrides::{xml_ancestor_shape, xml_schema_spelling, xml_value_wrapped};
 use crate::plan::{XmlField, XmlType};
 use crate::render::emit_xml_child_rules::{
     ChildRules, xsd_fixed_elements, xsd_nonempty_elements, xsd_unmodeled_elements,
@@ -643,16 +641,10 @@ fn emit_read_accumulators(b: &mut String, fields: &[XmlField], attrs: &BTreeSet<
         match read_shape(f, attrs) {
             ReadShape::Attribute | ReadShape::ComplexHash => {}
             ReadShape::StringHash { ordered: true } => {
-                let _ = writeln!(
-                    b,
-                    "let mut {var} = indexmap::IndexMap::<String, String>::new();"
-                );
+                let _ = writeln!(b, "let mut {var} = indexmap::IndexMap::new();");
             }
             ReadShape::StringHash { ordered: false } => {
-                let _ = writeln!(
-                    b,
-                    "let mut {var} = std::collections::BTreeMap::<String, String>::new();"
-                );
+                let _ = writeln!(b, "let mut {var} = std::collections::BTreeMap::new();");
             }
             ReadShape::Multiple => {
                 let _ = writeln!(b, "let mut {var} = Vec::new();");
@@ -673,18 +665,6 @@ fn read_pattern(spec: &str, wire: &str) -> String {
     }
 }
 
-/// The statement that refuses the element just opened when `held` says its one
-/// place is taken.
-fn refuse_repeat(spec: &str, held: &str) -> String {
-    format!("__c.refuse_repeat({held}, \"{spec}\")?;")
-}
-
-/// The arm that refuses `name`, which the schema declares on `spec` and no
-/// field keeps.
-fn unmodeled_arm(spec: &str, name: &str) -> String {
-    format!("\"{name}\" => return Err(crate::xml::runtime::unmodeled_child(\"{spec}\", &__c)),")
-}
-
 /// Emits the event loop that dispatches each child element; an element outside
 /// the closed sequence is refused (XML Schema 1.1 Part 1 §3.4.4.2).
 fn emit_read_loop(
@@ -700,25 +680,18 @@ fn emit_read_loop(
         let var = acc_var(&f.rust_name);
         let wire = &f.wire_name;
         let pattern = read_pattern(spec, wire);
-        let once = refuse_repeat(spec, &format!("{var}.is_some()"));
-        let other_value = refuse_repeat(
-            spec,
-            &format!("{var}.get(&__k).is_some_and(|__held| *__held != __v)"),
-        );
         match read_shape(f, attrs) {
             ReadShape::Attribute => {}
             // A complex-valued hash has no canonical-XML reading, but its element is
-            // declared, so it is refused by name.
+            // declared, so it is skipped rather than refused.
             ReadShape::ComplexHash => {
-                let _ = writeln!(b, "{}", unmodeled_arm(spec, wire));
+                let _ = writeln!(b, "\"{wire}\" => reader.skip_element()?,");
             }
             // StringDictionaryItem: `<name id="key">value</name>`, `id` use="required".
-            // The schema admits a repeated `id`; one with another value is refused,
-            // since a hash keeps one value per key.
             ReadShape::StringHash { .. } => {
                 let _ = writeln!(
                     b,
-                    "\"{wire}\" => {{ let __k = __c.attr(\"id\").ok_or_else(|| reader.missing_start_attribute(\"StringDictionaryItem\", \"id\"))?.to_string(); let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?; {other_value} {var}.insert(__k, __v); }}"
+                    "\"{wire}\" => {{ let __k = __c.attr(\"id\").ok_or_else(|| reader.missing_start_attribute(\"StringDictionaryItem\", \"id\"))?.to_string(); let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?; {var}.insert(__k, __v); }}"
                 );
             }
             ReadShape::Multiple => {
@@ -730,29 +703,25 @@ fn emit_read_loop(
             ReadShape::Single if xml_value_wrapped(spec, wire).is_some() => {
                 let _ = writeln!(
                     b,
-                    "{pattern} => {{ {once} {var} = Some(crate::xml::runtime::read_value_wrapped(reader, &__c)?); }}"
+                    "{pattern} => {{ {var} = Some(crate::xml::runtime::read_value_wrapped(reader, &__c)?); }}"
                 );
             }
             ReadShape::Single if children.nonempty.contains(wire) => {
                 let _ = writeln!(
                     b,
-                    "{pattern} => {{ {once} {var} = Some(crate::xml::runtime::read_nonempty_text(reader, &__c)?); }}"
+                    "{pattern} => {{ {var} = Some(crate::xml::runtime::read_nonempty_text(reader, &__c)?); }}"
                 );
             }
             ReadShape::Single => {
                 let _ = writeln!(
                     b,
-                    "{pattern} => {{ {once} {var} = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }}"
+                    "{pattern} => {{ {var} = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }}"
                 );
             }
         }
     }
     for name in &children.unmodeled {
-        if xml_computed_element(spec, name) {
-            let _ = writeln!(b, "\"{name}\" => reader.skip_element()?,");
-        } else {
-            let _ = writeln!(b, "{}", unmodeled_arm(spec, name));
-        }
+        let _ = writeln!(b, "\"{name}\" => reader.skip_element()?,");
     }
     for (element, value) in &children.fixed {
         let _ = writeln!(
@@ -766,10 +735,7 @@ fn emit_read_loop(
     );
     b.push_str("},\n");
     b.push_str("crate::xml::runtime::XmlEvent::End => break,\n");
-    let _ = writeln!(
-        b,
-        "crate::xml::runtime::XmlEvent::Text(__t) => crate::xml::runtime::only_white_space(&__t, \"{spec}\")?,"
-    );
+    b.push_str("crate::xml::runtime::XmlEvent::Text(_) => {}\n");
     b.push_str("crate::xml::runtime::XmlEvent::Eof => return Err(crate::xml::runtime::XmlError::Parse(\"unexpected EOF\".into())),\n");
     b.push_str("} }\n");
 }

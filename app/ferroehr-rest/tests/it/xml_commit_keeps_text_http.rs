@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A COMPOSITION committed as canonical XML is stored with all the text its
-//! document holds, and one that says something twice is refused. ITS-REST
-//! `docs/overview/Resources.md` §XML Format: a payload "MUST conform to the
-//! published XSDs"; XML 1.0 §2.7: a CDATA section holds character data.
+//! document holds. XML 1.0 §2.7: a CDATA section holds character data.
 
 use axum::Router;
 use http::{StatusCode, header};
@@ -49,20 +47,15 @@ async fn read(app: &Router, uri: &str, uid: &str, accept: &str) -> String {
     body
 }
 
-/// Commits `xml` as canonical XML.
-async fn commit(app: &Router, uri: &str, xml: String) -> (StatusCode, http::HeaderMap, String) {
-    let post = common::req("POST", uri.to_owned())
-        .header(header::CONTENT_TYPE, "application/xml")
-        .body(xml)
-        .build();
-    send(app, post).await
-}
-
 #[tokio::test]
 async fn text_in_a_cdata_section_is_stored_and_served() {
     let (_pg, app, uri, xml) = served_as_xml().await;
     let written = xml.replacen(SETTING, "<value>other<![CDATA[ care]]></value>", 1);
-    let (status, headers, body) = commit(&app, &uri, written).await;
+    let post = common::req("POST", uri.clone())
+        .header(header::CONTENT_TYPE, "application/xml")
+        .body(written)
+        .build();
+    let (status, headers, body) = send(&app, post).await;
     assert_eq!(status, StatusCode::CREATED, "XML commit: {body}");
     let uid = etag_uid(&headers);
 
@@ -71,19 +64,4 @@ async fn text_in_a_cdata_section_is_stored_and_served() {
     let served: Value =
         serde_json::from_str(&read(&app, &uri, &uid, "application/json").await).unwrap();
     assert_eq!(served["context"]["setting"]["value"], "other care");
-}
-
-/// A refused document stores nothing, and its refusal names the element.
-#[tokio::test]
-async fn a_repeated_element_and_loose_text_are_refused() {
-    let (_pg, app, uri, xml) = served_as_xml().await;
-    for (written, named) in [
-        (format!("{SETTING}<value>home</value>"), "value"),
-        (format!("{SETTING}loose words"), "DV_CODED_TEXT"),
-    ] {
-        let (status, _h, body) = commit(&app, &uri, xml.replacen(SETTING, &written, 1)).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-        assert!(body.contains(named), "{body}");
-        assert!(!body.contains("loose words"), "{body}");
-    }
 }

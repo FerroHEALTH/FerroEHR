@@ -414,19 +414,3 @@ pub(crate) fn xml_schema_spelling(spec: &str, wire_name: &str) -> Option<&'stati
         _ => None,
     }
 }
-
-/// Whether the RM computes the schema element `name` of `spec`, so that a
-/// reader passes over it and loses nothing.
-///
-/// `PARTY.reverse_relationships` is a function of the relationships that name
-/// the party as their target (RM `org.openehr.rm.demographic.party.adoc`
-/// §Functions), and the published schemas declare it as an element.
-pub(crate) fn xml_computed_element(spec: &str, name: &str) -> bool {
-    matches!(
-        (spec, name),
-        (
-            "AGENT" | "GROUP" | "ORGANISATION" | "PERSON" | "ROLE",
-            "reverse_relationships"
-        )
-    )
-}

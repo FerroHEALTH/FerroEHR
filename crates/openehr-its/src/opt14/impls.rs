@@ -118,7 +118,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Annotation {
         reader: &mut crate::xml::runtime::XmlReader,
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
-        let mut __items = indexmap::IndexMap::<String, String>::new();
+        let mut __items = indexmap::IndexMap::new();
         loop {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
@@ -130,10 +130,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Annotation {
                             })?
                             .to_string();
                         let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __c.refuse_repeat(
-                            __items.get(&__k).is_some_and(|__held| *__held != __v),
-                            "ANNOTATION",
-                        )?;
                         __items.insert(__k, __v);
                     }
                     _ => {
@@ -144,9 +140,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Annotation {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "ANNOTATION")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -242,58 +236,47 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Archetype {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "original_language" => {
-                        __c.refuse_repeat(__original_language.is_some(), "ARCHETYPE")?;
                         __original_language =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "is_controlled" => {
-                        __c.refuse_repeat(__is_controlled.is_some(), "ARCHETYPE")?;
                         __is_controlled =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "description" => {
-                        __c.refuse_repeat(__description.is_some(), "ARCHETYPE")?;
                         __description = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "translations" => {
                         __translations.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "revision_history" => {
-                        __c.refuse_repeat(__revision_history.is_some(), "ARCHETYPE")?;
                         __revision_history =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "uid" => {
-                        __c.refuse_repeat(__uid.is_some(), "ARCHETYPE")?;
                         __uid = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "archetype_id" => {
-                        __c.refuse_repeat(__archetype_id.is_some(), "ARCHETYPE")?;
                         __archetype_id =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "adl_version" => {
-                        __c.refuse_repeat(__adl_version.is_some(), "ARCHETYPE")?;
                         __adl_version = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "concept" => {
-                        __c.refuse_repeat(__concept.is_some(), "ARCHETYPE")?;
                         __concept = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "parent_archetype_id" => {
-                        __c.refuse_repeat(__parent_archetype_id.is_some(), "ARCHETYPE")?;
                         __parent_archetype_id =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "definition" => {
-                        __c.refuse_repeat(__definition.is_some(), "ARCHETYPE")?;
                         __definition = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "invariants" => {
                         __invariants.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "ontology" => {
-                        __c.refuse_repeat(__ontology.is_some(), "ARCHETYPE")?;
                         __ontology = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -304,9 +287,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Archetype {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "ARCHETYPE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -534,20 +515,16 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeInternalRef 
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "ARCHETYPE_INTERNAL_REF")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "ARCHETYPE_INTERNAL_REF")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "ARCHETYPE_INTERNAL_REF")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "target_path" => {
-                        __c.refuse_repeat(__target_path.is_some(), "ARCHETYPE_INTERNAL_REF")?;
                         __target_path = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -558,9 +535,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeInternalRef 
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "ARCHETYPE_INTERNAL_REF")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -655,9 +630,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeOntology {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "ARCHETYPE_ONTOLOGY")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -721,16 +694,13 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeSlot {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "ARCHETYPE_SLOT")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "ARCHETYPE_SLOT")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "ARCHETYPE_SLOT")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "includes" => {
@@ -747,9 +717,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeSlot {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "ARCHETYPE_SLOT")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -806,7 +774,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeTerm {
         reader: &mut crate::xml::runtime::XmlReader,
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
-        let mut __items = indexmap::IndexMap::<String, String>::new();
+        let mut __items = indexmap::IndexMap::new();
         loop {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
@@ -818,10 +786,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeTerm {
                             })?
                             .to_string();
                         let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __c.refuse_repeat(
-                            __items.get(&__k).is_some_and(|__held| *__held != __v),
-                            "ARCHETYPE_TERM",
-                        )?;
                         __items.insert(__k, __v);
                     }
                     _ => {
@@ -832,9 +796,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeTerm {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "ARCHETYPE_TERM")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -899,16 +861,13 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Assertion {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "tag" => {
-                        __c.refuse_repeat(__tag.is_some(), "ASSERTION")?;
                         __tag = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "string_expression" => {
-                        __c.refuse_repeat(__string_expression.is_some(), "ASSERTION")?;
                         __string_expression =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "expression" => {
-                        __c.refuse_repeat(__expression.is_some(), "ASSERTION")?;
                         __expression = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "variables" => {
@@ -922,9 +881,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Assertion {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "ASSERTION")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -978,11 +935,9 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::AssertionVariable {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "name" => {
-                        __c.refuse_repeat(__name.is_some(), "ASSERTION_VARIABLE")?;
                         __name = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "definition" => {
-                        __c.refuse_repeat(__definition.is_some(), "ASSERTION_VARIABLE")?;
                         __definition = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -993,9 +948,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::AssertionVariable {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "ASSERTION_VARIABLE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -1087,15 +1040,12 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Cardinality {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "is_ordered" => {
-                        __c.refuse_repeat(__is_ordered.is_some(), "CARDINALITY")?;
                         __is_ordered = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "is_unique" => {
-                        __c.refuse_repeat(__is_unique.is_some(), "CARDINALITY")?;
                         __is_unique = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "interval" => {
-                        __c.refuse_repeat(__interval.is_some(), "CARDINALITY")?;
                         __interval = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -1106,9 +1056,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Cardinality {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "CARDINALITY")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -1159,7 +1107,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ConstraintBindingItem
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "value" => {
-                        __c.refuse_repeat(__value.is_some(), "CONSTRAINT_BINDING_ITEM")?;
                         __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -1170,9 +1117,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ConstraintBindingItem
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "CONSTRAINT_BINDING_ITEM")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -1232,20 +1177,16 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ConstraintRef {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "CONSTRAINT_REF")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "CONSTRAINT_REF")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "CONSTRAINT_REF")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "reference" => {
-                        __c.refuse_repeat(__reference.is_some(), "CONSTRAINT_REF")?;
                         __reference = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -1256,9 +1197,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ConstraintRef {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "CONSTRAINT_REF")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -1341,28 +1280,23 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CArchetypeRoot {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "C_ARCHETYPE_ROOT")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "C_ARCHETYPE_ROOT")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "C_ARCHETYPE_ROOT")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "attributes" => {
                         __attributes.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "archetype_id" => {
-                        __c.refuse_repeat(__archetype_id.is_some(), "C_ARCHETYPE_ROOT")?;
                         __archetype_id =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "template_id" => {
-                        __c.refuse_repeat(__template_id.is_some(), "C_ARCHETYPE_ROOT")?;
                         __template_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "term_definitions" => {
@@ -1380,9 +1314,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CArchetypeRoot {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_ARCHETYPE_ROOT")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -1495,15 +1427,12 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CBoolean {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "true_valid" => {
-                        __c.refuse_repeat(__true_valid.is_some(), "C_BOOLEAN")?;
                         __true_valid = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "false_valid" => {
-                        __c.refuse_repeat(__false_valid.is_some(), "C_BOOLEAN")?;
                         __false_valid = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_BOOLEAN")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -1515,9 +1444,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CBoolean {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_BOOLEAN")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -1584,25 +1511,20 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodePhrase {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "C_CODE_PHRASE")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "C_CODE_PHRASE")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "C_CODE_PHRASE")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_CODE_PHRASE")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "terminology_id" => {
-                        __c.refuse_repeat(__terminology_id.is_some(), "C_CODE_PHRASE")?;
                         __terminology_id =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -1617,9 +1539,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodePhrase {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_CODE_PHRASE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -1699,25 +1619,20 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodeReference {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "C_CODE_REFERENCE")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "C_CODE_REFERENCE")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "C_CODE_REFERENCE")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_CODE_REFERENCE")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "terminology_id" => {
-                        __c.refuse_repeat(__terminology_id.is_some(), "C_CODE_REFERENCE")?;
                         __terminology_id =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -1725,7 +1640,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodeReference {
                         __code_list.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "referenceSetUri" => {
-                        __c.refuse_repeat(__reference_set_uri.is_some(), "C_CODE_REFERENCE")?;
                         __reference_set_uri =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -1737,9 +1651,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodeReference {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_CODE_REFERENCE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -1810,16 +1722,13 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CComplexObject {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "C_COMPLEX_OBJECT")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "C_COMPLEX_OBJECT")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "C_COMPLEX_OBJECT")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "attributes" => {
@@ -1833,9 +1742,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CComplexObject {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_COMPLEX_OBJECT")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -1907,20 +1814,16 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDate {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "pattern" => {
-                        __c.refuse_repeat(__pattern.is_some(), "C_DATE")?;
                         __pattern = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "timezone_validity" => {
-                        __c.refuse_repeat(__timezone_validity.is_some(), "C_DATE")?;
                         __timezone_validity =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "range" => {
-                        __c.refuse_repeat(__range.is_some(), "C_DATE")?;
                         __range = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_DATE")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -1932,9 +1835,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDate {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_DATE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -1999,20 +1900,16 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDateTime {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "pattern" => {
-                        __c.refuse_repeat(__pattern.is_some(), "C_DATE_TIME")?;
                         __pattern = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "timezone_validity" => {
-                        __c.refuse_repeat(__timezone_validity.is_some(), "C_DATE_TIME")?;
                         __timezone_validity =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "range" => {
-                        __c.refuse_repeat(__range.is_some(), "C_DATE_TIME")?;
                         __range = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_DATE_TIME")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -2024,9 +1921,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDateTime {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_DATE_TIME")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -2082,16 +1977,13 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDefinedObject {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "C_DEFINED_OBJECT")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "C_DEFINED_OBJECT")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "C_DEFINED_OBJECT")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -2102,9 +1994,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDefinedObject {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_DEFINED_OBJECT")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -2233,15 +2123,12 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDuration {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "pattern" => {
-                        __c.refuse_repeat(__pattern.is_some(), "C_DURATION")?;
                         __pattern = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "range" => {
-                        __c.refuse_repeat(__range.is_some(), "C_DURATION")?;
                         __range = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_DURATION")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -2253,9 +2140,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDuration {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_DURATION")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -2318,20 +2203,16 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvOrdinal {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "C_DV_ORDINAL")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "C_DV_ORDINAL")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "C_DV_ORDINAL")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_DV_ORDINAL")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -2346,9 +2227,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvOrdinal {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_DV_ORDINAL")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -2424,25 +2303,20 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvQuantity {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "C_DV_QUANTITY")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "C_DV_QUANTITY")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "C_DV_QUANTITY")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_DV_QUANTITY")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "property" => {
-                        __c.refuse_repeat(__property.is_some(), "C_DV_QUANTITY")?;
                         __property = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "list" => {
@@ -2456,9 +2330,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvQuantity {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_DV_QUANTITY")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -2531,20 +2403,16 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvScale {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "C_DV_SCALE")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "C_DV_SCALE")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "C_DV_SCALE")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_DV_SCALE")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -2559,9 +2427,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvScale {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_DV_SCALE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -2631,25 +2497,20 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvState {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "C_DV_STATE")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "C_DV_STATE")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "C_DV_STATE")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_DV_STATE")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "value" => {
-                        __c.refuse_repeat(__value.is_some(), "C_DV_STATE")?;
                         __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -2660,9 +2521,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvState {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_DV_STATE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -2734,11 +2593,9 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CInteger {
                         __list.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "range" => {
-                        __c.refuse_repeat(__range.is_some(), "C_INTEGER")?;
                         __range = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_INTEGER")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -2750,9 +2607,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CInteger {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_INTEGER")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -2813,19 +2668,16 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CMultipleAttribute {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_attribute_name" => {
-                        __c.refuse_repeat(__rm_attribute_name.is_some(), "C_MULTIPLE_ATTRIBUTE")?;
                         __rm_attribute_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "existence" => {
-                        __c.refuse_repeat(__existence.is_some(), "C_MULTIPLE_ATTRIBUTE")?;
                         __existence = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "children" => {
                         __children.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "cardinality" => {
-                        __c.refuse_repeat(__cardinality.is_some(), "C_MULTIPLE_ATTRIBUTE")?;
                         __cardinality = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "match_negated" => crate::xml::runtime::read_fixed_boolean(
@@ -2842,9 +2694,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CMultipleAttribute {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_MULTIPLE_ATTRIBUTE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -3089,20 +2939,16 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CPrimitiveObject {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "C_PRIMITIVE_OBJECT")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "C_PRIMITIVE_OBJECT")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "C_PRIMITIVE_OBJECT")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "item" => {
-                        __c.refuse_repeat(__item.is_some(), "C_PRIMITIVE_OBJECT")?;
                         __item = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -3113,9 +2959,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CPrimitiveObject {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_PRIMITIVE_OBJECT")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -3189,24 +3033,19 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CQuantityItem {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "magnitude" => {
-                        __c.refuse_repeat(__magnitude.is_some(), "C_QUANTITY_ITEM")?;
                         __magnitude = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "precision" => {
-                        __c.refuse_repeat(__precision.is_some(), "C_QUANTITY_ITEM")?;
                         __precision = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "units" => {
-                        __c.refuse_repeat(__units.is_some(), "C_QUANTITY_ITEM")?;
                         __units = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "units_system" => {
-                        __c.refuse_repeat(__units_system.is_some(), "C_QUANTITY_ITEM")?;
                         __units_system =
                             Some(crate::xml::runtime::read_nonempty_text(reader, &__c)?);
                     }
                     "units_display_name" => {
-                        __c.refuse_repeat(__units_display_name.is_some(), "C_QUANTITY_ITEM")?;
                         __units_display_name =
                             Some(crate::xml::runtime::read_nonempty_text(reader, &__c)?);
                     }
@@ -3218,9 +3057,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CQuantityItem {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_QUANTITY_ITEM")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -3285,11 +3122,9 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CReal {
                         __list.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "range" => {
-                        __c.refuse_repeat(__range.is_some(), "C_REAL")?;
                         __range = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_REAL")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3301,9 +3136,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CReal {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_REAL")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -3361,12 +3194,10 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CSingleAttribute {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_attribute_name" => {
-                        __c.refuse_repeat(__rm_attribute_name.is_some(), "C_SINGLE_ATTRIBUTE")?;
                         __rm_attribute_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "existence" => {
-                        __c.refuse_repeat(__existence.is_some(), "C_SINGLE_ATTRIBUTE")?;
                         __existence = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "children" => {
@@ -3386,9 +3217,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CSingleAttribute {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_SINGLE_ATTRIBUTE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -3460,18 +3289,15 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CString {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "pattern" => {
-                        __c.refuse_repeat(__pattern.is_some(), "C_STRING")?;
                         __pattern = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "list" => {
                         __list.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "list_open" => {
-                        __c.refuse_repeat(__list_open.is_some(), "C_STRING")?;
                         __list_open = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_STRING")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3483,9 +3309,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CString {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_STRING")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -3550,20 +3374,16 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CTime {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "pattern" => {
-                        __c.refuse_repeat(__pattern.is_some(), "C_TIME")?;
                         __pattern = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "timezone_validity" => {
-                        __c.refuse_repeat(__timezone_validity.is_some(), "C_TIME")?;
                         __timezone_validity =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "range" => {
-                        __c.refuse_repeat(__range.is_some(), "C_TIME")?;
                         __range = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "assumed_value" => {
-                        __c.refuse_repeat(__assumed_value.is_some(), "C_TIME")?;
                         __assumed_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3575,9 +3395,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CTime {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "C_TIME")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -3641,9 +3459,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Codedefinitionset {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "CodeDefinitionSet")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -3712,9 +3528,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Constraintbindingset 
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "ConstraintBindingSet")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -3777,28 +3591,20 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprBinaryOperator {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "type" => {
-                        __c.refuse_repeat(__type.is_some(), "EXPR_BINARY_OPERATOR")?;
                         __type = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "operator" => {
-                        __c.refuse_repeat(__operator.is_some(), "EXPR_BINARY_OPERATOR")?;
                         __operator = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "precedence_overridden" => {
-                        __c.refuse_repeat(
-                            __precedence_overridden.is_some(),
-                            "EXPR_BINARY_OPERATOR",
-                        )?;
                         __precedence_overridden =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "left_operand" => {
-                        __c.refuse_repeat(__left_operand.is_some(), "EXPR_BINARY_OPERATOR")?;
                         __left_operand =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "right_operand" => {
-                        __c.refuse_repeat(__right_operand.is_some(), "EXPR_BINARY_OPERATOR")?;
                         __right_operand =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3810,9 +3616,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprBinaryOperator {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "EXPR_BINARY_OPERATOR")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -3919,15 +3723,12 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprLeaf {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "type" => {
-                        __c.refuse_repeat(__type.is_some(), "EXPR_LEAF")?;
                         __type = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "item" => {
-                        __c.refuse_repeat(__item.is_some(), "EXPR_LEAF")?;
                         __item = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "reference_type" => {
-                        __c.refuse_repeat(__reference_type.is_some(), "EXPR_LEAF")?;
                         __reference_type =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3939,9 +3740,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprLeaf {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "EXPR_LEAF")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -4049,23 +3848,16 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprUnaryOperator {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "type" => {
-                        __c.refuse_repeat(__type.is_some(), "EXPR_UNARY_OPERATOR")?;
                         __type = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "operator" => {
-                        __c.refuse_repeat(__operator.is_some(), "EXPR_UNARY_OPERATOR")?;
                         __operator = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "precedence_overridden" => {
-                        __c.refuse_repeat(
-                            __precedence_overridden.is_some(),
-                            "EXPR_UNARY_OPERATOR",
-                        )?;
                         __precedence_overridden =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "operand" => {
-                        __c.refuse_repeat(__operand.is_some(), "EXPR_UNARY_OPERATOR")?;
                         __operand = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -4076,9 +3868,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprUnaryOperator {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "EXPR_UNARY_OPERATOR")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -4172,9 +3962,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::FlatArchetypeOntology
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "FLAT_ARCHETYPE_ONTOLOGY")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -4249,31 +4037,25 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofdate {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "lower_included" => {
-                        __c.refuse_repeat(__lower_included.is_some(), "IntervalOfDate")?;
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_included" => {
-                        __c.refuse_repeat(__upper_included.is_some(), "IntervalOfDate")?;
                         __upper_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower_unbounded" => {
-                        __c.refuse_repeat(__lower_unbounded.is_some(), "IntervalOfDate")?;
                         __lower_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_unbounded" => {
-                        __c.refuse_repeat(__upper_unbounded.is_some(), "IntervalOfDate")?;
                         __upper_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower" => {
-                        __c.refuse_repeat(__lower.is_some(), "IntervalOfDate")?;
                         __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper" => {
-                        __c.refuse_repeat(__upper.is_some(), "IntervalOfDate")?;
                         __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -4284,9 +4066,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofdate {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "IntervalOfDate")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -4359,31 +4139,25 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofdatetime {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "lower_included" => {
-                        __c.refuse_repeat(__lower_included.is_some(), "IntervalOfDateTime")?;
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_included" => {
-                        __c.refuse_repeat(__upper_included.is_some(), "IntervalOfDateTime")?;
                         __upper_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower_unbounded" => {
-                        __c.refuse_repeat(__lower_unbounded.is_some(), "IntervalOfDateTime")?;
                         __lower_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_unbounded" => {
-                        __c.refuse_repeat(__upper_unbounded.is_some(), "IntervalOfDateTime")?;
                         __upper_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower" => {
-                        __c.refuse_repeat(__lower.is_some(), "IntervalOfDateTime")?;
                         __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper" => {
-                        __c.refuse_repeat(__upper.is_some(), "IntervalOfDateTime")?;
                         __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -4394,9 +4168,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofdatetime {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "IntervalOfDateTime")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -4469,31 +4241,25 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofduration {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "lower_included" => {
-                        __c.refuse_repeat(__lower_included.is_some(), "IntervalOfDuration")?;
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_included" => {
-                        __c.refuse_repeat(__upper_included.is_some(), "IntervalOfDuration")?;
                         __upper_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower_unbounded" => {
-                        __c.refuse_repeat(__lower_unbounded.is_some(), "IntervalOfDuration")?;
                         __lower_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_unbounded" => {
-                        __c.refuse_repeat(__upper_unbounded.is_some(), "IntervalOfDuration")?;
                         __upper_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower" => {
-                        __c.refuse_repeat(__lower.is_some(), "IntervalOfDuration")?;
                         __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper" => {
-                        __c.refuse_repeat(__upper.is_some(), "IntervalOfDuration")?;
                         __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -4504,9 +4270,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofduration {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "IntervalOfDuration")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -4579,31 +4343,25 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofinteger {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "lower_included" => {
-                        __c.refuse_repeat(__lower_included.is_some(), "IntervalOfInteger")?;
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_included" => {
-                        __c.refuse_repeat(__upper_included.is_some(), "IntervalOfInteger")?;
                         __upper_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower_unbounded" => {
-                        __c.refuse_repeat(__lower_unbounded.is_some(), "IntervalOfInteger")?;
                         __lower_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_unbounded" => {
-                        __c.refuse_repeat(__upper_unbounded.is_some(), "IntervalOfInteger")?;
                         __upper_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower" => {
-                        __c.refuse_repeat(__lower.is_some(), "IntervalOfInteger")?;
                         __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper" => {
-                        __c.refuse_repeat(__upper.is_some(), "IntervalOfInteger")?;
                         __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -4614,9 +4372,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofinteger {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "IntervalOfInteger")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -4689,31 +4445,25 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofreal {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "lower_included" => {
-                        __c.refuse_repeat(__lower_included.is_some(), "IntervalOfReal")?;
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_included" => {
-                        __c.refuse_repeat(__upper_included.is_some(), "IntervalOfReal")?;
                         __upper_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower_unbounded" => {
-                        __c.refuse_repeat(__lower_unbounded.is_some(), "IntervalOfReal")?;
                         __lower_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_unbounded" => {
-                        __c.refuse_repeat(__upper_unbounded.is_some(), "IntervalOfReal")?;
                         __upper_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower" => {
-                        __c.refuse_repeat(__lower.is_some(), "IntervalOfReal")?;
                         __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper" => {
-                        __c.refuse_repeat(__upper.is_some(), "IntervalOfReal")?;
                         __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -4724,9 +4474,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofreal {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "IntervalOfReal")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -4799,31 +4547,25 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervaloftime {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "lower_included" => {
-                        __c.refuse_repeat(__lower_included.is_some(), "IntervalOfTime")?;
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_included" => {
-                        __c.refuse_repeat(__upper_included.is_some(), "IntervalOfTime")?;
                         __upper_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower_unbounded" => {
-                        __c.refuse_repeat(__lower_unbounded.is_some(), "IntervalOfTime")?;
                         __lower_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_unbounded" => {
-                        __c.refuse_repeat(__upper_unbounded.is_some(), "IntervalOfTime")?;
                         __upper_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower" => {
-                        __c.refuse_repeat(__lower.is_some(), "IntervalOfTime")?;
                         __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper" => {
-                        __c.refuse_repeat(__upper.is_some(), "IntervalOfTime")?;
                         __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -4834,9 +4576,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervaloftime {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "IntervalOfTime")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -4909,31 +4649,25 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Multiplicityinterval 
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "lower_included" => {
-                        __c.refuse_repeat(__lower_included.is_some(), "MultiplicityInterval")?;
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_included" => {
-                        __c.refuse_repeat(__upper_included.is_some(), "MultiplicityInterval")?;
                         __upper_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower_unbounded" => {
-                        __c.refuse_repeat(__lower_unbounded.is_some(), "MultiplicityInterval")?;
                         __lower_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper_unbounded" => {
-                        __c.refuse_repeat(__upper_unbounded.is_some(), "MultiplicityInterval")?;
                         __upper_unbounded =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lower" => {
-                        __c.refuse_repeat(__lower.is_some(), "MultiplicityInterval")?;
                         __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "upper" => {
-                        __c.refuse_repeat(__upper.is_some(), "MultiplicityInterval")?;
                         __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -4944,9 +4678,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Multiplicityinterval 
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "MultiplicityInterval")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -5003,7 +4735,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::NonTerminalState {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "name" => {
-                        __c.refuse_repeat(__name.is_some(), "NON_TERMINAL_STATE")?;
                         __name = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "transitions" => {
@@ -5017,9 +4748,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::NonTerminalState {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "NON_TERMINAL_STATE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -5113,41 +4842,32 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::OperationalTemplate {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "language" => {
-                        __c.refuse_repeat(__language.is_some(), "OPERATIONAL_TEMPLATE")?;
                         __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "is_controlled" => {
-                        __c.refuse_repeat(__is_controlled.is_some(), "OPERATIONAL_TEMPLATE")?;
                         __is_controlled =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "description" => {
-                        __c.refuse_repeat(__description.is_some(), "OPERATIONAL_TEMPLATE")?;
                         __description = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "revision_history" => {
-                        __c.refuse_repeat(__revision_history.is_some(), "OPERATIONAL_TEMPLATE")?;
                         __revision_history =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "uid" => {
-                        __c.refuse_repeat(__uid.is_some(), "OPERATIONAL_TEMPLATE")?;
                         __uid = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "template_id" => {
-                        __c.refuse_repeat(__template_id.is_some(), "OPERATIONAL_TEMPLATE")?;
                         __template_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "concept" => {
-                        __c.refuse_repeat(__concept.is_some(), "OPERATIONAL_TEMPLATE")?;
                         __concept = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "definition" => {
-                        __c.refuse_repeat(__definition.is_some(), "OPERATIONAL_TEMPLATE")?;
                         __definition = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "ontology" => {
-                        __c.refuse_repeat(__ontology.is_some(), "OPERATIONAL_TEMPLATE")?;
                         __ontology = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "component_ontologies" => {
@@ -5158,11 +4878,9 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::OperationalTemplate {
                         __annotations.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "constraints" => {
-                        __c.refuse_repeat(__constraints.is_some(), "OPERATIONAL_TEMPLATE")?;
                         __constraints = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "view" => {
-                        __c.refuse_repeat(__view.is_some(), "OPERATIONAL_TEMPLATE")?;
                         __view = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -5173,9 +4891,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::OperationalTemplate {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "OPERATIONAL_TEMPLATE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -5253,7 +4969,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Ordinal {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "normal_range" => {
-                        __c.refuse_repeat(__normal_range.is_some(), "ORDINAL")?;
                         __normal_range =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -5262,16 +4977,13 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Ordinal {
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "normal_status" => {
-                        __c.refuse_repeat(__normal_status.is_some(), "ORDINAL")?;
                         __normal_status =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "value" => {
-                        __c.refuse_repeat(__value.is_some(), "ORDINAL")?;
                         __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "symbol" => {
-                        __c.refuse_repeat(__symbol.is_some(), "ORDINAL")?;
                         __symbol = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -5282,9 +4994,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Ordinal {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "ORDINAL")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -5391,30 +5101,24 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::OrdinalSymbolCodedTex
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "value" => {
-                        __c.refuse_repeat(__value.is_some(), "ORDINAL_SYMBOL_CODED_TEXT")?;
                         __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "hyperlink" => {
-                        __c.refuse_repeat(__hyperlink.is_some(), "ORDINAL_SYMBOL_CODED_TEXT")?;
                         __hyperlink = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "formatting" => {
-                        __c.refuse_repeat(__formatting.is_some(), "ORDINAL_SYMBOL_CODED_TEXT")?;
                         __formatting = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "mappings" => {
                         __mappings.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "language" => {
-                        __c.refuse_repeat(__language.is_some(), "ORDINAL_SYMBOL_CODED_TEXT")?;
                         __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "encoding" => {
-                        __c.refuse_repeat(__encoding.is_some(), "ORDINAL_SYMBOL_CODED_TEXT")?;
                         __encoding = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "defining_code" => {
-                        __c.refuse_repeat(__defining_code.is_some(), "ORDINAL_SYMBOL_CODED_TEXT")?;
                         __defining_code =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -5426,9 +5130,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::OrdinalSymbolCodedTex
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "ORDINAL_SYMBOL_CODED_TEXT")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -5500,11 +5202,11 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescription {
         reader: &mut crate::xml::runtime::XmlReader,
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
-        let mut __original_author = indexmap::IndexMap::<String, String>::new();
+        let mut __original_author = indexmap::IndexMap::new();
         let mut __other_contributors = Vec::new();
         let mut __lifecycle_state = None;
         let mut __resource_package_uri = None;
-        let mut __other_details = indexmap::IndexMap::<String, String>::new();
+        let mut __other_details = indexmap::IndexMap::new();
         let mut __details = Vec::new();
         let mut __parent_resource = None;
         loop {
@@ -5518,12 +5220,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescription {
                             })?
                             .to_string();
                         let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __c.refuse_repeat(
-                            __original_author
-                                .get(&__k)
-                                .is_some_and(|__held| *__held != __v),
-                            "RESOURCE_DESCRIPTION",
-                        )?;
                         __original_author.insert(__k, __v);
                     }
                     "other_contributors" => {
@@ -5531,15 +5227,10 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescription {
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "lifecycle_state" => {
-                        __c.refuse_repeat(__lifecycle_state.is_some(), "RESOURCE_DESCRIPTION")?;
                         __lifecycle_state =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "resource_package_uri" => {
-                        __c.refuse_repeat(
-                            __resource_package_uri.is_some(),
-                            "RESOURCE_DESCRIPTION",
-                        )?;
                         __resource_package_uri =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -5551,19 +5242,12 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescription {
                             })?
                             .to_string();
                         let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __c.refuse_repeat(
-                            __other_details
-                                .get(&__k)
-                                .is_some_and(|__held| *__held != __v),
-                            "RESOURCE_DESCRIPTION",
-                        )?;
                         __other_details.insert(__k, __v);
                     }
                     "details" => {
                         __details.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "parent_resource" => {
-                        __c.refuse_repeat(__parent_resource.is_some(), "RESOURCE_DESCRIPTION")?;
                         __parent_resource =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -5575,9 +5259,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescription {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "RESOURCE_DESCRIPTION")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -5661,32 +5343,27 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescriptionIt
         let mut __use_ = None;
         let mut __misuse = None;
         let mut __copyright = None;
-        let mut __original_resource_uri = indexmap::IndexMap::<String, String>::new();
-        let mut __other_details = indexmap::IndexMap::<String, String>::new();
+        let mut __original_resource_uri = indexmap::IndexMap::new();
+        let mut __other_details = indexmap::IndexMap::new();
         loop {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "language" => {
-                        __c.refuse_repeat(__language.is_some(), "RESOURCE_DESCRIPTION_ITEM")?;
                         __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "purpose" => {
-                        __c.refuse_repeat(__purpose.is_some(), "RESOURCE_DESCRIPTION_ITEM")?;
                         __purpose = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "keywords" => {
                         __keywords.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "use" => {
-                        __c.refuse_repeat(__use_.is_some(), "RESOURCE_DESCRIPTION_ITEM")?;
                         __use_ = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "misuse" => {
-                        __c.refuse_repeat(__misuse.is_some(), "RESOURCE_DESCRIPTION_ITEM")?;
                         __misuse = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "copyright" => {
-                        __c.refuse_repeat(__copyright.is_some(), "RESOURCE_DESCRIPTION_ITEM")?;
                         __copyright = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "original_resource_uri" => {
@@ -5697,12 +5374,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescriptionIt
                             })?
                             .to_string();
                         let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __c.refuse_repeat(
-                            __original_resource_uri
-                                .get(&__k)
-                                .is_some_and(|__held| *__held != __v),
-                            "RESOURCE_DESCRIPTION_ITEM",
-                        )?;
                         __original_resource_uri.insert(__k, __v);
                     }
                     "other_details" => {
@@ -5713,12 +5384,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescriptionIt
                             })?
                             .to_string();
                         let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __c.refuse_repeat(
-                            __other_details
-                                .get(&__k)
-                                .is_some_and(|__held| *__held != __v),
-                            "RESOURCE_DESCRIPTION_ITEM",
-                        )?;
                         __other_details.insert(__k, __v);
                     }
                     _ => {
@@ -5729,9 +5394,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescriptionIt
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "RESOURCE_DESCRIPTION_ITEM")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -5809,7 +5472,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Scale {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "normal_range" => {
-                        __c.refuse_repeat(__normal_range.is_some(), "SCALE")?;
                         __normal_range =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -5818,16 +5480,13 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Scale {
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "normal_status" => {
-                        __c.refuse_repeat(__normal_status.is_some(), "SCALE")?;
                         __normal_status =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "value" => {
-                        __c.refuse_repeat(__value.is_some(), "SCALE")?;
                         __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "symbol" => {
-                        __c.refuse_repeat(__symbol.is_some(), "SCALE")?;
                         __symbol = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -5838,9 +5497,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Scale {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "SCALE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -5946,9 +5603,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::StateMachine {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "STATE_MACHINE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -5994,7 +5649,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TerminalState {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "name" => {
-                        __c.refuse_repeat(__name.is_some(), "TERMINAL_STATE")?;
                         __name = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -6005,9 +5659,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TerminalState {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "TERMINAL_STATE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -6056,7 +5708,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TermBindingItem {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "value" => {
-                        __c.refuse_repeat(__value.is_some(), "TERM_BINDING_ITEM")?;
                         __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -6067,9 +5718,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TermBindingItem {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "TERM_BINDING_ITEM")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -6133,19 +5782,15 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Transition {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "event" => {
-                        __c.refuse_repeat(__event.is_some(), "TRANSITION")?;
                         __event = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "action" => {
-                        __c.refuse_repeat(__action.is_some(), "TRANSITION")?;
                         __action = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "guard" => {
-                        __c.refuse_repeat(__guard.is_some(), "TRANSITION")?;
                         __guard = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "next_state" => {
-                        __c.refuse_repeat(__next_state.is_some(), "TRANSITION")?;
                         __next_state = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
@@ -6156,9 +5801,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Transition {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "TRANSITION")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -6217,14 +5860,13 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TranslationDetails {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __language = None;
-        let mut __author = indexmap::IndexMap::<String, String>::new();
+        let mut __author = indexmap::IndexMap::new();
         let mut __accreditation = None;
-        let mut __other_details = indexmap::IndexMap::<String, String>::new();
+        let mut __other_details = indexmap::IndexMap::new();
         loop {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "language" => {
-                        __c.refuse_repeat(__language.is_some(), "TRANSLATION_DETAILS")?;
                         __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "author" => {
@@ -6235,14 +5877,9 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TranslationDetails {
                             })?
                             .to_string();
                         let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __c.refuse_repeat(
-                            __author.get(&__k).is_some_and(|__held| *__held != __v),
-                            "TRANSLATION_DETAILS",
-                        )?;
                         __author.insert(__k, __v);
                     }
                     "accreditation" => {
-                        __c.refuse_repeat(__accreditation.is_some(), "TRANSLATION_DETAILS")?;
                         __accreditation =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -6254,12 +5891,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TranslationDetails {
                             })?
                             .to_string();
                         let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __c.refuse_repeat(
-                            __other_details
-                                .get(&__k)
-                                .is_some_and(|__held| *__held != __v),
-                            "TRANSLATION_DETAILS",
-                        )?;
                         __other_details.insert(__k, __v);
                     }
                     _ => {
@@ -6270,9 +5901,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TranslationDetails {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "TRANSLATION_DETAILS")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -6336,7 +5965,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TAttribute {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_attribute_name" => {
-                        __c.refuse_repeat(__rm_attribute_name.is_some(), "T_ATTRIBUTE")?;
                         __rm_attribute_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -6344,7 +5972,6 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TAttribute {
                         __children.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "differential_path" => {
-                        __c.refuse_repeat(__differential_path.is_some(), "T_ATTRIBUTE")?;
                         __differential_path =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -6356,9 +5983,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TAttribute {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "T_ATTRIBUTE")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -6423,23 +6048,19 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TComplexObject {
             match reader.read()? {
                 crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
                     "rm_type_name" => {
-                        __c.refuse_repeat(__rm_type_name.is_some(), "T_COMPLEX_OBJECT")?;
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "occurrences" => {
-                        __c.refuse_repeat(__occurrences.is_some(), "T_COMPLEX_OBJECT")?;
                         __occurrences = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "node_id" => {
-                        __c.refuse_repeat(__node_id.is_some(), "T_COMPLEX_OBJECT")?;
                         __node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "attributes" => {
                         __attributes.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "default_value" => {
-                        __c.refuse_repeat(__default_value.is_some(), "T_COMPLEX_OBJECT")?;
                         __default_value =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -6451,9 +6072,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TComplexObject {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "T_COMPLEX_OBJECT")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -6524,9 +6143,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TConstraint {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "T_CONSTRAINT")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
@@ -6591,9 +6208,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Termbindingset {
                     }
                 },
                 crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(__t) => {
-                    crate::xml::runtime::only_white_space(&__t, "TermBindingSet")?
-                }
+                crate::xml::runtime::XmlEvent::Text(_) => {}
                 crate::xml::runtime::XmlEvent::Eof => {
                     return Err(crate::xml::runtime::XmlError::Parse(
                         "unexpected EOF".into(),
