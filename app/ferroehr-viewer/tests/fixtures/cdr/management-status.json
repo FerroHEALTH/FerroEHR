@@ -1,0 +1,23 @@
+{
+  "status": "UP",
+  "server_version": "0.9.0",
+  "openehr_rest_api_version": "1.1.0",
+  "timestamp": "2026-12-18T10:04:12Z",
+  "licence": {
+    "state": "licensed",
+    "use": "production",
+    "licensee": "Example Hospital",
+    "not_after": "2027-12-31",
+    "configured_token": "present"
+  },
+  "deployment": {
+    "profile": "production",
+    "gaps": ["migrate_on_runtime_credential", "open_subject_namespace"],
+    "accepted": ["shared_cluster"]
+  },
+  "support": {
+    "release_date": "2026-12-01",
+    "support_ends": "2028-06",
+    "status": "supported"
+  }
+}

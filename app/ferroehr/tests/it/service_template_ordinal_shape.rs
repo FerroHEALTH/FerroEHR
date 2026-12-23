@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The Release-1.0.2 ordinal shape at the OPT upload, per profile and
-//! namespace: ITS-XML SPECPR-492 retyped `C_DV_ORDINAL.list` as `ORDINAL` in
-//! the development AM 1.4 v2-namespace schema (`specifications-ITS-XML`
-//! `components/AM/Release-1.4/README.adoc` §Ordinal and scale constraints),
-//! which no ITS-XML release carries yet.
+//! The Release-1.0.2 ordinal shape at the OPT upload, by namespace and under
+//! every profile: ITS-XML SPECPR-492 retyped `C_DV_ORDINAL.list` as `ORDINAL`
+//! in the AM 1.4 v2-namespace schema on the pinned `specifications-ITS-XML`
+//! master (`components/AM/Release-1.4/README.adoc` §Ordinal and scale
+//! constraints, #5258).
 
 use ferroehr::config::profile::SpecProfile;
 use ferroehr::error::ServiceError;
@@ -43,7 +43,7 @@ async fn development_refuses_the_old_ordinal_shape_in_the_v2_namespace_only() {
     let refused = svc
         .template_adl14_upload(&vital_signs(V2, true))
         .await
-        .expect_err("the development schema types the list entry as ORDINAL");
+        .expect_err("the pinned v2-namespace schema types the list entry as ORDINAL");
     let ServiceError::Unprocessable { violation, .. } = &refused else {
         panic!("the old shape is a content refusal, got {refused:?}");
     };
@@ -65,11 +65,24 @@ async fn development_accepts_the_new_ordinal_shape_in_the_v2_namespace() {
         .expect("a list entry with no xsi:type is an ORDINAL");
 }
 
+// NOTE: ITS-XML SPECPR-492 on the pinned master (#5258); the owner dropped the
+// profile split of #6930, so the stable profile refuses the old shape as well.
 #[tokio::test]
-async fn stable_accepts_the_old_ordinal_shape_in_the_v2_namespace() {
+async fn stable_refuses_the_old_ordinal_shape_in_the_v2_namespace_only() {
     let (_db, svc) = crate::fixtures::service().await;
-    svc.with_spec_profile(SpecProfile::Stable)
+    let svc = svc.with_spec_profile(SpecProfile::Stable);
+    let refused = svc
         .template_adl14_upload(&vital_signs(V2, true))
         .await
-        .expect("no ITS-XML release carries SPECPR-492 yet");
+        .expect_err("the pinned v2-namespace schema types the list entry as ORDINAL");
+    let ServiceError::Unprocessable { violation, .. } = &refused else {
+        panic!("the old shape is a content refusal, got {refused:?}");
+    };
+    assert!(
+        violation.path().unwrap_or_default().ends_with("/list"),
+        "the refusal names the list element, got {violation:?}"
+    );
+    svc.template_adl14_upload(&vital_signs(V1, true))
+        .await
+        .expect("the v1 namespace keeps the Release-1.0.2 schema");
 }

@@ -1,0 +1,12 @@
+{
+  "name": "ferroehr",
+  "version": "0.9.0",
+  "git_sha": "4f1c2a9",
+  "build_date": "2026-12-01T08:00:00Z",
+  "rustc": "rustc 1.93.0",
+  "spec_profile": "stable",
+  "spec": { "its_rest": "1.1.0", "aql": "1.1.0", "rm": "1.1.0" },
+  "postgres_target": "18",
+  "manufacturer": { "name": "Example manufacturer" },
+  "support": { "release_date": "2026-12-01", "support_ends": "2028-06" }
+}
