@@ -156,7 +156,9 @@ in your browser, an address or a log.
 
 A purpose for everything you do is a choice under **Preferences**. Without
 one the viewer declares the purpose the site configures
-(`cdr.purpose_of_use`).
+(`cdr.purpose_of_use`). An access policy that requires a purpose
+(`purpose_required`) refuses every record to a user with neither, and the
+page then says so; a site with such a policy sets `cdr.purpose_of_use`.
 
 On the **Summary**, **Vital signs** leads with the latest reading of each vital sign the
 record holds, each read by AQL ordered by its event time with `LIMIT 1`:
@@ -474,6 +476,28 @@ contributions lists the newest 200 and says so.
 ![A record's contributions narrowed to one change type](img/record-contributions-narrowed.png)
 
 [The same page in the dark theme](img/record-contributions-narrowed-dark.png)
+
+### Commit several changes
+
+**Commit several changes** opens `/patients/{ehr_id}/contributions/new`, where
+you stage changes and commit them as one contribution, which the CDR takes
+whole or not at all. **Stage a change** offers a new composition, in the form
+its template builds, a new version of one of the record's 50 newest
+compositions, in its form filled from the version it replaces, and a change of
+the EHR status. Your browser holds the staged changes until you commit; the
+viewer's server keeps none, so leaving the page drops them. Select a staged
+change to see what it writes, **Edit** it, or remove it.
+
+Give a description and the change type for the audit, and commit. The
+description is written to the contribution's audit and to each version's. When
+someone saved a newer version of one of them since you staged it, the CDR
+refuses the contribution with a `412`. This and every other refusal commits
+nothing and keeps every staged change.
+
+The write is ITS-REST 1.1.0's `POST /ehr/{ehr_id}/contribution`. Each new
+version names the version it replaces. The committer the viewer states is your
+login at the provider, or your user name when you sign in with a CDR account;
+the CDR checks it against the caller.
 
 ## Tags
 

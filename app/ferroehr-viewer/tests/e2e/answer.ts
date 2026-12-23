@@ -58,6 +58,11 @@ export function json(value: unknown, status = 200): Reply {
     return { status, body: JSON.stringify(value) };
 }
 
+/** `members` as the problem body of a refusal (RFC 9457); `cdr.ts` keeps its extension members for a request that asks for them. */
+export function problem(members: { status: number; title: string; [member: string]: unknown }): Reply {
+    return { status: members.status, type: 'application/problem+json', body: JSON.stringify(members) };
+}
+
 /** A write the CDR took, answered without a body. */
 export const done: Reply = { status: 204 };
 

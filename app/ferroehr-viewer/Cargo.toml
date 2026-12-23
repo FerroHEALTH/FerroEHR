@@ -78,6 +78,8 @@ uuid.workspace = true
 # A stored query's parameters are read from its AQL with the CDR's own lexer,
 # and every AQL the viewer sends is parsed by its parser in a test.
 openehr-query = { path = "../../crates/openehr-query" }
+# The digest a template page shows beside its source.
+sha2.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true
