@@ -309,9 +309,13 @@ async fn the_mental_health_note_is_refused_to_dr_jansen_and_read_by_dr_smit() {
 }
 
 /// What `caller` is answered of the note `world.mental` on each route that
-/// names it or could list it, by the route: the status and the body, without
-/// the members that differ from one request to the next.
-async fn reaches(world: &World, caller: &str, contribution: &str) -> Vec<(String, u16, Value)> {
+/// names it or could list it, by the route: the status, the headers and the
+/// body, without the date, the request's id and the instance id that names it.
+async fn reaches(
+    world: &World,
+    caller: &str,
+    contribution: &str,
+) -> Vec<(String, u16, Vec<String>, Value)> {
     let ehr = format!("{BASE}/ehr/{}", world.ehr);
     let (vo, version) = (&world.mental.vo, &world.mental.version);
     let mut answers = Vec::new();
@@ -333,11 +337,23 @@ async fn reaches(world: &World, caller: &str, contribution: &str) -> Vec<(String
         if let Some(members) = body.as_object_mut() {
             members.remove("instance");
         }
-        answers.push((route, answer.status.as_u16(), body));
+        answers.push((route, answer.status.as_u16(), lasting(&answer), body));
     }
-    let (rows, _) = queried(world, caller, Some("TREAT")).await;
-    answers.push(("a query".to_owned(), 200, json!(rows)));
+    let (rows, answer) = queried(world, caller, Some("TREAT")).await;
+    answers.push(("a query".to_owned(), 200, lasting(&answer), json!(rows)));
     answers
+}
+
+/// The headers of `answer` that do not differ from one request to the next.
+fn lasting(answer: &Answer) -> Vec<String> {
+    let mut headers: Vec<String> = answer
+        .headers
+        .iter()
+        .filter(|(name, _)| !["date", "x-request-id"].contains(&name.as_str()))
+        .map(|(name, value)| format!("{name}: {value:?}"))
+        .collect();
+    headers.sort_unstable();
+    headers
 }
 
 /// A note Dr. Jansen is refused with and without Eva's restriction reads alike
@@ -369,7 +385,7 @@ async fn a_note_refused_either_way_reads_alike_on_every_route() {
         .to_owned();
     let seen = reaches(&world, "smit", &contribution).await;
     assert!(
-        seen.iter().all(|(_, status, _)| *status == 200),
+        seen.iter().all(|(_, status, ..)| *status == 200),
         "Dr. Smit reads every route: {seen:?}"
     );
 
