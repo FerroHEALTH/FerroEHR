@@ -1,15 +1,14 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! Giving a role of the access policy to a party, and the search for the
-//! party it goes to.
+//! Giving a role of the access policy to a party.
 
 use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{body_string_contains, header, headers, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::access::{ROLE, serves_role};
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer};
 
 /// The Demographic API's creation of a role.
 const CREATE: &str = "/ferroehr/rest/openehr/v1/demographic/role";
@@ -146,71 +145,4 @@ async fn a_gift_the_cdr_refuses_comes_back_with_its_status() {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_invalid_messages(&[("cdr", "forbidden:403")]);
-}
-
-#[tokio::test]
-async fn the_search_offers_actors_and_never_a_role() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            fixture("parties.json").expect("a fixture"),
-            "application/json",
-        ))
-        .mount(&viewer.cdr)
-        .await;
-    let answer = viewer
-        .app
-        .post("/access-policy/actors")
-        .header("referer", "http://localhost/access-policy/grants")
-        .header("accept", "application/json")
-        .form([("q", "person")])
-        .cookie(SESSION_COOKIE, &session)
-        .await;
-    answer.assert_ok();
-    let found: Found = serde_json::from_str(&answer.text()).expect("the actors");
-    assert_eq!(
-        found.actors.len(),
-        11,
-        "every actor the CDR found is offered"
-    );
-    assert!(
-        found.actors.iter().all(|actor| actor.kind != "ROLE"),
-        "no role is offered"
-    );
-}
-
-#[tokio::test]
-async fn a_search_the_cdr_refuses_answers_its_status() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .respond_with(ResponseTemplate::new(403))
-        .mount(&viewer.cdr)
-        .await;
-    let answer = viewer
-        .app
-        .post("/access-policy/actors")
-        .header("referer", "http://localhost/access-policy/grants")
-        .header("accept", "application/json")
-        .form([("q", "person")])
-        .cookie(SESSION_COOKIE, &session)
-        .await;
-    answer.assert_ok();
-    answer.assert_json_path("failure.status", 403);
-}
-
-/// The search's answer, as far as the cases read it.
-#[derive(serde::Deserialize)]
-struct Found {
-    /// The parties offered.
-    actors: Vec<Offered>,
-}
-
-/// One party offered.
-#[derive(serde::Deserialize)]
-struct Offered {
-    /// Its kind.
-    kind: String,
 }

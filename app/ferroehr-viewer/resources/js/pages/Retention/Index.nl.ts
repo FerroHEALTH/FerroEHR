@@ -34,9 +34,31 @@ export const retention: typeof en.retention = {
     more: 'De eerste {count} staan hier; er zijn er meer.',
     disposal:
         'Het CDR vernietigt niets op een timer. Een verstreken dossier vernietigen is een besluit van de verwerkingsverantwoordelijke, uitgevoerd als fysieke verwijdering; de audittrail houdt vast dat het gebeurde.',
+    addRule: 'Regel toevoegen',
+    addTitle: 'Bewaarregel toevoegen',
+    addLine:
+        'Een regel zegt hoe lang een soort gegevens bewaard blijft. Hij vervangt een eerdere regel voor dezelfde soort, categorie en hetzelfde rechtsgebied.',
+    jurisdictionLine: 'Twee hoofdletters, ISO 3166-1, zoals NL.',
+    category: 'Categorie',
+    categoryLine: 'Een EHDS-prioriteitscategorie, zoals Medical-Imaging. Leeg geldt voor elk object van de soort.',
+    keepsYears: 'Bewaart, in jaren',
+    groundLine: 'De wettelijke grondslag van de termijn.',
+    add: 'Regel toevoegen',
+    cancel: 'Annuleren',
+    ruleErrors: {
+        jurisdiction: 'Geef twee hoofdletters.',
+        category: '',
+        years: 'Geef een heel aantal jaren van 1 tot 200.',
+        source: 'Geef de wettelijke grondslag, hooguit 500 tekens.',
+    },
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */
 export const nav: typeof en.nav = {
     retention: 'Bewaartermijnen',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    retentionDeclared: 'Het CDR heeft de bewaarregel toegevoegd.',
 };

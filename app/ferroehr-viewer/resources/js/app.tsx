@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import '../css/app.css';
+import { withConsolePage } from '@ferrohealth/ui';
 import { createInertiaApp, type ResolvedComponent } from '@inertiajs/react';
 
 import { ViewerLayout } from '@/layouts/ViewerLayout';
 import { LocaleLayout } from '@/layouts/LocaleLayout';
-import { leaving } from '@/lib/page';
 
 type PageModule = { default: ResolvedComponent };
 
@@ -16,7 +16,7 @@ void createInertiaApp({
     serverHead: true,
     progress: { color: 'var(--primary)' },
     defaults: {
-        visitOptions: (_href, options) => ({ headers: leaving(options.headers, window.location) }),
+        visitOptions: (_href, options) => ({ headers: withConsolePage(options.headers, window.location) }),
     },
     resolve: async (name) => {
         const page = pages[`./pages/${name}.tsx`];

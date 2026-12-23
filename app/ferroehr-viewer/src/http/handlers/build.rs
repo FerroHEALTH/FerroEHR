@@ -16,7 +16,7 @@ use axum::extract::Query;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::cdr::dashboard::TemplateKind;
+use crate::cdr::dashboard::Adl;
 use crate::cdr::{Cdr, Credential};
 use crate::http::handlers::aql::{Answered, answer};
 use crate::views::aql::{Named, check};
@@ -77,7 +77,7 @@ async fn builder(
     run: Option<Part<Ran>>,
     patients: Option<Part<Vec<Named>>>,
 ) -> Page {
-    let templates = cdr.templates(credential, TemplateKind::Adl14);
+    let templates = cdr.templates(credential, Adl::Adl14);
     let built = async {
         match template.as_deref() {
             Some(id) => Some(cdr.web_template(credential, id).await),

@@ -2,12 +2,27 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     Card,
     CardContent,
     CardDescription,
     CardHeader,
     CardTitle,
+    ChoiceField,
+    Field,
+    FieldDescription,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+    Input,
+    KeyText,
     PageHeader,
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetFooter,
+    SheetHeader,
+    SheetTitle,
     StatCards,
     Table,
     TableBody,
@@ -20,9 +35,12 @@ import {
     useLocale,
     utcDay,
 } from '@ferrohealth/ui';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { PlusIcon } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import { recordHref } from '@/lib/ehr';
@@ -67,6 +85,85 @@ type DueRecord = {
 /** The page's props (`views::retention::Retention`). */
 type Retention = { rules: Part<Rule[]>; due: Part<{ rows: DueRecord[]; more: boolean }> };
 
+/** The error code of each field the handler names, in the page's words. */
+type RuleErrors = Partial<Record<'jurisdiction' | 'kind' | 'years' | 'anchor' | 'source' | 'cdr', string>>;
+
+/** Add a rule: a period for the register, posted to `POST /retention/rules`. */
+function AddRule({ open, onOpenChange }: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void }>) {
+    const t = useViewerMessages().retention;
+    const form = useForm({ jurisdiction: '', kind: 'EHR', category: '', years: '', anchor: 'last_commit', source: '' });
+    const errors: RuleErrors = form.errors;
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.post('/retention/rules', { onSuccess: () => onOpenChange(false) });
+    };
+    const text = (field: 'jurisdiction' | 'category' | 'years' | 'source', label: string, line?: string) => {
+        const error = field === 'category' ? undefined : errors[field];
+        return (
+            <Field data-invalid={error ? true : undefined}>
+                <FieldLabel htmlFor={field}>{label}</FieldLabel>
+                <Input
+                    id={field}
+                    autoComplete="off"
+                    inputMode={field === 'years' ? 'numeric' : undefined}
+                    aria-invalid={error ? true : undefined}
+                    value={form.data[field]}
+                    onChange={(event) => form.setData(field, event.target.value)}
+                />
+                {line ? <FieldDescription>{line}</FieldDescription> : null}
+                {error ? <FieldError>{t.ruleErrors[field]}</FieldError> : null}
+            </Field>
+        );
+    };
+    return (
+        <Sheet open={open} onOpenChange={onOpenChange}>
+            <SheetContent size="md">
+                <form onSubmit={submit} className="flex h-full flex-col">
+                    <SheetHeader>
+                        <SheetTitle>{t.addTitle}</SheetTitle>
+                        <SheetDescription>{t.addLine}</SheetDescription>
+                    </SheetHeader>
+                    <FieldGroup className="flex-1 overflow-y-auto px-4">
+                        <RefusalAlert code={errors.cdr} />
+                        {text('jurisdiction', t.jurisdiction, t.jurisdictionLine)}
+                        <ChoiceField
+                            legend={t.appliesTo}
+                            name="kind"
+                            choices={(['EHR', 'COMPOSITION', 'EHR_STATUS', 'FOLDER'] as const).map((kind) => ({
+                                value: kind,
+                                title: t.kinds[kind] ?? kind,
+                            }))}
+                            value={form.data.kind}
+                            onChange={(kind) => form.setData('kind', kind)}
+                        />
+                        {text('category', t.category, t.categoryLine)}
+                        {text('years', t.keepsYears)}
+                        <ChoiceField
+                            legend={t.countedFrom}
+                            name="anchor"
+                            choices={(['last_commit', 'death', 'majority'] as const).map((anchor) => ({
+                                value: anchor,
+                                title: t.anchors[anchor],
+                            }))}
+                            value={form.data.anchor}
+                            onChange={(anchor) => form.setData('anchor', anchor)}
+                        />
+                        {text('source', t.ground, t.groundLine)}
+                    </FieldGroup>
+                    <SheetFooter className="flex-row">
+                        <Button type="submit" disabled={form.processing}>
+                            {t.add}
+                        </Button>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                            {t.cancel}
+                        </Button>
+                    </SheetFooter>
+                </form>
+            </SheetContent>
+        </Sheet>
+    );
+}
+
 /**
  * The retention page: the CDR's retention register, how long each kind of record is kept and on
  * which legal ground, and the EHRs whose period has run with no hold, oldest first.
@@ -79,6 +176,7 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
     // A date of birth is a calendar day, so it is written in no time zone of its own.
     const born = dateWriter(locale, 'UTC', preferences.dateFormat);
     const { rules, due } = retention;
+    const [adding, setAdding] = useState(false);
 
     const appliesTo = (rule: Pick<Rule, 'kind' | 'category' | 'origin'>) =>
         [t.kinds[rule.kind] ?? rule.kind, rule.category, rule.origin].filter(Boolean).join(' · ');
@@ -135,7 +233,17 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <PageHeader title={t.title} description={t.line} />
+                <PageHeader
+                    title={t.title}
+                    description={t.line}
+                    primary={
+                        <Button type="button" onClick={() => setAdding(true)}>
+                            <PlusIcon aria-hidden="true" />
+                            {t.addRule}
+                        </Button>
+                    }
+                />
+                <AddRule open={adding} onOpenChange={setAdding} />
                 {stats.length > 0 ? <StatCards stats={stats} /> : null}
                 <Card>
                     <CardHeader>
@@ -171,7 +279,9 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                                     { label: t.ground, value: rule.source },
                                                 ]}
                                             >
-                                                {appliesTo(rule)}
+                                                <span className="wrap-anywhere">
+                                                    <KeyText text={appliesTo(rule)} />
+                                                </span>
                                             </TableCell>
                                             <TableCell phone="under" oneLine className="tabular-nums">
                                                 {rule.period}

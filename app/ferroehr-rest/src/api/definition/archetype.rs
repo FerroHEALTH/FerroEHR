@@ -55,7 +55,11 @@ pub(crate) fn archetype_routes() -> OpenApiRouter<AppState> {
             definition_archetype_adl14_get,
             definition_archetype_adl14_delete
         ))
-        .routes(routes!(definition_archetype_adl2_list))
+        .routes(routes!(
+            definition_archetype_adl2_list,
+            definition_archetype_adl2_upload
+        ))
+        .routes(routes!(definition_archetype_adl2_get))
         .routes(routes!(definition_archetype_adl2_count))
         .routes(routes!(definition_artefact_adl2_list))
         .routes(routes!(definition_artefact_adl2_count))
@@ -312,6 +316,94 @@ guarded_handler! {
 }
 
 guarded_handler! {
+    /// Store an ADL 2 source archetype (`POST /definition/archetype/adl2`).
+    ///
+    /// **Our own extension: no ITS-REST operation governs this** (module
+    /// docs). It takes an `AUTHORED_ARCHETYPE` only (AM AOM2 §Archetypes); a
+    /// template, template overlay or operational template goes to the released
+    /// `/definition/template/adl2` upload. The `openehr-adl` engine judges the
+    /// source as the template upload does.
+    #[utoipa::path(
+        post, path = "/definition/archetype/adl2", tag = "definition-archetype",
+        params(
+            ("Content-Type" = Option<String>, Header,
+             description = "`text/plain`: ADL 2 source text (the only body form \
+                            this route accepts). An absent header declares nothing \
+                            to refuse and reads as ADL text.",
+             example = "text/plain")
+        ),
+        request_body(content = String, content_type = "text/plain",
+                     description = "ADL 2 source of an authored archetype. The \
+                                    `ARCHETYPE_HRID` is read out of the source's \
+                                    own header: the client names the resource."),
+        responses(
+            (status = 201, description = "Stored. The body is the stored \
+                                          `ARCHETYPE_HRID`.",
+             body = String,
+             headers(
+                 ("Location" = String,
+                  description = "`<base_path>/definition/archetype/adl2/<archetype_id>`: \
+                                 the URL of the stored archetype.")
+             ),
+             example = json!("openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0")),
+            (status = 400, description = "The source does not parse as ADL 2.",
+             body = serde_json::Value),
+            (status = 401, description = "Unauthenticated (auth enabled, no valid \
+                                          principal). Refused before the body is \
+                                          read.", body = serde_json::Value),
+            (status = 403, description = "The authenticated principal carries the \
+                                          configured read-only role: this route \
+                                          writes the definition store.",
+             body = serde_json::Value),
+            (status = 409, description = "An artefact with the same HRID, in any \
+                                          case, is already stored. A stored ADL 2 \
+                                          artefact is never replaced.",
+             body = serde_json::Value),
+            (status = 415, description = "The request declares a `Content-Type` \
+                                          other than `text/plain`.",
+             body = serde_json::Value),
+            (status = 422, description = "The source is a template, template \
+                                          overlay or operational template, which \
+                                          this route does not store, or it fails \
+                                          the AOM2 validity rules (the rule codes \
+                                          are carried as the violations).",
+             body = serde_json::Value)
+        )
+    )]
+    definition_archetype_adl2_upload => archetype_adl2_upload
+}
+
+guarded_handler! {
+    /// Retrieve one ADL 2 source archetype
+    /// (`GET /definition/archetype/adl2/{archetype_id}`).
+    ///
+    /// **Our own extension: no ITS-REST operation governs this** (module
+    /// docs). It serves authored archetypes only; a template's source is read
+    /// from the released `/definition/template/adl2/{template_id}`.
+    #[utoipa::path(
+        get, path = "/definition/archetype/adl2/{archetype_id}", tag = "definition-archetype",
+        params(
+            ("archetype_id" = String, Path,
+             description = "The full `ARCHETYPE_HRID`. Matched case-insensitively: \
+                            BASE `master05` §\"Composite Identifiers and Case\".",
+             example = "openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0")
+        ),
+        responses(
+            (status = 200, description = "The stored ADL 2 source, byte-for-byte \
+                                          as uploaded, as `text/plain`.",
+             body = String,
+             content_type = "text/plain"),
+            (status = 401, description = "Unauthenticated (auth enabled, no valid \
+                                          principal).", body = serde_json::Value),
+            (status = 404, description = "No archetype with that HRID; a template's \
+                                          HRID is no archetype's either.",
+             body = serde_json::Value)
+        )
+    )]
+    definition_archetype_adl2_get => archetype_adl2_get
+}
+
+guarded_handler! {
     /// List every stored ADL 2 artefact (`GET /definition/artefact/adl2`).
     ///
     /// **Our own extension — no ITS-REST operation governs this** (module
@@ -444,16 +536,44 @@ pub(crate) async fn archetype_adl14_upload(
     negotiate::decode::require_text_plain(h)?;
     let adl = negotiate::decode::text_body(&parts.body)?;
     let archetype_id = state.backend().upload_archetype(adl).await?;
+    Ok(created(&state, h, "adl1.4", &archetype_id))
+}
+
+/// The `definition_archetype_adl2_upload` operation.
+pub(crate) async fn archetype_adl2_upload(
+    state: AppState,
+    parts: RequestParts,
+) -> Result<Response, RestError> {
+    let h = &parts.headers;
+    negotiate::decode::require_text_plain(h)?;
+    let adl = negotiate::decode::text_body(&parts.body)?;
+    let archetype_id = state.backend().archetype_adl2_upload(&adl).await?;
+    Ok(created(&state, h, "adl2", &archetype_id))
+}
+
+/// The `definition_archetype_adl2_get` operation.
+pub(crate) async fn archetype_adl2_get(
+    state: AppState,
+    parts: RequestParts,
+) -> Result<Response, RestError> {
+    let archetype_id = path_segment(&parts, "archetype_id")?;
+    let adl = state.backend().archetype_adl2_get(&archetype_id).await?;
+    Ok(adl_text_response(adl))
+}
+
+/// The `201` of an archetype upload: the stored id as the body and its
+/// address under the `release` segment (`adl1.4` or `adl2`) as `Location`.
+fn created(state: &AppState, h: &http::HeaderMap, release: &str, archetype_id: &str) -> Response {
     let location = format!(
-        "{}/definition/archetype/adl1.4/{}",
+        "{}/definition/archetype/{release}/{}",
         state.config().api.extensions_path(),
-        urlencoding::encode(&archetype_id)
+        urlencoding::encode(archetype_id)
     );
     let mut resp = negotiate::body::respond(h, StatusCode::CREATED, &archetype_id);
     if let Ok(value) = HeaderValue::from_str(&location) {
         resp.headers_mut().insert(header::LOCATION, value);
     }
-    Ok(resp)
+    resp
 }
 
 /// The `definition_archetype_adl14_get` operation.

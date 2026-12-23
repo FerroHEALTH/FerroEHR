@@ -17,8 +17,9 @@ pub struct About {
     pub commit: &'static str,
     /// The build date as `YYYY-MM-DD`, empty when the build named none.
     pub built: &'static str,
-    /// The changelog's summary of this release, empty when it has none yet.
-    pub notes: &'static str,
+    /// What is new in this release, one plain sentence or two each, from its
+    /// lead (`RELEASE_LEAD.md`).
+    pub notes: &'static [&'static str],
     /// The components the viewer is built on, with their pinned versions.
     pub components: &'static [Component],
 }
@@ -63,5 +64,19 @@ mod tests {
                 .all(|component| !component.version.is_empty()),
             "every component carries its pinned version"
         );
+    }
+
+    #[test]
+    fn the_build_says_what_is_new_without_markdown() {
+        assert!(!BUILD.notes.is_empty(), "a release names what is new in it");
+        for note in BUILD.notes {
+            assert!(
+                !["**", "`", "](", "#"]
+                    .iter()
+                    .any(|mark| note.contains(mark)),
+                "{note:?} is plain text"
+            );
+            assert!(note.len() < 300, "{note:?} fits the card");
+        }
     }
 }

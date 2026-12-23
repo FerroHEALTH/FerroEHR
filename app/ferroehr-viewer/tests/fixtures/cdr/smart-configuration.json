@@ -1,0 +1,18 @@
+{
+  "issuer": "https://auth.example.org",
+  "jwks_uri": "https://auth.example.org/jwks",
+  "authorization_endpoint": "https://auth.example.org/authorize",
+  "token_endpoint": "https://auth.example.org/token",
+  "token_endpoint_auth_methods_supported": ["client_secret_basic", "private_key_jwt"],
+  "grant_types_supported": ["authorization_code", "client_credentials"],
+  "scopes_supported": ["openid", "launch", "user/composition-*.cruds", "patient/composition-*.rs", "system/aql-*.rs"],
+  "services": {
+    "org.openehr.rest": {
+      "baseUrl": "https://cdr.example.org/ferroehr/rest/openehr/v1",
+      "description": "The openEHR REST API baseUrl"
+    }
+  },
+  "response_types_supported": ["code"],
+  "code_challenge_methods_supported": ["S256"],
+  "capabilities": ["permission-user", "permission-patient", "launch-standalone", "context-openehr-ehr", "openehr-permission-v1"]
+}

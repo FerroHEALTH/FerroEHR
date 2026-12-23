@@ -158,8 +158,9 @@ versioned object inside it.
 A restricted object stays in storage untouched, and every path that would
 process it stops:
 
-- a point read, a versioned read and a revision history answer **403** with a
-  body naming the restriction, distinct from the authorization **403**, because
+- a point read, a versioned read and a revision history answer **403**, as do
+  the record itself, found by its id or by its subject, its contributions and
+  every item tag on what is restricted, with a body naming the restriction, distinct from the authorization **403**, because
   the same caller with the same rights is refused until the restriction is
   lifted;
 - AQL results omit it, at every scope, so naming the `ehr_id` does not make the

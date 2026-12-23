@@ -211,6 +211,10 @@ async fn ensure_not_access_restricted_tx(
         verdict: Arc::clone(&verdict),
         named,
     };
+    // NOTE: EHDS Art. 8, a caller refused by another step is told that refusal and not the
+    // absence. A write that step lets pass is held to the restriction itself (#5513).
+    let told = verdict.answer(&item).outcome;
+    let outcome = if named && !deferred { told } else { outcome };
     match (outcome, vo_id) {
         (Outcome::Admit, _) => Ok(Some(gate)),
         (Outcome::Absent(_), Some(vo_id)) if facts.is_some() => Err(ServiceError::not_found(

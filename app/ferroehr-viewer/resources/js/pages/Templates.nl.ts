@@ -5,6 +5,7 @@ import type * as en from './Templates.en';
 
 /** The words of `pages/Templates.tsx` in Dutch. */
 export const templates: typeof en.templates = {
+    upload: 'Een template uploaden',
     title: 'Templates',
     line: 'De operationele templates waartegen het CDR elke compositie valideert.',
     search: 'Filter op id of concept',

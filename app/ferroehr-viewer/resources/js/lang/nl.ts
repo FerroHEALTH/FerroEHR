@@ -67,6 +67,17 @@ const shell: ShellWords = {
         unreachableWrite: 'Het CDR was niet bereikbaar, dus er is niets gewijzigd.',
         unreadableWrite: 'Het CDR gaf een antwoord dat de viewer niet kan lezen.',
     } as Record<string, string>,
+    upload: {
+        limit: 'hoogstens {size} MB',
+        reason: 'Het CDR zegt:',
+        errors: {
+            tooLarge: 'Dit bestand is te groot. De viewer neemt een bestand van hoogstens {size} MB aan.',
+            tooLargeCdr: 'Het CDR neemt geen bestand van deze grootte aan. De beheerder kan de grens verhogen.',
+        } as Record<string, string>,
+        refusals: {
+            403: 'Uw rol mag geen templates of archetypes opslaan. Vraag het aan de beheerder van het CDR.',
+        } as Record<string, string>,
+    },
     record: {
         views: 'Weergaven van dit dossier',
         noCard: 'Geen persoonsgegevens',
@@ -109,6 +120,13 @@ const shell: ShellWords = {
         until: 'Tot en met',
         untilLine: 'De laatste dag van de termijn. Leeg houdt haar achter zo lang als het CDR toestaat.',
         untilError: 'Deze dag heeft geen begin in de tijdzone van de site.',
+    },
+    partyPicker: {
+        unnamed: 'Geen naam',
+        clear: '{label} leegmaken',
+        noMatch: 'Geen partij gevonden.',
+        failed: 'Het CDR beantwoordde de zoekvraag niet ({status}).',
+        failedPlain: 'Het CDR beantwoordde de zoekvraag niet.',
     },
     composeForm: {
         required: 'Verplicht',
@@ -228,6 +246,9 @@ const shell: ShellWords = {
             decimal: 'Vul een getal in zoals 1234,5, met een decimale komma en zonder punten.',
             integer: 'Vul een geheel getal in.',
             boolean: 'Kies ja of nee.',
+            date: 'Vul een datum in die bestaat, zoals 2026-12-23.',
+            time: 'Vul een tijd in zoals 14:30.',
+            dateTime: 'Vul een datum en tijd in zoals 2026-12-23T14:30.',
             choice: 'Kies een waarde uit de lijst.',
             locked: 'Het formulier kan deze waarde niet schrijven.',
             required: 'Deze waarde kan niet leeg blijven.',

@@ -1,0 +1,1 @@
+- The viewer lists the patient identity messages the CDR refused, as counts, with Retry and Settle.

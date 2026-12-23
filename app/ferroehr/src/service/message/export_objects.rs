@@ -80,8 +80,9 @@ impl FerroEhrService {
     }
 
     /// Redacts `version`, an `ORIGINAL_VERSION` of a container of `kind` in
-    /// `ehr_id`, where the extract carries it without its marking
-    /// ([`Self::extract_redacts`]).
+    /// `ehr_id`: an `EHR_ACCESS` where the extract carries it without its
+    /// marking ([`Self::extract_redacts`]), a `FOLDER` of the references to
+    /// objects the caller may not read.
     #[expect(
         clippy::disallowed_types,
         reason = "owner-approved 2026-08-03 (#1694 family 3): EHR-Extract/dump-load compose over \
@@ -95,6 +96,9 @@ impl FerroEhrService {
     ) -> Result<(), ServiceError> {
         if kind == Kind::EhrAccess.as_str() && self.extract_redacts(ehr_id).await? {
             crate::service::ehr::access_view::redact_version(version);
+        }
+        if kind == Kind::Folder.as_str() {
+            self.leave_hidden_out_of_version(ehr_id, version).await?;
         }
         Ok(())
     }

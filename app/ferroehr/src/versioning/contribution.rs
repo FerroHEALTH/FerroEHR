@@ -854,6 +854,11 @@ pub(crate) async fn get_contribution(
             format!("CONTRIBUTION {contribution_id}"),
         )
     })?;
+    // Art. 18(2) admits no read of a restricted record's change sets either
+    // (`docs/law/eu/gdpr/text.html`). Our own design/extension.
+    if found.restricted {
+        return Err(ServiceError::restricted(&format!("EHR {ehr_id}")));
+    }
     let (audit, referenced) = (found.audit, found.refs);
 
     // Resolved members load in ONE batched statement (never one point read
