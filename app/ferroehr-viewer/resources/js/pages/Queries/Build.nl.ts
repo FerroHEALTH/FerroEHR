@@ -47,3 +47,8 @@ export const build: typeof en.build = {
     copied: 'De AQL is gekopieerd.',
     notRun: 'Kies een template en voer de query uit om de rijen te zien.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    build: 'Bouwen',
+};

@@ -51,3 +51,13 @@ export const newComposition: typeof en.newComposition = {
         '238': 'Andere zorg',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    newComposition: 'Nieuwe compositie',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    compositionCreated: 'Het CDR heeft de compositie vastgelegd.',
+};

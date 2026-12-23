@@ -39,3 +39,17 @@ export const cohort = {
         invalid: 'Fill this in.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    cohort: 'Cohort',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        cohort: typeof cohort;
+    }
+    interface PageNav {
+        cohort: string;
+    }
+}

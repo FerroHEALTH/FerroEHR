@@ -22,7 +22,21 @@ import { useViewerMessages } from '@/lang';
 import { useValidity, written } from '@/lib/grants';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { AgentRow, Failure, GrantRoleRow, Listing, Part } from '@/types/view';
+import type { Failure, Listing, Part, Performer, Qualifier, Validity } from '@/types/view';
+
+/** One system agent (`views::access::AgentRow`). */
+type AgentRow = { id: string; name: string; clientId: string; issuer: string; actsFor: string[] };
+
+/** One role that holds a grant (`views::access::RoleRow`). */
+type GrantRoleRow = {
+    id: string;
+    name: string;
+    performer: Performer;
+    operations: string[];
+    qualifiers: Qualifier[];
+    validity: Validity;
+    inForce: boolean;
+};
 
 /** The page's props (`handlers::access::grants`). */
 type Props = {

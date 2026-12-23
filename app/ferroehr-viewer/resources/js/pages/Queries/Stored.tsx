@@ -23,7 +23,18 @@ import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import { copyQualified, storedHref, written } from '@/lib/stored';
 import type { FrameProps } from '@/types/global';
-import type { Part, StoredListed } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** One stored query of the list, by its latest version (`views::stored::Listed`). */
+type StoredListed = {
+    qualified: string;
+    namespace: string | null;
+    name: string;
+    version: string;
+    versions: number;
+    parameters: string[];
+    saved: string;
+};
 
 /** The page's props (`handlers::stored::index`). */
 type Props = { queries: Part<StoredListed[]> };

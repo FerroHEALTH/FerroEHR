@@ -27,9 +27,10 @@ and checked on the CI `console-screens` artifact.
 - `resources/js/`: the pages with their own words (`<Page>.en.ts`,
   `<Page>.nl.ts`), layouts, the `en` and `nl` catalogs that compose them
   and the record tab registry (`lib/record-tabs.ts`). Where a new page puts
-  its words, routes and tab is `.claude/rules/console-ui.md` section 2.
+  its words, screens, routes and tab is `.claude/rules/console-ui.md` section 2.
 - `tests/it/`: the integration suite over a `wiremock` CDR and a test
-  OpenID Provider; `tests/e2e/`: the Playwright screens, run in CI only.
+  OpenID Provider; `tests/e2e/`: the Playwright screens, run in CI only,
+  with each page's spec and stub CDR answers in `tests/e2e/pages/`.
 - `tests/fixtures/cdr/`: invented CDR answers both suites read.
 
 ## Verify

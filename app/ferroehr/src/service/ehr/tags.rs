@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! `ITEM_TAG` CRUD on the `item_tag` table — a RELEASED ITS-REST 1.1.0 surface
-//! (23 dedicated operations plus the two wrapper headers, added by SPECITS-77;
-//! ITS-REST overview `Amendment_record.md` §Release-1.1.0). Server support for
+//! `ITEM_TAG` CRUD on the `item_tag` table.
+//!
+//! It is a RELEASED ITS-REST 1.1.0 surface (23 dedicated operations plus the
+//! two wrapper headers, added by SPECITS-77; ITS-REST overview
+//! `Amendment_record.md` §Release-1.1.0). Server support for
 //! it is optional — "If the server does not support `ITEM_TAGs`, these headers
 //! will also be unsupported" (overview `Requests_and_responses.md` §item-tag
 //! headers) — and this server supports it.
@@ -117,6 +119,8 @@ impl FerroEhrService {
     /// [`ServiceError::NotFound`] when the EHR does not exist or the target
     /// versioned object is not in this EHR; [`ServiceError::Unprocessable`]
     /// when a tag violates `Inv_key_valid` / `Inv_value_valid`;
+    /// [`ServiceError::VersionConflict`] when `if_match` names another state
+    /// of the collection than [`tags_state`] gives it;
     /// [`ServiceError::Database`] on a storage failure.
     pub(in crate::service) async fn replace_tags(
         &self,
@@ -125,6 +129,7 @@ impl FerroEhrService {
         target_version: Option<&ObjectVersionId>,
         target_type: &str,
         tags: &[UpdateItemTag],
+        if_match: Option<&str>,
     ) -> Result<Vec<ItemTag>, ServiceError> {
         crate::storage::ehr_repo::require_ehr(&mut *acquire(&self.pool).await?, ehr_id).await?;
         self.ensure_tag_target(ehr_id, target_vo_id, target_version, target_type)
@@ -162,13 +167,24 @@ impl FerroEhrService {
         }
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
+        let version = tag_target_tail(target_version);
+        if let Some(expected) = if_match {
+            let standing =
+                crate::storage::tag_repo::locked_tags(&mut tx, Some(ehr_id), target_vo_id, version)
+                    .await?;
+            let standing = standing
+                .iter()
+                .map(|r| Self::stored_item_tag(ehr_id, r))
+                .collect::<Result<Vec<_>, _>>()?;
+            ensure_state(expected, &standing)?;
+        }
         // The replace RETURNS the stored collection (list order), so the
         // response never re-reads the rows the transaction just wrote.
         let stored = crate::storage::tag_repo::replace_tags(
             &mut tx,
             Some(ehr_id),
             target_vo_id,
-            tag_target_tail(target_version),
+            version,
             &new_tags,
         )
         .await?;
@@ -328,6 +344,42 @@ impl FerroEhrService {
     }
 }
 
+/// The state of one target's tag collection, the opaque text of its `ETag`: a
+/// digest over each tag's `key`, `target_path` and `value`, whatever the order
+/// of `tags`. An empty collection has a state too.
+///
+/// NOTE: ITS-REST 1.1.0 overview, "`ETag` and Last-Modified", lets a server add an `ETag` of its
+/// own; no openEHR spec gives a tag collection one, since a tag has no version: our own design.
+#[must_use]
+pub fn tags_state(tags: &[ItemTag]) -> String {
+    let mut parts: Vec<_> = tags
+        .iter()
+        .map(|tag| (tag.key(), tag.target_path(), tag.value()))
+        .collect();
+    parts.sort_unstable();
+    // `Debug` quotes and escapes each text, so no two collections are written alike.
+    crate::digest::sha256_hex(&format!("{parts:?}"))
+}
+
+/// Refuses a write whose `If-Match` value `expected` is not the state of the
+/// `standing` collection (ITS-REST 1.1.0 overview, "If-Match and accidental
+/// overwrites": a false condition MUST be `412`). `*` holds for any state (RFC
+/// 9110 §13.1.1).
+///
+/// # Errors
+/// [`ServiceError::VersionConflict`] for another state.
+pub(in crate::service) fn ensure_state(
+    expected: &str,
+    standing: &[ItemTag],
+) -> Result<(), ServiceError> {
+    if expected == "*" || expected == tags_state(standing) {
+        return Ok(());
+    }
+    Err(ServiceError::version_conflict(
+        "the item tags of this object changed since they were read, so nothing was written",
+    ))
+}
+
 /// The `ITEM_TAG.target` identifier of a stored tag row: "Identifier of target,
 /// which may be a `VERSIONED_OBJECT<T>` or a `VERSION<T>`" (RM common
 /// `UML/classes/org.openehr.rm.common.item_tag.adoc` §Attributes) — a
@@ -421,21 +473,24 @@ impl FerroEhrService {
     }
 
     /// `PUT …/{uid_based_id}/tags` — full-collection replace of a target's
-    /// tags, returning the collection after the write.
+    /// tags, returning the collection after the write. With `if_match`, the
+    /// value of the request header, only over the collection it names.
     ///
     /// # Errors
     /// [`ServiceError`] for a missing EHR or target
-    /// (404-equivalent), an invalid tag (422-equivalent), or a storage
-    /// failure.
+    /// (404-equivalent), an invalid tag (422-equivalent), a collection in
+    /// another state (412-equivalent), or a storage failure.
     pub async fn target_tags_replace(
         &self,
         an_ehr_id: EhrId,
         target: UidAddress,
         target_type: &str,
         tags: Vec<UpdateItemTag>,
+        if_match: Option<&str>,
     ) -> Result<Vec<ItemTag>, ServiceError> {
         let (vo_id, version) = (target.vo_id, target.version);
-        self.replace_tags(an_ehr_id, vo_id, version.as_ref(), target_type, &tags)
+        let version = version.as_ref();
+        self.replace_tags(an_ehr_id, vo_id, version, target_type, &tags, if_match)
             .await
     }
 
