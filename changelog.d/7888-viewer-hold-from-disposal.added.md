@@ -1,0 +1,1 @@
+- The viewer holds a whole record from disposal, from the **Retention** part of its legal marks, with the ground the register keeps, and lifts the hold again.

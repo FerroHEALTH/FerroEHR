@@ -47,8 +47,6 @@ pub struct SearchInput {
     size: Option<u16>,
     /// One kind, by its RM class.
     kind: Option<String>,
-    /// Only parties that hold a relationship.
-    related: Option<bool>,
 }
 
 impl std::fmt::Debug for SearchInput {
@@ -58,7 +56,6 @@ impl std::fmt::Debug for SearchInput {
             .field("page", &self.page)
             .field("size", &self.size)
             .field("kind", &self.kind)
-            .field("related", &self.related)
             .finish()
     }
 }
@@ -101,7 +98,6 @@ pub async fn search(
     let narrowing = Narrowing {
         term: (!term.is_empty()).then(|| term.clone()),
         kind: input.kind.as_deref().and_then(PartyKind::of_class),
-        related: input.related.unwrap_or(false),
     };
     render(&cdr, &credential, term, narrowing, window).await
 }
@@ -151,7 +147,20 @@ async fn listing(
     )
     .await?;
     let parties = Listed::of(&set)?;
-    let (names, roles) = match cdr.role_names(credential, &parties).await {
+    let ids: Vec<&str> = parties.iter().map(|party| party.uid.as_str()).collect();
+    let (names, apart) = futures::join!(
+        cdr.role_names(credential, &parties),
+        cdr.count_apart(credential, &ids),
+    );
+    let (apart, uncounted) = match apart {
+        Ok(apart) => (Some(apart), None),
+        Err(error) => {
+            let failure = error.failure();
+            tracing::warn!(read = "relationship counts", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+            (None, Some(failure))
+        }
+    };
+    let (names, roles) = match names {
         Ok(names) => (names, None),
         Err(error) => {
             let failure = error.failure();
@@ -162,12 +171,13 @@ async fn listing(
     Ok(Listing {
         rows: parties
             .into_iter()
-            .map(|party| Row::of(party, &names))
+            .map(|party| Row::of(party, &names, apart.as_ref()))
             .collect(),
         total,
         index: window.index,
         size: window.size,
         roles,
+        relationships: uncounted,
     })
 }
 
@@ -183,7 +193,6 @@ async fn render(
     let parties = Parties {
         search: term,
         kind: narrowing.kind,
-        related: narrowing.related,
         listing: Part::of("parties", read, |listing| listing),
     };
     inertia::render("Parties", props! { parties => parties })

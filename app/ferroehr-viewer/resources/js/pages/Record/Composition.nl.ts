@@ -25,4 +25,15 @@ export const composition: typeof en.composition = {
     empty: 'Deze entry legt geen waarde vast.',
     unnamed: 'Zonder naam',
     edit: 'Bewerken als nieuwe versie',
+    deletedTitle: 'Verwijderde compositie',
+    more: 'Meer',
+    delete: 'Compositie verwijderen',
+    deleteTitle: '{name} verwijderen?',
+    deleteLine:
+        'Het dossier bevat dan een verwijderde versie van deze compositie, en lijsten en queries tonen haar niet meer. Versie {number} en eventuele eerdere versies blijven leesbaar onder Versies.',
+};
+
+/** What the shell says once after a write of this page, in Dutch. */
+export const notices: typeof en.notices = {
+    compositionDeleted: 'Het CDR heeft de compositie verwijderd. Eerdere versies blijven leesbaar.',
 };

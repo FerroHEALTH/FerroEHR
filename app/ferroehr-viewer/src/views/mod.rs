@@ -35,6 +35,8 @@ pub(crate) mod number;
 pub mod part;
 pub mod parties;
 pub mod party;
+pub mod party_care;
+pub mod party_commits;
 pub mod party_form;
 pub mod patients;
 pub mod policy_changes;

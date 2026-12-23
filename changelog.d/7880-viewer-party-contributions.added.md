@@ -1,0 +1,1 @@
+- The viewer shows on the **Contributions** tab of a party which compositions the party and its members changed, over the days you pick: when, by whom and which version.

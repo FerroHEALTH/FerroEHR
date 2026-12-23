@@ -74,6 +74,20 @@ export const legalMarks: typeof en.legalMarks = {
     noAnchor: 'Niet vastgelegd',
     ehrHold: 'Blokkade op heel het EHR',
     objectsHeld: 'Geblokkeerde objecten',
+    holdDisposal: 'Vernietiging blokkeren',
+    disposalTitle: 'De vernietiging van dit dossier blokkeren',
+    disposalLine: 'Een blokkade bewaart het dossier na zijn bewaartermijn, tot u haar opheft.',
+    disposalConfirm: 'Blokkade plaatsen',
+    disposalGroundLine: 'Zoals een lopende rechtsvordering. Het register bewaart de grond bij de blokkade.',
+    disposalGroundError: 'Geef in hoogstens 500 tekens aan waarom het dossier wordt bewaard.',
+    disposalHeldAlready: 'De vernietiging van dit dossier is al geblokkeerd.',
+    jurisdictionLine: 'Voor dit dossier is er nog geen vastgelegd. De bewaarregels gaan ervan uit.',
+    jurisdictionError: 'Noem het rechtsgebied waar de bewaarregels van uitgaan.',
+    liftDisposal: 'Blokkade opheffen',
+    liftDisposalTitle: 'De blokkade op vernietiging opheffen',
+    liftDisposalLine:
+        'De bewaartermijn bepaalt weer wanneer dit dossier mag worden vernietigd. De grond van de blokkade verdwijnt mee.',
+    liftDisposalConfirm: 'Blokkade opheffen',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */
@@ -85,6 +99,8 @@ export const nav: typeof en.nav = {
 export const notices: typeof en.notices = {
     compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
     compositionReleased: 'Het CDR heeft de compositie vrijgegeven aan de persoon.',
+    disposalHeld: 'Het CDR blokkeert de vernietiging van het dossier.',
+    disposalReleased: 'Het CDR heeft de blokkade op vernietiging opgeheven.',
     objectionRecorded: 'Het CDR heeft het bezwaar vastgelegd.',
     restrictionLifted: 'Het CDR heeft de beperking opgeheven.',
     restrictionPlaced: 'Het CDR heeft de beperking ingesteld.',

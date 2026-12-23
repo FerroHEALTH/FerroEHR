@@ -1,0 +1,1 @@
+- The viewer shows the patients a party cares for on its **Care** tab: each care relationship that reaches the party, with the care role, the first day and how many members the care team has.

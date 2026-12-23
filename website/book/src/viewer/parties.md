@@ -22,12 +22,15 @@ Each row shows:
 - **Roles:** the names of the roles it holds (`PARTY.roles`), each read
   from the Demographic API (`GET /demographic/role/{uid_based_id}`). When
   the CDR refuses one, the list says so under the table with its status.
-- **Relationships:** how many relationships it holds
-  (`PARTY.relationships`).
+- **Relationships:** how many relationships it is the source of, those held
+  in the party (`PARTY.relationships`) and those the CDR stores on their own.
+  Care relationships are not counted, so the list reads no patient for a
+  number; the party's page lists them. When the CDR refuses the count, the
+  column stays empty and the list says so with its status.
 
 The search box takes a part of a name or a whole identifier. **Kind** keeps
-one kind and **Has relationships** the parties that hold one. A search and
-the filters travel in a `POST` body, and the term reaches the CDR as a query
+one kind. A search and
+the filter travel in a `POST` body, and the term reaches the CDR as a query
 parameter, so no name or identifier is in an address, a browser history or
 a proxy log.
 
@@ -80,6 +83,31 @@ last day.
 ![A person: the identifier masked behind Reveal, and the relationships the person holds](img/person.png)
 
 [The same page in the dark theme](img/person-dark.png)
+
+**Care** (`/parties/{uid}/care`) lists the patients the party cares for
+today: each care relationship that reaches it as carer, with the patient, the
+care role and the first day. The list is
+`GET /ferroehr/rest/extensions/v1/care_relationship?carer={uid}`, a page at a
+time by `offset` and `fetch`, and holds only the relationships you may read.
+The CDR gives no total, so the pager offers the next page while the page is
+full. On a group or an organisation, **Members** counts the persons whose
+membership (a `PARTY_RELATIONSHIP` coded `member_of`) holds today. On any
+other party, **Held by** says whether the party holds the relationship itself
+or through a team, with that team's members. A patient's identifier is masked
+with **Reveal**. The CDR writes an access-log entry for each patient on the
+page.
+
+**Contributions** (`/parties/{uid}/contributions`) lists the changes to
+compositions the party and its members committed, newest first: when, by whom,
+and the version of the composition, which opens it. You pick the days; without
+a choice it shows the last week. The members are the persons whose membership
+holds today, so a change of a former member is not in the list. It is one AQL
+query over `VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c` that compares
+`v/commit_audit/committer/external_ref/id/value` with the party and its
+members, a page at a time. A deletion holds no composition, and the EHR status,
+the directory and the access settings are no compositions, so their changes are
+not in the list; the page says so. The CDR leaves out the records you may not
+read and writes an access-log entry for each record on the page.
 
 ## A new party and editing one
 

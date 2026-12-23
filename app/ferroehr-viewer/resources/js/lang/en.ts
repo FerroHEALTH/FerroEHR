@@ -66,6 +66,16 @@ const shell = {
         unreachableWrite: 'The CDR could not be reached, so nothing changed.',
         unreadableWrite: 'The CDR answered something the viewer cannot read.',
     } as Record<string, string>,
+    deletion: {
+        reason: 'Reason for the deletion',
+        reasonLine: 'Required. Shown in the version history.',
+        errors: {
+            reason: 'Say why it is deleted.',
+            reasonLength: 'Keep the reason under 500 characters.',
+            reasonText: 'The reason takes letters without accents, digits and punctuation, and no double quote.',
+        } as Record<string, string>,
+        stale: 'Someone saved a newer version since you opened this one, so nothing was deleted. Open the latest version first.',
+    },
     upload: {
         limit: 'at most {size} MB',
         reason: 'The CDR says:',

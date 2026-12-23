@@ -4,7 +4,7 @@
 import { csrfToken } from '@/lib/session';
 
 /** The address of the party `uid`, or of one of its tabs. */
-export function partyHref(uid: string, tab?: 'relationships' | 'edit'): string {
+export function partyHref(uid: string, tab?: 'relationships' | 'care' | 'contributions' | 'edit'): string {
     return tab ? `/parties/${uid}/${tab}` : `/parties/${uid}`;
 }
 

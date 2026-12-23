@@ -150,6 +150,48 @@ impl fmt::Debug for Restrict {
     }
 }
 
+/// The retention facts of one EHR as the register takes them, all of them at
+/// once: a part left out is cleared.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct Anchoring {
+    /// The EHR.
+    pub ehr_id: Uuid,
+    /// The jurisdiction whose period applies.
+    pub jurisdiction: String,
+    /// The instant the period runs from, once it is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchored_at: Option<String>,
+    /// The hold of the whole record from disposal, when there is one.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<Holding>,
+}
+
+impl fmt::Debug for Anchoring {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Anchoring")
+            .field("jurisdiction", &self.jurisdiction)
+            .field("hold", &self.hold.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+/// A hold of a whole record from disposal: its instant and its ground.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct Holding {
+    /// When it began.
+    pub hold_at: jiff::Timestamp,
+    /// Why the record is kept past its period.
+    pub hold_ground: String,
+}
+
+impl fmt::Debug for Holding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Holding")
+            .field("hold_at", &self.hold_at)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The grain a lift or a release names: the EHR and, for one object, its
 /// versioned object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -288,6 +330,35 @@ impl Cdr {
         let mut request = Request::new(Method::POST, format!("/admin/{}", write.route()));
         request
             .json_body(body, None)
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        self.answer(
+            &self.extensions,
+            request,
+            credential,
+            StatusCode::NO_CONTENT,
+        )
+        .await
+        .map(drop)
+    }
+}
+
+impl Cdr {
+    /// Records `anchoring` as the retention facts of its EHR
+    /// (`PUT {extensions}admin/retention/anchor`), FerroEHR's own extension, which
+    /// replaces the facts it held.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `204`, among them the
+    /// `403` of a user outside the admin class and the `405` of a CDR whose
+    /// admin API is off, and the errors of the call.
+    pub async fn anchor(
+        &self,
+        credential: &Credential,
+        anchoring: &Anchoring,
+    ) -> Result<(), CdrError> {
+        let mut request = Request::new(Method::PUT, format!("/admin/{}", Register::Anchor.route()));
+        request
+            .json_body(anchoring, None)
             .map_err(|source: ClientError| CdrError::Call { source })?;
         self.answer(
             &self.extensions,

@@ -50,6 +50,8 @@ mod compose;
 #[cfg(test)]
 mod composition;
 #[cfg(test)]
+mod composition_delete;
+#[cfg(test)]
 mod compositions;
 #[cfg(test)]
 mod contribute;
@@ -59,6 +61,8 @@ mod contributions;
 mod dashboard;
 #[cfg(test)]
 mod directory;
+#[cfg(test)]
+mod disposal_hold;
 mod edited;
 #[cfg(test)]
 mod ehrs;
@@ -78,6 +82,10 @@ mod marks;
 mod parties;
 #[cfg(test)]
 mod party;
+#[cfg(test)]
+mod party_care;
+#[cfg(test)]
+mod party_commits;
 #[cfg(test)]
 mod party_form;
 #[cfg(test)]

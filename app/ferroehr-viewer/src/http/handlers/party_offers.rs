@@ -113,7 +113,7 @@ impl Offers {
         Self {
             parties: found
                 .into_iter()
-                .map(|party| Row::of(party, &names))
+                .map(|party| Row::of(party, &names, None))
                 .collect(),
             failure: None,
         }
@@ -135,7 +135,6 @@ pub(super) async fn found(
         let narrowing = Narrowing {
             term: Some(term.trim().to_owned()),
             kind: Some(*kind),
-            related: false,
         };
         let (aql, parameters) = narrowing.page(0, MOST_OFFERED);
         Listed::of(

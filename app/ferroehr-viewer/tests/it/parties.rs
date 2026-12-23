@@ -13,7 +13,7 @@ use app::cdr::parties::{Narrowing, PartyKind};
 use laravel::testing::MakesHttpRequests as _;
 use openehr_its::rest::generated::query::ResultSet;
 use openehr_rm::v1_2::demographic::party::Party;
-use wiremock::matchers::{body_partial_json, header, method, path};
+use wiremock::matchers::{body_partial_json, body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
@@ -76,6 +76,76 @@ async fn serves_roles(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// An id of the invented relationships.
+#[derive(serde::Deserialize)]
+struct Id {
+    /// Its text.
+    value: String,
+}
+
+/// The source of an invented relationship.
+#[derive(serde::Deserialize)]
+struct Source {
+    /// The party's id.
+    id: Id,
+}
+
+/// An invented relationship stored on its own, as much of it as is counted.
+#[derive(serde::Deserialize)]
+struct Stored {
+    /// Its id.
+    uid: Id,
+    /// Its source.
+    source: Source,
+}
+
+/// Answers the count of the relationships stored on their own with `status`,
+/// each invented one beside its source, as a `DISTINCT` query answers them.
+async fn serves_counts(viewer: &Viewer, status: u16) -> Result<(), Box<dyn Error>> {
+    let held: Vec<Stored> = serde_json::from_str(&fixture("relationships-apart.json")?)?;
+    let mut set: ResultSet = serde_json::from_str(&fixture("count-parties.json")?)?;
+    set.rows = held
+        .into_iter()
+        .map(|one| vec![one.uid.value.into(), one.source.id.value.into()])
+        .collect();
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(body_string_contains("SELECT DISTINCT r/uid/value"))
+        .respond_with(ResponseTemplate::new(status).set_body_json(set))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    Ok(())
+}
+
+/// A count that fails is no zero: the column stays empty and the page says
+/// why (#8120).
+#[tokio::test]
+async fn a_refused_count_of_relationships_is_no_zero() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serves(&viewer, &Narrowing::default(), 0, 25)
+        .await
+        .expect("the CDR answers");
+    serves_roles(&viewer).await.expect("the roles are served");
+    serves_counts(&viewer, 403)
+        .await
+        .expect("the count is refused");
+    let page = viewer
+        .app
+        .get("/parties")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("parties.listing.value.rows.0.name", "Acme Hospital")
+        .equals(
+            "parties.listing.value.rows.0.relationships",
+            Option::<usize>::None,
+        )
+        .equals("parties.listing.value.relationships.status", 403);
+}
+
 #[tokio::test]
 async fn the_party_list_is_behind_the_sign_in() {
     let viewer = Viewer::start().await.expect("the viewer starts");
@@ -94,6 +164,9 @@ async fn the_list_reads_a_page_of_the_demographic_store() {
         .await
         .expect("the CDR answers");
     serves_roles(&viewer).await.expect("the roles are served");
+    serves_counts(&viewer, 200)
+        .await
+        .expect("the relationships are counted");
     let page = viewer
         .app
         .get("/parties?page=1&size=50")
@@ -114,6 +187,13 @@ async fn the_list_reads_a_page_of_the_demographic_store() {
             "Healthcare provider",
         )
         .equals("parties.listing.value.rows.0.relationships", 1)
+        // Four held in the ward and one stored on its own; three and one of the physician.
+        .equals("parties.listing.value.rows.1.relationships", 5)
+        .equals("parties.listing.value.rows.2.relationships", 4)
+        .equals(
+            "parties.listing.value.relationships",
+            Option::<String>::None,
+        )
         .equals("parties.listing.value.rows.2.name", "Dr Pat Example")
         .equals("parties.listing.value.rows.2.identifierLast", "2210")
         .equals(
@@ -130,7 +210,6 @@ async fn a_search_and_a_kind_travel_as_parameters_and_a_root() {
     let narrowing = Narrowing {
         term: Some(String::from("pat")),
         kind: Some(PartyKind::Person),
-        related: true,
     };
     serves(&viewer, &narrowing, 0, 25)
         .await
@@ -139,18 +218,13 @@ async fn a_search_and_a_kind_travel_as_parameters_and_a_root() {
     let page = viewer
         .app
         .post("/parties")
-        .form(BTreeMap::from([
-            ("q", " pat "),
-            ("kind", "PERSON"),
-            ("related", "true"),
-        ]))
+        .form(BTreeMap::from([("q", " pat "), ("kind", "PERSON")]))
         .cookie(SESSION_COOKIE, &session)
         .await;
     page.assert_ok();
     page.assert_inertia()
         .equals("parties.search", "pat")
         .equals("parties.kind", "PERSON")
-        .equals("parties.related", true)
         .equals("parties.listing.state", "read");
     for request in viewer.cdr.received_requests().await.unwrap_or_default() {
         assert!(

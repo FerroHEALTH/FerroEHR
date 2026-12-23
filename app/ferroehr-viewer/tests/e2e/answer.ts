@@ -23,6 +23,8 @@ export type Asked = {
     accept: string;
     /** The `If-Match` value as it was sent, or empty. */
     ifMatch: string;
+    /** The `openehr-audit-details` value as it was sent, or empty. */
+    audit: string;
     /** The purpose of use and the reason the request declares, as they were sent, or empty. */
     purpose: string;
     reason: string;

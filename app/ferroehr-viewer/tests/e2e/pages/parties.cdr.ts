@@ -17,7 +17,7 @@ function windowed<T>(aql: string, rows: T[]): T[] {
     return limit === undefined ? rows : rows.slice(Number(offset), Number(offset) + Number(limit));
 }
 
-/** The invented parties a party query keeps: its root class, a name part and whether one has a relationship. */
+/** The invented parties a party query keeps: its root class and a name part. */
 function partyPage(aql: string, parameters: Record<string, string>) {
     const set = read<{
         columns: unknown[];
@@ -42,18 +42,20 @@ function partyPage(aql: string, parameters: Record<string, string>) {
         }
         // The access policy names its parties from their own fixture.
         const policy = read<Record<string, { rows: [Party][] }>>('named-parties.json');
-        return { columns: set.columns, rows: [...named, ...ids.flatMap((id) => policy[id]?.rows ?? [])] };
+        // The patients of the Care tab stand outside the party list.
+        const { patients } = read<{ patients: Party[] }>('party-care.json');
+        const cared = patients.filter((one) => ids.some((id) => one.uid.value.startsWith(`${id}::`)));
+        return {
+            columns: set.columns,
+            rows: [...named, ...ids.flatMap((id) => policy[id]?.rows ?? []), ...cared.map((one) => [one])],
+        };
     }
     const rows = set.rows.filter(([party]) => {
         const words = (party.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');
-        return (
-            (kind === 'PARTY' || party._type === kind) &&
-            (part === '' || words.toLowerCase().includes(part)) &&
-            (!aql.includes('EXISTS p/relationships') || (party.relationships ?? []).length > 0)
-        );
+        return (kind === 'PARTY' || party._type === kind) && (part === '' || words.toLowerCase().includes(part));
     });
     if (aql.startsWith('SELECT COUNT')) {
-        const narrowed = kind !== 'PARTY' || part !== '' || aql.includes('EXISTS');
+        const narrowed = kind !== 'PARTY' || part !== '';
         return { columns: [{ name: 'count' }], rows: [[narrowed ? rows.length : 1206]] };
     }
     return { columns: set.columns, rows };
@@ -101,6 +103,55 @@ export const answers: Answer[] = [
                     asked.aql?.q ?? '',
                     held.filter((one) => one.source.id.value === party || one.target.id.value === party),
                 ).map((one) => [one]),
+            });
+        },
+    ),
+    // Every version a party committed, a former member's among them only when the query names it.
+    aql(
+        'of the changes a set of parties committed',
+        (q) =>
+            q.includes('v[ALL_VERSIONS] CONTAINS COMPOSITION c WHERE v/commit_audit/committer/external_ref/id/value'),
+        (asked) => {
+            const { from = '', until = '', ...committers } = asked.aql?.parameters ?? {};
+            const held = read<{ by: string; row: (string | null)[] }[]>('party-commits.json').filter(
+                ({ by, row }) =>
+                    Object.values(committers).includes(by) &&
+                    Date.parse(row[0] ?? '') >= Date.parse(from) &&
+                    Date.parse(row[0] ?? '') < Date.parse(until),
+            );
+            return json({
+                columns: ['time', 'committer', 'change', 'ehr', 'version', 'name'].map((name) => ({ name })),
+                rows: windowed(
+                    asked.aql?.q ?? '',
+                    held.map(({ row }) => row),
+                ),
+            });
+        },
+    ),
+    // A DISTINCT query serves no care relationship; the fixture holds none.
+    aql(
+        'of the relationships the parties of a page are the source of',
+        (q) => q.startsWith('SELECT DISTINCT r/uid/value, r/source/id/value FROM PARTY_RELATIONSHIP r'),
+        (asked) => {
+            const sources = Object.values(asked.aql?.parameters ?? {});
+            const held = read<(Apart & { uid: { value: string } })[]>('relationships-apart.json');
+            return json({
+                columns: [{ name: '#0' }, { name: '#1' }],
+                rows: held
+                    .filter((one) => sources.includes(one.source.id.value))
+                    .map((one) => [one.uid.value, one.source.id.value]),
+            });
+        },
+    ),
+    aql(
+        'of the members of a team',
+        (q) => q.includes('FROM PARTY_RELATIONSHIP r') && q.includes("'member_of'"),
+        (asked) => {
+            const team = asked.aql?.parameters.team;
+            const { memberships } = read<{ memberships: { target: { id: { value: string } } }[] }>('party-care.json');
+            return json({
+                columns: [{ name: '#0', path: 'r' }],
+                rows: memberships.filter((one) => one.target.id.value === team).map((one) => [one]),
             });
         },
     ),

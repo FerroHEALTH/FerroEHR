@@ -67,6 +67,17 @@ const shell: ShellWords = {
         unreachableWrite: 'Het CDR was niet bereikbaar, dus er is niets gewijzigd.',
         unreadableWrite: 'Het CDR gaf een antwoord dat de viewer niet kan lezen.',
     } as Record<string, string>,
+    deletion: {
+        reason: 'Reden van het verwijderen',
+        reasonLine: 'Verplicht. Staat in de versiegeschiedenis.',
+        errors: {
+            reason: 'Geef aan waarom het wordt verwijderd.',
+            reasonLength: 'Houd de reden onder 500 tekens.',
+            reasonText:
+                'De reden mag letters zonder accenten, cijfers en leestekens bevatten, en geen dubbel aanhalingsteken.',
+        } as Record<string, string>,
+        stale: 'Iemand heeft een nieuwere versie opgeslagen sinds u deze opende, dus er is niets verwijderd. Open eerst de laatste versie.',
+    },
     upload: {
         limit: 'hoogstens {size} MB',
         reason: 'Het CDR zegt:',

@@ -334,6 +334,14 @@ version's commit time, committer and change type. Pick a version to see its
 values beside the version before it, with what was added and removed, and
 its envelope: signature, lifecycle state, change and attestations.
 
+**More**, **Delete composition** on the latest version asks for the reason and
+names the composition. It sends `DELETE /ehr/{ehr_id}/composition/{version_uid}`
+with the reason in `openehr-audit-details`, and the CDR commits a deleted
+version with it (RM common, Logical Deletion). Lists and queries no longer show
+the composition, and its earlier versions stay readable under **Versions**. A
+composition that changed since you opened it is not deleted: the CDR answers
+`409`, and the page tells you to open the latest version.
+
 **Edit as a new version** on the latest version opens the form of the
 composition's template at `.../{version_uid}/edit`, filled from the
 version. Pick the change type, *Amendment* (the
@@ -719,7 +727,12 @@ administrator can lift the restriction (GDPR Art. 18(3)).
   (`POST /admin/access-delay`, which needs `[privacy.access_delay]` on).
 - **Retention** shows the jurisdiction and anchor the retention period runs
   from, any EHR-wide hold and how many objects are held from disposal
-  (`GET /admin/retention/anchor` and `GET /admin/retention/hold`).
+  (`GET /admin/retention/anchor` and `GET /admin/retention/hold`). **Hold from
+  disposal** asks for the ground and keeps the whole record past its period
+  until someone lifts the hold; a record with no jurisdiction asks for that
+  too. The CDR's register takes these facts together, so the viewer sends the
+  jurisdiction and the anchor back as they are (`PUT /admin/retention/anchor`).
+  **Lift the hold** clears the hold and its ground.
 
 ![Place a restriction: what it covers, the ground and a note](img/record-legal-marks-restrict.png)
 

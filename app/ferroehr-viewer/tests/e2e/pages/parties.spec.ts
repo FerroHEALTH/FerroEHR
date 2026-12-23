@@ -70,6 +70,39 @@ test("a party's details", async ({ page }) => {
     await capture(page, 'party-details');
 });
 
+test('the records a group cares for', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002');
+    await page.getByRole('link', { name: 'Care', exact: true }).click();
+    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002\/care$/);
+    await expect(page.getByRole('link', { name: 'Jordan Sample' })).toBeVisible();
+    await expect(page.getByText('SYN-4821')).toHaveCount(0);
+    // Nine persons are members today; the ended membership and an organisation's are none.
+    await expect(page.getByText('9', { exact: true }).filter({ visible: true })).toHaveCount(4);
+    await capture(page, 'party-care');
+});
+
+test('the records a person cares for', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003/care');
+    await expect(page.getByText('9 members').filter({ visible: true })).toHaveCount(4);
+    await expect(page.getByText('This party itself').filter({ visible: true })).toHaveCount(1);
+    await capture(page, 'person-care');
+});
+
+test("the changes a group's members committed", async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002');
+    await page.getByRole('link', { name: 'Contributions', exact: true }).click();
+    await expect(page.getByText(/^Changes to compositions that this party/)).toBeVisible();
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002/contributions?from=2026-12-14&to=2026-12-20');
+    await expect(page.getByRole('link', { name: 'Vital signs, version 1' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Admission note.*version 3$/ })).toBeVisible();
+    // Four of members of today; the change of a former member is not theirs.
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(5);
+    await expect(page.getByText('A former member')).toHaveCount(0);
+    await capture(page, 'party-contributions');
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002/contributions?from=2026-11-01&to=2026-11-02');
+    await expect(page.getByText(/^No change to a composition you may read on/)).toBeVisible();
+});
+
 test('a person', async ({ page }) => {
     await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003');
     await expect(page.getByRole('heading', { level: 1, name: 'Dr Pat Example' })).toBeVisible();

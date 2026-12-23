@@ -38,8 +38,10 @@ pub struct Row {
     pub identifier_last: Option<String>,
     /// The names of the roles it holds.
     pub roles: Vec<String>,
-    /// The relationships it holds.
-    pub relationships: usize,
+    /// The relationships it is the source of, those the CDR stores on their
+    /// own among them and care relationships left out; `None` when their read
+    /// failed.
+    pub relationships: Option<usize>,
 }
 
 impl fmt::Debug for Row {
@@ -63,9 +65,18 @@ pub fn last_of(id: &str) -> String {
 }
 
 impl Row {
-    /// The row of `party`, its roles named from `names`.
+    /// The row of `party`, its roles named from `names` and its relationships
+    /// stored on their own counted in `apart`, `None` when that read failed.
     #[must_use]
-    pub fn of(party: Listed, names: &BTreeMap<String, String>) -> Self {
+    pub fn of(
+        party: Listed,
+        names: &BTreeMap<String, String>,
+        apart: Option<&BTreeMap<String, usize>>,
+    ) -> Self {
+        let relationships = apart.map(|apart| {
+            let stored = apart.get(&party.uid).copied().unwrap_or_default();
+            party.relationships.saturating_add(stored)
+        });
         let person = party.kind == Some(PartyKind::Person);
         let (issuer, id) = party.identifier.map_or((None, None), |identifier| {
             (identifier.issuer, Some(identifier.id))
@@ -83,7 +94,7 @@ impl Row {
                 .filter_map(|role| names.get(role).cloned())
                 .filter(|name| !name.is_empty())
                 .collect(),
-            relationships: party.relationships,
+            relationships,
         }
     }
 }
@@ -102,6 +113,9 @@ pub struct Listing {
     pub size: u16,
     /// How the read of the role names failed, when it did.
     pub roles: Option<Failure>,
+    /// How the read of the relationships stored on their own failed, when it
+    /// did.
+    pub relationships: Option<Failure>,
 }
 
 /// The party list page.
@@ -112,8 +126,6 @@ pub struct Parties {
     pub search: String,
     /// The kind the list keeps, every kind when `None`.
     pub kind: Option<PartyKind>,
-    /// Whether the list keeps only parties that hold a relationship.
-    pub related: bool,
     /// The page.
     pub listing: Part<Listing>,
 }
@@ -142,7 +154,7 @@ mod tests {
 
     #[test]
     fn a_persons_identifier_reaches_the_page_masked() {
-        let row = Row::of(listed(PartyKind::Person), &BTreeMap::new());
+        let row = Row::of(listed(PartyKind::Person), &BTreeMap::new(), None);
         assert_eq!(row.identifier, None);
         assert_eq!(row.identifier_last.as_deref(), Some("2210"));
         assert_eq!(row.issuer.as_deref(), Some("example.big"));
@@ -150,7 +162,7 @@ mod tests {
 
     #[test]
     fn another_partys_identifier_is_shown_whole() {
-        let row = Row::of(listed(PartyKind::Organisation), &BTreeMap::new());
+        let row = Row::of(listed(PartyKind::Organisation), &BTreeMap::new(), None);
         assert_eq!(row.identifier.as_deref(), Some("SYN-2210"));
         assert_eq!(row.identifier_last, None);
     }
@@ -164,8 +176,18 @@ mod tests {
     #[test]
     fn roles_are_named_from_what_the_cdr_read() {
         let names = BTreeMap::from([(String::from("r2"), String::from("Physician"))]);
-        let row = Row::of(listed(PartyKind::Person), &names);
+        let row = Row::of(listed(PartyKind::Person), &names, None);
         assert_eq!(row.roles, ["Physician"]);
-        assert_eq!(row.relationships, 3);
+    }
+
+    #[test]
+    fn relationships_held_and_stored_apart_are_counted_together_or_not_at_all() {
+        let uid = listed(PartyKind::Person).uid;
+        let count = |apart: Option<&BTreeMap<String, usize>>| {
+            Row::of(listed(PartyKind::Person), &BTreeMap::new(), apart).relationships
+        };
+        assert_eq!(count(Some(&BTreeMap::from([(uid, 2)]))), Some(5));
+        assert_eq!(count(Some(&BTreeMap::new())), Some(3));
+        assert_eq!(count(None), None);
     }
 }

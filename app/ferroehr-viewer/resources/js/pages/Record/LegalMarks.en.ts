@@ -69,6 +69,20 @@ export const legalMarks = {
     noAnchor: 'Not recorded',
     ehrHold: 'EHR-wide hold',
     objectsHeld: 'Objects held',
+    holdDisposal: 'Hold from disposal',
+    disposalTitle: 'Hold this record from disposal',
+    disposalLine: 'A hold keeps the record past its retention period until you lift it.',
+    disposalConfirm: 'Place hold',
+    disposalGroundLine: 'Such as a pending legal claim. The register keeps it with the hold.',
+    disposalGroundError: 'Say why the record is held, in at most 500 characters.',
+    disposalHeldAlready: 'The record is held from disposal already.',
+    jurisdictionLine: 'This record has none recorded yet. The retention rules go by it.',
+    jurisdictionError: 'Name the jurisdiction the retention rules go by.',
+    liftDisposal: 'Lift the hold',
+    liftDisposalTitle: 'Lift the hold from disposal',
+    liftDisposalLine:
+        'The retention period decides again when this record may be disposed of. The ground of the hold goes with it.',
+    liftDisposalConfirm: 'Lift hold',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */
@@ -80,6 +94,8 @@ export const nav = {
 export const notices = {
     compositionHeld: 'The CDR holds the composition from the person.',
     compositionReleased: 'The CDR released the composition to the person.',
+    disposalHeld: 'The CDR holds the record from disposal.',
+    disposalReleased: 'The CDR lifted the hold from disposal.',
     objectionRecorded: 'The CDR recorded the objection.',
     restrictionLifted: 'The CDR lifted the restriction.',
     restrictionPlaced: 'The CDR placed the restriction.',

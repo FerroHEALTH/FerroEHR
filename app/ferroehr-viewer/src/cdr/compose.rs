@@ -171,6 +171,34 @@ impl Cdr {
             .await
     }
 
+    /// Deletes the composition whose latest version is `latest`, with `audit`
+    /// as its `openehr-audit-details`, and answers the id of the deleted
+    /// version the CDR commits
+    /// (`DELETE {api}ehr/{ehr_id}/composition/{uid_based_id}`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `204`, among them the
+    /// `409` of a `latest` that is no longer the latest version,
+    /// [`CdrError::Shape`] for an answer without the version id in its
+    /// `ETag`, and the errors of the call.
+    pub async fn delete_composition(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        latest: &VersionUid,
+        audit: &str,
+    ) -> Result<VersionUid, CdrError> {
+        let mut request = Request::new(
+            Method::DELETE,
+            format!("/ehr/{ehr_id}/composition/{}", path_segment(latest)),
+        );
+        request
+            .header(AUDIT_DETAILS, audit)
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        self.commit(credential, request, StatusCode::NO_CONTENT)
+            .await
+    }
+
     /// Sends the commit `request` and reads the committed version's id from
     /// the `ETag` of the `expected` answer.
     async fn commit(

@@ -8,7 +8,8 @@
 //! `GET {extensions}care_relationship?subject_id=&subject_namespace=`, which
 //! answers the relationships live on `at` (today when absent), and the ended
 //! ones too with `all=true` (draft access control package, ITS-REST
-//! Resources, Care Relationships). A carer is read from the Demographic API,
+//! Resources, Care Relationships). `?carer=` lists the reverse, a page of the
+//! relationships that reach a party. A carer is read from the Demographic API,
 //! `GET {api}demographic/{kind}/{uid_based_id}`. The subject id travels in
 //! the query string of the call to the CDR and nowhere else.
 
@@ -102,6 +103,31 @@ impl Cdr {
         if span.all {
             request.query("all", "true");
         }
+        decode(
+            &self
+                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .await?,
+        )
+    }
+
+    /// Reads the care relationships that reach the party `carer` today, at
+    /// most `fetch` of them from `offset`
+    /// (`GET {extensions}care_relationship?carer=&offset=&fetch=`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the call.
+    pub async fn care_reaching(
+        &self,
+        credential: &Credential,
+        carer: Uuid,
+        offset: u32,
+        fetch: u16,
+    ) -> Result<Vec<PartyRelationship>, CdrError> {
+        let mut request = Request::new(Method::GET, String::from("/care_relationship"));
+        request.query("carer", carer.to_string());
+        request.query("offset", offset.to_string());
+        request.query("fetch", fetch.to_string());
         decode(
             &self
                 .answer(&self.extensions, request, credential, StatusCode::OK)
