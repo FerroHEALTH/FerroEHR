@@ -15,9 +15,9 @@ use http::StatusCode;
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
 use wiremock::matchers::{body_partial_json, method, path};
-use wiremock::{Mock, ResponseTemplate};
+use wiremock::{Mock, Respond, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture};
+use crate::support::{SESSION_COOKIE, Viewer, fixture, refusal};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -49,7 +49,7 @@ fn pages() -> Vec<String> {
 }
 
 /// Answers the read of the record's status with `answer`.
-async fn answer_ehr(viewer: &Viewer, answer: ResponseTemplate) {
+async fn answer_ehr(viewer: &Viewer, answer: impl Respond + 'static) {
     Mock::given(method("GET"))
         .and(path(format!(
             "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
@@ -57,16 +57,6 @@ async fn answer_ehr(viewer: &Viewer, answer: ResponseTemplate) {
         .respond_with(answer)
         .mount(&viewer.cdr)
         .await;
-}
-
-/// The CDR's `403` under the refusal `code`.
-fn refusal(code: &str) -> ResponseTemplate {
-    ResponseTemplate::new(403).set_body_raw(
-        format!(
-            r#"{{"type":"about:blank","title":"Forbidden","status":403,"detail":"access denied: {code}","refusal":"{code}"}}"#
-        ),
-        "application/problem+json",
-    )
 }
 
 /// The ad hoc queries the CDR got, each with the EHR its header names.

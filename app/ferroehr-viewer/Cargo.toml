@@ -56,6 +56,7 @@ ferrohealth-smart = { workspace = true, features = ["oidc", "server-tls"] }
 # The `[site]`, `[cdr]`, `[sign_in]`, `[oidc]` and `[session]` file the
 # viewer reads, with its `FERROEHR_VIEWER__` overrides and the `_file` rule.
 ferrohealth-config.workspace = true
+ferrohealth-health.workspace = true
 ferrohealth-secret.workspace = true
 # The family TLS provider, X25519MLKEM768 first, installed as the process
 # default every client of the viewer is built over.

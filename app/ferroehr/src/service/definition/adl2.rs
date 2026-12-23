@@ -99,16 +99,42 @@ impl FerroEhrService {
     /// - An artefact with the same HRID already stored → `Conflict` (`409`).
     /// - A database failure (`500`).
     pub async fn template_adl2_upload(&self, source: &str) -> Result<String, ServiceError> {
+        let archetype = Self::adl2_parse(source).await?;
+        self.adl2_validate_and_store(&archetype, source).await
+    }
+
+    /// Parse one uploaded ADL2 source on the engine stack.
+    ///
+    /// # Errors
+    ///
+    /// Unparseable source (S-codes) → `BadRequest` (`400`).
+    pub(super) async fn adl2_parse(source: &str) -> Result<Archetype, ServiceError> {
         let owned = source.to_owned();
-        let archetype = on_engine_stack(move || parse_artefact(&owned, Dialect::Adl2))
+        on_engine_stack(move || parse_artefact(&owned, Dialect::Adl2))
             .await?
-            .map_err(|errs| syntax_bad_request(&errs))?;
-        let governed = production_model_governs(&archetype);
+            .map_err(|errs| syntax_bad_request(&errs))
+    }
+
+    /// Validate a parsed ADL2 artefact against the store and keep its source,
+    /// returning its `ARCHETYPE_HRID`. The errors are
+    /// [`template_adl2_upload`](Self::template_adl2_upload)'s after the parse.
+    ///
+    /// # Errors
+    ///
+    /// - AOM2-invalid source (V-codes) → `ValidationFailed` with the rule codes.
+    /// - An artefact with the same HRID already stored → `Conflict` (`409`).
+    /// - A database failure (`500`).
+    pub(super) async fn adl2_validate_and_store(
+        &self,
+        archetype: &Archetype,
+        source: &str,
+    ) -> Result<String, ServiceError> {
+        let governed = production_model_governs(archetype);
         // VETDF: external term bindings are verified against the terminology
         // service, pre-resolved here into the synchronous validator seam
         // (`master03` §Validity Rules; see [`AdlTerminologyResolver`]).
         let resolver = if governed {
-            Some(self.adl2_terminology_resolver(&archetype).await)
+            Some(self.adl2_terminology_resolver(archetype).await)
         } else {
             None
         };
@@ -123,7 +149,7 @@ impl FerroEhrService {
         })
         .await?
         .map_err(|errs| syntax_bad_request(&errs))?;
-        issues.extend(check_base_description(&archetype, self.spec_profile.base()));
+        issues.extend(check_base_description(archetype, self.spec_profile.base()));
 
         let errors: Vec<InvariantViolation> = issues
             .iter()
@@ -143,7 +169,7 @@ impl FerroEhrService {
         if !errors.is_empty() {
             return Err(ServiceError::ValidationFailed(errors));
         }
-        let summary = summarize(&archetype);
+        let summary = summarize(archetype);
         Self::adl2_persist(&mut tx, &summary, source).await?;
         let revision = template_repo::definition_revision(&mut tx).await?;
         self.commit_definition(tx).await?;
