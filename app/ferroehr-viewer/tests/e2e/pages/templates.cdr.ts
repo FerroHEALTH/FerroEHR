@@ -29,9 +29,9 @@ function adl2(accept: string): Reply {
 export const answers: Answer[] = [
     get(/openehr\/v1\/definition\/template\/adl1\.4\/([^/]+)/, ({ parts, accept }) => adl14(parts[0] ?? '', accept)),
     get(/openehr\/v1\/definition\/template\/adl2\/[^/]+/, ({ accept }) => adl2(accept)),
-    get(/openehr\/v1\/definition\/template\/adl1\.4\/[^/]+\/adl2/, fixture('template-adl2-conversion.json')),
+    get(/extensions\/v1\/definition\/template\/adl1\.4\/[^/]+\/adl2/, fixture('template-adl2-conversion.json')),
     get(/openehr\/v1\/definition\/template\/(?:adl1\.4|adl2)\/[^/]+\/example/, fixture('template-example.json')),
-    remove(/openehr\/v1\/admin\/template\/[^/]+/, done),
+    remove(/extensions\/v1\/admin\/template\/[^/]+/, done),
     aql(
         'of the compositions of a template',
         (q) => q.startsWith('SELECT e/ehr_id/value, c/uid/value') && q.includes('$template'),

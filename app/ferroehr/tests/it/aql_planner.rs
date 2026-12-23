@@ -507,6 +507,80 @@ fn version_field_in_select() {
     ));
 }
 
+/// A path below `commit_audit/committer` resolves to the attribute it names
+/// (RM common master04 §Audit Details, `PARTY_PROXY` and `PARTY_IDENTIFIED`),
+/// and one that is not answered is refused, never read as the whole object.
+#[test]
+fn a_version_path_reads_the_attribute_it_names_or_is_refused() {
+    let query = |path: &str| {
+        format!("SELECT v/{path} FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c")
+    };
+    for (path, expected) in [
+        ("uid/value", VersionField::Uid),
+        ("contribution/id/value", VersionField::ContributionId),
+        ("commit_audit/system_id", VersionField::SystemId),
+        ("commit_audit/committer", VersionField::Committer),
+        ("commit_audit/committer/name", VersionField::CommitterName),
+        (
+            "commit_audit/committer/external_ref/id/value",
+            VersionField::CommitterRefId,
+        ),
+        (
+            "commit_audit/committer/external_ref/namespace",
+            VersionField::CommitterRefNamespace,
+        ),
+        (
+            "commit_audit/committer/external_ref/type",
+            VersionField::CommitterRefType,
+        ),
+    ] {
+        let ir = plan_ok(&query(path));
+        assert!(
+            matches!(
+                &ir.select[0].value,
+                SelectValue::Path(PathTarget::Version { field, .. }) if *field == expected
+            ),
+            "{path}: {:?}",
+            ir.select[0].value
+        );
+    }
+    for path in [
+        "uid/value/zz",
+        "uid/zz",
+        "contribution",
+        "contribution/type",
+        "commit_audit/system_id/value",
+        "commit_audit/committer/zz",
+        "commit_audit/committer/name/value",
+        "commit_audit/committer/identifiers",
+        "commit_audit/committer/external_ref",
+        "commit_audit/committer/external_ref/id",
+    ] {
+        let err = plan_err(&query(path));
+        assert!(
+            matches!(
+                err,
+                AqlError::Feature(AqlFeatureError::UnsupportedVersionPredicate(_))
+            ),
+            "{path}: {err:?}"
+        );
+    }
+}
+
+/// The compositions a set of parties committed, over every EHR, newest first:
+/// the reference's id is read as text off the commit audit's committer.
+#[test]
+fn the_versions_of_a_set_of_committers_read_the_reference_as_text() {
+    let sql = build_sql(
+        "SELECT v/commit_audit/time_committed/value, v/commit_audit/committer/name, \
+                v/commit_audit/change_type/value, v/contribution/id/value \
+         FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
+         WHERE v/commit_audit/committer/external_ref/id/value matches {'a', 'b'} \
+         ORDER BY v/commit_audit/time_committed/value DESC",
+    );
+    assert!(sql.contains("#>> '{external_ref,id,value}'"), "{sql}");
+}
+
 // ── SELECT / DISTINCT / aggregates / TOP / LIMIT ──────────────────────────────
 
 /// An aggregate beside a plain projection is refused at planning: AQL 1.1

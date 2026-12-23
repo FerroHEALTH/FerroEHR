@@ -141,9 +141,15 @@ pub fn counting(criteria: &[Criterion], since: &dyn Fn(u16) -> String) -> Counti
                     "COMPOSITION c{n} CONTAINS OBSERVATION r{n}[{RESULT}] \
                      CONTAINS CLUSTER a{n}[{ANALYTE}]"
                 ));
+                // NOTE: RM 1.2.0 DV_QUANTIFIED.magnitude_status: "< 150" is not known to lie above
+                // 100, and "> 100" is, so a bound decides beside the magnitude.
                 clauses.push(format!(
                     "a{n}/items[at0024]/value/value = $r{n}_analyte \
-                     AND a{n}/items[at0001]/value/magnitude > $r{n}_above \
+                     AND (a{n}/items[at0001]/value/magnitude > $r{n}_above \
+                     AND (NOT EXISTS a{n}/items[at0001]/value/magnitude_status \
+                     OR a{n}/items[at0001]/value/magnitude_status matches {{'=', '>', '>=', '~'}}) \
+                     OR a{n}/items[at0001]/value/magnitude = $r{n}_above \
+                     AND a{n}/items[at0001]/value/magnitude_status = '>') \
                      AND a{n}/items[at0001]/value/units = $r{n}_unit \
                      AND r{n}/data[at0001]/events[at0002]/time/value >= $r{n}_since"
                 ));

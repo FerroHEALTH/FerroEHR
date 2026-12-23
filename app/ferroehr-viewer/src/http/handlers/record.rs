@@ -208,6 +208,25 @@ pub fn header(read: Result<Option<Patient>, CdrError>) -> laravel::Result<Part<R
     Ok(Part::of("record", read, Row::from))
 }
 
+/// The header of a record a page of its administration shows, `None` for one
+/// the patient list leaves out, as it does a record under a restriction of
+/// processing (GDPR Art. 18).
+///
+/// `held` says that the CDR answered the page's own read of the EHR, which it
+/// answers an administrator alone.
+///
+/// # Errors
+/// Fails with a `404` when the CDR holds no such EHR.
+pub fn header_beside(
+    read: Result<Option<Patient>, CdrError>,
+    held: bool,
+) -> laravel::Result<Option<Part<Row>>> {
+    match read {
+        Ok(None) if held => Ok(None),
+        read => header(read).map(Some),
+    }
+}
+
 /// `DELETE /patients/{ehr_id}`: deletes the EHR and goes to the patient
 /// list.
 ///

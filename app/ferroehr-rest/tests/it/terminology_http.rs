@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! End-to-end HTTP tests for the terminology extension API group: the config
-//! gate (`[api] terminology`), the `200`/`404`/`400` wire outcomes of its six
+//! gate (`[api] terminology`), the `200`/`404`/`400` wire outcomes of its
 //! operations and the JSON body shapes, over the real `FerroEhrService` and its
 //! in-process openEHR bundle (TERM 3.1.0).
 use axum::Router;
@@ -352,4 +352,76 @@ async fn a_term_read_naming_an_empty_attribute_is_400() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}
+
+/// The four browsing reads over the bundle, and each one's refusals.
+#[tokio::test]
+async fn the_bundle_is_searched_listed_and_counted() {
+    let (_pg, app) = app(true).await;
+    let read = async |path: &str| {
+        let (status, body) = send_body(&app, get(&format!("{EXT}/terminology/{path}"))).await;
+        let body: Value = serde_json::from_str(&body).expect("json body");
+        (status, body)
+    };
+    let (status, found) = read("openehr/concept?filter=creation&fetch=5").await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found["offset"], 0);
+    assert!(
+        found["concepts"]
+            .as_array()
+            .is_some_and(|concepts| concepts.iter().any(|concept| concept["code"] == "249")),
+        "{found}"
+    );
+    let (status, concept) = read("openehr/concept/249").await;
+    assert_eq!(status, StatusCode::OK, "{concept}");
+    assert_eq!(concept["text"], "creation");
+    assert_eq!(concept["children"], serde_json::json!([]));
+    let (status, page) = read("openehr/value_set?fetch=1").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let cursor = page["cursor"].as_str().expect("a next page");
+    let (status, next) = read(&format!("openehr/value_set?fetch=1&cursor={cursor}")).await;
+    assert_eq!(status, StatusCode::OK, "{next}");
+    assert_ne!(next["value_sets"], page["value_sets"]);
+    let (status, counted) = read("openehr/value_set/audit_change_type/count").await;
+    assert_eq!(status, StatusCode::OK, "{counted}");
+    assert!(
+        counted["count"].as_u64().is_some_and(|count| count > 0),
+        "{counted}"
+    );
+    for (path, expected) in [
+        ("openehr/concept", StatusCode::BAD_REQUEST),
+        ("openehr/concept?filter=%20", StatusCode::BAD_REQUEST),
+        ("openehr/concept?filter=a&fetch=0", StatusCode::BAD_REQUEST),
+        (
+            "openehr/concept?filter=a&fetch=101",
+            StatusCode::BAD_REQUEST,
+        ),
+        ("openehr/concept?filter=a&offset=x", StatusCode::BAD_REQUEST),
+        ("openehr/value_set?cursor=x", StatusCode::BAD_REQUEST),
+        ("openehr/concept/nope", StatusCode::NOT_FOUND),
+        ("openehr/value_set/nope/count", StatusCode::NOT_FOUND),
+        (
+            "no-such-terminology/concept?filter=a",
+            StatusCode::NOT_FOUND,
+        ),
+        ("no-such-terminology/value_set", StatusCode::NOT_FOUND),
+    ] {
+        let (status, body) = read(path).await;
+        assert_eq!(status, expected, "{path}: {body}");
+    }
+}
+
+/// The browsing reads answer `404` while the extension is off.
+#[tokio::test]
+async fn the_browsing_reads_are_404_while_the_extension_is_off() {
+    let (_pg, app) = app(false).await;
+    for path in [
+        "openehr/concept?filter=a",
+        "openehr/concept/249",
+        "openehr/value_set",
+        "openehr/value_set/audit_change_type/count",
+    ] {
+        let (status, _) = send_body(&app, get(&format!("{EXT}/terminology/{path}"))).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
 }
