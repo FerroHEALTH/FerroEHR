@@ -23,6 +23,16 @@ describe('chartOf', () => {
         expect(chart?.points[0]).toEqual({ time: '2026-12-16T19:40:00Z', systolic: 131 });
     });
 
+    it('orders the points by the moment and not by its text, two of one day among them', () => {
+        const rows = [
+            ['2026-12-18T00:30:00+01:00', 3],
+            ['2026-12-17T23:45:00Z', 4],
+            ['2026-11-27T08:10:00Z', 1],
+            ['2026-12-17T06:00:00Z', 2],
+        ];
+        expect(chartOf(ran(['time', 'n'], rows))?.points.map((point) => point.n)).toEqual([1, 2, 3, 4]);
+    });
+
     it('draws no chart without a column of instants', () => {
         expect(chartOf(ran(['n'], [[1], [2]]))).toBeNull();
     });

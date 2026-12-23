@@ -44,6 +44,10 @@ test('the laboratory results of a record', async ({ page }) => {
     await page.getByRole('link', { name: 'Results', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'C-reactive protein' })).toBeVisible();
     await expect(page.getByText('reference range 0 to 10', { exact: false })).toBeVisible();
+    // The record holds several results of one day and one three weeks earlier: a day stands on the axis once.
+    const drawn = page.locator('[data-slot="chart"] svg text');
+    await expect(drawn.filter({ hasText: '27 Nov' })).toHaveCount(1);
+    await expect(drawn.filter({ hasText: '18 Dec' })).toHaveCount(1);
     await capture(page, 'record-results');
     await page.getByRole('button', { name: /Potassium/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Potassium' })).toBeVisible();

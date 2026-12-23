@@ -96,7 +96,19 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
         .slice()
         .reverse()
         .map((row) => ({ when: row.time ?? '', value: Number(row.value) }));
-    const high = latest?.high != null ? Number(latest.high) : null;
+    const limit = (text: string | null | undefined) =>
+        text != null && Number.isFinite(Number(text)) ? Number(text) : null;
+    const low = limit(latest?.low);
+    const high = limit(latest?.high);
+    // Both limits are a band; one alone is a line at it.
+    const normal =
+        low !== null && high !== null
+            ? { referenceRange: { from: low, to: high, label: t.normal } }
+            : high !== null
+              ? { reference: { value: high, label: t.upper } }
+              : low !== null
+                ? { reference: { value: low, label: t.lower } }
+                : {};
     const oldest = timed.at(-1)?.time;
     const newest = timed[0]?.time;
     return (
@@ -129,8 +141,8 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                     data={data}
                     xKey="when"
                     series={[{ key: 'value', label: t.result }]}
-                    formatX={(value) => dayMonth(String(value))}
-                    reference={high !== null && Number.isFinite(high) ? { value: high, label: t.upper } : undefined}
+                    timeAxis={{ tick: dayMonth, point: moment }}
+                    {...normal}
                     summary={fill(t.summary, {
                         count: number(data.length),
                         name: series.name,
@@ -182,7 +194,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
 
 /**
  * Every laboratory result of a record by analyte: the analytes with their latest value and flag, and
- * for the one picked its results over time against the upper reference limit and as a table. Each
+ * for the one picked its results over time against its reference range and as a table. Each
  * result opens the composition that holds it.
  */
 export default function RecordResults({ ehrId, record, cut, results, units, now }: Readonly<Props>) {
