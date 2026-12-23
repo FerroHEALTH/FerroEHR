@@ -45,7 +45,7 @@ export const care: typeof en.care = {
     rolesUnread: 'Het CDR geeft geen zorgrollen, dus alleen de algemene rol wordt aangeboden.',
     from: 'Van',
     until: 'Tot en met',
-    untilLine: 'Leeg laat de periode open.',
+    untilLine: 'Leeg laat het einde over aan het toegangsbeleid.',
     errors: {
         carer: 'Kies een zorgverlener.',
         carerSelf: 'De zorgverlener is het subject van dit dossier.',
@@ -53,6 +53,8 @@ export const care: typeof en.care = {
         provider: 'Kies een zorgaanbieder.',
         from: 'Geef de eerste dag.',
         until: 'De laatste dag ligt voor de eerste.',
+        untilNeeded: 'Het toegangsbeleid vraagt om een laatste dag in deze rol.',
+        untilRefused: 'Het toegangsbeleid staat deze rol niet zo lang toe. Kies een eerdere laatste dag.',
     } as Record<string, string>,
     refusals: {
         '403': 'Met uw rol mag u geen zorgrelaties aan dit dossier toevoegen.',

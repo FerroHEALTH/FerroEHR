@@ -14,6 +14,7 @@
 //! own spec-silence flag.
 
 pub(crate) mod archetype;
+pub(crate) mod archetype_summary;
 pub(crate) mod conversion;
 pub(crate) mod openapi_routes;
 mod stored_query;
