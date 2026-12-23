@@ -44,7 +44,8 @@ impl FerroEhrService {
         })
     }
 
-    /// Every sink's cursors, how far each is behind, and the records parked.
+    /// Every sink with its destination, what it delivered and why it cannot,
+    /// its cursors, how far each is behind, and the records parked.
     ///
     /// # Errors
     /// - `conflict` (`409`): the local audit store is off.
@@ -88,6 +89,19 @@ impl FerroEhrService {
             );
         }
         parked_or_missing(found, sink_name, chain_name, id)
+    }
+
+    /// Asks every sink to deliver again each record it parked that the store
+    /// still holds; returns how many.
+    ///
+    /// # Errors
+    /// - `conflict` (`409`): the local audit store is off.
+    /// - `exception`: the store failed.
+    pub async fn retry_every_parked_audit_record(&self) -> Result<u64, ServiceError> {
+        self.delivering_store()?
+            .retry_every_parked()
+            .await
+            .map_err(|error| ServiceError::internal(DELIVERY_STORE, error))
     }
 
     /// Removes `sink_name`'s cursors and parked records; returns how many of

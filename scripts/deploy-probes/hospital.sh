@@ -155,10 +155,11 @@ hospital_up() {
   hdc down -v --remove-orphans >/dev/null 2>&1 || true
   hs_prepare "$namespace" || return 1
   # shellcheck disable=SC2046 # one word per service
-  hdc up -d --wait $(hs_upstream_services) ferrosmart ferroehr ferroehr-2 ferroehr-viewer \
+  hdc up -d --wait $(hs_upstream_services) ferrosmart ferrosmart-console ferroehr ferroehr-2 ferroehr-viewer \
     seaweedfs seaweedfs-init ferroehr-provision >/dev/null 2>&1
   hdc up ferroehr-grant-ferrosmart >/dev/null 2>&1
   wait_http "$HS_ISSUER/.well-known/smart-configuration" 60 \
+    && wait_http "$HS_CONSOLE/up" 60 \
     && wait_http "$H1/health/readiness" 120 && wait_http "$H2/health/readiness" 120
 }
 
@@ -1183,6 +1184,7 @@ probes_hospital() {
   hospital_care_and_consent
   hospital_scim_lifecycle
   hospital_portal
+  hospital_self_registered
   hospital_ehr_launch
   hospital_viewer_records
   hospital_log
@@ -1552,6 +1554,63 @@ hospital_portal() {
   h_read 2 "pt:frank:$eva" "$eva" c_mental "" 403 refused-consent-denied "Frank reads Eva's mental-health note"
   h_read 1 "pt:frank:$eva" "$gina" c_gina "" 403 refused-not-represented "Frank reads Gina's record"
   probe_done
+}
+
+# Where the text `text` starts in the page `page`, or 0.
+h_page_at() { local page="$1" text="$2"; awk -v t="$text" 'BEGIN { RS = "\001" } { print index($0, t) }' "$page"; }
+
+# An app that registered itself chose its own name, logo and links, so the
+# page Eva decides on says so above her decision, and that no administrator
+# has checked them (RFC 7591 §5; FerroHEALTH/FerroSMART#1424). An app the
+# hospital registered carries no such notice. A request that only signs her in
+# opens on that page. One that asks for her record opens on the patient
+# picker, whose page object names who registered the app for the decision the
+# browser draws after it.
+hospital_self_registered() {
+  probe "P-HOSP-SELF-REGISTERED" "$PROBE_WORKING" "deployment" "#8099" \
+    "the consent page tells Eva that an app registered itself and nobody checked it, and says no such thing of the hospital's app"
+  local eva subject page app answer who
+  local itself="registered itself with this server." unchecked="No administrator has checked them."
+  eva="$(hv ehr_eva)"
+  subject="$(cat "$(hs_dir)/subject-$eva" 2>/dev/null)"
+  page="$(hs_dir)/consent-page"
+  app="$(hs_self_register "Synthetic diary")"
+  if [[ -z "$app" ]]; then
+    probe_fail "an app that registered itself" "FerroSMART registered none"
+    probe_done
+    return 0
+  fi
+  for who in "$app" "$HS_APP"; do
+    : > "$page"
+    answer="$(HS_APP="$who" HS_CONSENT_PAGE="$page" hs_code_flow eva openid)"
+    assert_eq true "$(jq -r '(.id_token // "") != ""' <<<"$answer" 2>/dev/null)" "Eva signs in to $who once she allows it"
+    if [[ "$who" == "$app" ]]; then
+      if [[ "$(h_page_at "$page" "Synthetic diary $itself")" == 0 || "$(h_page_at "$page" "$unchecked")" == 0 ]]; then
+        probe_fail "the notice that Synthetic diary registered itself and nobody checked it" "$(h_page_words "$page")"
+      elif [[ "$(h_page_at "$page" "$unchecked")" -ge "$(h_page_at "$page" 'value="accept"')" ]]; then
+        probe_fail "the notice above the decision" "it comes after it"
+      else
+        echo "      the app that registered itself: the notice is on the page, above the decision"
+      fi
+    else
+      assert_eq "0 0" "$(h_page_at "$page" "$itself") $(h_page_at "$page" "$unchecked")" \
+        "the page of the hospital's app carries no such notice"
+      echo "      the hospital's app: $(h_page_at "$page" "$itself") notices"
+    fi
+    answer="$(HS_APP="$who" HS_CONSENT_PAGE="$page" hs_code_flow eva "$HS_SELF_SCOPE" "" "$subject" "$eva")"
+    assert_eq "$eva" "$(jq -r '.ehrId // empty' <<<"$answer" 2>/dev/null)" "the token response of $who carries her EHR"
+    assert_eq "$([[ "$who" == "$app" ]] && echo false || echo true)" \
+      "$(hs_page_object < "$page" | jq -r '.props.consent.app.registeredByAdmin' 2>/dev/null)" \
+      "the patient flow's page says whether an administrator registered $who"
+  done
+  rm -f "$page"
+  probe_done
+}
+
+# The words of the page `page`, for a failure.
+h_page_words() {
+  local page="$1"
+  tr -s '\n' ' ' < "$page" | sed -E 's/<script[^>]*>[^<]*<\/script>//g; s/.*<body[^>]*>//; s/<[^>]*>/ /g; s/ +/ /g' | cut -c1-600
 }
 
 # Signs `user` in to the viewer through FerroSMART; the browser's cookies are

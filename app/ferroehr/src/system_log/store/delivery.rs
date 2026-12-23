@@ -25,6 +25,10 @@ use super::chains::AuditChain;
 use crate::db::acquire::acquire;
 use crate::system_log::AuditError;
 
+pub mod status;
+
+use status::{Progress, SinkView, progress, sink_view};
+
 /// How many days past its end retention waits for a sink to deliver a record.
 ///
 /// Retention then removes or replaces it anyway and parks it for that sink.
@@ -51,6 +55,16 @@ impl Sink {
         match self {
             Self::FhirFeed => "fhir_feed",
             Self::Syslog => "syslog",
+        }
+    }
+
+    /// What the sink sends: the FHIR R4 `AuditEvent` (ITI-20 ATX: FHIR Feed),
+    /// or the DICOM audit message in an RFC 5424 syslog message.
+    #[must_use]
+    pub const fn format(self) -> &'static str {
+        match self {
+            Self::FhirFeed => "fhir_r4",
+            Self::Syslog => "dicom_syslog",
         }
     }
 
@@ -163,16 +177,20 @@ macro_rules! behind {
     };
 }
 
-/// The statement that reads every cursor with how far it is behind.
+/// The statement that reads every cursor with how far it is behind and what
+/// it delivered.
 const CURSORS: &str = concat!(
     "SELECT c.sink, c.chain, c.through_id, ",
     behind!(),
+    " AS behind, ",
+    progress!(),
     " FROM audit.delivery_cursor c ORDER BY c.sink, c.chain"
 );
 
 impl AuditStore {
     /// Notes that `sink`'s repository accepted `owed`: a retried parked
-    /// record leaves the parked set, any other moves the sink's cursor to it.
+    /// record leaves the parked set, any other moves the sink's cursor to it,
+    /// and the cursor's row counts it for the UTC day.
     /// The record itself is never changed (#6203).
     ///
     /// # Errors
@@ -182,9 +200,16 @@ impl AuditStore {
         sqlx::query(
             "WITH retried AS (DELETE FROM audit.delivery_parked \
               WHERE sink = $1 AND chain = $2 AND record_id = $3 RETURNING 1) \
-             UPDATE audit.delivery_cursor SET through_id = $3 \
-              WHERE sink = $1 AND chain = $2 AND through_id < $3 \
-                AND NOT EXISTS (SELECT 1 FROM retried)",
+             UPDATE audit.delivery_cursor \
+                SET through_id = CASE WHEN EXISTS (SELECT 1 FROM retried) \
+                                      THEN through_id ELSE $3 END, \
+                    delivered_at = now(), \
+                    delivered_on = (now() AT TIME ZONE 'UTC')::date, \
+                    delivered_count = 1 + CASE \
+                        WHEN delivered_on = (now() AT TIME ZONE 'UTC')::date \
+                        THEN delivered_count ELSE 0 END \
+              WHERE sink = $1 AND chain = $2 \
+                AND (through_id < $3 OR EXISTS (SELECT 1 FROM retried))",
         )
         .bind(sink.as_str())
         .bind(owed.chain.as_str())
@@ -197,7 +222,8 @@ impl AuditStore {
     /// Parks `owed` for `sink` with `reason` and moves the cursor past it: it
     /// stays parked until it is delivered on an operator's retry or an
     /// operator dismisses it. A retried record parked again waits for the
-    /// next retry.
+    /// next retry. A repository that refused the record answered, so the last
+    /// failure to reach it is over.
     ///
     /// # Errors
     /// [`AuditError::Store`] when the statement fails; the record is then
@@ -208,9 +234,13 @@ impl AuditStore {
               VALUES ($1, $2, $3, $4) ON CONFLICT (sink, chain, record_id) \
               DO UPDATE SET reason = excluded.reason, retry = false, parked_at = now() \
               RETURNING 1) \
-             UPDATE audit.delivery_cursor SET through_id = $3 \
-              WHERE sink = $1 AND chain = $2 AND through_id < $3 \
-                AND EXISTS (SELECT 1 FROM parked)",
+             UPDATE audit.delivery_cursor \
+                SET through_id = CASE WHEN chain = $2 THEN greatest(through_id, $3) \
+                                      ELSE through_id END, \
+                    failed_at = CASE WHEN $4 <> 'refused' THEN failed_at END, \
+                    failure = CASE WHEN $4 <> 'refused' THEN failure END, \
+                    failure_status = CASE WHEN $4 <> 'refused' THEN failure_status END \
+              WHERE sink = $1 AND EXISTS (SELECT 1 FROM parked)",
         )
         .bind(sink.as_str())
         .bind(owed.chain.as_str())
@@ -254,9 +284,25 @@ pub struct ParkedView {
     pub retry: bool,
 }
 
+/// One row of [`CURSORS`].
+#[derive(Debug, sqlx::FromRow)]
+struct CursorRow {
+    sink: String,
+    chain: String,
+    through_id: i64,
+    behind: i64,
+    #[sqlx(flatten)]
+    progress: Progress,
+}
+
 /// The delivery state of every sink the store holds a cursor of.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct DeliveryView {
+    /// Each sink the store holds a cursor of.
+    pub sinks: Vec<SinkView>,
+    /// How long the local copy of a record is kept, an ISO 8601 duration of
+    /// the access policy's retention; `None` when it is kept without end.
+    pub local_retention: Option<String>,
     /// Each cursor, configured or not.
     pub cursors: Vec<CursorView>,
     /// Each parked record, oldest first, at most [`PARKED_LISTED`].
@@ -308,9 +354,13 @@ impl AuditStore {
     /// not hold.
     pub async fn delivery_view(&self) -> Result<DeliveryView, AuditError> {
         let mut conn = acquire(&self.pool).await?;
-        let cursors: Vec<(String, String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(CURSORS))
+        let cursors: Vec<CursorRow> = sqlx::query_as(sqlx::AssertSqlSafe(CURSORS))
             .fetch_all(&mut *conn)
             .await?;
+        let counts: Vec<(String, i64)> =
+            sqlx::query_as("SELECT sink, count(*) FROM audit.delivery_parked GROUP BY sink")
+                .fetch_all(&mut *conn)
+                .await?;
         let parked: Vec<(String, String, i64, String, jiff_sqlx::Timestamp, bool)> =
             sqlx::query_as(
                 "SELECT sink, chain, record_id, reason, parked_at, retry \
@@ -319,17 +369,33 @@ impl AuditStore {
             .bind(PARKED_LISTED)
             .fetch_all(&mut *conn)
             .await?;
-        let mut view = DeliveryView::default();
-        for (sink, chain, through_id, behind) in cursors {
-            let (sink, chain) = names(&sink, &chain, through_id)?;
-            view.cursors.push(CursorView {
-                sink: sink.as_str(),
-                chain: chain.as_str(),
-                through_id,
-                behind,
-                configured: self.configured(sink),
-            });
+        let mut view = DeliveryView {
+            local_retention: self.local_retention(),
+            ..DeliveryView::default()
+        };
+        let mut held = Vec::with_capacity(cursors.len());
+        for row in cursors {
+            let (sink, chain) = names(&row.sink, &row.chain, row.through_id)?;
+            held.push((
+                CursorView {
+                    sink: sink.as_str(),
+                    chain: chain.as_str(),
+                    through_id: row.through_id,
+                    behind: row.behind,
+                    configured: self.configured(sink),
+                },
+                row.progress,
+            ));
         }
+        for sink in Sink::ALL {
+            let parked = counts
+                .iter()
+                .find(|(name, _)| name == sink.as_str())
+                .map_or(0, |(_, count)| *count);
+            view.sinks
+                .extend(sink_view(sink, &held, parked, self.destinations.get(&sink)));
+        }
+        view.cursors = held.into_iter().map(|(cursor, _)| cursor).collect();
         for (sink, chain, record_id, reason, parked_at, retry) in parked {
             let (sink, chain) = names(&sink, &chain, record_id)?;
             view.parked.push(ParkedView {

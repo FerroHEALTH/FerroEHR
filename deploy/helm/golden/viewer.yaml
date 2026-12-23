@@ -26,7 +26,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc15
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc14"
+    app.kubernetes.io/version: "6.0.0-rc15"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -64,7 +64,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc15
     app.kubernetes.io/name: ferroehr-viewer
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc14"
+    app.kubernetes.io/version: "6.0.0-rc15"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: viewer
@@ -121,7 +121,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc15
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc14"
+    app.kubernetes.io/version: "6.0.0-rc15"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -142,7 +142,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc15
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc14"
+    app.kubernetes.io/version: "6.0.0-rc15"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 automountServiceAccountToken: false
@@ -157,7 +157,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc15
     app.kubernetes.io/name: ferroehr-viewer
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc14"
+    app.kubernetes.io/version: "6.0.0-rc15"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: viewer
@@ -186,7 +186,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc15
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc14"
+    app.kubernetes.io/version: "6.0.0-rc15"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 type: Opaque
@@ -203,7 +203,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc15
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc14"
+    app.kubernetes.io/version: "6.0.0-rc15"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 data:
@@ -290,7 +290,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc15
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc14"
+    app.kubernetes.io/version: "6.0.0-rc15"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
   annotations:
@@ -320,7 +320,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc15
     app.kubernetes.io/name: ferroehr-viewer
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc14"
+    app.kubernetes.io/version: "6.0.0-rc15"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: viewer
@@ -346,7 +346,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc15
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc14"
+    app.kubernetes.io/version: "6.0.0-rc15"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
 spec:
@@ -394,7 +394,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: ferroehr
-          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc14"
+          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc15"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -546,7 +546,7 @@ metadata:
     helm.sh/chart: ferroehr-45.0.0-rc15
     app.kubernetes.io/name: ferroehr-viewer
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "6.0.0-rc14"
+    app.kubernetes.io/version: "6.0.0-rc15"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: ferroehr
     app.kubernetes.io/component: viewer
@@ -582,7 +582,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: viewer
-          image: "ghcr.io/ferrohealth/ferroehr-viewer:6.0.0-rc14"
+          image: "ghcr.io/ferrohealth/ferroehr-viewer:6.0.0-rc15"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
