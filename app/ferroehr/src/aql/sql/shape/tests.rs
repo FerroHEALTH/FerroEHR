@@ -612,18 +612,23 @@ fn a_folder_is_read_without_the_references_a_verdict_withholds() {
             .sql
             .to_string()
     };
-    let from = "FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr";
-    for selected in ["f/items", "f/items/id/value"] {
-        let sql = built(&format!("SELECT {selected} {from}"));
+    for aql in [
+        "SELECT f/items FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr",
+        "SELECT f/items/id/value FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr",
+    ] {
+        let sql = built(aql);
         let stored = sql
             .split_once(" AS \"g0_0\"")
             .map_or("", |(before, _)| before);
-        assert!(
-            stored.contains(FILTER),
-            "{selected}, for the executor: {sql}"
-        );
-        let sql = built(&format!("SELECT DISTINCT {selected} {from}"));
-        assert!(sql.contains(FILTER), "{selected}, in the statement: {sql}");
+        assert!(stored.contains(FILTER), "{aql}, for the executor: {sql}");
+    }
+    for aql in [
+        "SELECT DISTINCT f/items FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr",
+        "SELECT DISTINCT f/items/id/value FROM EHR e CONTAINS FOLDER f \
+         WHERE e/ehr_id/value = $ehr",
+    ] {
+        let sql = built(aql);
+        assert!(sql.contains(FILTER), "{aql}, in the statement: {sql}");
     }
     let naming = "SELECT e/ehr_id/value FROM EHR e CONTAINS FOLDER f \
                   WHERE e/ehr_id/value = $ehr AND f/items/id/value = 'x'";
