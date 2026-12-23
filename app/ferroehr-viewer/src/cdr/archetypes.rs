@@ -3,10 +3,11 @@
 
 //! The archetypes the CDR stores, by ADL release.
 //!
-//! `GET {api}definition/archetype/adl1.4` and `…/adl2` answer the stored
+//! `GET {ext}definition/archetype/adl1.4` and `…/adl2` answer the stored
 //! archetype ids, `…/summaries` below each the archetypes with their facts,
-//! and `…/{archetype_id}` one source; a `POST` to a list stores one. All are the CDR's own extension: the
-//! released Definition API puts no archetype on the wire.
+//! and `…/{archetype_id}` one source; a `POST` to a list stores one. All are
+//! the CDR's own extension, served below `extensions/v1`: the released
+//! Definition API puts no archetype on the wire.
 
 use http::{HeaderValue, Method, StatusCode};
 use openehr_its::rest::client::{ClientError, Request, path_segment};
@@ -42,14 +43,15 @@ impl Cdr {
         credential: &Credential,
         adl: Adl,
     ) -> Result<Vec<String>, CdrError> {
-        self.send(
-            Request::new(
-                Method::GET,
-                format!("/definition/archetype/{}", adl.segment()),
-            ),
-            credential,
+        let request = Request::new(
+            Method::GET,
+            format!("/definition/archetype/{}", adl.segment()),
+        );
+        decode(
+            &self
+                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .await?,
         )
-        .await
     }
 
     /// Lists the archetypes of `adl` the CDR stores with their facts.
@@ -62,14 +64,15 @@ impl Cdr {
         credential: &Credential,
         adl: Adl,
     ) -> Result<Vec<Summary>, CdrError> {
-        self.send(
-            Request::new(
-                Method::GET,
-                format!("/definition/archetype/{}/summaries", adl.segment()),
-            ),
-            credential,
+        let request = Request::new(
+            Method::GET,
+            format!("/definition/archetype/{}/summaries", adl.segment()),
+        );
+        decode(
+            &self
+                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .await?,
         )
-        .await
     }
 
     /// Uploads the ADL source `content` of an archetype of `adl` as
@@ -101,7 +104,7 @@ impl Cdr {
             .map_err(|source: ClientError| CdrError::Call { source })?;
         decode(
             &self
-                .answer(&self.api, request, credential, StatusCode::CREATED)
+                .answer(&self.extensions, request, credential, StatusCode::CREATED)
                 .await?,
         )
     }
@@ -128,7 +131,7 @@ impl Cdr {
         )?;
         text(
             &self
-                .answer(&self.api, request, credential, StatusCode::OK)
+                .answer(&self.extensions, request, credential, StatusCode::OK)
                 .await?,
         )
     }

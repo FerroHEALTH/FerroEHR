@@ -139,8 +139,8 @@ page keeps only the versions of the name itself.
 
 **Delete this version** in a row's menu, or **Delete a version** on the
 Versions tab, asks you to type the version before it deletes it with the
-CDR's `DELETE /admin/query/{qualified_query_name}/{version}`. The CDR's
-admin API (`api.admin`) has to be on, and with `[authz.rbac]` on, you need
+CDR's `DELETE /admin/query/{qualified_query_name}/{version}` below
+`extensions/v1`. The CDR's admin API (`api.admin`) has to be on, and with `[authz.rbac]` on, you need
 the admin role. Clients that ask for that version get `404` from then on,
 and the query's other versions stay. A refusal of the CDR is shown with its
 status.
