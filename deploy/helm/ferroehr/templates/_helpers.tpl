@@ -751,7 +751,7 @@ FerroTERM is this line plus `terminology.image.digest` in values.yaml; the
 annotation is then checked against both rather than maintained a third time.
 */}}
 {{- define "ferroehr.terminologyPinnedVersion" -}}
-0.6.1
+0.7.8
 {{- end }}
 
 {{/*
@@ -1138,11 +1138,6 @@ config.auth.issuer names, or one of kind `federation`.
 {{- range $key := list "enabled" "deployment" -}}
 {{- if hasKey (dig "usage_report" (dict) $config) $key -}}{{- $owned = append $owned (printf "bridge.config.usage_report.%s (the chart writes it from bridge.usageReport.enabled, or usageReport.enabled when that is empty, and the deployment helm)" $key) -}}{{- end -}}
 {{- end -}}
-{{- end -}}
-{{- /* FerroBRIDGE 0.0.37 reads the FHIR packages from [facade] and refuses to
-       start on the key they had under [facade.summary]. */ -}}
-{{- if hasKey (dig "summary" (dict) $facade) "packages" -}}
-{{- fail "bridge.config.facade.summary.packages is a key FerroBRIDGE refuses to start on: the FHIR packages the facade validates over are named at bridge.config.facade.packages. Move the value there." -}}
 {{- end -}}
 {{- if $owned -}}
 {{- fail (printf "bridge.config sets a key the chart already writes into FerroBRIDGE's config.toml, and an injection that overwrites cannot be told apart from one that agrees: %s. Drop the key." (join "; " $owned)) -}}
