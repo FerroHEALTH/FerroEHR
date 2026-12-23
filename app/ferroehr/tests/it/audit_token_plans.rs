@@ -39,6 +39,11 @@ async fn the_token_statements_settle_on_one_plan_on_18() {
     let mut conn = sqlx::PgConnection::connect(db.url())
         .await
         .expect("a session that counts its plans");
+    // The extension stands in the first schema of the pool's path, which a new session lacks.
+    sqlx::query(ferroehr::db::domain::Domain::Clinical.search_path())
+        .execute(&mut conn)
+        .await
+        .expect("the path of the pool's sessions");
     let evicted = testkit::statements::statement_window(&mut conn)
         .await
         .expect("the statement counts reset");
