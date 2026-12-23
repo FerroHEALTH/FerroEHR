@@ -106,7 +106,7 @@ struct Body {
 }
 
 /// The coded text `text` of `code` in `terminology`.
-fn coded(text: &str, code: &str, terminology: &str) -> DvText {
+pub(crate) fn coded(text: &str, code: &str, terminology: &str) -> DvText {
     DvText::DvCodedText(DvCodedText {
         value: text.to_owned(),
         hyperlink: None,
@@ -140,7 +140,7 @@ fn element(node: &str, code: &str, value: DataValue) -> Item {
 }
 
 /// The `DV_DATE` of `day`.
-fn day(day: Date) -> DvDate {
+pub(crate) fn day(day: Date) -> DvDate {
     DvDate {
         normal_status: None,
         normal_range: None,

@@ -14,7 +14,10 @@ pub mod access_log;
 pub mod access_settings;
 pub mod audit;
 pub mod care;
+pub mod care_change;
+pub mod care_edit;
 pub mod care_write;
+pub mod carried;
 pub mod cohort;
 pub mod compose;
 pub mod composition;
@@ -28,9 +31,11 @@ pub mod grants;
 pub mod marks;
 pub mod parties;
 pub mod party;
+pub mod party_edit;
 pub mod party_name;
 pub mod party_write;
 pub mod patients;
+pub mod purpose;
 pub mod query;
 pub mod record;
 pub mod registers;
@@ -48,12 +53,13 @@ use openehr_its::rest::client::{
 };
 use serde::Deserialize;
 use url::Url;
+use uuid::Uuid;
 
 use crate::config::CdrSettings;
 
-/// The credential a user signed in with, which every call to the CDR sends.
+/// How a user signed in, which every call to the CDR sends.
 #[derive(Debug, Clone)]
-pub enum Credential {
+enum SignedAs {
     /// The access token FerroSMART issued, sent as a bearer token.
     Bearer(Secret),
     /// A CDR account, sent with HTTP Basic (RFC 7617).
@@ -65,11 +71,76 @@ pub enum Credential {
     },
 }
 
+/// Who a call to the CDR is made as, and what they declare with it.
+#[derive(Debug, Clone)]
+pub struct Credential {
+    signed_as: SignedAs,
+    /// The purpose of use the user chose for all they do.
+    purpose: Option<String>,
+    /// Why they open one record the CDR refused them.
+    stated: Option<Stated>,
+}
+
+/// Why a user opens one record outside their care relationships: a purpose
+/// of use and a reason in their own words, sent with the requests that name
+/// that record and no other.
+///
+/// The reason may hold health data, so it stays on the server: its `Debug`
+/// redacts it (GDPR Art. 5(1)(c) and (f)).
+#[derive(Debug, Clone)]
+pub struct Stated {
+    /// The record.
+    pub ehr_id: Uuid,
+    /// The purpose of use, a code the CDR lists.
+    pub purpose: String,
+    /// The reason, as typed.
+    pub reason: Secret,
+}
+
 impl Credential {
+    /// The holder of an access token.
+    #[must_use]
+    pub const fn bearer(token: Secret) -> Self {
+        Self {
+            signed_as: SignedAs::Bearer(token),
+            purpose: None,
+            stated: None,
+        }
+    }
+
+    /// A CDR account.
+    #[must_use]
+    pub const fn basic(username: String, password: Secret) -> Self {
+        Self {
+            signed_as: SignedAs::Basic { username, password },
+            purpose: None,
+            stated: None,
+        }
+    }
+
+    /// The same user declaring `purpose` with every request, in place of the
+    /// configured one.
+    #[must_use]
+    pub fn for_purpose(self, purpose: Option<String>) -> Self {
+        Self { purpose, ..self }
+    }
+
+    /// Whether they state why they open a record.
+    #[must_use]
+    pub const fn states_a_reason(&self) -> bool {
+        self.stated.is_some()
+    }
+
+    /// The same user stating why they open one record.
+    #[must_use]
+    pub fn stating(self, stated: Option<Stated>) -> Self {
+        Self { stated, ..self }
+    }
+
     fn credentials(&self) -> Credentials {
-        match self {
-            Self::Bearer(token) => Credentials::bearer(token.to_secret_string()),
-            Self::Basic { username, password } => {
+        match &self.signed_as {
+            SignedAs::Bearer(token) => Credentials::bearer(token.to_secret_string()),
+            SignedAs::Basic { username, password } => {
                 Credentials::basic(username.clone(), password.to_secret_string())
             }
         }
@@ -156,7 +227,64 @@ impl std::fmt::Display for Failure {
     }
 }
 
+/// The last part of the problem type of a record whose processing is
+/// restricted (GDPR Art. 18).
+const RESTRICTED: &str = "processing-restricted";
+
 impl CdrError {
+    /// The code under which the CDR refused the read of a record: the
+    /// `refusal` member of its problem body (`refused-no-care-relationship`
+    /// and the like), or `processing-restricted`, the problem type of a record
+    /// under a restriction of processing. `None` for any other failure.
+    #[must_use]
+    pub fn refusal(&self) -> Option<String> {
+        /// The member of the CDR's problem body that names a refusal.
+        #[derive(Deserialize)]
+        struct Refused {
+            refusal: String,
+        }
+        let body = match self {
+            Self::Status { body, .. }
+            | Self::Call {
+                source: ClientError::Forbidden { body, .. },
+            } => body,
+            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
+                return None;
+            }
+        };
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without one is
+        // a refusal the CDR gave no code for.
+        if let Ok(refused) = serde_json::from_slice::<Refused>(body.raw()) {
+            return Some(refused.refusal);
+        }
+        body.problem()
+            .is_some_and(|problem| problem.problem_type().ends_with(RESTRICTED))
+            .then(|| RESTRICTED.to_owned())
+    }
+
+    /// Whether the CDR refused the content sent to it for the node at `path`,
+    /// as the `errors` member of its problem body names each violation.
+    #[must_use]
+    pub fn refuses(&self, path: &str) -> bool {
+        /// The member of the CDR's problem body that lists the violations.
+        #[derive(Deserialize)]
+        struct Violations {
+            errors: Vec<Violation>,
+        }
+        /// One violation, by the path of its node.
+        #[derive(Deserialize)]
+        struct Violation {
+            path: String,
+        }
+        let Self::Status { body, .. } = self else {
+            return false;
+        };
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without one names
+        // no node.
+        serde_json::from_slice::<Violations>(body.raw())
+            .is_ok_and(|found| found.errors.iter().any(|violation| violation.path == path))
+    }
+
     /// The failure a page draws for this error.
     #[must_use]
     pub fn failure(&self) -> Failure {
@@ -260,6 +388,7 @@ pub struct Cdr {
     extensions: Url,
     fhir: Url,
     management: Url,
+    purposes: purpose::Purposes,
 }
 
 impl Cdr {
@@ -298,6 +427,7 @@ impl Cdr {
             extensions,
             fhir,
             management,
+            purposes: purpose::Purposes::new(settings.purpose_of_use.clone()),
         })
     }
 
@@ -365,10 +495,24 @@ impl Cdr {
         )
     }
 
-    /// Sends `request` below `base` as the user and returns its answer when
-    /// the CDR answered `expected`; any other status is a
-    /// [`CdrError::Status`].
+    /// Sends `request` below `base` as the user, with the purpose of
+    /// use and the reason they declare, and returns its answer when the CDR answered
+    /// `expected`; any other status is a [`CdrError::Status`].
     async fn answer(
+        &self,
+        base: &Url,
+        mut request: Request,
+        credential: &Credential,
+        expected: StatusCode,
+    ) -> Result<Answer, CdrError> {
+        self.declare(&mut request, credential).await?;
+        self.exchange(base, request, credential, expected).await
+    }
+
+    /// Sends `request` as it is below `base` as the user and returns its
+    /// answer when the CDR answered `expected`; any other status is a
+    /// [`CdrError::Status`].
+    async fn exchange(
         &self,
         base: &Url,
         request: Request,

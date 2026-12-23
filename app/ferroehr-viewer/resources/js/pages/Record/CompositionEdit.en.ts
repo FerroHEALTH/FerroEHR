@@ -19,6 +19,7 @@ export const compositionEdit = {
     saveNew: 'Save the new version',
     cancel: 'Cancel',
     noTemplate: 'This version names no template, so no form edits it.',
+    notOpened: 'The form cannot show everything this version holds, so it does not edit it.',
     stale: 'Someone saved a newer version since this form opened. Your input is kept: open the latest version to edit it.',
     errors: {
         changeType: 'Pick a change type.',
@@ -27,6 +28,9 @@ export const compositionEdit = {
         reasonText: 'The reason takes letters without accents, digits and punctuation, and no double quote.',
         template: 'This version names no template, so no form edits it.',
         unknown: 'The form named a field the template does not have.',
+        composition: 'These values give no valid composition. Check the fields you cleared.',
+        unplaced: 'The form cannot tell where a change belongs in the stored composition, so it saved nothing.',
+        unopened: 'The form cannot show everything this version holds, so it saved nothing.',
     } as Record<string, string>,
     refusals: {
         '400': 'The CDR could not read the version.',
@@ -35,3 +39,22 @@ export const compositionEdit = {
         '422': 'The template refuses the version: check the fields against it.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    editComposition: 'Edit as a new version',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    compositionSaved: 'The CDR saved the new version of the composition.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        compositionEdit: typeof compositionEdit;
+    }
+    interface PageNav {
+        editComposition: string;
+    }
+}

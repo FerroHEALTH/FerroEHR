@@ -23,7 +23,12 @@ export const results: typeof en.results = {
     laboratory: 'Laboratorium',
     high: 'Hoog',
     low: 'Laag',
-    none: 'Geen laboratoriumuitslag vastgelegd.',
+    none: 'Het CDR gaf geen laboratoriumuitslag terug.',
     unnamed: 'Naamloze bepaling',
     source: 'Gelezen uit openEHR-EHR-CLUSTER.laboratory_test_analyte.v1 in openEHR-EHR-OBSERVATION.laboratory_test_result.v1. Een markering is de normaalstatus die de uitslag meedraagt, of de plaats ten opzichte van het normaalbereik dat ze meedraagt.',
+};
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    results: 'Uitslagen',
 };

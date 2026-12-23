@@ -19,6 +19,7 @@ use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
+use crate::cdr::query::Scope;
 use crate::cdr::status::AUDIT_DETAILS;
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
@@ -140,8 +141,10 @@ impl Cdr {
         credential: &Credential,
         ehr_id: Uuid,
     ) -> Result<BTreeMap<Uuid, Referred>, CdrError> {
-        let parameters = BTreeMap::from([("ehr_id", ehr_id.to_string())]);
-        let set = self.query(credential, COMPOSITIONS, &parameters).await?;
+        let none = BTreeMap::<&str, String>::new();
+        let set = self
+            .query(credential, Scope::Record(ehr_id), COMPOSITIONS, &none)
+            .await?;
         set.rows
             .iter()
             .map(|row| {

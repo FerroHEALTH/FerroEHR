@@ -120,6 +120,44 @@ list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
+Before a page of a record is drawn, the viewer asks the CDR for its status
+(`GET /ehr/{ehr_id}/ehr_status`). When the CDR refuses, because you may not
+read the record or because its processing is restricted (GDPR Art. 18), the
+page says so with the refusal's code and shows no part of the record: a
+refused record is never drawn as an empty one. **Status**, **Care**,
+**Access**, **Legal marks** and **Access log** show no recorded content and
+draw a refusal of their own.
+
+Each list is read by AQL that names the EHR in the `openehr-ehr-id` header
+(ITS-REST 1.1.0 Query API), so a record that is not queryable shows its
+content too. The CDR leaves out of a query what you may not read and does not
+say so, because the fact that a person restricted access must not be visible
+to you (Regulation (EU) 2025/327 Art. 8). An empty list therefore reads "The
+CDR returned no …" and every record carries the line that something may be
+left out. A list shows at most its newest 200 entries (500 laboratory
+results) and says when the record holds more.
+
+### Open a refused record on a reason
+
+When no care relationship of yours covers a record, the page asks for a
+purpose of use, from the list the CDR accepts
+(`GET /ferroehr/rest/extensions/v1/access/purposes`), and for your reason in
+1 to 1000 characters. **Open for 15 minutes** sends both with every request
+for that record, in the headers the CDR names, and with no other request.
+The access policy decides whether they open the record and whether the
+purpose is an emergency ([Justified access outside the care
+relationships](../access-control.md#justified-access-outside-the-care-relationships)).
+When it does not admit them, the page says so and asks again.
+
+A line on the record says until when the access holds, and **End now** closes
+the record. The patient reads your reason in their access log. It may hold
+health data, so the viewer keeps it in your session on the server and never
+in your browser, an address or a log.
+
+A purpose for everything you do is a choice under **Preferences**. Without
+one the viewer declares the purpose the site configures
+(`cdr.purpose_of_use`).
+
 On the **Summary**, **Vital signs** leads with the latest reading of each vital sign the
 record holds, each read by AQL ordered by its event time with `LIMIT 1`:
 blood pressure (`openEHR-EHR-OBSERVATION.blood_pressure.v2`, `at0004` over
@@ -188,6 +226,11 @@ per item of the composition, with the item's archetype beside its name, and
 one field per element the template gives a value. A field is named as the
 template names it, with its unit, the range the template allows and its
 coded list. Fields the template marks as required say so.
+
+An element that may hold one of several kinds of value has a field for each
+kind, with the kind behind its name. It holds one of them: while one field has a
+value the others take none. Clear it to fill another. This holds for the edit of
+a composition too.
 
 The context block names the composer (you), the facility (`site.organisation`)
 and the language (the template's). **Start time** defaults to now and
@@ -279,18 +322,45 @@ its envelope: signature, lifecycle state, change and attestations.
 
 **Edit as a new version** on the latest version opens the form of the
 composition's template at `.../{version_uid}/edit`, filled from the
-version's FLAT document (`GET /ehr/{ehr_id}/composition/{version_uid}` as
-`application/openehr.wt.flat+json`). Pick the change type, *Amendment* (the
+version. Pick the change type, *Amendment* (the
 form's first) or *Modification*, and say why the composition changes.
 **Save** commits the next version with `If-Match` naming the version the form
 showed, the change type and the reason as its audit details
 (`PUT /ehr/{ehr_id}/composition/{versioned_object_uid}` with
-`openehr-audit-details`). The values of the form replace the version's, and
-every value of the version the form has no field for stays. The reason
+`openehr-audit-details`). The reason
 travels in a header, so it takes letters without accents, digits and
 punctuation, and no double quote. When someone saved a newer version since
 the form opened, the form keeps your input and says so; any other refusal
 shows the CDR's status.
+
+The new version is the stored composition, in canonical JSON, with only the
+fields you change put into it:
+
+- A field you leave alone is saved exactly as it was, and so is everything the
+  form does not draw: links, mappings, feeder audits, participations, further
+  entries of a list and the names the composition gives its nodes.
+- A field you change gets a new value, and what the version said of the old
+  one goes with it. The field lists that under its value, for example *A new
+  value drops: normal status.*
+- A stored status of a number (`<`, `≤`, `≥`, `>` or `~`) stands before the
+  number as a choice of its own. It stays until you change it.
+- A field you clear loses its value and what belongs to it. The entry stays, and
+  so does the event with its time. The form says so under the field and names
+  what goes, among it a group that is left empty. A value the template requires
+  cannot be cleared.
+- The entries, events and items keep the order they were stored in.
+- A decimal number is shown and typed the way your language writes it: `38.4` in
+  English, `38,4` in Dutch. A mark of thousands, or the decimal mark of the
+  other language, is refused.
+- A value the form cannot carry is shown without a control, with the reason.
+  That holds for multimedia, an interval, a duration with a fraction or below
+  zero, a value outside the template's list, and an ordinal or a scale whose
+  template does not number its values. The second of two fields the template has
+  twice is locked as well, since a stored value does not say which one it is.
+- The form draws the first of what repeats. When an item holds more stored
+  values than the form shows, it says how many. They stay as they are.
+- A version the form cannot read entry by entry is not opened for an edit.
+  Correct it through the API.
 
 ![A composition edited as a new version, filled from the version](img/composition-edit.png)
 
@@ -421,7 +491,8 @@ when either read fails the list shows that failure instead of a guess.
 a key of letters, digits, dot and hyphen and an optional value. The tag goes
 on the versioned object, so it stays across versions, and it commits no
 version. Setting a key the object already carries without a path replaces
-that tag. Each row's **Remove tag** removes every tag under its key from its
+that tag. When someone else tags the same object at the same moment, both tags
+stay. Each row's **Remove tag** removes every tag under its key from its
 object after you confirm. The reads and writes are ITS-REST 1.1.0's item tag
 resources: `GET /ehr/{ehr_id}/tags`, and `GET`, `PUT` and `DELETE` on
 `/ehr/{ehr_id}/composition/{uid_based_id}/tags` and
@@ -516,6 +587,27 @@ terminology server, so the list needs `FERROEHR__API__TERMINOLOGY=true` and a
 configured server. Without them the sheet offers *Participation* (`PART`)
 only. The CDR checks every role against the bound value set when it commits,
 and a refusal shows its status with what you entered kept.
+
+A carer's name opens the relationship at `/patients/{ehr_id}/care/{uid}`: the
+carer, the care role, the provider, the period, the path and the state, with
+every version and who committed it. From there you change, end or remove it.
+Each write names the version the page was drawn from, so a relationship someone
+else changed meanwhile is refused and nothing is overwritten.
+
+- **Change** saves a new role or period as the next version. A part you leave as
+  it is goes back to the CDR as it was, with what the form does not show, such as
+  the mappings of a role. The last day belongs to the period. An empty one
+  leaves the end to the access policy, which gives a default end, keeps the
+  period open or asks for a last day; the form then says so at the date.
+- **End** closes the period today and leaves today out of it, so the carer loses
+  the access from that moment on. Time the access policy allows after an end (its
+  grace) still runs. The CDR judges the day in UTC. One that began today ends
+  today too, with no day left in its period. A relationship that has not begun
+  cannot be ended. If the CDR refuses an end, the page says that the carer still
+  has access and points to **Remove**.
+- **Remove** takes away one written by mistake
+  (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
+  versions.
 
 ## Access log
 

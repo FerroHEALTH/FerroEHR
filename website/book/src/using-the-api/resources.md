@@ -495,9 +495,9 @@ instead of `OBJECT_REF`s (see
 [Content negotiation & errors](content-negotiation.md#prefer-resolve_refs)).
 
 `GET /ferroehr/rest/extensions/v1/ehr/{ehr_id}/contribution` (no uid) lists the
-EHR's contributions, newest first. It is a FerroEHR extension (the openEHR REST
-API defines only the by-uid read), so it sits under the extensions root beside
-the openEHR API. Paginate with `?offset=` (default 0) and `?fetch=` (default 20, capped at
+EHR's contributions you may open, newest first. It is a FerroEHR extension (the
+openEHR REST API defines only the by-uid read), so it sits under the extensions
+root beside the openEHR API. Paginate with `?offset=` (default 0) and `?fetch=` (default 20, capped at
 100). It returns **200** with a JSON summary, or **404** for an unknown EHR:
 
 ```json
@@ -519,7 +519,9 @@ the openEHR API. Paginate with `?offset=` (default 0) and `?fetch=` (default 20,
 full `PARTY_PROXY`. `change_type` is the openEHR audit-change-type code and
 `change_type_rubric` its display rubric from the same terminology the by-uid
 read uses, so a client never maps codes locally. `total` counts **all** of the
-EHR's contributions, not just the returned window.
+contributions you may open, not just the returned window. A contribution of
+which you may read no version is neither listed nor counted, and opening it
+answers **404**.
 
 > [!NOTE]
 > A contribution is committed as **canonical JSON only**: no released schema
@@ -558,7 +560,26 @@ curl -u ferroehr:ferroehr -X DELETE \
   http://localhost:8080/ferroehr/rest/openehr/v1/ehr/$EHR_ID/composition/$OBJECT_UUID/tags/flag
 ```
 
-- `GET /ehr/{ehr_id}/tags`: every tag in the EHR, whatever it targets. The
+The `PUT` replaces the whole list, so two clients that each add a tag at the
+same time can overwrite each other. To prevent that, send the `ETag` of the
+`GET` you started from as `If-Match`:
+
+```shell
+curl -u ferroehr:ferroehr -X PUT \
+  -H 'Content-Type: application/json' \
+  -H 'If-Match: W/"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"' \
+  --data-binary '[{"key":"flag","value":"follow-up"},{"key":"reviewed"}]' \
+  http://localhost:8080/ferroehr/rest/openehr/v1/ehr/$EHR_ID/composition/$OBJECT_UUID/tags
+```
+
+If the list changed in the meantime, the server writes nothing and answers
+**412 Precondition Failed**: read the list again and repeat your change. Without
+`If-Match` the write is unconditional. This `ETag` is FerroEHR's own: ITS-REST
+defines none for a tag list, and it names the list only, never a version of the
+tagged object. The `ETag` works the same way on the tags of an EHR_STATUS and of
+a demographic party.
+
+- `GET /ehr/{ehr_id}/tags`: every tag in the EHR on a target you may read. The
   optional `tag_key`, `tag_value` and `tag_target_path` filters are exact,
   case-sensitive, and AND-combined; an omitted filter constrains nothing. An EHR
   with no matching tag answers **200** with `[]`, never 404.

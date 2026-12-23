@@ -18,6 +18,7 @@ import { router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { ReasonHolds } from '@/components/ReasonHolds';
 import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
 import { SubjectMask } from '@/components/SubjectMask';
 import { useViewerMessages } from '@/lang';
@@ -128,14 +129,18 @@ export function RecordHeader({
             },
         });
     const tabs = (
-        <PageTabs
-            label={t.views}
-            tabs={recordTabs.map((tab) => ({
-                title: tab.title(messages),
-                href: recordHref(ehrId, tab.view),
-                isActive: active === tab.key,
-            }))}
-        />
+        <>
+            <ReasonHolds ehrId={ehrId} />
+            <PageTabs
+                label={t.views}
+                tabs={recordTabs.map((tab) => ({
+                    title: tab.title(messages),
+                    href: recordHref(ehrId, tab.view),
+                    isActive: active === tab.key,
+                }))}
+            />
+            <p className="text-muted-foreground text-xs">{t.readable}</p>
+        </>
     );
     if (record.state === 'failed') {
         return (

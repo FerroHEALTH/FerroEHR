@@ -13,8 +13,8 @@ import {
     type PageSize,
     type Tone,
 } from '@ferrohealth/ui';
-import { Head, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { Head, Link, router } from '@inertiajs/react';
+import { useState, type ReactNode } from 'react';
 
 import { AddCare } from '@/components/AddCare';
 import { FailureNote } from '@/components/FailureNote';
@@ -23,7 +23,19 @@ import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { CareRow, Part, PatientRow } from '@/types/view';
+import type { Part, PatientRow } from '@/types/view';
+
+/** One care relationship of a record (`views::care::Row`). */
+type CareRow = {
+    uid: string | null;
+    carer: Part<string>;
+    kind: string;
+    role: { text: string; code: string | null } | null;
+    from: string | null;
+    until: string | null;
+    path: 'direct' | 'team';
+    state: 'live' | 'planned' | 'ended';
+};
 
 /** The page's props (`handlers::care::index`). */
 type Props = {
@@ -36,6 +48,23 @@ type Props = {
     all: boolean;
     now: string;
 };
+
+/** The page of the relationship `row`, or its text alone for one the CDR gave no id. */
+function CareLink({
+    ehrId,
+    row,
+    className,
+    children,
+}: Readonly<{ ehrId: string; row: CareRow; className: string; children: ReactNode }>) {
+    const [uid] = (row.uid ?? '').split('::');
+    return uid ? (
+        <Link href={recordHref(ehrId, `care/${uid}`)} className={`${className} underline-offset-4 hover:underline`}>
+            {children}
+        </Link>
+    ) : (
+        <span className={className}>{children}</span>
+    );
+}
 
 /** The tone each state of a relationship takes. */
 const tones: Record<CareRow['state'], Tone> = { live: 'ok', planned: 'info', ended: 'neutral' };
@@ -61,13 +90,15 @@ export default function RecordCare({ ehrId, record, care, at, today, all, now }:
             header: t.carer,
             cell: ({ row }) =>
                 row.original.carer.state === 'read' ? (
-                    <span className="font-medium">{row.original.carer.value}</span>
+                    <CareLink ehrId={ehrId} row={row.original} className="font-medium">
+                        {row.original.carer.value}
+                    </CareLink>
                 ) : (
-                    <span className="text-muted-foreground">
+                    <CareLink ehrId={ehrId} row={row.original} className="text-muted-foreground">
                         {row.original.carer.failure.status === null
                             ? t.unreadPlain
                             : fill(t.unread, { status: row.original.carer.failure.status })}
-                    </span>
+                    </CareLink>
                 ),
         },
         {

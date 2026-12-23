@@ -29,3 +29,8 @@ export const registers: typeof en.registers = {
         'Elk register wordt live uit de partijen van het CDR gelezen, dus het verandert zodra een partij wordt vastgelegd.',
     openParties: 'Partijen openen',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    registers: 'Registers',
+};

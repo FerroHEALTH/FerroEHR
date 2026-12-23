@@ -65,3 +65,8 @@ export const accessLog: typeof en.accessLog = {
         ACCESS_LOG_RECORD: 'Toegangslog',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    accessLog: 'Toegangslog',
+};

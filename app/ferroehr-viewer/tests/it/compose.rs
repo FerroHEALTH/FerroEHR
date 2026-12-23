@@ -32,7 +32,7 @@ pub(crate) const TEMPERATURE: &str =
     "vital_signs2/body_temperature/any_event:0/temperature|magnitude";
 
 /// The temperature's unit, as the form names it.
-pub(crate) const UNIT: &str = "vital_signs2/body_temperature/any_event:0/temperature|unit";
+pub(crate) const UNIT: &str = "vital_signs2/body_temperature/any_event:0/temperature|units";
 
 /// The new composition page of the invented EHR.
 fn page() -> String {
@@ -313,6 +313,36 @@ async fn a_key_the_form_does_not_have_is_refused_before_the_cdr() {
     commit(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[("values", "unknown")]);
+}
+
+#[tokio::test]
+async fn a_dutch_commit_writes_a_decimal_comma_as_a_number() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    let mut expected = context();
+    expected.insert(String::from(TEMPERATURE), FlatValue::Decimal(37.5));
+    expected.insert(String::from(UNIT), FlatValue::Text(String::from("Cel")));
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition"
+        )))
+        .and(body_json(&expected))
+        .respond_with(ResponseTemplate::new(201).insert_header("etag", format!("W/\"{CREATED}\"")))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let mut form = posted();
+    form.values.insert(TEMPERATURE, "37,5");
+    viewer
+        .app
+        .post(page())
+        .header("referer", format!("http://localhost{}", page()))
+        .header("accept-language", "nl")
+        .json(&form)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{CREATED}"));
 }
 
 #[tokio::test]

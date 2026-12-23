@@ -30,6 +30,8 @@ mod care;
 #[cfg(test)]
 mod care_add;
 #[cfg(test)]
+mod care_one;
+#[cfg(test)]
 mod cohort;
 #[cfg(test)]
 mod compose;
@@ -43,12 +45,15 @@ mod contributions;
 mod dashboard;
 #[cfg(test)]
 mod directory;
+mod edited;
 #[cfg(test)]
 mod ehrs;
 #[cfg(test)]
 mod give;
 #[cfg(test)]
 mod help;
+#[cfg(test)]
+mod justified;
 #[cfg(test)]
 mod launch;
 #[cfg(test)]
@@ -67,7 +72,11 @@ mod privacy;
 #[cfg(test)]
 mod provider;
 #[cfg(test)]
+mod purpose;
+#[cfg(test)]
 mod record;
+#[cfg(test)]
+mod refused_record;
 #[cfg(test)]
 mod retention;
 #[cfg(test)]

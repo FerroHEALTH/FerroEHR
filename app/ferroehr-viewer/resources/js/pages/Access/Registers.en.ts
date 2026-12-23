@@ -26,3 +26,17 @@ export const registers = {
     registersNote: 'Each register is read live from the CDR’s parties, so it changes the moment a party is committed.',
     openParties: 'Open Parties',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    registers: 'Registers',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        registers: typeof registers;
+    }
+    interface PageNav {
+        registers: string;
+    }
+}

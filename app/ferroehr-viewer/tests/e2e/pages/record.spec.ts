@@ -1,0 +1,80 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import { expect, test } from '@playwright/test';
+
+import { capture } from '../capture';
+
+test('the summary of a record', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('link', { name: 'Jordan Sample' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();
+    await expect(page.getByText('Community-acquired pneumonia')).toBeVisible();
+    await expect(page.getByText('Amoxicillin 500 mg')).toBeVisible();
+    await expect(page.getByText('3 active, 5 resolved')).toBeVisible();
+    await expect(page.getByText('4 active', { exact: true })).toBeVisible();
+    await expect(page.getByText('NEWS2 score 5', { exact: false })).toBeVisible();
+    await expect(page.getByText('38.6', { exact: true })).toBeVisible();
+    await expect(page.getByText('Your view is logged')).toBeVisible();
+    await capture(page, 'record-summary');
+});
+
+test('the problems of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
+    await page.getByRole('link', { name: 'All 8 problems of this record' }).click();
+    await expect(page.getByRole('link', { name: 'Essential hypertension' })).toBeVisible();
+    await expect(page.getByText('Appendicitis')).toBeHidden();
+    await capture(page, 'record-problems');
+    await page.getByRole('tab', { name: /Resolved/ }).click();
+    await expect(page.getByRole('link', { name: 'Appendicitis' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /Resolved/ })).toHaveAttribute('aria-selected', 'true');
+    await capture(page, 'record-problems-resolved');
+});
+
+test('the medication of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
+    await page.getByRole('link', { name: 'Medication', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Enoxaparin 40 mg' })).toBeVisible();
+    await expect(page.getByText('Stopped', { exact: true }).filter({ visible: true })).toBeVisible();
+    await capture(page, 'record-medication');
+});
+
+test('the laboratory results of a record', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
+    await page.getByRole('link', { name: 'Results', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'C-reactive protein' })).toBeVisible();
+    await expect(page.getByText('reference range 0 to 10', { exact: false })).toBeVisible();
+    await capture(page, 'record-results');
+    await page.getByRole('button', { name: /Potassium/ }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Potassium' })).toBeVisible();
+    await capture(page, 'record-results-potassium');
+});
+
+test('a record the CDR refuses is its refusal, never an empty record', async ({ page }) => {
+    await page.goto('/patients/a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177');
+    await expect(page.getByRole('heading', { level: 1, name: 'You may not read this record' })).toBeVisible();
+    await expect(page.getByText('You have no care relationship with this patient.')).toBeVisible();
+    await expect(page.getByText('The CDR returned no')).toHaveCount(0);
+    await expect(page.getByText('Robin Example')).toHaveCount(0);
+    await capture(page, 'record-refused');
+});
+
+test('a record that is not queryable shows what it holds', async ({ page }) => {
+    await page.goto('/patients/f61a7d09-8e2b-4a3c-9d4f-1b6c0e8a5520');
+    await expect(page.getByText('Not queryable').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Allergies and intolerances' })).toBeVisible();
+    await expect(page.getByText('The CDR returned no')).toHaveCount(0);
+    await capture(page, 'record-not-queryable');
+});
+
+test('a list longer than the viewer reads says that the record holds more', async ({ page }) => {
+    const note = page.getByRole('note').filter({ hasText: 'Only the newest 200 were read. The record holds more.' });
+    await page.goto('/patients/0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034');
+    await expect(note).toHaveCount(1);
+    await capture(page, 'record-summary-cut');
+    await page.goto('/patients/0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034/problems');
+    await expect(note).toBeVisible();
+    await page.getByRole('tab', { name: 'All 200' }).click();
+    await expect(page.getByText('Appendicitis').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'record-problems-cut');
+});
