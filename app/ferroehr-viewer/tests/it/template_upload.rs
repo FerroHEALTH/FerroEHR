@@ -51,7 +51,7 @@ async fn the_form_carries_the_archetypes_of_both_releases_sorted() {
     ] {
         Mock::given(method("GET"))
             .and(path(format!(
-                "/ferroehr/rest/openehr/v1/definition/archetype/{release}"
+                "/ferroehr/rest/extensions/v1/definition/archetype/{release}"
             )))
             .respond_with(ResponseTemplate::new(200).set_body_raw(ids, "application/json"))
             .mount(&viewer.cdr)

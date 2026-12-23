@@ -13,6 +13,7 @@ test('a composition read by template path', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 2, name: 'Vital signs' })).toBeVisible();
     await expect(page.getByText('Rate', { exact: true })).toBeVisible();
     await expect(page.getByText('96 /min')).toBeVisible();
+    await expect(page.getByText('37.2 °C')).toBeVisible();
     await capture(page, 'composition');
     await page.getByRole('tab', { name: 'Document' }).click();
     await page.getByRole('radio', { name: 'XML' }).click();
@@ -72,7 +73,11 @@ test('an element takes one kind of value at a time', async ({ page }) => {
     await expect(
         page.getByText('This element has a value of another kind. Clear that one to fill this one.').first(),
     ).toBeVisible();
-    await rate.scrollIntoViewIfNeeded();
+    // The line stands below the field, so the picture has it in the middle.
+    await page
+        .getByText('This element has a value of another kind.')
+        .first()
+        .evaluate((line) => line.scrollIntoView({ block: 'center' }));
     await capture(page, 'composition-new-one-kind', { fullPage: false });
     await rate.fill('');
     await expect(text).toBeVisible();

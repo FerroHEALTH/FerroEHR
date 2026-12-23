@@ -27,23 +27,28 @@ async fn post(app: &axum::Router, uri: &str, body: &Value) -> (StatusCode, Value
     (status, serde_json::from_str(&text).unwrap_or(Value::Null))
 }
 
-#[tokio::test]
-async fn an_operator_reads_retries_dismisses_and_forgets_and_each_act_is_recorded() {
-    let fx = fixture().await;
+/// Parks two records of a syslog sink the configuration does not name.
+async fn park_two(pool: &sqlx::PgPool) {
     sqlx::query(
         "INSERT INTO audit.delivery_cursor (sink, chain, through_id) \
          VALUES ('syslog', 'system', 0), ('syslog', 'access_log', 0)",
     )
-    .execute(&fx.pool)
+    .execute(pool)
     .await
     .expect("a syslog cursor the configuration does not name");
     sqlx::query(
         "INSERT INTO audit.delivery_parked (sink, chain, record_id, reason) \
          VALUES ('syslog', 'system', 7, 'refused'), ('syslog', 'system', 8, 'unrenderable')",
     )
-    .execute(&fx.pool)
+    .execute(pool)
     .await
     .expect("two parked records");
+}
+
+#[tokio::test]
+async fn an_operator_reads_retries_dismisses_and_forgets_and_each_act_is_recorded() {
+    let fx = fixture().await;
+    park_two(&fx.pool).await;
 
     let (status, view) = get(&fx.app, &format!("{EXT}/admin/audit-delivery"), &root()).await;
     assert_eq!(status, StatusCode::OK, "{view}");
@@ -127,4 +132,60 @@ async fn an_operator_reads_retries_dismisses_and_forgets_and_each_act_is_recorde
         );
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
+}
+
+/// The view names each sink's facts and no other, and one retry asks for
+/// every parked record.
+#[tokio::test]
+async fn an_operator_reads_each_sink_and_retries_every_parked_record_at_once() {
+    let fx = fixture().await;
+    park_two(&fx.pool).await;
+    let (status, view) = get(&fx.app, &format!("{EXT}/admin/audit-delivery"), &root()).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let sink = &view["sinks"][0];
+    let keys = |value: &Value| -> Vec<String> {
+        value
+            .as_object()
+            .map_or_default(|members| members.keys().cloned().collect())
+    };
+    // The facts of the view and no other: none names a record, a patient or
+    // a credential.
+    let mut named = keys(sink);
+    named.sort_unstable();
+    assert_eq!(
+        named,
+        [
+            "behind",
+            "configured",
+            "delivered_today",
+            "destination",
+            "format",
+            "last_delivered_at",
+            "last_error",
+            "oldest_waiting_at",
+            "parked",
+            "sink",
+        ],
+        "{view}"
+    );
+    assert_eq!(
+        (&sink["sink"], &sink["parked"], &sink["format"]),
+        (&json!("syslog"), &json!(2), &json!("dicom_syslog")),
+        "{view}"
+    );
+
+    let retry = format!("{EXT}/admin/audit-delivery/retry");
+    for refused in [
+        json!({ "all": false }),
+        json!({ "all": true, "sink": "syslog" }),
+    ] {
+        assert_eq!(
+            post(&fx.app, &retry, &refused).await.0,
+            StatusCode::BAD_REQUEST,
+            "{refused}"
+        );
+    }
+    let (status, body) = post(&fx.app, &retry, &json!({ "all": true })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({ "retried": 2 }), "one act for every record");
 }

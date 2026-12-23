@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, ensure};
 use app::cdr::compose::{FlatDocument, FlatValue};
 use app::preferences::Locale;
-use app::views::edited::{EditedComposition, Unopened, Unsaved};
+use app::views::edited::{EditedComposition, Unsaved};
 use app::views::form::{Field, Form, Input, LockReason, Locked, Refusal, Unwritten};
 use openehr_its::json::{from_canonical_value, to_canonical_value};
 use openehr_rm::prelude::Composition;
@@ -345,15 +345,11 @@ fn switch_kind(
 }
 
 /// Opens `stored`, saves it untouched, then changes and clears each field on
-/// its own, and holds each next version to its own change. Answers whether
-/// it opened.
-fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<bool> {
-    let edited = match EditedComposition::open(&composition(stored)?, wt, NOW, Locale::En) {
-        Ok(edited) => edited,
-        // The form refuses what it does not read node by node, so it loses nothing.
-        Err(Unopened::Nodes) => return Ok(false),
-        Err(error) => return Err(error).with_context(|| name.to_owned()),
-    };
+/// its own, and holds each next version to its own change. A composition that does not
+/// open fails with its name and the reason.
+fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<()> {
+    let edited = EditedComposition::open(&composition(stored)?, wt, NOW, Locale::En)
+        .with_context(|| format!("{name} does not open"))?;
     let values = untouched(&edited);
     let next = edited.next(&values, wt).with_context(|| name.to_owned())?;
     assert_eq!(to_canonical_value(&next), *stored, "{name} untouched");
@@ -413,29 +409,26 @@ fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<bo
             refill(&edited, field, &next, stored, wt).with_context(at)?;
         }
     }
-    Ok(true)
+    Ok(())
 }
 
 /// Holds the CKM examples of the corpus, each of which opens, to `scope` of
 /// their fields.
 fn hold_examples(scope: Scope) -> Result<()> {
     let files = corpus("ckm", ".example.json")?;
-    let mut opened = 0;
+    assert!(files.len() >= 16, "the CKM examples of the corpus");
     for path in &files {
         let template = path.to_string_lossy().replace(".example.json", ".opt");
         let example: Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
         // As the reference model writes it, which is what a CDR answers.
         let stored = to_canonical_value(&composition(&example)?);
-        if hold(
+        hold(
             &template,
             &stored,
             &web_template(Path::new(&template))?,
             scope,
-        )? {
-            opened += 1;
-        }
+        )?;
     }
-    assert_eq!(opened, files.len(), "each CKM example opens");
     Ok(())
 }
 
@@ -470,6 +463,44 @@ fn a_stored_number_stays_in_each_language() -> Result<()> {
         numbers > 0,
         "the examples hold a number with a decimal mark"
     );
+    Ok(())
+}
+
+/// A number the form shows has every digit the version holds, so a form saved
+/// untouched changes none of them and keeps the precision beside it.
+#[test]
+fn a_small_number_is_shown_whole_and_stays_with_its_precision() -> Result<()> {
+    for (magnitude, precision, text) in [
+        (0.0004, 4, "0.0004"),
+        (0.000_000_1, 7, "0.0000001"),
+        (1.234_567_89, -1, "1.23456789"),
+        (5.0, 1, "5"),
+    ] {
+        let (stored, wt) = with_first_element("/quantity_open.opt", |element| {
+            element["value"] = json!({
+                "_type": "DV_QUANTITY",
+                "magnitude": magnitude,
+                "precision": precision,
+                "units": "mm[Hg]",
+            });
+        })?;
+        for locale in Locale::ALL {
+            let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, locale)?;
+            let values = untouched(&edited);
+            let written = if locale == Locale::Nl {
+                text.replace('.', ",")
+            } else {
+                text.to_owned()
+            };
+            ensure!(
+                values
+                    .values()
+                    .any(|value| value.as_deref() == Some(written.as_str())),
+                "the form shows {written}"
+            );
+            assert_eq!(to_canonical_value(&edited.next(&values, &wt)?), stored);
+        }
+    }
     Ok(())
 }
 
@@ -579,10 +610,7 @@ fn each_data_type_keeps_the_parts_the_form_does_not_draw() -> Result<()> {
         let mut stored = to_canonical_value(&composition(&example)?);
         with_hidden_parts(&mut stored);
         let stored = to_canonical_value(&composition(&stored)?);
-        assert!(
-            hold(&name, &stored, &wt, Scope::Every)?,
-            "{name} does not open"
-        );
+        hold(&name, &stored, &wt, Scope::Every)?;
         let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
         for field in fields(&edited) {
             let (open, locked) = classes.entry(field.rm_type.clone()).or_default();
@@ -783,8 +811,7 @@ fn a_scale_is_changed_when_its_template_numbers_its_codes() -> Result<()> {
     let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
     let field = fields(&edited).find(is_scale).context("the scale")?;
     assert_eq!(field.locked, None);
-    assert!(hold("scale_list.opt", &stored, &wt, Scope::Every)?);
-    Ok(())
+    hold("scale_list.opt", &stored, &wt, Scope::Every)
 }
 
 /// The context of a new composition of a template in English.
@@ -878,23 +905,19 @@ fn turn_around(tree: &mut Value) {
 /// Holds a composition built from every CKM template of the corpus, at two
 /// levels of detail, to `scope` of its fields.
 fn hold_ckm(scope: Scope) -> Result<()> {
-    let mut opened = 0;
     for path in corpus("ckm", ".opt")? {
         let name = path.to_string_lossy().into_owned();
         let wt = web_template(&path)?;
         for level in [DetailLevel::Complete, DetailLevel::Required] {
             let example = example_composition(&wt, level)?;
             let mut stored = to_canonical_value(&composition(&example)?);
-            if hold(&name, &stored, &wt, scope)? {
-                opened += 1;
-            }
+            hold(&name, &stored, &wt, scope)?;
             if level == DetailLevel::Required {
                 turn_around(&mut stored);
                 hold(&name, &stored, &wt, scope).context("turned around")?;
             }
         }
     }
-    assert!(opened >= 23, "{opened} opened");
     Ok(())
 }
 
@@ -1304,5 +1327,34 @@ fn an_interval_with_one_bound_is_locked_whole() -> Result<()> {
         to_canonical_value(&edited.next(&untouched(&edited), &wt)?),
         stored
     );
+    Ok(())
+}
+
+/// The form asks an interval from its lower bound to its upper one, in
+/// whatever order the Web Template has them.
+#[test]
+fn the_lower_bound_of_an_interval_stands_before_the_upper_one() -> Result<()> {
+    let mut intervals = 0_usize;
+    let mut files = corpus("ckm", ".opt")?;
+    files.extend(corpus("", ".opt")?);
+    for path in files {
+        let form = Form::of(&web_template(&path)?);
+        for group in &form.groups {
+            let keys: Vec<&str> = group
+                .fields
+                .iter()
+                .map(|field| field.key.as_str())
+                .collect();
+            for (at, key) in keys.iter().enumerate() {
+                let Some(interval) = key.strip_suffix("/upper") else {
+                    continue;
+                };
+                let before = at.checked_sub(1).and_then(|before| keys.get(before));
+                assert_eq!(before, Some(&format!("{interval}/lower").as_str()));
+                intervals += 1;
+            }
+        }
+    }
+    assert_ne!(intervals, 0);
     Ok(())
 }

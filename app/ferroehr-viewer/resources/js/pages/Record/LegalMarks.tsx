@@ -63,7 +63,7 @@ type RetentionFacts = {
 /** The page's props (`handlers::marks::show`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: Part<PatientRow> | null;
     restrictions: Part<RestrictionRow[]>;
     objection: Part<ObjectionView>;
     delays: Part<DelayRow[]>;
@@ -560,7 +560,7 @@ export default function RecordLegalMarks({
 RecordLegalMarks.layout = (props: Props): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
-        props.record.state === 'read' && props.record.value.name
+        props.record?.state === 'read' && props.record.value.name
             ? { title: props.record.value.name, href: recordHref(props.ehrId) }
             : { nav: 'record', href: recordHref(props.ehrId) },
         { nav: 'legalMarks' },

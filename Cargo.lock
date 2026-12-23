@@ -2121,9 +2121,9 @@ dependencies = [
 
 [[package]]
 name = "ehds-logging"
-version = "0.50.0"
+version = "0.50.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3eec993220232793e2d9072db1a9cbeb2728f1fda2e207f8db3d2a8d3c785af1"
+checksum = "50f9214e4fbdd4befe9436c8b2c7d9cd704b62e840730f80b3e215eb5b223a0a"
 dependencies = [
  "async-trait",
  "http",
@@ -2316,9 +2316,9 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "ferrobridge-term"
-version = "0.38.1"
+version = "0.39.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db3a29b623fb1a3b3047da3dfc06fc499660f864a643d2fa7bbd8d541afa9207"
+checksum = "2491c5096c32f527147c13d877e5aeaef009c9146bdfd43f6abd216ffeee3640"
 dependencies = [
  "async-trait",
  "backon",
@@ -2422,6 +2422,7 @@ dependencies = [
  "urlencoding",
  "uuid",
  "wiremock",
+ "x509-cert",
  "zip",
 ]
 
@@ -3658,9 +3659,9 @@ dependencies = [
 
 [[package]]
 name = "ihe-atna"
-version = "0.50.0"
+version = "0.50.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63f73821ea0ff05939373c63dbe832a36070c6914c2bed7a7336562995551f4e"
+checksum = "6ec3c003945dcfba2c03b3f49dd7c528286f9ca477c18c8d8bca16041e78cb98"
 dependencies = [
  "async-trait",
  "base64 0.23.1",

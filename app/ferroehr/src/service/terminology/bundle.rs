@@ -48,6 +48,9 @@ use openehr_term::v3_1::terminology::code_set::CodeSet;
 
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
+use crate::service::terminology::browse::{
+    CURSOR_REFUSED, Concept, ConceptPage, FoundConcept, ListedValueSet, ValueSetPage,
+};
 use crate::service::terminology::types::{
     DefinedTerm, TermCode, TermEntry, TerminologyDescription, TerminologyExtract,
 };
@@ -320,6 +323,169 @@ pub(super) fn get_value_set(
     }
 }
 
+/// Every concept of `terminology_id` as (`code`, display text), each code
+/// once: the first group's rubric stands for a code several groups hold, as
+/// for [`get_term`].
+fn concepts(terminology_id: &str) -> Option<Vec<(String, Option<String>)>> {
+    if terminology_id != OPENEHR {
+        return external_terminology(terminology_id).map(code_set_members);
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    Some(
+        openehr()
+            .terminology()
+            .vocabularies
+            .iter()
+            .flatten()
+            .flat_map(|group| group.concepts.iter().flatten())
+            .filter(|concept| seen.insert(concept.id.as_str()))
+            .map(|concept| (concept.id.clone(), Some(concept.rubric.clone())))
+            .collect(),
+    )
+}
+
+/// `length` as the wire counts.
+fn counted(length: usize) -> u64 {
+    // NOTE: no Rust target has a `usize` wider than 64 bits, so the bound is never met.
+    u64::try_from(length).unwrap_or(u64::MAX)
+}
+
+/// The items of `found` in the page of `size` after `offset`, and how many
+/// there are.
+fn window<T>(found: Vec<T>, offset: u64, size: u32) -> (u64, Vec<T>) {
+    let total = counted(found.len());
+    // NOTE: an offset past the address space is past the last item, so its page is empty.
+    let skipped = usize::try_from(offset).unwrap_or(usize::MAX);
+    let kept = found
+        .into_iter()
+        .skip(skipped)
+        .take(usize::try_from(size).unwrap_or(usize::MAX))
+        .collect();
+    (total, kept)
+}
+
+/// The concepts of `terminology_id` whose code is `filter` or whose text
+/// holds it, in any case; an unknown terminology → `NotFound`.
+pub(super) fn search_concepts(
+    terminology_id: &str,
+    filter: &str,
+    offset: u64,
+    size: u32,
+) -> Result<ConceptPage, ServiceError> {
+    let held = concepts(terminology_id).ok_or_else(|| unknown_terminology(terminology_id))?;
+    let term = filter.to_lowercase();
+    let found = held
+        .into_iter()
+        .filter(|(code, text)| {
+            code.to_lowercase() == term
+                || text
+                    .as_ref()
+                    .is_some_and(|text| text.to_lowercase().contains(&term))
+        })
+        .map(|(code, text)| FoundConcept {
+            code,
+            text,
+            inactive: None,
+        })
+        .collect();
+    let (total, concepts) = window(found, offset, size);
+    Ok(ConceptPage {
+        terminology_id: terminology_id.to_owned(),
+        total: Some(total),
+        offset,
+        concepts,
+    })
+}
+
+/// The concept `code`, which has neither parents nor children: the bundle's
+/// vocabularies are flat. An unknown terminology or code → `NotFound`.
+pub(super) fn concept(terminology_id: &str, code: &str) -> Result<Concept, ServiceError> {
+    let held = concepts(terminology_id).ok_or_else(|| unknown_terminology(terminology_id))?;
+    let (code, text) = held
+        .into_iter()
+        .find(|(held, _)| held == code)
+        .ok_or_else(|| {
+            ServiceError::not_found(
+                Missing::VersionedObject,
+                format!("term `{code}` in terminology `{terminology_id}`"),
+            )
+        })?;
+    Ok(Concept {
+        terminology_id: terminology_id.to_owned(),
+        code,
+        text,
+        designations: Vec::new(),
+        parents: Vec::new(),
+        children: Vec::new(),
+    })
+}
+
+/// The value sets whose name starts with `title` in any case: the groups and
+/// the internal code sets of the openEHR terminology, or the one set an
+/// external code set is. The `cursor` is the offset of the page. An unknown
+/// terminology → `NotFound`.
+pub(super) fn value_sets(
+    terminology_id: &str,
+    title: Option<&str>,
+    size: u32,
+    cursor: Option<&str>,
+) -> Result<ValueSetPage, ServiceError> {
+    let offset = match cursor {
+        None => 0,
+        Some(cursor) => cursor
+            .parse::<u64>()
+            .map_err(|source| ServiceError::bad_request(CURSOR_REFUSED, source))?,
+    };
+    let named: Vec<(String, String)> = if terminology_id == OPENEHR {
+        let terminology = openehr().terminology();
+        let groups = terminology.vocabularies.iter().flatten();
+        let code_sets = terminology.code_sets.iter().flatten();
+        groups
+            .map(|group| (group.openehr_id.clone(), group.name.clone()))
+            .chain(
+                code_sets
+                    .filter(|set| set.external_id.is_none())
+                    .map(|set| (set.openehr_id.clone(), set.name.clone())),
+            )
+            .collect()
+    } else {
+        let set = external_terminology(terminology_id)
+            .ok_or_else(|| unknown_terminology(terminology_id))?;
+        vec![(set.openehr_id.clone(), set.name.clone())]
+    };
+    let term = title.map(str::to_lowercase);
+    let found = named
+        .into_iter()
+        .filter(|(_, name)| {
+            term.as_ref()
+                .is_none_or(|term| name.to_lowercase().starts_with(term))
+        })
+        .map(|(value_set_id, title)| ListedValueSet {
+            value_set_id,
+            title: Some(title),
+            version: bundle_version(),
+            status: None,
+        })
+        .collect();
+    let (total, value_sets) = window(found, offset, size);
+    let next = offset.saturating_add(counted(value_sets.len()));
+    Ok(ValueSetPage {
+        total: Some(total),
+        cursor: (!value_sets.is_empty() && next < total).then(|| next.to_string()),
+        value_sets,
+    })
+}
+
+/// How many codes a value set holds; an unknown terminology or value set →
+/// `NotFound`.
+pub(super) fn value_set_count(
+    terminology_id: &str,
+    value_set_id: &str,
+) -> Result<u64, ServiceError> {
+    let extract = get_value_set(terminology_id, value_set_id)?;
+    Ok(extract.terms.map_or(0, |terms| counted(terms.len())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -445,5 +611,65 @@ mod tests {
         // the pinned version is what the extract reports.)
         let extract = get_term("openehr", "249").unwrap();
         assert_eq!(extract.terminology_version.as_deref(), Some("3.1.0"));
+    }
+
+    #[test]
+    fn a_search_matches_a_code_whole_and_a_rubric_in_part_and_pages() {
+        let found = search_concepts("openehr", "CREATION", 0, 25).expect("the bundle answers");
+        assert!(
+            found
+                .concepts
+                .iter()
+                .any(|concept| concept.code == "249" && concept.text.as_deref() == Some("creation"))
+        );
+        let by_code = search_concepts("openehr", "249", 0, 25).expect("the bundle answers");
+        assert_eq!(by_code.total, Some(1));
+
+        let all = search_concepts("openehr", "e", 0, 100).expect("the bundle answers");
+        let second = search_concepts("openehr", "e", 1, 1).expect("the bundle answers");
+        assert_eq!(second.total, all.total);
+        assert_eq!(second.concepts.as_slice(), &all.concepts[1..2]);
+        let past = search_concepts("openehr", "e", u64::MAX, 1).expect("the bundle answers");
+        assert_eq!(past.concepts.len(), 0);
+        assert!(search_concepts("bogus", "e", 0, 1).is_err());
+    }
+
+    #[test]
+    fn a_bundle_concept_has_no_hierarchy() {
+        let creation = concept("openehr", "249").expect("249 is known");
+        assert_eq!(creation.text.as_deref(), Some("creation"));
+        assert_eq!((creation.parents.len(), creation.children.len()), (0, 0));
+        assert!(matches!(
+            concept("openehr", "not-a-code"),
+            Err(ServiceError::NotFound(r)) if r.kind == Missing::VersionedObject
+        ));
+    }
+
+    #[test]
+    fn the_bundles_value_sets_page_to_the_end_and_each_one_opens() {
+        let mut cursor = None;
+        let mut listed = Vec::new();
+        loop {
+            let page = value_sets("openehr", None, 7, cursor.as_deref()).expect("the bundle");
+            listed.extend(page.value_sets);
+            cursor = page.cursor;
+            if cursor.is_none() {
+                assert_eq!(page.total, Some(counted(listed.len())));
+                break;
+            }
+        }
+        for set in &listed {
+            let count = value_set_count("openehr", &set.value_set_id).expect("it opens");
+            assert!(count > 0, "{}", set.value_set_id);
+        }
+        let audit = value_sets("openehr", Some("Audit ch"), 7, None).expect("the bundle");
+        assert_eq!(audit.value_sets.len(), 1);
+        assert!(value_sets("openehr", None, 7, Some("x")).is_err());
+        assert_eq!(
+            value_sets("ISO_639-1", None, 7, None)
+                .expect("the languages")
+                .total,
+            Some(1)
+        );
     }
 }

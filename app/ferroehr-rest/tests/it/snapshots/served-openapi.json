@@ -1736,7 +1736,7 @@
         "operationId": "admin_audit_delivery",
         "responses": {
           "200": {
-            "description": "`cursors`: each sink's cursor of each log (`system`, `access_log`) with its `through_id`, how many records it is `behind`, and whether the configuration names the sink (`configured`); `parked`: the records a sink parked, oldest first, at most 1000, each with its `reason` (`unrenderable`, `refused`, `reaped`, `tombstoned`), `parked_at` and whether a `retry` is asked.",
+            "description": "`sinks`: each sink (`fhir_feed`, `syslog`) with its `format` (`fhir_r4`, `dicom_syslog`), its `destination` (`host`, `port` and `client_certificate_expires_at`), how many records it `delivered_today` (since midnight UTC), its `last_delivered_at`, how many it is `behind` and when the oldest of them was recorded (`oldest_waiting_at`), how many it `parked`, and its `last_error` while it cannot deliver: a `class` (`connection`, `tls_handshake`, `timeout`, `write`, `not_sent`, `credentials`, or `status` with the HTTP `status`) and `at`. `local_retention`: how long the local copy of a record is kept, an ISO 8601 duration, `null` without end. `cursors`: each sink's cursor of each log (`system`, `access_log`) with its `through_id`, how many records it is `behind`, and whether the configuration names the sink (`configured`); `parked`: the records a sink parked, oldest first, at most 1000, each with its `reason` (`unrenderable`, `refused`, `reaped`, `tombstoned`), `parked_at` and whether a `retry` is asked.",
             "content": {
               "application/json": {
                 "schema": {}
@@ -1960,10 +1960,10 @@
         "tags": [
           "admin-audit-delivery"
         ],
-        "summary": "Ask a sink to deliver a parked record again\n(`POST /admin/audit-delivery/retry`). **Our own extension.**",
+        "summary": "Ask a sink to deliver a parked record again, or every sink to deliver\nevery parked record again (`POST /admin/audit-delivery/retry`). **Our\nown extension.**",
         "operationId": "admin_retry_parked_audit_record",
         "requestBody": {
-          "description": "`{ \"sink\": …, \"chain\": …, \"record_id\": … }`: the sink (`fhir_feed`, `syslog`), the log (`system`, `access_log`) and the record's id in it.",
+          "description": "`{ \"sink\": …, \"chain\": …, \"record_id\": … }`: the sink (`fhir_feed`, `syslog`), the log (`system`, `access_log`) and the record's id in it. Or `{ \"all\": true }`: every parked record of every sink.",
           "content": {
             "application/json": {
               "schema": {},
@@ -1977,6 +1977,14 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "`all` was asked: `retried`, how many records are offered again. A record retention removed first (`reaped`, `tombstoned`) has nothing left to deliver and stays parked.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
           "204": {
             "description": "The sink offers the record before the next record past its cursor; delivered, it leaves the parked set, refused again, it stays parked."
           },
@@ -10683,6 +10691,138 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/concept": {
+      "get": {
+        "tags": [
+          "terminology"
+        ],
+        "summary": "The concepts of a terminology whose text matches\n(`GET /terminology/{terminology_id}/concept`).",
+        "description": "The openEHR terminology matches a code as a whole and a text by any part\nof it; every other one is searched by the terminology server\n(`ValueSet/$expand` with `filter`), which decides what matches. An\nunknown terminology maps to `404`.\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
+        "operationId": "terminology_concepts",
+        "parameters": [
+          {
+            "name": "terminology_id",
+            "in": "path",
+            "description": "The terminology id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "description": "The text sought. Required.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many matches to skip; `0` when absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "fetch",
+            "in": "query",
+            "description": "How many concepts the page holds, from `1` to `100`; `25` when absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the matching concepts: `terminology_id`, `total` when the server states it, `offset`, and `concepts`, each with its `code`, its `text` and whether it is `inactive`, the last two when the terminology says so.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "`filter` is missing or blank, or `offset` or `fetch` is no number in its range.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown terminology, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/concept/{code}": {
+      "get": {
+        "tags": [
+          "terminology"
+        ],
+        "summary": "One concept with its other names, its parents and its children\n(`GET /terminology/{terminology_id}/concept/{code}`).",
+        "description": "The terminology server answers it (`CodeSystem/$lookup` with the\n`designation`, `parent` and `child` properties). The openEHR terminology\nis flat, so its concepts have neither parents nor children. An unknown\nterminology or code maps to `404`.\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
+        "operationId": "terminology_concept",
+        "parameters": [
+          {
+            "name": "terminology_id",
+            "in": "path",
+            "description": "The terminology id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The concept's code.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The concept: `terminology_id`, `code`, `text`, `designations` (each a `text` with its `language` and `use` when stated), `parents` and `children` (each a `code` with its `text` when the server sends one).",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown terminology or code, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/subsumes": {
       "get": {
         "tags": [
@@ -10833,6 +10973,86 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/value_set": {
+      "get": {
+        "tags": [
+          "terminology"
+        ],
+        "summary": "The value sets, a page at a time\n(`GET /terminology/{terminology_id}/value_set`).",
+        "description": "For the openEHR terminology these are its groups and code sets. For any\nother terminology id they are all the value sets of the terminology\nserver, which keeps no list per code system (a `ValueSet` search by\n`title`). The server pages its own list, so a page names the next one\nwith an opaque `cursor`.\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
+        "operationId": "terminology_value_sets",
+        "parameters": [
+          {
+            "name": "terminology_id",
+            "in": "path",
+            "description": "The terminology id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "description": "The text a title starts with, in any case; absent lists every value set.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fetch",
+            "in": "query",
+            "description": "The most value sets a page holds, from `1` to `100`; `25` when absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `cursor` of the page before; absent asks for the first page. It carries the `title` and the page size of that first page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of value sets: `total` when the server states it, `value_sets`, each with its `value_set_id` and, when it has them, its `title`, `version` and `status`, and the `cursor` of the next page, absent on the last.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "`fetch` is no number in its range, or `cursor` is not one a page of this list gave, or no longer valid at the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown terminology, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/value_set/{value_set_id}": {
       "get": {
         "tags": [
@@ -10864,6 +11084,56 @@
         "responses": {
           "200": {
             "description": "The value set extract.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown terminology or value set, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/value_set/{value_set_id}/count": {
+      "get": {
+        "tags": [
+          "terminology"
+        ],
+        "summary": "How many codes a value set holds\n(`GET /terminology/{terminology_id}/value_set/{value_set_id}/count`).",
+        "description": "Body: `{\"count\": n}`, or `{\"count\": null}` when the terminology server\ndoes not state the size of the expansion (`ValueSet/$expand` with\n`count=0`).\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
+        "operationId": "terminology_value_set_count",
+        "parameters": [
+          {
+            "name": "terminology_id",
+            "in": "path",
+            "description": "The terminology id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "value_set_id",
+            "in": "path",
+            "description": "The value set id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The number of codes, `null` when unknown.",
             "content": {
               "application/json": {
                 "schema": {}

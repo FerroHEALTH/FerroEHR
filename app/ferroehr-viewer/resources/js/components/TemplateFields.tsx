@@ -25,6 +25,7 @@ import { type ReactNode, useState } from 'react';
 import { useViewerMessages } from '@/lang';
 import { controlType, isEmpty, isMultiline, quantity, takenBy, type Values } from '@/lib/form';
 import { counted, fill } from '@/lib/format';
+import { magnitudeWriter } from '@/lib/magnitude';
 import type { Bounds, FormField, FormInput, TemplateForm } from '@/types/view';
 
 /** The value a select holds for "none", which a Select item cannot carry as an empty string. */
@@ -33,7 +34,8 @@ const NONE = '\u0000';
 /** The bounds `bounds` in words, or nothing when both ends are open. */
 function useBoundsLine(bounds: Bounds | undefined): string | undefined {
     const t = useViewerMessages().composeForm;
-    const { number } = useFormat();
+    const write = magnitudeWriter(useLocale());
+    const number = (bound: number) => write(bound, null);
     if (!bounds) return undefined;
     if (bounds.min !== null && bounds.max !== null)
         return fill(t.between, { min: number(bounds.min), max: number(bounds.max) });
@@ -246,6 +248,7 @@ function TemplateField({
         const code = errors[`values.${input.key}`];
         return code ? (t.valueErrors[code] ?? code) : undefined;
     };
+    // One run of text inside the label, whose parts would else wrap as blocks beside each other.
     const label = (
         <>
             {field.label}
@@ -278,7 +281,9 @@ function TemplateField({
         const error = errorOf(pair.magnitude) ?? errorOf(pair.unit);
         return (
             <Field data-invalid={error ? true : undefined}>
-                <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                <FieldLabel htmlFor={id}>
+                    <span>{label}</span>
+                </FieldLabel>
                 {statusSelect}
                 <div className="grid grid-cols-[1fr_7.5rem] items-center gap-2">
                     <Control
@@ -317,13 +322,15 @@ function TemplateField({
                 return (
                     <Field key={input.key} data-invalid={error ? true : undefined}>
                         <FieldLabel htmlFor={inputId}>
-                            {label}
-                            {field.inputs.length > 1 && input.suffix ? (
-                                <span className="text-muted-foreground font-normal">
-                                    {' '}
-                                    ({t.suffixes[input.suffix] ?? input.suffix})
-                                </span>
-                            ) : null}
+                            <span>
+                                {label}
+                                {field.inputs.length > 1 && input.suffix ? (
+                                    <span className="text-muted-foreground font-normal">
+                                        {' '}
+                                        ({t.suffixes[input.suffix] ?? input.suffix})
+                                    </span>
+                                ) : null}
+                            </span>
                         </FieldLabel>
                         {index === 0 ? statusSelect : null}
                         <Control

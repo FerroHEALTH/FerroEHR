@@ -47,6 +47,7 @@ ferrofed-console	FerroFED	v
 ferropix	FerroPIX	v
 ferropix-console	FerroPIX	v
 ferrosmart	FerroSMART	ferrosmart-v
+ferrosmart-console	FerroSMART	ferrosmart-v
 ferroterm	FerroTERM	v
 ferroterm-console	FerroTERM	v
 ferroterm-sync	FerroTERM	v"
