@@ -98,9 +98,7 @@ function Event({ record }: Readonly<{ record: Shown }>) {
     return (
         <Card className="min-w-0">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-                <CardTitle>
-                    <h2>{t.event}</h2>
-                </CardTitle>
+                <CardTitle>{t.event}</CardTitle>
                 {record.outcome ? (
                     <StatusBadge tone={tones[record.outcome]}>{words.audit.outcomes[record.outcome]}</StatusBadge>
                 ) : null}
@@ -118,9 +116,7 @@ function Participants({ participants }: Readonly<{ participants: Participant[] }
     return (
         <Card className="min-w-0">
             <CardHeader>
-                <CardTitle>
-                    <h2>{t.participants}</h2>
-                </CardTitle>
+                <CardTitle>{t.participants}</CardTitle>
             </CardHeader>
             <CardContent>
                 <Table>
@@ -174,9 +170,7 @@ function Objects({ record }: Readonly<{ record: Shown }>) {
     return (
         <Card className="min-w-0">
             <CardHeader>
-                <CardTitle>
-                    <h2>{t.objects}</h2>
-                </CardTitle>
+                <CardTitle>{t.objects}</CardTitle>
             </CardHeader>
             <CardContent>
                 {subject.state === 'none' && objects.length === 0 ? (
@@ -207,7 +201,9 @@ function Objects({ record }: Readonly<{ record: Shown }>) {
                                         {named(object)}
                                     </TableCell>
                                     <TableCell>{object.kind ?? ''}</TableCell>
-                                    <TableCell phone="under">{object.name ?? ''}</TableCell>
+                                    <TableCell phone="under" oneLine>
+                                        {object.name ?? ''}
+                                    </TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -256,9 +252,7 @@ export default function AuditRecord({ record }: Readonly<{ record: Part<Shown> }
                         </div>
                         <Card className="min-w-0 self-start">
                             <CardHeader>
-                                <CardTitle>
-                                    <h2>{t.document}</h2>
-                                </CardTitle>
+                                <CardTitle>{t.document}</CardTitle>
                                 <CardDescription>{t.documentLine}</CardDescription>
                             </CardHeader>
                             <CardContent>
