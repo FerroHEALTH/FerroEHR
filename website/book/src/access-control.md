@@ -412,8 +412,9 @@ and `agent.purposeOfUse`, IHE BALP).
   without one they are refused `403 refused-reason-missing`, which tells
   your EHR to ask the clinician why. Inside the caller's care relationships
   no reason is asked. An emergency justification lifts each
-  `emergency_override` and steps 6 to 8, and needs the reason before any
-  directive is read, so its refusal never reveals a restriction.
+  `emergency_override` and steps 6 to 8, and is
+  refused `403 refused-reason-missing` without the reason, for a restricted
+  record as for any other, so its refusal never reveals a restriction.
 - **What it never lifts.** A justification that is no emergency lifts no
   restriction, opt-out, consent deny, exclusion, controller rule,
   sensitivity, confidentiality or conflict. The patient's restriction still
@@ -491,7 +492,10 @@ openEHR specification governs this; it is our own design.
   and `exceptions`. The event stream, which has no caller, withholds every
   object a restriction in force covers, and the whole EHR for a `data` scope
   beyond `objects`.
-- **What a professional sees.** Restricted data reads as absent: a restricted
+- **What a professional sees.** A caller who would be refused the same data
+  without the restriction is told that refusal, with its code: with no care
+  relationship, `403 refused-no-care-relationship`. The access record names the
+  restriction. For every other caller restricted data reads as absent: a restricted
   composition or EHR answers **404** exactly as an unknown one does, a query
   leaves it out at every scope (and a query scoped to a restricted EHR answers
   as for an unknown EHR), an export skips it, a CONTRIBUTION lists none of its
@@ -551,7 +555,7 @@ opt-out in its own services, leave the mark unused.
   always be reversed. Its `emergency_override` false makes it absolute: no
   vital-interest override lifts it (EHDS recital 55).
 - **What an access service sees.** A request from a caller holding an
-  `access_service` grant reads the EHR as absent: a route that names the EHR or an
+  `access_service` grant that would be served otherwise reads the EHR as absent: a route that names the EHR or an
   object in it answers **404** as for an unknown EHR, a population query leaves
   its data out, a query scoped to it answers as for an unknown EHR, an export
   and the lookup by subject find no such EHR, and a write to it is refused as a

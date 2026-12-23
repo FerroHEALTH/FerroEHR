@@ -404,7 +404,9 @@ async fn frank_reads_evas_record_and_no_other() {
 }
 
 /// While Eva restricts Gina, the regional exchange's clients read nothing of
-/// her record, which reads as absent (#7365). Once she lifts it, the client
+/// her record (#7365): it reads as absent to the client of a member provider,
+/// who would read it under her consent, and refuses the client of a provider
+/// outside the region as it does without the restriction (EHDS Art. 8). Once she lifts it, the client
 /// of a member provider reads under her consent; a client of a provider
 /// outside the region is refused `refused-consent-required`; once the
 /// consent's year has passed the member's client is refused too.
@@ -412,9 +414,16 @@ async fn frank_reads_evas_record_and_no_other() {
 async fn the_regional_exchange_reads_under_the_consent_until_it_lapses() {
     let mut world = Box::pin(world()).await;
     let mut ledger = Ledger::default();
-    for client in ["client:hie-member", "client:hie-outside"] {
+    for (client, status, told) in [
+        ("client:hie-member", StatusCode::NOT_FOUND, None),
+        (
+            "client:hie-outside",
+            StatusCode::FORBIDDEN,
+            Some("refused-consent-required"),
+        ),
+    ] {
         let answer = read(&world, client, &world.vitals, Some("TREAT")).await;
-        answered(&answer, StatusCode::NOT_FOUND, None);
+        answered(&answer, status, told);
         ledger.note(
             &world,
             format!("{client} under the restriction against Gina"),
