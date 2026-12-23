@@ -267,6 +267,7 @@ mod system_migration;
 mod telemetry;
 mod telemetry_metrics;
 mod telemetry_samplers;
+mod terminology_browse;
 mod terminology_fhir;
 mod terminology_oauth;
 mod terminology_wire;
