@@ -5,8 +5,11 @@
 //! (`GET extensions/v1/admin/retention/policy` and `/due`), each due EHR's
 //! patient read from the patient list by its EHR id.
 
+use std::collections::BTreeMap;
+
+use app::cdr::retention::{Anchor, NewPeriod};
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{body_partial_json, method, path, query_param};
+use wiremock::matchers::{body_json, body_partial_json, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
@@ -97,7 +100,11 @@ async fn the_page_lists_the_register_and_names_each_due_patient() {
         .equals("retention.rules.value.0.jurisdiction", "NL")
         .equals("retention.rules.value.0.period", "20 years")
         .equals("retention.rules.value.1.anchor", "majority")
-        .equals("retention.rules.value.2.category", "medical_images")
+        .equals("retention.rules.value.2.category", "Medical-Imaging")
+        .equals(
+            "retention.rules.value.3.category",
+            "urn:oid:2.999.7.1|occupational_exposure_surveillance",
+        )
         .equals("retention.due.state", "read")
         .equals("retention.due.value.more", false)
         .equals("retention.due.value.rows.0.subject.state", "known")
@@ -161,4 +168,104 @@ async fn a_due_list_the_cdr_cannot_read_is_drawn_as_its_failure() {
         .equals("retention.rules.state", "read")
         .equals("retention.due.state", "failed")
         .equals("retention.due.failure.status", 503);
+}
+
+/// The form Add a rule posts.
+fn rule(years: &'static str) -> BTreeMap<&'static str, &'static str> {
+    BTreeMap::from([
+        ("jurisdiction", "NL"),
+        ("kind", "COMPOSITION"),
+        ("category", " Medical-Imaging "),
+        ("years", years),
+        ("anchor", "last_commit"),
+        ("source", "Example hospital imaging policy"),
+    ])
+}
+
+#[tokio::test]
+async fn a_rule_is_declared_as_its_period_and_the_page_comes_back() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    Mock::given(method("PUT"))
+        .and(path(REGISTER))
+        .and(body_json(NewPeriod {
+            kind: "COMPOSITION".to_owned(),
+            jurisdiction: "NL".to_owned(),
+            category: Some("Medical-Imaging".to_owned()),
+            period: "15 years".to_owned(),
+            anchor: Anchor::LastCommit,
+            source: "Example hospital imaging policy".to_owned(),
+        }))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let answer = viewer
+        .app
+        .post("/retention/rules")
+        .header("referer", "http://localhost/retention")
+        .form(rule("15"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer.assert_redirect_to("/retention");
+}
+
+#[tokio::test]
+async fn a_period_out_of_its_range_is_refused_before_the_cdr_is_asked() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    Mock::given(method("PUT"))
+        .and(path(REGISTER))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    for years in ["0", "201"] {
+        let answer = viewer
+            .app
+            .post("/retention/rules")
+            .header("referer", "http://localhost/retention")
+            .form(rule(years))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        answer.assert_invalid_messages(&[("years", "years")]);
+    }
+}
+
+#[tokio::test]
+async fn a_jurisdiction_out_of_its_form_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let mut form = rule("15");
+    form.insert("jurisdiction", "nl");
+    let answer = viewer
+        .app
+        .post("/retention/rules")
+        .header("referer", "http://localhost/retention")
+        .form(form)
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer.assert_invalid(&["jurisdiction"]);
+}
+
+#[tokio::test]
+async fn a_rule_the_cdr_refuses_comes_back_with_its_status() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    Mock::given(method("PUT"))
+        .and(path(REGISTER))
+        .respond_with(ResponseTemplate::new(400))
+        .mount(&viewer.cdr)
+        .await;
+    let answer = viewer
+        .app
+        .post("/retention/rules")
+        .header("referer", "http://localhost/retention")
+        .form(rule("15"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer.assert_invalid_messages(&[("cdr", "refused:400")]);
 }

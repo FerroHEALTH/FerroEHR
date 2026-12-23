@@ -248,6 +248,11 @@ export type LogRow = {
     ownLogRead: boolean;
 };
 
+/** One record of an access log list (`views::access_log::Listed`). */
+export type LogListed =
+    | ({ kind: 'entry' } & LogRow)
+    | { kind: 'tombstone'; uid: string; recorded: string; removed: string };
+
 /** A record's current `EHR_STATUS` (`views::status::Status`); the subject id itself never arrives. */
 export type EhrStatusView = {
     version: string | null;

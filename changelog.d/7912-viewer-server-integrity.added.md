@@ -1,0 +1,1 @@
+- The viewer runs the CDR's storage integrity sweep over everything or one EHR and shows each mismatch.

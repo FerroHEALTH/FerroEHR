@@ -1,0 +1,1 @@
+- The viewer shows the requests, server errors, slowest routes and gauges the CDR exports, with a link to its Prometheus endpoint.

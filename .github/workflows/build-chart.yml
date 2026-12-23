@@ -702,3 +702,14 @@ jobs:
             printf '\nInstall:\n\n```shell\nhelm install ferroehr oci://%s/ferroehr --version %s\n```\n' \
               "${CHART_REF%/ferroehr}" "$VERSION"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # A chart published without a release tag takes a version no tag shows, and
+      # scripts/checks/chart-version-guard.sh reads the tags alone.
+      - name: What a publish without a release tag asks for next
+        if: inputs.publish && inputs.release-tag == ''
+        env:
+          VERSION: ${{ steps.chart.outputs.version }}
+        run: |
+          next="Chart $VERSION is taken now, and no release tag shows it: raise the chart version on main in the next pull request."
+          printf '\n%s\n' "$next" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::$next"

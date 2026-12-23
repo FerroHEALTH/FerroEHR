@@ -5,6 +5,7 @@
 
 pub mod access;
 pub mod access_log;
+pub mod access_review;
 pub mod access_settings;
 pub mod aql;
 pub mod audit;
@@ -25,6 +26,8 @@ pub mod ehrs;
 pub mod errors;
 pub mod give;
 pub mod help;
+pub mod identity;
+pub mod integrity;
 pub mod justification;
 pub mod launch;
 pub mod marks;

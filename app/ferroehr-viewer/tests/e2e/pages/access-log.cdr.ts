@@ -4,7 +4,7 @@
 import { fixture, get, json, read, type Answer } from '../answer.ts';
 
 /** A coded value of the access log. */
-function coded(terminology: string, code: string, value: string) {
+export function coded(terminology: string, code: string, value: string) {
     return {
         _type: 'DV_CODED_TEXT',
         value,
@@ -45,7 +45,7 @@ const ACCESSED: [number, string, string, string, string, string, string, string]
 ];
 
 /** The log page of the invented accesses, dated back from now so the window always holds them. */
-function accessLogPage() {
+export function accessLogPage() {
     const base = read<Record<string, unknown>>('access-log-entry.json');
     const now = Date.now();
     const entries = ACCESSED.map(([hours, who, kind, role, action, reached, outcome, ground], index) => {
