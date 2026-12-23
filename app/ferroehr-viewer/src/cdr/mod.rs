@@ -233,7 +233,8 @@ impl std::fmt::Display for Failure {
     }
 }
 
-/// The most characters of the CDR's own words a refused form carries back.
+/// The most characters of the CDR's own words a refused form carries back,
+/// which [`CdrError::said`] states as a number.
 const SAID: usize = 600;
 
 /// The last part of the problem type of a record whose processing is
@@ -321,7 +322,7 @@ impl CdrError {
 
     /// What the CDR said of its refusal: the `detail` of its problem body (RFC
     /// 9457 §3.1.4), then what its first three violations say, one a line, cut
-    /// at [`SAID`] characters. `None` when the body says nothing. The text of
+    /// at 600 characters. `None` when the body says nothing. The text of
     /// a refused definition file names the file's own nodes; a refusal about a
     /// record is never drawn from here.
     #[must_use]
