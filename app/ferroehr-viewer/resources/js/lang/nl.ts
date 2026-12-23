@@ -67,6 +67,17 @@ const shell: ShellWords = {
         unreachableWrite: 'Het CDR was niet bereikbaar, dus er is niets gewijzigd.',
         unreadableWrite: 'Het CDR gaf een antwoord dat de viewer niet kan lezen.',
     } as Record<string, string>,
+    upload: {
+        limit: 'hoogstens {size} MB',
+        reason: 'Het CDR zegt:',
+        errors: {
+            tooLarge: 'Dit bestand is te groot. De viewer neemt een bestand van hoogstens {size} MB aan.',
+            tooLargeCdr: 'Het CDR neemt geen bestand van deze grootte aan. De beheerder kan de grens verhogen.',
+        } as Record<string, string>,
+        refusals: {
+            403: 'Uw rol mag geen templates of archetypes opslaan. Vraag het aan de beheerder van het CDR.',
+        } as Record<string, string>,
+    },
     record: {
         views: 'Weergaven van dit dossier',
         noCard: 'Geen persoonsgegevens',

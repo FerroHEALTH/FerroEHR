@@ -123,6 +123,20 @@ test.describe('another CDR account', () => {
     });
 });
 
+test('a page of a closed sidebar group opens the group and marks its own entry', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone', 'a phone opens no command menu from the keyboard');
+    await page.goto('/patients');
+    const sidebar = page.locator('[data-slot=sidebar]');
+    const grants = sidebar.getByRole('link', { name: 'Roles and grants' });
+    await expect(sidebar.getByRole('button', { name: 'Access policy' })).toBeVisible();
+    await expect(grants).toBeHidden();
+    await page.keyboard.press('ControlOrMeta+k');
+    await page.getByRole('dialog').getByRole('option', { name: 'Roles and grants' }).click();
+    await expect(page).toHaveURL(/\/access-policy\/grants$/);
+    await expect(grants).toBeVisible();
+    await expect(grants).toHaveAttribute('aria-current', 'page');
+});
+
 test('a visit names the page it leaves', async ({ page }) => {
     await page.goto('/preferences');
     const visit = page.waitForRequest((request) => new URL(request.url()).pathname === '/help');

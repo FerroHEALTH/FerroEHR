@@ -365,7 +365,9 @@ export function TemplateFields({
             {form.groups.map((group, groupIndex) => (
                 <Card key={`${group.name}-${groupIndex}`}>
                     <CardHeader className="flex flex-row flex-wrap items-baseline gap-2">
-                        <CardTitle className="mr-auto">{group.name}</CardTitle>
+                        <CardTitle level={3} className="mr-auto">
+                            {group.name}
+                        </CardTitle>
                         {group.archetype ? (
                             <span className="text-muted-foreground font-mono text-xs">{group.archetype}</span>
                         ) : null}

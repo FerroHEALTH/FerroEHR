@@ -11,6 +11,8 @@ const PAGES: [string, string][] = [
     ['parties', '/parties'],
     ['party', '/parties/1f00aa00-0000-4000-8000-000000000002'],
     ['party-details', '/parties/1f00aa00-0000-4000-8000-000000000002/details'],
+    ['archetypes', '/archetypes'],
+    ['archetype', '/archetypes/openEHR-EHR-OBSERVATION.blood_pressure.v2'],
     ['templates', '/templates'],
     ['template-web', '/templates/Example%20vital%20signs.v1/web'],
     ['template-compositions', '/templates/Example%20vital%20signs.v1/compositions'],

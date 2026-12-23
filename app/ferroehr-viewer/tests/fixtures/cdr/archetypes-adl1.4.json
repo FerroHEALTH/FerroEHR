@@ -1,0 +1,5 @@
+[
+  "openEHR-EHR-COMPOSITION.encounter.v1",
+  "openEHR-EHR-OBSERVATION.blood_pressure.v2",
+  "openEHR-EHR-OBSERVATION.pulse.v2"
+]

@@ -19,14 +19,14 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Deserialize;
 
-use crate::cdr::dashboard::TemplateKind;
+use crate::cdr::dashboard::Adl;
 use crate::cdr::template::SourceFormat;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::templates::counted;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
 use crate::views::template::{Node, Source, Tab, TemplatePage, WebFacts, nodes};
-use crate::views::templates::{Adl, Held, Row};
+use crate::views::templates::{Held, Row};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -47,14 +47,6 @@ pub struct SourceQuery {
     pub format: Option<String>,
 }
 
-/// The Definition API's kind of a template of `adl`.
-fn kind(adl: Adl) -> TemplateKind {
-    match adl {
-        Adl::Adl14 => TemplateKind::Adl14,
-        Adl::Adl2 => TemplateKind::Adl2,
-    }
-}
-
 /// The template `template_id` among both lists of the CDR: `Ok(None)` when
 /// neither holds it.
 pub(crate) async fn held(
@@ -63,8 +55,8 @@ pub(crate) async fn held(
     template_id: &str,
 ) -> Result<Option<Held>, CdrError> {
     let (adl14, adl2) = try_join(
-        cdr.templates(credential, TemplateKind::Adl14),
-        cdr.templates(credential, TemplateKind::Adl2),
+        cdr.templates(credential, Adl::Adl14),
+        cdr.templates(credential, Adl::Adl2),
     )
     .await?;
     Ok(Held::of(adl14, adl2)
@@ -153,7 +145,7 @@ async fn body(
                 SourceFormat::Adl2 => "adl2",
             };
             let read = cdr
-                .template_source(credential, kind(adl), template_id, format)
+                .template_source(credential, adl, template_id, format)
                 .await;
             Body {
                 source: Some(Part::of("template source", read, |text| {
@@ -198,16 +190,16 @@ async fn release(cdr: &Cdr, credential: &Credential, template_id: &str) -> larav
 }
 
 /// The `502` of a file whose read `error` failed.
-fn unread<T>(read: &'static str, error: &CdrError) -> laravel::Result<T> {
+pub(crate) fn unread<T>(read: &'static str, error: &CdrError) -> laravel::Result<T> {
     let failure = error.failure();
     tracing::warn!(read, kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
     laravel::abort!(502);
 }
 
-/// `text` as a file of `media`, named after the template `template_id`
+/// `text` as a file of `media`, named after the definition `id`
 /// with `ending`.
-fn file(template_id: &str, ending: &str, media: &'static str, text: String) -> Response {
-    let name: String = template_id
+pub(crate) fn file(id: &str, ending: &str, media: &'static str, text: String) -> Response {
+    let name: String = id
         .chars()
         .map(|character| {
             if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
@@ -248,7 +240,7 @@ pub async fn download(
         Adl::Adl2 => (SourceFormat::Adl2, "text/plain; charset=utf-8", "adl"),
     };
     match cdr
-        .template_source(&credential, kind(adl), &template_id, format)
+        .template_source(&credential, adl, &template_id, format)
         .await
     {
         Ok(text) => Ok(file(&template_id, ending, media, text)),
@@ -268,10 +260,7 @@ pub async fn example(
     Path(template_id): Path<String>,
 ) -> laravel::Result<Response> {
     let adl = release(&cdr, &credential, &template_id).await?;
-    match cdr
-        .template_example(&credential, kind(adl), &template_id)
-        .await
-    {
+    match cdr.template_example(&credential, adl, &template_id).await {
         Ok(text) => Ok(file(&template_id, "example.json", "application/json", text)),
         Err(error) => unread("template example", &error),
     }
