@@ -49,7 +49,7 @@ type LogRecord =
 /** The page's props (`handlers::access_log::show`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: Part<PatientRow> | null;
     entry: Part<LogRecord>;
     now: string;
 };
@@ -215,7 +215,7 @@ export default function RecordAccessLogEntry({ ehrId, record, entry, now }: Read
 RecordAccessLogEntry.layout = (props: Props): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
-        props.record.state === 'read' && props.record.value.name
+        props.record?.state === 'read' && props.record.value.name
             ? { title: props.record.value.name, href: recordHref(props.ehrId) }
             : { nav: 'record', href: recordHref(props.ehrId) },
         { nav: 'accessLog', href: recordHref(props.ehrId, 'access-log') },
