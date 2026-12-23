@@ -1952,3 +1952,27 @@ The facts added since 6.0.0-rc12, checked in every text in scope:
 - The public sandbox serves 6.0.0-rc12 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
 - [Access control](../access-control.md) says that the refusal of an emergency access without a reason never reveals a restriction. It does, by its status (#8052); the text stays until the answer is corrected.
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-23, for 6.0.0-rc14
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc14.
+6.0.0-rc13 was tagged and not published, so the review for it stands for
+everything it carried. The facts added since, checked in every text in scope:
+
+- **The image findings:** CVE-2026-120664 in OpenSSL is judged `not_affected` in the `ferroehr` and `ferroehr-viewer` images and `affected` in `ferroehr-postgres`, for an operator who uses LDAP authentication over TLS with `TLS_REQCERT allow`; CVE-2026-144715 in krb5 is judged `not_affected` (#8076). No text in scope describes LDAP authentication of the database.
+- **The viewer's pages bring their own test and message files** (#8067); no page or behaviour changes.
+- **Chart 45.0.0-rc14** carries `appVersion` 6.0.0-rc14.
+
+### Changed on 2026-12-23, for 6.0.0-rc14
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 45.0.0-rc14 and image 6.0.0-rc14.
+
+### Read and kept on 2026-12-23, for 6.0.0-rc14
+
+- The [exploitability record](../verifying-releases.md#the-exploitability-record) states that each finding of a release carries the OpenVEX statement that judges it, which the judgements of #8076 keep true; every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-23, for 6.0.0-rc14
+
+- The public sandbox serves 6.0.0-rc12 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+- [Access control](../access-control.md) says that the refusal of an emergency access without a reason never reveals a restriction. It does, by its status (#8052); the text stays until the answer is corrected.
+- The performance verdict of a release candidate is advisory.
