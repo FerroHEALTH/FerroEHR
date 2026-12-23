@@ -10,7 +10,7 @@
 //! `Accept: application/xml`; `GET {api}definition/template/adl2/{id}`
 //! answers the ADL 2 source under `Accept: text/plain`. An ADL 1.4
 //! template's ADL 2 form is the CDR's own extension,
-//! `GET {api}definition/template/adl1.4/{id}/adl2`, one converted source
+//! `GET {ext}definition/template/adl1.4/{id}/adl2`, one converted source
 //! per archetype root.
 
 use http::{HeaderValue, Method, StatusCode};
@@ -200,12 +200,12 @@ impl Cdr {
         let request = match (adl, format) {
             (Adl::Adl14, SourceFormat::Opt) => accepting(path, "application/xml")?,
             (Adl::Adl14, SourceFormat::Adl2) => {
-                let conversion: Conversion = self
-                    .send(
-                        accepting(format!("{path}/adl2"), "application/json")?,
-                        credential,
-                    )
-                    .await?;
+                let request = accepting(format!("{path}/adl2"), "application/json")?;
+                let conversion: Conversion = decode(
+                    &self
+                        .answer(&self.extensions, request, credential, StatusCode::OK)
+                        .await?,
+                )?;
                 return Ok(conversion
                     .roots
                     .into_iter()
@@ -288,7 +288,7 @@ impl Cdr {
     }
 
     /// Deletes the template `template_id`
-    /// (`DELETE {api}admin/template/{template_id}`, the CDR's own admin
+    /// (`DELETE {ext}admin/template/{template_id}`, the CDR's own admin
     /// route, which answers `204`).
     ///
     /// # Errors
@@ -304,9 +304,14 @@ impl Cdr {
             Method::DELETE,
             format!("/admin/template/{}", path_segment(&template_id)),
         );
-        self.answer(&self.api, request, credential, StatusCode::NO_CONTENT)
-            .await
-            .map(drop)
+        self.answer(
+            &self.extensions,
+            request,
+            credential,
+            StatusCode::NO_CONTENT,
+        )
+        .await
+        .map(drop)
     }
 }
 

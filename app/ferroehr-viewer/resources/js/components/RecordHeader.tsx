@@ -106,7 +106,8 @@ export function RecordHeader({
     primary,
 }: Readonly<{
     ehrId: string;
-    record: Part<PatientRow>;
+    /** The patient list's row of the record, `null` for a record the list leaves out. */
+    record: Part<PatientRow> | null;
     active: RecordView;
     now: string;
     /** The one primary action of the view, drawn in the header. */
@@ -162,6 +163,15 @@ export function RecordHeader({
             <p className="text-muted-foreground text-xs">{t.readable}</p>
         </>
     );
+    if (record === null) {
+        return (
+            <div className="flex flex-col gap-4">
+                <RefusalAlert code={errors?.cdr} />
+                <PageHeader title={t.unlisted} description={t.unlistedLine} />
+                {tabs}
+            </div>
+        );
+    }
     if (record.state === 'failed') {
         return (
             <div className="flex flex-col gap-4">

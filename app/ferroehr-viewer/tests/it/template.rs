@@ -38,8 +38,12 @@ async fn serve(
     Ok(())
 }
 
+/// The ADL 1.4 template converted to ADL 2, the CDR's own extension.
+const VITALS_ADL2: &str =
+    "/ferroehr/rest/extensions/v1/definition/template/adl1.4/Example%20vital%20signs.v1/adl2";
+
 /// The CDR's admin address of the ADL 1.4 template.
-const ADMIN_VITALS: &str = "/ferroehr/rest/openehr/v1/admin/template/Example%20vital%20signs.v1";
+const ADMIN_VITALS: &str = "/ferroehr/rest/extensions/v1/admin/template/Example%20vital%20signs.v1";
 
 /// A signed-in viewer over the fixtures and both templates' reads.
 async fn signed_in() -> Result<(Viewer, String), Box<dyn Error>> {
@@ -64,7 +68,7 @@ async fn signed_in() -> Result<(Viewer, String), Box<dyn Error>> {
     .await?;
     serve(
         &viewer,
-        &format!("{VITALS}/adl2"),
+        VITALS_ADL2,
         "application/json",
         "template-adl2-conversion.json",
         "application/json",
