@@ -820,14 +820,14 @@ hospital_setup() {
   h_ehr eva "$(hv person_eva)" || h_fail_call "Eva's EHR"
   h_ehr gina "$(hv person_gina)" || h_fail_call "Gina's EHR"
   h_ehr piet "$(hv person_piet)" || h_fail_call "Piet's EHR"
-  # Three patients of Ward 3 for the viewer's record pages (#8060): one whose
+  # Three patients under psychiatry for the viewer's record pages (#8060): one whose
   # EHR is not queryable, one who objected to research and one whose record is
   # under a restriction of processing. h_marks sets the marks.
   local marked
   for marked in unqueryable objecting restricted; do
     h_party "person_$marked" person "$(j_named_party PERSON "Synthetic $marked")" || h_fail_call "the PERSON $marked"
-    h_care "care_${marked}_ward3" 1 admin "$(j_care_of "$(hv "person_$marked")" GROUP "$(hv ward3)" "$admitted")" \
-      || h_fail_call "the admission of $marked to Ward 3"
+    h_care "care_${marked}_psychiatry" 1 admin "$(j_care_of "$(hv "person_$marked")" GROUP "$(hv psychiatry)" "$admitted")" \
+      || h_fail_call "the admission of $marked to Psychiatry"
     h_ehr "$marked" "$(hv "person_$marked")" || h_fail_call "the EHR $marked"
   done
 
@@ -855,7 +855,7 @@ hospital_setup() {
   h_commit c_gina 2 p:anna "$gina" "$H_T_VITALS" || h_fail_call "Gina's vital signs"
   h_commit c_piet 1 p:anna "$piet" "$H_T_VITALS" || h_fail_call "Piet's vital signs"
   for marked in unqueryable objecting restricted; do
-    h_commit "c_$marked" 1 p:bram "$(hv "ehr_$marked")" "$H_T_VITALS" || h_fail_call "the vital signs of $marked"
+    h_commit "c_$marked" 1 p:carla "$(hv "ehr_$marked")" "$H_T_VITALS" || h_fail_call "the vital signs of $marked"
   done
   h_marks
 }
@@ -1652,8 +1652,8 @@ hospital_viewer_records() {
   probe "P-HOSP-VIEWER-RECORDS" "$PROBE_WORKING" "server" "#8060 #8041" \
     "the viewer shows a record that is not queryable and one with a research objection, and the refusal of a restricted one"
   local record ehr
-  if ! h_viewer_sign_in bram; then
-    probe_fail "Nurse de Vries signed in to the viewer" "the sign-in stopped"
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
     probe_done
     return 0
   fi
