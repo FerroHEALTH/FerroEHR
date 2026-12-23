@@ -2563,6 +2563,7 @@ dependencies = [
  "ferrohealth-server",
  "ferrohealth-session",
  "ferrohealth-smart",
+ "ferrohealth-telemetry",
  "futures",
  "http",
  "jiff 1.1.1",
