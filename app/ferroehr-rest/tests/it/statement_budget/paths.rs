@@ -60,9 +60,9 @@ use tracing::field::{Field, Visit};
 use tracing_subscriber::layer::{Context, SubscriberExt as _};
 use tracing_subscriber::registry::LookupSpan;
 
-use ferroehr::db::domain::{Domain, DomainPools};
+use ferroehr::db::domain::Domain;
 
-use super::{background, counted, drained};
+use super::{Rest, background, counted, drained};
 use crate::access_evaluator_http::{credential, ehr_with_composition};
 use crate::common::{self, BASE, FHIR};
 
@@ -87,11 +87,6 @@ const EHRS: usize = 5;
 /// The pages [`World::page`] reads before the records [`Path::Iti81`] serves
 /// end, each writing one of them.
 const PAGE_OWN: usize = 10;
-
-/// The pause before each measured request, several runs of the caches'
-/// upkeep task ([`ferroehr::service::upkeep::EVERY`]), so every request meets
-/// each cache with the previous request's pending work applied.
-const SETTLE: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// The span each measured request runs in.
 const PATH_SPAN: &str = "hot_path_budget_request";
@@ -2377,11 +2372,11 @@ async fn updates_in_place(pool: &PgPool, from: &str, to: &str) -> u64 {
     u64::try_from(updates).expect("a count")
 }
 
-/// Waits [`SETTLE`], then takes and returns the connection of each domain
-/// pool, so the measured request meets it idle for less than the pool's
-/// idle probe (`ferroehr::db::pool::IDLE_PROBE`) and sends no probe of its
-/// own, with its read buffer at the start of a fresh region ([`ALIGN`]), and
-/// with the thread's bag of deferred frees at the same fill.
+/// Settles `rest` ([`Rest::settle`]), then takes and returns the connection of
+/// each domain pool, so the measured request meets it idle for less than
+/// `ferroehr::db::pool::IDLE_PROBE` and sends no probe, with its read buffer at
+/// the start of a fresh region ([`ALIGN`]) and the thread's bag of deferred
+/// frees at the same fill.
 ///
 /// The caches' tables (`moka`) free what they replace through
 /// `crossbeam-epoch`, which keeps each thread's deferred frees in a bag of
@@ -2390,10 +2385,10 @@ async fn updates_in_place(pool: &PgPool, from: &str, to: &str) -> u64 {
 /// seal falls on a request by chance (#7757). A flush cannot empty it, as
 /// the collection a flush runs defers the frees of the bags it takes, so
 /// `settle` defers no-ops until one seals the bag; [`Measured`] keeps it filled.
-async fn settle(pools: &DomainPools) {
-    tokio::time::sleep(SETTLE).await;
+async fn settle(rest: &Rest) {
+    rest.settle().await;
     for domain in Domain::ALL {
-        let mut conn = ferroehr::db::acquire::acquire(pools.get(domain))
+        let mut conn = ferroehr::db::acquire::acquire(rest.pools.get(domain))
             .await
             .expect("the kept connection");
         sqlx::query(ALIGN)
@@ -2421,7 +2416,7 @@ const ALIGN: &str = "SELECT /* statement_budget_own */ repeat('x', 65536)";
 async fn measure(
     app: &Router,
     pool: &PgPool,
-    pools: &DomainPools,
+    rest: &Rest,
     wire: Option<&super::wire::Wire>,
     world: &World,
     counter: &Counter,
@@ -2447,7 +2442,7 @@ async fn measure(
     for n in 0..requests {
         let n = usize::try_from(WARM + n).unwrap();
         let call = world.call(path, n);
-        settle(pools).await;
+        settle(rest).await;
         if let Some(wire) = wire {
             drop(wire.take());
         }
@@ -2525,13 +2520,13 @@ fn finish(m: &mut Measure, counts: &Counts, requests: u64) {
 /// `sqlx::query` events on, after every window a test measures costs in, so
 /// the rows those requests write reach no costs window.
 async fn count(
-    (app, pool, pools): (&Router, &PgPool, &DomainPools),
+    (app, pool, rest): (&Router, &PgPool, &Rest),
     world: &World,
     counter: &Counter,
     path: Path,
     m: &mut Measure,
 ) {
-    let counts = count_round_trips(app, pool, pools, world, counter, path).await;
+    let counts = count_round_trips(app, pool, rest, world, counter, path).await;
     finish(m, &counts, path.requests());
 }
 
@@ -2542,7 +2537,7 @@ async fn count(
 async fn count_round_trips(
     app: &Router,
     pool: &PgPool,
-    pools: &DomainPools,
+    rest: &Rest,
     world: &World,
     counter: &Counter,
     path: Path,
@@ -2553,7 +2548,7 @@ async fn count_round_trips(
     let requests = path.requests();
     for n in 0..requests {
         let n = usize::try_from(WARM + requests + n).unwrap();
-        settle(pools).await;
+        settle(rest).await;
         let (status, headers, body) = exchange(app, world.call(path, n).request())
             .instrument(tracing::info_span!(PATH_SPAN))
             .await;
@@ -2667,7 +2662,7 @@ fn judged_allocations(measured: u64, ceiling: u64) -> (bool, String) {
 async fn measure_all(
     app: &Router,
     pool: &PgPool,
-    pools: &DomainPools,
+    rest: &Rest,
     svc: &ferroehr::service::FerroEhrService,
     wire: Option<&super::wire::Wire>,
     counter: &Counter,
@@ -2686,11 +2681,11 @@ async fn measure_all(
     for budget in &BUDGETS {
         let path = budget.path;
         world.prepare(app, svc, path).await;
-        let m = Box::pin(measure(app, pool, pools, wire, &world, counter, path)).await;
+        let m = Box::pin(measure(app, pool, rest, wire, &world, counter, path)).await;
         measured.push((budget, m));
     }
     for (budget, m) in &mut measured {
-        Box::pin(count((app, pool, pools), &world, counter, budget.path, m)).await;
+        Box::pin(count((app, pool, rest), &world, counter, budget.path, m)).await;
     }
     measured
 }
@@ -2704,8 +2699,8 @@ async fn every_hot_path_stays_within_its_budget() {
         tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
     // The budgets count what a release build does, without the debug reference cells.
     ferroehr::aql::sql::without_reference_cells();
-    let (_db, pool, svc, app, pools) = Box::pin(super::steady()).await;
-    let measured = Box::pin(measure_all(&app, &pool, &pools, &svc, None, &counter)).await;
+    let (_db, pool, svc, app, rest) = Box::pin(super::steady()).await;
+    let measured = Box::pin(measure_all(&app, &pool, &rest, &svc, None, &counter)).await;
     let on_19 = super::on_19(&pool).await;
     let mut report = String::from(
         "path | conversions | audit renders | least allocations | allocations | alloc KiB | peak KiB | round trips | nested | notifies | WAL B | release pings\n",
@@ -2816,16 +2811,8 @@ async fn every_hot_path_stays_within_its_wire_budget() {
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
     ferroehr::aql::sql::without_reference_cells();
-    let (_db, pool, svc, app, pools, wire) = Box::pin(super::wired()).await;
-    let measured = Box::pin(measure_all(
-        &app,
-        &pool,
-        &pools,
-        &svc,
-        Some(&wire),
-        &counter,
-    ))
-    .await;
+    let (_db, pool, svc, app, rest, wire) = Box::pin(super::wired()).await;
+    let measured = Box::pin(measure_all(&app, &pool, &rest, &svc, Some(&wire), &counter)).await;
     let mut report = String::from("path | wire B | sent B | received B\n");
     let mut ledgers = String::new();
     let mut over = Vec::new();
@@ -2969,7 +2956,7 @@ async fn a_placed_commit_costs_its_projection_alone() {
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
     ferroehr::aql::sql::without_reference_cells();
-    let (_db, pool, _svc, app, pools) = Box::pin(super::steady()).await;
+    let (_db, pool, _svc, app, rest) = Box::pin(super::steady()).await;
     for extension in ["pg_stat_statements", "pg_walinspect"] {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE EXTENSION IF NOT EXISTS {extension}"
@@ -2987,7 +2974,7 @@ async fn a_placed_commit_costs_its_projection_alone() {
         twin = Box::pin(measure(
             &app,
             &pool,
-            &pools,
+            &rest,
             None,
             &world,
             &counter,
@@ -2997,7 +2984,7 @@ async fn a_placed_commit_costs_its_projection_alone() {
         placed = Box::pin(measure(
             &app,
             &pool,
-            &pools,
+            &rest,
             None,
             &world,
             &counter,
@@ -3040,7 +3027,7 @@ async fn a_placed_commit_costs_its_projection_alone() {
     let fresh_twin = Box::pin(measure(
         &app,
         &pool,
-        &pools,
+        &rest,
         None,
         &world,
         &counter,
@@ -3051,7 +3038,7 @@ async fn a_placed_commit_costs_its_projection_alone() {
     let fresh_placed = Box::pin(measure(
         &app,
         &pool,
-        &pools,
+        &rest,
         None,
         &world,
         &counter,
@@ -3088,7 +3075,7 @@ async fn a_read_under_an_episode_scope_selects_one_column_more() {
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
     ferroehr::aql::sql::without_reference_cells();
-    let (_db, pool, _svc, app, pools, wire) = Box::pin(super::wired()).await;
+    let (_db, pool, _svc, app, rest, wire) = Box::pin(super::wired()).await;
     for extension in ["pg_stat_statements", "pg_walinspect"] {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE EXTENSION IF NOT EXISTS {extension}"
@@ -3103,7 +3090,7 @@ async fn a_read_under_an_episode_scope_selects_one_column_more() {
         Box::pin(measure(
             &app,
             &pool,
-            &pools,
+            &rest,
             Some(&wire),
             &world,
             &counter,
@@ -3179,7 +3166,7 @@ async fn a_read_in_an_ehr_with_a_subject_stays_within_its_allocations() {
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
     ferroehr::aql::sql::without_reference_cells();
-    let (_db, pool, _svc, app, pools) = Box::pin(super::steady()).await;
+    let (_db, pool, _svc, app, rest) = Box::pin(super::steady()).await;
     for extension in ["pg_stat_statements", "pg_walinspect"] {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE EXTENSION IF NOT EXISTS {extension}"
@@ -3207,7 +3194,7 @@ async fn a_read_in_an_ehr_with_a_subject_stays_within_its_allocations() {
         plain = Box::pin(measure(
             &app,
             &pool,
-            &pools,
+            &rest,
             None,
             &world,
             &counter,
@@ -3218,7 +3205,7 @@ async fn a_read_in_an_ehr_with_a_subject_stays_within_its_allocations() {
         subject = Box::pin(measure(
             &app,
             &pool,
-            &pools,
+            &rest,
             None,
             &world,
             &counter,
