@@ -44,6 +44,9 @@ is a `400`. Each member of a value set the terminology server
 expands names its code system in `code_system`: by the identifier openEHR content
 uses for the HL7 code systems of the access policy, such as
 `HL7_ParticipationType`, and by the URL the server gives for any other.
+A member the server marks abstract, a grouper no user selects, carries
+`"attributes": {"abstract": "true"}`; AQL `TERMINOLOGY('expand', ...)` still
+matches it.
 
 ## The terminology server
 

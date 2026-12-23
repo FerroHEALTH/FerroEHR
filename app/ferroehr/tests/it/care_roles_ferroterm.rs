@@ -41,7 +41,11 @@ async fn the_shipped_terminology_lists_hl7s_care_roles() {
         "_ParticipationAncillary",
         "_ParticipationInformationGenerator",
     ] {
-        assert!(!terms.contains_key(grouper), "{grouper} is not selectable");
+        let Some(TermEntry::Defined(term)) = terms.get(grouper) else {
+            panic!("{grouper} is a member, got {:?}", terms.get(grouper));
+        };
+        let marked = term.attributes.as_ref().and_then(|a| a.get("abstract"));
+        assert_eq!(marked.map(String::as_str), Some("true"), "{grouper}");
     }
 }
 

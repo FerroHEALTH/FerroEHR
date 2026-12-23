@@ -245,15 +245,23 @@ struct Term {
     code: String,
     text: Option<String>,
     code_system: Option<String>,
+    #[serde(default)]
+    attributes: BTreeMap<String, String>,
 }
 
 impl Extract {
-    /// The members as care roles, by their text.
+    /// The members a user can select as care roles, by their text: FHIR R4
+    /// `ValueSet.expansion.contains.abstract` keeps the others for navigation.
     fn roles(self) -> Vec<CareRole> {
         let mut roles: Vec<CareRole> = self
             .terms
             .unwrap_or_default()
             .into_values()
+            .filter(|term| {
+                term.attributes
+                    .get("abstract")
+                    .is_none_or(|is| is != "true")
+            })
             .map(|term| CareRole {
                 text: term.text.unwrap_or_else(|| term.code.clone()),
                 code: term.code,
@@ -414,7 +422,8 @@ mod tests {
             r#"{"terms": {
                 "RESP": {"code": "RESP", "text": "responsible party", "code_system": "HL7_ParticipationType"},
                 "A1": {"code": "A1", "text": "Attending", "code_system": "http://example.org/cs"},
-                "Z": {"code": "Z"}
+                "Z": {"code": "Z"},
+                "_G": {"code": "_G", "text": "A group", "attributes": {"abstract": "true"}}
             }}"#,
         )
         .expect("an extract");

@@ -634,7 +634,7 @@ mod tests {
         }
 
         #[test]
-        fn an_abstract_entry_is_no_member_and_still_holds_its_members() {
+        fn an_abstract_entry_is_a_member_that_says_so() {
             let mut grouper = entry(
                 Some("_Group"),
                 Some("Group"),
@@ -643,10 +643,15 @@ mod tests {
             grouper.r#abstract = Some(true);
             let ext = expansion(&[grouper]).into_extract("http://example/vs/abstract");
             let terms = ext.terms.expect("terms");
-            assert!(!terms.contains_key("_Group"));
-            assert!(terms.contains_key("O"));
-            let rels = ext.relationships.expect("relationships");
-            assert_eq!(rels[0].origin_code, "_Group");
+            let marked = |code: &str| match terms.get(code) {
+                Some(TermEntry::Defined(term)) => term.attributes.clone(),
+                other => panic!("{code} is a defined member, got {other:?}"),
+            };
+            assert_eq!(
+                marked("_Group"),
+                Some([("abstract".to_owned(), "true".to_owned())].into())
+            );
+            assert_eq!(marked("O"), None);
         }
 
         #[test]
