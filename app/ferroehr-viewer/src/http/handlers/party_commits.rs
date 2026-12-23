@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A party's Contributions tab: `GET /parties/{uid}/contributions` lists the
-//! changes the party and its members committed to compositions.
+//! A party's Contributions tab.
+//!
+//! `GET /parties/{uid}/contributions` lists the changes the party and its
+//! members committed to compositions.
 //!
 //! The members are the persons with a live membership of the party. The query
 //! string holds the days and the page alone, and the CDR logs each record a

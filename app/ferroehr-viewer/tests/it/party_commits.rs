@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A party's Contributions tab over a `wiremock` CDR: one query names the
-//! party and its members of today, the days asked for and one page, and a
+//! A party's Contributions tab over a `wiremock` CDR.
+//!
+//! One query names the party and its members of today, the days asked for and one page, and a
 //! refusal is drawn with its status.
 
 use std::collections::BTreeMap;

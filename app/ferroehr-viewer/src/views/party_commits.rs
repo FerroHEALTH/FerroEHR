@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A party's Contributions tab: the changes its members committed to
-//! compositions over a period of days. No specification governs the page: our
+//! A party's Contributions tab as the page draws it.
+//!
+//! It holds the changes the party and its members committed to compositions
+//! over a period of days. No specification governs the page: our
 //! own design.
 
 use std::fmt;
