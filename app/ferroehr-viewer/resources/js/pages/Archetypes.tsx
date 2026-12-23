@@ -15,6 +15,7 @@ import { UploadIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { DefinitionFilters } from '@/components/DefinitionFilters';
+import { DefinitionId } from '@/components/DefinitionId';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { archetypeHref, lifecycleText } from '@/lib/archetype';
@@ -60,7 +61,7 @@ export default function ArchetypesPage({ archetypes }: Readonly<{ archetypes: Ar
             enableSorting: false,
             cell: ({ row }) => (
                 <Link href={archetypeHref(row.original.id)} className="font-mono text-sm font-medium hover:underline">
-                    {row.original.id}
+                    <DefinitionId id={row.original.id} />
                 </Link>
             ),
         },
@@ -137,6 +138,7 @@ export default function ArchetypesPage({ archetypes }: Readonly<{ archetypes: Ar
                         />
                     }
                     rowActions={(row) => [{ id: 'open', label: t.open, href: archetypeHref(row.id) }]}
+                    optionalColumns={['concept', 'templates', 'lifecycle', 'uploaded']}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
                     empty={

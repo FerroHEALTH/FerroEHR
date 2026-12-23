@@ -12,6 +12,7 @@ import {
     TableRow,
 } from '@ferrohealth/ui';
 
+import { DefinitionId } from '@/components/DefinitionId';
 import { FailureNote } from '@/components/FailureNote';
 import { ParsedId } from '@/components/ParsedId';
 import { UploadForm } from '@/components/UploadForm';
@@ -50,7 +51,9 @@ function Preview({ text, adl, held }: Readonly<{ text: string; adl: Adl; held: P
                             const here = heldIds?.some((id) => sameArchetype(id, archetype));
                             return (
                                 <TableRow key={archetype}>
-                                    <TableCell className="font-mono text-sm">{archetype}</TableCell>
+                                    <TableCell className="font-mono text-sm">
+                                        <DefinitionId id={archetype} />
+                                    </TableCell>
                                     <TableCell>
                                         {here === undefined ? (
                                             <span className="text-muted-foreground">{t.unknown}</span>

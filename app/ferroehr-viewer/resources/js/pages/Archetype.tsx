@@ -22,6 +22,7 @@ import { Head, Link } from '@inertiajs/react';
 import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { DefinitionId } from '@/components/DefinitionId';
 import { type Fact, FactGrid } from '@/components/FactGrid';
 import { FailureNote } from '@/components/FailureNote';
 import { NodeTree } from '@/components/NodeTree';
@@ -201,7 +202,7 @@ export default function ArchetypePageView({ archetype }: Readonly<{ archetype: A
                                                             href={templateHref(template.id)}
                                                             className="font-medium underline underline-offset-4"
                                                         >
-                                                            {template.id}
+                                                            <DefinitionId id={template.id} />
                                                         </Link>
                                                     </TableCell>
                                                     <TableCell className="tabular-nums">
