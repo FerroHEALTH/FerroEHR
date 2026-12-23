@@ -28,7 +28,7 @@ const documents = new Map<string, string>([
     ],
     [
         'application/openehr.wt.flat+json',
-        '{"vital_signs2/body_temperature/any_event:0/temperature|magnitude":37.2,"vital_signs2/body_temperature/any_event:0/temperature|units":"Cel","vital_signs2/composer|name":"Synthetic Clinician","vital_signs2/language|code":"en","vital_signs2/language|terminology":"ISO_639-1","vital_signs2/territory|code":"NL","vital_signs2/territory|terminology":"ISO_3166-1","vital_signs2/context/start_time":"2026-12-16T08:30:00Z","vital_signs2/context/setting|code":"232","vital_signs2/context/setting|value":"secondary medical care","vital_signs2/context/setting|terminology":"openehr"}',
+        '{"vital_signs2/body_temperature/any_event:0/temperature|magnitude":37.2,"vital_signs2/body_temperature/any_event:0/temperature|units":"Cel","vital_signs2/composer|name":"Synthetic Clinician"}',
     ],
     [
         'application/openehr.wt.structured+json',
