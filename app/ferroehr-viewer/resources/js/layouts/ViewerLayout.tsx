@@ -160,9 +160,21 @@ function useNav(url: string): NavGroup[] {
                 },
                 {
                     title: t.audit,
-                    href: '/audit',
                     icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
+                    defaultOpen: within(url, '/audit'),
+                    items: [
+                        {
+                            title: t.auditRecords,
+                            href: '/audit',
+                            isActive: within(url, '/audit') && !within(url, '/audit/delivery'),
+                        },
+                        {
+                            title: t.auditDelivery,
+                            href: '/audit/delivery',
+                            isActive: within(url, '/audit/delivery'),
+                        },
+                    ],
                 },
                 {
                     title: t.accessLog,

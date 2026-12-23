@@ -14,6 +14,7 @@ pub mod archetype;
 pub mod archetype_upload;
 pub mod archetypes;
 pub mod audit;
+pub mod audit_delivery;
 pub mod auth;
 pub mod build;
 pub mod care;

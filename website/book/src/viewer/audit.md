@@ -43,3 +43,23 @@ Bundle through unchanged, so the CDR's masking and access rules hold, and
 adds no patient name or birth date. The file is named by its days only,
 and the viewer sends it with `Cache-Control: no-store`, so no cache keeps it. The button shows when the CDR lets you
 read the trail.
+
+## Delivery
+
+**Delivery**, at `/audit/delivery`, shows how the CDR delivers its audit
+records to the Audit Record Repositories its configuration names, over IHE
+ITI-20 (`GET /ferroehr/rest/extensions/v1/admin/audit-delivery`). It needs the
+CDR's admin role.
+
+- **Each sink**, the FHIR feed or syslog, shows how many records it delivered
+  today, how many wait and since when, and how many the CDR parked. Below them
+  stand its host and port, the format, and when its client certificate
+  expires. "Today" starts at midnight UTC.
+- **A sink that cannot deliver** says why and when it last tried. The CDR tries
+  it again by itself.
+- **Parked records** are those the CDR stopped offering, each with its log, its
+  id, the reason and the time, and nothing it holds. The page lists the oldest
+  1000.
+- **Retry all now** offers every parked record again (`POST .../retry`). A
+  record whose retention ended first has nothing left to deliver and stays
+  parked.
