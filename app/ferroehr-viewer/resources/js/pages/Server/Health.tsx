@@ -58,10 +58,8 @@ export default function Health({ live, readiness, checked }: Readonly<Props>) {
     const t = messages.serverHealth;
     const server = messages.server;
     const { time } = useFormat();
-    const passing =
-        readiness.state === 'read'
-            ? readiness.value.indicators.filter((indicator) => indicator.state !== 'down').length
-            : 0;
+    const indicators = readiness.state === 'read' ? readiness.value.indicators : [];
+    const inState = (state: string) => indicators.filter((indicator) => indicator.state === state).length;
     return (
         <>
             <Head title={t.title} />
@@ -90,7 +88,7 @@ export default function Health({ live, readiness, checked }: Readonly<Props>) {
                         title={server.readiness}
                         line={
                             readiness.state === 'read'
-                                ? t.passing(passing, readiness.value.indicators.length)
+                                ? t.passing(inState('up'), inState('degraded'), indicators.length)
                                 : undefined
                         }
                     >
@@ -118,19 +116,24 @@ export default function Health({ live, readiness, checked }: Readonly<Props>) {
                                     <TableRow>
                                         <TableHead>{t.check}</TableHead>
                                         <TableHead>{server.state}</TableHead>
-                                        <TableHead>{t.detail}</TableHead>
+                                        <TableHead phone="under">{t.detail}</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
                                     {readiness.value.indicators.map((indicator) => (
                                         <TableRow key={indicator.name}>
-                                            <TableCell className="font-medium">{indicator.name}</TableCell>
+                                            <TableCell
+                                                className="font-medium"
+                                                under={[{ label: t.detail, value: indicator.detail ?? '' }]}
+                                            >
+                                                {indicator.name}
+                                            </TableCell>
                                             <TableCell>
                                                 <StatusBadge tone={stateTone[indicator.state]}>
                                                     {server.states[indicator.state] ?? indicator.state}
                                                 </StatusBadge>
                                             </TableCell>
-                                            <TableCell className="text-muted-foreground whitespace-normal">
+                                            <TableCell phone="under" className="text-muted-foreground">
                                                 {indicator.detail ?? ''}
                                             </TableCell>
                                         </TableRow>

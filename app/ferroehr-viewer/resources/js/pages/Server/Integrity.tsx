@@ -79,19 +79,36 @@ function Result({ report }: Readonly<{ report: IntegrityReport }>) {
                     <TableHeader>
                         <TableRow>
                             <TableHead>{t.object}</TableHead>
-                            <TableHead className="text-right">{t.version}</TableHead>
-                            <TableHead>{t.kind}</TableHead>
+                            <TableHead phone="under" className="text-right">
+                                {t.version}
+                            </TableHead>
+                            <TableHead phone="under">{t.kind}</TableHead>
                             <TableHead>{t.defect}</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {report.mismatches.map((mismatch) => (
                             <TableRow key={`${mismatch.object}-${String(mismatch.version)}`}>
-                                <TableCell>
+                                <TableCell
+                                    under={[
+                                        {
+                                            label: t.version,
+                                            value: (
+                                                <>
+                                                    <span aria-hidden="true">{t.version} </span>
+                                                    {mismatch.version}
+                                                </>
+                                            ),
+                                        },
+                                        { label: t.kind, value: mismatch.kind },
+                                    ]}
+                                >
                                     <code className="font-mono text-xs">{mismatch.object}</code>
                                 </TableCell>
-                                <TableCell className="text-right tabular-nums">{mismatch.version}</TableCell>
-                                <TableCell>{mismatch.kind}</TableCell>
+                                <TableCell phone="under" className="text-right tabular-nums">
+                                    {mismatch.version}
+                                </TableCell>
+                                <TableCell phone="under">{mismatch.kind}</TableCell>
                                 <TableCell>
                                     <code className="font-mono text-xs">{mismatch.defect}</code>
                                 </TableCell>
@@ -129,7 +146,9 @@ export default function Integrity({ report }: Readonly<Props>) {
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
                     <Card>
                         <CardHeader>
-                            <CardTitle>{t.scope}</CardTitle>
+                            <CardTitle>
+                                <h2>{t.scope}</h2>
+                            </CardTitle>
                         </CardHeader>
                         <CardContent>
                             <form
@@ -177,7 +196,9 @@ export default function Integrity({ report }: Readonly<Props>) {
                     </Card>
                     <Card>
                         <CardHeader>
-                            <CardTitle>{t.result}</CardTitle>
+                            <CardTitle>
+                                <h2>{t.result}</h2>
+                            </CardTitle>
                         </CardHeader>
                         <CardContent>
                             {report === null ? (

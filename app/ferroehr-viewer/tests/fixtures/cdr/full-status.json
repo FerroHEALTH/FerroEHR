@@ -7,7 +7,7 @@
   "deployment": {
     "profile": "sandbox",
     "gaps": ["shared_cluster", "open_subject_namespace"],
-    "accepted": []
+    "accepted": ["migrate_on_runtime_credential"]
   },
   "support": { "release_date": "2026-12-18", "support_ends": "2031-12", "status": "supported" }
 }

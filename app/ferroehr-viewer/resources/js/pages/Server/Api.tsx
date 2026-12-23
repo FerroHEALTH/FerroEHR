@@ -97,7 +97,9 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
                 />
                 <Card>
                     <CardHeader>
-                        <CardTitle>{t.interfaces}</CardTitle>
+                        <CardTitle>
+                            <h2>{t.interfaces}</h2>
+                        </CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-3">
                         {build.state === 'failed' ? <FailureNote failure={build.failure} /> : null}
@@ -106,15 +108,17 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
                                 <TableRow>
                                     <TableHead>{t.interface}</TableHead>
                                     <TableHead>{t.version}</TableHead>
-                                    <TableHead>{t.base}</TableHead>
+                                    <TableHead phone="under">{t.base}</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {interfaces.map(([name, version, base]) => (
                                     <TableRow key={name}>
-                                        <TableCell>{name}</TableCell>
+                                        <TableCell under={[{ label: t.base, value: <code>{base}</code> }]}>
+                                            {name}
+                                        </TableCell>
                                         <TableCell className="tabular-nums">{version ?? '–'}</TableCell>
-                                        <TableCell>
+                                        <TableCell phone="under">
                                             <code className="font-mono text-xs">{base}</code>
                                         </TableCell>
                                     </TableRow>
@@ -125,7 +129,9 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
                 </Card>
                 <Card>
                     <CardHeader>
-                        <CardTitle>{t.smart}</CardTitle>
+                        <CardTitle>
+                            <h2>{t.smart}</h2>
+                        </CardTitle>
                     </CardHeader>
                     <CardContent>
                         {smart.state === 'failed' ? (

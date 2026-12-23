@@ -52,7 +52,9 @@ export default function Repository(props: Readonly<Props>) {
                 <div className="grid gap-6 lg:grid-cols-2">
                     <Card>
                         <CardHeader>
-                            <CardTitle>{r.identity}</CardTitle>
+                            <CardTitle>
+                                <h2>{r.identity}</h2>
+                            </CardTitle>
                         </CardHeader>
                         <CardContent>
                             {identity.state === 'failed' ? (
@@ -84,7 +86,9 @@ export default function Repository(props: Readonly<Props>) {
                     </Card>
                     <Card>
                         <CardHeader>
-                            <CardTitle>{r.contents}</CardTitle>
+                            <CardTitle>
+                                <h2>{r.contents}</h2>
+                            </CardTitle>
                             <CardDescription>{r.contentsLine}</CardDescription>
                         </CardHeader>
                         <CardContent>
