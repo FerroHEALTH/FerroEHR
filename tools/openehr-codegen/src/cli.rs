@@ -241,7 +241,7 @@ pub(crate) fn cmd_emit_xml() -> Result<(), Box<dyn std::error::Error>> {
     let written = write_emitted(&crates_root(), &emission.files)?;
     rustfmt(&written)?;
     println!(
-        "emitted {} files into {} ({} XSD-only elements without a BMM field skipped)",
+        "emitted {} files into {} ({} XSD-only elements without a BMM field, refused by name on read)",
         written.len(),
         crates_root().join(XML_GEN_DIR).display(),
         emission.unmatched.len()

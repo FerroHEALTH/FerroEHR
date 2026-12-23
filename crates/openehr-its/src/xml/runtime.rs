@@ -141,6 +141,33 @@ pub enum XmlError {
         /// The value the schema fixes.
         fixed: bool,
     },
+    /// A single-valued element occurs again. The ITS-XML schemas give it
+    /// `maxOccurs` 1 (XML Schema 1.1 Part 1 §3.4.4.2), and keeping either
+    /// occurrence would drop the other.
+    #[error("<{child}> occurs more than once in {owner}, which holds one")]
+    RepeatedChild {
+        /// The type that holds one such child.
+        owner: String,
+        /// The repeated element's name.
+        child: String,
+    },
+    /// Text stands between the child elements of a complex type. No ITS-XML
+    /// type is `mixed`, so its content is elements alone (XML Schema 1.1
+    /// Part 1 §3.4.4.2). The text itself is never quoted.
+    #[error("{owner} holds text beside its child elements, which its type does not admit")]
+    TextBesideChildren {
+        /// The type the text was found in.
+        owner: String,
+    },
+    /// An element the schema declares and the model has no attribute for, so
+    /// reading past it would lose it.
+    #[error("<{child}> of {owner} has no attribute in the reference model, so it cannot be kept")]
+    UnmodeledChild {
+        /// The type the schema declares the element on.
+        owner: String,
+        /// The element's name.
+        child: String,
+    },
     /// The document's root element is not the global element the schema
     /// publishes for the type being read.
     #[error("the root element is <{found}>, the schema publishes <{expected}>")]
@@ -538,6 +565,20 @@ impl XmlAny {
             .iter()
             .find(|(k, _)| k == key)
             .map(|(_, v)| v.as_str())
+    }
+
+    /// Refuses this element when `held`: its one place in `owner` is taken.
+    ///
+    /// # Errors
+    /// [`XmlError::RepeatedChild`] naming the element.
+    pub fn refuse_repeat(&self, held: bool, owner: &str) -> Result<(), XmlError> {
+        if held {
+            return Err(XmlError::RepeatedChild {
+                owner: owner.to_owned(),
+                child: self.name.clone(),
+            });
+        }
+        Ok(())
     }
 
     /// The `xsi:type` discriminator, if present, with any namespace prefix on
@@ -979,7 +1020,9 @@ impl<'a> XmlReader<'a> {
                         "a DOCTYPE declaration is not accepted".into(),
                     ));
                 }
-                // Decl / Comment / PI / CData: skip.
+                // NOTE: XML 1.0 §2.7, a CDATA section holds character data, taken as written.
+                Event::CData(c) => return Ok(XmlEvent::Text(c.as_ref().to_owned())),
+                // A declaration, comment or processing instruction carries no content.
                 _ => {}
             }
         }
@@ -1002,23 +1045,6 @@ impl<'a> XmlReader<'a> {
                 _ => {}
             }
         }
-    }
-
-    /// Consume the rest of the current element's subtree (its start already read).
-    ///
-    /// # Errors
-    /// Propagates parse errors; errors on premature EOF.
-    pub fn skip_element(&mut self) -> Result<(), XmlError> {
-        let mut depth = 1i32;
-        while depth > 0 {
-            match self.read()? {
-                XmlEvent::Start(_) => depth += 1,
-                XmlEvent::End => depth -= 1,
-                XmlEvent::Eof => return Err(XmlError::Parse("unexpected EOF in element".into())),
-                XmlEvent::Text(_) => {}
-            }
-        }
-        Ok(())
     }
 }
 
@@ -1086,6 +1112,34 @@ pub fn from_xml_rooted<T: FromXml>(xml: &str, root: &str) -> Result<T, XmlError>
     T::from_xml(&mut reader, &start)
 }
 
+/// The refusal of `child`, which the schema declares on `owner` and the model
+/// has no attribute for.
+#[must_use]
+pub fn unmodeled_child(owner: &str, child: &StartTag) -> XmlError {
+    XmlError::UnmodeledChild {
+        owner: owner.to_owned(),
+        child: child.name.clone(),
+    }
+}
+
+/// Refuses text between the child elements of `owner` that is more than the
+/// white space a document is laid out with.
+///
+/// # Errors
+/// [`XmlError::TextBesideChildren`], which never quotes the text.
+pub fn only_white_space(text: &str, owner: &str) -> Result<(), XmlError> {
+    // NOTE: XML 1.0 §2.3, white space is these four characters and no other.
+    if text
+        .bytes()
+        .all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+    {
+        return Ok(());
+    }
+    Err(XmlError::TextBesideChildren {
+        owner: owner.to_owned(),
+    })
+}
+
 /// Write a model `String` in the `OBJECT_ID` shape its schema slot names:
 /// `<tag><value>text</value></tag>`.
 ///
@@ -1109,6 +1163,7 @@ pub fn read_value_wrapped(reader: &mut XmlReader, start: &StartTag) -> Result<St
     loop {
         match reader.read()? {
             XmlEvent::Start(child) if child.name == "value" => {
+                child.refuse_repeat(value.is_some(), &start.name)?;
                 value = Some(String::from_xml(reader, &child)?);
             }
             XmlEvent::Start(child) => {
@@ -1118,7 +1173,7 @@ pub fn read_value_wrapped(reader: &mut XmlReader, start: &StartTag) -> Result<St
                 });
             }
             XmlEvent::End => break,
-            XmlEvent::Text(_) => {}
+            XmlEvent::Text(text) => only_white_space(&text, &start.name)?,
             XmlEvent::Eof => return Err(XmlError::Parse("EOF in an OBJECT_ID element".into())),
         }
     }
@@ -1227,11 +1282,10 @@ impl<T: FromXml> FromXml for Box<T> {
 }
 
 impl FromXml for serde_json::Value {
-    // SCOPE: mirror of the `ToXml` impl above — the RM's untyped BMM-`Any`
-    // monomorphization, which has no canonical-XML shape to read back.
-    fn from_xml(reader: &mut XmlReader, _start: &StartTag) -> Result<Self, XmlError> {
-        reader.skip_element()?;
-        Ok(serde_json::Value::Null)
+    // The BMM-`Any` monomorphization has no canonical-XML shape to read, so its
+    // element is refused: `null` would stand for content the document holds.
+    fn from_xml(_reader: &mut XmlReader, start: &StartTag) -> Result<Self, XmlError> {
+        Err(unmodeled_child("Any", start))
     }
 }
 

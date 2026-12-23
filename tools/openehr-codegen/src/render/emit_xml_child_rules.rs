@@ -2,17 +2,18 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The children the read loop of a generated reader treats by the schema
-//! alone: skipped, held to a fixed value, or refused when empty.
+//! alone: refused by name, held to a fixed value, or refused when empty.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::load::xsd::XsdModel;
 use crate::plan::XmlField;
+use crate::plan::xml_overrides::xml_schema_spelling;
 use crate::render::emit_xml::xsd_shape;
 
 /// What the read loop does with the children the fields alone do not settle.
 pub(super) struct ChildRules {
-    /// Declared elements no field reads, which are skipped.
+    /// Declared elements no field reads, which are refused by name.
     pub(super) unmodeled: Vec<String>,
     /// Boolean elements with a `fixed` value, checked and not kept.
     pub(super) fixed: BTreeMap<String, bool>,
@@ -61,7 +62,7 @@ pub(super) fn xsd_nonempty_elements(spec: &str, xsd: &XsdModel) -> BTreeSet<Stri
 }
 
 /// The elements the XSD declares for `spec` that no field reads, which the
-/// reader skips.
+/// reader refuses by name.
 pub(super) fn xsd_unmodeled_elements(
     spec: &str,
     fields: &[XmlField],
@@ -70,7 +71,14 @@ pub(super) fn xsd_unmodeled_elements(
     let Some(shape) = xsd_shape(spec, xsd) else {
         return Vec::new();
     };
-    let modeled: BTreeSet<&str> = fields.iter().map(|f| f.wire_name.as_str()).collect();
+    let modeled: BTreeSet<&str> = fields
+        .iter()
+        .flat_map(|f| {
+            let wire = f.wire_name.as_str();
+            [Some(wire), xml_schema_spelling(spec, wire)]
+        })
+        .flatten()
+        .collect();
     let (_, elems) = xsd.flattened(shape);
     elems
         .into_iter()

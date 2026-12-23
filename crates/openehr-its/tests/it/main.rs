@@ -65,6 +65,7 @@ mod xml_ehrbase;
 mod xml_hash;
 mod xml_hostile_input;
 mod xml_locatable_attr;
+mod xml_loses_nothing;
 mod xml_namespace;
 mod xml_released_rm;
 mod xml_roundtrip;
