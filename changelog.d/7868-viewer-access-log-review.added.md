@@ -1,0 +1,1 @@
+- The viewer has an Access log page under Console: every access to every record of a range of days, with its accessor, patient, ground and outcome, the counts of emergency and refused accesses, filters by days, outcome and ground, and the verification of the log's chain.

@@ -9,20 +9,19 @@ import {
     PageHeader,
     StatusBadge,
     buttonVariants,
-    dateWriter,
     useFormat,
     useLocale,
-    utcDay,
     type DataTableColumn,
     type PageSize,
     type Tone,
 } from '@ferrohealth/ui';
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
+import { PatientCell, type Subject } from '@/components/PatientCell';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
@@ -33,16 +32,6 @@ type Action = 'C' | 'R' | 'U' | 'D' | 'E';
 
 /** An `AuditEvent.outcome` (`cdr::audit::Outcome`). */
 type Outcome = '0' | '4' | '8' | '12';
-
-/** The patient a record names, as the patient list answers it (`views::audit::Subject`). */
-type Subject =
-    | { state: 'none' }
-    | {
-          state: 'known';
-          person: { name: string | null; birthDate: string | null; sex: string | null; subjectLast: string | null };
-      }
-    | { state: 'unlisted' }
-    | { state: 'unread' };
 
 /** One record of the page (`views::audit::Row`). */
 type Row = {
@@ -83,9 +72,6 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
     const t = useViewerMessages().audit;
     const { number, moment, dayRange } = useFormat();
     const locale = useLocale();
-    const { preferences } = usePage().props;
-    // A date of birth is a calendar day, so it is written in no time zone of its own.
-    const born = dateWriter(locale, 'UTC', preferences.dateFormat);
     const { filters, listing } = trail;
     const read = listing.state === 'read' ? listing.value : null;
     const [principal, setPrincipal] = useState(filters.principal ?? '');
@@ -105,33 +91,6 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
     };
 
     const exported = `/audit/export?${new URLSearchParams(narrowed(filters)).toString()}`;
-
-    const patient = (subject: Subject) => {
-        switch (subject.state) {
-            case 'none':
-                return '';
-            case 'unlisted':
-                return <span className="text-muted-foreground">{t.unlisted}</span>;
-            case 'unread':
-                return <span className="text-muted-foreground">{t.unread}</span>;
-            case 'known': {
-                const { name, birthDate, sex, subjectLast } = subject.person;
-                const line = [
-                    sex,
-                    birthDate ? born.date(utcDay(birthDate)) : null,
-                    subjectLast ? `•••• ${subjectLast}` : null,
-                ].filter(Boolean);
-                return (
-                    <span className="flex flex-col">
-                        <span className="font-medium">{name ?? t.noCard}</span>
-                        {line.length > 0 ? (
-                            <span className="text-muted-foreground text-xs">{line.join(' · ')}</span>
-                        ) : null}
-                    </span>
-                );
-            }
-        }
-    };
 
     const columns: DataTableColumn<Row>[] = [
         {
@@ -169,7 +128,12 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
             enableSorting: false,
             cell: ({ row }) => (row.original.action ? t.actions[row.original.action] : ''),
         },
-        { id: 'patient', header: t.patient, enableSorting: false, cell: ({ row }) => patient(row.original.subject) },
+        {
+            id: 'patient',
+            header: t.patient,
+            enableSorting: false,
+            cell: ({ row }) => <PatientCell subject={row.original.subject} />,
+        },
         {
             id: 'outcome',
             header: t.outcome,

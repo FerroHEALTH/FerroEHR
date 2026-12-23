@@ -89,7 +89,7 @@ async fn settings_of(pool: &sqlx::PgPool, (default, keepers): Scheme) -> Value {
 /// The committer a contribution names: the placeholder naming the Basic user
 /// `user` by its login, since a Basic user commits as its bound `PERSON`,
 /// which the server writes.
-fn committer(user: &str) -> Value {
+pub(crate) fn committer(user: &str) -> Value {
     json!({ "_type": "PARTY_IDENTIFIED",
             "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": DEFAULT_SYSTEM_ID, "id": user }] })
 }

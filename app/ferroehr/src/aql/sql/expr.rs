@@ -28,6 +28,7 @@ use crate::aql::ir::{Coercion, EhrField, LeafPath, PathTarget, TypeSet, TypedLit
 use crate::db::iden::{CommitAudit, Node, VersionRow};
 
 use super::compact::{marked_member, root_columns, version_uid_text};
+use super::folder_refs::FolderRefs;
 
 /// A typed `"alias"."column"` reference, the column named through the schema
 /// catalog ([`crate::db::iden`]) rather than as a string.
@@ -173,9 +174,24 @@ fn first_member(jp: &str) -> Option<&str> {
 /// (`crate::storage::compact`), and every other member from `data` as
 /// stored. `root` is the `version` alias of a node that can be a versioned
 /// object's root, which its `uid` and template come back from. Without a
-/// fragment path the whole rebuilt fragment is read (`node_fragment`). No
-/// openEHR spec governs storage: our own design.
-pub(super) fn fragment_source(alias: &str, jp: Option<&str>, root: Option<&str>) -> Expr {
+/// fragment path the whole rebuilt fragment is read (`node_fragment`). `refs`
+/// withholds references of a `FOLDER`.
+pub(super) fn fragment_source(
+    alias: &str,
+    jp: Option<&str>,
+    root: Option<&str>,
+    refs: Option<&FolderRefs>,
+) -> Expr {
+    let source = stored_fragment(alias, jp, root);
+    match refs.filter(|_| jp.is_none_or(|jp| first_member(jp) == Some("items"))) {
+        Some(refs) => super::folder_refs::readable(alias, &source, refs),
+        None => source,
+    }
+}
+
+/// [`fragment_source`] with every member as the row holds it. No openEHR spec
+/// governs storage: our own design.
+fn stored_fragment(alias: &str, jp: Option<&str>, root: Option<&str>) -> Expr {
     let data = jp
         .and_then(first_member)
         .map_or_else(|| resolved_data(alias), |member| member_data(alias, member));

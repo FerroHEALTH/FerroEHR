@@ -1,0 +1,447 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The directory of an EHR part of whose compositions its subject restricts
+//! (Regulation (EU) 2025/327 Art. 8), over the assembled router.
+//!
+//! `FOLDER.items` names compositions by reference (RM common `folder.adoc`).
+//! A caller reads the tree with the references to what it may read, and
+//! writes that tree back without taking the others out. No openEHR spec
+//! governs restriction of access: our own design/extension.
+
+use axum::Router;
+use axum::body::Body;
+use http::{Request, StatusCode, header};
+use serde_json::{Value, json};
+
+use crate::access_opt_out_http::trail;
+use crate::access_restriction_http::{app, commit, ehr, mark, send};
+use crate::common;
+use crate::common::BASE;
+use crate::common::EXT;
+use crate::ehr_access_gate::committer;
+
+/// A versioned-object id no composition holds.
+const UNKNOWN_VO: &str = "11111111-2222-4333-8444-555555555555";
+
+/// A reference to the composition `vo`.
+fn item(vo: &str) -> Value {
+    json!({ "_type": "OBJECT_REF", "namespace": "local", "type": "VERSIONED_COMPOSITION",
+            "id": { "_type": "HIER_OBJECT_ID", "value": vo } })
+}
+
+/// A `FOLDER` named `name`.
+fn folder(name: &str, items: &[&str], folders: &[Value]) -> Value {
+    let mut folder = json!({
+        "_type": "FOLDER",
+        "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
+        "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.1.0",
+            "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" } },
+        "name": { "_type": "DV_TEXT", "value": name }
+    });
+    if !items.is_empty() {
+        folder["items"] = items.iter().map(|vo| item(vo)).collect();
+    }
+    if !folders.is_empty() {
+        folder["folders"] = folders.to_vec().into();
+    }
+    folder
+}
+
+/// The names and references of the tree `folder`, each folder as its name,
+/// its references and its sub-folders.
+fn shape(folder: &Value) -> Value {
+    let list = |member: &str| folder[member].as_array().cloned().unwrap_or_default();
+    json!([
+        folder["name"]["value"],
+        list("items")
+            .iter()
+            .map(|item| item["id"]["value"].clone())
+            .collect::<Vec<_>>(),
+        list("folders").iter().map(shape).collect::<Vec<_>>()
+    ])
+}
+
+/// The clinician's `GET` of `path` below the EHR, answered `200`.
+async fn read(app: &Router, ehr: &str, path: &str) -> Value {
+    let (status, body) = send(
+        app,
+        "GET",
+        &format!("{BASE}/ehr/{ehr}{path}"),
+        "clinician",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "GET {path}: {body}");
+    serde_json::from_str(&body).expect("a JSON body")
+}
+
+/// The clinician's write of the directory: a `POST`, or with `preceding` a
+/// `PUT` over that version. Answers the status, the new version uid and the
+/// body.
+async fn write(
+    app: &Router,
+    ehr: &str,
+    preceding: Option<&str>,
+    tree: &Value,
+) -> (StatusCode, String, String) {
+    let method = if preceding.is_some() { "PUT" } else { "POST" };
+    let mut request = Request::builder()
+        .method(method)
+        .uri(format!("{BASE}/ehr/{ehr}/directory"))
+        .header(header::AUTHORIZATION, common::basic_credential("clinician"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("Prefer", "return=representation");
+    if let Some(preceding) = preceding {
+        request = request.header(header::IF_MATCH, format!("\"{preceding}\""));
+    }
+    let request = request
+        .body(Body::from(tree.to_string()))
+        .expect("a request");
+    let (status, headers, body) = common::send(app, request).await;
+    let uid = if status.is_success() {
+        common::etag_uid(&headers)
+    } else {
+        String::new()
+    };
+    (status, uid, body)
+}
+
+/// The rows of the clinician's query `q` over the EHR.
+async fn rows(app: &Router, ehr: &str, q: &str) -> Vec<Value> {
+    let (status, body) = send(
+        app,
+        "POST",
+        &format!("{BASE}/query/aql?ehr_id={ehr}"),
+        "clinician",
+        None,
+        Some(("application/json", json!({ "q": q }).to_string())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{q}: {body}");
+    let result: Value = serde_json::from_str(&body).expect("a RESULT_SET");
+    result["rows"].as_array().cloned().expect("rows")
+}
+
+/// A directory half of which is hidden: every read leaves the references
+/// out, and what the caller writes back keeps them where they stand.
+#[tokio::test]
+async fn a_directory_is_read_without_and_written_back_with_what_is_hidden() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let seen = [commit(&app, &ehr).await, commit(&app, &ehr).await];
+    let hidden = [commit(&app, &ehr).await, commit(&app, &ehr).await];
+    let tree = |root: &str| {
+        folder(
+            root,
+            &[&hidden[0], &seen[0]],
+            &[
+                folder("mixed", &[&seen[1], &hidden[1]], &[]),
+                folder("covered", &[&hidden[0]], &[]),
+            ],
+        )
+    };
+    let visible = |root: &str| {
+        folder(
+            root,
+            &[&seen[0]],
+            &[
+                folder("mixed", &[&seen[1]], &[]),
+                folder("covered", &[], &[]),
+            ],
+        )
+    };
+    let (status, first, body) = write(&app, &ehr, None, &tree("record")).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    for vo in &hidden {
+        mark(&app, &ehr, Some(vo), false).await;
+    }
+
+    let current = read(&app, &ehr, "/directory").await;
+    assert_eq!(
+        shape(&current),
+        shape(&visible("record")),
+        "the current one"
+    );
+    let version = read(&app, &ehr, &format!("/directory/{first}")).await;
+    assert_eq!(shape(&version), shape(&visible("record")), "by its version");
+    let sub = read(&app, &ehr, "/directory?path=mixed").await;
+    assert_eq!(shape(&sub), json!(["mixed", [seen[1]], []]), "a sub-folder");
+    for q in [
+        "SELECT f FROM EHR e CONTAINS FOLDER f",
+        "SELECT f/items FROM EHR e CONTAINS FOLDER f",
+        "SELECT f/items/id/value FROM EHR e CONTAINS FOLDER f",
+    ] {
+        let answer = Value::from(rows(&app, &ehr, q).await).to_string();
+        assert!(answer.contains(&seen[0]), "{q}: {answer}");
+        for vo in &hidden {
+            assert!(!answer.contains(vo.as_str()), "{q}: {answer}");
+        }
+    }
+    let naming = |vo: &str| {
+        format!("SELECT f/name/value FROM EHR e CONTAINS FOLDER f WHERE f/items/id/value = '{vo}'")
+    };
+    assert_eq!(rows(&app, &ehr, &naming(&seen[0])).await.len(), 1);
+    assert_eq!(rows(&app, &ehr, &naming(&hidden[0])).await.len(), 0);
+
+    let mut renamed = current;
+    renamed["name"]["value"] = json!("renamed");
+    let (status, _, body) = write(&app, &ehr, Some(&first), &renamed).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let answered: Value = serde_json::from_str(&body).expect("the folder");
+    assert_eq!(shape(&answered), shape(&visible("renamed")), "the answer");
+
+    for vo in &hidden {
+        mark(&app, &ehr, Some(vo), true).await;
+    }
+    let whole = read(&app, &ehr, "/directory").await;
+    assert_eq!(shape(&whole), shape(&tree("renamed")), "all after a lift");
+}
+
+/// Naming a hidden composition in the directory is refused as naming one no
+/// store holds.
+#[tokio::test]
+async fn a_hidden_composition_is_named_as_an_unknown_one_is() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let seen = commit(&app, &ehr).await;
+    let hidden = commit(&app, &ehr).await;
+    let (status, first, body) = write(&app, &ehr, None, &folder("record", &[&seen], &[])).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    mark(&app, &ehr, Some(&hidden), false).await;
+    let naming = |vo: &str| folder("record", &[&seen, vo], &[]);
+    let (status, _, told) = write(&app, &ehr, Some(&first), &naming(&hidden)).await;
+    let (unknown_status, _, unknown) = write(&app, &ehr, Some(&first), &naming(UNKNOWN_VO)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{told}");
+    assert_eq!(status, unknown_status);
+    let lasting = |body: &str| {
+        let mut body: Value = serde_json::from_str(body).expect("a problem body");
+        body.as_object_mut()
+            .expect("an object")
+            .shift_remove("instance");
+        body
+    };
+    assert_eq!(
+        lasting(&told.replace(&hidden, UNKNOWN_VO)),
+        lasting(&unknown)
+    );
+}
+
+/// The answer to the clinician's CONTRIBUTION that commits `tree` over the
+/// directory version `preceding`, signed `signature`: the status, the header
+/// names, the CONTRIBUTION's uid and the body, with its versions resolved.
+async fn contribute(
+    app: &Router,
+    ehr: &str,
+    preceding: &str,
+    tree: &Value,
+    signature: Option<&str>,
+) -> (StatusCode, Vec<String>, String, String) {
+    let coded = |code: &str, value: &str| {
+        json!({ "_type": "DV_CODED_TEXT", "value": value,
+            "defining_code": { "_type": "CODE_PHRASE", "code_string": code,
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } })
+    };
+    let audit = json!({ "change_type": coded("251", "modification"),
+        "committer": committer("clinician") });
+    let mut version = json!({
+        "preceding_version_uid": { "_type": "OBJECT_VERSION_ID", "value": preceding },
+        "lifecycle_state": coded("532", "complete"),
+        "commit_audit": audit,
+        "data": tree });
+    if let Some(signature) = signature {
+        version["signature"] = json!(signature);
+    }
+    let request = Request::post(format!("{BASE}/ehr/{ehr}/contribution"))
+        .header(header::AUTHORIZATION, common::basic_credential("clinician"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("Prefer", "return=representation, resolve_refs")
+        .body(Body::from(
+            json!({ "audit": audit, "versions": [version] }).to_string(),
+        ))
+        .expect("a request");
+    let (status, headers, body) = common::send(app, request).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let mut names: Vec<String> = headers.keys().map(ToString::to_string).collect();
+    names.sort_unstable();
+    names.dedup();
+    (status, names, common::etag_uid(&headers), body)
+}
+
+/// A CONTRIBUTION that modifies the directory keeps what is hidden as the
+/// directory's own route does; its answer, and its read with its versions,
+/// name none of it.
+#[tokio::test]
+async fn a_contribution_reads_and_writes_the_directory_alike() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let seen = commit(&app, &ehr).await;
+    let hidden = commit(&app, &ehr).await;
+    let tree = |root: &str| folder(root, &[&hidden, &seen], &[]);
+    let (status, first, body) = write(&app, &ehr, None, &tree("record")).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    mark(&app, &ehr, Some(&hidden), false).await;
+
+    let sent = folder("renamed", &[&seen], &[]);
+    let (_, _, committed, answer) = contribute(&app, &ehr, &first, &sent, None).await;
+    assert!(!answer.contains(&hidden), "the answer: {answer}");
+
+    let request = Request::get(format!("{BASE}/ehr/{ehr}/contribution/{committed}"))
+        .header(header::AUTHORIZATION, common::basic_credential("clinician"))
+        .header(header::ACCEPT, "application/json")
+        .header("Prefer", "resolve_refs")
+        .body(Body::empty())
+        .expect("a request");
+    let (status, _, body) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let resolved: Value = serde_json::from_str(&body).expect("a contribution");
+    let version = &resolved["versions"][0];
+    assert_eq!(shape(&version["data"]), shape(&sent), "{body}");
+    assert!(version.get("signature").is_none(), "{body}");
+
+    mark(&app, &ehr, Some(&hidden), true).await;
+    let whole = read(&app, &ehr, "/directory").await;
+    assert_eq!(shape(&whole), shape(&tree("renamed")), "all after a lift");
+}
+
+/// A folder its writer renames or removes loses nothing the writer cannot
+/// see: the reference goes to the folder above. Deleting the whole directory
+/// deletes it as it does any, and its earlier versions still hold every
+/// reference.
+#[tokio::test]
+async fn a_folder_renamed_or_removed_loses_nothing_hidden() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let seen = commit(&app, &ehr).await;
+    let hidden = [commit(&app, &ehr).await, commit(&app, &ehr).await];
+    let tree = folder(
+        "record",
+        &[&seen],
+        &[
+            folder("renamed later", &[&hidden[0]], &[]),
+            folder("removed later", &[&hidden[1]], &[]),
+        ],
+    );
+    let (status, first, body) = write(&app, &ehr, None, &tree).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    for vo in &hidden {
+        mark(&app, &ehr, Some(vo), false).await;
+    }
+    let sent = folder("record", &[&seen], &[folder("another name", &[], &[])]);
+    let (status, second, body) = write(&app, &ehr, Some(&first), &sent).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let answered: Value = serde_json::from_str(&body).expect("the folder");
+    assert_eq!(shape(&answered), shape(&sent), "the answer");
+
+    let request = Request::delete(format!("{BASE}/ehr/{ehr}/directory"))
+        .header(header::AUTHORIZATION, common::basic_credential("clinician"))
+        .header(header::IF_MATCH, format!("\"{second}\""))
+        .body(Body::empty())
+        .expect("a request");
+    let (status, _, body) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    for vo in &hidden {
+        mark(&app, &ehr, Some(vo), true).await;
+    }
+    let before = read(&app, &ehr, &format!("/directory/{first}")).await;
+    assert_eq!(shape(&before), shape(&tree), "the first version");
+    let kept = read(&app, &ehr, &format!("/directory/{second}")).await;
+    let expected = folder(
+        "record",
+        &[&hidden[1], &hidden[0], &seen],
+        &[folder("another name", &[], &[])],
+    );
+    let held = |tree: &Value| {
+        let mut items: Vec<String> = tree["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item["id"]["value"].as_str().map(str::to_owned))
+            .collect();
+        items.sort_unstable();
+        items
+    };
+    assert_eq!(held(&kept), held(&expected), "in the folder above: {kept}");
+}
+
+/// An extract carries the directory without the references to what its
+/// caller may not read, and without a signature over what it left out.
+#[tokio::test]
+async fn an_extract_carries_the_directory_without_what_is_hidden() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let seen = commit(&app, &ehr).await;
+    let hidden = commit(&app, &ehr).await;
+    let tree = folder("record", &[&hidden, &seen], &[]);
+    let (status, first, body) = write(&app, &ehr, None, &tree).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    contribute(&app, &ehr, &first, &tree, Some("a client signature")).await;
+    let export = || async {
+        let path = format!("{EXT}/message/export/{ehr}");
+        let (status, body) = send(&app, "GET", &path, "clinician", None, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+    let whole = export().await;
+    assert!(whole.contains(&hidden), "with nothing hidden: {whole}");
+    assert!(whole.contains("a client signature"), "{whole}");
+
+    mark(&app, &ehr, Some(&hidden), false).await;
+    let part = export().await;
+    assert!(
+        part.contains("\"FOLDER\""),
+        "the directory is there: {part}"
+    );
+    assert!(part.contains(&seen), "{part}");
+    assert!(!part.contains(&hidden), "{part}");
+    assert!(!part.contains("a client signature"), "{part}");
+}
+
+/// A client's signature over a tree that is not the one committed is not
+/// stored. The access log says so, and the client's answer is that of an
+/// update of a directory that hides nothing.
+#[tokio::test]
+async fn a_signature_that_is_not_stored_is_logged_and_answered_as_any() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let mut answers = Vec::new();
+    let mut directories = Vec::new();
+    for hides in [false, true] {
+        let ehr = ehr(&app).await;
+        let seen = commit(&app, &ehr).await;
+        let other = commit(&app, &ehr).await;
+        let tree = if hides {
+            folder("record", &[&other, &seen], &[])
+        } else {
+            folder("record", &[&seen], &[])
+        };
+        let (status, first, body) = write(&app, &ehr, None, &tree).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        mark(&app, &ehr, Some(&other), false).await;
+        let sent = folder("renamed", &[&seen], &[]);
+        let (status, headers, _, body) =
+            contribute(&app, &ehr, &first, &sent, Some("a client signature")).await;
+        let answer: Value = serde_json::from_str(&body).expect("a contribution");
+        answers.push((status, headers, members(&answer)));
+        directories.push(first.split("::").next().expect("an object id").to_owned());
+    }
+    assert_eq!(answers[0], answers[1], "the ordinary and the other answer");
+
+    let named = |vo: &str| format!("directory-signature-not-stored:{vo}");
+    assert_eq!(trail(&pool, &named(&directories[1]), 1).await.len(), 1);
+    assert_eq!(trail(&pool, &named(&directories[0]), 0).await.len(), 0);
+}
+
+/// The members of `value` at every depth, without their values.
+fn members(value: &Value) -> Value {
+    match value {
+        Value::Object(object) => object
+            .iter()
+            .map(|(name, value)| (name.clone(), members(value)))
+            .collect::<serde_json::Map<_, _>>()
+            .into(),
+        Value::Array(items) => items.iter().map(members).collect(),
+        _ => Value::Null,
+    }
+}

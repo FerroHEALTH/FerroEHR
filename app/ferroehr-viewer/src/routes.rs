@@ -36,6 +36,7 @@ pub fn web(route: &mut Router) {
         // Each page module declares its own routes; one line per module, in name order.
         handlers::access::routes(route);
         handlers::access_log::routes(route);
+        handlers::access_review::routes(route);
         handlers::access_settings::routes(route);
         handlers::aql::routes(route);
         handlers::audit::routes(route);
@@ -53,7 +54,10 @@ pub fn web(route: &mut Router) {
         handlers::directory::routes(route);
         handlers::ehrs::routes(route);
         handlers::give::routes(route);
+        handlers::party_offers::routes(route);
         handlers::help::routes(route);
+        handlers::identity::routes(route);
+        handlers::integrity::routes(route);
         handlers::justification::routes(route);
         handlers::launch::routes(route);
         handlers::marks::routes(route);

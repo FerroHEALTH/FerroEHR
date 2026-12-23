@@ -14,13 +14,8 @@ import type { Part } from '@/types/view';
 /** The book every guide links into. */
 const BOOK = 'https://ferroehr.eu/docs/latest/';
 
-/** The release notes as plain text: a Markdown link keeps its text, so no address runs past the card. */
-function plainNotes(notes: string): string {
-    return notes.replaceAll(/\[([^\]]+)\]\([^)]+\)/g, '$1');
-}
-
 /** This build of the viewer (`about::About`). */
-type Build = { commit: string; built: string; notes: string; components: { name: string; version: string }[] };
+type Build = { commit: string; built: string; notes: string[]; components: { name: string; version: string }[] };
 
 /** The CDR as About states it (`handlers::help::Server`). */
 type Server = { version: string; restApi: string };
@@ -146,8 +141,8 @@ export default function Help({
                 shortcuts={everyShortcut(t.shortcuts)}
                 release={{
                     version: product.version,
-                    notes: [plainNotes(build.notes) || h.noNotes],
-                    allHref: 'https://github.com/FerroHEALTH/FerroEHR/blob/main/CHANGELOG.md',
+                    notes: build.notes,
+                    allHref: 'https://github.com/FerroHEALTH/FerroEHR/releases',
                 }}
                 diagnostic={{
                     text: diagnostic,

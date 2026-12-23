@@ -271,6 +271,7 @@ mod terminology_fhir;
 mod terminology_oauth;
 mod terminology_wire;
 mod typed_body;
+mod ucum_ferroterm;
 mod usage_report;
 mod validation_opt;
 mod validation_opt14_writer;
