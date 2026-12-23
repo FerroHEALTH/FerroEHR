@@ -26,7 +26,7 @@ import { flagOf, writtenValue, type Flag } from '@/lib/clinical';
 import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
-import { magnitudeWriter } from '@/lib/magnitude';
+import { magnitudeWriter, type WriteMagnitude } from '@/lib/magnitude';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow } from '@/types/view';
 
@@ -83,6 +83,12 @@ function FlagBadge({ flag }: Readonly<{ flag: Flag }>) {
     return <StatusBadge tone="warn">{flag === 'high' ? t.high : t.low}</StatusBadge>;
 }
 
+/** A result with its units, as the table and the chart write it: "4.0 mmol/L". */
+function valueLine(row: Analyte, write: WriteMagnitude, t: { inComposition: string }): string {
+    const value = writtenValue(row, write);
+    return value ? `${value} ${row.units ?? ''}`.trim() : t.inComposition;
+}
+
 /** The selected analyte: its heading, its results over time with the upper reference limit, and its table. */
 function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series: Series; now: string }>) {
     const t = useViewerMessages().results;
@@ -111,7 +117,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
     const data: ChartPoint[] = timed
         .slice()
         .reverse()
-        .map((row) => ({ when: row.time ?? '', value: Number(row.value) }));
+        .map((row) => ({ when: row.time ?? '', value: Number(row.value), written: valueLine(row, write, t) }));
     const undrawn = series.rows.length - timed.length;
     const high = latest?.high != null ? Number(latest.high) : null;
     const oldest = timed.at(-1)?.time;
@@ -148,6 +154,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                     data={data}
                     xKey="when"
                     series={[{ key: 'value', label: t.result }]}
+                    pointText={({ point }) => String(point.written)}
                     formatX={(value) => dayMonth(String(value))}
                     reference={high !== null && Number.isFinite(high) ? { value: high, label: t.upper } : undefined}
                     summary={[
@@ -190,9 +197,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                                 )}
                             </TableCell>
                             <TableCell className="text-right font-medium tabular-nums">
-                                {writtenValue(row, write)
-                                    ? `${writtenValue(row, write)} ${row.units ?? ''}`.trim()
-                                    : t.inComposition}
+                                {valueLine(row, write, t)}
                             </TableCell>
                             <TableCell oneLine>
                                 <FlagBadge flag={flagOf(row)} />

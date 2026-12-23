@@ -25,7 +25,6 @@ import { type ReactNode, useState } from 'react';
 import { useViewerMessages } from '@/lang';
 import { controlType, isEmpty, isMultiline, quantity, takenBy, type Values } from '@/lib/form';
 import { counted, fill } from '@/lib/format';
-import { magnitudeWriter } from '@/lib/magnitude';
 import type { Bounds, FormField, FormInput, TemplateForm } from '@/types/view';
 
 /** The value a select holds for "none", which a Select item cannot carry as an empty string. */
@@ -34,8 +33,7 @@ const NONE = '\u0000';
 /** The bounds `bounds` in words, or nothing when both ends are open. */
 function useBoundsLine(bounds: Bounds | undefined): string | undefined {
     const t = useViewerMessages().composeForm;
-    const write = magnitudeWriter(useLocale());
-    const number = (bound: number) => write(bound, null);
+    const { number } = useFormat();
     if (!bounds) return undefined;
     if (bounds.min !== null && bounds.max !== null)
         return fill(t.between, { min: number(bounds.min), max: number(bounds.max) });

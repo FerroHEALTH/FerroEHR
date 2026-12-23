@@ -25,17 +25,17 @@ import { useState, type ReactNode } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
-import { magnitudeWriter } from '@/lib/magnitude';
 import { chartOf } from '@/lib/result';
 import type { NamedPatient, Part, StoredRan } from '@/types/view';
 
 /** A cell of a result row: a patient by name, text as written, a number in the locale, else JSON. */
 function Cell({ value, patients }: Readonly<{ value: unknown; patients: readonly NamedPatient[] }>) {
+    const { number } = useFormat();
     const locale = useLocale();
     const { preferences } = usePage().props;
     const t = useViewerMessages().query;
     if (value === null || value === undefined) return <span className="text-muted-foreground">-</span>;
-    if (typeof value === 'number') return <span className="tabular-nums">{magnitudeWriter(locale)(value, null)}</span>;
+    if (typeof value === 'number') return <span className="tabular-nums">{number(value)}</span>;
     if (typeof value === 'string') {
         const patient = patients.find((candidate) => candidate.ehrId === value);
         if (!patient) return <>{value}</>;

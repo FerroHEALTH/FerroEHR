@@ -47,12 +47,27 @@ test('the laboratory results of a record', async ({ page }) => {
     await capture(page, 'record-results');
     await page.getByRole('button', { name: /Potassium/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Potassium' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '4.0 mmol/L', exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('cell', { name: '4 mmol/L', exact: true }).first()).toBeVisible();
+    // The newest point stands at the right end, and the chart writes it as the table does.
+    const chart = page.locator('[data-slot="chart"]');
+    const box = await chart.boundingBox();
+    await chart.hover({ position: { x: (box?.width ?? 40) - 20, y: (box?.height ?? 40) / 2 } });
+    await expect(chart.getByText('4.1 mmol/L', { exact: true })).toBeVisible();
     await capture(page, 'record-results-potassium');
     await page.getByRole('button', { name: /Troponin T/ }).click();
     await expect(page.getByRole('cell', { name: '< 5 ng/L', exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Influenza A RNA/ }).click();
     await expect(page.getByRole('cell', { name: 'Not detected', exact: true })).toBeVisible();
     await capture(page, 'record-results-text');
+    await page.getByRole('button', { name: /Blood group/ }).click();
+    await expect(page.getByRole('cell', { name: 'Example', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Thyrotropin/ }).click();
+    await expect(page.getByRole('cell', { name: '0.0004 mIU/L', exact: true })).toBeVisible();
+    await capture(page, 'record-results-small');
+    await page.getByRole('button', { name: /Extended-spectrum beta-lactamase/ }).click();
+    await expect(page.getByRole('heading', { level: 2, name: /Extended-spectrum beta-lactamase/ })).toBeVisible();
+    await capture(page, 'record-results-long');
 });
 
 test('a record the CDR refuses is its refusal, never an empty record', async ({ page }) => {
