@@ -13,6 +13,7 @@
 
 mod duration;
 pub(crate) mod kinds;
+pub(crate) mod number;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +25,7 @@ use openehr_sdt::flat::webtemplate::model::{
 use serde::Serialize;
 
 use crate::cdr::compose::{FlatDocument, FlatValue};
+use crate::preferences::Locale;
 use crate::views::form::duration::{duration_components, duration_text};
 use crate::views::form::kinds::{Shared, taken};
 
@@ -673,7 +675,8 @@ impl Form {
     }
 
     /// The FLAT document of the posted `values`, by input key, with
-    /// `context` beside them; an empty value writes nothing.
+    /// `context` beside them; an empty value writes nothing, and a number is
+    /// read as `locale` writes it.
     ///
     /// # Errors
     /// Returns [`Unwritten::Unknown`] for a key that is no input of the form
@@ -682,8 +685,10 @@ impl Form {
         &self,
         values: &BTreeMap<String, Option<String>>,
         context: FlatDocument,
+        locale: Locale,
     ) -> Result<FlatDocument, Unwritten> {
         self.knows(values)?;
+        let values = &number::all_read(self, values, locale)?;
         let is_given = |field: &Field| {
             let mut inputs = field.inputs.iter();
             inputs.any(|input| given(values.get(&input.key)).is_some())

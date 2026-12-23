@@ -14,10 +14,12 @@ use serde_json::{Map, Value};
 
 use crate::cdr::carried::Stored;
 use crate::cdr::compose::{FlatDocument, FlatValue};
+use crate::preferences::Locale;
 use crate::views::edited::keys::{
     element_of, is_bound, is_data, is_of_the_element, says_why_null, uid_key,
 };
 use crate::views::form::kinds::below;
+use crate::views::form::number::shown;
 use crate::views::form::{Choice, Clearing, Field, Input, LockReason, Locked, text_of};
 
 /// The values of `magnitude_status` (RM `DV_QUANTIFIED`, invariant
@@ -32,6 +34,8 @@ pub(super) struct Places<'v> {
     document: &'v FlatDocument,
     /// Each marked node with the nodes it stands in, the nearest first.
     nodes: BTreeMap<&'v str, Vec<&'v Value>>,
+    /// The language a number is shown in.
+    locale: Locale,
 }
 
 /// The value a field stands for in the stored composition.
@@ -51,6 +55,7 @@ impl<'v> Places<'v> {
         stored: &'v Stored<Composition>,
         document: &'v FlatDocument,
         id: &'v str,
+        locale: Locale,
     ) -> Self {
         let mut nodes = BTreeMap::new();
         gather(stored.tree(), &mut Vec::new(), &mut nodes);
@@ -59,6 +64,7 @@ impl<'v> Places<'v> {
             id,
             document,
             nodes,
+            locale,
         }
     }
 
@@ -292,13 +298,23 @@ impl<'v> Places<'v> {
         let one = [format!("{key}|value"), key.to_owned()];
         if let Some(value) = one.iter().find_map(|key| self.document.get(key)) {
             let status = self.document.get(&format!("{key}|magnitude_status"));
-            return status.into_iter().chain([value]).map(text_of).collect();
+            let texts = status.into_iter().chain([value]);
+            return texts.map(|value| self.text(value)).collect();
         }
         self.document
             .iter()
             .filter(|(held, _)| below(held, key).is_some_and(is_data))
-            .map(|(_, value)| text_of(value))
+            .map(|(_, value)| self.text(value))
             .collect()
+    }
+
+    /// `value` as a person reads it.
+    fn text(&self, value: &FlatValue) -> String {
+        let text = text_of(value);
+        match value {
+            FlatValue::Decimal(_) => shown(&text, self.locale),
+            _ => text,
+        }
     }
 }
 
