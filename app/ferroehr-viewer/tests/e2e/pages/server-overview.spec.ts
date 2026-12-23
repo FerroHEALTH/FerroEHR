@@ -21,5 +21,6 @@ test('the server overview reads the management surface', async ({ page }) => {
     await expect(page.getByRole('cell', { name: 'Accepted', exact: true })).toBeVisible();
     await expect(page.getByText('Audit sink: ATNA syslog')).toBeVisible();
     await expect(page.getByText('4f1c2a9')).toBeVisible();
+    await expect(page.getByText('Fixes until Dec 2031')).toBeVisible();
     await capture(page, 'server');
 });
