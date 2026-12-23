@@ -106,6 +106,6 @@ CDR stores that archetype (`GET /definition/archetype/adl1.4` and
 as `application/xml` or to `POST /definition/template/adl2` as
 `text/plain` (ITS-REST 1.1.0 Definition API) and opens the new template's
 page. The CDR validates the file: an id it already holds (`409`) or a file
-it refuses (`400`, `422`) is drawn on the file field with
-what the CDR said of it, and nothing is stored. The viewer takes a file of at
-most 16 MB.
+it refuses (`400`, `422`) is drawn on the file field with what the CDR said of
+it, and nothing is stored. The viewer takes a file of at most 16 MiB, and the
+CDR one within its [`server.body_limit`](../installation/config-server.md#server).

@@ -46,9 +46,9 @@ says when the CDR already stores the id.
 
 **Upload the archetype** posts the source as `text/plain` to
 `POST /definition/archetype/adl1.4` or `POST /definition/archetype/adl2`, the
-CDR's extension, and opens the list on the new
-archetype. The CDR validates the file. An ADL 1.4
-archetype replaces the one stored with the same id; an ADL 2 id the CDR
-already holds is refused (`409`). A file the CDR refuses is drawn on the file
-field with what the CDR said of it, and nothing is stored. The viewer takes a
-file of at most 16 MB.
+CDR's extension, and opens the list on the new archetype. The CDR validates
+the file. An ADL 1.4 archetype replaces the one stored with the same id; an
+ADL 2 id the CDR already holds is refused (`409`). A file the CDR refuses is
+drawn on the file field with what the CDR said of it, and nothing is stored.
+The viewer takes a file of at most 16 MiB, and the CDR one within its
+[`server.body_limit`](../installation/config-server.md#server).
