@@ -46,7 +46,7 @@ impl From<Change> for Row {
         Self {
             committed: change.committed,
             committer: change.committer,
-            change: change.change,
+            change: change.kind,
             ehr_id: change.ehr_id,
             uid: change.uid,
             name: change.name,

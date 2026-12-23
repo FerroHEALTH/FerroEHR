@@ -30,7 +30,7 @@ pub struct Change {
     /// The committer's name, when the audit names one.
     pub committer: Option<String>,
     /// The change type's rubric: creation, amendment, modification.
-    pub change: String,
+    pub kind: String,
     /// The record the version is in.
     pub ehr_id: Uuid,
     /// The version's id.
@@ -42,7 +42,7 @@ pub struct Change {
 impl fmt::Debug for Change {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Change")
-            .field("change", &self.change)
+            .field("kind", &self.kind)
             .finish_non_exhaustive()
     }
 }
@@ -57,15 +57,15 @@ impl Change {
         set.rows
             .iter()
             .map(|row| {
-                let [committed, committer, change, ehr_id, uid, name] = row.as_slice() else {
+                let [at, committer, kind, ehr_id, uid, name] = row.as_slice() else {
                     return Err(CdrError::Shape);
                 };
                 let text =
                     |cell| Option::<String>::deserialize(cell).map_err(|_unread| CdrError::Shape);
                 Ok(Self {
-                    committed: text(committed)?.ok_or(CdrError::Shape)?,
+                    committed: text(at)?.ok_or(CdrError::Shape)?,
                     committer: text(committer)?,
-                    change: text(change)?.ok_or(CdrError::Shape)?,
+                    kind: text(kind)?.ok_or(CdrError::Shape)?,
                     ehr_id: Uuid::deserialize(ehr_id).map_err(|_unread| CdrError::Shape)?,
                     uid: text(uid)?.ok_or(CdrError::Shape)?,
                     name: text(name)?,

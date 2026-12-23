@@ -85,12 +85,12 @@ pub async fn place(
     {
         invalid!(held => "held");
     }
-    let (jurisdiction, anchored_at) = match anchor {
-        Some(anchor) => (anchor.jurisdiction, anchor.anchored_at),
-        None => match written(input.jurisdiction) {
-            Some(jurisdiction) => (jurisdiction, None),
-            None => invalid!(jurisdiction => "jurisdiction"),
-        },
+    let (jurisdiction, anchored_at) = if let Some(anchor) = anchor {
+        (anchor.jurisdiction, anchor.anchored_at)
+    } else if let Some(jurisdiction) = written(input.jurisdiction) {
+        (jurisdiction, None)
+    } else {
+        invalid!(jurisdiction => "jurisdiction");
     };
     let anchoring = Anchoring {
         ehr_id,
