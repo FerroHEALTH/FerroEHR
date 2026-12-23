@@ -11,7 +11,7 @@
 
 use http::{Method, StatusCode};
 use jiff::Timestamp;
-use openehr_its::rest::client::{ClientError, Request};
+use openehr_its::rest::client::Request;
 use openehr_rm::draft::access_control::terminology::Term as _;
 use openehr_rm::draft::access_control::terminology::log::{Authorisation, Outcome};
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
@@ -105,11 +105,7 @@ impl Cdr {
         }
         request.query("offset", query.offset);
         request.query("fetch", query.fetch);
-        // NOTE: ITS-REST 1.1.0 overview Requests_and_responses.md: a service adds its error details,
-        // here the role the read needs, to the answer of a request with this preference.
-        request
-            .header("Prefer", "return=representation")
-            .map_err(|source: ClientError| CdrError::Call { source })?;
+        let request = super::detailed(request)?;
         super::decode(
             &self
                 .answer(&self.extensions, request, credential, StatusCode::OK)

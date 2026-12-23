@@ -76,15 +76,10 @@ impl Cdr {
         credential: &Credential,
         register: PolicyRegister,
     ) -> Result<Vec<RegisterVersion>, CdrError> {
-        let mut request = Request::new(
+        let request = super::detailed(Request::new(
             Method::GET,
             format!("/admin/registers/{}/history", register.name()),
-        );
-        // NOTE: ITS-REST 1.1.0 overview Requests_and_responses.md: a service adds its error details,
-        // here the role the read needs, to the answer of a request with this preference.
-        request
-            .header("Prefer", "return=representation")
-            .map_err(|source: ClientError| CdrError::Call { source })?;
+        ))?;
         let history: RegisterHistory = super::decode(
             &self
                 .answer(&self.extensions, request, credential, StatusCode::OK)

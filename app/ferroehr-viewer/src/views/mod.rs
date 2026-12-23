@@ -9,9 +9,12 @@
 
 pub mod access;
 pub mod access_log;
+pub mod access_policy;
 pub mod access_review;
 pub mod access_settings;
 pub mod aql;
+pub mod archetype;
+pub mod archetypes;
 pub mod audit;
 pub mod build;
 pub mod care;
@@ -33,6 +36,7 @@ pub mod parties;
 pub mod party;
 pub mod party_form;
 pub mod patients;
+pub mod policy_changes;
 pub mod policy_registers;
 pub mod record;
 pub mod result;

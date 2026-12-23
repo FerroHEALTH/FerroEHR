@@ -673,6 +673,9 @@ impl Form {
         for field in form.groups.iter_mut().flat_map(|group| &mut group.fields) {
             shared.describe(field, &keys);
         }
+        for group in &mut form.groups {
+            kinds::from_before_to(&mut group.fields);
+        }
         form
     }
 

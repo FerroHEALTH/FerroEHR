@@ -11,9 +11,12 @@
 //! its body never reaches a log or the browser.
 
 pub mod access_log;
+pub mod access_policy;
 pub mod access_review;
 pub mod access_settings;
+pub mod archetypes;
 pub mod audit;
+pub mod audit_delivery;
 pub mod care;
 pub mod care_change;
 pub mod care_edit;
@@ -247,6 +250,10 @@ pub struct NeededRole {
     pub held: Vec<String>,
 }
 
+/// The most characters of the CDR's own words a refused form carries back,
+/// which [`CdrError::said`] states as a number.
+const SAID: usize = 600;
+
 /// The last part of the problem type of a record whose processing is
 /// restricted (GDPR Art. 18).
 const RESTRICTED: &str = "processing-restricted";
@@ -284,13 +291,6 @@ impl CdrError {
         // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without both is
         // a refusal for another cause than a role.
         serde_json::from_slice(self.body()?.raw()).ok()
-    }
-
-    /// The CDR's own words for its refusal: the `detail` of its problem body.
-    /// Only for a call whose answer can name no patient.
-    #[must_use]
-    pub fn words(&self) -> Option<&str> {
-        self.body()?.message()
     }
 
     /// The body of the CDR's refusal, `None` for a failure without one.
@@ -350,6 +350,37 @@ impl CdrError {
             kind,
             status: status.map(|status| status.as_u16()),
         }
+    }
+
+    /// What the CDR said of its refusal: what its first three violations say,
+    /// then the `detail` of its problem body (RFC 9457 §3.1.4), one a line, cut
+    /// at 600 characters. `None` when the body says nothing. The text of
+    /// a refused definition file names the file's own nodes; a refusal about a
+    /// record is never drawn from here.
+    #[must_use]
+    pub fn said(&self) -> Option<String> {
+        /// The violations of the CDR's problem body.
+        #[derive(Deserialize)]
+        struct Violations {
+            errors: Vec<Violation>,
+        }
+        /// One of them.
+        #[derive(Deserialize)]
+        struct Violation {
+            detail: String,
+        }
+        let Self::Status { body, .. } = self else {
+            return None;
+        };
+        let detail = body.problem()?.detail()?.to_owned();
+        let mut said = Vec::new();
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a refusal without
+        // violations is said by its detail alone.
+        if let Ok(violations) = serde_json::from_slice::<Violations>(body.raw()) {
+            said.extend(violations.errors.into_iter().take(3).map(|one| one.detail));
+        }
+        said.push(detail);
+        Some(said.join("\n").chars().take(SAID).collect())
     }
 
     /// The status the CDR refused the call with.
@@ -537,6 +568,17 @@ impl Cdr {
             .map_err(|source| CdrError::Call { source })?;
         answered(answer, expected)
     }
+}
+
+/// `request`, asking for the details of a refusal: the role an operation
+/// needs and the user's own ([`CdrError::needed_role`]).
+fn detailed(mut request: Request) -> Result<Request, CdrError> {
+    // NOTE: ITS-REST 1.1.0 overview Requests_and_responses.md: a service adds its error details
+    // to the answer of a request with this preference.
+    request
+        .header("Prefer", "return=representation")
+        .map_err(|source: ClientError| CdrError::Call { source })?;
+    Ok(request)
 }
 
 /// `answer` when the CDR answered `expected`, else its status as a refusal.

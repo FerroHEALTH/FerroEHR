@@ -1979,3 +1979,32 @@ everything it carried. The facts added since, checked in every text in scope:
 - The public sandbox serves 6.0.0-rc12 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
 - [Access control](../access-control.md) says that the refusal of an emergency access without a reason never reveals a restriction. It does, by its status (#8052); the text stays until the answer is corrected.
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-23, for 6.0.0-rc15
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc15.
+The facts added since 6.0.0-rc14, checked in every text in scope:
+
+- **One refusal for a restricted record and another** (#8052); [access control](../access-control.md) and [the access model](../explanation/access-model.md) say who is told what, and the claim that the refusal of an emergency access without a reason never reveals a restriction now holds.
+- **The directory follows the access decision**; [resource walkthroughs](../using-the-api/resources.md) says what a reader, a writer and a signer get.
+- **The viewer opens a refused record on a purpose and a reason against a real CDR** (#8082), and the hospital scenario runs it on both sign-in providers (#8060).
+- **The viewer's later pages:** the templates and archetypes with their uploads, the server, the access log of all records, a retention rule, several changes in one contribution, one care relationship (#7885, #7889, #7893, #7897, #7898, #7899, #7900, #7906, #7910, #7911, #7912, #7913, #7915, #7868, #7887, #7845, #8028); [the viewer](../viewer/index.md) and its pages describe each.
+- **The archetype lists with their facts and the ADL 2 archetype by its id** (#7896, #7943); [templates and validation](../templates-validation.md) lists the routes.
+- **The old ordinal shape is refused under every profile** (#5258), which the earlier reviews left open.
+- **Chart 45.0.0-rc15** carries `appVersion` 6.0.0-rc15.
+
+### Changed on 2026-12-23, for 6.0.0-rc15
+
+- **The viewer's configuration:** [upgrades](../upgrades.md) now says that the viewer ends no TLS itself and has no `[telemetry]` section, and what an operator who comes from 5.7.0 does (#8108).
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), the chart README and [verifying releases](../verifying-releases.md) name image 6.0.0-rc15.
+
+### Read and kept on 2026-12-23, for 6.0.0-rc15
+
+- Every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-23, for 6.0.0-rc15
+
+- [Querying with AQL](../querying-aql.md#version-paths) says that a path it does not list on a `VERSION` variable is refused. A path below `commit_audit/committer` is not: it answers with the whole committer (#7879).
+- The public sandbox holds none of HL7's value sets, so the viewer has no care role to choose there (#8110); no text in scope says otherwise.
+- The public sandbox serves 6.0.0-rc14 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+- The performance verdict of a release candidate is advisory.

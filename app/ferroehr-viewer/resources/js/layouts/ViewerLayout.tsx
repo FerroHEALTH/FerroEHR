@@ -27,6 +27,7 @@ import {
     SlidersHorizontalIcon,
     UsersIcon,
     UsersRoundIcon,
+    WorkflowIcon,
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
@@ -89,6 +90,12 @@ function useNav(url: string): NavGroup[] {
                     href: '/templates',
                     icon: <LayersIcon aria-hidden="true" />,
                     isActive: within(url, '/templates'),
+                },
+                {
+                    title: t.archetypes,
+                    href: '/archetypes',
+                    icon: <WorkflowIcon aria-hidden="true" />,
+                    isActive: within(url, '/archetypes'),
                 },
             ],
         },
@@ -153,9 +160,21 @@ function useNav(url: string): NavGroup[] {
                 },
                 {
                     title: t.audit,
-                    href: '/audit',
                     icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
+                    defaultOpen: within(url, '/audit'),
+                    items: [
+                        {
+                            title: t.auditRecords,
+                            href: '/audit',
+                            isActive: within(url, '/audit') && !within(url, '/audit/delivery'),
+                        },
+                        {
+                            title: t.auditDelivery,
+                            href: '/audit/delivery',
+                            isActive: within(url, '/audit/delivery'),
+                        },
+                    ],
                 },
                 {
                     title: t.accessLog,
@@ -169,6 +188,11 @@ function useNav(url: string): NavGroup[] {
                     isActive: within(url, '/access-policy'),
                     defaultOpen: within(url, '/access-policy'),
                     items: [
+                        {
+                            title: t.policy,
+                            href: '/access-policy',
+                            isActive: url.split('?')[0] === '/access-policy',
+                        },
                         {
                             title: t.grants,
                             href: '/access-policy/grants',

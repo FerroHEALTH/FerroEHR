@@ -1,0 +1,1 @@
+- The viewer lists every version of the access policy at `/access-policy/versions`, with who committed it, when and what it changed of the version before, and draws any version as it was committed.

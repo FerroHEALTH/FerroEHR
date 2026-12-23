@@ -104,6 +104,19 @@ impl Shared {
     }
 }
 
+/// Puts the lower bound of each interval of `fields` before its upper one: the
+/// Web Template may have them the other way round.
+pub(super) fn from_before_to(fields: &mut [Field]) {
+    for at in 1..fields.len() {
+        if let Some([first, second]) = fields.get_mut(at.saturating_sub(1)..=at)
+            && let Some(interval) = first.key.strip_suffix("/upper")
+            && second.key.strip_suffix("/lower") == Some(interval)
+        {
+            std::mem::swap(first, second);
+        }
+    }
+}
+
 /// The last field of `form` that is given a value while its element has one of
 /// another kind: `is_given` says which fields are given one, and `has_value`
 /// which have one after that.

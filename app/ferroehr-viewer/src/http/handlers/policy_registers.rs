@@ -102,12 +102,12 @@ pub async fn replace(
     };
     let failure = error.failure();
     tracing::warn!(write = "replace a policy register", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
-    match (error.refused(), error.words()) {
+    match (error.refused(), error.said()) {
         (Some(StatusCode::BAD_REQUEST), Some(words)) => {
-            invalid!(refused => words.to_owned());
+            invalid!(refused => words);
         }
         (Some(StatusCode::PRECONDITION_FAILED), Some(words)) => {
-            invalid!(stale => words.to_owned());
+            invalid!(stale => words);
         }
         _ => {
             invalid!(cdr => failure.to_string());
