@@ -213,7 +213,7 @@ impl FerroEhrService {
             .map_err(Failure::analysis)?;
         let exec_start = Instant::now();
         let mut rejudge = super::stale::Rejudge::default();
-        let result = loop {
+        let mut result = loop {
             let access_settings = Box::pin(self.domain_readers(ir.domain, &ehr_access))
                 .await
                 .map_err(Failure::analysis)?;
@@ -269,7 +269,7 @@ impl FerroEhrService {
         record_phase("execute", exec_start);
         bounds.refuse_past_ceiling(result.rows.len())?;
         read_pinned(&ehr_access, &result);
-        Box::pin(self.judge_served_ehrs(&result))
+        Box::pin(self.settle_served(ir, &mut result))
             .await
             .map_err(Failure::analysis)?;
 

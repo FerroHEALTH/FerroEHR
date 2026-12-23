@@ -147,6 +147,7 @@ pub mod contribution;
 pub mod ehr_access;
 pub mod ehr_create;
 pub mod fence;
+pub mod folder;
 pub mod gate;
 pub mod guarded;
 pub(crate) mod head_upsert;

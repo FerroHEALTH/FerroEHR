@@ -12,6 +12,8 @@
 //! `Directory_in_folders`. No openEHR spec governs how a commit is run
 //! against the database: our own design.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::EhrId;
@@ -21,6 +23,7 @@ use crate::service::version_update::WriteRequest;
 use crate::service::write::{Materials, Resolved, first_attempt};
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape, Target};
 use crate::storage::version_repo::guarded::{DirectorySlot, Guard};
+use crate::system_log::event::EventActionCode;
 use crate::validation::versioned::{item_ref_roots, judge_folder_item_refs, local_item_refs};
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
@@ -31,6 +34,7 @@ use crate::versioning::lifecycle::state::DELETED;
 use openehr_rm::prelude::Folder;
 
 use super::composition::guard_of;
+use super::folder_refs::{Kept, UNSIGNED};
 
 impl FerroEhrService {
     /// Create the EHR's directory (its root FOLDER).
@@ -61,6 +65,7 @@ impl FerroEhrService {
             .await?;
         let refs = local_item_refs(&folder, &self.effective_system_id());
         let items = item_ref_roots(&refs);
+        let by_object = self.judged_by_object(ehr_id).await?;
         // A create judged again follows a concurrent one that took the slot, so
         // it can only refuse and keeps no copy of its content.
         let materials = Materials::new((folder, audit, envelope), false);
@@ -80,7 +85,12 @@ impl FerroEhrService {
                     if let Some(validated) = first_attempt(validated) {
                         validated?;
                     }
-                    judge_folder_item_refs(ehr_id, refs, &gate.known_items)?;
+                    let kept = if by_object {
+                        self.kept_of_folder(conn, None, items).await?
+                    } else {
+                        Kept::default()
+                    };
+                    judge_folder_item_refs(ehr_id, refs, &kept.known(&gate.known_items))?;
                     ensure_modifiable(&gate, ehr_id)?;
                     // `POST /directory` manages the single directory slot = EHR.directory
                     // (= folders[1], RM ehr §EHR Class Directory_in_folders), conflicting
@@ -151,6 +161,7 @@ impl FerroEhrService {
         };
         let refs = local_item_refs(&folder, &self.effective_system_id());
         let items = item_ref_roots(&refs);
+        let by_object = self.judged_by_object(ehr_id).await?;
         let (resolved, unresolved) = resolved.map_or_else(
             |error| (None, Some(error)),
             |resolved| (Some(resolved), None),
@@ -162,6 +173,7 @@ impl FerroEhrService {
         let validated = std::sync::Mutex::new(validated);
         let (refs, items, preceding) = (&refs, &items, &preceding);
         let (materials, unresolved, validated) = (&materials, &unresolved, &validated);
+        let unsigned = &AtomicBool::new(false);
         let committed = self
             .commit_gated(&self.pool, move || {
                 async move |conn| {
@@ -175,14 +187,21 @@ impl FerroEhrService {
                     if let Some(validation) = first_attempt(validated) {
                         validation?;
                     }
-                    judge_folder_item_refs(ehr_id, refs, &gate.known_items)?;
+                    let kept = if by_object {
+                        self.kept_of_folder(conn, Some(target.vo_id), items).await?
+                    } else {
+                        Kept::default()
+                    };
+                    judge_folder_item_refs(ehr_id, refs, &kept.known(&gate.known_items))?;
                     // is_modifiable = False forbids content writes to the directory (RM
                     // ehr master04 §EHR Active Status), after the FOLDER's 422.
                     ensure_modifiable(&gate, ehr_id)?;
                     let (
                         folder,
                         Some(Resolved {
-                            audit, envelope, ..
+                            audit,
+                            mut envelope,
+                            ..
                         }),
                     ) = materials.take()?
                     else {
@@ -190,6 +209,8 @@ impl FerroEhrService {
                             "an unresolved DIRECTORY update reached its write",
                         ));
                     };
+                    let (folder, not_stored) = kept.put_into(folder, &mut envelope.signature)?;
+                    unsigned.store(not_stored, Ordering::Relaxed);
                     Ok(Write::new(
                         Some(ehr_id),
                         Change::modify(target.vo_id, Kind::Folder, folder, None, None, envelope),
@@ -206,6 +227,15 @@ impl FerroEhrService {
                 }
             })
             .await?;
+        if unsigned.load(Ordering::Relaxed) {
+            self.emit_mark_access(
+                EventActionCode::Update,
+                ehr_id,
+                Some(committed.vo_id),
+                UNSIGNED,
+            )
+            .await?;
+        }
         Ok(self.committed_response(ehr_id, &committed))
     }
 

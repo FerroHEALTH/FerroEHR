@@ -101,7 +101,7 @@ impl FerroEhrService {
             read.tree,
             read.time_committed,
         );
-        self.folder_served(raw, meta, path)
+        self.folder_served(ehr_id, raw, meta, path).await
     }
 
     /// A specific version of the directory (from a `version_uid`),
@@ -140,23 +140,33 @@ impl FerroEhrService {
                 read.time_committed,
             )
             .with_content(vec![read.content.clone()]);
-        self.folder_served(raw, meta, path)
+        self.folder_served(ehr_id, raw, meta, path).await
     }
 
-    /// The directory read of `raw` with the metadata `meta`, navigated to the
-    /// sub-folder `path` when one is named, which parses the stored text.
+    /// The directory read of `raw`, of `ehr_id`, with the metadata `meta`,
+    /// without the references to objects the caller may not read
+    /// ([`super::folder_refs`]), navigated to the sub-folder `path` when one is
+    /// named, which parses the stored text.
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] when the sub-folder path does not resolve,
     /// and the identifier and body faults of the stored version.
-    fn folder_served(
+    async fn folder_served(
         &self,
+        ehr_id: EhrId,
         raw: crate::versioning::read::RawVersionRead,
         meta: ResourceMeta,
         path: Option<&str>,
     ) -> Result<RawServiceResponse, ServiceError> {
         let vo_id = raw.read.vo_id;
-        let body = self.served_body(vo_id, raw.read, raw.raw_json)?;
+        let mut body = self.served_body(vo_id, raw.read, raw.raw_json)?;
+        if self.judged_by_object(ehr_id).await? {
+            let mut folder = body
+                .into_value()
+                .map_err(|e| ServiceError::internal("read a stored directory body", e))?;
+            self.leave_hidden_out(ehr_id, &mut folder).await?;
+            body = ReadBody::Value(folder);
+        }
         let Some(path) = path.map(str::trim).filter(|p| !p.is_empty() && *p != "/") else {
             return Ok(RawServiceResponse {
                 body,
