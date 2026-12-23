@@ -157,13 +157,13 @@ fn versioned(id: &ObjectId) -> &str {
 /// The documents `objects` name: a facet of the names, and one with the
 /// count of those without one.
 fn documents(objects: &[ObjectRef], names: &Names) -> [Option<Facet>; 2] {
-    let named: Vec<String> = objects
+    let known: Vec<String> = objects
         .iter()
         .filter_map(|reference| names.get(object(reference)).cloned())
         .collect();
-    let unnamed = objects.len().saturating_sub(named.len());
+    let unnamed = objects.len().saturating_sub(known.len());
     [
-        facet("objects", named),
+        facet("objects", known),
         (unnamed > 0).then(|| Facet {
             kind: "unnamed",
             values: vec![unnamed.to_string()],
@@ -184,7 +184,7 @@ fn span(interval: &DvInterval<DvDateTime>) -> Vec<String> {
 
 /// The facets of a data scope.
 fn data(scope: &AccessDataScope, names: &Names) -> Vec<Facet> {
-    let [named, unnamed] = documents(scope.objects.as_deref().unwrap_or_default(), names);
+    let [known, unnamed] = documents(scope.objects.as_deref().unwrap_or_default(), names);
     [
         facet(
             "templates",
@@ -203,7 +203,7 @@ fn data(scope: &AccessDataScope, names: &Names) -> Vec<Facet> {
         facet("categories", texts(scope.categories.as_ref())),
         facet("sensitivities", texts(scope.sensitivities.as_ref())),
         facet("confidentialities", texts(scope.confidentialities.as_ref())),
-        named,
+        known,
         unnamed,
         facet(
             "episodes",

@@ -501,8 +501,8 @@ mod tests {
         }
     }
 
-    fn day(text: &str) -> Option<Date> {
-        Some(text.parse().expect("a day"))
+    fn day(text: &str) -> Date {
+        text.parse().expect("a day")
     }
 
     /// The directive `new` writes, read back from its canonical JSON.
@@ -537,8 +537,8 @@ mod tests {
     fn documents_and_a_storage_period_are_one_scope() {
         let mut new = hidden(Covers::Documents(BTreeSet::from([Uuid::from_u128(7)])));
         new.stored = Days {
-            from: day("2026-12-01"),
-            until: day("2026-12-31"),
+            from: Some(day("2026-12-01")),
+            until: Some(day("2026-12-31")),
         };
         let scopes = round_trip(&new).data.expect("a data scope").into_vec();
         assert_eq!(1, scopes.len());

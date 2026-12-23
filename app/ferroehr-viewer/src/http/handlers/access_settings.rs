@@ -272,18 +272,18 @@ async fn names(
     ehr_id: Uuid,
     access: Option<&EhrAccess>,
 ) -> BTreeMap<String, String> {
-    let Some(Ok(named)) = access.map(named_objects) else {
+    let Some(Ok(mentioned)) = access.map(named_objects) else {
         return BTreeMap::new();
     };
     let documents = async {
-        if named.documents.is_empty() {
+        if mentioned.documents.is_empty() {
             Ok(Vec::new())
         } else {
             cdr.named_compositions(credential, ehr_id).await
         }
     };
     let (parties, documents) =
-        futures::join!(cdr.party_names(credential, &named.parties), documents);
+        futures::join!(cdr.party_names(credential, &mentioned.parties), documents);
     // NOTE: our own design, a name only describes a directive, so one that does not read leaves
     // "a named party" or a count in its place and the directive is drawn.
     let mut names = unread("party names", parties).unwrap_or_default();

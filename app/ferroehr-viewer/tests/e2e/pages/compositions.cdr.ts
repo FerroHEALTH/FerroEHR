@@ -43,7 +43,11 @@ export const answers: Answer[] = [
     aql(
         'of the templates of a record',
         (q) => q.startsWith('SELECT DISTINCT c/archetype_details'),
-        fixture('record-templates.json'),
+        () => {
+            const held = read<{ columns: unknown[]; rows: string[][] }>('record-templates.json');
+            // A kind the CDR stores a template of, so that the access form offers it with a count.
+            return json({ ...held, rows: [...held.rows, ['Example vital signs.v1']] });
+        },
     ),
     aql(
         'of the composers of a record',
