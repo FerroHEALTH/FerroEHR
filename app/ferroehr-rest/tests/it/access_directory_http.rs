@@ -19,6 +19,7 @@ use crate::access_restriction_http::{app, commit, ehr, mark, send};
 use crate::common;
 use crate::common::BASE;
 use crate::common::EXT;
+use crate::ehr_access_gate::committer;
 
 /// A versioned-object id no composition holds.
 const UNKNOWN_VO: &str = "11111111-2222-4333-8444-555555555555";
@@ -242,7 +243,8 @@ async fn contribute(
             "defining_code": { "_type": "CODE_PHRASE", "code_string": code,
                 "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } })
     };
-    let audit = json!({ "change_type": coded("251", "modification") });
+    let audit = json!({ "change_type": coded("251", "modification"),
+        "committer": committer("clinician") });
     let mut version = json!({
         "preceding_version_uid": { "_type": "OBJECT_VERSION_ID", "value": preceding },
         "lifecycle_state": coded("532", "complete"),
