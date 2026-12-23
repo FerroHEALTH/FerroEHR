@@ -315,6 +315,38 @@ content. **It is no replacement for a backup of the
 database**: to restore a server as it was, use [PostgreSQL's own backup with
 point-in-time recovery](database-operations.md#backup-and-point-in-time-recovery).
 
+#### A dump of everything as of one moment
+
+Dump a restored copy, which nobody writes to:
+
+1. Restore the database [to the moment you want](database-operations.md#backup-and-point-in-time-recovery)
+   on a host of its own. A moment in the past brings back every record that was
+   erased after it, in the copy and in the archive.
+2. Start a server on the copy with the configuration of the server in use,
+   changed as the table says. Do this before the first start: a copy holds the
+   audit messages that still waited for delivery, and a server with these
+   sections sends them a second time.
+3. Run the dump there, and keep a note of it with the server in use. The copy
+   records each read in its own access log, which goes when the copy goes.
+4. Delete the copy with `dropdb`, and its files, once the archive is written.
+   Until then it holds the clinical records and the identities together, so
+   protect it as you protect both.
+
+| Setting | On the copy | Why |
+|---|---|---|
+| `[audit.syslog]`, `[audit.fhir_feed]` | absent | They deliver the waiting audit messages again. |
+| `[audit.access_log]` `publish_directory`, `witness` | absent | The copy's log goes its own way from the restored moment, and its checkpoints contradict the ones already published. |
+| `[pix]` | absent | It subscribes to the Patient Identity Registry in the name of the server in use. |
+| `[usage_report]` `enabled` | `false` | The copy reports as the same installation. |
+| `[audit]` `enabled` | unchanged | The copy still records who read what. |
+
+> [!WARNING]
+> With `[record.multimedia]` enabled, the copy reads its blobs from the store
+> the server in use writes to. Never run `ferroehr db sweep-blobs`,
+> `ferroehr decommission` or a deletion on the copy: each deletes blobs the
+> server in use still needs. Give the copy credentials that can only read the
+> store.
+
 ### `POST {ext}/admin/load`
 
 Populates the repository from an archive. It takes the location and nothing
