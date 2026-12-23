@@ -4,7 +4,8 @@
 
 //! The operational templates specifications-ITS-XML ships beside its AM
 //! Release-1.4 schemas (`examples/AOM1/operational/`): each valid one reads,
-//! and each one under `invalid/` is refused for the defect it was made with.
+//! and each one under `invalid/` is refused for the defect it was made with,
+//! except the one whose elements are only in another order.
 
 #![expect(
     clippy::expect_used,
@@ -286,4 +287,20 @@ fn a_constraint_binding_that_is_no_uri_reads() {
     let opt = openehr_its::opt14::from_xml(&opt).expect("the binding is a plain string");
     let written = openehr_its::opt14::to_xml(&opt).expect("the template serializes");
     assert!(written.contains(binding), "the binding is kept verbatim");
+}
+
+/// Child elements in another order than the schema's `xs:sequence` read to the
+/// same template, so a stored template from another system keeps loading.
+// NOTE: FerroEHR #7991: ITS-XML makes this example invalid for its order alone; the reader accepts it by decision, the writer keeps the schema order.
+#[test]
+fn a_template_with_its_elements_in_another_order_reads_the_same() {
+    let name = "quantity_units_minimal.v0.opt";
+    let other = source("invalid/units_display_name_before_units_system.opt");
+    assert_ne!(
+        other,
+        source(name),
+        "the two examples differ in their order"
+    );
+    let opt = openehr_its::opt14::from_xml(&other).expect("the order is not checked");
+    assert_eq!(opt, read(name));
 }
