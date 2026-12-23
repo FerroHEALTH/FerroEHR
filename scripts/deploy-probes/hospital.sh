@@ -1801,10 +1801,11 @@ h_commit_values() {
 }
 
 # The laboratory result `name` of the results page h_viewer_page read: its
-# bound, its value, its units and its text.
+# bound, its value, its units, its text and the decimals it was stated with. A magnitude is a Real, which the CDR
+# writes as 5.0, so the probe compares the number (RM 1.2.0 DV_QUANTITY).
 h_viewer_result() {
   local name="$1"
-  jq -r --arg n "$name" '.props.results.value[] | select(.name == $n) | "\(.bound) \(.value) \(.units) \(.text)"' \
+  jq -r --arg n "$name" '.props.results.value[] | select(.name == $n) | "\(.bound) \(.value | if . then tonumber + 0 else . end) \(.units) \(.text) \(.precision)"' \
     <<<"$H_BODY" 2>/dev/null
 }
 
@@ -1830,7 +1831,7 @@ hospital_viewer_values() {
       else . end);
     .content[].data.events[].data.items |= [.[]
       | if .archetype_node_id == "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1" then
-          result("Synthetic bounded"; {value:{_type:"DV_QUANTITY",magnitude_status:"<",magnitude:5,units:"mg/L"}}),
+          result("Synthetic bounded"; {value:{_type:"DV_QUANTITY",magnitude_status:"<",magnitude:5,precision:1,units:"mg/L"}}),
           result("Synthetic text"; {value:text("Positive")}),
           result("Synthetic absent"; {null_flavour:{_type:"DV_CODED_TEXT",value:"no information",
             defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:"271"}}})
@@ -1853,18 +1854,18 @@ hospital_viewer_values() {
   fi
   h_viewer_page "/patients/$ehr/results"
   assert_eq "200 Record/Results" "$H_CODE $(h_viewer_prop .component)" "the results page"
-  assert_eq "< 5 mg/L null" "$(h_viewer_result "Synthetic bounded")" "the bounded result"
-  assert_eq "null null null Positive" "$(h_viewer_result "Synthetic text")" "the text result"
-  assert_eq "null null null no information" "$(h_viewer_result "Synthetic absent")" "the absent result"
+  assert_eq "< 5 mg/L null 1" "$(h_viewer_result "Synthetic bounded")" "the bounded result"
+  assert_eq "null null null Positive null" "$(h_viewer_result "Synthetic text")" "the text result"
+  assert_eq "null null null no information null" "$(h_viewer_result "Synthetic absent")" "the absent result"
   h_viewer_page "/patients/$ehr"
-  assert_eq "< 35 Cel" "$(h_viewer_prop '.props.summary.vitals.value[] | select(.vital == "temperature") | "\(.bound) \(.value) \(.units)"')" \
+  assert_eq "< 35 Cel" "$(h_viewer_prop '.props.summary.vitals.value[] | select(.vital == "temperature") | "\(.bound) \(.value | tonumber + 0) \(.units)"')" \
     "the temperature on the summary"
   h_viewer_page "/patients/$ehr/compositions/$(hv c_values_lab)"
   assert_eq "200 Record/Composition" "$H_CODE $(h_viewer_prop .component)" "the lab report's page"
   assert_eq "< 5 mg/L, Positive, no information" "$(h_viewer_prop '.props.composition.value.document | fromjson
     | [.. | objects | select(.archetype_node_id == "at0001" and ._type == "ELEMENT" and .name.value == "Messwert")
       | if .null_flavour then .null_flavour.value
-        elif .value.magnitude_status then "\(.value.magnitude_status) \(.value.magnitude) \(.value.units)"
+        elif .value.magnitude_status then "\(.value.magnitude_status) \(.value.magnitude + 0) \(.value.units)"
         else .value.value end] | join(", ")')" "the values the reading view reads"
   echo "      the results, the summary and the reading view keep the bound, the text and the null flavour"
   h_viewer_leave

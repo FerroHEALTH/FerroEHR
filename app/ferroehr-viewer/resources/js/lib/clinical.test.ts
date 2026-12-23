@@ -4,14 +4,20 @@
 import { describe, expect, it } from 'vite-plus/test';
 
 import { flagOf, writtenValue } from './clinical';
+import { magnitudeWriter } from './magnitude';
 
-const number = (value: number) => value.toLocaleString('nl');
+const number = magnitudeWriter('nl');
 
 describe('writtenValue', () => {
     it('writes the bound before the magnitude', () => {
         expect(writtenValue({ value: '7.5', bound: '<' }, number)).toBe('< 7,5');
         expect(writtenValue({ value: '7.5', bound: '=' }, number)).toBe('7,5');
         expect(writtenValue({ value: '7.5', bound: null }, number)).toBe('7,5');
+    });
+
+    it('writes the decimals the value was stated in', () => {
+        expect(writtenValue({ value: '5.0', bound: '<', precision: 1 }, number)).toBe('< 5,0');
+        expect(writtenValue({ value: '5.0', bound: '<', precision: null }, number)).toBe('< 5');
     });
 
     it('writes a proportion as a fraction, and a value that is no number as its text', () => {

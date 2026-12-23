@@ -130,6 +130,9 @@ export type Reading = {
     /** How the value lies to its magnitude, `<` for below it; null is the point. */
     bound: string | null;
     secondBound: string | null;
+    /** The decimals the value was stated with, null when the record does not say. */
+    precision: number | null;
+    secondPrecision: number | null;
 };
 
 /** A composition a legal mark's dialog offers (`views::marks::Choice`). */

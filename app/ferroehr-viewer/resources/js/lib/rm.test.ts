@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vite-plus/test';
 
+import { magnitudeWriter } from './magnitude';
 import { compare, readComposition, valueText } from './rm';
 
 /** An invented composition with one observation of two elements, one in a cluster. */
@@ -78,6 +79,16 @@ describe('valueText', () => {
         expect(valueText(quantity, {})).toBe('< 5 mg/L');
         expect(valueText({ _type: 'DV_COUNT', magnitude_status: '~', magnitude: 40 }, {})).toBe('~ 40');
         expect(valueText({ ...quantity, magnitude_status: '=' }, {})).toBe('5 mg/L');
+    });
+
+    it('writes a magnitude with the decimals it was stated in', () => {
+        const quantity = { _type: 'DV_QUANTITY', magnitude: 5, units: 'mg/L' };
+        expect(valueText({ ...quantity, precision: 1 }, {})).toBe('5.0 mg/L');
+        expect(valueText({ ...quantity, precision: -1 }, {})).toBe('5 mg/L');
+        expect(valueText({ ...quantity, precision: 1 }, {}, magnitudeWriter('nl'))).toBe('5,0 mg/L');
+        expect(valueText({ _type: 'DV_PROPORTION', precision: 1, type: 2, numerator: 45, denominator: 100 }, {})).toBe(
+            '45.0 %',
+        );
     });
 
     it('writes a UCUM unit by its print symbol, and any other by its code', () => {

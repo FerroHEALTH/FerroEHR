@@ -5,6 +5,8 @@
 // entry with the elements it records, by template path. The server checked the document against the
 // RM types before it sent it; this file only reads it.
 
+import { plainMagnitude, type WriteMagnitude } from '@/lib/magnitude';
+
 /** A node of a canonical JSON document. */
 type Node = { readonly [key: string]: unknown };
 
@@ -70,31 +72,41 @@ function bounded(data: Node, text: string): string {
     return status === null || status === '=' ? text : `${status} ${text}`;
 }
 
+/** The number at `key` of `data`, written with the decimals its `precision` states. */
+function magnitude(data: Node, key: string, write: WriteMagnitude): string {
+    const value = data[key];
+    const precision = data.precision;
+    return typeof value === 'number' ? write(value, typeof precision === 'number' ? precision : null) : '';
+}
+
 /** A `DV_INTERVAL` as text, an open side by its comparison. */
-function intervalText(data: Node, symbols: UnitSymbols): string {
-    const lower = valueText(data.lower, symbols);
-    const upper = valueText(data.upper, symbols);
+function intervalText(data: Node, symbols: UnitSymbols, write: WriteMagnitude): string {
+    const lower = valueText(data.lower, symbols, write);
+    const upper = valueText(data.upper, symbols, write);
     if (lower === '') return upper === '' ? '' : `${data.upper_included === false ? '<' : '≤'} ${upper}`;
     if (upper === '') return `${data.lower_included === false ? '>' : '≥'} ${lower}`;
     return `${lower} – ${upper}`;
 }
 
-/** A data value as text, by its RM type (RM 1.2.0 data types), its unit by `symbols`. */
-export function valueText(value: unknown, symbols: UnitSymbols): string {
+/** A data value as text, by its RM type (RM 1.2.0 data types), its unit by `symbols`, a magnitude by `write`. */
+export function valueText(value: unknown, symbols: UnitSymbols, write: WriteMagnitude = plainMagnitude): string {
     const data = node(value);
     if (!data) return '';
     switch (data._type) {
         case 'DV_QUANTITY':
-            return bounded(data, [at(data, 'magnitude'), unitText(data, symbols)].filter(Boolean).join(' '));
+            return bounded(
+                data,
+                [magnitude(data, 'magnitude', write), unitText(data, symbols)].filter(Boolean).join(' '),
+            );
         case 'DV_COUNT':
-            return bounded(data, at(data, 'magnitude') ?? '');
+            return bounded(data, magnitude(data, 'magnitude', write));
         case 'DV_PROPORTION':
             // NOTE: RM 1.2.0 PROPORTION_KIND: 2 is pk_percent, whose denominator is always 100.
             return bounded(
                 data,
                 data.type === 2
-                    ? `${at(data, 'numerator') ?? ''} %`
-                    : `${at(data, 'numerator') ?? ''}/${at(data, 'denominator') ?? ''}`,
+                    ? `${magnitude(data, 'numerator', write)} %`
+                    : `${magnitude(data, 'numerator', write)}/${magnitude(data, 'denominator', write)}`,
             );
         case 'DV_ORDINAL':
         case 'DV_SCALE':
@@ -106,55 +118,54 @@ export function valueText(value: unknown, symbols: UnitSymbols): string {
         case 'DV_MULTIMEDIA':
             return at(data, 'alternate_text') ?? at(data, 'media_type', 'code_string') ?? 'DV_MULTIMEDIA';
         case 'DV_INTERVAL':
-            return intervalText(data, symbols);
+            return intervalText(data, symbols, write);
         default:
             return bounded(data, at(data, 'value') ?? at(data, '_type') ?? '');
     }
 }
 
 /** Every element below `value`, each labelled with the cluster names that lead to it. */
-function lines(value: unknown, trail: string[], symbols: UnitSymbols, out: Line[]): void {
+function lines(value: unknown, trail: string[], text: (value: unknown) => string, out: Line[]): void {
     if (Array.isArray(value)) {
-        for (const item of value) lines(item, trail, symbols, out);
+        for (const item of value) lines(item, trail, text, out);
         return;
     }
     const here = node(value);
     if (!here) return;
     if (here._type === 'ELEMENT') {
         const label = [...trail, nameOf(here) ?? ''].filter(Boolean).join(' › ');
-        const shown =
-            here.value !== undefined ? valueText(here.value, symbols) : (at(here, 'null_flavour', 'value') ?? '');
+        const shown = here.value !== undefined ? text(here.value) : (at(here, 'null_flavour', 'value') ?? '');
         out.push({ label, value: shown });
         return;
     }
     const next = here._type === 'CLUSTER' ? [...trail, nameOf(here) ?? ''] : trail;
     for (const [key, child] of Object.entries(here)) {
         if (key === 'name' || key === 'archetype_details' || key === 'feeder_audit' || key === 'subject') continue;
-        lines(child, next, symbols, out);
+        lines(child, next, text, out);
     }
 }
 
 /** The entries of a content list, a section's own entries among them. */
-function entries(content: unknown, symbols: UnitSymbols, out: Entry[]): void {
+function entries(content: unknown, text: (value: unknown) => string, out: Entry[]): void {
     if (!Array.isArray(content)) return;
     for (const item of content) {
         const here = node(item);
         if (!here) continue;
         if (here._type === 'SECTION') {
-            entries(here.items, symbols, out);
+            entries(here.items, text, out);
             continue;
         }
         const found: Line[] = [];
-        lines(here, [], symbols, found);
+        lines(here, [], text, found);
         out.push({ title: nameOf(here) ?? '', archetype: archetypeOf(here), lines: found });
     }
 }
 
-/** The reading of the canonical JSON `document`, each quantity's unit by `symbols`. */
-export function readComposition(document: string, symbols: UnitSymbols): Reading {
+/** The reading of the canonical JSON `document`, each unit by `symbols` and each magnitude by `write`. */
+export function readComposition(document: string, symbols: UnitSymbols, write?: WriteMagnitude): Reading {
     const composition = node(JSON.parse(document)) ?? {};
     const content: Entry[] = [];
-    entries(composition.content, symbols, content);
+    entries(composition.content, (value) => valueText(value, symbols, write), content);
     const context = node(composition.context);
     return {
         facts: {
