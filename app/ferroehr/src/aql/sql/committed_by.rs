@@ -58,13 +58,6 @@ enum CommitAuditShared {
     Committer,
 }
 
-/// One entry: the item, its alias, and the version row it links to.
-struct CommitterEntry {
-    alias: String,
-    version: String,
-    select: SelectStatement,
-}
-
 impl Builder<'_> {
     /// Joins to the flat FROM the entry of each conjunct on the committer's
     /// party. Only a clinical statement has one: the clinical store alone
@@ -73,68 +66,56 @@ impl Builder<'_> {
         if self.ir.domain != QueryDomain::Clinical {
             return;
         }
-        for entry in self.committer_entries(filter) {
-            let link = col(&entry.alias, CommitAudit::Id)
-                .eq(col(&entry.version, VersionRow::CommitAuditId));
-            self.q
-                .from_subquery(entry.select, iden(entry.alias.as_str()));
-            self.q.and_where(link);
-        }
+        self.enter_conjunct(filter);
     }
 
-    /// The entries of the top-level conjuncts of `filter`, in their order.
-    fn committer_entries(&mut self, filter: &ir::Expr) -> Vec<CommitterEntry> {
-        let mut entries = Vec::new();
-        let mut conjuncts = vec![filter];
-        while let Some(expr) = conjuncts.pop() {
-            let found = match expr {
-                ir::Expr::And(a, b) => {
-                    conjuncts.push(b);
-                    conjuncts.push(a);
-                    continue;
-                }
-                ir::Expr::Compare {
-                    lhs: Operand::Path(PathTarget::Version { source, field }),
-                    op: CompOp::Eq,
-                    rhs,
-                    ..
-                } if *field == VersionField::CommitterRefId => match rhs {
-                    Operand::Literal(lit) => self
-                        .anchor_text(&Bind::Literal(lit.clone()))
-                        .map(|text| (source, vec![text.to_owned()])),
-                    Operand::Param(name) => self
-                        .param_text(name)
-                        .map(|text| (source, vec![text.to_owned()])),
-                    Operand::Path(_) | Operand::Function { .. } => None,
-                },
-                // NOTE: AQL QUERY master03 §matches: a value list holds when the path
-                // matches one of its items, so it reads as that many equalities.
-                ir::Expr::Matches {
-                    path: PathTarget::Version { source, field },
-                    values,
-                    ..
-                } if *field == VersionField::CommitterRefId && !values.is_empty() => values
-                    .iter()
-                    .map(|bind| self.anchor_text(bind).map(str::to_owned))
-                    .collect::<Option<Vec<_>>>()
-                    .map(|texts| (source, texts)),
-                _ => None,
-            };
-            let Some((source, texts)) = found else {
-                continue;
-            };
-            let Some(version) = self.version_vo.get(&source.0).cloned() else {
-                continue;
-            };
-            let alias = format!("ca{}", self.next_ctr());
-            let select = audits_of(&alias, &texts);
-            entries.push(CommitterEntry {
-                alias,
-                version,
-                select,
-            });
-        }
-        entries
+    /// Joins the entry of each top-level conjunct of `expr`, in their order. A
+    /// statement with no such conjunct is left as it is, at no cost.
+    fn enter_conjunct(&mut self, expr: &ir::Expr) {
+        let found = match expr {
+            ir::Expr::And(a, b) => {
+                self.enter_conjunct(a);
+                self.enter_conjunct(b);
+                return;
+            }
+            ir::Expr::Compare {
+                lhs: Operand::Path(PathTarget::Version { source, field }),
+                op: CompOp::Eq,
+                rhs,
+                ..
+            } if *field == VersionField::CommitterRefId => match rhs {
+                Operand::Literal(lit) => self
+                    .anchor_text(&Bind::Literal(lit.clone()))
+                    .map(|text| (source, vec![text.to_owned()])),
+                Operand::Param(name) => self
+                    .param_text(name)
+                    .map(|text| (source, vec![text.to_owned()])),
+                Operand::Path(_) | Operand::Function { .. } => None,
+            },
+            // NOTE: AQL QUERY master03 §matches: a value list holds when the path
+            // matches one of its items, so it reads as that many equalities.
+            ir::Expr::Matches {
+                path: PathTarget::Version { source, field },
+                values,
+                ..
+            } if *field == VersionField::CommitterRefId && !values.is_empty() => values
+                .iter()
+                .map(|bind| self.anchor_text(bind).map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+                .map(|texts| (source, texts)),
+            _ => None,
+        };
+        let Some((source, texts)) = found else {
+            return;
+        };
+        let Some(version) = self.version_vo.get(&source.0).cloned() else {
+            return;
+        };
+        let alias = format!("ca{}", self.next_ctr());
+        let link = col(&alias, CommitAudit::Id).eq(col(&version, VersionRow::CommitAuditId));
+        self.q
+            .from_subquery(audits_of(&alias, &texts), iden(alias.as_str()));
+        self.q.and_where(link);
     }
 }
 
