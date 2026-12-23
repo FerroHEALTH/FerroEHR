@@ -34,7 +34,7 @@ type LogWindow = { days: number; rows: LogListed[]; capped: boolean };
 /** The page's props (`handlers::access_log::index`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: Part<PatientRow> | null;
     log: Part<LogWindow>;
     now: string;
 };
@@ -281,7 +281,7 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
 RecordAccessLog.layout = (props: Props): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
-        props.record.state === 'read' && props.record.value.name
+        props.record?.state === 'read' && props.record.value.name
             ? { title: props.record.value.name, href: recordHref(props.ehrId) }
             : { nav: 'record', href: recordHref(props.ehrId) },
         { nav: 'accessLog' },

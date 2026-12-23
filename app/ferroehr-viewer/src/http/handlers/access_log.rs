@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use crate::cdr::Cdr;
 use crate::cdr::access_log::PAGE_ROWS;
-use crate::http::handlers::record::header;
+use crate::http::handlers::record::header_beside;
 use crate::views::access_log::{Listed, Record, Window};
 use crate::views::part::Part;
 use crate::views::user::Signed;
@@ -52,7 +52,7 @@ pub async fn index(
         cdr.record(&credential, ehr_id),
         cdr.access_log_page(&credential, ehr_id, &from, 0),
     );
-    let record = header(head)?;
+    let record = header_beside(head, page.is_ok())?;
     let log = Part::of("access log", page, |page| Window {
         days: DAYS,
         capped: page.entries.len() >= usize::from(PAGE_ROWS),
@@ -132,7 +132,7 @@ pub async fn show(
         cdr.record(&credential, ehr_id),
         cdr.access_log_record(&credential, ehr_id, &uid),
     );
-    let record = header(head)?;
+    let record = header_beside(head, read.is_ok())?;
     let entry = Part::of("access log record", read, Record::from);
     Ok(inertia::render(
         "Record/AccessLogEntry",

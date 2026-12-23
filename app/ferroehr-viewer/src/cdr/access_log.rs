@@ -6,8 +6,8 @@
 //!
 //! Both are FerroEHR's ITS-REST resources of the draft access log package
 //! (`docs/specifications/access-log`, the ITS-REST page):
-//! `GET {api}ehr/{ehr_id}/access_log` with `from`, `include_self`, `offset`
-//! and `fetch`, and `GET {api}ehr/{ehr_id}/access_log/{uid}`. Each record is
+//! `GET {ext}ehr/{ehr_id}/access_log` with `from`, `include_self`, `offset`
+//! and `fetch`, and `GET {ext}ehr/{ehr_id}/access_log/{uid}`. Each record is
 //! the package's own `ACCESS_LOG_RECORD` in its ITS-JSON form, and every read
 //! of either resource is itself recorded in the log.
 
@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use uuid::Uuid;
 
-use crate::cdr::{Cdr, CdrError, Credential};
+use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The most records the CDR answers in one page: the resource's own ceiling.
 pub const PAGE_ROWS: u16 = 1000;
@@ -84,7 +84,7 @@ impl Cdr {
 
     /// Reads the page of the record's access log at `offset` recorded at or
     /// after `from`, the subject's own reads of their log among them
-    /// (`GET {api}ehr/{ehr_id}/access_log?from=&include_self=true&offset=&fetch=`).
+    /// (`GET {ext}ehr/{ehr_id}/access_log?from=&include_self=true&offset=&fetch=`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of an
@@ -102,11 +102,15 @@ impl Cdr {
         request.query("include_self", true);
         request.query("offset", offset);
         request.query("fetch", PAGE_ROWS);
-        self.send(request, credential).await
+        decode(
+            &self
+                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .await?,
+        )
     }
 
     /// Reads the record `uid` of the record's access log
-    /// (`GET {api}ehr/{ehr_id}/access_log/{uid}`).
+    /// (`GET {ext}ehr/{ehr_id}/access_log/{uid}`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
@@ -117,13 +121,14 @@ impl Cdr {
         ehr_id: Uuid,
         uid: &str,
     ) -> Result<AccessLogRecord, CdrError> {
-        self.send(
-            Request::new(
-                Method::GET,
-                format!("/ehr/{ehr_id}/access_log/{}", path_segment(&uid)),
-            ),
-            credential,
+        let request = Request::new(
+            Method::GET,
+            format!("/ehr/{ehr_id}/access_log/{}", path_segment(&uid)),
+        );
+        decode(
+            &self
+                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .await?,
         )
-        .await
     }
 }

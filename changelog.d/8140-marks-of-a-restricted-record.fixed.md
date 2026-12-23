@@ -1,0 +1,1 @@
+- The Legal marks and Access log tabs open for a record under a restriction of processing, so an administrator can lift the restriction in the viewer (GDPR Art. 18(3)). The patient list leaves such a record out, and the tabs answered `404` for it.

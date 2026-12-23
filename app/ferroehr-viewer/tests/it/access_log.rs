@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A record's access log over a `wiremock` CDR: the page reads one page of
-//! the draft access log package's `GET {api}ehr/{ehr_id}/access_log` since
+//! the draft access log package's `GET {ext}ehr/{ehr_id}/access_log` since
 //! thirty days back, with the person's own reads, and one record through
-//! `GET {api}ehr/{ehr_id}/access_log/{uid}`; each refusal is drawn as its
+//! `GET {ext}ehr/{ehr_id}/access_log/{uid}`; each refusal is drawn as its
 //! failure.
 
 use laravel::testing::MakesHttpRequests as _;
@@ -17,7 +17,8 @@ use crate::support::{SESSION_COOKIE, Viewer, fixture};
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 
 /// The log of the invented EHR.
-const LOG: &str = "/ferroehr/rest/openehr/v1/ehr/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access_log";
+const LOG: &str =
+    "/ferroehr/rest/extensions/v1/ehr/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access_log";
 
 /// The uid of the fixture's justified read.
 const ENTRY: &str = "0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a01";
@@ -319,4 +320,48 @@ async fn an_export_with_a_page_that_fails_is_no_file() {
         .await;
     assert_eq!(refused.status(), http::StatusCode::CONFLICT);
     assert!(refused.header("content-disposition").is_none());
+}
+
+/// The patient list leaves out a record under a restriction of processing,
+/// and a reviewer still reads who accessed it.
+#[tokio::test]
+async fn a_record_the_patient_list_leaves_out_opens_its_log() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
+        )
+        .mount(&viewer.cdr)
+        .await;
+    answer(&viewer, LOG.to_owned(), 200, Some("access-log-page.json")).await;
+    answer(
+        &viewer,
+        format!("{LOG}/{TOMBSTONE}"),
+        200,
+        Some("access-log-tombstone.json"),
+    )
+    .await;
+    for (at, component) in [
+        (String::from("access-log"), "Record/AccessLog"),
+        (format!("access-log/{TOMBSTONE}"), "Record/AccessLogEntry"),
+    ] {
+        let page = viewer
+            .app
+            .get(format!("/patients/{EHR}/{at}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_ok();
+        page.assert_inertia()
+            .component(component)
+            .equals("record", ());
+    }
+    viewer
+        .app
+        .get(format!("/patients/{EHR}/access-log/{ENTRY}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_not_found();
 }

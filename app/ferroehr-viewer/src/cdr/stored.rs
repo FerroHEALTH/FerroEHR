@@ -141,7 +141,7 @@ impl Cdr {
     }
 
     /// Deletes the one version `version` of the stored query `name`
-    /// (`DELETE {api}admin/query/{qualified_query_name}/{version}`, the
+    /// (`DELETE {ext}admin/query/{qualified_query_name}/{version}`, the
     /// CDR's own admin route, which answers `204`).
     ///
     /// # Errors
@@ -161,9 +161,14 @@ impl Cdr {
                 path_segment(&version)
             ),
         );
-        self.answer(&self.api, request, credential, StatusCode::NO_CONTENT)
-            .await
-            .map(drop)
+        self.answer(
+            &self.extensions,
+            request,
+            credential,
+            StatusCode::NO_CONTENT,
+        )
+        .await
+        .map(drop)
     }
 }
 
