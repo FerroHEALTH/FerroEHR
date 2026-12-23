@@ -48,7 +48,10 @@ function StateReason({ ehrId, purposes, tried }: Readonly<{ ehrId: string; purpo
     const length = Array.from(form.data.reason.trim()).length;
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.post(`${recordHref(ehrId)}/justification`, { preserveScroll: true });
+        // The form keeps its place with its errors; an opened record starts at the patient's name.
+        form.post(`${recordHref(ehrId)}/justification`, {
+            preserveScroll: (page) => page.component === 'Record/Refused',
+        });
     };
     return (
         <Card className="mx-auto w-full max-w-xl">

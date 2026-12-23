@@ -21,6 +21,8 @@ test('a refused record opens on a purpose and a reason, and closes again', async
     await page.getByRole('button', { name: 'Open for 15 minutes' }).click();
     await expect(page.getByText('Choose a purpose the CDR accepts.')).toBeVisible();
     await expect(page.getByText('Give your reason in 1 to 1,000 characters, on one line.')).toBeVisible();
+    // A full-page capture draws the sticky header where the page is scrolled to.
+    await page.evaluate(() => window.scrollTo(0, 0));
     await capture(page, 'record-refused-form');
     await page.getByRole('radio', { name: 'Emergency treatment' }).click();
     await page.getByLabel('Your reason').fill('Handover from the emergency department');
@@ -30,6 +32,8 @@ test('a refused record opens on a purpose and a reason, and closes again', async
     await page.getByLabel('Your reason').fill('Handover from the emergency department');
     await page.getByRole('button', { name: 'Open for 15 minutes' }).click();
     await expect(page.getByText('You opened this record on a reason, until', { exact: false })).toBeVisible();
+    await expect(page.getByText('You opened this record on a reason, until', { exact: false })).toBeInViewport();
+    await expect(page.getByRole('heading', { level: 1, name: 'Robin Example' })).toBeInViewport({ ratio: 1 });
     await expect(page.getByText('Handover from the emergency department')).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`${record}$`));
     await capture(page, 'record-justified');
