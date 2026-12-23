@@ -41,6 +41,7 @@ pub mod query;
 pub mod record;
 pub mod registers;
 pub mod retention;
+pub mod server;
 pub mod status;
 pub mod stored;
 pub mod tags;
@@ -368,22 +369,6 @@ pub enum Profile {
     Production,
 }
 
-/// The full status document the CDR's management surface serves at
-/// `{origin}/management/status`, typed over what the viewer reads of it.
-#[derive(Debug, Deserialize)]
-pub struct FullStatus {
-    /// The declared posture.
-    pub deployment: Posture,
-}
-
-/// The `deployment` block of the full status document.
-#[derive(Debug, Deserialize)]
-pub struct Posture {
-    /// The production safeguards this deployment has not put in place, each
-    /// counted and none read.
-    pub gaps: Vec<serde::de::IgnoredAny>,
-}
-
 /// The CDR the viewer is a client of.
 #[derive(Debug, Clone)]
 pub struct Cdr {
@@ -422,9 +407,6 @@ impl Cdr {
         let api = below("openehr/v1/")?;
         let extensions = below("extensions/v1/")?;
         let fhir = below("fhir/r4/")?;
-        // NOTE: no openEHR spec governs this: our own design; the CDR mounts its management
-        // surface at `/management` on the API's origin unless `[management]` moves it.
-        let management = below("/management/")?;
         Ok(Self {
             transport,
             tls: settings.tls.clone(),
@@ -432,7 +414,7 @@ impl Cdr {
             api,
             extensions,
             fhir,
-            management,
+            management: settings.management.clone(),
             purposes: purpose::Purposes::new(settings.purpose_of_use.clone()),
         })
     }
@@ -453,23 +435,6 @@ impl Cdr {
             .await
             .map_err(|source| CdrError::Call { source })?;
         decode(&answered(answer, StatusCode::OK)?)
-    }
-
-    /// Reads the CDR's full status document as the user
-    /// (`GET {origin}/management/status`), which names the production
-    /// safeguards the deployment has not put in place.
-    ///
-    /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
-    /// management surface that is off and the `403` of a user who may not
-    /// read it among them, and the errors of the call.
-    pub async fn full_status(&self, credential: &Credential) -> Result<FullStatus, CdrError> {
-        let request = Request::new(Method::GET, String::from("/status"));
-        decode(
-            &self
-                .answer(&self.management, request, credential, StatusCode::OK)
-                .await?,
-        )
     }
 
     /// Checks a CDR account's user name and password with a read every

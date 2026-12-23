@@ -820,6 +820,16 @@ hospital_setup() {
   h_ehr eva "$(hv person_eva)" || h_fail_call "Eva's EHR"
   h_ehr gina "$(hv person_gina)" || h_fail_call "Gina's EHR"
   h_ehr piet "$(hv person_piet)" || h_fail_call "Piet's EHR"
+  # Three patients under psychiatry for the viewer's record pages (#8060): one whose
+  # EHR is not queryable, one who objected to research and one whose record is
+  # under a restriction of processing. h_marks sets the marks.
+  local marked
+  for marked in unqueryable objecting restricted; do
+    h_party "person_$marked" person "$(j_named_party PERSON "Synthetic $marked")" || h_fail_call "the PERSON $marked"
+    h_care "care_${marked}_psychiatry" 1 admin "$(j_care_of "$(hv "person_$marked")" GROUP "$(hv psychiatry)" "$admitted")" \
+      || h_fail_call "the admission of $marked to Psychiatry"
+    h_ehr "$marked" "$(hv "person_$marked")" || h_fail_call "the EHR $marked"
+  done
 
   local file
   for file in "$H_T_ENCOUNTER" "$H_T_VITALS" "$H_T_MENTAL" "$H_T_HIV" "$H_T_LAB" "$H_T_DIAGNOSIS"; do
@@ -844,6 +854,29 @@ hospital_setup() {
   h_commit c_diagnosis 1 p:anna "$eva" "$H_T_DIAGNOSIS" || h_fail_call "the diagnosis"
   h_commit c_gina 2 p:anna "$gina" "$H_T_VITALS" || h_fail_call "Gina's vital signs"
   h_commit c_piet 1 p:anna "$piet" "$H_T_VITALS" || h_fail_call "Piet's vital signs"
+  for marked in unqueryable objecting restricted; do
+    h_commit "c_$marked" 1 p:carla "$(hv "ehr_$marked")" "$H_T_VITALS" || h_fail_call "the vital signs of $marked"
+  done
+  h_marks
+}
+
+# Marks the three EHRs of the viewer's record pages (#8060), each after its
+# composition is in: EHR_STATUS.is_queryable false, an objection to research,
+# and a restriction of processing (GDPR Art. 18(1)(a)).
+h_marks() {
+  local ehr version
+  ehr="$(hv ehr_unqueryable)"
+  h_call 1 admin GET "/ehr/$ehr/ehr_status"
+  version="$(jq -r '.uid.value // empty' <<<"$H_BODY")"
+  H_IF_MATCH="\"$version\"" h_call 1 admin PUT "/ehr/$ehr/ehr_status" \
+    "$(jq -c 'del(.uid) | .is_queryable = false' <<<"$H_BODY")"
+  [[ "$H_CODE" = 200 || "$H_CODE" = 204 ]] || h_fail_call "the EHR that is not queryable"
+  h_call 1 admin POST "$HX/admin/research-objection" \
+    "$(jq -nc --arg e "$(hv ehr_objecting)" '{ehr_id:$e,objected:true}')"
+  [[ "$H_CODE" = 204 ]] || h_fail_call "the objection to research"
+  h_call 1 admin POST "$HX/admin/restriction" \
+    "$(jq -nc --arg e "$(hv ehr_restricted)" '{ehr_id:$e,ground:"gdpr-18-1-a"}')"
+  [[ "$H_CODE" = 204 ]] || h_fail_call "the restriction of processing"
 }
 
 # ── The controller's policy and Eva's directives ──────────────────────────────
@@ -1148,6 +1181,7 @@ probes_hospital() {
   hospital_scim_lifecycle
   hospital_portal
   hospital_ehr_launch
+  hospital_viewer_records
   hospital_log
   hospital_pixm
 
@@ -1513,6 +1547,39 @@ hospital_portal() {
   probe_done
 }
 
+# Signs `user` in to the viewer through FerroSMART; the browser's cookies are
+# in HS_JAR until h_viewer_leave.
+h_viewer_sign_in() {
+  local user="$1" location
+  HS_JAR="$(mktemp "$PROBE_TMP/viewer.XXXXXX")"
+  location="$(hs_redirect "$(h_viewer)/login")"
+  if ! location="$(hs_authorize "$user" "$location")"; then
+    h_viewer_leave
+    return 1
+  fi
+  hs_redirect "$location" >/dev/null
+}
+
+# Drops the browser's cookies.
+h_viewer_leave() { rm -f "$HS_JAR" "$HS_JAR".*; }
+
+# The viewer's address.
+h_viewer() { printf 'http://localhost:%s' "${FERROEHR_VIEWER_PORT:-3000}"; }
+
+# Opens the viewer's page `path` as the signed-in user: its status in H_CODE,
+# its component and props, the JSON the document embeds (Inertia protocol, The
+# Page Object), in H_BODY. Nothing prints them, since they hold the record.
+h_viewer_page() {
+  local path="$1"
+  H_CODE="$(curl -s -o "$HS_JAR.page" -w '%{http_code}' -c "$HS_JAR" -b "$HS_JAR" \
+    -H 'Accept: text/html' "$(h_viewer)$path")"
+  H_BODY="$(tr -d '\n' < "$HS_JAR.page" | sed -nE 's/.*<script data-page="app" type="application\/json">//p' \
+    | sed 's/<\/script>.*//')"
+}
+
+# The value `filter` selects from the page h_viewer_page read, or nothing.
+h_viewer_prop() { local filter="$1"; jq -r "$filter // empty" <<<"$H_BODY" 2>/dev/null; }
+
 # The EHR launch from a record in the viewer (#7779): Dr. Jansen signs in to
 # the viewer through FerroSMART, and the record's Open in item registers Eva's
 # EHR at FerroSMART's launch API and sends the browser to the app with `iss`
@@ -1524,7 +1591,7 @@ hospital_ehr_launch() {
     "a record's Open in item in the viewer launches the app for Eva's EHR, and its token response carries that EHR"
   local eva viewer location code launch iss answer response
   eva="$(hv ehr_eva)"
-  viewer="http://localhost:${FERROEHR_VIEWER_PORT:-3000}"
+  viewer="$(h_viewer)"
   # The viewer reads the record's status before it launches, which this policy
   # refuses to a caller that declares no purpose; the overlay gives it one.
   h_call 1 p:anna GET "/ehr/$eva/ehr_status"
@@ -1533,19 +1600,15 @@ hospital_ehr_launch() {
   assert_eq refused-purpose-missing "$(h_refusal)" "the status read without a purpose: the refusal code"
   h_call 1 p:anna GET "/ehr/$eva/ehr_status" "" TREAT
   h_assert_code 200 "the status read for treatment, refusal: $(h_refusal)"
-  HS_JAR="$(mktemp "$PROBE_TMP/viewer.XXXXXX")"
-  location="$(hs_redirect "$viewer/login")"
-  if ! location="$(hs_authorize anna "$location")"; then
+  if ! h_viewer_sign_in anna; then
     probe_fail "Dr. Jansen signed in to the viewer" "the sign-in stopped"
-    rm -f "$HS_JAR" "$HS_JAR".*
     probe_done
     return 0
   fi
-  hs_redirect "$location" >/dev/null
   code="$(curl -s -o "$PROBE_TMP/launch-body" -D "$PROBE_TMP/launch-headers" -w '%{http_code}' \
     -c "$HS_JAR" -b "$HS_JAR" -H 'Sec-Fetch-Site: same-origin' -H 'X-Inertia: true' \
     -H 'X-Requested-With: XMLHttpRequest' --data-urlencode "app=$HS_APP" "$viewer/patients/$eva/launch")"
-  rm -f "$HS_JAR" "$HS_JAR".*
+  h_viewer_leave
   assert_eq 409 "$code" "the launch answers an Inertia external visit: $(head -c 300 "$PROBE_TMP/launch-body")"
   if [[ "$code" != 409 ]]; then
     local service
@@ -1575,6 +1638,89 @@ hospital_ehr_launch() {
   assert_contains "$(jq -r '.scope // empty' <<<"$answer" 2>/dev/null)" "launch" \
     "the app keeps the launch scope"
   echo "      the app's token response names Eva's EHR: $([[ "$(jq -r '.ehrId // empty' <<<"$answer" 2>/dev/null)" = "$eva" ]] && echo yes || echo no)"
+  probe_done
+}
+
+# The record pages of the viewer against this CDR (#8060, #8041). A query that
+# names no EHR leaves out a record that is not queryable and one whose person
+# objected to research (ITS-REST 1.1.0 docs/query/Request.md), so the viewer
+# names it and shows what the record holds; a record under a restriction of
+# processing is the CDR's refusal (GDPR Art. 18(2)), never an empty record. A
+# record refused for want of a care relationship opens on a purpose and a
+# reason, and the access log keeps both (#8025).
+hospital_viewer_records() {
+  probe "P-HOSP-VIEWER-RECORDS" "$PROBE_WORKING" "server" "#8060 #8041" \
+    "the viewer shows a record that is not queryable and one with a research objection, and the refusal of a restricted one"
+  local record ehr
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  for record in unqueryable objecting; do
+    ehr="$(hv "ehr_$record")"
+    h_viewer_page "/patients/$ehr"
+    assert_eq "200 Record/Summary" "$H_CODE $(h_viewer_prop .component)" "the summary of the record $record"
+    assert_eq 1 "$(h_viewer_prop '.props.summary.recent.value | length')" \
+      "the summary of the record $record lists its composition"
+    h_viewer_page "/patients/$ehr/compositions"
+    assert_eq "200 Record/Compositions" "$H_CODE $(h_viewer_prop .component)" "the compositions of the record $record"
+    assert_eq 1 "$(h_viewer_prop .props.compositions.listing.value.total)" \
+      "the compositions page of the record $record counts its composition"
+    echo "      the record $record: $H_CODE, $(h_viewer_prop .props.compositions.listing.value.total) composition"
+  done
+  for record in "" /compositions /problems /medication /results; do
+    h_viewer_page "/patients/$(hv ehr_restricted)$record"
+    assert_eq "403 Record/Refused processing-restricted" \
+      "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop .props.refusal)" "the restricted record's page '${record:-/}'"
+    assert_eq 0 "$(h_viewer_prop '[.props | keys[] | select(. == "record" or . == "summary" or . == "compositions")] | length')" \
+      "the restricted record's page '${record:-/}' carries no part of the record"
+    echo "      the restricted record's page '${record:-/}': $H_CODE $(h_viewer_prop .props.refusal)"
+  done
+  h_viewer_leave
+  probe_done
+
+  probe "P-HOSP-VIEWER-JUSTIFIED" "$PROBE_WORKING" "server" "#8060 #8025" \
+    "Dr. Bakker opens a refused record in the viewer on an emergency and a reason, and the access log keeps both"
+  local piet reason code entries
+  piet="$(hv ehr_piet)"
+  reason="Synthetic emergency stated in the viewer"
+  if ! h_viewer_sign_in dirk; then
+    probe_fail "Dr. Bakker signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$piet"
+  assert_eq "403 Record/Refused refused-no-care-relationship state" \
+    "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop .props.refusal) $(h_viewer_prop .props.offer.state)" \
+    "the refused record offers a justification"
+  code="$(curl -s -o /dev/null -w '%{http_code}' -c "$HS_JAR" -b "$HS_JAR" -H 'Sec-Fetch-Site: same-origin' \
+    --data-urlencode purpose=ETREAT --data-urlencode "reason=$reason" "$(h_viewer)/patients/$piet/justification")"
+  assert_eq 303 "$code" "the viewer takes the purpose and the reason"
+  h_viewer_page "/patients/$piet"
+  assert_eq "200 Record/Summary 1" \
+    "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop '.props.summary.recent.value | length')" \
+    "the record opens and lists its composition"
+  assert_eq no "$([[ "$H_BODY" == *"$reason"* ]] && echo yes || echo no)" "the page carries the stated reason"
+  h_viewer_leave
+  # The drain writes each entry after its response.
+  sleep 3
+  h_call 1 p:hans GET "$HX/admin/access-log?ehr_id=$piet&fetch=1000"
+  h_assert_code 200 "Hans reads the log of the opened record"
+  entries="$(jq -c --arg p "$(hv person_dirk)" '[.entries[]?
+    | select(((.accessor.party.external_ref.id.value // "") | ascii_downcase) == ($p | ascii_downcase))]' <<<"$H_BODY")"
+  assert_eq true "$(jq 'any(.[]; .outcome.result.defining_code.code_string == "refused"
+    and .outcome.reason.defining_code.code_string == "refused-no-care-relationship")' <<<"$entries")" \
+    "the access log keeps the refusal"
+  assert_eq true "$(jq --arg r "$reason" '[.[] | select(.outcome.result.defining_code.code_string == "granted")]
+    | length > 0 and all(.[]; any(.purposes[]?; .defining_code.code_string == "ETREAT")
+      and any(.authorisations[]?; .kind.defining_code.code_string == "emergency" and .reason == $r))' <<<"$entries")" \
+    "every access that opened the record names the emergency and its reason"
+  # Codes and counts alone: the reason itself is never printed.
+  echo "      the access log of the record, Dr. Bakker's entries: $(jq -r --arg r "$reason" 'def code: .outcome.result.defining_code.code_string;
+    "refused \([.[] | select(code == "refused")] | length), granted \([.[] | select(code == "granted")] | length), of which with ETREAT, the emergency and the stated reason \([.[]
+      | select(code == "granted" and any(.purposes[]?; .defining_code.code_string == "ETREAT")
+        and any(.authorisations[]?; .kind.defining_code.code_string == "emergency" and .reason == $r))] | length)"' <<<"$entries")"
   probe_done
 }
 

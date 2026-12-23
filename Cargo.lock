@@ -2558,6 +2558,7 @@ dependencies = [
  "aws-lc-rs",
  "axum",
  "ferrohealth-config",
+ "ferrohealth-health",
  "ferrohealth-secret",
  "ferrohealth-server",
  "ferrohealth-session",

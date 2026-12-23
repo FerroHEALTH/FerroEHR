@@ -144,7 +144,10 @@ function CriterionRow({
 }>) {
     const t = useViewerMessages().cohort;
     const id = (field: string) => `criterion-${String(index)}-${field}`;
-    const error = (field: string) => (errors[`criteria.${String(index)}.${field}`] ? t.errors.invalid : undefined);
+    const error = (field: string) => {
+        const code = errors[`criteria.${String(index)}.${field}`];
+        return code ? (t.errors[code] ?? t.errors.invalid) : undefined;
+    };
     const text = (field: keyof Draft, label: string, className = 'min-w-24 flex-1', mono = false) => (
         <Labelled id={id(field)} label={label} error={error(field)} className={className}>
             <Input
