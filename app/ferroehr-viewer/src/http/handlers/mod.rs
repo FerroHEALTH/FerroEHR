@@ -52,3 +52,4 @@ pub mod template_compositions;
 pub mod template_upload;
 pub mod templates;
 pub mod upload;
+pub mod value_set;
