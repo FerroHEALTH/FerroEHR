@@ -1,0 +1,8 @@
+{
+  "_type": "OPERATIONAL_TEMPLATE",
+  "archetype_id": { "_type": "ARCHETYPE_HRID", "value": "openEHR-EHR-COMPOSITION.example_problem_list.v1.0.0" },
+  "component_terminologies": {
+    "openEHR-EHR-SECTION.adhoc.v1.0.0": { "_type": "ARCHETYPE_TERMINOLOGY" },
+    "openEHR-EHR-EVALUATION.problem_diagnosis.v1.0.0": { "_type": "ARCHETYPE_TERMINOLOGY" }
+  }
+}

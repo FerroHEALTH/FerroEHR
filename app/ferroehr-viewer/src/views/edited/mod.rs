@@ -33,6 +33,7 @@ use openehr_rm::prelude::Composition;
 use openehr_sdt::flat::convert::{rm_from_flat, rm_to_flat};
 use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
+use openehr_sdt::rm_instance::{ValidationKind, validate_composition_typed};
 use serde_json::{Map, Value};
 
 use crate::cdr::carried::{CarryError, Stored};
@@ -206,6 +207,11 @@ impl EditedComposition {
     ) -> Result<Composition, Unsaved> {
         let values = &all_read(&self.form, values, self.locale).map_err(Unsaved::Form)?;
         let carried = self.carry(values, wt)?;
+        if let Ok(next) = &carried
+            && let Some(field) = self.missed(next, values, wt)
+        {
+            return Err(Unsaved::Form(Unwritten::whole(field, Refusal::Required)));
+        }
         carried.map_err(|source| {
             let refused_alone = |field: &&Field| {
                 let mut alone = self.untouched();
@@ -223,6 +229,45 @@ impl EditedComposition {
                 .map(|field| field.first_key().to_owned());
             Unsaved::Carry { key, source }
         })
+    }
+
+    /// The cleared field whose value the template misses in `next`: one in a
+    /// group that keeps something else, or in a group the template requires.
+    /// A value the stored composition already lacks is no fault of a change.
+    ///
+    /// NOTE: the CDR refuses such a version by the same check, AM 1.4 `C_OBJECT.occurrences`, and
+    /// names an RM path; the form names the field.
+    fn missed(
+        &self,
+        next: &Composition,
+        values: &BTreeMap<String, Option<String>>,
+        wt: &WebTemplate,
+    ) -> Option<&Field> {
+        let filled = self.held();
+        let is_cleared = |field: &&Field| {
+            let in_group = field.clearing.as_ref();
+            in_group.is_some_and(|clearing| !clearing.clusters.is_empty())
+                && field
+                    .inputs
+                    .iter()
+                    .all(|input| given(values.get(&input.key)).is_none())
+        };
+        let cleared: Vec<&Field> = self.form.fields().filter(is_cleared).collect();
+        let first = cleared.first()?;
+        let missing = missing(next, wt);
+        let stored = self.carry(&self.untouched(), wt);
+        if matches!(stored, Ok(Ok(stored)) if self::missing(&stored, wt) >= missing) {
+            return None;
+        }
+        let kept = |field: &&&Field| {
+            let mut kept = values.clone();
+            for input in field.all_inputs() {
+                kept.insert(input.key.clone(), filled.get(&input.key).cloned());
+            }
+            let without = self.carry(&kept, wt);
+            matches!(without, Ok(Ok(next)) if self::missing(&next, wt) < missing)
+        };
+        cleared.iter().find(kept).or(Some(first)).copied()
     }
 
     /// The values the form posts when nobody touched it.
@@ -336,6 +381,14 @@ impl EditedComposition {
             cleared,
         })
     }
+}
+
+/// How many nodes the template `wt` requires that `composition` lacks.
+fn missing(composition: &Composition, wt: &WebTemplate) -> usize {
+    validate_composition_typed(composition, wt)
+        .iter()
+        .filter(|fault| fault.kind == ValidationKind::Required)
+        .count()
 }
 
 /// Whether the version holds a value `field` shows: in an input, by `filled`,

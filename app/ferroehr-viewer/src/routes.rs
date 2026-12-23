@@ -67,6 +67,9 @@ pub fn web(route: &mut Router) {
         handlers::status::routes(route);
         handlers::stored::routes(route);
         handlers::tags::routes(route);
+        handlers::template::routes(route);
+        handlers::template_compositions::routes(route);
+        handlers::templates::routes(route);
     });
     route.fallback(handlers::errors::not_found);
 }
