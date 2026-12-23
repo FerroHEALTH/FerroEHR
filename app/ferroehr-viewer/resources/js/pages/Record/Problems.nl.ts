@@ -23,3 +23,8 @@ export const problems: typeof en.problems = {
     unnamed: 'Zonder naam',
     source: 'Gelezen uit openEHR-EHR-EVALUATION.problem_diagnosis.v1 in elke compositie van dit dossier. Een probleem met een datum van oplossing is opgelost.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    problems: 'Problemen',
+};

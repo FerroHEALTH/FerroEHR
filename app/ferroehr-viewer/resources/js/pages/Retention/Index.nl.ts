@@ -35,3 +35,8 @@ export const retention: typeof en.retention = {
     disposal:
         'Het CDR vernietigt niets op een timer. Een verstreken dossier vernietigen is een besluit van de verwerkingsverantwoordelijke, uitgevoerd als fysieke verwijdering; de audittrail houdt vast dat het gebeurde.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    retention: 'Bewaartermijnen',
+};

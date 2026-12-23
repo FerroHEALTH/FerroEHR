@@ -27,3 +27,17 @@ export const audit = {
     countOn: '{count} on {days}.',
     logged: 'Reading the audit trail is itself logged.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    audit: 'Audit trail',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        audit: typeof audit;
+    }
+    interface PageNav {
+        audit: string;
+    }
+}

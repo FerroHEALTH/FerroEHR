@@ -27,3 +27,13 @@ export const newEhr: typeof en.newEhr = {
         held: 'Het CDR heeft al een EHR voor deze persoon of met dit EHR-id.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    newEhr: 'Nieuw EHR',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    ehrCreated: 'Het CDR heeft het EHR gemaakt.',
+};

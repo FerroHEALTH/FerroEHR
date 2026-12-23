@@ -43,6 +43,7 @@ use crate::config::Site;
 use crate::http::handlers::composition::version_uid;
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::preferences::Locale;
 use crate::views::composition::text;
 use crate::views::edited::{EditedComposition, Unsaved};
 use crate::views::form::{Form, Unwritten};
@@ -221,6 +222,7 @@ pub async fn create(
     site: Inject<Site>,
     Signed(credential): Signed,
     Extension(held): Extension<Held>,
+    locale: Locale,
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<NewCompositionInput>,
 ) -> laravel::Result<Redirect> {
@@ -231,7 +233,7 @@ pub async fn create(
         Err(error) => return refused(CREATE, &error),
     };
     let context = context(&site, User::of(&held).as_ref(), &form.language, &input)?;
-    let document = match form.document(&input.values, context) {
+    let document = match form.document(&input.values, context, locale) {
         Ok(document) => document,
         Err(error) => return unwritten(error),
     };
@@ -334,6 +336,7 @@ const CHANGE_TYPES: [AuditChangeType; 2] =
 pub async fn edit(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
+    locale: Locale,
     Path((ehr_id, uid)): Path<(Uuid, String)>,
 ) -> laravel::Result<Page> {
     let uid = version_uid(&uid)?;
@@ -359,7 +362,7 @@ pub async fn edit(
         (Some(template), Some(composition)) => Some(Part::of(
             "template",
             cdr.web_template(&credential, template).await,
-            |wt| match EditedComposition::open(composition, &wt, &now) {
+            |wt| match EditedComposition::open(composition, &wt, &now, locale) {
                 Ok(edited) => Some(OpenedForm {
                     form: edited.form().clone(),
                     filled: edited.filled(),
@@ -441,6 +444,7 @@ impl std::fmt::Debug for NewVersionInput {
 pub async fn update(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
+    locale: Locale,
     Path((ehr_id, uid)): Path<(Uuid, String)>,
     Valid(input): Valid<NewVersionInput>,
 ) -> laravel::Result<Redirect> {
@@ -470,7 +474,7 @@ pub async fn update(
         Err(error) => return refused(WRITE, &error),
     };
     let now = jiff::Timestamp::now().to_string();
-    let Ok(edited) = EditedComposition::open(&composition, &wt, &now) else {
+    let Ok(edited) = EditedComposition::open(&composition, &wt, &now, locale) else {
         invalid!(values => "unopened");
     };
     let next = edited.next(&input.values, &wt).or_else(unsaved)?;

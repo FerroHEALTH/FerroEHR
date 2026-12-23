@@ -37,7 +37,29 @@ import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow, TagChoice, TagRow } from '@/types/view';
+import type { Part, PatientRow } from '@/types/view';
+
+/** An object a new tag may be set on (`views::tags::Choice`). */
+type TagChoice = {
+    on: 'composition' | 'ehrStatus';
+    uid: string;
+    name: string | null;
+    start: string | null;
+};
+
+/** What an item tag is on (`views::tags::Kind`). */
+type TagKind = 'composition' | 'ehrStatus' | 'directory' | 'unknown';
+
+/** One item tag of a record (`views::tags::Row`). */
+type TagRow = {
+    key: string;
+    value: string | null;
+    path: string | null;
+    on: TagKind;
+    name: string | null;
+    number: number | null;
+    target: string;
+};
 
 /** The page's props (`handlers::tags::index`). */
 type Props = {

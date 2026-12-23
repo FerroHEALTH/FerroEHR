@@ -53,3 +53,22 @@ export const ehrStatus = {
         attestation: 'Attestation',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    status: 'Status',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    statusSaved: 'The CDR saved the new version of the EHR status.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        ehrStatus: typeof ehrStatus;
+    }
+    interface PageNav {
+        status: string;
+    }
+}

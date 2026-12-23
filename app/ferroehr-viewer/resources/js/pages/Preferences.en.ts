@@ -6,3 +6,22 @@ export const preferences = {
     title: 'Preferences',
     siteZone: "The site's time zone, {zone}",
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    preferences: 'Preferences',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    preferencesSaved: 'Your preferences are saved in this browser.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        preferences: typeof preferences;
+    }
+    interface PageNav {
+        preferences: string;
+    }
+}

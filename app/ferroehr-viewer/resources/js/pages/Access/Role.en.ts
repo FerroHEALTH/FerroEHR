@@ -20,3 +20,9 @@ export const role = {
     lastChanged: 'Last changed',
     by: '{at} by {who}',
 };
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        role: typeof role;
+    }
+}

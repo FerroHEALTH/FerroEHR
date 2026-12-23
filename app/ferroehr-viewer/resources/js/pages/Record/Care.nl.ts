@@ -59,3 +59,13 @@ export const care: typeof en.care = {
         '422': 'Het toegangsbeleid accepteert deze relatie niet.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    care: 'Zorg',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    careAdded: 'Het CDR heeft de zorgrelatie toegevoegd.',
+};
