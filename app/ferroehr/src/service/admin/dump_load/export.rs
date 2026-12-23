@@ -18,7 +18,7 @@ use serde::Serialize;
 use super::{
     ARCHIVE_VERSION_FLOOR, ArchiveProgress, ArchiveWriter, DEMOGRAPHIC_COMMONS_ENTRY, EhrRecord,
     Manifest, OnProgress, PreparedExport, externalize_demographic_documents,
-    externalize_version_documents, file_not_writable, with_bodies,
+    externalize_version_documents, file_not_writable, one_at_a_time, with_bodies,
 };
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -168,6 +168,7 @@ impl FerroEhrService {
     ) -> Result<ArchiveProgress, ServiceError> {
         let PreparedExport {
             dir,
+            held,
             mut archive,
             format,
             segment_split_size_kb,
@@ -175,6 +176,7 @@ impl FerroEhrService {
         let limit = usize::try_from(segment_split_size_kb)
             .unwrap_or(0)
             .saturating_mul(1024);
+        let read_from = Some(dump_repo::read::clock(&self.pool).await?);
         let mut done = ArchiveProgress {
             ehrs_total: Some(dump_repo::read::ehr_count(&self.pool).await?),
             ..ArchiveProgress::default()
@@ -255,6 +257,8 @@ impl FerroEhrService {
             } else {
                 ARCHIVE_VERSION_FLOOR + 1
             },
+            read_from,
+            read_until: Some(dump_repo::read::clock(&self.pool).await?),
             segment_split_size_kb,
             ehr_count: usize::try_from(done.ehrs).unwrap_or(usize::MAX),
             segments,
@@ -264,6 +268,7 @@ impl FerroEhrService {
         };
         let manifest = serde_json::to_vec_pretty(&manifest).map_err(ServiceError::from)?;
         archive.finish(&manifest)?;
+        one_at_a_time::leave_location(&dir, held);
         Ok(done)
     }
 

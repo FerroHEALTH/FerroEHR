@@ -158,9 +158,9 @@ guarded_handler! {
              body = serde_json::Value),
             NotAdminClass,
             AdminDisabled,
-            (status = 409, description = "The location holds an archive already. \
-                                          It is left as it is; name another \
-                                          location.",
+            (status = 409, description = "The location holds an archive already, \
+                                          or a dump into it still runs. It is left \
+                                          as it is; name another location.",
              body = serde_json::Value),
             JsonBodyRequired,
             (status = 500, description = "The location, a \
@@ -210,8 +210,12 @@ guarded_handler! {
                                           is reported per EHR and skipped, never \
                                           fatal, and so is a record whose \
                                           externalized `versions/*.xml` payload \
-                                          will not read. EMPTY when the whole \
-                                          archive loaded. \
+                                          will not read. An entry whose \
+                                          `dump_status` is `true` did load, and its \
+                                          `error` names the parties the record \
+                                          refers to and that neither the archive nor \
+                                          the repository holds. EMPTY when the whole \
+                                          archive loaded and names no such party. \
                                           Under `Accept: application/x-ndjson` \
                                           the answer is one JSON object per line, \
                                           each with a `type`: `progress` every two \
@@ -252,6 +256,8 @@ guarded_handler! {
                                           Our own authorization design.",
              body = serde_json::Value),
             AdminDisabled,
+            (status = 409, description = "A load of this archive still runs.",
+             body = serde_json::Value),
             JsonBodyRequired,
             (status = 500, description = "The location holds no archive \
                                           container, or the server's filesystem \

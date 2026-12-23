@@ -206,6 +206,33 @@ pub async fn demographic_containers_after(
     .await?)
 }
 
+/// The database's clock now, as an RFC 3339 instant.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn clock(pool: &PgPool) -> Result<String, StorageError> {
+    let now: jiff_sqlx::Timestamp = sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&mut *acquire(pool).await?)
+        .await?;
+    Ok(now.to_jiff().to_string())
+}
+
+/// Those of `asked` that are a demographic container of this repository.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn demographic_containers_among(
+    pool: &PgPool,
+    asked: &[Uuid],
+) -> Result<Vec<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT vo_id FROM version WHERE vo_id = ANY($1) AND ehr_id IS NULL",
+    )
+    .bind(asked)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?)
+}
+
 /// Whether an ehr-less demographic container with `vo_id` already exists.
 ///
 /// # Errors

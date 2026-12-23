@@ -794,6 +794,98 @@ async fn an_export_never_writes_over_an_archive() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A second dump into a location, and a second load of an archive, are refused
+/// while the first runs, and go on once it ended.
+#[tokio::test]
+async fn one_location_takes_one_dump_and_one_load_at_a_time() {
+    let (_db, _pool, service) = repository().await;
+    let _ehr = seed_full_ehr(&service).await;
+    let dir = archive_dir();
+    let spec = ExportSpec::canonical_json(1024);
+
+    let first = FerroEhrService::prepare_export(&dir, &spec).expect("the first dump");
+    let err = FerroEhrService::prepare_export(&dir, &spec).expect_err("the first still runs");
+    assert!(matches!(&err, ServiceError::Conflict(_)), "{err:?}");
+    drop(first);
+    let next = FerroEhrService::prepare_export(&dir, &spec).expect("the first ended");
+    service
+        .run_export(next, &|_| {})
+        .await
+        .expect("the next dump");
+    assert!(
+        !std::path::Path::new(&dir).join(".dump.lock").exists(),
+        "a finished dump leaves the archive alone at its location"
+    );
+
+    let first = FerroEhrService::prepare_load(&dir).expect("the first load");
+    let err = FerroEhrService::prepare_load(&dir).expect_err("the first still runs");
+    assert!(matches!(&err, ServiceError::Conflict(_)), "{err:?}");
+    drop(first);
+    let reports = service.load_ehrs(dir.clone()).await.expect("the next load");
+    assert_eq!(reports.len(), 1, "the EHR is there already: {reports:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The manifest says when the reading of the repository began and ended.
+#[tokio::test]
+async fn the_manifest_says_between_which_moments_the_repository_was_read() {
+    let (_db, pool, service) = repository().await;
+    let before = crate::fixtures::db_now(&pool).await;
+    let (dir, _ehr) = exported(&service).await;
+    let after = crate::fixtures::db_now(&pool).await;
+    let manifest = manifest_of(&dir);
+    let moment = |member: &str| -> jiff::Timestamp {
+        manifest[member]
+            .as_str()
+            .and_then(|text| text.parse().ok())
+            .unwrap_or_else(|| panic!("{member} is no instant: {manifest}"))
+    };
+    let (from, until) = (moment("read_from"), moment("read_until"));
+    assert!(
+        before <= from && from <= until && until <= after,
+        "{before} {from} {until} {after}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An EHR that names a party neither the archive nor the repository holds, as
+/// one removed while the dump ran, loads and is reported with that party.
+#[tokio::test]
+async fn a_loaded_ehr_that_names_a_missing_party_is_reported() {
+    let (_src_db, _src_pool, source) = repository().await;
+    let party = crate::fixtures::create_party(&source, wave_uv(&wave_person("Wava")))
+        .await
+        .expect("create_party");
+    let ehr = crate::fixtures::create_ehr_for_party(&source, party).await;
+    let dir = archive_dir();
+    source
+        .export_ehrs(dir.clone(), ExportSpec::canonical_json(1024))
+        .await
+        .expect("export");
+
+    let (_whole_db, _whole_pool, whole) = repository().await;
+    let reports = whole.load_ehrs(dir.clone()).await.expect("load");
+    assert_clean(&reports, "load of an archive that holds the party");
+
+    let mut manifest = manifest_of(&dir);
+    manifest["demographic_segments"] = json!([]);
+    manifest["demographic_commons"] = Value::Null;
+    std::fs::write(
+        std::path::Path::new(&dir).join("manifest.json"),
+        manifest.to_string(),
+    )
+    .expect("leave the parties out");
+    let (_db, _pool, without) = repository().await;
+    let reports = without.load_ehrs(dir.clone()).await.expect("load");
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    assert_eq!(reports[0].entity_id, ehr.to_string());
+    assert!(reports[0].dump_status, "the EHR is loaded: {reports:?}");
+    let said = reports[0].error.as_deref().unwrap_or_default();
+    assert!(said.contains(&party.to_string()), "{said}");
+    assert!(crate::fixtures::ehr_exists(&without, ehr).await);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An export that stops part way leaves no archive a load would open, and the
 /// location takes the next export.
 #[tokio::test]

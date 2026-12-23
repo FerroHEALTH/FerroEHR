@@ -7,8 +7,12 @@
 //! the access policy in force (#6123). No openEHR spec governs the archive:
 //! our own design.
 
+use std::collections::BTreeSet;
+
+use uuid::Uuid;
+
 use super::{
-    ArchiveReader, DemographicCommons, DemographicRecord, load_versions, refusals,
+    ArchiveReader, DemographicCommons, DemographicRecord, load_versions, references, refusals,
     resolve_demographic_documents,
 };
 use crate::error::ServiceError;
@@ -20,7 +24,9 @@ use crate::storage::dump_repo::write::StoredAudit;
 
 impl FerroEhrService {
     /// Loads one archived demographic record, returning the per-entity failure
-    /// report where the record is skipped rather than loaded.
+    /// report where the record is skipped rather than loaded, and the report
+    /// of the parties a loaded one names and nobody holds (`archived` are the
+    /// archive's).
     ///
     /// A duplicate container id, an unreadable canonical-XML payload and a
     /// care relationship the access policy's bounds refuse are per-entity
@@ -33,6 +39,7 @@ impl FerroEhrService {
         archive: &mut ArchiveReader,
         mut record: DemographicRecord,
         format: ExportFormat,
+        archived: &BTreeSet<Uuid>,
     ) -> Result<Option<DumpLoadFailReport>, ServiceError> {
         let record_id = record.vo_id;
         let report = |kind: &str, error: String| {
@@ -58,8 +65,17 @@ impl FerroEhrService {
             );
         }
         let kind = record.kind.clone();
+        let named = references::named_parties(
+            &self.grants.namespace(),
+            &record.versions,
+            &record.audits,
+            &record.attestations,
+        );
         match self.load_one_demographic(record).await {
-            Ok(()) => Ok(None),
+            Ok(()) => {
+                self.missing_parties((&kind, record_id.0), &named, archived)
+                    .await
+            }
             // A care relationship the access policy's bounds refuse (#6123): that one record
             // is reported and rolled back, the rest of the archive loads.
             Err(ServiceError::ValidationFailed(violations)) => report(&kind, refusals(&violations)),

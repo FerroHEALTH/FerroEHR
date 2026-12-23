@@ -56,6 +56,7 @@
               verbatim stored content (RM common master06 §Copying)"
 )]
 
+use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -119,6 +120,13 @@ struct Manifest {
     /// ([`ARCHIVE_VERSION_FLOOR`]); `3` and `4` carry the commit instant. The
     /// even member of each pair carries blobs.
     archive_version: u32,
+    /// When the reading of the repository began and ended, by the clock of
+    /// the database. Each record was read at a moment between the two, so the
+    /// archive is no one moment of a repository in use.
+    #[serde(default)]
+    read_from: Option<String>,
+    #[serde(default)]
+    read_until: Option<String>,
     /// The requested segment split size in kb.
     segment_split_size_kb: i32,
     /// Number of EHR records across all segments.
@@ -212,6 +220,7 @@ pub type OnProgress<'a> = &'a (dyn Fn(ArchiveProgress) + Send + Sync);
 /// ([`FerroEhrService::run_export`]).
 pub struct PreparedExport {
     dir: PathBuf,
+    held: std::fs::File,
     archive: ArchiveWriter,
     format: ExportFormat,
     segment_split_size_kb: i32,
@@ -230,6 +239,7 @@ impl std::fmt::Debug for PreparedExport {
 /// run ([`FerroEhrService::run_load`]).
 pub struct PreparedLoad {
     dir: PathBuf,
+    held: std::fs::File,
     archive: ArchiveReader,
     manifest: Manifest,
     format: ExportFormat,
@@ -1068,9 +1078,11 @@ impl FerroEhrService {
             ));
         }
         let dir = PathBuf::from(file_sys_loc);
+        let held = one_at_a_time::hold_location(&dir)?;
         let archive = ArchiveWriter::create(&dir, spec.compression_format)?;
         Ok(PreparedExport {
             dir,
+            held,
             archive,
             // `EXPORT_SPEC.logical_format` is `[0..1]`; an absent one takes the
             // translation-free member.
@@ -1127,6 +1139,10 @@ impl FerroEhrService {
         // The caller names no format, so the container is detected from what the
         // location holds (module docs).
         let mut archive = ArchiveReader::open(&dir)?;
+        let held = one_at_a_time::hold_archive(&match &archive {
+            ArchiveReader::Directory { dir } => dir.join(MANIFEST_ENTRY),
+            ArchiveReader::Zip { path, .. } | ArchiveReader::SevenZip { path, .. } => path.clone(),
+        })?;
         let manifest_bytes = archive.read(MANIFEST_ENTRY)?;
         let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
             .map_err(|e| archive_refusal(&dir, MANIFEST_ENTRY, e))?;
@@ -1148,6 +1164,7 @@ impl FerroEhrService {
             .map_err(|()| unknown_format(&dir, &manifest.format))?;
         Ok(PreparedLoad {
             dir,
+            held,
             archive,
             manifest,
             format,
@@ -1169,6 +1186,7 @@ impl FerroEhrService {
     ) -> Result<Loaded, ServiceError> {
         let PreparedLoad {
             dir,
+            held: _held,
             mut archive,
             manifest,
             format,
@@ -1203,6 +1221,7 @@ impl FerroEhrService {
             ));
         }
 
+        let parties = references::archived_parties(&mut archive, dir, &manifest)?;
         let mut reports = Vec::new();
         for segment in &manifest.segments {
             let bytes = archive.read(segment)?;
@@ -1210,13 +1229,14 @@ impl FerroEhrService {
                 serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
             for record in records {
                 let ehr_id = record.ehr.id;
-                match self.load_ehr_record(&mut archive, record, format).await? {
-                    Some(report) => reports.push(report),
-                    None => {
-                        self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
-                            .await?;
-                    }
+                let report = self
+                    .load_ehr_record(&mut archive, record, format, &parties)
+                    .await?;
+                if report.as_ref().is_none_or(|report| report.dump_status) {
+                    self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
+                        .await?;
                 }
+                reports.extend(report);
                 done.ehrs += 1;
                 on_progress(done);
             }
@@ -1242,7 +1262,7 @@ impl FerroEhrService {
                 serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
             for record in records {
                 if let Some(report) = self
-                    .load_demographic_record(&mut archive, record, format)
+                    .load_demographic_record(&mut archive, record, format, &parties)
                     .await?
                 {
                     reports.push(report);
@@ -1272,7 +1292,9 @@ impl FerroEhrService {
     }
 
     /// Loads one archived EHR record, returning the per-entity failure report
-    /// where the record is skipped rather than loaded.
+    /// where the record is skipped rather than loaded, and the report of the
+    /// parties a loaded one names and nobody holds (`archived` are the
+    /// archive's).
     ///
     /// A record is skipped — reported, never fatal, so the rest of the archive
     /// still loads — when its EHR id is already taken ("import EHRs with
@@ -1289,6 +1311,7 @@ impl FerroEhrService {
         archive: &mut ArchiveReader,
         mut record: EhrRecord,
         format: ExportFormat,
+        archived: &BTreeSet<Uuid>,
     ) -> Result<Option<DumpLoadFailReport>, ServiceError> {
         let ehr_id = record.ehr.id;
         let report = |error: String| {
@@ -1314,8 +1337,17 @@ impl FerroEhrService {
                 "the archive's canonical-XML version payload is unreadable: {message}"
             ));
         }
+        let named = references::named_parties(
+            &self.grants.namespace(),
+            &record.versions,
+            &record.audits,
+            &record.attestations,
+        );
         match self.load_one_ehr(record).await {
-            Ok(()) => Ok(None),
+            Ok(()) => {
+                self.missing_parties(("EHR", ehr_id.0), &named, archived)
+                    .await
+            }
             Err(ServiceError::Conflict(e)) => report(e.message),
             // The data-minimisation pass refused a body (#3237): that one
             // record is reported and rolled back, the rest of the archive
@@ -1548,5 +1580,7 @@ mod archived_episodes;
 mod blobs;
 mod demographic_load;
 mod export;
+mod one_at_a_time;
+mod references;
 #[cfg(test)]
 mod tests;

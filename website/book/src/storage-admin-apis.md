@@ -292,7 +292,9 @@ A `progress` line comes every two seconds. The last line says how it ended:
 without either was cut off on its way. What the server can refuse before it
 begins, such as a location that holds an archive already, keeps its own status.
 The work runs on when the client goes away, and the server logs how it ended; a
-restart of the server stops it.
+restart of the server stops it. If you lost the answer, ask again: a second dump
+into the location, or a second load of the archive, is refused with `409` while
+the first runs.
 
 Without that header both answer when they are done, so both must end within
 [`server.request_timeout`](installation/config-server.md), 30 seconds unless
@@ -307,9 +309,12 @@ request that started the work.
 
 **A dump of a repository in use is not one moment of it.** Each EHR, and each
 party, is read as it stands at one instant, so every version has its
-contribution and its audit. The next one is read a little later. A record can
-therefore name a party that was changed or removed in between, and an EHR
-created after the dump passed its place is not in the archive. The archive also
+contribution and its audit. The next one is read a little later. The archive's
+`manifest.json` says between which two moments that was, `read_from` and
+`read_until`, by the clock of the database. A record can therefore name a party
+that was changed or removed in between, and an EHR created after the dump
+passed its place is not in the archive. A load reports each record that names a
+party nobody holds. The archive also
 holds no access log, no templates and no stored queries. Use it to move clinical
 content. **It is no replacement for a backup of the
 database**: to restore a server as it was, use [PostgreSQL's own backup with
@@ -370,6 +375,12 @@ already exists is reported the same way, under its own kind (`PERSON`,
     "error": "an EHR with this id already exists" } ]
 ```
 
+An entry with `"dump_status": true` did load. Its `error` names the parties the
+record refers to and that neither the archive nor this repository holds, as one
+that was removed while the dump ran. A reference into another namespace than
+`[authz.party_binding] namespace` names a party of another system and is not
+reported.
+
 Both directions are lossless: a dump and a load reproduce every record,
 whichever format and container you choose.
 
@@ -378,7 +389,7 @@ whichever format and container you choose.
 | Status | When |
 |---|---|
 | **400** | a missing or blank `file_sys_loc`; a format value outside the lists above; a non-positive `segment_split_size`; an `encoding` field (the openEHR service model declares that enumeration with no members, so no value a client could send names one); on load, an archive carrying externalized multimedia this server has no store for, and a malformed archive (a mangled or truncated container, manifest, segment or blob entry, or a manifest naming no known format), the [`archive-invalid`](using-the-api/problems.md#archive-invalid) problem, which names the entry. Nothing is loaded |
-| **409** | on dump, the location already holds an archive, which is left as it is |
+| **409** | on dump, the location already holds an archive, which is left as it is, or another dump into it still runs; on load, another load of the archive still runs |
 | **415** | the request `Content-Type` is not `application/json` |
 | **500** | a location that holds **no** archive, or one the server's filesystem refuses to read: the service model's `file_not_writable` error for these operations. Nothing is loaded. On dump, the same status covers a location, segment, payload entry or manifest that could not be created or written |
 

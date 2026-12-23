@@ -2234,7 +2234,7 @@
             }
           },
           "409": {
-            "description": "The location holds an archive already. It is left as it is; name another location.",
+            "description": "The location holds an archive already, or a dump into it still runs. It is left as it is; name another location.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2910,7 +2910,7 @@
         },
         "responses": {
           "200": {
-            "description": "The archive was read. The body is the list of fail reports the operation returns: one entry per entity that did NOT load — notably \"import EHRs with duplicate EHR ids will fail\", which is reported per EHR and skipped, never fatal, and so is a record whose externalized `versions/*.xml` payload will not read. EMPTY when the whole archive loaded. Under `Accept: application/x-ndjson` the answer is one JSON object per line, each with a `type`: `progress` every two seconds, and one closing `summary`, whose `reports` is that list. A run that stops after the answer began ends with an `error` line instead: read to the end to tell a finished run from one that stopped. The work runs on when the client leaves.",
+            "description": "The archive was read. The body is the list of fail reports the operation returns: one entry per entity that did NOT load — notably \"import EHRs with duplicate EHR ids will fail\", which is reported per EHR and skipped, never fatal, and so is a record whose externalized `versions/*.xml` payload will not read. An entry whose `dump_status` is `true` did load, and its `error` names the parties the record refers to and that neither the archive nor the repository holds. EMPTY when the whole archive loaded and names no such party. Under `Accept: application/x-ndjson` the answer is one JSON object per line, each with a `type`: `progress` every two seconds, and one closing `summary`, whose `reports` is that list. A run that stops after the answer began ends with an `error` line instead: read to the end to tell a finished run from one that stopped. The work runs on when the client leaves.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2966,6 +2966,16 @@
           },
           "405": {
             "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A load of this archive still runs.",
             "content": {
               "application/problem+json": {
                 "schema": {
