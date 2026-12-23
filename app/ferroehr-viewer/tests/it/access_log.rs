@@ -238,3 +238,76 @@ async fn an_entry_the_log_does_not_hold_is_drawn_as_its_refusal() {
         .equals("entry.failure.kind", "refused")
         .equals("entry.failure.status", 404);
 }
+
+/// A page of `count` invented records, each written with the spaces another
+/// writer would leave out.
+fn page(count: usize) -> String {
+    let entries = vec![r#"{ "_type": "ACCESS_LOG_ENTRY", "n": 1.0 }"#; count].join(",");
+    format!(r#"{{"offset":0,"fetch":1000,"entries":[{entries}]}}"#)
+}
+
+#[tokio::test]
+async fn the_export_holds_every_record_as_the_cdr_wrote_it() {
+    let (viewer, session) = signed_in().await;
+    for (offset, count) in [("0", 1000), ("1000", 2)] {
+        Mock::given(method("GET"))
+            .and(path(LOG))
+            .and(query_param("include_self", "true"))
+            .and(query_param("offset", offset))
+            .and(query_param("fetch", "1000"))
+            .and(query_param_contains("to", "T"))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(page(count), "application/json"))
+            .expect(1)
+            .mount(&viewer.cdr)
+            .await;
+    }
+    let file = viewer
+        .app
+        .get(format!("/patients/{EHR}/access-log/export"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    file.assert_ok();
+    file.assert_header("cache-control", "no-store");
+    let named = file.header("content-disposition").expect("a file name");
+    assert!(
+        named.starts_with("attachment; filename=\"access-log-"),
+        "{named}"
+    );
+    assert!(
+        !named.contains("7d2f9a1c"),
+        "the name says nothing of whose log it is"
+    );
+    let written = file.text();
+    assert_eq!(
+        written
+            .matches(r#"{ "_type": "ACCESS_LOG_ENTRY", "n": 1.0 }"#)
+            .count(),
+        1002
+    );
+}
+
+#[tokio::test]
+async fn an_export_with_a_page_that_fails_is_no_file() {
+    let (viewer, session) = signed_in().await;
+    for (offset, answer) in [
+        (
+            "0",
+            ResponseTemplate::new(200).set_body_raw(page(1000), "application/json"),
+        ),
+        ("1000", ResponseTemplate::new(409)),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(LOG))
+            .and(query_param("offset", offset))
+            .respond_with(answer)
+            .mount(&viewer.cdr)
+            .await;
+    }
+    let refused = viewer
+        .app
+        .get(format!("/patients/{EHR}/access-log/export"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    assert_eq!(refused.status(), http::StatusCode::CONFLICT);
+    assert!(refused.header("content-disposition").is_none());
+}

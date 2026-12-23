@@ -53,6 +53,8 @@ mod edited;
 #[cfg(test)]
 mod ehrs;
 #[cfg(test)]
+mod export;
+#[cfg(test)]
 mod give;
 #[cfg(test)]
 mod help;

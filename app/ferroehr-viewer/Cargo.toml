@@ -26,7 +26,8 @@ path = "src/main.rs"
 # Help's About states the build's commit, its date and the components it is
 # built on, which the build script reads from the lockfiles.
 [build-dependencies]
-serde_json.workspace = true
+# An exported access log keeps each entry as the CDR wrote it (`raw_value`).
+serde_json = { workspace = true, features = ["raw_value"] }
 
 # The viewer is a client of the CDR over ITS-REST and FerroEHR's extension
 # routes, and links no part of it (`app/ferroehr`, `app/ferroehr-rest`).

@@ -8,12 +8,14 @@ import {
     KeyText,
     Label,
     Switch,
+    buttonVariants,
     useFormat,
     useLocale,
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
+import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -167,7 +169,19 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <RecordHeader ehrId={ehrId} record={record} active="accessLog" now={now} />
-                <p className="text-muted-foreground max-w-prose text-sm">{t.line}</p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <p className="text-muted-foreground max-w-prose text-sm">{t.line}</p>
+                    {/* A plain link: the answer is a file, or the error page with the CDR's status. */}
+                    {log.state === 'read' ? (
+                        <a
+                            href={`${recordHref(ehrId, 'access-log')}/export`}
+                            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                        >
+                            <DownloadIcon aria-hidden="true" />
+                            {t.export}
+                        </a>
+                    ) : null}
+                </div>
                 {log.state === 'failed' ? (
                     <FailureNote failure={log.failure} />
                 ) : (

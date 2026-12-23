@@ -58,6 +58,19 @@ version; the name `aql` is reserved.
 
 [The same dialog in the dark theme](img/save-query-dark.png)
 
+## Export a result
+
+After a run, **Export CSV** and **Export JSON** save every row of that run, from
+the builder, the AQL page and a stored query's **Run** tab. The JSON is the
+result set as the CDR answered it. The CSV (RFC 4180) has the column names in
+its first line; text a spreadsheet would run as a formula gets a `'` in front.
+
+An export holds every row or none. It runs the query again without a page, and
+a CDR refuses a query of more rows than `record.query.max_result_rows` (10,000
+unless configured). The page then shows the status: narrow the query, or give
+it a `LIMIT`. The file is named by its day, and the query and its values reach
+no address, file name or log.
+
 ## Cohort
 
 The cohort page at `/queries/cohort` counts the records that match a list
