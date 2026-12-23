@@ -29,6 +29,7 @@
 # exactly as the browser does through the published ports:
 #   8080  FerroEHR        8280  FerroSMART      8380  Keycloak (upstream)
 #   8480  ZITADEL         3300  ZITADEL's login (upstream)
+#   8281  FerroSMART's console, the pages a person sees
 # ferrohealth-smart and FerroSMART admit a plain http issuer on a loopback
 # host alone (RFC 8414 §2 as they read it), so this is a local example: a
 # deployment serves FerroSMART and its provider over https on their own names.
@@ -36,17 +37,21 @@
 # SECRETS. docker/ferrosmart/secrets.sh makes them under ./secrets/ferrosmart
 # (FERROSMART_SECRETS names another directory): FerroSMART's database
 # password and URL, its token signing key, its Backend Services key, its
-# assertion key at the provider, and the viewer's client key with its client
-# document.
+# assertion key at the provider, the console's client key, its client document
+# and the key its cookies are sealed with, and the viewer's client key with its
+# client document.
 #
 # FerroSMART's configuration is docker/ferrosmart/ferrosmart.toml
 # (FERROSMART_CONFIG_FILE names another). Its own documentation is
-# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.13.0/docs/architecture.md#13-ferrosmart-the-smart-authorization-server
+# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.22.0/docs/architecture.md#13-ferrosmart-the-smart-authorization-server
 
 services:
   identity-issuer:
     ports:
       - "${FERROEHR_BIND_HOST:-127.0.0.1}:${FERROSMART_PORT:-8280}:8280"
+      # Published at the port the console is configured with, because the
+      # browser and FerroSMART name it by one URL.
+      - "${FERROEHR_BIND_HOST:-127.0.0.1}:8281:8281"
       # The viewer's port (`--profile viewer`), since the viewer joins this
       # namespace below.
       - "${FERROEHR_BIND_HOST:-127.0.0.1}:${FERROEHR_VIEWER_PORT:-3000}:3000"
@@ -101,7 +106,7 @@ services:
     restart: unless-stopped
 
   ferrosmart:
-    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.13.0@sha256:848e5c42ba8134a89cb48c38ebf6d709147173caf4abea5a1331a4839354683b}
+    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.22.0@sha256:a870519a86b2f05cb22c306de72bbc3ad9771a54ee671c501b5adb1e60f9682a}
     network_mode: service:identity-issuer
     depends_on:
       ferrosmart-postgres:
@@ -141,12 +146,75 @@ services:
       retries: 30
       start_period: 10s
 
+  # FerroSMART's console: the sign-in chooser, the consent, the patient picker
+  # and the logout, which FerroSMART sends the browser to and answers over its
+  # interaction API (FerroSMART docs/architecture.md §13.34). FerroSMART draws
+  # none of them itself and refuses to start without
+  # `[ferrosmart.interaction]`. The console calls FerroSMART as its own
+  # client, with a key of its own (private_key_jwt).
+  ferrosmart-console:
+    image: ${FERROSMART_CONSOLE_IMAGE:-ghcr.io/ferrohealth/ferrosmart-console:0.22.0@sha256:809861ad01d88ffcd9a1b6aa1e0c03fd22396fa5a4df2fc173316f38077678c7}
+    network_mode: service:identity-issuer
+    depends_on:
+      # Its client is registered, and the SSR server is up before the first page.
+      ferrosmart-clients:
+        condition: service_completed_successfully
+      ferrosmart-console-ssr:
+        condition: service_started
+    environment:
+      APP_URL: http://localhost:8281
+      SERVER_PORT: "8281"
+      FERROSMART_CONSOLE__FERROSMART__ISSUER: http://localhost:8280
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__TOKEN_ENDPOINT: http://localhost:8280/token
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__CLIENT_ID: ferrosmart-console
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__CLIENT_AUTH: private_key_jwt
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__PRIVATE_KEY_FILE: /run/secrets/ferrosmart_console_key
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__KID: console
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__SCOPE: system/interaction
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__RESOURCE: http://localhost:8280
+      OTEL_SDK_DISABLED: "true"
+    secrets:
+      - ferrosmart_console_key
+      # The console reads APP_KEY, the key its cookies are sealed with, from
+      # the .env file in its working directory, so the secret is that file.
+      - source: ferrosmart_console_env
+        target: /app/.env
+    # Its state lives in sealed cookies, so it writes nothing.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/ferrosmart-console", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  # Renders the console's pages on 127.0.0.1:13714 in the shared namespace, so
+  # each page arrives as complete HTML and a browser that runs no script can
+  # still decide. The same image, running Node.
+  ferrosmart-console-ssr:
+    image: ${FERROSMART_CONSOLE_IMAGE:-ghcr.io/ferrohealth/ferrosmart-console:0.22.0@sha256:809861ad01d88ffcd9a1b6aa1e0c03fd22396fa5a4df2fc173316f38077678c7}
+    network_mode: service:identity-issuer
+    entrypoint: ["/usr/bin/node", "/app/bootstrap/ssr/app.js"]
+    # The image's check asks for the console, which this container is not.
+    healthcheck:
+      disable: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
   # Registers the clients in FerroSMART's database once it serves: the
-  # documents under FERROSMART_CLIENTS_DIR (docker/ferrosmart/clients/) and
-  # the viewer's, which carries its generated key (`ferrosmart client apply`,
-  # FerroSMART docs/architecture.md §13.27). A client that exists is replaced.
+  # documents under FERROSMART_CLIENTS_DIR (docker/ferrosmart/clients/), the
+  # console's and the viewer's, which carry their generated keys
+  # (`ferrosmart client apply`, FerroSMART docs/architecture.md §13.27). A
+  # client that exists is replaced.
   ferrosmart-clients:
-    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.13.0@sha256:848e5c42ba8134a89cb48c38ebf6d709147173caf4abea5a1331a4839354683b}
+    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.22.0@sha256:a870519a86b2f05cb22c306de72bbc3ad9771a54ee671c501b5adb1e60f9682a}
     network_mode: service:identity-issuer
     depends_on:
       ferrosmart:
@@ -154,11 +222,17 @@ services:
     environment:
       FERROSMART_CONFIG: /etc/ferrosmart/ferrosmart.toml
       FERROSMART__TELEMETRY__FORMAT: ${FERROSMART_LOG_FORMAT:-pretty}
-    command: [client, apply, /etc/ferrosmart/clients/example-app.json, /run/secrets/ferrosmart_viewer_client]
+    command:
+      - client
+      - apply
+      - /etc/ferrosmart/clients/example-app.json
+      - /run/secrets/ferrosmart_console_client
+      - /run/secrets/ferrosmart_viewer_client
     secrets:
       - ferrosmart_database_url
       - ferrosmart_signing_key
       - ferrosmart_backend_key
+      - ferrosmart_console_client
       - ferrosmart_viewer_client
     volumes:
       - type: bind
@@ -239,6 +313,12 @@ secrets:
     file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/signing_key.pem
   ferrosmart_backend_key:
     file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/backend_key.pem
+  ferrosmart_console_key:
+    file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/console_key.pem
+  ferrosmart_console_client:
+    file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/console_client.json
+  ferrosmart_console_env:
+    file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/console.env
   ferrosmart_viewer_key:
     file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/viewer_key.pem
   ferrosmart_viewer_client:
