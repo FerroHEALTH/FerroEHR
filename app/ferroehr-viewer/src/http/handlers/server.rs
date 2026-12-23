@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use crate::cdr::Cdr;
 use crate::cdr::dashboard::{COMPOSITIONS, EHRS, TemplateKind};
+use crate::cdr::query::Scope;
 use crate::cdr::server::Report;
 use crate::views::dashboard::{StoredQueries, Templates};
 use crate::views::metrics::Metrics;
@@ -66,8 +67,8 @@ pub async fn repository(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
     let none = BTreeMap::<&str, String>::new();
     let (identity, ehrs, compositions, versions, contributions, adl14, adl2, stored) = tokio::join!(
         cdr.identity(&credential),
-        cdr.count(&credential, EHRS, &none),
-        cdr.count(&credential, COMPOSITIONS, &none),
+        cdr.count(&credential, Scope::Population, EHRS, &none),
+        cdr.count(&credential, Scope::Population, COMPOSITIONS, &none),
         cdr.report_count(&credential, Report::CompositionVersion),
         cdr.report_count(&credential, Report::Contribution),
         cdr.templates(&credential, TemplateKind::Adl14),

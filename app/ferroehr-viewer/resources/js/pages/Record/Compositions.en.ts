@@ -16,7 +16,7 @@ export const compositions = {
     copyUid: 'Copy version id',
     copied: 'The version id is on the clipboard.',
     clear: 'Clear filter',
-    none: 'This record holds no composition yet.',
+    none: 'The CDR returned no composition.',
     noMatch: 'No composition matches these filters.',
     newComposition: 'New composition',
     unnamed: 'Unnamed',

@@ -10,13 +10,15 @@
 
 use openehr_base::containers::NonEmptyVec;
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
+use openehr_rm::v1_2::data_structures::representation::element::Element;
 use openehr_rm::v1_2::data_structures::representation::item::Item;
 use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_identity::PartyIdentity;
 
 use crate::cdr::parties::{Parts, elements, parts, text_of};
-use crate::cdr::party_write::{Unwritable, element, text};
+use crate::cdr::party_edit::find;
+use crate::cdr::party_write::{Field, Unwritable, element, text};
 
 /// The element that holds a name in full, by `PERSON` archetype concept: the
 /// node id of the identity, then of the element, the same in every version
@@ -80,6 +82,54 @@ pub fn party_name(party: &Party) -> String {
     }
 }
 
+/// The elements of `identity` that hold a text.
+fn texts(identity: &PartyIdentity) -> usize {
+    elements(&identity.details)
+        .into_iter()
+        .filter(|element| matches!(element.value.as_deref(), Some(DataValue::DvText(_))))
+        .count()
+}
+
+/// Whether the form can write another name into the party `held`: where its
+/// archetype puts a full name, or as the one text of its first identity.
+///
+/// A name in several parts of no such archetype is none: the form holds one
+/// name, so it cannot tell which part the new words are.
+pub(crate) fn name_is_whole(held: &Parts<'_>) -> bool {
+    let tree = |identity: &PartyIdentity| matches!(identity.details, ItemStructure::ItemTree(_));
+    match full_name_nodes(held.archetype) {
+        Some((node, _)) => held
+            .identities
+            .iter()
+            .any(|identity| identity.archetype_node_id == node && tree(identity)),
+        None => held
+            .identities
+            .first()
+            .is_some_and(|identity| tree(identity) && texts(identity) <= 1),
+    }
+}
+
+/// Writes `name` as the one text of the first of `identities`, or adds the
+/// element that holds it.
+pub(crate) fn write_name(
+    identities: &mut NonEmptyVec<PartyIdentity>,
+    name: &str,
+) -> Result<(), Unwritable> {
+    let Some(ItemStructure::ItemTree(tree)) =
+        identities.first_mut().map(|identity| &mut identity.details)
+    else {
+        return Err(Unwritable::Fixed(Field::Name));
+    };
+    let items = tree.items.get_or_insert_with(Vec::new);
+    let is = |element: &Element| matches!(element.value.as_deref(), Some(DataValue::DvText(_)));
+    let value = DataValue::DvText(text(name));
+    match find(items, &is) {
+        Some(held) => held.value = Some(Box::new(value)),
+        None => items.push(element("at0003", "Name", value)),
+    }
+    Ok(())
+}
+
 /// Whether the words of `part` stand together in `name`.
 fn holds_words(name: &str, part: &str) -> bool {
     let name: Vec<&str> = name.split_whitespace().collect();
@@ -110,11 +160,11 @@ pub(crate) fn write_full_name(
         .iter()
         .position(|identity| of_node(identity) && holds_full(identity))
         .or_else(|| identities.iter().position(of_node))
-        .ok_or(Unwritable::Name)?;
+        .ok_or(Unwritable::Fixed(Field::Name))?;
     let Some(ItemStructure::ItemTree(tree)) =
         identities.get_mut(at).map(|identity| &mut identity.details)
     else {
-        return Err(Unwritable::Name);
+        return Err(Unwritable::Fixed(Field::Name));
     };
     let items = tree.items.get_or_insert_with(Vec::new);
     items.retain(|item| match item {
@@ -146,7 +196,8 @@ mod tests {
 
     use super::{DataValue, Item, ItemStructure, Party, elements, parts, party_name, text_of};
     use crate::cdr::parties::PartyKind;
-    use crate::cdr::party_write::{Referred, Written, edited};
+    use crate::cdr::party_edit::edited;
+    use crate::cdr::party_write::{PartOf, Referred, Written};
 
     /// The party of the invented page at `index`.
     fn party(index: usize) -> Party {
@@ -249,7 +300,7 @@ mod tests {
                 issuer: None,
                 identifier: None,
                 address: None,
-                part_of: None,
+                part_of: PartOf::Kept,
             },
         )
         .expect("the patient is written")
