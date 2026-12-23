@@ -112,8 +112,8 @@ async fn kept_pools(url: &str) -> ferroehr::db::domain::DomainPools {
 const BARRIER: &str = "statement_budget_barrier";
 
 /// What brings a server to rest between two measured requests
-/// ([`Rest::settle`]).
-struct Rest {
+/// ([`BackgroundWork::settle`]).
+struct BackgroundWork {
     /// The domain pools, of one kept connection each.
     pools: ferroehr::db::domain::DomainPools,
     /// The service whose caches the requests fill.
@@ -124,7 +124,7 @@ struct Rest {
     barrier: Arc<Listened>,
 }
 
-impl Rest {
+impl BackgroundWork {
     /// Waits until nothing the previous request started is left: the access log
     /// is drained, every change it announced has reached the copies, and the
     /// caches' upkeep has applied its reads and writes.
@@ -153,13 +153,13 @@ impl Rest {
 }
 
 /// [`served`] over domain pools of one kept connection each ([`kept_pools`]),
-/// with the [`Rest`] that settles it.
+/// with the [`BackgroundWork`] that settles it.
 async fn steady() -> (
     testkit::TestDb,
     PgPool,
     Arc<ferroehr::service::FerroEhrService>,
     Router,
-    Rest,
+    BackgroundWork,
 ) {
     let (db, pool) = crate::common::migrated_pool().await;
     let pools = kept_pools(db.url()).await;
@@ -170,13 +170,13 @@ async fn steady() -> (
         &pools,
     ))
     .await;
-    let rest = Rest {
+    let work = BackgroundWork {
         pools,
         svc: Arc::clone(&svc),
         pool: pool.clone(),
         barrier: listening_at(db.url(), &svc).await,
     };
-    (db, pool, svc, app, rest)
+    (db, pool, svc, app, work)
 }
 
 /// [`steady`] with every connection of the server, its `LISTEN` sessions
@@ -188,7 +188,7 @@ async fn wired() -> (
     PgPool,
     Arc<ferroehr::service::FerroEhrService>,
     Router,
-    Rest,
+    BackgroundWork,
     wire::Wire,
 ) {
     let (db, direct) = crate::common::migrated_pool().await;
@@ -207,13 +207,13 @@ async fn wired() -> (
         &pools,
     ))
     .await;
-    let rest = Rest {
+    let work = BackgroundWork {
         pools,
         svc: Arc::clone(&svc),
         pool: direct.clone(),
         barrier: listening_at(&relayed_url, &svc).await,
     };
-    (db, direct, svc, app, rest, wire)
+    (db, direct, svc, app, work, wire)
 }
 
 /// Connects the `LISTEN` session of every copy `svc` holds over the database
