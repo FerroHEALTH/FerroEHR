@@ -302,6 +302,11 @@ impl<'a> Reader<'a> {
     ) {
         for attribute in attributes {
             let name = attribute.rm_attribute_name.as_str();
+            // NOTE: RM 1.2.0 DV_QUANTITY (AM 1.4 C_DV_QUANTITY.property): what the quantity measures, which
+            // its units say to a reader, and no value it may take.
+            if name == "property" {
+                continue;
+            }
             let part = if depth == 1 && name != "data" {
                 Some(name)
             } else {
@@ -576,6 +581,7 @@ mod tests {
         assert_eq!(systolic.rm_types, ["DV_QUANTITY"]);
         assert_eq!(systolic.occurrences.as_deref(), Some("0..1"));
         assert_eq!(systolic.units, ["mm[Hg]"]);
+        assert_eq!(systolic.values.len(), 0, "the property is no value");
         assert_eq!(
             systolic.ranges,
             [Bounds {

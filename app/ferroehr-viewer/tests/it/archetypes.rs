@@ -14,7 +14,7 @@ use wiremock::{Mock, ResponseTemplate};
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The Definition API's archetypes at the CDR.
-const ARCHETYPES: &str = "/ferroehr/rest/openehr/v1/definition/archetype";
+const ARCHETYPES: &str = "/ferroehr/rest/extensions/v1/definition/archetype";
 
 /// An ADL 1.4 archetype of the CKM.
 const BLOOD_PRESSURE: &str = include_str!(

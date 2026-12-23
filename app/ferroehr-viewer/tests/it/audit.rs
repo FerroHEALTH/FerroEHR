@@ -102,6 +102,7 @@ async fn the_trail_names_each_patient_by_the_patient_list() {
             "4821",
         )
         .equals("trail.listing.value.rows.1.subject.state", "none")
+        .equals("trail.listing.value.rows.2.principal", "casey@acme.example")
         .equals("trail.listing.value.rows.2.outcome", "4")
         .equals("trail.listing.value.rows.2.subject.state", "unlisted");
     let answer = carried(&page);
