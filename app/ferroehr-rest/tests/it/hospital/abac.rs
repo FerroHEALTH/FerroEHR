@@ -281,14 +281,17 @@ async fn gina_is_refused_everything_and_never_sees_the_restriction() {
     ledger.verify(&world).await;
 }
 
-/// The mental-health restriction hides the note from Dr. Jansen as absent,
-/// logged `refused-restricted`, and its exception lets Dr. Smit read it.
+/// The mental-health restriction refuses Dr. Jansen the note, logged
+/// `refused-restricted`, and its exception lets Dr. Smit read it. The policy
+/// classes the note above Dr. Jansen's clearance, so the refusal told is that of
+/// the classification, which stands without the restriction too
+/// ([`a_note_refused_either_way_reads_alike_on_every_route`]).
 #[tokio::test]
 async fn the_mental_health_note_is_refused_to_dr_jansen_and_read_by_dr_smit() {
     let world = Box::pin(world()).await;
     let mut ledger = Ledger::default();
     let answer = read(&world, "jansen", &world.mental, Some("TREAT")).await;
-    says_nothing(&answer);
+    answered(&answer, StatusCode::FORBIDDEN, Some("refused-sensitivity"));
     ledger.note(
         &world,
         "Dr. Jansen",
@@ -303,6 +306,87 @@ async fn the_mental_health_note_is_refused_to_dr_jansen_and_read_by_dr_smit() {
     assert!(!jansen.contains(&world.mental.vo), "{jansen:?}");
     assert!(smit.contains(&world.mental.vo), "{smit:?}");
     ledger.verify(&world).await;
+}
+
+/// What `caller` is answered of the note `world.mental` on each route that
+/// names it or could list it, by the route: the status and the body, without
+/// the members that differ from one request to the next.
+async fn reaches(world: &World, caller: &str, contribution: &str) -> Vec<(String, u16, Value)> {
+    let ehr = format!("{BASE}/ehr/{}", world.ehr);
+    let (vo, version) = (&world.mental.vo, &world.mental.version);
+    let mut answers = Vec::new();
+    for route in [
+        format!("{ehr}/composition/{vo}"),
+        format!("{ehr}/composition/{version}"),
+        format!("{ehr}/composition/{vo}?version_at_time=2100-01-01T00:00:00Z"),
+        format!("{ehr}/composition/{vo}/tags"),
+        format!("{ehr}/versioned_composition/{vo}"),
+        format!("{ehr}/versioned_composition/{vo}/revision_history"),
+        format!("{ehr}/versioned_composition/{vo}/version"),
+        format!("{ehr}/versioned_composition/{vo}/version/{version}"),
+        format!("{ehr}/contribution/{contribution}"),
+        format!("{ehr}/tags"),
+        format!("{EXT}/ehr/{}/contribution?fetch=100", world.ehr),
+    ] {
+        let answer = call(&world.app, caller, "GET", &route, Some("TREAT"), None).await;
+        let mut body = answer.json();
+        if let Some(members) = body.as_object_mut() {
+            members.remove("instance");
+        }
+        answers.push((route, answer.status.as_u16(), body));
+    }
+    let (rows, _) = queried(world, caller, Some("TREAT")).await;
+    answers.push(("a query".to_owned(), 200, json!(rows)));
+    answers
+}
+
+/// A note Dr. Jansen is refused with and without Eva's restriction reads alike
+/// in both on every route: by its id, its version and its history, in its
+/// contribution, in the lists and in a query. An answer that differed on one of
+/// them would show the restriction (EHDS Art. 8).
+#[tokio::test]
+async fn a_note_refused_either_way_reads_alike_on_every_route() {
+    let mut world = Box::pin(world()).await;
+    let ehr = format!("{BASE}/ehr/{}", world.ehr);
+    let (vo, version) = (world.mental.vo.clone(), world.mental.version.clone());
+    let tag = json!([{ "key": "topic", "value": "note" }]);
+    let tagged = format!("{ehr}/composition/{vo}/tags");
+    let answer = call(
+        &world.app,
+        "smit",
+        "PUT",
+        &tagged,
+        Some("TREAT"),
+        Some(&tag),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let envelope = format!("{ehr}/versioned_composition/{vo}/version/{version}");
+    let answer = call(&world.app, "smit", "GET", &envelope, Some("TREAT"), None).await;
+    let contribution = answer.json()["contribution"]["id"]["value"]
+        .as_str()
+        .unwrap_or_else(|| panic!("a contribution: {}", answer.body))
+        .to_owned();
+    let seen = reaches(&world, "smit", &contribution).await;
+    assert!(
+        seen.iter().all(|(_, status, _)| *status == 200),
+        "Dr. Smit reads every route: {seen:?}"
+    );
+
+    let restricted = reaches(&world, "jansen", &contribution).await;
+    let mut settings = eva_directives(&world, None, &[]);
+    settings["directives"]
+        .as_array_mut()
+        .expect("directives")
+        .retain(|directive| {
+            directive["data"][0]["archetypes"][0]["value"] != crate::hospital::world::MENTAL_HEALTH
+        });
+    settle(&mut world, &settings).await;
+    let ordinary = reaches(&world, "jansen", &contribution).await;
+    for (with, without) in restricted.iter().zip(&ordinary) {
+        assert_eq!(with, without, "with and without the restriction");
+    }
+    assert_eq!(ordinary[0].1, 403, "refused without it: {:?}", ordinary[0]);
 }
 
 /// Dr. Bakker, cleared for no sensitivity, is refused the HIV result under

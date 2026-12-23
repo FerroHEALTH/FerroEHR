@@ -14,8 +14,8 @@ use ferroehr::access_eval::scope::Item;
 use openehr_rm::draft::access_control::terminology::{CallerKind, Refusal};
 
 use super::{
-    CATEGORIES, Case, GUARDIAN, NURSE, OBJECT, OTHER, PURPOSE, caller, coded, directive, object,
-    performing, policy, read, rule, settings,
+    CATEGORIES, CONFIDENTIALITY, Case, GUARDIAN, NURSE, OBJECT, OTHER, PURPOSE, caller, coded,
+    directive, object, performing, policy, read, rule, settings,
 };
 
 /// Every kind of caller a restriction or an opt-out may bind, and those it
@@ -54,8 +54,16 @@ fn policies() -> Vec<(String, Value)> {
     let deny_part = rule(
         "deny",
         &json!({ "applies_to": [{ "role": coded("urn:example:roles", "nurse") }],
-                 "data": [{ "templates": ["lab_hiv.v1"] }] }),
+                 "data": [{ "templates": ["lab_hiv.v1", "psych_note.v1"] }] }),
     );
+    // A note the policy classes above the caller's clearance, which a
+    // restriction of that part hides too.
+    let classified = json!([{
+        "_type": "ACCESS_CLASSIFICATION",
+        "name": { "_type": "DV_TEXT", "value": "Mental health" },
+        "archetype_node_id": "at0002",
+        "data": { "_type": "ACCESS_DATA_SCOPE", "templates": ["psych_note.v1"] },
+        "sensitivities": [coded(CONFIDENTIALITY, "V")] }]);
     let emergency = json!([{ "_type": "ACCESS_JUSTIFICATION", "emergency": true,
         "purposes": [coded(PURPOSE, "ETREAT")] }]);
     let mut all = Vec::new();
@@ -65,11 +73,15 @@ fn policies() -> Vec<(String, Value)> {
                 ("no rule", json!(null)),
                 ("a rule", json!([deny])),
                 ("a rule on a part", json!([deny_part])),
+                ("a classified note", json!(null)),
             ] {
                 let mut members = json!({ "care_relationship_required": care,
                     "purpose_required": purpose, "justifications": emergency });
                 if !rules.is_null() {
                     members["rules"] = rules.clone();
+                }
+                if named == "a classified note" {
+                    members["classifications"] = classified.clone();
                 }
                 all.push((format!("care {care}, purpose {purpose}, {named}"), members));
             }
@@ -107,7 +119,7 @@ fn a_refusal_reads_as_for_a_record_nobody_restricted() {
         ("a hidden object", object(OBJECT, Some("psych_note.v1"))),
         ("another object", object(OTHER, Some("lab_hiv.v1"))),
     ];
-    let (mut same, mut absent, mut whole) = (0_usize, 0_usize, 0_usize);
+    let (mut same, mut absent, mut whole, mut sensitive) = (0_usize, 0_usize, 0_usize, 0_usize);
     for (named, caller) in callers() {
         for (required, members) in policies() {
             for (hides, directive) in hiding() {
@@ -148,6 +160,10 @@ fn a_refusal_reads_as_for_a_record_nobody_restricted() {
                                         Outcome::Refused(refusal) => {
                                             assert_eq!(told.outcome, plain.outcome, "{at}");
                                             assert_ne!(decided, Outcome::Admit, "{at}");
+                                            sensitive += usize::from(
+                                                refusal == Refusal::Sensitivity
+                                                    && decided != plain.outcome,
+                                            );
                                             if refusal == Refusal::PolicyDenied {
                                                 assert_eq!(
                                                     told.rule.map(|rule| &rule.by),
@@ -173,5 +189,6 @@ fn a_refusal_reads_as_for_a_record_nobody_restricted() {
     // Each part of the rule was met, so no assertion stood idle.
     assert_ne!(same, 0, "no hidden refusal");
     assert_ne!(absent, 0, "nothing read as absent");
+    assert_ne!(sensitive, 0, "no classified note a restriction hides too");
     assert_ne!(whole, 0, "no refusal of a part of an absent record");
 }
