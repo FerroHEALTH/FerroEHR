@@ -11,7 +11,7 @@ use jiff::{SignedDuration, Timestamp, ToSpan as _};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::cdr::dashboard::{Adl, COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
+use crate::cdr::dashboard::{Adl, COMPOSITIONS, EHRS, EHRS_SINCE};
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
@@ -78,7 +78,8 @@ async fn ehrs(cdr: &Cdr, credential: &Credential, now: Timestamp) -> Result<Ehrs
 }
 
 /// The compositions committed on each of the [`DAYS`] days up to `today`,
-/// each day bounded by its midnights in `zone`.
+/// each day bounded by its midnights in `zone`. A day that
+/// failed fails the chart: it is never drawn as a day without commits.
 async fn committed(
     cdr: &Cdr,
     credential: &Credential,
@@ -97,16 +98,11 @@ async fn committed(
             .map_err(|_bound| CdrError::Shape)?;
         days.push((day, from.timestamp(), to.timestamp()));
     }
-    let counts = days.iter().map(|(day, from, to)| {
-        let bounds = BTreeMap::from([("from", from.to_string()), ("to", to.to_string())]);
-        async move {
-            Ok::<Day, CdrError>(Day {
-                day: day.to_string(),
-                committed: cdr
-                    .count(credential, Scope::Population, COMMITTED, &bounds)
-                    .await?,
-            })
-        }
+    let counts = days.iter().map(async |(day, from, to)| {
+        Ok::<Day, CdrError>(Day {
+            day: day.to_string(),
+            committed: cdr.committed(credential, *from, *to).await?,
+        })
     });
     futures::future::try_join_all(counts).await
 }

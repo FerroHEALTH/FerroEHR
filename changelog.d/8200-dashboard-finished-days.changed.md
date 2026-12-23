@@ -1,0 +1,1 @@
+- The dashboard asks the CDR for the commits of the 13 days that ended at most once an hour for each session, not on every visit. The count of today is always asked. A finished day changes only when content is erased or your access changes, so its count can be an hour old.

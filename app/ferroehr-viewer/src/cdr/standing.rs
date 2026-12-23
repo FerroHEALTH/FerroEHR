@@ -15,15 +15,31 @@ use std::sync::{Arc, Mutex, PoisonError};
 use jiff::{SignedDuration, Timestamp};
 use sha2::{Digest as _, Sha256};
 
+use crate::cdr::dashboard::COMMITTED;
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential, PublicStatus, SignedAs};
 
 /// How long an answer stands.
 pub const HELD: SignedDuration = SignedDuration::from_secs(30);
 
-/// Whose reading of the full status document a count is: the CDR decides by
-/// the credential who may read it, so no user is shown another's.
+/// How long the count of a day that has ended stands. The count is by commit
+/// time, which the CDR sets, so only an erasure or a change of the user's access
+/// alters it.
+pub const HELD_DAY: SignedDuration = SignedDuration::from_hours(1);
+
+/// Whose reading an answer is: the CDR decides by the credential and the declared
+/// purpose what a user may read, so an answer stands for the user, the session
+/// and the purpose that read it, and for nobody else.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Reader {
+struct Reader {
+    user: User,
+    since: Option<i64>,
+    purpose: Option<String>,
+}
+
+/// The user of a [`Reader`].
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum User {
     /// The holder of the access token with this SHA-256.
     Bearer([u8; 32]),
     /// The CDR account of this name.
@@ -32,11 +48,15 @@ enum Reader {
 
 impl Reader {
     fn of(credential: &Credential) -> Self {
-        match &credential.signed_as {
-            SignedAs::Bearer(token) => {
-                Self::Bearer(Sha256::digest(token.expose().as_bytes()).into())
-            }
-            SignedAs::Basic { username, .. } => Self::Account(username.clone()),
+        Self {
+            user: match &credential.signed_as {
+                SignedAs::Bearer(token) => {
+                    User::Bearer(Sha256::digest(token.expose().as_bytes()).into())
+                }
+                SignedAs::Basic { username, .. } => User::Account(username.clone()),
+            },
+            since: credential.since,
+            purpose: credential.purpose.clone(),
         }
     }
 }
@@ -53,6 +73,7 @@ struct Until<T> {
 pub(super) struct Standing {
     status: Arc<Mutex<Option<Until<PublicStatus>>>>,
     open: Arc<Mutex<BTreeMap<Reader, Until<Option<usize>>>>>,
+    committed: Arc<Mutex<BTreeMap<(Reader, Timestamp, Timestamp), Until<u64>>>>,
 }
 
 impl std::fmt::Debug for Standing {
@@ -76,10 +97,11 @@ impl Standing {
     }
 }
 
-/// The current instant and the one an answer read now stops standing at.
-fn span() -> (Timestamp, Timestamp) {
+/// The current instant and the one an answer read now stops standing at,
+/// `held` later.
+fn span(held: SignedDuration) -> (Timestamp, Timestamp) {
     let now = laravel::now().timestamp();
-    (now, now.saturating_add(HELD).unwrap_or(now))
+    (now, now.saturating_add(held).unwrap_or(now))
 }
 
 impl Cdr {
@@ -88,7 +110,7 @@ impl Cdr {
     /// # Errors
     /// As [`Cdr::status`].
     pub async fn standing(&self) -> Result<PublicStatus, CdrError> {
-        let (now, ends) = span();
+        let (now, ends) = span(HELD);
         let held = self
             .standing
             .status
@@ -114,7 +136,7 @@ impl Cdr {
     /// names to the user holding `credential`, at most [`HELD`] old; `None`
     /// when the CDR does not serve it to them.
     pub async fn open_safeguards(&self, credential: &Credential) -> Option<usize> {
-        let (now, ends) = span();
+        let (now, ends) = span(HELD);
         let reader = Reader::of(credential);
         let held = self
             .standing
@@ -147,5 +169,46 @@ impl Cdr {
         open.retain(|_, held| held.ends > now);
         open.insert(reader, Until { ends, answer });
         answer
+    }
+
+    /// The composition versions committed after `from` and up to `to` that the
+    /// user holding `credential` may read. Once `to` has passed, the count is at
+    /// most [`HELD_DAY`] old; a failure is never held.
+    ///
+    /// # Errors
+    /// As [`Cdr::count`].
+    pub async fn committed(
+        &self,
+        credential: &Credential,
+        from: Timestamp,
+        to: Timestamp,
+    ) -> Result<u64, CdrError> {
+        let (now, ends) = span(HELD_DAY);
+        let key = (Reader::of(credential), from, to);
+        let held = self
+            .standing
+            .committed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&key)
+            .filter(|held| held.ends > now)
+            .cloned();
+        if let Some(held) = held {
+            return Ok(held.answer);
+        }
+        let bounds = BTreeMap::from([("from", from.to_string()), ("to", to.to_string())]);
+        let answer = self
+            .count(credential, Scope::Population, COMMITTED, &bounds)
+            .await?;
+        if to <= now {
+            let mut committed = self
+                .standing
+                .committed
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            committed.retain(|_, held| held.ends > now);
+            committed.insert(key, Until { ends, answer });
+        }
+        Ok(answer)
     }
 }

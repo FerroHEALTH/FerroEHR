@@ -86,6 +86,8 @@ enum SignedAs {
 #[derive(Debug, Clone)]
 pub struct Credential {
     signed_as: SignedAs,
+    /// When the session that carries it began, in seconds since the Unix epoch.
+    since: Option<i64>,
     /// The purpose of use the user chose for all they do.
     purpose: Option<String>,
     /// Why they open one record the CDR refused them.
@@ -114,6 +116,7 @@ impl Credential {
     pub const fn bearer(token: Secret) -> Self {
         Self {
             signed_as: SignedAs::Bearer(token),
+            since: None,
             purpose: None,
             stated: None,
         }
@@ -124,8 +127,19 @@ impl Credential {
     pub const fn basic(username: String, password: Secret) -> Self {
         Self {
             signed_as: SignedAs::Basic { username, password },
+            since: None,
             purpose: None,
             stated: None,
+        }
+    }
+
+    /// The same user in the session that began at `since`, in seconds since the
+    /// Unix epoch.
+    #[must_use]
+    pub fn in_session(self, since: i64) -> Self {
+        Self {
+            since: Some(since),
+            ..self
         }
     }
 
