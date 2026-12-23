@@ -4,7 +4,7 @@
 #![expect(clippy::panic, reason = "test assertions/diagnostics/fixtures")]
 //! An ordinal or scale value named by its `|code` alone needs its number:
 //! `|ordinal` "may be left out if symbol is defined in template" (ITS-REST
-//! `simplified_formats/master05-rm_mapping.adoc` §DV_ORDINAL). A template that
+//! `simplified_formats/master05-rm_mapping.adoc` §`DV_ORDINAL`). A template that
 //! lists the codes and the numbers without pairing them defines no symbol, so
 //! the document is refused with the key it lacks, and never read as a
 //! `DV_CODED_TEXT`.
@@ -54,7 +54,8 @@ fn document(suffixes: &[(&str, Value)]) -> Map<String, Value> {
 
 /// The answers of the FLAT and the STRUCTURED reader to `document`.
 fn read(document: &Map<String, Value>, wt: &WebTemplate) -> [Result<Value, FlatError>; 2] {
-    let structured = flat_to_structured(document).expect("the document has a STRUCTURED form");
+    let structured =
+        flat_to_structured(document).unwrap_or_else(|e| panic!("no STRUCTURED form: {e}"));
     [
         composition_from_flat(document, wt, NOW),
         composition_from_structured(&structured, wt, NOW),
