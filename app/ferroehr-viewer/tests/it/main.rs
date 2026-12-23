@@ -76,6 +76,7 @@ mod justified;
 mod launch;
 #[cfg(test)]
 mod log;
+#[cfg(test)]
 mod marks;
 #[cfg(test)]
 mod parties;
