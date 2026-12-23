@@ -19,6 +19,8 @@
               model, so this runtime must implement the codec traits for it (#1694)"
 )]
 
+use std::borrow::Cow;
+
 use quick_xml::Reader;
 use quick_xml::Writer;
 use quick_xml::events::{BytesEnd, BytesStart, Event};
@@ -753,20 +755,21 @@ impl std::fmt::Display for Location {
 /// the per-name count of the children seen so far, which gives each child its
 /// sibling ordinal. An element has few distinct child names, so the counts are
 /// a short list searched in order.
-struct Frame {
-    element: String,
+struct Frame<'a> {
+    /// The local name, borrowed from the document.
+    element: Cow<'a, str>,
     xsi_type: Option<String>,
     offset: usize,
     ordinal: u32,
-    children_seen: Vec<(String, u32)>,
+    children_seen: Vec<(Cow<'a, str>, u32)>,
     /// The `xmlns:prefix` declarations on this element, as `(prefix, uri)`.
     namespaces: Vec<(String, String)>,
 }
 
 /// The element the reader closed most recently, kept as the facts a
 /// [`Location`] is derived from rather than as the `Location` itself.
-struct ClosedElement {
-    element: String,
+struct ClosedElement<'a> {
+    element: Cow<'a, str>,
     xsi_type: Option<String>,
     offset: usize,
     ordinal: u32,
@@ -781,12 +784,16 @@ struct ClosedElement {
 pub struct XmlReader<'a> {
     r: Reader<&'a [u8]>,
     src: &'a str,
-    frames: Vec<Frame>,
-    last_closed: Option<ClosedElement>,
+    frames: Vec<Frame<'a>>,
+    last_closed: Option<ClosedElement<'a>>,
     /// Current element nesting depth, so a document cannot recurse the reader's
     /// consumers off the stack. See [`MAX_DEPTH`].
     depth: u32,
 }
+
+/// The attribute prefixes whose meaning no declaration has to be looked up
+/// for, `xsi` first, as the one canonical XML writes.
+const USUAL_PREFIXES: [&str; 3] = ["xsi:", "xmlns:", "xml:"];
 
 /// The deepest element nesting a document may reach.
 ///
@@ -814,24 +821,39 @@ impl<'a> XmlReader<'a> {
         }
     }
 
-    /// Push the frame of the element opened by `start` at byte `offset`.
-    fn open(&mut self, start: &StartTag, offset: usize) {
+    /// The local name of the element whose start tag stands at byte `offset`,
+    /// read there as `local` at the end of its qualified name of `qualified`
+    /// bytes: the document's own bytes, or a copy where they do not stand there.
+    fn name_at(&self, offset: usize, qualified: usize, local: &str) -> Cow<'a, str> {
+        let end = offset.saturating_add(1).saturating_add(qualified);
+        self.src
+            .get(end.saturating_sub(local.len())..end)
+            .filter(|name| *name == local)
+            .map_or_else(|| Cow::Owned(local.to_owned()), Cow::Borrowed)
+    }
+
+    /// Push the frame of the element `element` opened by `start` at byte
+    /// `offset`.
+    fn open(&mut self, element: Cow<'a, str>, start: &StartTag, offset: usize) {
         let ordinal = match self.frames.last_mut() {
-            // NOTE: our own design (#6909), a repeated name is counted in place, so only a new name allocates its key.
+            // NOTE: our own design (#6909), a repeated name is counted in place, and a new one borrows its key.
             Some(parent) => {
-                let name = start.name.as_str();
-                if let Some((_, seen)) = parent.children_seen.iter_mut().find(|(n, _)| n == name) {
+                if let Some((_, seen)) = parent
+                    .children_seen
+                    .iter_mut()
+                    .find(|(name, _)| *name == element)
+                {
                     *seen = seen.saturating_add(1);
                     *seen
                 } else {
-                    parent.children_seen.push((start.name.clone(), 1));
+                    parent.children_seen.push((element.clone(), 1));
                     1
                 }
             }
             None => 1,
         };
         self.frames.push(Frame {
-            element: start.name.clone(),
+            element,
             xsi_type: start.xsi_type().map(str::to_owned),
             offset,
             ordinal,
@@ -865,7 +887,10 @@ impl<'a> XmlReader<'a> {
             .enumerate()
             .filter_map(|(at, (key, _))| {
                 let (prefix, local) = key.split_once(':')?;
-                if matches!(prefix, "xsi" | "xmlns" | "xml") {
+                if USUAL_PREFIXES
+                    .iter()
+                    .any(|usual| usual.strip_suffix(':') == Some(prefix))
+                {
                     return None;
                 }
                 let own = start
@@ -960,9 +985,12 @@ impl<'a> XmlReader<'a> {
                             "element nesting exceeds the {MAX_DEPTH}-level limit"
                         )));
                     }
-                    let mut start = to_start_tag(&e)?;
-                    self.name_schema_instance(&mut start);
-                    self.open(&start, at);
+                    let (mut start, foreign) = to_start_tag(&e)?;
+                    if foreign {
+                        self.name_schema_instance(&mut start);
+                    }
+                    let element = self.name_at(at, e.name().as_ref().len(), &start.name);
+                    self.open(element, &start, at);
                     return Ok(XmlEvent::Start(start));
                 }
                 Event::End(_) => {
@@ -1054,22 +1082,26 @@ impl<'a> XmlReader<'a> {
     }
 }
 
-fn to_start_tag(e: &BytesStart<'_>) -> Result<StartTag, XmlError> {
+/// The start tag `e`, and whether an attribute of it carries a prefix other
+/// than the usual ones, which may stand for the schema instance namespace.
+fn to_start_tag(e: &BytesStart<'_>) -> Result<(StartTag, bool), XmlError> {
     // Element names drop their namespace prefix so child dispatch ignores a
     // document's prefix convention; attribute keys keep theirs for `xsi:type`.
     let qname = e.name();
     let raw = qname.as_ref();
     let name = raw.rsplit(':').next().unwrap_or(raw).to_string();
     let mut attrs = Vec::new();
+    let mut foreign = false;
     for a in e.attributes() {
         let a = a.map_err(|e| XmlError::parse_source("reading a start-tag attribute", e))?;
         let k = a.key.as_ref().to_owned();
+        foreign |= k.contains(':') && !USUAL_PREFIXES.iter().any(|usual| k.starts_with(usual));
         let v = quick_xml::escape::unescape(a.value.as_ref())
             .map_err(|e| XmlError::parse_source("unescaping an attribute value", e))?
             .into_owned();
         attrs.push((k, v));
     }
-    Ok(StartTag { name, attrs })
+    Ok((StartTag { name, attrs }, foreign))
 }
 
 /// Deserialize a value from an openEHR canonical-XML document.
@@ -1318,7 +1350,31 @@ mod real_lexical_tests;
 
 #[cfg(test)]
 mod sibling_ordinal_tests {
+    use std::borrow::Cow;
+
     use super::{XmlEvent, XmlReader};
+
+    /// An open element keeps its name as the document holds it, prefix, empty
+    /// element, attributes and multi-byte text before it included, with no copy.
+    #[test]
+    fn an_open_element_borrows_its_name() {
+        let xml = "<?xml version=\"1.0\"?>\n<v1:a xmlns:v1=\"urn:x\">é<!-- b --><b k=\"1\"/>\n<v1:c\n/><![CDATA[<d>]]><d>e</d></v1:a>";
+        let mut reader = XmlReader::new(xml);
+        let mut names = Vec::new();
+        loop {
+            match reader.read().expect("well-formed") {
+                XmlEvent::Start(start) => {
+                    let frame = reader.frames.last().expect("the element is open");
+                    assert!(matches!(frame.element, Cow::Borrowed(_)), "{}", start.name);
+                    assert_eq!(frame.element, start.name);
+                    names.push(start.name);
+                }
+                XmlEvent::Eof => break,
+                _ => {}
+            }
+        }
+        assert_eq!(names, ["a", "b", "c", "d"]);
+    }
 
     /// The path of each element as the reader opens it.
     fn opened_paths(xml: &str) -> Vec<String> {
