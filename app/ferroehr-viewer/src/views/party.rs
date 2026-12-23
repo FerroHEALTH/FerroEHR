@@ -178,7 +178,7 @@ fn bounded(status: Option<&str>, text: &str) -> String {
 
 /// The text of `value`; an identifier, which has its own list, has none, and
 /// a value that is no text or number is named by its class.
-fn value_text(value: &DataValue) -> Option<String> {
+pub(crate) fn value_text(value: &DataValue) -> Option<String> {
     let text = match value {
         DataValue::DvIdentifier(_) => return None,
         DataValue::DvText(text) => text_of(text).to_owned(),

@@ -64,6 +64,11 @@ After a run, **Export CSV** and **Export JSON** save every row of that run, from
 the builder, the AQL page and a stored query's **Run** tab. The JSON is the
 result set as the CDR answered it. The CSV (RFC 4180) has the column names in
 its first line; text a spreadsheet would run as a formula gets a `'` in front.
+A column that holds a whole quantity, count, proportion, ordinal or scale is
+written as the record pages write it, with its bound and its unit (`< 5 mg/L`).
+Any other whole value is its JSON. A column that selects the magnitude alone
+holds that number and no bound: select the whole value, or its
+`magnitude_status` too, to keep it.
 
 An export holds every row or none. It runs the query again without a page, and
 a CDR refuses a query of more rows than `record.query.max_result_rows` (10,000
