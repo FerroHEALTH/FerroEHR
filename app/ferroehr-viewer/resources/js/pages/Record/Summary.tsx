@@ -168,6 +168,7 @@ export default function RecordSummary({
                 details: row.onset ? [onset(row.onset)] : [],
             })),
     );
+    const { noDirections } = useViewerMessages().medication;
     const medication = mapPart(summary.medication, (rows) =>
         rows
             .filter((order) => isActiveOrder(order, now))
@@ -175,7 +176,9 @@ export default function RecordSummary({
             .map((row) => ({
                 composition: row.composition,
                 title: row.medication,
-                details: [row.directions, row.route].filter((detail): detail is string => detail !== null),
+                details: [row.directions ?? noDirections, row.route].filter(
+                    (detail): detail is string => detail !== null,
+                ),
             })),
     );
     return (

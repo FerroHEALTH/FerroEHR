@@ -1192,6 +1192,7 @@ probes_hospital() {
   hospital_ehr_launch
   hospital_viewer_records
   hospital_viewer_extensions
+  hospital_viewer_values
   hospital_log
   hospital_pixm
 
@@ -1896,6 +1897,85 @@ hospital_viewer_extensions() {
   assert_eq yes "$([[ -n "$uid" ]] && echo yes || echo no)" "the access log lists a record"
   h_viewer_page "/patients/$eva/access-log/$(jq -rn --arg u "$uid" '$u|@uri')"
   h_viewer_whole Record/AccessLogEntry "one record of the access log"
+  probe_done
+}
+
+# Commits `body` into the EHR `ehr` as Dr. Smit; records its version uid as
+# HV_<name>.
+h_commit_values() {
+  local name="$1" ehr="$2" body="$3"
+  h_call 1 p:carla POST "/ehr/$ehr/composition" "$(h_composed p:carla "$body")" TREAT
+  h_assert_code 201 "the composition $name: $(jq -c '[.message, .validationErrors] | tostring[0:300]' <<<"$H_BODY" 2>/dev/null)"
+  hv_set "$name" "$(h_version)"
+}
+
+# The laboratory result `name` of the results page h_viewer_page read: its
+# bound, its value, its units and its text.
+h_viewer_result() {
+  local name="$1"
+  jq -r --arg n "$name" '.props.results.value[] | select(.name == $n) | "\(.bound) \(.value) \(.units) \(.text)"' \
+    <<<"$H_BODY" 2>/dev/null
+}
+
+# The recorded values on the viewer's record pages (#8171): a result below its
+# limit of detection keeps its bound (RM 1.2.0 DV_QUANTIFIED.magnitude_status),
+# a result that is a text is that text, and an absent one is its null flavour
+# (ELEMENT.null_flavour), on the results, the summary and the document the
+# reading view reads.
+hospital_viewer_values() {
+  probe "P-HOSP-VIEWER-VALUES" "$PROBE_WORKING" "server" "#8171" \
+    "the viewer shows the bound of a result and of a vital sign, a result that is a text and why one is absent"
+  local ehr file template lab vitals
+  ehr="$(hv ehr_objecting)"
+  for file in crates/openehr-its/tests/fixtures/sdk/laborbefund.opt corpus/templates/ckm/vital-signs.opt; do
+    h_call 1 admin POST /definition/template/adl1.4 "@$file" "" application/xml
+    [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template $file"
+  done
+  lab="$(h_example Laborbefund | jq -c '
+    def text($v): {_type:"DV_TEXT",value:$v};
+    def result($name; $is): .items |= map(
+      if .archetype_node_id == "at0024" then .value = text($name)
+      elif .archetype_node_id == "at0001" then del(.value, .null_flavour) + $is
+      else . end);
+    .content[].data.events[].data.items |= [.[]
+      | if .archetype_node_id == "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1" then
+          result("Synthetic bounded"; {value:{_type:"DV_QUANTITY",magnitude_status:"<",magnitude:5,units:"mg/L"}}),
+          result("Synthetic text"; {value:text("Positive")}),
+          result("Synthetic absent"; {null_flavour:{_type:"DV_CODED_TEXT",value:"no information",
+            defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:"271"}}})
+        else . end]')"
+  h_commit_values c_values_lab "$ehr" "$lab"
+  # The medium example holds every vital sign of the template; a body
+  # temperature below what the thermometer reads.
+  template="$(curl -s -u "$BASIC" -H 'Accept: application/json' \
+    "$H1$HB/definition/template/adl1.4/Vital%20signs/example?detail_level=medium")"
+  vitals="$(jq -c '(.content[] | select(.archetype_node_id == "openEHR-EHR-OBSERVATION.body_temperature.v2")
+      | .data.events[]) |= (.time.value = "2026-01-05T08:00:00Z"
+      | (.data.items[] | select(.archetype_node_id == "at0004") | .value)
+        = {_type:"DV_QUANTITY",magnitude_status:"<",magnitude:35,units:"Cel"})' <<<"$template")"
+  h_commit_values c_values_vitals "$ehr" "$vitals"
+
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr/results"
+  assert_eq "200 Record/Results" "$H_CODE $(h_viewer_prop .component)" "the results page"
+  assert_eq "< 5 mg/L null" "$(h_viewer_result "Synthetic bounded")" "the bounded result"
+  assert_eq "null null null Positive" "$(h_viewer_result "Synthetic text")" "the text result"
+  assert_eq "null null null no information" "$(h_viewer_result "Synthetic absent")" "the absent result"
+  h_viewer_page "/patients/$ehr"
+  assert_eq "< 35 Cel" "$(h_viewer_prop '.props.summary.vitals.value[] | select(.vital == "temperature") | "\(.bound) \(.value) \(.units)"')" \
+    "the temperature on the summary"
+  h_viewer_page "/patients/$ehr/compositions/$(hv c_values_lab)"
+  assert_eq "200 Record/Composition" "$H_CODE $(h_viewer_prop .component)" "the lab report's page"
+  assert_eq "< 5 mg/L, Positive, no information" "$(h_viewer_prop '.props.composition.value.document | fromjson
+    | [.. | objects | select(.archetype_node_id == "at0001" and ._type == "ELEMENT" and .name.value == "Messwert")
+      | if .null_flavour then .null_flavour.value
+        elif .value.magnitude_status then "\(.value.magnitude_status) \(.value.magnitude) \(.value.units)"
+        else .value.value end] | join(", ")')" "the values the reading view reads"
+  echo "      the results, the summary and the reading view keep the bound, the text and the null flavour"
   h_viewer_leave
   probe_done
 }

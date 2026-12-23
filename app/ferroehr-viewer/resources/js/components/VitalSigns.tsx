@@ -16,28 +16,22 @@ import { Link } from '@inertiajs/react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
-import { flagOf } from '@/lib/clinical';
+import { flagOf, writtenValue } from '@/lib/clinical';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { Part, Reading } from '@/types/view';
 
-/** A magnitude as the page's language writes it, or the text as it is when it is no number. */
-function useMagnitude(): (value: string | null) => string {
-    const { number } = useFormat();
-    return (value) => {
-        if (value === null) return '';
-        const magnitude = Number(value);
-        return Number.isFinite(magnitude) ? number(magnitude) : value;
-    };
-}
-
 /** One vital sign of the strip: its name, its value with its units and its flag. */
 function Tile({ reading }: Readonly<{ reading: Reading }>) {
     const t = useViewerMessages().summary;
-    const magnitude = useMagnitude();
+    const { number } = useFormat();
     const flag = flagOf(reading);
+    // A value the record does not give is a dash, so that a diastolic pressure never stands alone.
+    const first = writtenValue(reading, number) || '-';
     const value =
-        reading.second === null ? magnitude(reading.value) : `${magnitude(reading.value)}/${magnitude(reading.second)}`;
+        reading.second === null
+            ? first
+            : `${first}/${writtenValue({ value: reading.second, bound: reading.secondBound }, number)}`;
     // NOTE: openEHR-EHR-OBSERVATION.pulse_oximetry.v1 records SpO₂ as a percent DV_PROPORTION.
     const units = reading.vital === 'spo2' ? '%' : reading.units;
     return (
@@ -58,8 +52,7 @@ function Tile({ reading }: Readonly<{ reading: Reading }>) {
  */
 export function VitalSigns({ ehrId, vitals, now }: Readonly<{ ehrId: string; vitals: Part<Reading[]>; now: string }>) {
     const t = useViewerMessages().summary;
-    const { recent } = useFormat();
-    const magnitude = useMagnitude();
+    const { number, recent } = useFormat();
     if (vitals.state === 'failed') {
         return (
             <Card className="min-w-0">
@@ -80,7 +73,7 @@ export function VitalSigns({ ehrId, vitals, now }: Readonly<{ ehrId: string; vit
         .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
     const description = [
         latest ? recent(latest, now) : null,
-        news2?.value ? fill(t.news2, { score: magnitude(news2.value) }) : null,
+        news2?.value ? fill(t.news2, { score: writtenValue(news2, number) }) : null,
     ].filter((part): part is string => part !== null);
     return (
         <Card className="min-w-0">

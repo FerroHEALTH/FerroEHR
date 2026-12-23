@@ -83,6 +83,9 @@ is typed the way your language writes it: `7.5` in English, `7,5` in Dutch. A co
 shows as "fewer than 10", and so does a count the CDR withholds under its
 own small-cell threshold.
 
+A result stored with a bound counts only when the bound puts it above the
+value: "< 150" does not count as above 100, and "> 100" does.
+
 A problem and a result are counted with one AQL count over the EHRs, which
 **Show the AQL** shows and **Save as stored query** saves. An EHR holds no
 date of birth, so an age is counted through the CDR's cohort query over its

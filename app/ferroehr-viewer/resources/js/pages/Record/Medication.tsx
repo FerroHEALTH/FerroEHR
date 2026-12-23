@@ -54,7 +54,7 @@ export default function RecordMedication({ ehrId, record, cut, orders, now }: Re
             id: 'directions',
             header: t.directions,
             meta: { phone: 'under' },
-            cell: ({ row }) => row.original.directions ?? '',
+            cell: ({ row }) => row.original.directions ?? t.noDirections,
         },
         {
             id: 'route',
