@@ -21,7 +21,7 @@ use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::composition::composition::Composition;
 use uuid::Uuid;
 
-use crate::cdr::{Cdr, CdrError, Credential};
+use crate::cdr::{Cdr, CdrError, Credential, text};
 
 /// The id of one version of a composition, `{uuid}::{system}::{tree}`
 /// (openEHR BASE 1.2.0, `OBJECT_VERSION_ID`), the address of a composition
@@ -194,12 +194,11 @@ impl Cdr {
         request
             .header("accept", format.media_type())
             .map_err(|source: ClientError| CdrError::Call { source })?;
-        let answer = self
-            .answer(&self.api, request, credential, StatusCode::OK)
-            .await?;
-        String::from_utf8(answer.body().to_vec())
-            .ok()
-            .ok_or(CdrError::Shape)
+        text(
+            &self
+                .answer(&self.api, request, credential, StatusCode::OK)
+                .await?,
+        )
     }
 }
 

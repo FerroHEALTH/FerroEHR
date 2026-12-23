@@ -37,15 +37,12 @@ export const care: typeof en.care = {
     providerLine: 'De organisatie onder wier zorg de relatie valt.',
     searchProvider: 'Zoek een organisatie',
     unnamed: 'Geen naam',
-    noMatch: 'Geen partij gevonden.',
-    searchFailed: 'Het CDR beantwoordde de zoekvraag niet ({status}).',
-    searchFailedPlain: 'Het CDR beantwoordde de zoekvraag niet.',
     chooseRole: 'Kies een rol',
     rolesReading: 'De zorgrollen worden gelezen…',
     rolesUnread: 'Het CDR geeft geen zorgrollen, dus alleen de algemene rol wordt aangeboden.',
     from: 'Van',
     until: 'Tot en met',
-    untilLine: 'Leeg laat de periode open.',
+    untilLine: 'Leeg laat het einde over aan het toegangsbeleid.',
     errors: {
         carer: 'Kies een zorgverlener.',
         carerSelf: 'De zorgverlener is het subject van dit dossier.',
@@ -53,9 +50,21 @@ export const care: typeof en.care = {
         provider: 'Kies een zorgaanbieder.',
         from: 'Geef de eerste dag.',
         until: 'De laatste dag ligt voor de eerste.',
+        untilNeeded: 'Het toegangsbeleid vraagt om een laatste dag in deze rol.',
+        untilRefused: 'Het toegangsbeleid staat deze rol niet zo lang toe. Kies een eerdere laatste dag.',
     } as Record<string, string>,
     refusals: {
         '403': 'Met uw rol mag u geen zorgrelaties aan dit dossier toevoegen.',
         '422': 'Het toegangsbeleid accepteert deze relatie niet.',
     } as Record<string, string>,
+};
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    care: 'Zorg',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    careAdded: 'Het CDR heeft de zorgrelatie toegevoegd.',
 };

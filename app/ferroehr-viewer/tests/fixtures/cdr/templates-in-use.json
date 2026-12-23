@@ -1,0 +1,4 @@
+{
+  "columns": [{ "name": "#0", "path": "c/archetype_details/template_id/value" }],
+  "rows": [["Example vital signs.v1"], ["Example laboratory report.v2"]]
+}

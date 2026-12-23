@@ -21,6 +21,7 @@ use openehr_its::rest::generated::query::ResultSet;
 use openehr_its::rest::stored_query::{QualifiedQueryName, QueryVersion};
 use uuid::Uuid;
 
+use crate::cdr::patients::Patient;
 use crate::cdr::query::parameters;
 use crate::cdr::{Cdr, Credential};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -222,7 +223,11 @@ fn ehr_ids(set: &ResultSet) -> Vec<Uuid> {
 
 /// The patients `ids` name, each read from the CDR's patient list; the
 /// first read that fails fails the whole part.
-async fn named(cdr: &Cdr, credential: &Credential, ids: Vec<Uuid>) -> Part<Vec<Named>> {
+pub(crate) async fn named<P: From<Patient>>(
+    cdr: &Cdr,
+    credential: &Credential,
+    ids: Vec<Uuid>,
+) -> Part<Vec<P>> {
     let reads: Vec<_> = stream::iter(ids)
         .map(|id| async move { cdr.record(credential, id).await })
         .buffered(AT_ONCE)
@@ -231,7 +236,7 @@ async fn named(cdr: &Cdr, credential: &Credential, ids: Vec<Uuid>) -> Part<Vec<N
     let mut people = Vec::new();
     for read in reads {
         match read {
-            Ok(Some(patient)) => people.push(Named::from(patient)),
+            Ok(Some(patient)) => people.push(P::from(patient)),
             Ok(None) => {}
             Err(error) => {
                 return Part::of(

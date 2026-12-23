@@ -19,14 +19,14 @@ use laravel::validation::invalid;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use uuid::Uuid;
 
-use crate::cdr::parties::{Listed, Narrowing, PartyKind, parts};
+use crate::cdr::parties::{PartyKind, parts};
 use crate::cdr::party_edit::edited;
 use crate::cdr::party_write::{Field, PartOf, Referred, Unwritable, Written, new_party};
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::party::read;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
-use crate::views::party_form::{Choice, Draft, PartyForm};
+use crate::views::party_form::{Draft, PartyForm};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -36,9 +36,6 @@ pub fn routes(route: &mut Router) {
     route.get("/parties/{uid}/edit", edit);
     route.put("/parties/{uid}", update);
 }
-
-/// The most parties "part of" chooses among, of each kind.
-const MOST_CHOICES: u16 = 100;
 
 /// What the form posts for a party that is part of none.
 ///
@@ -120,48 +117,17 @@ impl PartyInput {
     }
 }
 
-/// The parties of `kind` "part of" chooses among.
-async fn choices(cdr: &Cdr, credential: &Credential, kind: PartyKind) -> Part<Vec<Choice>> {
-    let narrowing = Narrowing {
-        kind: Some(kind),
-        ..Narrowing::default()
-    };
-    let (query, parameters) = narrowing.page(0, MOST_CHOICES);
-    let read = cdr
-        .query(credential, &query, &parameters)
-        .await
-        .and_then(|set| Listed::of(&set));
-    Part::of("party choices", read, Choice::of)
-}
-
-/// The form with the choices of "part of" and `draft`.
-async fn form(
-    cdr: &Cdr,
-    credential: &Credential,
-    uid: Option<Uuid>,
-    draft: Option<Part<Draft>>,
-) -> Page {
-    let (organisations, persons) = futures::future::join(
-        choices(cdr, credential, PartyKind::Organisation),
-        choices(cdr, credential, PartyKind::Person),
-    )
-    .await;
+/// `GET /parties/new`: the form of a new party.
+pub async fn new() -> Page {
     let form = PartyForm {
-        uid: uid.map(|uid| uid.to_string()),
-        draft,
-        organisations,
-        persons,
+        uid: None,
+        draft: None,
     };
     inertia::render("PartyForm", props! { form => form })
 }
 
-/// `GET /parties/new`: the form of a new party.
-pub async fn new(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
-    form(&cdr, &credential, None, None).await
-}
-
-/// `draft` with the name of the party it is part of, which the choices need
-/// not hold. A name the CDR does not answer leaves the form its id.
+/// `draft` with the name of the party it is part of. A name the CDR does not
+/// answer leaves the form without it.
 async fn named(cdr: &Cdr, credential: &Credential, mut draft: Draft) -> Draft {
     let ids: BTreeSet<String> = draft.part_of.iter().cloned().collect();
     match cdr.party_names(credential, &ids).await {
@@ -184,7 +150,11 @@ pub async fn edit(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<
         },
         Err(failure) => Part::Failed { failure },
     };
-    form(&cdr, &credential, Some(uid), Some(draft)).await
+    let form = PartyForm {
+        uid: Some(uid.to_string()),
+        draft: Some(draft),
+    };
+    inertia::render("PartyForm", props! { form => form })
 }
 
 /// `POST /parties/new`: creates the party, then writes "part of" into it,

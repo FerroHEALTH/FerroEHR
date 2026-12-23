@@ -101,16 +101,19 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.sha || github.ref }}
 
-      # The comparison with a published chart is this workflow's own revision,
-      # so a recovery dispatched from main for a tag cut before the script
-      # existed still compares with it; on a release both revisions are the tag.
-      - name: Check out this workflow's comparison script
+      # The two scripts a recovery needs from this workflow's own revision: a
+      # recovery dispatched from main packages the tree of an older tag, whose
+      # own scripts may lack them or be what failed (#8094). On a release both
+      # revisions are the tag.
+      - name: Check out this workflow's release scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
           path: lane
-          sparse-checkout: scripts/release/chart-published.sh
+          sparse-checkout: |
+            scripts/release/chart-annotations.sh
+            scripts/release/chart-published.sh
           sparse-checkout-cone-mode: false
 
       # The same helm the golden renders are pinned to, from the same file. The
@@ -282,19 +285,11 @@ jobs:
             exit 1
           fi
 
-      # THE prerelease rule, one definition (#2775/#2776): any `-` suffix (owner
-      # sign-off 2026-07-31).
-      - id: kind
-        if: inputs.release-tag != ''
-        uses: ./.github/actions/release-kind # zizmor: ignore[self-repository] actionlint 1.7.12 refuses the $/ form (rhysd/actionlint#711)
-        with:
-          tag: ${{ inputs.release-tag }}
-
       # Everything about this package that is a fact about A RELEASE rather than
       # about the chart, injected here rather than committed (#2107, #2779):
       #
-      #   * `artifacthub.io/changes` (+ containsSecurityUpdates) from CHANGELOG.md,
-      #     so there is one changelog rather than two;
+      #   * `artifacthub.io/changes` (+ containsSecurityUpdates) from the changelog
+      #     or its fragments, so there is one changelog rather than two;
       #   * `artifacthub.io/prerelease` for an `-rc`-style tag;
       #   * the `artifacthub.io/images` TAGS, which `helm package --app-version`
       #     does not touch — it sets the appVersion field and nothing else, so
@@ -304,37 +299,17 @@ jobs:
       # It runs AFTER `deploy/helm/validate.sh` on purpose: the golden renders
       # are byte-compared against the COMMITTED chart, and a rewritten Chart.yaml
       # would read as chart drift.
+      #
+      # The script says where the changes of a release, a pre-release and a
+      # publish between releases come from. The release plan runs it too
+      # (scripts/release/plan.sh), so a failure here is found before the tag.
       - name: Inject the release's Artifact Hub annotations
         env:
           APP: ${{ steps.chart.outputs.effective }}
-          IS_RELEASE_CUT: ${{ inputs.release-tag != '' }}
-          IS_PRERELEASE: ${{ steps.kind.outputs.is-prerelease }}
+          MODE: ${{ inputs.release-tag != '' && 'release' || 'between' }}
         run: |
           set -euo pipefail
-          # A release publishes that release's section. A dispatch between
-          # releases publishes what is currently unreleased: [Unreleased] with
-          # every changelog.d/ fragment folded in, as the next cut writes it
-          # (scripts/release/changelog.sh --preview). When that is EMPTY (the
-          # recover-a-failed-tag-publish case, twice live: 6.0.13 and 6.0.14),
-          # it falls back to the packaged appVersion's own released section,
-          # which is what the chart being recovered ships.
-          if [ "$IS_RELEASE_CUT" = "true" ]; then
-            section="$APP"
-          else
-            bash scripts/release/changelog.sh --preview > "${RUNNER_TEMP}/CHANGELOG.md"
-            export CHANGELOG="${RUNNER_TEMP}/CHANGELOG.md"
-            if awk '/^## \[Unreleased\]/{f=1;next} /^## \[/{exit} f && (/^- /||/^### /){found=1} END{exit !found}' "$CHANGELOG"; then
-              section="Unreleased"
-            else
-              echo "Unreleased is empty — falling back to the ${APP} section (tag-publish recovery)"
-              section="$APP"
-            fi
-          fi
-          bash deploy/helm/artifacthub-changes.sh "$section" --inject
-          bash deploy/helm/release-facts.sh "$APP"
-          if [ "$IS_PRERELEASE" = "true" ]; then
-            printf '  artifacthub.io/prerelease: "true"\n' >> "$CHART_DIR/Chart.yaml"
-          fi
+          bash lane/scripts/release/chart-annotations.sh "$MODE" "$APP"
           echo "--- annotations as packaged ---"
           sed -n '/^annotations:/,$p' "$CHART_DIR/Chart.yaml"
 

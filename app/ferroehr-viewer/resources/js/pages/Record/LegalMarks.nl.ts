@@ -5,7 +5,7 @@ import type * as en from './LegalMarks.en';
 
 /** The words of `pages/Record/LegalMarks.tsx` in Dutch. */
 export const legalMarks: typeof en.legalMarks = {
-    tab: 'Juridische markeringen',
+    tab: 'Juridisch',
     title: 'Juridische markeringen',
     line: 'De vier markeringen die de wet een bewaarplaats naast de inhoud laat bijhouden. Elke wijziging wacht op een bevestiging.',
     restriction: 'Beperking van de verwerking',
@@ -74,4 +74,18 @@ export const legalMarks: typeof en.legalMarks = {
     noAnchor: 'Niet vastgelegd',
     ehrHold: 'Blokkade op heel het EHR',
     objectsHeld: 'Geblokkeerde objecten',
+};
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    legalMarks: 'Juridische markeringen',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
+    compositionReleased: 'Het CDR heeft de compositie vrijgegeven aan de persoon.',
+    objectionRecorded: 'Het CDR heeft het bezwaar vastgelegd.',
+    restrictionLifted: 'Het CDR heeft de beperking opgeheven.',
+    restrictionPlaced: 'Het CDR heeft de beperking ingesteld.',
 };

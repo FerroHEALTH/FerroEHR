@@ -45,3 +45,17 @@ export const build = {
     copied: 'The AQL is copied.',
     notRun: 'Pick a template and run the query to see its rows.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    build: 'Build',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        build: typeof build;
+    }
+    interface PageNav {
+        build: string;
+    }
+}

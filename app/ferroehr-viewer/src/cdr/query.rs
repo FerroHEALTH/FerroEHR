@@ -13,34 +13,68 @@ use std::collections::BTreeMap;
 use http::Method;
 use openehr_its::rest::client::{ClientError, Request};
 use openehr_its::rest::generated::query::{AdhocQueryExecute, QueryParameters, ResultSet};
+use uuid::Uuid;
 
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The body of an ad hoc query: its AQL and the values of its parameters.
 #[derive(serde::Serialize)]
-struct Adhoc<'a, K> {
+struct Adhoc<'a> {
     q: &'a str,
-    query_parameters: &'a BTreeMap<K, String>,
+    query_parameters: &'a BTreeMap<&'a str, String>,
+}
+
+/// The header that runs a query within a single EHR (ITS-REST 1.1.0
+/// `docs/query/Request.md`, "About the `ehr_id` parameter").
+pub(super) const EHR: &str = "openehr-ehr-id";
+
+/// Whose data a query of the viewer's own reads.
+///
+/// Every caller says which, since the CDR reads a query that names no EHR
+/// as one over the population, and leaves out of it each EHR whose
+/// `EHR_STATUS.is_queryable` is false, whatever its `WHERE` clause says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// Every EHR the user may read and the population holds.
+    Population,
+    /// This EHR alone: the request names it, and the query compares it as
+    /// `$ehr_id`.
+    Record(Uuid),
 }
 
 impl Cdr {
-    /// Runs `aql` with `parameters` and answers its result set.
+    /// Runs `aql` over `scope` with `parameters` and answers its result set;
+    /// a query over one record gets `$ehr_id` from its scope.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
     /// of the call.
-    pub async fn query<K: serde::Serialize>(
+    // NOTE: ITS-REST 1.1.0 docs/query/Request.md: `ehr_id` "SHOULD be supplied by clients when
+    // executing single EHR queries" and "MUST NOT be supplied for 'population queries'".
+    pub async fn query<K: AsRef<str> + Ord>(
         &self,
         credential: &Credential,
+        scope: Scope,
         aql: &str,
         parameters: &BTreeMap<K, String>,
     ) -> Result<ResultSet, CdrError> {
+        let mut compared: BTreeMap<&str, String> = parameters
+            .iter()
+            .map(|(name, value)| (name.as_ref(), value.clone()))
+            .collect();
         let mut request = Request::new(Method::POST, String::from("/query/aql"));
+        if let Scope::Record(ehr_id) = scope {
+            let ehr_id = ehr_id.to_string();
+            request
+                .header(EHR, &ehr_id)
+                .map_err(|source: ClientError| CdrError::Call { source })?;
+            compared.insert("ehr_id", ehr_id);
+        }
         request
             .json_body(
                 &Adhoc {
                     q: aql,
-                    query_parameters: parameters,
+                    query_parameters: &compared,
                 },
                 None,
             )

@@ -45,3 +45,8 @@ export const dashboard: typeof en.dashboard = {
     serverRestApi: 'ITS-REST',
     up: 'In de lucht',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    dashboard: 'Overzicht',
+};

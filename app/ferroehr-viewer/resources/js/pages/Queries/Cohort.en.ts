@@ -37,5 +37,20 @@ export const cohort = {
     errors: {
         count: 'Add between one and eight criteria.',
         invalid: 'Fill this in.',
+        decimal: 'Enter a number such as 7.5, with a decimal point and no commas.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    cohort: 'Cohort',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        cohort: typeof cohort;
+    }
+    interface PageNav {
+        cohort: string;
+    }
+}

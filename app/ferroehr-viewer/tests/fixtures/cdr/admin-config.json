@@ -1,0 +1,4 @@
+{
+  "api": { "system_id": "cdr.example.org" },
+  "deployment": { "profile": "sandbox" }
+}

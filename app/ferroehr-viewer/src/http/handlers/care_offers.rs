@@ -8,22 +8,16 @@
 //! the CDR writes each search to its access log. No term or name reaches a
 //! log line here.
 
-use std::collections::BTreeMap;
-
 use axum::extract::Path;
-use futures::future::try_join_all;
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::cdr::care::subject_of;
-use crate::cdr::parties::{Listed, Narrowing, PartyKind};
-use crate::cdr::{Cdr, CdrError, Credential, Failure};
-use crate::views::parties::Row;
+use crate::cdr::parties::{Listed, PartyKind};
+use crate::cdr::{Cdr, CdrError, Credential};
+use crate::http::handlers::party_offers::{Offers, found};
 use crate::views::user::Signed;
-
-/// The most parties of one kind a search offers.
-const MOST_OFFERED: u16 = 8;
 
 /// The routes of this module, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
@@ -70,56 +64,22 @@ impl std::fmt::Debug for OfferQuery {
     }
 }
 
-/// The parties a search found, or how it failed.
-#[derive(Debug, Serialize)]
-pub struct Offers {
-    /// The parties, each kind newest first.
-    parties: Vec<Row>,
-    /// How the search failed, when it did.
-    failure: Option<Failure>,
-}
-
-/// The parties `sought` whose name or identifier `term` matches, with their
-/// roles' names and without the subject of the record `ehr_id`.
+/// The parties `sought` whose name holds `term` or whose identifier it is,
+/// without the subject of the record `ehr_id`.
 async fn find(
     cdr: &Cdr,
     credential: &Credential,
     ehr_id: Uuid,
     term: &str,
     sought: Sought,
-) -> Result<Vec<Row>, CdrError> {
+) -> Result<Vec<Listed>, CdrError> {
     let subject = match sought {
         Sought::Carer => subject_of(&cdr.ehr_status(credential, ehr_id).await?),
         Sought::Provider => None,
     };
-    let reads = sought.kinds().iter().map(|kind| async move {
-        let narrowing = Narrowing {
-            term: Some(term.to_owned()),
-            kind: Some(*kind),
-            related: false,
-        };
-        let (aql, parameters) = narrowing.page(0, MOST_OFFERED);
-        Listed::of(&cdr.query(credential, &aql, &parameters).await?)
-    });
-    let found: Vec<Listed> = try_join_all(reads)
-        .await?
-        .into_iter()
-        .flatten()
-        .filter(|party| subject.as_ref().is_none_or(|subject| !subject.names(party)))
-        .collect();
-    // NOTE: our own design, a role's name only describes an offer, so an offer stands without it.
-    let names = match cdr.role_names(credential, &found).await {
-        Ok(names) => names,
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(read = "role names", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            BTreeMap::new()
-        }
-    };
-    Ok(found
-        .into_iter()
-        .map(|party| Row::of(party, &names))
-        .collect())
+    let mut found = found(cdr, credential, term, sought.kinds()).await?;
+    found.retain(|party| subject.as_ref().is_none_or(|subject| !subject.names(party)));
+    Ok(found)
 }
 
 /// `POST /patients/{ehr_id}/care/offers`: the parties of the sought kinds
@@ -131,20 +91,6 @@ pub async fn offers(
     Path(ehr_id): Path<Uuid>,
     Valid(query): Valid<OfferQuery>,
 ) -> Json<Offers> {
-    Json(
-        match find(&cdr, &credential, ehr_id, query.q.trim(), query.sought).await {
-            Ok(parties) => Offers {
-                parties,
-                failure: None,
-            },
-            Err(error) => {
-                let failure = error.failure();
-                tracing::warn!(read = "party offers", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-                Offers {
-                    parties: Vec::new(),
-                    failure: Some(failure),
-                }
-            }
-        },
-    )
+    let found = find(&cdr, &credential, ehr_id, &query.q, query.sought).await;
+    Json(Offers::of(&cdr, &credential, found).await)
 }

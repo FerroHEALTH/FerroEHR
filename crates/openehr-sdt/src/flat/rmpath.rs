@@ -169,22 +169,73 @@ pub(crate) fn fallback_allowed(table: &NameFallback, seg: &PathSegment) -> bool 
         .is_some_and(|uniform| uniform.as_ref() == seg.predicate.name_value.as_ref())
 }
 
+/// Per step of each child's relative path, the names its same-identity
+/// siblings constrain, for a step that constrains none; empty for any other.
+pub(crate) type ClaimedNames = Vec<Vec<String>>;
+
+/// The [`ClaimedNames`] of every path of `children`, index-aligned: two steps
+/// are siblings when the steps before them, their attribute and their
+/// `archetype_node_id` are equal.
+pub(crate) fn claimed_names(children: &[Vec<PathSegment>]) -> Vec<ClaimedNames> {
+    let named: Vec<(&[PathSegment], &PathSegment, &String)> = children
+        .iter()
+        .flat_map(|segs| {
+            segs.iter().enumerate().filter_map(|(i, seg)| {
+                let name = seg.predicate.name_value.as_ref()?;
+                seg.predicate.archetype_node_id.as_ref()?;
+                Some((segs.get(..i)?, seg, name))
+            })
+        })
+        .collect();
+    let claimed = |before: &[PathSegment], seg: &PathSegment| {
+        let mut out: Vec<String> = Vec::new();
+        if seg.predicate.name_value.is_some() || seg.predicate.archetype_node_id.is_none() {
+            return out;
+        }
+        for (prefix, sibling, name) in &named {
+            if *prefix == before
+                && sibling.attribute == seg.attribute
+                && sibling.predicate.archetype_node_id == seg.predicate.archetype_node_id
+                && !out.contains(name)
+            {
+                out.push((*name).clone());
+            }
+        }
+        out
+    };
+    children
+        .iter()
+        .map(|segs| {
+            segs.iter()
+                .enumerate()
+                .map(|(i, seg)| claimed(segs.get(..i).unwrap_or_default(), seg))
+                .collect()
+        })
+        .collect()
+}
+
 /// [`navigate`] with the id-only name fallback of [`select_children_matched`]
 /// per step, as `table` permits, so a renamed instance node stays addressable.
+///
+/// A step whose siblings claim names (`claimed`, one entry per step) leaves
+/// out the instances that carry one, which stand under those siblings.
 pub(crate) fn navigate_matched<'a, I: Instance<'a>>(
     roots: &[I],
     segs: &[PathSegment],
     table: &NameFallback,
+    claimed: &[Vec<String>],
 ) -> Vec<I> {
     let mut current: Vec<I> = roots.to_vec();
-    for seg in segs {
+    for (i, seg) in segs.iter().enumerate() {
         let allow = fallback_allowed(table, seg);
+        let names = claimed.get(i).map_or_default(Vec::as_slice);
+        let select = |node: I| match names {
+            [] => select_children_matched(node, seg, allow),
+            names => select_children_excluding_names(node, seg, names),
+        };
         current = match current.as_slice() {
-            [one] => select_children_matched(*one, seg, allow),
-            many => many
-                .iter()
-                .flat_map(|n| select_children_matched(*n, seg, allow))
-                .collect(),
+            [one] => select(*one),
+            many => many.iter().flat_map(|n| select(*n)).collect(),
         };
     }
     current
@@ -201,8 +252,9 @@ pub(crate) fn resolve_matched<'a, I: Instance<'a>>(
     rm: I,
     segs: &[PathSegment],
     table: &NameFallback,
+    claimed: &[Vec<String>],
 ) -> Vec<I> {
-    navigate_matched(&[rm], segs, table)
+    navigate_matched(&[rm], segs, table, claimed)
 }
 
 #[cfg(test)]
@@ -316,7 +368,7 @@ mod tests {
             resolve(&rm, &segs).is_empty(),
             "the strict match locates nothing"
         );
-        let found = resolve_matched(&rm, &segs, &table);
+        let found = resolve_matched(&rm, &segs, &table, &[]);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0]["value"], "hit");
     }
@@ -342,7 +394,7 @@ mod tests {
         });
         let segs = parse("/content[openEHR-EHR-SECTION.adhoc.v1,'Reporting']/items[at0001]/value");
         assert!(
-            resolve_matched(&rm, &segs, &table).is_empty(),
+            resolve_matched(&rm, &segs, &table, &[]).is_empty(),
             "a name-differentiated sibling never widens to the bare node id"
         );
     }
@@ -361,7 +413,10 @@ mod tests {
             "items": [{"archetype_node_id": "at0001", "name": {"value": "Other"},
                        "value": {"_type": "DV_TEXT", "value": "x"}}]
         });
-        assert_eq!(resolve_matched(&rm, &segs, &table), Vec::<&Value>::new());
+        assert_eq!(
+            resolve_matched(&rm, &segs, &table, &[]),
+            Vec::<&Value>::new()
+        );
     }
 
     #[test]

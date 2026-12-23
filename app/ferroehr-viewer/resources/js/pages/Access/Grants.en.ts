@@ -42,8 +42,6 @@ export const grants = {
     giveLine: 'The CDR writes the role for the party to the access policy, and it applies to the next request.',
     giveTo: 'To',
     giveSearch: 'Search by name or identifier',
-    giveNoMatch: 'No party matches.',
-    giveSearchFailed: 'The CDR did not search the parties ({status}).',
     giveRoleLabel: 'Role',
     giveFrom: 'From',
     giveUntil: 'Until',
@@ -57,3 +55,22 @@ export const grants = {
     giveUntilError: 'The last day comes on or after the first.',
     giveReasonError: 'Write the reason as plain text without double quotes.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    grants: 'Roles and grants',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    grantGiven: 'The CDR gave the role.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        grants: typeof grants;
+    }
+    interface PageNav {
+        grants: string;
+    }
+}

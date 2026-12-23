@@ -11,6 +11,9 @@ const PAGES: [string, string][] = [
     ['parties', '/parties'],
     ['party', '/parties/1f00aa00-0000-4000-8000-000000000002'],
     ['party-details', '/parties/1f00aa00-0000-4000-8000-000000000002/details'],
+    ['templates', '/templates'],
+    ['template-web', '/templates/Example%20vital%20signs.v1/web'],
+    ['template-compositions', '/templates/Example%20vital%20signs.v1/compositions'],
     ['stored-queries', '/queries/stored'],
     ['stored-query', '/queries/stored/org.example.vitals::latest_blood_pressure'],
     ['stored-query-versions', '/queries/stored/org.example.vitals::latest_blood_pressure/versions'],
@@ -79,9 +82,9 @@ async function check(page: Page, path: string, name: string) {
     await page.goto(path);
     await page.waitForLoadState('networkidle');
     await expect(page.locator('table').first()).toBeVisible();
-    await page.screenshot({ path: `screens/tables/${name}.png` });
+    await page.screenshot({ path: `screens/tables/${name}.png`, animations: 'disabled' });
     await scrollToTheCorner(page);
-    await page.screenshot({ path: `screens/tables/${name}-scrolled.png` });
+    await page.screenshot({ path: `screens/tables/${name}-scrolled.png`, animations: 'disabled' });
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     expect.soft(wide, 'the page is no wider than its screen').toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
     expect.soft(await lost(page)).toEqual([]);

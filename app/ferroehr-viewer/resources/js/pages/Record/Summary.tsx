@@ -21,6 +21,7 @@ import {
 import { Head, Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { VitalSigns } from '@/components/VitalSigns';
@@ -45,6 +46,7 @@ type Summary = {
     medication: Part<Order[]>;
     allergies: Part<Item[]>;
     vitals: Part<Reading[]>;
+    cut: { problems: boolean; medication: boolean; allergies: boolean };
 };
 
 /** The most entries a rail card shows; the rest are a click on its All link away. */
@@ -60,7 +62,15 @@ function Rail({
     none,
     line,
     all,
-}: Readonly<{ title: string; part: Part<Item[]>; none: string; line?: string; all?: All }>) {
+    cut,
+}: Readonly<{
+    title: string;
+    part: Part<Item[]>;
+    none: string;
+    line?: string;
+    all?: All;
+    cut: Part<unknown[]> | null;
+}>) {
     const t = useViewerMessages().summary;
     let body: ReactNode;
     if (part.state === 'failed') body = <FailureNote failure={part.failure} />;
@@ -97,7 +107,10 @@ function Rail({
                     </CardAction>
                 ) : null}
             </CardHeader>
-            <CardContent>{body}</CardContent>
+            <CardContent className="flex flex-col gap-3">
+                {body}
+                <CutNote cut={cut?.state === 'read'} count={cut?.state === 'read' ? cut.value.length : 0} />
+            </CardContent>
         </Card>
     );
 }
@@ -133,16 +146,20 @@ export default function RecordSummary({
     const orderRows = summary.medication.state === 'read' ? summary.medication.value : [];
     const activeProblems = problemRows.filter(isActiveProblem).length;
     const activeOrders = orderRows.filter((order) => isActiveOrder(order, now)).length;
-    const problemCount = number(problemRows.length);
-    const orderCount = number(orderRows.length);
+    // A count stands on the link only when the list was read whole.
+    const counted = (part: Part<unknown[]>, cut: boolean, words: string) =>
+        part.state === 'read' && !cut ? fill(words, { count: number(part.value.length) }) : null;
     const problemLine =
-        problemRows.length > 0
+        problemRows.length > 0 && !summary.cut.problems
             ? fill(t.problemsLine, {
                   active: number(activeProblems),
                   resolved: number(problemRows.length - activeProblems),
               })
             : undefined;
-    const orderLine = orderRows.length > 0 ? fill(t.medicationLine, { active: number(activeOrders) }) : undefined;
+    const orderLine =
+        orderRows.length > 0 && !summary.cut.medication
+            ? fill(t.medicationLine, { active: number(activeOrders) })
+            : undefined;
     const problems = mapPart(summary.problems, (rows) =>
         rows
             .filter(isActiveProblem)
@@ -251,26 +268,37 @@ export default function RecordSummary({
                         <Rail
                             title={t.problems}
                             part={problems}
-                            none={t.noProblems}
+                            none={problemRows.length > 0 ? t.noActiveProblems : t.noProblems}
+                            cut={summary.cut.problems ? summary.problems : null}
                             line={problemLine}
                             all={{
                                 href: recordHref(ehrId, 'problems'),
-                                text: fill(t.all, { count: problemCount }),
-                                label: fill(t.allProblems, { count: problemCount }),
+                                text: counted(summary.problems, summary.cut.problems, t.all) ?? t.allPlain,
+                                label:
+                                    counted(summary.problems, summary.cut.problems, t.allProblems) ??
+                                    `${t.allPlain}: ${t.problems}`,
                             }}
                         />
                         <Rail
                             title={t.medication}
                             part={medication}
-                            none={t.noMedication}
+                            none={orderRows.length > 0 ? t.noActiveMedication : t.noMedication}
+                            cut={summary.cut.medication ? summary.medication : null}
                             line={orderLine}
                             all={{
                                 href: recordHref(ehrId, 'medication'),
-                                text: fill(t.all, { count: orderCount }),
-                                label: fill(t.allMedication, { count: orderCount }),
+                                text: counted(summary.medication, summary.cut.medication, t.all) ?? t.allPlain,
+                                label:
+                                    counted(summary.medication, summary.cut.medication, t.allMedication) ??
+                                    `${t.allPlain}: ${t.medication}`,
                             }}
                         />
-                        <Rail title={t.allergies} part={summary.allergies} none={t.noAllergies} />
+                        <Rail
+                            title={t.allergies}
+                            part={summary.allergies}
+                            none={t.noAllergies}
+                            cut={summary.cut.allergies ? summary.allergies : null}
+                        />
                     </aside>
                 </div>
             </div>

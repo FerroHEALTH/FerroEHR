@@ -22,7 +22,8 @@ export const partyForm = {
     addressPlaceholder: 'Building, floor',
     partOf: 'Part of',
     performer: 'Performed by',
-    none: 'None',
+    searchPartOf: 'Search an organisation by name or identifier',
+    searchPerformer: 'Search who performs it by name or identifier',
     unnamed: 'No name',
     create: 'Create party',
     save: 'Save version {version}',
@@ -32,9 +33,32 @@ export const partyForm = {
         nameLength: 'A name holds at most 200 characters.',
         kind: 'Choose the kind of party.',
         fixed: 'This page cannot change it for this party.',
-        partOf: 'Choose the party from the list.',
-        performer: 'A role names the person who performs it.',
+        partOf: 'Choose the party from what a search finds.',
+        performer: 'A role names who performs it.',
         version: 'Reload the form to edit the latest version.',
         stale: 'Someone saved a newer version since you opened the form. Reload it to edit that version.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    editParty: 'Edit',
+    newParty: 'New party',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    partOfRefused: 'The CDR created the party but refused its part of. Choose it again here.',
+    partyCreated: 'The CDR created the party.',
+    partySaved: 'The CDR saved the new version of the party.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        partyForm: typeof partyForm;
+    }
+    interface PageNav {
+        editParty: string;
+        newParty: string;
+    }
+}

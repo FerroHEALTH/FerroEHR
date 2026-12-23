@@ -429,6 +429,11 @@ check_chart_unpublished() {
   echo "chart ${ver} is unpublished — the chart leg can ship it"
 }
 
+# The chart leg annotates the chart with this release's changes, image tags and
+# pre-release mark. It runs after everything else is published, so a chart that
+# cannot be annotated is found here, over a copy of the tree (#8094).
+check_chart_annotations() { bash scripts/release/chart-annotations.sh check "$VERSION"; }
+
 check_statement_version() { bash scripts/checks/statement-version.sh; }
 
 check_citation() {
@@ -507,6 +512,7 @@ check_notes_size The release notes fit GitHub's release body limit
 check_notes_content The release notes carry the CRA user information and the support period
 check_chart_appversion The committed chart release facts are coherent
 check_chart_unpublished The chart version is not already published
+check_chart_annotations The chart takes this release's changes, image tags and pre-release mark
 check_statement_version The ferroehr party statement's product version matches the workspace
 check_citation CITATION.cff version matches the workspace version
 check_zenodo .zenodo.json is in sync with CITATION.cff

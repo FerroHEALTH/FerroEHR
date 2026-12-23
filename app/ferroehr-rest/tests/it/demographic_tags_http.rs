@@ -143,6 +143,35 @@ async fn container_and_version_tag_collections_are_disjoint() {
     assert!(keys(&body).is_empty(), "version collection cleared");
 }
 
+/// The demographic list has the same `ETag` and honours `If-Match` as the EHR
+/// one does (ITS-REST overview §"If-Match and accidental overwrites"), and the
+/// container's list and the version's have a state each.
+#[tokio::test]
+async fn a_party_tag_put_over_a_list_that_changed_is_refused() {
+    let (_pg, app) = common::app(common::api_config(false)).await;
+    let ovid = create_person(&app).await;
+    let vo = vo_of(&ovid).to_owned();
+    let uri = format!("{BASE}/demographic/person/{vo}/tags");
+    let (status, h, _body) = send(&app, common::req("GET", uri.clone()).build()).await;
+    assert_eq!(status, StatusCode::OK);
+    let read = h.get(header::ETAG).expect("the list has an ETag").clone();
+
+    let write = |key: &str| {
+        common::req("PUT", uri.clone())
+            .header(header::IF_MATCH, read.clone())
+            .json(json!([{ "key": key }]).to_string())
+            .build()
+    };
+    let (status, _) = put_tags(&app, &ovid, json!([{ "key": "of-the-version" }])).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _h, body) = send(&app, write("first")).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, _h, body) = send(&app, write("second")).await;
+    assert_eq!(status, StatusCode::PRECONDITION_FAILED, "{body}");
+    let (_status, body) = get_tags(&app, "person", &vo).await;
+    assert_eq!(keys(&body), vec!["first"]);
+}
+
 // ── the tags GET/DELETE gate the addressed target ────────────────────────────
 
 #[tokio::test]

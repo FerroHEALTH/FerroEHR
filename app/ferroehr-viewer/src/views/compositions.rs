@@ -38,16 +38,16 @@ impl fmt::Debug for Row {
     }
 }
 
+/// The version number the version id `uid` ends in.
+// NOTE: openEHR BASE 1.2.0, OBJECT_VERSION_ID: the version tree id is the third `::` part; a
+// uid of another form draws no version.
+pub(crate) fn version_of(uid: &str) -> Option<u32> {
+    uid.rsplit("::").next()?.split('.').next()?.parse().ok()
+}
+
 impl From<Listed> for Row {
     fn from(listed: Listed) -> Self {
-        // NOTE: openEHR BASE 1.2.0, OBJECT_VERSION_ID: the version tree id is the
-        // third `::` part; a uid of another form draws no version.
-        let version = listed
-            .uid
-            .as_deref()
-            .and_then(|uid| uid.rsplit("::").next())
-            .and_then(|tree| tree.split('.').next())
-            .and_then(|number| number.parse().ok());
+        let version = listed.uid.as_deref().and_then(version_of);
         Self {
             uid: listed.uid,
             name: listed.name,

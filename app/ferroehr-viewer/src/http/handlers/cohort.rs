@@ -15,8 +15,11 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::cdr::dashboard::EHRS;
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, Credential};
+use crate::preferences::Locale;
 use crate::views::cohort::{Counted, Criterion, counting};
+use crate::views::number::read;
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
@@ -104,16 +107,20 @@ fn filled(value: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The criterion `input` posts, or the code of what it lacks.
-fn criterion(input: &CriterionInput) -> Result<Criterion, &'static str> {
+/// A field of a criterion that is refused, with the code of why.
+type Refused = (&'static str, &'static str);
+
+/// The criterion `input` posts, its number typed as `locale` writes it.
+fn criterion(input: &CriterionInput, locale: Locale) -> Result<Criterion, Refused> {
+    let invalid = |field| (field, "invalid");
     match input.kind {
         Kind::Problem => {
-            let code = filled(input.code.as_deref()).ok_or("code")?;
+            let code = filled(input.code.as_deref()).ok_or(invalid("code"))?;
             // NOTE: SNOMED CT Technical Implementation Guide 6.1: a concept id is 6 to 18 digits.
             let digits =
                 code.len() >= 6 && code.len() <= 18 && code.bytes().all(|b| b.is_ascii_digit());
             if !digits {
-                return Err("code");
+                return Err(invalid("code"));
             }
             Ok(Criterion::Problem {
                 code,
@@ -121,15 +128,14 @@ fn criterion(input: &CriterionInput) -> Result<Criterion, &'static str> {
             })
         }
         Kind::Result => {
-            let analyte = filled(input.analyte.as_deref()).ok_or("analyte")?;
-            let above = filled(input.above.as_deref())
-                .filter(|above| above.parse::<serde_json::Number>().is_ok())
-                .ok_or("above")?;
-            let unit = filled(input.unit.as_deref()).ok_or("unit")?;
+            let analyte = filled(input.analyte.as_deref()).ok_or(invalid("analyte"))?;
+            let above = filled(input.above.as_deref()).ok_or(invalid("above"))?;
+            let above = read(&above, locale).ok_or(("above", "decimal"))?;
+            let unit = filled(input.unit.as_deref()).ok_or(invalid("unit"))?;
             let days = input
                 .days
                 .filter(|days| (1..=LONGEST).contains(days))
-                .ok_or("days")?;
+                .ok_or(invalid("days"))?;
             Ok(Criterion::Result {
                 analyte,
                 above,
@@ -138,7 +144,10 @@ fn criterion(input: &CriterionInput) -> Result<Criterion, &'static str> {
             })
         }
         Kind::Age => {
-            let years = input.years.filter(|years| *years <= 130).ok_or("years")?;
+            let years = input
+                .years
+                .filter(|years| *years <= 130)
+                .ok_or(invalid("years"))?;
             Ok(Criterion::Age { years })
         }
     }
@@ -157,9 +166,14 @@ fn since(days: u16) -> String {
 }
 
 /// The cohort page for `criteria`, with the count after each.
-async fn page(cdr: &Cdr, credential: &Credential, criteria: Vec<Criterion>) -> Page {
+async fn page(
+    cdr: &Cdr,
+    credential: &Credential,
+    criteria: Vec<Criterion>,
+    locale: Locale,
+) -> Page {
     let none = BTreeMap::<&str, String>::new();
-    let total = cdr.count(credential, EHRS, &none);
+    let total = cdr.count(credential, Scope::Population, EHRS, &none);
     let steps = futures::future::join_all((1..=criteria.len()).map(|end| {
         let written = counting(criteria.get(..end).unwrap_or_default(), &since);
         async move { cdr.cohort_count(credential, &written).await }
@@ -172,6 +186,10 @@ async fn page(cdr: &Cdr, credential: &Credential, criteria: Vec<Criterion>) -> P
         .collect();
     let whole = counting(&criteria, &since);
     let aql = (!criteria.is_empty()).then_some(whole.aql);
+    let criteria: Vec<Criterion> = criteria
+        .into_iter()
+        .map(|criterion| criterion.shown(locale))
+        .collect();
     inertia::render(
         "Queries/Cohort",
         props! {
@@ -184,8 +202,8 @@ async fn page(cdr: &Cdr, credential: &Credential, criteria: Vec<Criterion>) -> P
 }
 
 /// `GET /queries/cohort`: the empty form and the EHRs the CDR holds.
-pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
-    page(&cdr, &credential, Vec::new()).await
+pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed, locale: Locale) -> Page {
+    page(&cdr, &credential, Vec::new(), locale).await
 }
 
 /// `POST /queries/cohort`: counts the EHRs after each posted criterion.
@@ -196,14 +214,15 @@ pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
 pub async fn count(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
+    locale: Locale,
     Valid(input): Valid<CountInput>,
 ) -> laravel::Result<Page> {
     let mut criteria = Vec::with_capacity(input.criteria.len());
     for (index, posted) in input.criteria.iter().enumerate() {
-        match criterion(posted) {
+        match criterion(posted, locale) {
             Ok(criterion) => criteria.push(criterion),
-            Err(field) => invalid!(format!("criteria.{index}.{field}") => "invalid"),
+            Err((field, code)) => invalid!(format!("criteria.{index}.{field}") => code),
         }
     }
-    Ok(page(&cdr, &credential, criteria).await)
+    Ok(page(&cdr, &credential, criteria, locale).await)
 }

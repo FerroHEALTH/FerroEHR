@@ -32,7 +32,16 @@ import { SaveQueryDialog } from '@/components/SaveQueryDialog';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { CohortCounted, CohortCriterion, Part } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** What one step of a cohort counted (`views::cohort::Counted`). */
+type CohortCounted = { kind: 'exactly'; n: number } | { kind: 'fewerThan'; n: number };
+
+/** One criterion of a cohort (`views::cohort::Criterion`). */
+type CohortCriterion =
+    | { kind: 'problem'; code: string; subtypes: boolean }
+    | { kind: 'result'; analyte: string; above: string; unit: string; days: number }
+    | { kind: 'age'; years: number };
 
 /** The page's props (`handlers::cohort::show` and `handlers::cohort::count`). */
 type Props = {
@@ -135,7 +144,10 @@ function CriterionRow({
 }>) {
     const t = useViewerMessages().cohort;
     const id = (field: string) => `criterion-${String(index)}-${field}`;
-    const error = (field: string) => (errors[`criteria.${String(index)}.${field}`] ? t.errors.invalid : undefined);
+    const error = (field: string) => {
+        const code = errors[`criteria.${String(index)}.${field}`];
+        return code ? (t.errors[code] ?? t.errors.invalid) : undefined;
+    };
     const text = (field: keyof Draft, label: string, className = 'min-w-24 flex-1', mono = false) => (
         <Labelled id={id(field)} label={label} error={error(field)} className={className}>
             <Input

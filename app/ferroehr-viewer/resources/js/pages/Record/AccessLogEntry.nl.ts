@@ -36,3 +36,8 @@ export const accessLogEntry: typeof en.accessLogEntry = {
         'De vermelding van {recorded} is op {removed} verwijderd, toen haar bewaartermijn afliep. Het log houdt haar plaats.',
     removalGrounds: 'Gronden',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    accessLogEntry: 'Vermelding',
+};
