@@ -14,7 +14,9 @@ export const results: typeof en.results = {
     range: '{low} tot {high}',
     chart: 'Uitslagen in de tijd',
     result: 'Uitslag',
+    normal: 'Referentiebereik',
     upper: 'Bovengrens referentiebereik',
+    lower: 'Ondergrens referentiebereik',
     summary: '{count} uitslagen van {name} van {first} tot {last}, de laatste {value} {units}.',
     undrawn: {
         one: '{count} uitslag met een grens zoals < 5, een andere eenheid of geen getal staat alleen in de tabel.',

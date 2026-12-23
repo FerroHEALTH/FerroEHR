@@ -292,8 +292,8 @@ the record's laboratory results
 (`openEHR-EHR-CLUSTER.laboratory_test_analyte.v1` inside
 `openEHR-EHR-OBSERVATION.laboratory_test_result.v1`), newest first, with one
 AQL query. The analytes are listed with their latest value and flag; pick one
-to see its results over time with the upper end of its normal range as a
-dashed line, and a table of each result with its time, value, flag and
+to see its results over time, each at its own moment, with the normal range as
+a band (a dashed line where it has one limit), and a table of each result with its time, value, flag and
 receiving laboratory. Units are written by their UCUM print symbol, as on the
 Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries

@@ -34,6 +34,6 @@ export function chartOf(ran: StoredRan): ResultChart | null {
             for (const { name, column } of numeric) point[name] = row[column] as number;
             return point;
         })
-        .sort((a, b) => String(a[x]).localeCompare(String(b[x])));
+        .sort((a, b) => Date.parse(String(a[x])) - Date.parse(String(b[x])));
     return { x, series: numeric.map(({ name }) => name), points };
 }

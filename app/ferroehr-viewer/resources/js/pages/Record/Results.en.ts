@@ -12,7 +12,9 @@ export const results = {
     range: '{low} to {high}',
     chart: 'Results over time',
     result: 'Result',
+    normal: 'Reference range',
     upper: 'Upper reference limit',
+    lower: 'Lower reference limit',
     summary: '{count} results of {name} from {first} to {last}, the latest {value} {units}.',
     undrawn: {
         one: '{count} result with a bound such as < 5, another unit or no number is in the table only.',

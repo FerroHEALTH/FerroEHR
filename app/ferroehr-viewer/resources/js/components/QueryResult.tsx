@@ -83,7 +83,7 @@ export function QueryResult({
 }>) {
     const t = useViewerMessages().query;
     const locale = useLocale();
-    const { number } = useFormat();
+    const { number, dayMonth, moment } = useFormat();
     const [view, setView] = useState('table');
     const ran = run?.state === 'read' ? run.value : null;
     const named = patients?.state === 'read' ? patients.value : [];
@@ -100,7 +100,7 @@ export function QueryResult({
                 xKey={chart.x}
                 series={chart.series.map((key) => ({ key, label: key }))}
                 summary={fill(t.chartSummary, { rows: number(chart.points.length), x: chart.x })}
-                formatX={(value) => new Date(value).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}
+                timeAxis={{ tick: dayMonth, point: moment }}
             />
         );
     else
