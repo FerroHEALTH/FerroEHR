@@ -70,6 +70,7 @@ pub fn web(route: &mut Router) {
         handlers::marks::routes(route);
         handlers::parties::routes(route);
         handlers::party::routes(route);
+        handlers::party_commits::routes(route);
         handlers::party_form::routes(route);
         handlers::patients::routes(route);
         handlers::preferences::routes(route);

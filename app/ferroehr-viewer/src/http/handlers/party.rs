@@ -126,7 +126,7 @@ async fn reached(
     let on = cdr_day();
     let counts = futures::future::try_join_all(teams.into_iter().map(|team| async move {
         let memberships = cdr.memberships(credential, team).await?;
-        Ok::<_, CdrError>((team.to_owned(), members(&memberships, on)))
+        Ok::<_, CdrError>((team.to_owned(), members(&memberships, on).len()))
     }));
     let (parties, counts) =
         futures::future::try_join(cdr.parties_of(credential, &ids), counts).await?;

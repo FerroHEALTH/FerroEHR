@@ -67,7 +67,7 @@ pub struct Rows {
 
 impl Rows {
     /// `aql` over these rows alone.
-    fn of(self, aql: &str) -> String {
+    pub(crate) fn of(self, aql: &str) -> String {
         format!("{aql} LIMIT {} OFFSET {}", self.limit, self.offset)
     }
 }

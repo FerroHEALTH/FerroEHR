@@ -58,6 +58,18 @@ export const party = {
     heldDirectly: 'This party itself',
     noCare: 'No care relationship you may read reaches this party today.',
     noMoreCare: 'No more care relationships.',
+    contributions: 'Contributions',
+    contributionsCaption: 'The changes to compositions by this party and its members',
+    contributionsLine:
+        'Changes to compositions that this party and its members of today committed. Deletions and changes to the EHR status, the directory and the access settings are not listed.',
+    contributionsLogged: 'Your view of this list is logged for each record on it.',
+    committed: 'Committed',
+    change: 'Change',
+    changedComposition: '{name}, version {version}',
+    days: 'Days',
+    lastWeek: 'The last week',
+    noContributions: 'No change to a composition you may read on {days}.',
+    noMoreContributions: 'No more changes on these days.',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

@@ -27,6 +27,7 @@ use crate::views::composition::Revision;
 use crate::views::part::Part;
 use crate::views::parties::last_of;
 use crate::views::party_care::CareList;
+use crate::views::party_commits::Contributions;
 use crate::views::patients::Window;
 
 /// What every tab of a party page shows above it.
@@ -159,6 +160,8 @@ pub enum Tab {
     Details,
     /// The records it cares for.
     Care,
+    /// The changes its members committed.
+    Contributions,
 }
 
 /// A party page.
@@ -175,6 +178,8 @@ pub struct PartyPage {
     pub details: Option<Details>,
     /// The care relationships that reach the party, on their tab.
     pub care: Option<Part<CareList>>,
+    /// The changes the party's members committed, on their tab.
+    pub contributions: Option<Contributions>,
 }
 
 impl PartyPage {
@@ -187,6 +192,7 @@ impl PartyPage {
             relationships: None,
             details: None,
             care: None,
+            contributions: None,
         }
     }
 }

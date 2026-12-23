@@ -40,6 +40,7 @@ pub mod launch;
 pub mod marks;
 pub mod parties;
 pub mod party;
+pub mod party_commits;
 pub mod party_form;
 pub mod party_offers;
 pub mod patients;

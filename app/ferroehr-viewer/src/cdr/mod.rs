@@ -38,6 +38,7 @@ pub mod integrity;
 pub mod marks;
 pub mod parties;
 pub mod party;
+pub mod party_commits;
 pub mod party_edit;
 pub mod party_name;
 pub mod party_write;

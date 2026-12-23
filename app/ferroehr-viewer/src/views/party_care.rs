@@ -102,10 +102,10 @@ pub fn team_of(relationship: &PartyRelationship) -> Option<&str> {
     }
 }
 
-/// How many `PERSON`s are the source of one of `memberships` that holds on
+/// The `PERSON`s that are the source of one of `memberships` that holds on
 /// the day `on`.
 #[must_use]
-pub fn members(memberships: &[PartyRelationship], on: Date) -> usize {
+pub fn members(memberships: &[PartyRelationship], on: Date) -> BTreeSet<&str> {
     memberships
         .iter()
         .filter(|membership| {
@@ -113,8 +113,7 @@ pub fn members(memberships: &[PartyRelationship], on: Date) -> usize {
                 && state_on(membership, on) == State::Live
         })
         .map(source_of)
-        .collect::<BTreeSet<_>>()
-        .len()
+        .collect()
 }
 
 impl Row {

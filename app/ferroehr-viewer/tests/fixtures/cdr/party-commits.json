@@ -1,0 +1,57 @@
+[
+  {
+    "by": "1f00aa00-0000-4000-8000-000000000003",
+    "row": [
+      "2026-12-18T09:42:00Z",
+      "Dr Pat Example",
+      "creation",
+      "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+      "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e30::example.cdr::1",
+      "Vital signs"
+    ]
+  },
+  {
+    "by": "7a00bb00-0000-4000-8000-000000000002",
+    "row": [
+      "2026-12-18T07:15:00Z",
+      "Lee Sample",
+      "creation",
+      "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+      "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e31::example.cdr::1",
+      "Nursing note"
+    ]
+  },
+  {
+    "by": "7a00bb00-0000-4000-8000-000000000003",
+    "row": [
+      "2026-12-17T21:40:00Z",
+      "Alexandra Wilhelmina Testperson-van den Voorbeeld tot Nieuwerkerk-Example",
+      "amendment",
+      "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+      "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e32::example.cdr::3",
+      "Admission note of the internal medicine and geriatric assessment department"
+    ]
+  },
+  {
+    "by": "1f00aa00-0000-4000-8000-000000000003",
+    "row": [
+      "2026-12-16T18:32:00Z",
+      "Dr Pat Example",
+      "modification",
+      "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+      "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e33::example.cdr::2",
+      "Medication order"
+    ]
+  },
+  {
+    "by": "7a00bb00-0000-4000-8000-000000000010",
+    "row": [
+      "2026-12-16T12:00:00Z",
+      "A former member",
+      "creation",
+      "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+      "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e34::example.cdr::1",
+      "Nursing note"
+    ]
+  }
+]

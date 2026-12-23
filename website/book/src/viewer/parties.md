@@ -97,6 +97,18 @@ or through a team, with that team's members. A patient's identifier is masked
 with **Reveal**. The CDR writes an access-log entry for each patient on the
 page.
 
+**Contributions** (`/parties/{uid}/contributions`) lists the changes to
+compositions the party and its members committed, newest first: when, by whom,
+and the version of the composition, which opens it. You pick the days; without
+a choice it shows the last week. The members are the persons whose membership
+holds today, so a change of a former member is not in the list. It is one AQL
+query over `VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c` that compares
+`v/commit_audit/committer/external_ref/id/value` with the party and its
+members, a page at a time. A deletion holds no composition, and the EHR status,
+the directory and the access settings are no compositions, so their changes are
+not in the list; the page says so. The CDR leaves out the records you may not
+read and writes an access-log entry for each record on the page.
+
 ## A new party and editing one
 
 **New party** above the list opens `/parties/new`. Choose the kind, then

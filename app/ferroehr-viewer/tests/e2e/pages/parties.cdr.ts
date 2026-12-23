@@ -106,6 +106,28 @@ export const answers: Answer[] = [
             });
         },
     ),
+    // Every version a party committed, a former member's among them only when the query names it.
+    aql(
+        'of the changes a set of parties committed',
+        (q) =>
+            q.includes('v[ALL_VERSIONS] CONTAINS COMPOSITION c WHERE v/commit_audit/committer/external_ref/id/value'),
+        (asked) => {
+            const { from = '', until = '', ...committers } = asked.aql?.parameters ?? {};
+            const held = read<{ by: string; row: (string | null)[] }[]>('party-commits.json').filter(
+                ({ by, row }) =>
+                    Object.values(committers).includes(by) &&
+                    Date.parse(row[0] ?? '') >= Date.parse(from) &&
+                    Date.parse(row[0] ?? '') < Date.parse(until),
+            );
+            return json({
+                columns: ['time', 'committer', 'change', 'ehr', 'version', 'name'].map((name) => ({ name })),
+                rows: windowed(
+                    asked.aql?.q ?? '',
+                    held.map(({ row }) => row),
+                ),
+            });
+        },
+    ),
     // A DISTINCT query serves no care relationship; the fixture holds none.
     aql(
         'of the relationships the parties of a page are the source of',

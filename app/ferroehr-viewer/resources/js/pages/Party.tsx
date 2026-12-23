@@ -35,6 +35,7 @@ import type { ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { PartyCare, type CareList } from '@/components/PartyCare';
+import { PartyContributions, type Contributions } from '@/components/PartyContributions';
 import { useViewerMessages } from '@/lang';
 import { fill, initials } from '@/lib/format';
 import { partyHref, revealIdentifier } from '@/lib/party';
@@ -90,11 +91,12 @@ type Details = {
 
 /** The page's props (`views::party::PartyPage`). */
 type PartyProps = {
-    tab: 'relationships' | 'details' | 'care';
+    tab: 'relationships' | 'details' | 'care' | 'contributions';
     header: Part<Header>;
     relationships: Part<RelationshipList> | null;
     details: Details | null;
     care: Part<CareList> | null;
+    contributions: Contributions | null;
 };
 
 /** A column: its title, whether it holds short values on one line, and whether a phone writes it under the first cell. */
@@ -379,12 +381,29 @@ export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
                             href: partyHref(header.uid, 'care'),
                             isActive: party.tab === 'care',
                         },
+                        {
+                            title: t.contributions,
+                            href: partyHref(header.uid, 'contributions'),
+                            isActive: party.tab === 'contributions',
+                        },
                     ]}
                 />
                 {party.relationships ? <Relationships uid={header.uid} part={party.relationships} /> : null}
                 {party.details ? <DetailsTab details={party.details} person={header.kind === 'PERSON'} /> : null}
                 {party.care ? <PartyCare uid={header.uid} kind={header.kind} part={party.care} /> : null}
-                <LoggedNote>{party.tab === 'care' ? t.careLogged : t.logged}</LoggedNote>
+                {party.contributions ? (
+                    <PartyContributions uid={header.uid} contributions={party.contributions} />
+                ) : null}
+                <LoggedNote>
+                    {
+                        {
+                            care: t.careLogged,
+                            contributions: t.contributionsLogged,
+                            details: t.logged,
+                            relationships: t.logged,
+                        }[party.tab]
+                    }
+                </LoggedNote>
             </div>
         </>
     );

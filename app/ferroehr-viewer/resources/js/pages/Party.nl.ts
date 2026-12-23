@@ -60,6 +60,18 @@ export const party: typeof en.party = {
     heldDirectly: 'Deze partij zelf',
     noCare: 'Geen zorgrelatie die u mag lezen bereikt deze partij vandaag.',
     noMoreCare: 'Geen zorgrelaties meer.',
+    contributions: 'Bijdragen',
+    contributionsCaption: 'De wijzigingen van composities door deze partij en haar leden',
+    contributionsLine:
+        'Wijzigingen van composities die deze partij en haar leden van vandaag hebben vastgelegd. Verwijderingen en wijzigingen van de EHR-status, de mappen en de toegangsinstellingen staan er niet bij.',
+    contributionsLogged: 'Uw inzage van deze lijst wordt gelogd voor elk dossier erop.',
+    committed: 'Vastgelegd',
+    change: 'Wijziging',
+    changedComposition: '{name}, versie {version}',
+    days: 'Dagen',
+    lastWeek: 'De laatste week',
+    noContributions: 'Geen wijziging van een compositie die u mag lezen op {days}.',
+    noMoreContributions: 'Geen wijzigingen meer op deze dagen.',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */
