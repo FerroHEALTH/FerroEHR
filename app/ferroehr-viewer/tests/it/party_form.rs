@@ -116,12 +116,10 @@ async fn the_new_party_form_opens_empty() {
 
 /// The kinds of party the search asks the CDR for, for `sought`, each asked
 /// with the term.
-async fn kinds_asked(sought: &str) -> Vec<&'static str> {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    answers(&viewer, "Acme", &[0])
-        .await
-        .expect("the CDR answers");
+async fn kinds_asked(sought: &str) -> Result<Vec<&'static str>, Box<dyn Error>> {
+    let viewer = Viewer::start().await?;
+    let (session, _) = viewer.sign_in().await?;
+    answers(&viewer, "Acme", &[0]).await?;
     let offers = viewer
         .app
         .post("/parties/offers")
@@ -132,7 +130,7 @@ async fn kinds_asked(sought: &str) -> Vec<&'static str> {
     offers.assert_json_path("parties.0.name", "Acme Hospital");
     offers.assert_json_path("failure", serde_json::Value::Null);
     let asked = viewer.cdr.received_requests().await.unwrap_or_default();
-    ["PERSON", "ORGANISATION", "GROUP", "AGENT", "ROLE", "PARTY"]
+    let kinds = ["PERSON", "ORGANISATION", "GROUP", "AGENT", "ROLE", "PARTY"]
         .into_iter()
         .filter(|kind| {
             let root = format!("{kind} p ");
@@ -140,7 +138,8 @@ async fn kinds_asked(sought: &str) -> Vec<&'static str> {
                 .iter()
                 .any(|request| String::from_utf8_lossy(&request.body).contains(&root))
         })
-        .collect()
+        .collect();
+    Ok(kinds)
 }
 
 /// A role is performed by an actor of any kind and never by a role (RM
@@ -148,10 +147,13 @@ async fn kinds_asked(sought: &str) -> Vec<&'static str> {
 #[tokio::test]
 async fn a_search_offers_the_kinds_that_fit() {
     assert_eq!(
-        kinds_asked("actor").await,
+        kinds_asked("actor").await.expect("an answer"),
         ["PERSON", "ORGANISATION", "GROUP", "AGENT"]
     );
-    assert_eq!(kinds_asked("organisation").await, ["ORGANISATION"]);
+    assert_eq!(
+        kinds_asked("organisation").await.expect("an answer"),
+        ["ORGANISATION"]
+    );
 }
 
 #[tokio::test]
