@@ -3,6 +3,8 @@
 
 //! The viewer app: its configuration, middleware, routes and services.
 
+use std::process::ExitCode;
+
 use ferrohealth_server::console_page;
 use ferrohealth_session::clock::Clock;
 use ferrohealth_session::routes::{SessionLayer, SignIn};
@@ -24,6 +26,7 @@ use crate::http::middleware::content_security_policy::ContentSecurityPolicy;
 use crate::http::middleware::handle_inertia_requests::{HandleInertiaRequests, NOTICE};
 use crate::http::middleware::privacy_headers::privacy_headers;
 use crate::launch::Launcher;
+use crate::log::{self, request_line};
 use crate::routes;
 use crate::sign_in::{self, Offer, ViewerPages};
 
@@ -48,6 +51,19 @@ pub fn boot() -> Result<ApplicationBuilder, Error> {
         cdr,
         settings.launch,
     ))
+}
+
+/// Runs the app of `builder` over the viewer's own log.
+///
+/// # Errors
+/// Returns [`Error::App`] when the framework refuses the app, and
+/// [`Error::Log`] when the log cannot start.
+pub fn run(builder: ApplicationBuilder) -> Result<ExitCode, Error> {
+    let application = builder
+        .try_create()
+        .map_err(|error| Error::App(Box::new(error)))?;
+    let _log = log::start(&application.config().logging).map_err(Error::Log)?;
+    Ok(application.run())
 }
 
 /// Installs the family TLS provider as the rustls process default, unless
@@ -106,11 +122,6 @@ pub fn configure(
                     .then(|| Redirect::back().status(303).with(NOTICE, "pageExpired"))
             });
         })
-        .with_logging(|logging, _| {
-            // NOTE: W3C Trace Context §3: a browser's `traceparent` is never continued, as
-            // ferrohealth-telemetry holds for every family server.
-            logging.continue_incoming_traces(false);
-        })
         .with_middleware({
             let policy = ContentSecurityPolicy::new(sign_in.party());
             let shared = HandleInertiaRequests {
@@ -124,7 +135,8 @@ pub fn configure(
                 middleware.append(privacy_headers);
                 middleware.append(layer(axum::middleware::from_fn(console_page::referer)));
                 middleware.web(move |web| {
-                    web.append(layer(SessionLayer::new(sign_in)))
+                    web.append(request_line)
+                        .append(layer(SessionLayer::new(sign_in)))
                         .append(inertia::middleware(shared));
                 });
             }

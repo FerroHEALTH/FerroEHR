@@ -37,11 +37,6 @@ sandbox.ferroehr.eu {
 	handle {
 		reverse_proxy viewer:3000
 	}
-
-	log {
-		output stdout
-		format console
-	}
 }
 
 launch.ferrohealth.eu {
@@ -50,9 +45,4 @@ launch.ferrohealth.eu {
 	import security_headers
 
 	reverse_proxy smart-launcher:8080
-
-	log {
-		output stdout
-		format console
-	}
 }

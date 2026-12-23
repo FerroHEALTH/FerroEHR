@@ -1246,7 +1246,7 @@
           }
         },
         "log": {
-          "description": "How the viewer logs to stderr, as LOG_FORMAT and LOG_LEVEL.",
+          "description": "How the viewer logs to stdout, as LOG_FORMAT and LOG_LEVEL.",
           "type": "object",
           "additionalProperties": false,
           "properties": {

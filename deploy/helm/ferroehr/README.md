@@ -561,7 +561,7 @@ each one holds.
 | viewer.ingress.enabled | bool | `false` | Publish the viewer through an Ingress. The viewer is a human-facing web UI, so unlike the API this is the normal way to reach it. |
 | viewer.ingress.hosts | list | `[]` | Hosts and paths. |
 | viewer.ingress.tls | list | `[]` | TLS blocks. |
-| viewer.log.format | string | `"json"` | How the viewer writes its log lines to stderr (`LOG_FORMAT`): `json` for a cluster log collector, as the server's `config.telemetry.format`. |
+| viewer.log.format | string | `"json"` | How the viewer writes its log lines to stdout (`LOG_FORMAT`): `json` for a cluster log collector, as the server's `config.telemetry.format`. |
 | viewer.log.level | string | `""` | The viewer's log level (`LOG_LEVEL`). Empty keeps `info`. |
 | viewer.networkPolicy.enabled | bool | `true` | Install a NetworkPolicy for the viewer. Egress admits the CDR Service, DNS and, with OIDC on, the issuer on 443, and nothing else — the viewer is a REST client of the CDR by mandate, so that half is enforceable rather than aspirational. Ingress narrows the viewer's PORT unconditionally and its SOURCES only when `ingressFrom` is set. |
 | viewer.networkPolicy.ingressAllowAll | bool | `true` | Admit every source while `ingressFrom` is empty — the posture this chart SHIPS for the viewer, stated as a value rather than left implicit in an empty list. Set it to `false` to have the render REFUSED while `ingressFrom` is empty, instead of quietly exposing the viewer to everything. It only decides the empty case — a non-empty `ingressFrom` always narrows. |
