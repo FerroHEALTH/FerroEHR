@@ -72,7 +72,11 @@ test('an element takes one kind of value at a time', async ({ page }) => {
     await expect(
         page.getByText('This element has a value of another kind. Clear that one to fill this one.').first(),
     ).toBeVisible();
-    await rate.scrollIntoViewIfNeeded();
+    // The line stands below the field, so the picture has it in the middle.
+    await page
+        .getByText('This element has a value of another kind.')
+        .first()
+        .evaluate((line) => line.scrollIntoView({ block: 'center' }));
     await capture(page, 'composition-new-one-kind', { fullPage: false });
     await rate.fill('');
     await expect(text).toBeVisible();
