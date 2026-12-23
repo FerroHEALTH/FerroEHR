@@ -32,6 +32,7 @@ use uuid::Uuid;
 use crate::access_eval::care_tie::Cared;
 use crate::access_eval::class::Class;
 use crate::access_eval::condition::care::{Care, CareUnsettled};
+use crate::access_eval::condition::noted::Noted;
 use crate::access_eval::justification::Reason;
 use crate::access_eval::procedure::{
     Asked, Caller, Ehr, Judged, Outcome, Policy, Verdict, decide, rules_of,
@@ -53,6 +54,7 @@ task_local! {
 
 pub mod care;
 mod decisions;
+pub mod noted;
 pub mod pinned;
 mod query;
 mod records;
@@ -149,16 +151,6 @@ pub struct RecordFacts {
     /// The grants in force: each operation code with the container of the
     /// `ROLE` whose `CAPABILITY` grants it.
     pub capabilities: Vec<(&'static str, Uuid)>,
-}
-
-/// A refusal an EHR answered: the code and the directives of the rule that
-/// decided it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Noted {
-    /// The refusal code.
-    pub refusal: Refusal,
-    /// The positions of the directives the deciding rule rests on.
-    pub by: Vec<usize>,
 }
 
 /// What a request asks, beside who asks it.
@@ -268,53 +260,6 @@ impl RequestAccess {
             .unwrap_or_else(PoisonError::into_inner)
             .get(&ehr_id)
             .cloned()
-    }
-
-    /// The answer `verdict`, the verdict of `ehr_id`, gives `item`, noting a
-    /// refusal for the access record of the request (EHDS Annex II 3.2): the
-    /// first refusal of an EHR is the one its record names.
-    pub fn note(&self, ehr_id: EhrId, verdict: &Verdict, item: &Item<'_>) -> Outcome {
-        self.note_under(Some(ehr_id), verdict, item)
-    }
-
-    /// The answer to a request of this caller that names no EHR, such as an
-    /// EHR create or a query with no single-EHR scope, noted for the access
-    /// record as [`Self::note`] notes one: a confined caller reaches one EHR,
-    /// and a request naming none names no EHR of its own
-    /// (`refused-not-subject`, or `refused-not-represented` for a
-    /// representative, step 0); any other caller is judged on each EHR the
-    /// operation reaches.
-    pub fn judge_unnamed(&self) -> Outcome {
-        // NOTE: our own design (#5606, #5609), the evaluator alone holds a confined caller to
-        // its one EHR, so a request that names no EHR is judged here.
-        if !self.confined() {
-            return Outcome::Admit;
-        }
-        let verdict = self.judge_as(&records::Held::default(), None, &Cared::No);
-        self.note_under(None, &verdict, &Item::Ehr)
-    }
-
-    /// [`Self::note`] under `ehr_id`, `None` for a request naming no EHR.
-    fn note_under(&self, ehr_id: Option<EhrId>, verdict: &Verdict, item: &Item<'_>) -> Outcome {
-        let rule = verdict.rule_for(item);
-        let outcome = rule.map_or(verdict.otherwise, |rule| rule.then);
-        let refusal = match outcome {
-            Outcome::Admit => {
-                self.recorded.lifted.note(ehr_id, verdict, item);
-                return outcome;
-            }
-            Outcome::Absent(refusal) | Outcome::Refused(refusal) => refusal,
-        };
-        self.recorded
-            .refusals
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(ehr_id)
-            .or_insert_with(|| Noted {
-                refusal,
-                by: rule.map_or_default(|rule| rule.by.clone()),
-            });
-        outcome
     }
 
     /// The refusal noted for `ehr_id`; with no EHR, the first refusal of the

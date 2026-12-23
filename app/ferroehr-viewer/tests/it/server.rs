@@ -7,7 +7,7 @@
 //! extension), each read standing alone.
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{body_string_contains, method, path};
+use wiremock::matchers::{body_string_contains, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
@@ -200,4 +200,205 @@ async fn the_repository_names_its_identity_and_counts_what_it_holds() {
         .equals("parties.value", 1_206)
         .equals("contributions.state", "failed")
         .equals("contributions.failure.status", 403);
+}
+
+#[tokio::test]
+async fn the_integrity_page_runs_no_sweep_until_asked() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let page = viewer
+        .app
+        .get("/server/integrity")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Server/Integrity")
+        .equals("report", None::<u8>);
+}
+
+#[tokio::test]
+async fn a_sweep_over_one_ehr_names_each_mismatch() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/integrity/verify"))
+        .and(query_param(
+            "ehr_id",
+            "7d2f9a1c-0b1e-4c2d-9f3a-5e6b7c8d9e0f",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("integrity-verify.json").expect("a fixture"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .post("/server/integrity")
+        .header("referer", "http://localhost/server/integrity")
+        .form(std::collections::BTreeMap::from([(
+            "ehr",
+            "7d2f9a1c-0b1e-4c2d-9f3a-5e6b7c8d9e0f",
+        )]))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("report.value.checked", 1_203_962)
+        .equals("report.value.mismatchCount", 1)
+        .equals("report.value.mismatches.0.defect", "content_differs");
+}
+
+#[tokio::test]
+async fn a_sweep_scope_that_is_not_an_ehr_id_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer
+        .app
+        .post("/server/integrity")
+        .header("referer", "http://localhost/server/integrity")
+        .form(std::collections::BTreeMap::from([("ehr", "not-an-id")]))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("ehr", "uuid")]);
+}
+
+#[tokio::test]
+async fn a_sweep_the_cdr_refuses_is_drawn_as_its_refusal() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/integrity/verify"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .post("/server/integrity")
+        .header("referer", "http://localhost/server/integrity")
+        .form(std::collections::BTreeMap::from([("ehr", "")]))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("report.state", "failed")
+        .equals("report.failure.status", 404);
+}
+
+#[tokio::test]
+async fn the_api_page_names_the_interfaces_and_the_smart_configuration() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer, "/management/info", 200, "management-info.json").await;
+    serve(
+        &viewer,
+        "/ferroehr/rest/.well-known/smart-configuration",
+        200,
+        "smart-configuration.json",
+    )
+    .await;
+    let page = viewer
+        .app
+        .get("/server/api")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Server/Api")
+        .equals("bases.openehr", "/ferroehr/rest/openehr/v1")
+        .equals("bases.management", "/management")
+        .equals("smart.value.issuer", "https://auth.example.org")
+        .equals("smart.value.challengeMethods.0", "S256")
+        .has("build.value.spec.itsRest")
+        .missing("smart.value.tokenEndpoint");
+}
+
+#[tokio::test]
+async fn an_api_page_without_smart_draws_its_refusal() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer, "/management/info", 200, "management-info.json").await;
+    let page = viewer
+        .app
+        .get("/server/api")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("smart.state", "failed")
+        .equals("smart.failure.status", 404);
+}
+
+#[tokio::test]
+async fn the_metrics_page_reads_each_exported_metric() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(
+        &viewer,
+        "/management/metrics",
+        200,
+        "management-metrics.json",
+    )
+    .await;
+    serve(
+        &viewer,
+        "/management/metrics/db_pool_connections",
+        200,
+        "management-metric-pool.json",
+    )
+    .await;
+    serve(
+        &viewer,
+        "/management/metrics/http_server_active_requests",
+        200,
+        "management-metric-active.json",
+    )
+    .await;
+    serve(
+        &viewer,
+        "/management/metrics/http_server_request_duration_seconds",
+        200,
+        "management-metric-duration.json",
+    )
+    .await;
+    let page = viewer
+        .app
+        .get("/server/metrics")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Server/Metrics")
+        .equals("metrics.value.traffic.requests", 147_867.0)
+        .equals("metrics.value.traffic.errors", 168.0)
+        .equals("metrics.value.traffic.routes.0.template", "/query/aql")
+        .equals("metrics.value.gauges.0.labels", "pool=runtime, state=idle")
+        .has_count("metrics.value.gauges", 5)
+        .satisfies("prometheus", |url: String| {
+            url.ends_with("/management/prometheus")
+        });
+}
+
+#[tokio::test]
+async fn a_metric_the_cdr_refuses_draws_the_page_as_its_refusal() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(
+        &viewer,
+        "/management/metrics",
+        200,
+        "management-metrics.json",
+    )
+    .await;
+    let page = viewer
+        .app
+        .get("/server/metrics")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("metrics.state", "failed")
+        .equals("metrics.failure.status", 404);
 }

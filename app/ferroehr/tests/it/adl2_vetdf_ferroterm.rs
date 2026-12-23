@@ -42,9 +42,9 @@ pub(crate) struct FerroTerm {
 
 impl FerroTerm {
     /// Start `FerroTERM` over what the shipped stacks load, the shaped seed and
-    /// HL7's value sets, and wait until its own health route answers
-    /// (the image carries a `HEALTHCHECK`, but readiness is asserted
-    /// from here so a slow pull never races the first lookup).
+    /// HL7's value sets, and wait until its own health route answers (the
+    /// image carries a `HEALTHCHECK`, but readiness is asserted from here so a
+    /// slow pull never races the first lookup).
     pub(crate) async fn start() -> Self {
         let shipped = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../docker/terminology")

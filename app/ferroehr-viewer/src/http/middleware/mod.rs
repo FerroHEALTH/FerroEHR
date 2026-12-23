@@ -9,4 +9,3 @@ pub mod handle_inertia_requests;
 pub mod privacy_headers;
 pub mod readable_record;
 pub mod signed_in;
-pub mod viewer_page;

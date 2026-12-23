@@ -26,7 +26,6 @@ export const help: typeof en.help = {
     address: 'Postadres',
     contact: 'Contact',
     website: 'Website',
-    noNotes: 'De changelog heeft nog geen samenvatting van deze release.',
     tasks: {
         dashboard: {
             title: 'Het overzicht lezen',

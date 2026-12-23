@@ -262,6 +262,15 @@ fn refusal(body: &str) -> Value {
     serde_json::from_str::<Value>(body).expect("a problem body")["refusal"].clone()
 }
 
+/// The problem body `body` without the `instance` that names its request.
+fn without_instance(body: &str) -> Value {
+    let mut problem: Value = serde_json::from_str(body).expect("a problem body");
+    problem
+        .as_object_mut()
+        .map(|problem| problem.remove("instance"));
+    problem
+}
+
 /// The purpose and its text of `resource`, as `purposeOfEvent` carries them.
 fn purpose_of_event(resource: &Value) -> (Value, Value) {
     let purpose = &resource["purposeOfEvent"][0];
@@ -342,12 +351,14 @@ async fn the_subjects_own_log_shows_the_reason() {
 }
 
 /// An emergency is a justification that lifts the patient's restriction
-/// where its override holds: refused without a reason, before any directive
-/// is read; admitted with one, marked as an emergency (EHDS Art. 11(5)) and
+/// where its override holds: refused without a reason, with the answer of a
+/// record nobody restricted; admitted with one, marked as an emergency (EHDS Art. 11(5)) and
 /// showing the reason in the patient's log.
 #[tokio::test]
 async fn an_emergency_lifts_an_overridable_restriction_and_is_marked() {
     let deployment = Box::pin(Deployment::new()).await.justified().await;
+    let unrestricted = deployment.read(Some("ETREAT"), None).await;
+    assert_eq!(unrestricted.0, StatusCode::FORBIDDEN, "{}", unrestricted.1);
     let ehr = deployment.ehr.parse().expect("an EHR id");
     let restriction = common::access_directive("restriction", &[&deployment.vo]);
     common::commit_access_settings(
@@ -364,17 +375,18 @@ async fn an_emergency_lifts_an_overridable_restriction_and_is_marked() {
         "a justification lifts no restriction: {body}"
     );
     let (status, body) = deployment.read(Some("ETREAT"), None).await;
+    assert_eq!(status, unrestricted.0, "no reason: {body}");
     assert_eq!(
-        status,
-        StatusCode::NOT_FOUND,
-        "no reason, the restriction holds: {body}"
+        without_instance(&body),
+        without_instance(&unrestricted.1),
+        "no reason: the answer shows no restriction"
     );
     let (status, body) = deployment.read(Some("ETREAT"), Some(UNRESPONSIVE.0)).await;
     assert_eq!(status, StatusCode::OK, "the emergency: {body}");
 
-    let reads = deployment.reads(3).await;
+    let reads = deployment.reads(4).await;
     assert_eq!(
-        reads[2],
+        reads[3],
         (
             Some("ETREAT".to_owned()),
             0,

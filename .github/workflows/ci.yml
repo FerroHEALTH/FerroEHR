@@ -868,6 +868,9 @@ jobs:
       - name: shellcheck / The chart comparison matches a repackaged chart and refuses a changed, added or removed file
         if: ${{ !cancelled() }}
         run: bash scripts/release/chart-published.sh --self-test
+      - name: shellcheck / The chart of a pre-release takes its changes from the fragments and a stable release's from its section
+        if: ${{ !cancelled() }}
+        run: bash scripts/release/chart-annotations.sh --self-test
       - name: shellcheck / The performance guard refuses a throughput or a p95 latency outside its budget
         if: ${{ !cancelled() }}
         run: bash scripts/perf/compare.sh --self-test

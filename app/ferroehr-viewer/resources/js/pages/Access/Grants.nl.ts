@@ -44,8 +44,6 @@ export const grants: typeof en.grants = {
     giveLine: 'Het CDR schrijft de rol voor de partij in het toegangsbeleid, en die geldt vanaf het volgende verzoek.',
     giveTo: 'Aan',
     giveSearch: 'Zoek op naam of identificatie',
-    giveNoMatch: 'Geen partij gevonden.',
-    giveSearchFailed: 'Het CDR heeft de partijen niet doorzocht ({status}).',
     giveRoleLabel: 'Rol',
     giveFrom: 'Vanaf',
     giveUntil: 'Tot en met',

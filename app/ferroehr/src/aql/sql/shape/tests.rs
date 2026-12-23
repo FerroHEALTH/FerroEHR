@@ -595,3 +595,45 @@ fn a_paged_query_of_ehr_rows_binds_its_first_row_from_the_offset() {
         "the third request on binds from the shape"
     );
 }
+
+/// A path into the `items` of a `FOLDER` reads them without the references
+/// to objects the request may not read, wherever the statement reads them: in
+/// a cell it builds, in the stored columns it hands to the executor and in a
+/// condition. A query that reads no folder carries none of it.
+#[test]
+fn a_folder_is_read_without_the_references_a_verdict_withholds() {
+    const FILTER: &str = "folder_ref_head";
+    let lineage = Arc::new(ArchetypeLineage::default());
+    let ehr = Uuid::now_v7();
+    let built = |aql: &str| {
+        let ctx = ctx(pinned(ehr, 1, lab_results()), &lineage);
+        crate::aql::sql::build_executed(&plan(aql), &ehr_param(ehr), &ctx)
+            .expect("the request builds")
+            .sql
+            .to_string()
+    };
+    for aql in [
+        "SELECT f/items FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr",
+        "SELECT f/items/id/value FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr",
+    ] {
+        let sql = built(aql);
+        let stored = sql
+            .split_once(" AS \"g0_0\"")
+            .map_or("", |(before, _)| before);
+        assert!(stored.contains(FILTER), "{aql}, for the executor: {sql}");
+    }
+    for aql in [
+        "SELECT DISTINCT f/items FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr",
+        "SELECT DISTINCT f/items/id/value FROM EHR e CONTAINS FOLDER f \
+         WHERE e/ehr_id/value = $ehr",
+    ] {
+        let sql = built(aql);
+        assert!(sql.contains(FILTER), "{aql}, in the statement: {sql}");
+    }
+    let naming = "SELECT e/ehr_id/value FROM EHR e CONTAINS FOLDER f \
+                  WHERE e/ehr_id/value = $ehr AND f/items/id/value = 'x'";
+    let sql = built(naming);
+    assert!(sql.contains(FILTER), "in a condition: {sql}");
+    let other = built(PINNED);
+    assert!(!other.contains(FILTER), "no folder is read: {other}");
+}

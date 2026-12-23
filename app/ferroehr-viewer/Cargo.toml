@@ -57,7 +57,7 @@ ferrohealth-health.workspace = true
 ferrohealth-secret.workspace = true
 # The family TLS provider, X25519MLKEM768 first, installed as the process
 # default every client of the viewer is built over.
-ferrohealth-server.workspace = true
+ferrohealth-server = { workspace = true, features = ["console"] }
 rustls.workspace = true
 axum.workspace = true
 http.workspace = true

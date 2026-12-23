@@ -321,7 +321,10 @@ deny overrides a permit (the deny-overrides algorithm of XACML 2.0):
 | 8 | The default disposition is not met | `refused-consent-required` | 403 |
 
 A restriction and an opt-out answer `404`, the same as an EHR that does not
-exist, so the answer does not reveal them (EHDS Art. 8). A representative is
+exist, where the caller would be served the data otherwise. Where a later step
+refuses them too, the caller is told that step's refusal, the same as for a
+record nobody restricted. So neither answer reveals them (EHDS Art. 8), and the
+access log names the step that decided. A representative is
 held to steps 1 to 3 and 5 on the record they represent and skips the others,
 so a controller rule can keep a minor's confidential data from a parent. A
 write is judged on the content it is about to store, by steps 3 to 8: an
