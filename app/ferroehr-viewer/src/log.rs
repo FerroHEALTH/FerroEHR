@@ -16,9 +16,6 @@ use ferrohealth_telemetry::telemetry::{Console, InitError, Service, Telemetry};
 use laravel::config::logging::{LogFormat, Logging};
 use laravel::http::{Next, Request, Response, middleware};
 
-/// The route a request that matched none is logged under.
-const UNMATCHED: &str = "<unmatched>";
-
 /// Why the viewer has no log.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -31,9 +28,10 @@ pub enum LogError {
     Install(#[source] InitError),
 }
 
-/// Installs the log `logging` asks for, with the family's panic hook. Call
-/// it before the application runs, since the framework keeps a log that is
-/// already installed, and hold what it returns until the process ends.
+/// Installs the log `logging` asks for, with the family's panic hook.
+///
+/// Call it before the application runs, since the framework keeps a log that
+/// is already installed, and hold what it returns until the process ends.
 ///
 /// # Errors
 ///
@@ -79,16 +77,15 @@ pub async fn request_line(request: Request, next: Next) -> Response {
     let started = Instant::now();
     let method = request.method().clone();
     let id = request.id().unwrap_or_default().to_owned();
-    let route = request
-        .current_route()
-        .map_or_else(|| UNMATCHED.to_owned(), |route| route.uri().to_owned());
+    let route = request.current_route().map(|route| route.uri().to_owned());
     let response = next.run(request).await;
     tracing::info!(
+        target: "ferroehr_viewer::request",
         request_id = id,
         method = %method,
         route,
         status = response.status().as_u16(),
-        duration_ms = started.elapsed().as_millis(),
+        duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         "request"
     );
     response

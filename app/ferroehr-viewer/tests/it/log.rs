@@ -102,7 +102,7 @@ async fn no_line_names_a_path_a_query_or_an_id_in_either() {
             for named in [EHR, "7d2f9a1c", DAY] {
                 assert!(!text.contains(named), "{format} {refusal:?}: {text}");
             }
-            for written in ["/patients/{ehr_id}/care", "request_id"] {
+            for written in ["/patients/{ehr_id}/care", "/{fallback}", "request_id"] {
                 assert!(text.contains(written), "{format} {refusal:?}: {text}");
             }
         }

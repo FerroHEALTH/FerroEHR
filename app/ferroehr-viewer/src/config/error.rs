@@ -75,7 +75,7 @@ pub enum Error {
     Runtime(#[source] std::io::Error),
     /// The framework refused the app or its `APP_*`, `SERVER_*` or `LOG_*`
     /// variables.
-    #[error("the viewer could not be built: {0}")]
+    #[error("the viewer could not be built")]
     App(#[source] Box<laravel::foundation::StartupError>),
     /// The log could not start.
     #[error("the viewer has no log")]
