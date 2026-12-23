@@ -368,8 +368,10 @@ struct Budget {
 // one above their ceilings rise to that measure, with no margin.
 // NOTE: owner decision of 2026-12-21 (#7757), the IPS commit and EHR_STATUS commit WAL ceilings
 // take their measure once a leaf split counts as the leaf insert it carries, with no margin.
-// NOTE: owner decision of 2026-12-21 (#7828 comment 7908764968), the EHR delete (admin) and
-// EHR_STATUS read at time least allocations rise to 650 and 716 while #7828 makes them steady.
+// NOTE: our own design (#7828), the EHR delete (admin) and EHR_STATUS read at time least
+// allocations are 650 and 716, the seal of the epoch bag among them on every request.
+// NOTE: our own design (#7958), without PostgreSQL 19's visibility-map block the EHR_STATUS commit,
+// update JSON and contribution representation WAL come down to their measure, with no margin.
 const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitJson,
@@ -557,7 +559,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 1,
-        wal: 3828,
+        wal: 3820,
         wire: 3267,
     },
     Budget {
@@ -649,7 +651,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 162_269,
+        wal: 162_261,
         wire: 85_837,
     },
     Budget {
@@ -963,7 +965,7 @@ const BUDGETS: [Budget; 46] = [
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 162_739,
+        wal: 162_667,
         wire: 85_686,
     },
     Budget {
@@ -1171,6 +1173,11 @@ struct Allocated {
 }
 
 /// A future whose every poll is measured into an [`Allocated`].
+///
+/// Before each poll the thread's bag of deferred frees takes one no-op, outside
+/// the count. While the future waits, another task on the thread may flush the
+/// bag [`settle`] filled; the request's own flush would then find it empty and
+/// seal nothing, one allocation of 2072 bytes fewer (#7828).
 struct Measured<'a, F> {
     inner: Pin<Box<F>>,
     into: &'a mut Allocated,
@@ -1182,6 +1189,7 @@ impl<F: Future> Future for Measured<'_, F> {
     fn poll(mut self: Pin<&mut Self>, cx: &mut task::Context<'_>) -> Poll<F::Output> {
         let this = &mut *self;
         let mut out = Poll::Pending;
+        crossbeam_epoch::pin().defer(|| ());
         let info = allocation_counter::measure(|| out = this.inner.as_mut().poll(cx));
         this.into.count += info.count_total;
         this.into.bytes += info.bytes_total;
@@ -2381,7 +2389,8 @@ async fn updates_in_place(pool: &PgPool, from: &str, to: &str) -> u64 {
 /// is depends on every task the thread ran before, so without this step the
 /// seal falls on a request by chance (#7757). A flush cannot empty it, as
 /// the collection a flush runs defers the frees of the bags it takes, so
-/// `settle` defers no-ops until one seals the bag, which then holds that one.
+/// `settle` defers no-ops until one seals the bag, which then holds that one,
+/// and [`Measured`] keeps it from being empty at any later poll.
 async fn settle(pools: &DomainPools) {
     tokio::time::sleep(SETTLE).await;
     for domain in Domain::ALL {
