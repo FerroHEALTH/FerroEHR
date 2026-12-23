@@ -177,6 +177,12 @@ Where they work:
   simplified media type applies only to each composition payload inside
   `versions[].data`.
 
+A composition read in a simplified format is not a complete copy. The Simplified
+Formats have no key for a name the composition gives a node itself, the
+hyperlink of a text, the time of a participation and the other details of a
+feeder audit, so a FLAT or STRUCTURED read leaves them out. To change a stored
+composition, read it as canonical JSON or XML, change that, and send it back.
+
 Two rules to know when committing a composition in a simplified format:
 
 - A FLAT/STRUCTURED payload cannot carry its own template id, so the

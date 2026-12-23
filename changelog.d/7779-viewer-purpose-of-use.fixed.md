@@ -1,0 +1,1 @@
+- The viewer declares a purpose of use on every request a user makes, `[cdr] purpose_of_use` (`FERROEHR_VIEWER__CDR__PURPOSE_OF_USE`), so it opens a record and launches an app from it under an access policy that requires a purpose. The rewritten viewer had lost the setting.

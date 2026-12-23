@@ -13,6 +13,7 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers;
+use crate::http::middleware::readable_record::readable_record;
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{EXPIRED, SIGN_IN, SIGNED_OUT, ViewerPages};
 
@@ -29,7 +30,9 @@ pub fn web(route: &mut Router) {
     route.get(SIGNED_OUT, handlers::auth::ended);
     route.get(EXPIRED, handlers::auth::ended);
     route.put("/language", handlers::preferences::language);
-    route.middleware(signed_in).group(|route| {
+    // A page of a record is drawn only once the CDR let the user read it.
+    let gates = (signed_in, readable_record);
+    route.middleware(gates).group(|route| {
         // Each page module declares its own routes; one line per module, in name order.
         handlers::access::routes(route);
         handlers::access_log::routes(route);

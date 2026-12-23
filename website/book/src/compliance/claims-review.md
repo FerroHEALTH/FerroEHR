@@ -1911,3 +1911,44 @@ The facts added since 6.0.0-rc11, checked in every text in scope:
 
 - The public sandbox follows the `latest` image tags and stays on 5.7.0, since a pre-release moves no tag.
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-23, for 6.0.0-rc13
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc13.
+The facts added since 6.0.0-rc12, checked in every text in scope:
+
+- **The read of one audit record** (#7876); the [audit integrity](../audit-integrity.md#retrieving-audit-records-iti-81) page names the read, its admin role and its `404`s as the change wrote them, and the [hazard log](hazard-log.md) is changed below.
+- **Tables that hold real data** (#7996): a long name wraps and the first column and the header row stay in view; the book's captures show the pages as they now are.
+- **The demo account on the sign-in page** (#7993); [the viewer](../viewer/index.md) says who can read it, that it is off unless configured, and that it must never open real data. The hosted sandbox shows its own once it runs this candidate.
+- **A name shown once** (#8001), and a masked id with its namespace beneath it (#8000); [parties](../viewer/parties.md) says where the full name is read from and what a rename keeps.
+- **A SMART app launched from a patient's record** (#7779); [SMART App Launch](../smart-app-launch.md) names what the viewer sends, what the specification leaves open and the two cases in which the viewer refuses to start. The hospital scenario runs that launch behind Keycloak and behind ZITADEL (`P-HOSP-EHR-LAUNCH`); the page claims no run.
+- **The purpose of use the viewer declares** (#7779); [the viewer](../viewer/index.md) documents `cdr.purpose_of_use`, that it is unset by default, and what an access policy that requires a purpose then refuses.
+- **An edit of a party changes only what the person changed** (#8023); [parties](../viewer/parties.md) says what stays, what an emptied field removes and which part is locked.
+- **A FLAT or STRUCTURED commit stores each link, term mapping and other reference range once** (#8024); no text in scope described the doubling.
+- **A FLAT or STRUCTURED read names each stored node once** (#8042); no text in scope described the doubling.
+- **A record is never drawn as empty when it is refused, not queryable or cut off** (#8041); [patients](../viewer/patients.md) says what the viewer shows for each, and that an empty list states what the CDR returned.
+- **A new version of a composition keeps what nobody changed** (#8022), and the form writes a duration, an ordinal, a scale and a proportion (#7982, #8049); [patients](../viewer/patients.md) says what a changed or a cleared value takes with it and which field is locked. [Content negotiation](../using-the-api/content-negotiation.md) says what a simplified format leaves out of a read.
+- **The later viewer pages** (a record's access settings and their edit, its legal marks, its directory, its care relationships, the audit trail with its principal filter and export, the query builder, the AQL editor, the cohort count, the retention register, a new party and its edit, a role of the access policy given to a party, a unit's UCUM print symbol; #7836, #7837, #7832, #7835, #7866, #7973, #7862, #7861, #7884, #7886, #7881, #7871, #7805); [the viewer](../viewer/index.md) and its pages describe each with CI's captures.
+- **A care relationship create takes its subject from its address** (#7978); no text in scope describes the create's body beyond the access control draft, which says so.
+- **A value set's codes name their code system** (#7986); [terminology](../beyond-core/terminology.md) says so.
+- **Canonical XML in the ITS-XML latest order** (#7857); [content negotiation](../using-the-api/content-negotiation.md) says so.
+- **OPT 1.4 templates read as the ITS-XML development master defines them** (#5039); [templates and validation](../templates-validation.md) states what an export may carry and which two rules hold for the v2 namespace alone.
+- **A direct `PUT` refuses the change types that belong to a CONTRIBUTION** (#5033); content negotiation says which it takes and where the others go.
+- **A quantity's unit is written `|units` in FLAT and STRUCTURED** (#7825), as the ITS-REST development master has it, with `|unit` still read; the [conformance](../conformance.md) page and the record list the two OPTIONS cases this fails under Veredictum 0.4.1 as a deliberate deviation, with the decision and the upstream report (#8012).
+- **Chart 45.0.0-rc13** carries `appVersion` 6.0.0-rc13; its values are those of 45.0.0-rc12. The `openehr-*` crates stay stamped at 0.20.0, and a pre-release publishes none.
+
+### Changed on 2026-12-23, for 6.0.0-rc13
+
+- **The logging component's versions:** the [hazard log](hazard-log.md) named `ehds-logging` and `ihe-atna` 0.45.0; it now names 0.50.0, which `Cargo.toml` pins, and the read of one audit record beside the search.
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [the integrations on Kubernetes](../installation/kubernetes-integrations.md), the chart README, [upgrades](../upgrades.md) and [verifying releases](../verifying-releases.md) name chart 45.0.0-rc13 and image 6.0.0-rc13.
+- **The public sandbox's release:** the reviews of the earlier 6.0.0 candidates left open that the sandbox stays on 5.7.0, since a pre-release moves no `latest` tag. The sandbox runs the 6.0.0 candidates, each rolled onto it by hand (#6717), and served 6.0.0-rc12 on the day of this review. This review states it so; the dated reviews stay as they were written.
+
+### Read and kept on 2026-12-23, for 6.0.0-rc13
+
+- Every other text in scope makes no claim these changes affect.
+
+### Left open on 2026-12-23, for 6.0.0-rc13
+
+- The public sandbox serves 6.0.0-rc12 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+- [Access control](../access-control.md) says that the refusal of an emergency access without a reason never reveals a restriction. It does, by its status (#8052); the text stays until the answer is corrected.
+- The performance verdict of a release candidate is advisory.

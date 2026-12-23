@@ -17,7 +17,7 @@ export const medication = {
     between: '{start} to {stop}',
     from: 'From {start}',
     until: 'Until {stop}',
-    none: 'No medication order recorded.',
+    none: 'The CDR returned no medication order.',
     unnamed: 'Unnamed',
     source: 'Read from openEHR-EHR-INSTRUCTION.medication_order.v3. A stopped order keeps its row.',
 };
