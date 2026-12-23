@@ -22,11 +22,41 @@ use openehr_query::lexer::CompOp;
 use sea_query::{Expr, ExprTrait as _, Query, SelectStatement, UnionType};
 
 use crate::aql::ir::{self, Bind, Operand, PathTarget, QueryDomain, VersionField};
-use crate::db::iden::{CommitAudit, CommitAuditFacts, CommitAuditShared, VersionRow};
+use crate::db::iden::{CommitAudit, VersionRow};
 
 use super::Builder;
 use super::anchor::{SetElement, in_hidden_set};
 use super::expr::{COMMITTER_REF_ID, col, iden, json_text};
+
+/// `commit_audit_facts` — the facts of every commit audit, which the
+/// `commit_audit` view reads with their shared part.
+#[derive(Debug, Clone, Copy, sea_query::Iden)]
+enum CommitAuditFacts {
+    /// The `commit_audit_facts` table itself.
+    #[iden = "commit_audit_facts"]
+    Table,
+    /// `id` — the audit row id (a uuidv7).
+    Id,
+    /// `shared` — the `commit_audit_shared` row of the audit.
+    Shared,
+    /// `committer` — the canonical `PARTY_PROXY` of a committer in a patient
+    /// context, as JSONB, when the shared part holds none.
+    Committer,
+}
+
+/// `commit_audit_shared` — the parts of commit audits that name no record
+/// subject, one row for each distinct content.
+#[derive(Debug, Clone, Copy, sea_query::Iden)]
+enum CommitAuditShared {
+    /// The `commit_audit_shared` table itself.
+    #[iden = "commit_audit_shared"]
+    Table,
+    /// `id` — the row id.
+    Id,
+    /// `committer` — the canonical `PARTY_PROXY` of a committer outside a
+    /// patient context, as JSONB.
+    Committer,
+}
 
 /// One entry: the item, its alias, and the version row it links to.
 struct CommitterEntry {
