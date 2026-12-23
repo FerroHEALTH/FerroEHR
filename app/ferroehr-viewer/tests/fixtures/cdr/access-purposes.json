@@ -1,0 +1,10 @@
+{
+  "header": "x-purpose-of-use",
+  "reason_header": "x-access-reason",
+  "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason",
+  "codes": [
+    { "code": "TREAT", "display": "treatment" },
+    { "code": "ETREAT", "display": "Emergency Treatment" },
+    { "code": "COC", "display": "coordination of care" }
+  ]
+}

@@ -137,6 +137,27 @@ CDR returned no …" and every record carries the line that something may be
 left out. A list shows at most its newest 200 entries (500 laboratory
 results) and says when the record holds more.
 
+### Open a refused record on a reason
+
+When no care relationship of yours covers a record, the page asks for a
+purpose of use, from the list the CDR accepts
+(`GET /ferroehr/rest/extensions/v1/access/purposes`), and for your reason in
+1 to 1000 characters. **Open for 15 minutes** sends both with every request
+for that record, in the headers the CDR names, and with no other request.
+The access policy decides whether they open the record and whether the
+purpose is an emergency ([Justified access outside the care
+relationships](../access-control.md#justified-access-outside-the-care-relationships)).
+When it does not admit them, the page says so and asks again.
+
+A line on the record says until when the access holds, and **End now** closes
+the record. The patient reads your reason in their access log. It may hold
+health data, so the viewer keeps it in your session on the server and never
+in your browser, an address or a log.
+
+A purpose for everything you do is a choice under **Preferences**. Without
+one the viewer declares the purpose the site configures
+(`cdr.purpose_of_use`).
+
 On the **Summary**, **Vital signs** leads with the latest reading of each vital sign the
 record holds, each read by AQL ordered by its event time with `LIMIT 1`:
 blood pressure (`openEHR-EHR-OBSERVATION.blood_pressure.v2`, `at0004` over
@@ -566,6 +587,27 @@ terminology server, so the list needs `FERROEHR__API__TERMINOLOGY=true` and a
 configured server. Without them the sheet offers *Participation* (`PART`)
 only. The CDR checks every role against the bound value set when it commits,
 and a refusal shows its status with what you entered kept.
+
+A carer's name opens the relationship at `/patients/{ehr_id}/care/{uid}`: the
+carer, the care role, the provider, the period, the path and the state, with
+every version and who committed it. From there you change, end or remove it.
+Each write names the version the page was drawn from, so a relationship someone
+else changed meanwhile is refused and nothing is overwritten.
+
+- **Change** saves a new role or period as the next version. A part you leave as
+  it is goes back to the CDR as it was, with what the form does not show, such as
+  the mappings of a role. The last day belongs to the period. An empty one
+  leaves the end to the access policy, which gives a default end, keeps the
+  period open or asks for a last day; the form then says so at the date.
+- **End** closes the period today and leaves today out of it, so the carer loses
+  the access from that moment on. Time the access policy allows after an end (its
+  grace) still runs. The CDR judges the day in UTC. One that began today ends
+  today too, with no day left in its period. A relationship that has not begun
+  cannot be ended. If the CDR refuses an end, the page says that the carer still
+  has access and points to **Remove**.
+- **Remove** takes away one written by mistake
+  (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
+  versions.
 
 ## Access log
 

@@ -30,6 +30,8 @@ mod care;
 #[cfg(test)]
 mod care_add;
 #[cfg(test)]
+mod care_one;
+#[cfg(test)]
 mod cohort;
 #[cfg(test)]
 mod compose;
@@ -50,6 +52,8 @@ mod ehrs;
 mod give;
 #[cfg(test)]
 mod help;
+#[cfg(test)]
+mod justified;
 #[cfg(test)]
 mod launch;
 #[cfg(test)]

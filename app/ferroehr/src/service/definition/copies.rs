@@ -5,8 +5,9 @@
 //! definition revision it was built at (#5948).
 //!
 //! The Web Templates of the stored templates, the stored OPT 1.4 texts, the
-//! template ids no OPT 1.4 template is stored under, and the archetype
-//! lineage index live in one generation, tagged with a `definition_revision` a request read.
+//! template ids no OPT 1.4 template is stored under, the archetype
+//! lineage index and the templates that use each archetype live in one
+//! generation, tagged with a `definition_revision` a request read.
 //! Every request reads the newest revision in the one read of the policy
 //! heads it already makes, and a newer revision replaces the generation with
 //! an empty one before the request answers, so no answer rests on a
@@ -22,6 +23,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use openehr_sdt::flat::cache::WebTemplateCache;
 
 use crate::service::definition::lineage::{ArchetypeLineageCache, archetype_lineage_cache};
+use crate::service::definition::summary::TemplateUsesCache;
 
 /// The definition copies of one revision.
 #[derive(Debug)]
@@ -32,6 +34,8 @@ pub(crate) struct Generation {
     pub(crate) web_templates: WebTemplateCache,
     /// The archetype specialisation lineage AQL widens a predicate with.
     pub(crate) lineage: ArchetypeLineageCache,
+    /// The templates that use each stored archetype.
+    pub(crate) uses: TemplateUsesCache,
     /// The canonical template ids the OPT 1.4 store held no template under
     /// at a read made at this revision or later, at most [`ABSENT`] (#6335).
     absent: RwLock<BTreeSet<String>>,
@@ -54,6 +58,7 @@ impl Generation {
             revision,
             web_templates: WebTemplateCache::default(),
             lineage: archetype_lineage_cache(),
+            uses: moka::future::Cache::builder().max_capacity(1).build(),
             absent: RwLock::new(BTreeSet::new()),
             texts: RwLock::new(BTreeMap::new()),
         }
