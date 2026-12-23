@@ -109,6 +109,13 @@ const shell = {
         untilLine: 'The last day of the hold. Empty holds it as long as the CDR allows.',
         untilError: "This day has no start in the site's time zone.",
     },
+    partyPicker: {
+        unnamed: 'No name',
+        clear: 'Clear {label}',
+        noMatch: 'No party matches.',
+        failed: 'The CDR did not answer the search ({status}).',
+        failedPlain: 'The CDR did not answer the search.',
+    },
     composeForm: {
         required: 'Required',
         none: 'None',

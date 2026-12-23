@@ -90,6 +90,10 @@ test('a new party', async ({ page }) => {
     await page.getByLabel('Type').fill('Care unit');
     await page.getByLabel('Identifier namespace').fill('acme.unit');
     await page.getByLabel('Identifier', { exact: true }).fill('W5');
+    await page.getByRole('searchbox', { name: 'Part of' }).fill('Acme');
+    await page.getByRole('searchbox', { name: 'Part of' }).press('Enter');
+    await page.getByRole('list', { name: 'Part of' }).getByRole('button').first().click();
+    await expect(page.getByRole('status').filter({ hasText: 'Acme Hospital' })).toBeVisible();
     await capture(page, 'party-new');
     await page.getByRole('button', { name: 'Create party' }).click();
     await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002$/);
@@ -100,7 +104,10 @@ test('editing a party', async ({ page }) => {
     await page.getByRole('link', { name: 'Edit' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Edit Ward 4' })).toBeVisible();
     await expect(page.getByLabel('Type')).toHaveValue('Care unit');
-    await expect(page.getByLabel('Part of')).toHaveText(/Acme Hospital/);
+    await expect(page.getByRole('status').filter({ hasText: 'Acme Hospital' })).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Part of' }).fill('City');
+    await page.getByRole('searchbox', { name: 'Part of' }).press('Enter');
+    await expect(page.getByRole('list', { name: 'Part of' }).getByRole('button').first()).toBeVisible();
     await capture(page, 'party-edit');
     await page.getByRole('button', { name: 'Save version 4' }).click();
     await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002\/details$/);

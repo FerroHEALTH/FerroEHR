@@ -53,6 +53,7 @@ pub fn web(route: &mut Router) {
         handlers::directory::routes(route);
         handlers::ehrs::routes(route);
         handlers::give::routes(route);
+        handlers::party_offers::routes(route);
         handlers::help::routes(route);
         handlers::justification::routes(route);
         handlers::launch::routes(route);
