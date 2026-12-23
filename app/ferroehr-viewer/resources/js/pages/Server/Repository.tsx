@@ -20,6 +20,7 @@ type Props = {
     compositions: Part<number>;
     versions: Part<number>;
     contributions: Part<number>;
+    parties: Part<number>;
     templates: Part<number>;
     storedQueries: Part<number>;
 };
@@ -99,6 +100,9 @@ export default function Repository(props: Readonly<Props>) {
                                 </Fact>
                                 <Fact term={r.contributions}>
                                     <Count part={props.contributions} />
+                                </Fact>
+                                <Fact term={r.parties}>
+                                    <Count part={props.parties} />
                                 </Fact>
                                 <Fact term={r.templates}>
                                     <Count part={props.templates} />

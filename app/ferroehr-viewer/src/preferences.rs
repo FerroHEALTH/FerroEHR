@@ -12,6 +12,9 @@
 //! only which catalog the browser words a page with and the `lang` of the
 //! document. No specification governs this: our own design.
 
+use axum::body::Body;
+use axum::extract::{FromRequest as _, FromRequestParts};
+use http::request::Parts;
 use laravel::cookie::Cookie;
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -69,6 +72,16 @@ impl Locale {
                 })
             })
             .unwrap_or_default()
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Locale {
+    type Rejection = laravel::Error;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> laravel::Result<Self> {
+        let request = axum::extract::Request::from_parts(parts.clone(), Body::empty());
+        let request = Request::from_request(request, &()).await?;
+        Ok(Self::of(&request))
     }
 }
 
@@ -137,6 +150,9 @@ pub struct Preferences {
     pub time_zone: Option<TimeZoneName>,
     /// Whether a single key, `?` or `G` then a letter, acts as a shortcut.
     pub single_key_shortcuts: bool,
+    /// The purpose of use the user declares, a code the CDR lists, else the
+    /// configured one.
+    pub purpose: Option<String>,
 }
 
 impl Default for Preferences {
@@ -147,6 +163,7 @@ impl Default for Preferences {
             date_format: DateFormat::Medium,
             time_zone: None,
             single_key_shortcuts: true,
+            purpose: None,
         }
     }
 }
@@ -187,6 +204,7 @@ mod tests {
                 TimeZoneName::try_from(String::from("Europe/Amsterdam")).expect("a zone"),
             ),
             single_key_shortcuts: false,
+            purpose: Some(String::from("TREAT")),
         };
         let written = serde_json::to_string(&chosen).expect("encodes");
         assert_eq!(

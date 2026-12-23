@@ -17,9 +17,8 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use uuid::Uuid;
 
-use crate::cdr::Cdr;
-use crate::views::user::credential;
-use ferrohealth_session::record::Held;
+use crate::cdr::{Cdr, Credential};
+use crate::views::justification::Offer;
 
 /// The pages of a record the CDR decides by rules of their own, and answers
 /// with a status of their own: what they show is no clinical content, and an
@@ -27,13 +26,17 @@ use ferrohealth_session::record::Held;
 /// not read. The page of the status draws the very read this gate asks for.
 const DECIDED_APART: [&str; 5] = ["access", "access-log", "care", "legal-marks", "status"];
 
+/// The EHR whose record `path` is a page or a write of.
+#[must_use]
+pub fn ehr_of(path: &str) -> Option<Uuid> {
+    let mut parts = path.trim_matches('/').split('/');
+    (parts.next() == Some("patients")).then(|| parts.next()?.parse().ok())?
+}
+
 /// The EHR whose clinical pages `path` is one of, asked for by `method`.
 fn page_of(method: &Method, path: &str) -> Option<Uuid> {
-    let mut parts = path.trim_matches('/').split('/');
-    if parts.next() != Some("patients") {
-        return None;
-    }
-    let ehr_id = parts.next()?.parse().ok()?;
+    let ehr_id = ehr_of(path)?;
+    let mut parts = path.trim_matches('/').split('/').skip(2);
     let page = parts.next();
     // A composition's document is no page: the browser fetches it by its path, and it carries
     // the CDR's own refusal.
@@ -64,7 +67,7 @@ pub async fn readable_record(
     let Some(ehr_id) = page_of(request.method(), request.uri().path()) else {
         return Ok(next.run(request).await);
     };
-    let Some(credential) = request.extension::<Held>().and_then(credential) else {
+    let Some(credential) = request.extension::<Credential>().cloned() else {
         return Ok(next.run(request).await);
     };
     let Err(error) = cdr.readable(&credential, ehr_id).await else {
@@ -74,12 +77,16 @@ pub async fn readable_record(
     tracing::warn!(kind = ?failure.kind, status = ?failure.status, "the CDR did not let the user read a record");
     match error.refused() {
         Some(StatusCode::NOT_FOUND) => laravel::abort!(404),
-        Some(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => Ok(inertia::render(
-            "Record/Refused",
-            props! { ehrId => ehr_id, refusal => error.refusal() },
-        )
-        .with_status(StatusCode::FORBIDDEN)
-        .into_response()),
+        Some(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => {
+            let refusal = error.refusal();
+            let offer = Offer::of(&cdr, &credential, refusal.as_deref()).await;
+            Ok(inertia::render(
+                "Record/Refused",
+                props! { ehrId => ehr_id, refusal => refusal, offer => offer },
+            )
+            .with_status(StatusCode::FORBIDDEN)
+            .into_response())
+        }
         _ => laravel::abort!(503),
     }
 }

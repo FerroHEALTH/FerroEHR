@@ -18,6 +18,7 @@ export const serverRepository: typeof en.serverRepository = {
     compositions: 'Composities',
     versions: 'Versies van composities',
     contributions: 'Bijdragen',
+    parties: 'Partijen',
     templates: 'Templates',
     storedQueries: 'Opgeslagen queries',
 };

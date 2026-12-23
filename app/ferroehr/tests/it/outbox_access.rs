@@ -56,7 +56,7 @@ fn provision(code: &str) -> Value {
 }
 
 /// A deny directive of `kind` with `extra` members.
-fn deny(kind: &str, extra: &Value) -> Value {
+pub(crate) fn deny(kind: &str, extra: &Value) -> Value {
     let mut directive = json!({
         "_type": "ACCESS_DIRECTIVE",
         "name": { "_type": "DV_TEXT", "value": "Directive" },
@@ -72,7 +72,7 @@ fn deny(kind: &str, extra: &Value) -> Value {
 }
 
 /// Open settings holding `directives`.
-fn settings(directives: &[Value]) -> Value {
+pub(crate) fn settings(directives: &[Value]) -> Value {
     json!({ "_type": "ACCESS_DIRECTIVE_SETTINGS", "default_access": term("open"),
             "directives": directives })
 }
@@ -123,7 +123,7 @@ fn purpose_required() -> AccessPolicy {
 }
 
 /// The feed's reader as a request judges it.
-struct Reader {
+pub(crate) struct Reader {
     kind: CallerKind,
     party: Option<String>,
     facts: CallerFacts,
@@ -134,7 +134,7 @@ struct Reader {
 
 impl Reader {
     /// A reader of `kind` bound to `party`, with no facts, purpose or policy.
-    fn new(kind: CallerKind, party: Option<String>) -> Self {
+    pub(crate) fn new(kind: CallerKind, party: Option<String>) -> Self {
         Self {
             kind,
             party,
@@ -146,7 +146,7 @@ impl Reader {
     }
 
     /// The evaluator of the request this reader reads the feed in.
-    fn access(&self) -> Arc<RequestAccess> {
+    pub(crate) fn access(&self) -> Arc<RequestAccess> {
         let caller = Caller {
             kind: self.kind,
             party: self.party.clone(),
@@ -177,7 +177,7 @@ impl Reader {
 }
 
 /// Commits `settings` as the EHR's next `EHR_ACCESS` version.
-async fn commit_settings(svc: &FerroEhrService, ehr: EhrId, settings: Value) {
+pub(crate) async fn commit_settings(svc: &FerroEhrService, ehr: EhrId, settings: Value) {
     let versions = svc
         .ehr_access_versions(ehr)
         .await

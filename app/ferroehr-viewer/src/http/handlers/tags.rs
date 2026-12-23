@@ -15,6 +15,7 @@
 use std::collections::BTreeMap;
 
 use axum::extract::Path;
+use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
@@ -23,7 +24,7 @@ use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
 use crate::cdr::tags::On;
-use crate::cdr::{Cdr, CdrError};
+use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
@@ -153,13 +154,19 @@ fn given(value: Option<String>) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-/// `POST /patients/{ehr_id}/tags`: sets the posted tag on its object,
-/// replacing a tag with the same key and no path, and keeping the object's
-/// other tags.
+/// How often a set reads and writes an object's tags when others change them
+/// at the same time.
+const TRIES: usize = 4;
+
+/// `POST /patients/{ehr_id}/tags`: sets the posted tag on its object.
+///
+/// It replaces a tag with the same key and no path, and keeps the object's
+/// other tags, one that someone else sets at the same time included.
 ///
 /// # Errors
 /// Fails validation with `on` for a target that is no uid, and with `cdr`
-/// for any refusal or failure of the CDR.
+/// for any refusal or failure of the CDR, the `412` of tags that changed
+/// before every write among them.
 pub async fn store(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
@@ -170,13 +177,39 @@ pub async fn store(
         invalid!(on => "on");
     };
     let uid = object.to_string();
-    let stored = match cdr.target_tags(&credential, ehr_id, input.on, &uid).await {
-        Ok(stored) => stored,
-        Err(error) => return refused("set an item tag", &error),
-    };
+    let value = given(input.value.clone());
+    let mut tries = 1;
+    loop {
+        match set(&cdr, &credential, ehr_id, &input, &uid, value.as_deref()).await {
+            Ok(()) => {
+                let tags = format!("/patients/{ehr_id}/tags");
+                return Ok(Redirect::to(tags).with(NOTICE, "tagSet"));
+            }
+            Err(error)
+                if error.refused() == Some(StatusCode::PRECONDITION_FAILED) && tries < TRIES =>
+            {
+                tries += 1;
+            }
+            Err(error) => return refused("set an item tag", &error),
+        }
+    }
+}
+
+/// Reads the tags of the object `uid` and writes them back with the posted
+/// key set to `value`, over the list that was read and no other.
+async fn set(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+    input: &TagInput,
+    uid: &str,
+    value: Option<&str>,
+) -> Result<(), CdrError> {
+    let stored = cdr.target_tags(credential, ehr_id, input.on, uid).await?;
     // NOTE: ITS-REST 1.1.0, item tags: a PUT replaces the target's whole list, and a tag is
     // one by its key and target_path, so the new tag replaces only the one with its key and no path.
     let mut tags: Vec<UpdateItemTag> = stored
+        .tags
         .iter()
         .filter(|tag| !(tag.key() == input.key && tag.target_path().is_none()))
         .map(|tag| UpdateItemTag {
@@ -187,16 +220,12 @@ pub async fn store(
         .collect();
     tags.push(UpdateItemTag {
         key: input.key.clone(),
-        value: given(input.value.clone()),
+        value: value.map(str::to_owned),
         target_path: None,
     });
-    match cdr
-        .put_tags(&credential, ehr_id, input.on, &uid, &tags)
+    let etag = stored.etag.as_deref();
+    cdr.put_tags(credential, ehr_id, input.on, uid, &tags, etag)
         .await
-    {
-        Ok(()) => Ok(Redirect::to(format!("/patients/{ehr_id}/tags")).with(NOTICE, "tagSet")),
-        Err(error) => refused("set an item tag", &error),
-    }
 }
 
 /// `DELETE /patients/{ehr_id}/tags`: removes the tags under the posted key

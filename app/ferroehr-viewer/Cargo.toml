@@ -83,6 +83,8 @@ openehr-query = { path = "../../crates/openehr-query" }
 anyhow.workspace = true
 # The test OpenID Provider signs its ID Tokens with a key made for the run.
 aws-lc-rs.workspace = true
+# A case moves the clock past the end of a stated reason.
+ferrohealth-session = { workspace = true, features = ["test-clock"] }
 jsonwebtoken.workspace = true
 # The SMART launch tests sign their client assertions with a key made for the run.
 rcgen.workspace = true
