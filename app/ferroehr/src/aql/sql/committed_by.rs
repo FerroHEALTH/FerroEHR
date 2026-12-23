@@ -139,8 +139,10 @@ impl Builder<'_> {
 }
 
 /// The ids of the commit audits whose committer refers to a party one of
-/// `texts` names, each once: those of a shared part that holds the committer,
-/// and those that hold one themselves, which the view reads first.
+/// `texts` names, each once.
+///
+/// They are those of a shared part that holds the committer, and those that
+/// hold one themselves, which the view reads first.
 fn audits_of(alias: &str, texts: &[String]) -> SelectStatement {
     let (facts, shared, own) = (
         format!("{alias}_f"),

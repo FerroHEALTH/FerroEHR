@@ -27,10 +27,11 @@ fn indexes<'a>(scans: &'a [Scan], relation: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// Among the commits of many, a query for the versions two parties committed,
-/// newest first, reads the parts that hold those committers, the audits of
-/// those parts and the versions of those audits, each through its index, and
-/// answers their versions alone.
+/// A query for the versions two parties committed starts at those parties.
+///
+/// Among the commits of many it reads the parts that hold those committers, the
+/// audits of those parts and the versions of those audits, each through its
+/// index, and answers their versions alone, newest first.
 #[tokio::test]
 async fn the_versions_of_a_few_committers_are_reached_through_them() {
     let db = testkit::db().await.expect("testkit database");
