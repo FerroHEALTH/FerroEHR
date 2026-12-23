@@ -17,8 +17,19 @@ renames() {
   perl -0777 -ne '
     my $src = $_;
     $src =~ s{//[^\n]*}{}g;
-    while ($src =~ /^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?use[ \t]+(?:::)?[A-Za-z_{][^;]*;/mg) {
-      my ($stmt, $at) = ($&, $-[0]);
+    # Each `use` word is found first and its line start judged after, since one
+    # pattern anchored at every line start rescans the file for each line.
+    my $from = 0;
+    while (($from = index($src, "use", $from)) >= 0) {
+      my $word = $from;
+      $from += 3;
+      my $at = rindex($src, "\n", $word) + 1;
+      next unless substr($src, $at, $word - $at) =~ /^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?$/;
+      my $end = index($src, ";", $word);
+      last if $end < 0;
+      my $stmt = substr($src, $word, $end + 1 - $word);
+      next unless $stmt =~ /^use[ \t]+(?:::)?[A-Za-z_{]/;
+      $from = $end + 1;
       while ($stmt =~ /\bas\s+([A-Za-z_][A-Za-z0-9_]*)/g) {
         next if $1 eq "_";
         my $line = 1 + (substr($src, 0, $at) =~ tr/\n//);
