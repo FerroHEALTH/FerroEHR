@@ -315,7 +315,7 @@ async fn reaches(
     world: &World,
     caller: &str,
     contribution: &str,
-) -> Vec<(String, u16, Vec<String>, Value)> {
+) -> Vec<(String, StatusCode, Vec<String>, Value)> {
     let ehr = format!("{BASE}/ehr/{}", world.ehr);
     let (vo, version) = (&world.mental.vo, &world.mental.version);
     let mut answers = Vec::new();
@@ -337,10 +337,15 @@ async fn reaches(
         if let Some(members) = body.as_object_mut() {
             members.remove("instance");
         }
-        answers.push((route, answer.status.as_u16(), lasting(&answer), body));
+        answers.push((route, answer.status, lasting(&answer), body));
     }
     let (rows, answer) = queried(world, caller, Some("TREAT")).await;
-    answers.push(("a query".to_owned(), 200, lasting(&answer), json!(rows)));
+    answers.push((
+        "a query".to_owned(),
+        answer.status,
+        lasting(&answer),
+        json!(rows),
+    ));
     answers
 }
 
@@ -385,7 +390,7 @@ async fn a_note_refused_either_way_reads_alike_on_every_route() {
         .to_owned();
     let seen = reaches(&world, "smit", &contribution).await;
     assert!(
-        seen.iter().all(|(_, status, ..)| *status == 200),
+        seen.iter().all(|(_, status, ..)| *status == StatusCode::OK),
         "Dr. Smit reads every route: {seen:?}"
     );
 
@@ -402,7 +407,12 @@ async fn a_note_refused_either_way_reads_alike_on_every_route() {
     for (with, without) in restricted.iter().zip(&ordinary) {
         assert_eq!(with, without, "with and without the restriction");
     }
-    assert_eq!(ordinary[0].1, 403, "refused without it: {:?}", ordinary[0]);
+    assert_eq!(
+        ordinary[0].1,
+        StatusCode::FORBIDDEN,
+        "refused without it: {:?}",
+        ordinary[0]
+    );
 }
 
 /// Dr. Bakker, cleared for no sensitivity, is refused the HIV result under
