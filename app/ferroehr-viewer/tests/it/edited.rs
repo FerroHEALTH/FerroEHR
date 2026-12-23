@@ -793,12 +793,7 @@ fn new_composition(values: &Values, wt: &WebTemplate) -> Result<Value> {
         Err(error) => anyhow::bail!("{error:?}"),
     };
     let document = document.as_object().context("a FLAT document")?;
-    Ok(to_canonical_value(&rm_from_flat(
-        document,
-        wt,
-        NOW,
-        Locale::En,
-    )?))
+    Ok(to_canonical_value(&rm_from_flat(document, wt, NOW)?))
 }
 
 /// A text in each input of `field`, its free text beside a code left out.
@@ -834,7 +829,7 @@ fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
             let Value::Object(document) = serde_json::to_value(document)? else {
                 anyhow::bail!("a FLAT document is an object");
             };
-            let composition = rm_from_flat(&document, &wt, NOW, Locale::En)
+            let composition = rm_from_flat(&document, &wt, NOW)
                 .with_context(|| format!("{name} {}", field.key))?;
             let read = rm_to_flat(&composition, &wt);
             ensure!(
