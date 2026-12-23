@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use super::ResolvedWrite;
 use crate::error::ServiceError;
+use crate::telemetry::stage::{self, Stage};
 use crate::versioning::audit::AuditInput;
 use crate::versioning::integrity::Signed;
 use crate::versioning::{SigningCtx, integrity};
@@ -37,6 +38,7 @@ pub(super) fn body_and_signature(
     r: &ResolvedWrite,
     at_committal_attestations: &[Value],
 ) -> Result<(Option<String>, bool), ServiceError> {
+    let _stage = stage::enter(Stage::Sign);
     let signs = r.client_signature.is_none() && ctx.signer.enabled();
     let body = match r.rendered.as_ref().filter(|_| signs) {
         None => Signed::Void,

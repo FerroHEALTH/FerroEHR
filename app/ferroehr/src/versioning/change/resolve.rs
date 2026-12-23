@@ -20,6 +20,7 @@ use super::{
 use crate::error::ServiceError;
 use crate::ids::{AllocatedVoId, EhrId, VoId};
 use crate::storage::render::index::Rendered;
+use crate::telemetry::stage::{self, Stage};
 use crate::versioning::body::Body;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::{
@@ -247,14 +248,20 @@ fn prepare_body(
         &ctx.system_id,
         tree,
     ))?);
-    let stable_compatible = match &body {
-        Body::Canonical(canonical) => profile::stable_compatible(ctx.spec_profile, kind, canonical),
-        typed => {
-            ctx.spec_profile == crate::config::profile::SpecProfile::Stable
-                || typed.expressible_in_released().unwrap_or(false)
+    let stable_compatible = {
+        let _stage = stage::enter(Stage::Facts);
+        match &body {
+            Body::Canonical(canonical) => {
+                profile::stable_compatible(ctx.spec_profile, kind, canonical)
+            }
+            typed => {
+                ctx.spec_profile == crate::config::profile::SpecProfile::Stable
+                    || typed.expressible_in_released().unwrap_or(false)
+            }
         }
     };
     let rendered = body.render()?;
+    let _stage = stage::enter(Stage::Facts);
     let origins = ctx
         .direct_origin
         .stamp_fed(crate::storage::render::fed_origins(&rendered))?;
