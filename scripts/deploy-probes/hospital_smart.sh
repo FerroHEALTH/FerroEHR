@@ -47,7 +47,8 @@ HS_PATIENT_SCOPE="openid launch/patient patient/composition-*.crs patient/aql-*.
 # The scopes an app that registered itself may hold.
 HS_SELF_SCOPE="openid launch/patient patient/composition-*.rs"
 
-hs_dir() { printf '%s' "$PROBE_TMP/ferrosmart"; }
+# The secrets and documents of the run; HS_DIR names another family's.
+hs_dir() { printf '%s' "${HS_DIR:-$PROBE_TMP/ferrosmart}"; }
 
 hs_b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
@@ -66,7 +67,8 @@ hs_pairwise() {
 
 # The password of the provider's user `user`, which ZITADEL's policy holds to
 # an upper case letter, a digit and a symbol.
-hs_password() { printf 'A1!%s-hospital' "$1"; }
+# HS_PASSWORD names the one a family's own user has.
+hs_password() { printf '%s' "${HS_PASSWORD:-A1!$1-hospital}"; }
 
 # The FerroSMART configuration of the scenario, with the subject namespace
 # `namespace` its picker looks EHRs up under.
@@ -144,9 +146,8 @@ hs_documents() {
   }' > "$dir/$HS_APP.json"
   # The viewer's own client, which docker/ferrosmart/secrets.sh writes with its key:
   # it signs its users in and registers the EHR launch (system/launch.c), at the
-  # base this boot serves. An administrator signs in to it too, so it may
-  # ask for the ADMIN API and the writes of the definitions.
-  jq --arg base "$HS_BASE" '.resources = [$base] | .scope += " user/template-*.cruds __ferroehr.platform"' "$(hs_dir)/viewer_client.json" > "$dir/$HS_VIEWER.json"
+  # base this boot serves.
+  jq --arg base "$HS_BASE" '.resources = [$base]' "$(hs_dir)/viewer_client.json" > "$dir/$HS_VIEWER.json"
   # The console's, as docker/ferrosmart/secrets.sh writes it with its key.
   cp "$(hs_dir)/console_client.json" "$dir/ferrosmart-console.json"
   for client in $HS_SYSTEMS; do
