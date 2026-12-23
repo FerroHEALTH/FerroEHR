@@ -471,9 +471,10 @@ fn version_time_committed_predicate_refuses_an_unknown_suffix() {
     );
 }
 
-/// A `VERSION` with no class below it reads the version rows themselves
-/// (QUERY master03 §Containment leaves the containment optional), under the
-/// head row every other version is read under, and no node row.
+/// A `VERSION` with no class below it reads the version rows themselves, under
+/// the head row every other version is read under, and no node row.
+///
+/// QUERY master03 §Containment leaves the containment optional.
 #[test]
 fn a_version_without_a_class_reads_the_version_rows() {
     let sql = build_sql("SELECT v/uid/value FROM EHR e CONTAINS VERSION v");

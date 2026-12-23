@@ -95,8 +95,9 @@ async fn a_version_without_a_class_answers_every_class_of_object() {
 }
 
 /// `ALL_VERSIONS`, a standard predicate and every other `VERSION` path hold
-/// without a class too, and the version that deletes an object is a version
-/// of it: it has no content, so naming its class leaves it out.
+/// without a class too, and so does the version that deletes an object.
+///
+/// That one has no content, so naming its class leaves it out.
 #[tokio::test]
 async fn the_scopes_hold_and_a_deleting_version_is_answered() {
     let (_db, svc) = crate::fixtures::service().await;

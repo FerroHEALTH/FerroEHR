@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The lowering of a `VERSION` operand of the FROM clause (QUERY master03
-//! §Containment): the version group of the object it contains, or the version
-//! rows of every object when it contains nothing (#8126).
+//! §Containment).
+//!
+//! It is the version group of the object it contains, or the version rows of
+//! every object when it contains nothing (#8126).
 
 use sea_query::ExprTrait as _;
 
@@ -52,10 +54,11 @@ impl Builder<'_> {
         Ok(child)
     }
 
-    /// Opens the version rows of a VERSION that names no class below it: one
-    /// row for each version its scope selects, of every class of versioned
-    /// object, a version that logically deletes its object included (RM common
-    /// master06 §Logical Deletion). The version row is the group's root, since
+    /// Opens the version rows of a VERSION that names no class below it.
+    ///
+    /// They are one row for each version its scope selects, of every class of
+    /// versioned object, a version that logically deletes its object included
+    /// (RM common master06 §Logical Deletion). The version row is the group's root, since
     /// a deleted version has no node row to bind.
     ///
     /// The head row every other version group binds decides these too, so the
