@@ -99,7 +99,12 @@ export function QueryResult({
                 data={chart.points}
                 xKey={chart.x}
                 series={chart.series.map((key) => ({ key, label: key }))}
-                summary={fill(t.chartSummary, { rows: number(chart.points.length), x: chart.x })}
+                summary={[
+                    fill(t.chartSummary, { rows: number(chart.points.length), x: chart.x }),
+                    chart.bounded > 0 ? counted(locale, chart.bounded, t.chartBounded, number(chart.bounded)) : '',
+                ]
+                    .filter(Boolean)
+                    .join(' ')}
                 timeAxis={{ tick: dayMonth, point: moment }}
             />
         );

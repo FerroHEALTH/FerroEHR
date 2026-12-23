@@ -29,6 +29,7 @@ const OPERATIONAL: &str =
 const WRITTEN: [&str; 4] = [
     "SELECT\n  c/context/start_time/value AS time,\n  \
      o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic,\n  \
+     o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude_status AS systolic_bound,\n  \
      c/uid/value AS uid\nFROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]\n  \
      CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]\n\
      WHERE c/archetype_details/template_id/value = $template\n  \

@@ -18,6 +18,12 @@ export type Condition = { key: string; op: Operator; value: string; unit: string
 /** Conditions that hold together inside the others: all of them, or any one. */
 export type Group = { all: boolean; conditions: Condition[] };
 
+/** What a magnitude's column name takes for the column of its bound (`DV_QUANTIFIED.magnitude_status`). */
+export const BOUND = '_bound';
+
+/** What it takes for the column of its unit, where the template allows several. */
+export const UNIT = '_unit';
+
 /** The order of the rows by the composition's start time. */
 export type Order = 'newest' | 'oldest' | 'none';
 
@@ -85,11 +91,19 @@ export function compose(built: Built, spec: Spec): Composed {
         return alias;
     };
     const names = new Set(['time', 'uid']);
-    const columns = selected.map((point) => {
+    const columns = selected.flatMap((point) => {
         let name = identifier(point.id);
         for (let index = 2; names.has(name); index++) name = `${identifier(point.id)}_${String(index)}`;
-        names.add(name);
-        return `${compared(point, aliasOf(point))} AS ${name}`;
+        for (const used of [name, name + BOUND, name + UNIT]) names.add(used);
+        const alias = aliasOf(point);
+        const columns = [`${compared(point, alias)} AS ${name}`];
+        // NOTE: RM 1.2.0 DV_QUANTIFIED.magnitude_status: "< 5" is no 5, so the bound and, where the
+        // template allows several, the unit stand beside the magnitude.
+        if (point.compared === 'magnitude') {
+            columns.push(`${alias}/${point.path}/magnitude_status AS ${name}${BOUND}`);
+            if (point.units.length > 1) columns.push(`${alias}/${point.path}/units AS ${name}${UNIT}`);
+        }
+        return columns;
     });
     const parameters: Record<string, string> = { template: built.id };
     let written = 0;

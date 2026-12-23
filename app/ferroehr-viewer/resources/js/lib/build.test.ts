@@ -58,6 +58,7 @@ describe('compose', () => {
                 'SELECT',
                 '  c/context/start_time/value AS time,',
                 '  o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic,',
+                '  o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude_status AS systolic_bound,',
                 '  c/uid/value AS uid',
                 'FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]',
                 '  CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]',
@@ -107,6 +108,16 @@ describe('compose', () => {
                 'FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]',
                 'WHERE c/archetype_details/template_id/value = $template',
             ].join('\n'),
+        );
+    });
+});
+
+describe('a data point with several units', () => {
+    it('selects the unit beside the magnitude and its bound', () => {
+        const { aql } = compose(built, { ...spec, points: ['weight'] });
+        const value = 'o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value';
+        expect(aql).toContain(
+            `  ${value}/magnitude AS weight,\n  ${value}/magnitude_status AS weight_bound,\n  ${value}/units AS weight_unit,`,
         );
     });
 });

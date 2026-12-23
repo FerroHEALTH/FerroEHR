@@ -23,6 +23,19 @@ describe('chartOf', () => {
         expect(chart?.points[0]).toEqual({ time: '2026-12-16T19:40:00Z', systolic: 131 });
     });
 
+    it('leaves out a value with a bound, and a column in more than one unit', () => {
+        const columns = ['time', 'crp', 'crp_bound', 'weight', 'weight_unit'];
+        const chart = chartOf(
+            ran(columns, [
+                ['2026-12-16T19:40:00Z', 5, '<', 70, 'kg'],
+                ['2026-12-18T10:42:00Z', 104, null, 154, '[lb_av]'],
+            ]),
+        );
+        expect(chart?.series).toEqual(['crp']);
+        expect(chart?.points).toEqual([{ time: '2026-12-16T19:40:00Z' }, { time: '2026-12-18T10:42:00Z', crp: 104 }]);
+        expect(chart?.bounded).toBe(1);
+    });
+
     it('draws no chart without a column of instants', () => {
         expect(chartOf(ran(['n'], [[1], [2]]))).toBeNull();
     });

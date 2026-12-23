@@ -17,6 +17,12 @@ set the order and the limit. **Add a group** adds conditions that count as
 one beside the others, each group matching all or any of its own, so you can
 ask for a systolic pressure of 140 or more and either of two other values.
 
+A quantity or a count comes with a second column, `systolic_bound` for
+`systolic`: the `magnitude_status` of a value stored as "< 5", empty for a
+measured value. Where the template allows several units, a third column holds
+the unit. The chart leaves out a value with a bound and says how many. A
+condition compares the magnitude alone.
+
 The AQL beside the form is what **Run** sends with `POST /query/aql`. It
 keeps to the template with `$template`, and every value a condition compares
 is a parameter (`$v1`, `$v2` and on), never text in the AQL. The CDR's own
