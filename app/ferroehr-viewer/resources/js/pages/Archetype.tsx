@@ -131,9 +131,7 @@ export default function ArchetypePageView({ archetype }: Readonly<{ archetype: A
                     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                         <Card className="gap-1 py-3">
                             <CardHeader className="px-5">
-                                <CardTitle className="text-sm">
-                                    <h2>{t.definition}</h2>
-                                </CardTitle>
+                                <CardTitle className="text-sm">{t.definition}</CardTitle>
                             </CardHeader>
                             <CardContent className="px-2">
                                 <NodeTree
@@ -153,9 +151,7 @@ export default function ArchetypePageView({ archetype }: Readonly<{ archetype: A
                         <Card className="lg:sticky lg:top-4">
                             <CardHeader>
                                 <CardTitle>
-                                    <h2>
-                                        <span className="font-mono">{node.code}</span> {node.name}
-                                    </h2>
+                                    <span className="font-mono">{node.code}</span> {node.name}
                                 </CardTitle>
                             </CardHeader>
                             <CardContent>

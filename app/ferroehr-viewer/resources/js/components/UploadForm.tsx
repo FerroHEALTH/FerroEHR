@@ -139,9 +139,7 @@ export function UploadForm({
                     </Card>
                     <Card className="min-w-0 flex-[2_1_18rem]">
                         <CardHeader>
-                            <CardTitle>
-                                <h2>{t.how}</h2>
-                            </CardTitle>
+                            <CardTitle>{t.how}</CardTitle>
                         </CardHeader>
                         <CardContent className="text-muted-foreground flex flex-col gap-3 text-sm">
                             {steps(adl).map((step) => (

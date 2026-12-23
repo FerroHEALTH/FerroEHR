@@ -147,9 +147,7 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                         {current ? (
                             <Card>
                                 <CardHeader>
-                                    <CardTitle>
-                                        <h2>{t.checked.title}</h2>
-                                    </CardTitle>
+                                    <CardTitle>{t.checked.title}</CardTitle>
                                     <CardDescription>
                                         {fill(t.checked.compositions, { count: number(check.compositions) })}
                                     </CardDescription>
@@ -190,9 +188,7 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                     </div>
                     <Card className="min-w-0 flex-[2_1_18rem]">
                         <CardHeader>
-                            <CardTitle>
-                                <h2>{t.how}</h2>
-                            </CardTitle>
+                            <CardTitle>{t.how}</CardTitle>
                         </CardHeader>
                         <CardContent>
                             <Stepper
