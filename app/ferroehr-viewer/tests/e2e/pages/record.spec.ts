@@ -27,6 +27,7 @@ test('the problems of a record', async ({ page }) => {
     await capture(page, 'record-problems');
     await page.getByRole('tab', { name: /Resolved/ }).click();
     await expect(page.getByRole('link', { name: 'Appendicitis' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /Resolved/ })).toHaveAttribute('aria-selected', 'true');
     await capture(page, 'record-problems-resolved');
 });
 

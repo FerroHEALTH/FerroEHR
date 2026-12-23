@@ -147,6 +147,47 @@ pub async fn list_tag_sets(
         .partition(|row| row.target_version.is_none()))
 }
 
+/// Takes the write lock of one object's tags and returns the collection a
+/// write replaces, in the [`list_tags`] order.
+///
+/// The writes of the object's tags then run one after the other, until the end
+/// of the transaction (`pg_advisory_xact_lock`, `PostgreSQL` documentation
+/// §13.3.5 Advisory Locks).
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn locked_tags(
+    tx: &mut PgConnection,
+    ehr_scope: Option<EhrId>,
+    target_vo_id: VoId,
+    target_version: Option<&str>,
+) -> Result<Vec<TagRow>, StorageError> {
+    write_lock(tx, target_vo_id).await?;
+    let rows = sqlx::query(
+        "SELECT target_vo_id, target_version, target_type, key, value, target_path \
+         FROM item_tag \
+         WHERE ehr_id IS NOT DISTINCT FROM $1 AND target_vo_id = $2 \
+         AND target_version IS NOT DISTINCT FROM $3 \
+         ORDER BY key, target_path NULLS FIRST",
+    )
+    .bind(ehr_scope)
+    .bind(target_vo_id)
+    .bind(target_version)
+    .fetch_all(tx)
+    .await?;
+    rows.iter().map(tag_row).collect()
+}
+
+/// Takes the lock every write of the tags of `target_vo_id` holds to its
+/// commit. A transaction may take it more than once.
+async fn write_lock(tx: &mut PgConnection, target_vo_id: VoId) -> Result<(), StorageError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('item_tag:' || $1::uuid::text, 0))")
+        .bind(target_vo_id)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
 /// Replaces the whole tag collection of one target in one scope (`PUT`
 /// semantics; an empty set clears all), and returns the stored collection in
 /// the `list_tags` order.
@@ -171,6 +212,7 @@ pub async fn replace_tags(
     target_version: Option<&str>,
     tags: &[NewTag<'_>],
 ) -> Result<Vec<TagRow>, StorageError> {
+    write_lock(tx, target_vo_id).await?;
     // The creation instants of the collection as it stands, keyed by ITEM_TAG
     // identity, so a surviving tag can keep its own.
     let prior = sqlx::query(
@@ -293,6 +335,7 @@ pub async fn delete_tag(
     target_version: Option<&str>,
     key: &str,
 ) -> Result<bool, StorageError> {
+    write_lock(conn, target_vo_id).await?;
     let deleted = sqlx::query(
         "DELETE FROM item_tag WHERE ehr_id IS NOT DISTINCT FROM $1 \
          AND target_vo_id = $2 AND target_version IS NOT DISTINCT FROM $3 AND key = $4",
