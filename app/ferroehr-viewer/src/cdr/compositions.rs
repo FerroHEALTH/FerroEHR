@@ -15,11 +15,9 @@
 
 use std::collections::BTreeMap;
 
-use openehr_its::rest::generated::query::ResultSet;
-use uuid::Uuid;
-
 use crate::cdr::CdrError;
 use crate::cdr::query::like_literal;
+use openehr_its::rest::generated::query::ResultSet;
 
 /// What every query of the list reads from.
 const FROM: &str = "FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr_id";
@@ -77,9 +75,9 @@ impl std::fmt::Debug for Narrowing {
 
 impl Narrowing {
     /// The `WHERE` clause beyond the EHR and the parameters it compares.
-    fn clause(&self, ehr_id: Uuid) -> (String, BTreeMap<String, String>) {
+    fn clause(&self) -> (String, BTreeMap<String, String>) {
         let mut text = String::new();
-        let mut parameters = BTreeMap::from([(String::from("ehr_id"), ehr_id.to_string())]);
+        let mut parameters = BTreeMap::new();
         if let Some(name) = &self.name {
             text.push_str(" AND c/name/value LIKE $name");
             parameters.insert(String::from("name"), format!("*{}*", like_literal(name)));
@@ -110,13 +108,8 @@ impl Narrowing {
     /// The query of the page at `offset` of `limit` rows, with its
     /// parameters.
     #[must_use]
-    pub fn page(
-        &self,
-        ehr_id: Uuid,
-        offset: u64,
-        limit: u16,
-    ) -> (String, BTreeMap<String, String>) {
-        let (clause, parameters) = self.clause(ehr_id);
+    pub fn page(&self, offset: u64, limit: u16) -> (String, BTreeMap<String, String>) {
+        let (clause, parameters) = self.clause();
         (
             format!("{COLUMNS}{FROM}{clause}{ORDER} LIMIT {limit} OFFSET {offset}"),
             parameters,
@@ -125,8 +118,8 @@ impl Narrowing {
 
     /// The query of the narrowed list's count, with its parameters.
     #[must_use]
-    pub fn count(&self, ehr_id: Uuid) -> (String, BTreeMap<String, String>) {
-        let (clause, parameters) = self.clause(ehr_id);
+    pub fn count(&self) -> (String, BTreeMap<String, String>) {
+        let (clause, parameters) = self.clause();
         (format!("{COUNT}{FROM}{clause}"), parameters)
     }
 }
@@ -215,7 +208,6 @@ pub fn values(set: ResultSet) -> Result<Vec<String>, CdrError> {
 #[cfg(test)]
 mod tests {
     use openehr_query::parser::parse_str;
-    use uuid::Uuid;
 
     use super::{COMPOSERS, Narrowing, TEMPLATES};
 
@@ -227,8 +219,8 @@ mod tests {
             composers: vec![String::from("Sam Example")],
         };
         for narrowing in [Narrowing::default(), narrowed] {
-            let (page, _) = narrowing.page(Uuid::nil(), 50, 25);
-            let (count, _) = narrowing.count(Uuid::nil());
+            let (page, _) = narrowing.page(50, 25);
+            let (count, _) = narrowing.count();
             for aql in [page, count] {
                 assert!(parse_str(&aql).is_ok(), "{aql}");
             }
@@ -245,7 +237,7 @@ mod tests {
             templates: vec![String::from("t.v1")],
             composers: vec![String::from("Lee Sample"), String::from("City Lab")],
         };
-        let (aql, parameters) = narrowing.page(Uuid::nil(), 0, 25);
+        let (aql, parameters) = narrowing.page(0, 25);
         assert!(!aql.contains("OR 1=1"), "{aql}");
         assert!(!aql.contains("Lee Sample"), "{aql}");
         assert_eq!(
@@ -265,7 +257,7 @@ mod tests {
             templates: (0..30).map(|index| format!("t{index}.v1")).collect(),
             ..Narrowing::default()
         };
-        let (_, parameters) = narrowing.count(Uuid::nil());
-        assert_eq!(parameters.len(), 1 + super::MOST_VALUES);
+        let (_, parameters) = narrowing.count();
+        assert_eq!(parameters.len(), super::MOST_VALUES);
     }
 }

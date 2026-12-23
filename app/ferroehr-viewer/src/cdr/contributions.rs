@@ -17,6 +17,7 @@ use openehr_its::rest::client::{Request, path_segment};
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The name of each composition version committed since `$from`, by its
@@ -141,9 +142,10 @@ impl Cdr {
         ehr_id: Uuid,
         from: &str,
     ) -> Result<BTreeMap<String, String>, CdrError> {
-        let parameters =
-            BTreeMap::from([("ehr_id", ehr_id.to_string()), ("from", from.to_owned())]);
-        let set = self.query(credential, NAMES_SINCE, &parameters).await?;
+        let parameters = BTreeMap::from([("from", from.to_owned())]);
+        let set = self
+            .query(credential, Scope::Record(ehr_id), NAMES_SINCE, &parameters)
+            .await?;
         set.rows
             .into_iter()
             .filter_map(|row| match row.as_slice() {

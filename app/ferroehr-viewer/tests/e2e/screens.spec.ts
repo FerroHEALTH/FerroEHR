@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+import { randomUUID } from 'node:crypto';
+
 import { expect, test, type Page } from '@playwright/test';
 
 import { capture } from './capture';
@@ -277,12 +279,34 @@ test('a composition the template refuses keeps its input', async ({ page }) => {
     await capture(page, 'composition-new-refused');
 });
 
+test('an element takes one kind of value at a time', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20prescription.v1',
+    );
+    const rate = page.getByRole('textbox', { name: /^Infusion administration rate \(number with unit\)/ }).first();
+    const text = page.getByRole('textbox', { name: /^Infusion administration rate \(text\)/ }).first();
+    await expect(text).toBeVisible();
+    await rate.fill('7.5');
+    await expect(text).toBeHidden();
+    await expect(
+        page.getByText('This element has a value of another kind. Clear that one to fill this one.').first(),
+    ).toBeVisible();
+    await rate.scrollIntoViewIfNeeded();
+    await capture(page, 'composition-new-one-kind', { fullPage: false });
+    await rate.fill('');
+    await expect(text).toBeVisible();
+});
+
 test('a composition edited as a new version', async ({ page }) => {
     await page.goto(
         '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2',
     );
     await page.getByRole('link', { name: 'Edit as a new version' }).click();
     await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('37.2');
+    await expect(page.getByText('A new value drops: normal status.')).toBeVisible();
+    await expect(page.getByText('1 more stored value is not shown here. It stays as it is.')).toBeVisible();
+    await expect(page.getByText('The stored value is not in the list of the template.')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Status of Weight' })).toContainText('~ about');
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.9');
     await page
         .getByRole('textbox', { name: 'Reason for the change' })
@@ -290,6 +314,46 @@ test('a composition edited as a new version', async ({ page }) => {
     await capture(page, 'composition-edit');
     await page.getByRole('button', { name: 'Save version 3' }).click();
     await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
+});
+
+test('a value stored as less than 5 stays so through a save that changes nothing', async ({ page }) => {
+    // A composition of its own, so no other journey saves a version of it.
+    const edit = (version: number) =>
+        `/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/${object}::example.cdr::${version}/edit`;
+    const object = randomUUID();
+    const status = page.getByRole('combobox', { name: 'Status of Weight' });
+    const weight = page.getByRole('textbox', { name: /^Weight/ });
+    const reason = page.getByRole('textbox', { name: 'Reason for the change' });
+    await page.goto(edit(2));
+    await weight.fill('5');
+    await status.click();
+    await page.getByRole('option', { name: '< less than' }).click();
+    await reason.fill('Below what the scale reads');
+    await page.getByRole('button', { name: 'Save version 3' }).click();
+    await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
+    await page.goto(edit(3));
+    await expect(status).toContainText('< less than');
+    await expect(weight).toHaveValue('5');
+    await reason.fill('Nothing changed');
+    await page.getByRole('button', { name: 'Save version 4' }).click();
+    await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
+    await page.goto(edit(4));
+    await expect(status).toContainText('< less than');
+    await expect(weight).toHaveValue('5');
+});
+
+test('a cleared value says what goes and what stays', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2/edit',
+    );
+    // The pulse has the first of two rates on the page.
+    await page.getByRole('textbox', { name: /^Rate/ }).first().fill('');
+    await expect(
+        page.getByText('Will be saved without this value. Pulse itself stays. Also goes: precision.'),
+    ).toBeVisible();
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('');
+    await expect(page.getByText('This value is required, so it cannot be left empty.')).toBeVisible();
+    await capture(page, 'composition-edit-cleared');
 });
 
 test('a newer version keeps the edited input', async ({ page }) => {
@@ -909,6 +973,23 @@ test('retention', async ({ page }) => {
     await capture(page, 'retention');
 });
 
+test('a record the CDR refuses is its refusal, never an empty record', async ({ page }) => {
+    await page.goto('/patients/a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177');
+    await expect(page.getByRole('heading', { level: 1, name: 'You may not read this record' })).toBeVisible();
+    await expect(page.getByText('You have no care relationship with this patient.')).toBeVisible();
+    await expect(page.getByText('The CDR returned no')).toHaveCount(0);
+    await expect(page.getByText('Robin Example')).toHaveCount(0);
+    await capture(page, 'record-refused');
+});
+
+test('a record that is not queryable shows what it holds', async ({ page }) => {
+    await page.goto('/patients/f61a7d09-8e2b-4a3c-9d4f-1b6c0e8a5520');
+    await expect(page.getByText('Not queryable').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Allergies and intolerances' })).toBeVisible();
+    await expect(page.getByText('The CDR returned no')).toHaveCount(0);
+    await capture(page, 'record-not-queryable');
+});
+
 test('the party list', async ({ page }) => {
     await page.goto('/parties');
     await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
@@ -1029,6 +1110,16 @@ test('a role is given to a party with its days and reason', async ({ page }) => 
     await expect(page.getByText('The CDR gave the role.')).toBeVisible();
 });
 
+test('a name in several parts is locked on the edit form', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003/edit');
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit Dr Pat Example' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeDisabled();
+    await expect(
+        page.getByText('This party holds it in a form this page cannot change, so it stays as it is.'),
+    ).toBeVisible();
+    await capture(page, 'party-edit-locked');
+});
+
 test('a new party', async ({ page }) => {
     await page.goto('/parties');
     await page.getByRole('link', { name: 'New party' }).click();
@@ -1047,6 +1138,7 @@ test('editing a party', async ({ page }) => {
     await page.getByRole('link', { name: 'Edit' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Edit Ward 4' })).toBeVisible();
     await expect(page.getByLabel('Type')).toHaveValue('Care unit');
+    await expect(page.getByLabel('Part of')).toHaveText(/Acme Hospital/);
     await capture(page, 'party-edit');
     await page.getByRole('button', { name: 'Save version 4' }).click();
     await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002\/details$/);

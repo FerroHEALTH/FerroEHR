@@ -23,6 +23,9 @@ HS_ISSUER="http://localhost:8280"
 HS_BASE="http://localhost:8080/ferroehr/rest/openehr/v1"
 HS_APP="hospital-app"
 HS_REDIRECT="http://localhost:9999/callback"
+# shellcheck disable=SC2034 # read by hospital.sh
+HS_LAUNCH_URL="http://localhost:9999/launch"
+HS_VIEWER="ferroehr-viewer"
 HS_JSON="Content-Type: application/json"
 HS_KC="http://localhost:8380"
 HS_KC_ISSUER="$HS_KC/realms/ferroehr"
@@ -124,6 +127,10 @@ hs_documents() {
     grant_types: ["authorization_code"],
     resources: [$base]
   }' > "$dir/$HS_APP.json"
+  # The viewer's own client, which docker/ferrosmart/secrets.sh writes with its key:
+  # it signs its users in and registers the EHR launch (system/launch.c), at the
+  # base this boot serves.
+  jq --arg base "$HS_BASE" '.resources = [$base]' "$(hs_dir)/viewer_client.json" > "$dir/$HS_VIEWER.json"
   for client in $HS_SYSTEMS; do
     scope="system/composition-*.cruds system/aql-*.cruds system/template-*.r"
     [[ "$client" == hospital-scim ]] && scope="ferroehr/scim"
@@ -144,7 +151,7 @@ hs_documents() {
 # one-shot reads them.
 hs_document_paths() {
   local client
-  for client in "$HS_APP" $HS_SYSTEMS; do
+  for client in "$HS_APP" "$HS_VIEWER" $HS_SYSTEMS; do
     printf '/etc/ferrosmart/clients/%s.json' "$client"
     [[ "$client" == "${HS_SYSTEMS##* }" ]] || printf ', '
   done
