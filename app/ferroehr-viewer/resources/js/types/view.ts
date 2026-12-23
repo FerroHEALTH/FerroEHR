@@ -263,13 +263,38 @@ export type FormInput = {
 };
 
 /** One field of a form (`views::form::Field`). */
-export type FormField = { key: string; label: string; required: boolean; rmType: string; inputs: FormInput[] };
+export type FormField = {
+    key: string;
+    label: string;
+    required: boolean;
+    rmType: string;
+    inputs: FormInput[];
+    /** The input of the `magnitude_status` a stored value has. */
+    status?: FormInput;
+    /** The RM attributes of the stored value that go when it changes. */
+    goes?: string[];
+    /** The stored value and why the form does not write the field. */
+    locked?: { reason: 'kind' | 'otherKind' | 'unlisted' | 'part' | 'place' | 'twin'; texts: string[] };
+    /** The keys of the fields for the other kinds of value its element may hold. */
+    otherKinds?: string[];
+    /** Whether the stored value cannot be cleared. */
+    mandatory?: boolean;
+    /** What clearing the stored value takes out, and the entry that stays. */
+    clearing?: { parts: string[]; clusters: string[]; stays: string };
+};
 
 /** The fields under one item of the composition (`views::form::Group`). */
-export type FormGroup = { name: string; archetype: string | null; fields: FormField[] };
+export type FormGroup = {
+    name: string;
+    archetype: string | null;
+    fields: FormField[];
+    /** How many stored values of the item the form does not show. */
+    more?: number;
+};
 
 /** The form a template builds (`views::form::Form`). */
 export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
+
 /** A patient a result names by EHR id (`views::aql::Named`). */
 export type NamedPatient = { ehrId: string; name: string | null; birthDate: string | null; sex: string | null };
 

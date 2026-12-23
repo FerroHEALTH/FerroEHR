@@ -5,6 +5,7 @@ import { DataTable, StatusBadge, useFormat, type DataTableColumn, type PageSize 
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -15,14 +16,14 @@ import type { FrameProps } from '@/types/global';
 import type { Order, Part, PatientRow } from '@/types/view';
 
 /** The page's props (`handlers::record::medication`). */
-type Props = { ehrId: string; record: Part<PatientRow>; orders: Part<Order[]>; now: string };
+type Props = { ehrId: string; record: Part<PatientRow>; orders: Part<Order[]>; cut: boolean; now: string };
 
 /**
  * Every medication order of a record, newest first, with its dose and timing, route, period,
  * prescriber and whether it is active. A stopped order keeps its row. Each row opens the
  * composition that holds it.
  */
-export default function RecordMedication({ ehrId, record, orders, now }: Readonly<Props>) {
+export default function RecordMedication({ ehrId, record, cut, orders, now }: Readonly<Props>) {
     const t = useViewerMessages().medication;
     const { date } = useFormat();
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
@@ -94,6 +95,7 @@ export default function RecordMedication({ ehrId, record, orders, now }: Readonl
                     <FailureNote failure={orders.failure} />
                 ) : (
                     <div className="flex flex-col gap-4">
+                        <CutNote cut={cut} count={orders.value.length} />
                         <DataTable
                             caption={t.caption}
                             columns={columns}

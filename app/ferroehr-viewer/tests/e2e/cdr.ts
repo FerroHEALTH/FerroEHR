@@ -66,6 +66,7 @@ async function asked(request: IncomingMessage, url: URL): Promise<Asked> {
         parts: [],
         search: url.searchParams,
         accept: request.headers.accept ?? '',
+        ifMatch: request.headers['if-match'] ?? '',
         body: text,
         aql: query && { q: query.q, parameters: query.query_parameters ?? {} },
     };
@@ -83,6 +84,15 @@ function accountReply(who: string | null, one: Asked): Reply | null {
     return json(one.below === 'extensions/v1/admin/patient-list' ? { patients: [], total: 0 } : []);
 }
 
+/**
+ * Whether `one` queries a record without naming its EHR in the header. A CDR reads that as a query
+ * over the population, which leaves out a record that is not queryable (ITS-REST 1.1.0
+ * docs/query/Request.md, RM EHR_STATUS).
+ */
+function unscoped(request: IncomingMessage, { aql }: Asked): boolean {
+    return (aql?.q.includes('$ehr_id') ?? false) && request.headers['openehr-ehr-id'] !== aql?.parameters.ehr_id;
+}
+
 /** The reply to `request`. */
 async function reply(request: IncomingMessage): Promise<Reply> {
     const url = new URL(request.url ?? '/', BASE);
@@ -90,6 +100,7 @@ async function reply(request: IncomingMessage): Promise<Reply> {
     const one = await asked(request, url);
     return (
         accountReply(account(request), one) ??
+        (unscoped(request, one) ? json({ q: one.aql?.q, columns: [], rows: [] }) : null) ??
         answered(filed, one) ??
         json({ message: 'the stub CDR has no such read' }, 404)
     );
