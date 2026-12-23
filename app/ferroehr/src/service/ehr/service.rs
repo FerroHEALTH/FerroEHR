@@ -253,6 +253,8 @@ impl FerroEhrService {
     /// `ehr_id` and the instant of the latest change to the served object.
     ///
     /// # Errors
+    /// [`ServiceError::Restricted`] when the whole EHR is under a restriction
+    /// of processing (GDPR Art. 18);
     /// [`ServiceError`] when the EHR or its current `EHR_STATUS` does not exist, or
     /// a read fails.
     pub async fn ehr_read(&self, ehr_id: EhrId) -> Result<ServiceResponse<Ehr>, ServiceError> {
@@ -291,6 +293,11 @@ impl EhrAhead {
                 Missing::Ehr,
                 format!("EHR {ehr_id}"),
             ));
+        }
+        // NOTE: GDPR Art. 18(2) (`docs/law/eu/gdpr/text.html`), storage is the only processing a
+        // restriction admits, and the EHR object names the record, its age and its parts.
+        if read.restricted {
+            return Err(ServiceError::restricted(&format!("EHR {ehr_id}")));
         }
         let time_created = read.time_created;
         let status_vo = read.status_vo.ok_or_else(|| {

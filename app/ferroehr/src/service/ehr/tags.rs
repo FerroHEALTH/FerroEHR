@@ -197,13 +197,20 @@ impl FerroEhrService {
                 ),
             )
         };
-        let Some((owner, kind)) =
+        let Some((owner, kind, restricted)) =
             crate::storage::version_repo::meta::vo_owner_kind(&self.pool, target_vo_id).await?
         else {
             return Err(not_found());
         };
         if owner != Some(ehr_id) || kind != target_type {
             return Err(not_found());
+        }
+        // NOTE: GDPR Art. 18(2) (`docs/law/eu/gdpr/text.html`), the tags of an object are data
+        // about it, read and written only while its processing is not restricted.
+        if restricted {
+            return Err(ServiceError::restricted(&format!(
+                "versioned object {target_vo_id}"
+            )));
         }
         if let Some(version) = target_version {
             let (_, tree) = crate::versioning::object_version_id::components(version)?;
