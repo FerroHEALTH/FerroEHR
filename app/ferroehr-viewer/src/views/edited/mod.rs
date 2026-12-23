@@ -37,11 +37,13 @@ use serde_json::{Map, Value};
 
 use crate::cdr::carried::{CarryError, Stored};
 use crate::cdr::compose::{FlatDocument, FlatValue};
+use crate::preferences::Locale;
 use crate::views::edited::keys::{
     element_of, given_text, is_data, is_of_the_element, says_why_null, stays_with, uid_key,
 };
 use crate::views::edited::places::Places;
 use crate::views::form::kinds::{below, taken};
+use crate::views::form::number::{all_read, all_shown};
 use crate::views::form::{Field, Form, Refusal, Unwritten, given, text_of};
 
 /// Why a composition does not open in the form of its template.
@@ -109,6 +111,8 @@ pub struct EditedComposition {
     /// The time the document's defaults take, the same for both writings.
     now: String,
     form: Form,
+    /// The language the numbers are written in.
+    locale: Locale,
 }
 
 impl std::fmt::Debug for EditedComposition {
@@ -120,18 +124,24 @@ impl std::fmt::Debug for EditedComposition {
 }
 
 impl EditedComposition {
-    /// `composition` opened in the form of its template `wt`.
+    /// `composition` opened in the form of its template `wt`, its numbers
+    /// shown and read as `locale` writes them.
     ///
     /// # Errors
     /// Returns [`Unopened`] for a composition whose FLAT document the form
     /// cannot read or does not give a composition again.
-    pub fn open(composition: &Composition, wt: &WebTemplate, now: &str) -> Result<Self, Unopened> {
+    pub fn open(
+        composition: &Composition,
+        wt: &WebTemplate,
+        now: &str,
+        locale: Locale,
+    ) -> Result<Self, Unopened> {
         let stored = Stored::of(composition).map_err(Unopened::Marks)?;
         let flat = rm_to_flat(stored.marked(), wt);
         let shown = rm_from_flat(&flat, wt, now).map_err(Unopened::Flat)?;
         let document: FlatDocument =
             serde_json::from_value(Value::Object(flat)).map_err(Unopened::Value)?;
-        let places = Places::of(&stored, &document, &wt.tree.id);
+        let places = Places::of(&stored, &document, &wt.tree.id, locale);
         if !places.each_once(&to_canonical_value(&shown)) {
             return Err(Unopened::Nodes);
         }
@@ -148,6 +158,7 @@ impl EditedComposition {
             shown,
             now: now.to_owned(),
             form,
+            locale,
         })
     }
 
@@ -162,6 +173,11 @@ impl EditedComposition {
     /// field fills none.
     #[must_use]
     pub fn filled(&self) -> BTreeMap<String, String> {
+        all_shown(&self.form, self.held(), self.locale)
+    }
+
+    /// [`Self::filled`] with each number in the notation of JSON.
+    fn held(&self) -> BTreeMap<String, String> {
         self.form
             .fields()
             .filter(|field| field.locked.is_none())
@@ -188,6 +204,7 @@ impl EditedComposition {
         values: &BTreeMap<String, Option<String>>,
         wt: &WebTemplate,
     ) -> Result<Composition, Unsaved> {
+        let values = &all_read(&self.form, values, self.locale).map_err(Unsaved::Form)?;
         let carried = self.carry(values, wt)?;
         carried.map_err(|source| {
             let refused_alone = |field: &&Field| {
@@ -197,7 +214,7 @@ impl EditedComposition {
                 }
                 matches!(self.carry(&alone, wt), Ok(Err(_)))
             };
-            let filled = self.filled();
+            let filled = self.held();
             let key = self
                 .form
                 .fields()
@@ -210,7 +227,7 @@ impl EditedComposition {
 
     /// The values the form posts when nobody touched it.
     fn untouched(&self) -> BTreeMap<String, Option<String>> {
-        self.filled()
+        self.held()
             .into_iter()
             .map(|(key, text)| (key, Some(text)))
             .collect()
@@ -249,7 +266,7 @@ impl EditedComposition {
     /// the document takes no node out.
     fn amended(&self, values: &BTreeMap<String, Option<String>>) -> Result<Amended, Unwritten> {
         self.form.knows(values)?;
-        let filled = self.filled();
+        let filled = self.held();
         let (mut document, mut written) = (self.document.clone(), Vec::new());
         let mut emptied = Vec::new();
         for field in self.form.fields() {

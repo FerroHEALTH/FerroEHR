@@ -204,7 +204,6 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
 /// The `ehr_status_tags_get` operation.
 pub(crate) async fn tags_get(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
     let h = &parts.headers;
-    let ok = StatusCode::OK;
     // EHR_STATUS is not templated → no Simplified-Formats mapping; reject a
     // simplified Content-Type/Accept uniformly (see `formats::dispatch`).
     crate::formats::dispatch::guard_non_templated(h)?;
@@ -217,11 +216,7 @@ pub(crate) async fn tags_get(state: AppState, parts: RequestParts) -> Result<Res
         .backend()
         .target_tags_get(ehr_id, parse_uid_based_id(&p.uid_based_id)?, "EHR_STATUS")
         .await?;
-    Ok(negotiate::body::respond(
-        h,
-        ok,
-        &openehr_its::json::to_canonical_value(&tags),
-    ))
+    Ok(item_tags::listed(h, &tags))
 }
 
 /// The `ehr_status_tags_update` operation.

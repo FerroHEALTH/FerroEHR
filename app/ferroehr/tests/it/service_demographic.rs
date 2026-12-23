@@ -1032,6 +1032,7 @@ async fn party_tags_crud() {
                 Some("high"),
                 None,
             )],
+            None,
         )
         .await
         .expect("put tags");

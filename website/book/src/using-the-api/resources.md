@@ -558,6 +558,25 @@ curl -u ferroehr:ferroehr -X DELETE \
   http://localhost:8080/ferroehr/rest/openehr/v1/ehr/$EHR_ID/composition/$OBJECT_UUID/tags/flag
 ```
 
+The `PUT` replaces the whole list, so two clients that each add a tag at the
+same time can overwrite each other. To prevent that, send the `ETag` of the
+`GET` you started from as `If-Match`:
+
+```shell
+curl -u ferroehr:ferroehr -X PUT \
+  -H 'Content-Type: application/json' \
+  -H 'If-Match: W/"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"' \
+  --data-binary '[{"key":"flag","value":"follow-up"},{"key":"reviewed"}]' \
+  http://localhost:8080/ferroehr/rest/openehr/v1/ehr/$EHR_ID/composition/$OBJECT_UUID/tags
+```
+
+If the list changed in the meantime, the server writes nothing and answers
+**412 Precondition Failed**: read the list again and repeat your change. Without
+`If-Match` the write is unconditional. This `ETag` is FerroEHR's own: ITS-REST
+defines none for a tag list, and it names the list only, never a version of the
+tagged object. The `ETag` works the same way on the tags of an EHR_STATUS and of
+a demographic party.
+
 - `GET /ehr/{ehr_id}/tags`: every tag in the EHR, whatever it targets. The
   optional `tag_key`, `tag_value` and `tag_target_path` filters are exact,
   case-sensitive, and AND-combined; an omitted filter constrains nothing. An EHR
