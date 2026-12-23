@@ -12,6 +12,7 @@
 
 pub mod access_log;
 pub mod access_policy;
+pub mod access_review;
 pub mod access_settings;
 pub mod audit;
 pub mod care;
@@ -30,6 +31,8 @@ pub mod directory;
 pub mod ehrs;
 pub mod give;
 pub mod grants;
+pub mod identity;
+pub mod integrity;
 pub mod marks;
 pub mod parties;
 pub mod party;

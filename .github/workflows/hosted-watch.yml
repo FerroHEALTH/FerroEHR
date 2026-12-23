@@ -40,8 +40,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read # the filing engine that names the current milestone
       issues: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/file-watcher-issue
       - name: Ask the sandbox
         id: ask
         run: |
@@ -157,6 +162,11 @@ jobs:
             # is an issue field no workflow token sets, so pickup sets it.
             gh api --method PATCH "repos/${REPO}/issues/${url##*/}" -f type=Bug --silent ||
               echo "::warning::${url} was filed without its issue type (Bug); set it with scripts/gh/fields.sh"
+            # The milestone the tracker is working on, so the outage is seen.
+            milestone="$(bash .github/actions/file-watcher-issue/file-issue.sh milestone --repo "$REPO")" || milestone=""
+            if [ -z "$milestone" ] || ! gh issue edit "$url" --repo "$REPO" --milestone "$milestone" >/dev/null; then
+              echo "::warning::${url} was filed without a milestone; give it the current one"
+            fi
             echo "opened ${url}"
           fi
 

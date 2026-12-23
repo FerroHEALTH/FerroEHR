@@ -17,114 +17,16 @@ import {
     SheetTitle,
 } from '@ferrohealth/ui';
 import { useForm } from '@inertiajs/react';
-import { PlusIcon, SearchIcon } from 'lucide-react';
+import { PlusIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { CareRoleField, type OfferedRoles } from '@/components/CareRoleField';
+import { PartyPicker } from '@/components/PartyPicker';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
-import { readCareRoles, searchParties, type Sought } from '@/lib/care';
+import { readCareRoles, searchParties } from '@/lib/care';
 import { recordHref } from '@/lib/ehr';
-import { fill } from '@/lib/format';
-import type { CareRole, Failure, PartyRow } from '@/types/view';
-
-/** A search over the CDR's parties and the one chosen from what it found. */
-function PartyPicker({
-    ehrId,
-    sought,
-    label,
-    line,
-    placeholder,
-    error,
-    chosen,
-    onChoose,
-}: Readonly<{
-    ehrId: string;
-    sought: Sought;
-    label: string;
-    line?: string;
-    placeholder: string;
-    error: string | undefined;
-    chosen: PartyRow | null;
-    onChoose: (party: PartyRow | null) => void;
-}>) {
-    const messages = useViewerMessages();
-    const t = messages.care;
-    const kinds = messages.parties.kinds;
-    const [term, setTerm] = useState('');
-    const [found, setFound] = useState<{ parties: PartyRow[]; failure: Failure | null } | null>(null);
-    const id = `care-${sought}`;
-    const search = () => {
-        if (term.trim() === '') return;
-        onChoose(null);
-        void searchParties(ehrId, sought, term.trim()).then(setFound);
-    };
-    const describe = (party: PartyRow) => {
-        const identifier = party.identifier ?? (party.identifierLast ? `•••• ${party.identifierLast}` : null);
-        return [party.name ?? t.unnamed, party.kind ? kinds[party.kind] : null, ...party.roles, identifier]
-            .filter((part) => part !== null)
-            .join(' · ');
-    };
-    return (
-        <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor={id}>{label}</FieldLabel>
-            <div className="flex gap-2">
-                <Input
-                    id={id}
-                    type="search"
-                    autoComplete="off"
-                    placeholder={placeholder}
-                    value={term}
-                    onChange={(event) => setTerm(event.target.value)}
-                    onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                            event.preventDefault();
-                            search();
-                        }
-                    }}
-                    aria-invalid={error ? true : undefined}
-                />
-                <Button type="button" variant="outline" size="icon" aria-label={placeholder} onClick={search}>
-                    <SearchIcon aria-hidden="true" />
-                </Button>
-            </div>
-            {chosen ? (
-                <p className="text-sm font-medium" role="status">
-                    {describe(chosen)}
-                </p>
-            ) : found?.failure ? (
-                <p className="text-muted-foreground text-sm" role="status">
-                    {found.failure.status === null
-                        ? t.searchFailedPlain
-                        : fill(t.searchFailed, { status: found.failure.status })}
-                </p>
-            ) : found && found.parties.length === 0 ? (
-                <p className="text-muted-foreground text-sm" role="status">
-                    {t.noMatch}
-                </p>
-            ) : found ? (
-                <ul className="flex flex-col gap-1" aria-label={label}>
-                    {found.parties.map((party) => (
-                        <li key={party.uid}>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="h-auto w-full justify-start text-left whitespace-normal"
-                                onClick={() => onChoose(party)}
-                            >
-                                {describe(party)}
-                            </Button>
-                        </li>
-                    ))}
-                </ul>
-            ) : line ? (
-                <FieldDescription>{line}</FieldDescription>
-            ) : null}
-            {error ? <FieldError>{error}</FieldError> : null}
-        </Field>
-    );
-}
+import type { CareRole, PartyRow } from '@/types/view';
 
 /** The sheet's form, new each time the sheet opens. */
 function CareForm({
@@ -177,8 +79,8 @@ function CareForm({
                 <RefusalAlert code={errors.cdr} explain={t.refusals} />
                 {errors.subject ? <FieldError>{t.noSubject}</FieldError> : null}
                 <PartyPicker
-                    ehrId={ehrId}
-                    sought="carer"
+                    id="care-carer"
+                    search={(term) => searchParties(ehrId, 'carer', term)}
                     label={t.carer}
                     line={t.carerLine}
                     placeholder={t.searchCarer}
@@ -186,7 +88,7 @@ function CareForm({
                     chosen={carer}
                     onChoose={(party) => {
                         setCarer(party);
-                        change({ carer: party?.uid ?? '', kind: party?.kind ?? '' });
+                        change({ carer: party.uid, kind: party.kind ?? '' });
                     }}
                 />
                 <CareRoleField
@@ -203,8 +105,8 @@ function CareForm({
                     }}
                 />
                 <PartyPicker
-                    ehrId={ehrId}
-                    sought="provider"
+                    id="care-provider"
+                    search={(term) => searchParties(ehrId, 'provider', term)}
                     label={t.provider}
                     line={t.providerLine}
                     placeholder={t.searchProvider}
@@ -212,7 +114,7 @@ function CareForm({
                     chosen={provider}
                     onChoose={(party) => {
                         setProvider(party);
-                        change({ provider: party?.uid ?? '' });
+                        change({ provider: party.uid });
                     }}
                 />
                 <div className="grid gap-4 sm:grid-cols-2">

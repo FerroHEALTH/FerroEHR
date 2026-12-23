@@ -24,7 +24,7 @@
       "period": "15 years",
       "anchor": "last_commit",
       "source": "Example hospital imaging policy",
-      "category": "medical_images",
+      "category": "http://hl7.eu/fhir/health-data-api/CodeSystem/eehrxf-document-priority-category-cs|Medical-Imaging",
       "origin": null
     },
     {
@@ -33,7 +33,7 @@
       "period": "30 years",
       "anchor": "last_commit",
       "source": "Example regional hospital network retention policy for occupational exposure records",
-      "category": "occupational_exposure_surveillance",
+      "category": "urn:oid:2.999.7.1|occupational_exposure_surveillance",
       "origin": null
     }
   ]

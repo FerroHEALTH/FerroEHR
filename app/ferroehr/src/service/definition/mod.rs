@@ -42,6 +42,7 @@
 
 mod adl14;
 mod adl2;
+mod adl2_archetype;
 mod adl2_dependents;
 mod adl2_engine;
 mod adl2_resolution;

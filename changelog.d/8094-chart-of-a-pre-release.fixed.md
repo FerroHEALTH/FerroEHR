@@ -1,0 +1,1 @@
+- The Helm chart of a release candidate is published again. Its Artifact Hub change list comes from the changelog fragments, where the publish failed for want of a changelog section, so chart 45.0.0-rc14 was missing beside 6.0.0-rc14's images.

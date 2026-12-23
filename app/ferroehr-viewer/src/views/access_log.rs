@@ -24,7 +24,7 @@ use openehr_rm::draft::access_log::access_log::accessor::Accessor;
 use openehr_rm::v1_2::common::generic::party_identified::PartyIdentified;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The `ACCESSED_ITEM.rm_type` of a read of the access log itself (the
 /// draft's recording rule 4).
@@ -162,7 +162,7 @@ impl From<&AccessedItem> for Reached {
 }
 
 /// The exceptional ground an access stood on, which the page marks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Ground {
     /// An access justification the accessor stated.

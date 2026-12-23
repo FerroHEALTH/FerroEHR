@@ -10,6 +10,7 @@
 pub mod access;
 pub mod access_log;
 pub mod access_policy;
+pub mod access_review;
 pub mod access_settings;
 pub mod aql;
 pub mod audit;
@@ -26,6 +27,7 @@ pub mod form;
 pub mod import;
 pub mod justification;
 pub mod marks;
+pub mod metrics;
 pub(crate) mod number;
 pub mod part;
 pub mod parties;

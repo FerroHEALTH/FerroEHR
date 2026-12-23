@@ -18,6 +18,8 @@ mod access_policy;
 #[cfg(test)]
 mod access_policy_edit;
 #[cfg(test)]
+mod access_review;
+#[cfg(test)]
 mod access_settings;
 #[cfg(test)]
 mod account;
@@ -58,6 +60,8 @@ mod ehrs;
 mod give;
 #[cfg(test)]
 mod help;
+#[cfg(test)]
+mod identity;
 #[cfg(test)]
 mod justified;
 #[cfg(test)]
