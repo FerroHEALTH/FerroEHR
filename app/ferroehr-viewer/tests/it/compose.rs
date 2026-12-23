@@ -32,7 +32,7 @@ pub(crate) const TEMPERATURE: &str =
     "vital_signs2/body_temperature/any_event:0/temperature|magnitude";
 
 /// The temperature's unit, as the form names it.
-pub(crate) const UNIT: &str = "vital_signs2/body_temperature/any_event:0/temperature|unit";
+pub(crate) const UNIT: &str = "vital_signs2/body_temperature/any_event:0/temperature|units";
 
 /// The new composition page of the invented EHR.
 fn page() -> String {

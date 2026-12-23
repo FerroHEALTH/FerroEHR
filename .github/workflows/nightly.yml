@@ -214,6 +214,26 @@ jobs:
       - run: cargo clippy --locked -p openehr-its --target wasm32-unknown-unknown --no-default-features --features opt14,xml,json -- -D warnings
       - run: cargo clippy --locked -p openehr-sdt --target wasm32-unknown-unknown --no-default-features --features flat -- -D warnings
 
+  # ── the viewer's edit form over every field of the corpus ──────────────────
+  # ci.yml changes and clears one field per data type of each CKM template; this
+  # lane does it for every field, which takes minutes (#8022).
+  edit-form:
+    name: edit form (every field of the CKM templates)
+    needs: lanes
+    if: needs.lanes.outputs.heavy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test --release --locked -p ferroehr-viewer --test it -- --ignored --exact edited::every_field_of_each_ckm_template_changes_only_itself
+
   # ── openehr-its: the three ITS-REST features, each on its own ──────────────
   # `rest` is the contract both halves share (DTOs, param structs, route tables,
   # `ApiError`) over serde and `http`; `rest-server` adds the server traits and

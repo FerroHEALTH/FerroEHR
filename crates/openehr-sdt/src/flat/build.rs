@@ -437,7 +437,7 @@ fn is_element_level(seg: &str) -> bool {
     )
 }
 
-/// Whether [`map::build_leaf`] already consumed the `_` segment `seg` on a
+/// Whether [`map::build_datum`] already consumed the `_` segment `seg` on a
 /// leaf of type `base`: `/_relationship` and `/_identifier:i` on a
 /// PARTY_PROXY (master05 §§PARTY_IDENTIFIED, PARTY_RELATED), which
 /// `map::parties::build_party` reads.
@@ -578,6 +578,9 @@ fn build(
     if node.has_input() {
         return build_leaf(node, sim, path);
     }
+    if is_interval_value(node) && is_null_flavoured(sim) {
+        return Ok(None);
+    }
     let interval;
     let node = if is_interval_input(node, sim) {
         interval = WebTemplateNode {
@@ -624,7 +627,7 @@ fn build_leaf(node: &WebTemplateNode, sim: &SimNode, path: &str) -> Result<Optio
         return Ok(None);
     }
     let base = base_name(&node.rm_type);
-    let mut dv = map::build_leaf(sim, base, Some(node), path)?;
+    let mut dv = map::build_datum(sim, base, Some(node), path)?;
     for (seg, child) in &sim.children {
         if seg.starts_with('_') && !is_element_level(seg) && !leaf_consumes_segment(base, seg) {
             apply_rm_attr(&mut *dv, seg, &child.occurrences, base, path)?;
@@ -692,6 +695,10 @@ fn apply_container_attrs(
     history_origin: &mut Option<String>,
 ) -> Result<(), FlatError> {
     for (seg, child) in &sim.children {
+        // The ELEMENT around an interval takes its own family from [`place`].
+        if is_interval_value(node) && is_element_level(seg) {
+            continue;
+        }
         if seg.starts_with('_') {
             apply_rm_attr(obj, seg, &child.occurrences, base_name(&node.rm_type), path)?;
             continue;
@@ -720,6 +727,12 @@ fn apply_container_attrs(
         return Err(FlatError::UnknownPath(format!("{path}/{seg}")));
     }
     Ok(())
+}
+
+/// Whether `node` is a DV_INTERVAL whose bounds are nodes of their own: a data
+/// value that is walked as a container.
+fn is_interval_value(node: &WebTemplateNode) -> bool {
+    base_name(&node.rm_type) == "DV_INTERVAL"
 }
 
 /// Whether a leaf is a value-less ELEMENT: no datum, a `/_null_flavour`
@@ -899,7 +912,7 @@ fn place_direct_rm_path(
             if let Some(node) = occ
                 && !obj.is_set(attr)
             {
-                let value = map::build_leaf(node, rm_type, None, &sub_path)?;
+                let value = map::build_leaf(node, rm_type, &sub_path)?;
                 obj.put(attr, o(value))?;
             }
         }
@@ -1004,7 +1017,7 @@ fn coded_group_value(node: &SimNode, group: &str, sub_path: &str) -> Result<Obj,
         });
     match bound {
         Some(code) => map::coded_from_group(group, code),
-        None => map::build_leaf(node, "DV_CODED_TEXT", None, sub_path),
+        None => map::build_leaf(node, "DV_CODED_TEXT", sub_path),
     }
 }
 
@@ -1049,7 +1062,7 @@ fn build_ism_coded(node: &SimNode, group: Option<&str>, path: &str) -> Result<Ob
     {
         return map::coded_from_group(group, code);
     }
-    map::build_leaf(node, "DV_CODED_TEXT", None, path)
+    map::build_leaf(node, "DV_CODED_TEXT", path)
 }
 
 /// Apply one `_`-segment RM attribute family onto the RM object under
@@ -1198,8 +1211,11 @@ fn place_own_level(
         p.path,
         p.ctx,
     )?;
-    // The ELEMENT wrapper's own `_` attribute family (master05 §ELEMENT).
-    apply_element_attrs(&mut *el, p.occ, p.path)?;
+    // The ELEMENT wrapper's own `_` attribute family (master05 §ELEMENT), which
+    // `place_single_attribute` applies where it writes the ELEMENT's `value`.
+    if p.rel.last().is_none_or(|last| last.attribute != "value") {
+        apply_element_attrs(&mut *el, p.occ, p.path)?;
+    }
     cur.push_obj(&seg.attribute, el)
 }
 

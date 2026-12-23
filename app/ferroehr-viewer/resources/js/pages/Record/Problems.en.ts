@@ -16,7 +16,8 @@ export const problems = {
     active: 'Active',
     resolved: 'Resolved',
     all: 'All',
-    none: 'No problem or diagnosis here.',
+    none: 'The CDR returned no problem or diagnosis.',
+    noneShown: 'No problem in this list.',
     unnamed: 'Unnamed',
     source: 'Read from openEHR-EHR-EVALUATION.problem_diagnosis.v1 in every composition of this record. A problem with a date of resolution is resolved.',
 };
