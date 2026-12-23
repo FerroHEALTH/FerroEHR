@@ -94,14 +94,21 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
         latest?.low != null && latest.high != null
             ? fill(t.range, { low: magnitude(latest.low), high: magnitude(latest.high) })
             : (latest?.guidance ?? null);
+    // The line joins measured points of one unit: "< 5" is no measured 5 and 4 mmol/L is no 4 mg/L.
     const timed = series.rows.filter(
-        (row) => row.time !== null && row.value !== null && row.over === null && Number.isFinite(Number(row.value)),
+        (row) =>
+            row.time !== null &&
+            row.value !== null &&
+            row.over === null &&
+            (row.bound === null || row.bound === '=') &&
+            row.units === latest?.units &&
+            Number.isFinite(Number(row.value)),
     );
     const data: ChartPoint[] = timed
         .slice()
         .reverse()
         .map((row) => ({ when: row.time ?? '', value: Number(row.value) }));
-    const bounded = timed.some((row) => row.bound !== null && row.bound !== '=');
+    const undrawn = series.rows.length - timed.length;
     const high = latest?.high != null ? Number(latest.high) : null;
     const oldest = timed.at(-1)?.time;
     const newest = timed[0]?.time;
@@ -145,10 +152,10 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                             name: series.name,
                             first: date(oldest),
                             last: date(newest),
-                            value: writtenValue(timed[0] ?? latest, number),
-                            units: timed[0]?.units ?? '',
+                            value: writtenValue(latest, number) || t.inComposition,
+                            units,
                         }),
-                        bounded ? t.bounded : '',
+                        undrawn > 0 ? counted(locale, undrawn, t.undrawn, number(undrawn)) : '',
                     ]
                         .filter(Boolean)
                         .join(' ')}

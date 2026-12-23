@@ -298,8 +298,9 @@ when it carries none, its place against the normal range it carries
 composition that holds it.
 
 A result with a bound shows it, such as "< 5 ng/L", and is flagged from the
-normal range only when every value it can be lies outside it. The chart draws
-it at its magnitude and says so. A result that is a text, a coded text, an
+normal range only when every value it can be lies outside it. The chart joins
+measured values of one unit, so a bounded result stands in the table only,
+and the line under the chart counts what it leaves out. A result that is a text, a coded text, an
 ordinal or a proportion shows as that, and an absent one with the reason the
 laboratory gave. A value the tab cannot write reads "In the composition".
 
