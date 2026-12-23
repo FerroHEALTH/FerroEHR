@@ -23,7 +23,19 @@ import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { CareRow, Part, PatientRow } from '@/types/view';
+import type { Part, PatientRow } from '@/types/view';
+
+/** One care relationship of a record (`views::care::Row`). */
+type CareRow = {
+    uid: string | null;
+    carer: Part<string>;
+    kind: string;
+    role: { text: string; code: string | null } | null;
+    from: string | null;
+    until: string | null;
+    path: 'direct' | 'team';
+    state: 'live' | 'planned' | 'ended';
+};
 
 /** The page's props (`handlers::care::index`). */
 type Props = {

@@ -32,7 +32,10 @@ import { compositionHref, recordHref } from '@/lib/ehr';
 import { postedValues, startingValues, type Values } from '@/lib/form';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { OpenedForm, Part, PatientRow, TemplateForm } from '@/types/view';
+import type { Part, PatientRow, TemplateForm } from '@/types/view';
+
+/** The form of a version and the text each of its inputs holds (`handlers::compose::OpenedForm`). */
+type OpenedForm = { form: TemplateForm; filled: Record<string, string> };
 
 /** The version the page edits (`handlers::compose::Edited`). */
 type Edited = { uid: string; number: number | null; name: string | null; template: string | null };

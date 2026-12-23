@@ -42,3 +42,13 @@ export const compositionEdit: typeof en.compositionEdit = {
         '422': 'Het template weigert de versie: controleer de velden ertegen.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    editComposition: 'Bewerken als nieuwe versie',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    compositionSaved: 'Het CDR heeft de nieuwe versie van de compositie opgeslagen.',
+};

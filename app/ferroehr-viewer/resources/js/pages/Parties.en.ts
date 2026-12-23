@@ -32,3 +32,17 @@ export const parties = {
     noMatch: 'No party matches this search.',
     count: { one: '{count} party', other: '{count} parties' },
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    parties: 'Parties',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        parties: typeof parties;
+    }
+    interface PageNav {
+        parties: string;
+    }
+}
