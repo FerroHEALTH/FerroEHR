@@ -61,7 +61,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use openehr_its::xml::runtime::{FromXml, Namespace, ToXml};
@@ -1326,23 +1326,28 @@ impl FerroEhrService {
     }
 
     /// Read one ehr-less container's versions, per-version audits,
-    /// attestations, tags and archive rows.
+    /// attestations, tags and archive rows, all at one snapshot.
     async fn collect_one_demographic(
         &self,
         vo_id: VoId,
         kind: String,
     ) -> Result<DemographicRecord, ServiceError> {
-        let pool = &self.demographic_pool;
         let scope = Scope::Container(vo_id);
-        Ok(DemographicRecord {
+        let mut held = acquire(&self.demographic_pool).await?;
+        let mut tx = dump_repo::read::snapshot(&mut held).await?;
+        let versions = dump_repo::read::versions(&mut tx, scope).await?;
+        let record = DemographicRecord {
             vo_id,
             kind,
-            audits: dump_repo::read::audits(pool, scope).await?,
-            versions: with_bodies(pool, dump_repo::read::versions(pool, scope).await?).await?,
-            attestations: dump_repo::read::attestations(pool, scope).await?,
-            item_tags: dump_repo::read::item_tags(pool, scope).await?,
-            archives: dump_repo::read::archives(pool, scope).await?,
-        })
+            audits: dump_repo::read::audits(&mut tx, scope).await?,
+            versions: with_bodies(&mut tx, versions).await?,
+            attestations: dump_repo::read::attestations(&mut tx, scope).await?,
+            item_tags: dump_repo::read::item_tags(&mut tx, scope).await?,
+            archives: dump_repo::read::archives(&mut tx, scope).await?,
+        };
+        // NOTE: our own design (#5762), a read-only snapshot that writes nothing.
+        tx.commit().await?;
+        Ok(record)
     }
 
     /// Re-persist one EHR record verbatim in a single transaction: `ehr`, its
@@ -1436,13 +1441,13 @@ impl FerroEhrService {
 /// # Errors
 /// [`ServiceError::Storage`] when a body read fails.
 async fn with_bodies(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     mut versions: Vec<VersionRecord>,
 ) -> Result<Vec<VersionRecord>, ServiceError> {
     for version in &mut versions {
         if version.lifecycle_state != DELETED_LIFECYCLE {
             version.body =
-                version_repo::read::stored_body_all(pool, version.vo_id, version.sys_version)
+                version_repo::read::stored_body_all(conn, version.vo_id, version.sys_version)
                     .await?;
         }
     }

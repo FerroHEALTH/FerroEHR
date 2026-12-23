@@ -1940,3 +1940,67 @@ async fn an_archive_whose_access_settings_break_an_invariant_is_refused() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The parts of one record are read at one snapshot: a commit that lands
+/// between two of the reads is in none of them, so every version of the record
+/// has its contribution and its commit audit, and the next record sees it.
+#[tokio::test]
+async fn a_commit_between_two_reads_of_a_record_is_in_none_of_them() {
+    use ferroehr::storage::dump_repo::{Scope, read};
+    let (_db, pool, svc) = repository().await;
+    let ehr = seed_full_ehr(&svc).await;
+    let commit = |name: &'static str| {
+        let svc = &svc;
+        async move {
+            svc.create_composition(ehr, uv(&composition(name), "249", None))
+                .await
+                .expect("a composition commits");
+        }
+    };
+
+    let mut conn = pool.acquire().await.expect("a connection");
+    let mut tx = read::snapshot(&mut conn).await.expect("the snapshot");
+    let before = read::versions(&mut tx, Scope::Ehr(ehr))
+        .await
+        .expect("the versions");
+    let earlier = read::contributions(&mut tx, ehr)
+        .await
+        .expect("the contributions so far");
+    commit("committed between the reads").await;
+    let contributions = read::contributions(&mut tx, ehr)
+        .await
+        .expect("the contributions");
+    let audits = read::audits(&mut tx, Scope::Ehr(ehr))
+        .await
+        .expect("the audits");
+    let after = read::versions(&mut tx, Scope::Ehr(ehr))
+        .await
+        .expect("the versions again");
+    tx.commit().await.expect("the snapshot ends");
+
+    assert_eq!(after.len(), before.len(), "the snapshot holds");
+    for version in &before {
+        assert!(
+            contributions
+                .iter()
+                .any(|c| c.id == version.contribution_id),
+            "a version without its contribution: {}",
+            version.vo_id
+        );
+        assert!(
+            audits.iter().any(|a| a.id == version.commit_audit_id),
+            "a version without its audit: {}",
+            version.vo_id
+        );
+    }
+    assert_eq!(
+        contributions.len(),
+        earlier.len(),
+        "the contribution committed between the reads is not among them"
+    );
+    let mut tx = read::snapshot(&mut conn).await.expect("the next snapshot");
+    let next = read::versions(&mut tx, Scope::Ehr(ehr))
+        .await
+        .expect("the versions of the next");
+    assert_eq!(next.len(), before.len() + 1, "the next one sees the commit");
+}

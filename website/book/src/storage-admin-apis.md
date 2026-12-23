@@ -305,6 +305,16 @@ reports those as present and loads the rest. Each EHR has its entry in the acces
 log as soon as it is written or stored, under the caller, the purpose and the
 request that started the work.
 
+**A dump of a repository in use is not one moment of it.** Each EHR, and each
+party, is read as it stands at one instant, so every version has its
+contribution and its audit. The next one is read a little later. A record can
+therefore name a party that was changed or removed in between, and an EHR
+created after the dump passed its place is not in the archive. The archive also
+holds no access log, no templates and no stored queries. Use it to move clinical
+content. **It is no replacement for a backup of the
+database**: to restore a server as it was, use [PostgreSQL's own backup with
+point-in-time recovery](database-operations.md#backup-and-point-in-time-recovery).
+
 ### `POST {ext}/admin/load`
 
 Populates the repository from an archive. It takes the location and nothing

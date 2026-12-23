@@ -20,6 +20,7 @@ use super::{
     Manifest, OnProgress, PreparedExport, externalize_demographic_documents,
     externalize_version_documents, file_not_writable, with_bodies,
 };
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
@@ -238,6 +239,8 @@ impl FerroEhrService {
         let demographic = demographic.finish(&mut |name, segment| archive.write(name, segment))?;
         // The wave's entries exist only when the repository holds ehr-less
         // content, which keeps an archive without any as a pre-wave loader reads it.
+        // The shared entry is read last, so it holds the contribution of every
+        // version the containers before it hold.
         let commons = if demographic.is_empty() {
             None
         } else {
@@ -306,24 +309,32 @@ impl FerroEhrService {
     /// per-version canonical body is reassembled through the storage codec
     /// (`version_repo::read::stored_body_all`, the codec's lossless inverse).
     ///
+    /// Every part is read at one snapshot, so each version comes with its
+    /// contribution and its audit whatever is committed meanwhile.
+    ///
     /// # Errors
     /// The storage errors of the reads.
     async fn collect_one_ehr(&self, ehr_id: EhrId) -> Result<Option<EhrRecord>, ServiceError> {
-        let pool = &self.pool;
         let scope = Scope::Ehr(ehr_id);
-        let Some(ehr) = dump_repo::read::ehr_row(pool, ehr_id).await? else {
+        let mut held = acquire(&self.pool).await?;
+        let mut tx = dump_repo::read::snapshot(&mut held).await?;
+        let Some(ehr) = dump_repo::read::ehr_row(&mut tx, ehr_id).await? else {
             return Ok(None);
         };
-        Ok(Some(EhrRecord {
+        let versions = dump_repo::read::versions(&mut tx, scope).await?;
+        let record = EhrRecord {
             ehr,
-            audits: dump_repo::read::audits(pool, scope).await?,
-            contributions: dump_repo::read::contributions(pool, ehr_id).await?,
-            versions: with_bodies(pool, dump_repo::read::versions(pool, scope).await?).await?,
-            folder_ranks: dump_repo::read::folder_ranks(pool, ehr_id).await?,
-            item_tags: dump_repo::read::item_tags(pool, scope).await?,
-            archives: dump_repo::read::archives(pool, scope).await?,
-            attestations: dump_repo::read::attestations(pool, scope).await?,
-        }))
+            audits: dump_repo::read::audits(&mut tx, scope).await?,
+            contributions: dump_repo::read::contributions(&mut tx, ehr_id).await?,
+            versions: with_bodies(&mut tx, versions).await?,
+            folder_ranks: dump_repo::read::folder_ranks(&mut tx, ehr_id).await?,
+            item_tags: dump_repo::read::item_tags(&mut tx, scope).await?,
+            archives: dump_repo::read::archives(&mut tx, scope).await?,
+            attestations: dump_repo::read::attestations(&mut tx, scope).await?,
+        };
+        // NOTE: our own design (#5762), a read-only snapshot that writes nothing.
+        tx.commit().await?;
+        Ok(Some(record))
     }
 }
 

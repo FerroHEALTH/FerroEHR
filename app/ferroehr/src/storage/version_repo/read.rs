@@ -25,7 +25,7 @@
 
 use serde_json::Value;
 use sqlx::postgres::PgRow;
-use sqlx::{PgPool, Row};
+use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
@@ -663,14 +663,14 @@ pub async fn read_one(
 /// [`StorageError::Database`] on row I/O; [`StorageError::BodyDecode`] when a
 /// stored body does not parse (storage corruption).
 pub async fn stored_body_all(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     vo_id: VoId,
     sys_version: i32,
 ) -> Result<Value, StorageError> {
     let row = sqlx::query("SELECT body FROM version WHERE vo_id = $1 AND sys_version = $2")
         .bind(vo_id)
         .bind(sys_version)
-        .fetch_optional(&mut *acquire(pool).await?)
+        .fetch_optional(conn)
         .await?;
     match row
         .as_ref()

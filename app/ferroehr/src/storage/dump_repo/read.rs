@@ -11,7 +11,7 @@
 
 use serde_json::Value;
 use sqlx::postgres::PgRow;
-use sqlx::{PgPool, Row as _};
+use sqlx::{Connection as _, PgConnection, PgPool, Postgres, Row as _, Transaction};
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
@@ -113,6 +113,22 @@ fn decode_all<T>(
 
 // ── reads ────────────────────────────────────────────────────────────────────
 
+/// A read-only transaction whose statements all see the store as its first
+/// one does (PostgreSQL 18, "Transaction Isolation", Repeatable Read), for the
+/// parts of one record: a version read in it has its contribution, its audit
+/// and its tags in it too. It is meant for one record, since a transaction left
+/// open holds back vacuum. No openEHR spec governs the archive: our own design.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn snapshot(conn: &mut PgConnection) -> Result<Transaction<'_, Postgres>, StorageError> {
+    let mut tx = conn.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *tx)
+        .await?;
+    Ok(tx)
+}
+
 /// How many EHRs the store holds.
 ///
 /// # Errors
@@ -146,13 +162,16 @@ pub async fn ehr_ids_after(
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn ehr_row(pool: &PgPool, ehr_id: EhrId) -> Result<Option<EhrRow>, StorageError> {
+pub async fn ehr_row(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+) -> Result<Option<EhrRow>, StorageError> {
     let row = sqlx::query(
         "SELECT system_id, time_created::text, subject_id, subject_namespace \
          FROM ehr WHERE id = $1",
     )
     .bind(ehr_id)
-    .fetch_optional(&mut *acquire(pool).await?)
+    .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else {
         return Ok(None);
@@ -209,7 +228,7 @@ pub async fn demographic_container_exists(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure or a column that does not
 /// decode.
-pub async fn audits(pool: &PgPool, scope: Scope) -> Result<Vec<AuditRow>, StorageError> {
+pub async fn audits(conn: &mut PgConnection, scope: Scope) -> Result<Vec<AuditRow>, StorageError> {
     let query = match scope {
         Scope::Ehr(ehr_id) => sqlx::query(
             "SELECT id, time_committed, system_id, change_type, \
@@ -228,7 +247,7 @@ pub async fn audits(pool: &PgPool, scope: Scope) -> Result<Vec<AuditRow>, Storag
         )
         .bind(vo_id),
     };
-    let rows = query.fetch_all(&mut *acquire(pool).await?).await?;
+    let rows = query.fetch_all(&mut *conn).await?;
     decode_all(&rows, audit_row)
 }
 
@@ -283,13 +302,13 @@ pub async fn demographic_contributions_after(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn contributions(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     ehr_id: EhrId,
 ) -> Result<Vec<ContributionRow>, StorageError> {
     let rows =
         sqlx::query("SELECT id, commit_audit_id FROM contribution WHERE ehr_id = $1 ORDER BY id")
             .bind(ehr_id)
-            .fetch_all(&mut *acquire(pool).await?)
+            .fetch_all(&mut *conn)
             .await?;
     decode_all(&rows, contribution_row)
 }
@@ -300,7 +319,10 @@ pub async fn contributions(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure or a column that does not
 /// decode.
-pub async fn versions(pool: &PgPool, scope: Scope) -> Result<Vec<VersionRecord>, StorageError> {
+pub async fn versions(
+    conn: &mut PgConnection,
+    scope: Scope,
+) -> Result<Vec<VersionRecord>, StorageError> {
     let query = match scope {
         Scope::Ehr(ehr_id) => sqlx::query(
             "SELECT vo_id, kind, sys_version, trunk_version, branch_number, branch_version, \
@@ -322,7 +344,7 @@ pub async fn versions(pool: &PgPool, scope: Scope) -> Result<Vec<VersionRecord>,
         )
         .bind(vo_id),
     };
-    let rows = query.fetch_all(&mut *acquire(pool).await?).await?;
+    let rows = query.fetch_all(&mut *conn).await?;
     decode_all(&rows, version_record)
 }
 
@@ -332,7 +354,7 @@ pub async fn versions(pool: &PgPool, scope: Scope) -> Result<Vec<VersionRecord>,
 /// [`StorageError::Database`] on a driver failure or a column that does not
 /// decode.
 pub async fn attestations(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     scope: Scope,
 ) -> Result<Vec<AttestationRow>, StorageError> {
     let query = match scope {
@@ -350,7 +372,7 @@ pub async fn attestations(
         )
         .bind(vo_id),
     };
-    let rows = query.fetch_all(&mut *acquire(pool).await?).await?;
+    let rows = query.fetch_all(&mut *conn).await?;
     decode_all(&rows, attestation_row)
 }
 
@@ -359,12 +381,12 @@ pub async fn attestations(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn folder_ranks(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     ehr_id: EhrId,
 ) -> Result<Vec<FolderRankRow>, StorageError> {
     let rows = sqlx::query("SELECT rank, vo_id FROM ehr_folder WHERE ehr_id = $1 ORDER BY rank")
         .bind(ehr_id)
-        .fetch_all(&mut *acquire(pool).await?)
+        .fetch_all(&mut *conn)
         .await?;
     rows.iter()
         .map(|r| {
@@ -380,7 +402,10 @@ pub async fn folder_ranks(
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn item_tags(pool: &PgPool, scope: Scope) -> Result<Vec<ItemTagRow>, StorageError> {
+pub async fn item_tags(
+    conn: &mut PgConnection,
+    scope: Scope,
+) -> Result<Vec<ItemTagRow>, StorageError> {
     let query = match scope {
         Scope::Ehr(ehr_id) => sqlx::query(
             "SELECT id, target_vo_id, target_type, key, value, target_path, \
@@ -394,7 +419,7 @@ pub async fn item_tags(pool: &PgPool, scope: Scope) -> Result<Vec<ItemTagRow>, S
         )
         .bind(vo_id),
     };
-    let rows = query.fetch_all(&mut *acquire(pool).await?).await?;
+    let rows = query.fetch_all(&mut *conn).await?;
     decode_all(&rows, item_tag_row)
 }
 
@@ -402,7 +427,10 @@ pub async fn item_tags(pool: &PgPool, scope: Scope) -> Result<Vec<ItemTagRow>, S
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn archives(pool: &PgPool, scope: Scope) -> Result<Vec<ArchiveRow>, StorageError> {
+pub async fn archives(
+    conn: &mut PgConnection,
+    scope: Scope,
+) -> Result<Vec<ArchiveRow>, StorageError> {
     let query = match scope {
         Scope::Ehr(ehr_id) => sqlx::query(
             "SELECT vo_id, archived_at::text AS archived_at, archive_reason AS reason \
@@ -415,7 +443,7 @@ pub async fn archives(pool: &PgPool, scope: Scope) -> Result<Vec<ArchiveRow>, St
         )
         .bind(vo_id),
     };
-    let rows = query.fetch_all(&mut *acquire(pool).await?).await?;
+    let rows = query.fetch_all(&mut *conn).await?;
     decode_all(&rows, archive_row)
 }
 
