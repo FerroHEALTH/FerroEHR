@@ -1,0 +1,48 @@
+{
+  "resourceType": "AuditEvent",
+  "id": "access-log-4711",
+  "meta": { "profile": ["https://profiles.ihe.net/ITI/BALP/StructureDefinition/IHE.BasicAudit.PatientRead"] },
+  "type": { "system": "http://terminology.hl7.org/CodeSystem/audit-event-type", "code": "rest", "display": "Restful Operation" },
+  "subtype": [
+    { "system": "http://hl7.org/fhir/restful-interaction", "code": "read", "display": "read" },
+    { "system": "urn:openehr:its-rest:operation", "code": "composition_get", "display": "composition_get" }
+  ],
+  "action": "R",
+  "recorded": "2026-12-18T09:42:07.204Z",
+  "outcome": "0",
+  "outcomeDesc": "Operation performed successfully",
+  "agent": [
+    {
+      "type": { "coding": [{ "system": "http://dicom.nema.org/resources/ontology/DCM", "code": "110152", "display": "Destination Role ID" }] },
+      "who": { "display": "regional-hospital-group-patient-portal.acme.example" },
+      "requestor": false,
+      "network": { "address": "192.0.2.17", "type": "2" }
+    },
+    {
+      "type": { "coding": [{ "system": "http://dicom.nema.org/resources/ontology/DCM", "code": "110153", "display": "Source Role ID" }] },
+      "who": { "display": "cdr.example.org" },
+      "requestor": false,
+      "network": { "address": "192.0.2.5", "type": "2" }
+    },
+    {
+      "type": { "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ParticipationType", "code": "IRCP", "display": "information recipient" }] },
+      "who": { "identifier": { "value": "maximiliane.vandenbergh-oosterhuis@regional-hospital-group.example" } },
+      "requestor": true
+    }
+  ],
+  "source": { "observer": { "display": "cdr.example.org" } },
+  "entity": [
+    { "type": { "system": "https://profiles.ihe.net/ITI/BALP/CodeSystem/BasicAuditEntityType", "code": "XrequestId" }, "what": { "identifier": { "value": "req-6d02b7e1" } } },
+    {
+      "type": { "system": "http://terminology.hl7.org/CodeSystem/audit-entity-type", "code": "1", "display": "Person" },
+      "role": { "system": "http://terminology.hl7.org/CodeSystem/object-role", "code": "1", "display": "Patient" },
+      "what": { "identifier": { "system": "urn:oid:2.999.7.1", "value": "SYN-000-4821" } }
+    },
+    {
+      "type": { "system": "http://terminology.hl7.org/CodeSystem/audit-entity-type", "code": "2", "display": "System Object" },
+      "role": { "system": "http://terminology.hl7.org/CodeSystem/object-role", "code": "4", "display": "Domain Resource" },
+      "what": { "identifier": { "system": "urn:openehr:object-id", "value": "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1" } },
+      "name": "composition_get"
+    }
+  ]
+}
