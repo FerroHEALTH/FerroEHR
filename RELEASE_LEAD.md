@@ -18,5 +18,5 @@ Fixed since then:
 
 Known gaps:
 
-- The viewer cannot yet open a record the CDR refuses on a stated purpose and reason, also not in an emergency: its form for that does not appear (#8082). The CDR itself is unchanged.
 - If your database checks passwords against LDAP over TLS, leave the LDAP option `TLS_REQCERT` at its default, `demand`. With `allow`, a certificate made for it can keep a login busy for up to a minute (CVE-2026-120664). The images and the chart do not use LDAP.
+- The viewer does not yet offer to open a refused record on a purpose and a reason, also not in an emergency. The form is in this candidate, but the viewer does not ask the CDR why it refused, so the form never appears (#8082). The CDR itself takes the purpose and the reason, and its access log keeps both. The next candidate corrects this.
