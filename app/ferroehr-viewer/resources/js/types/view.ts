@@ -356,3 +356,6 @@ export type GrantView = {
     validity: Validity;
     inForce: boolean;
 };
+
+/** A purpose of use the CDR accepts (`cdr::purpose::Code`). */
+export type Purpose = { code: string; display: string | null };

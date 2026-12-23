@@ -34,7 +34,7 @@ pub mod party_edit;
 pub mod party_name;
 pub mod party_write;
 pub mod patients;
-mod purpose;
+pub mod purpose;
 pub mod query;
 pub mod record;
 pub mod registers;
@@ -52,12 +52,13 @@ use openehr_its::rest::client::{
 };
 use serde::Deserialize;
 use url::Url;
+use uuid::Uuid;
 
 use crate::config::CdrSettings;
 
-/// The credential a user signed in with, which every call to the CDR sends.
+/// How a user signed in, which every call to the CDR sends.
 #[derive(Debug, Clone)]
-pub enum Credential {
+enum SignedAs {
     /// The access token FerroSMART issued, sent as a bearer token.
     Bearer(Secret),
     /// A CDR account, sent with HTTP Basic (RFC 7617).
@@ -69,11 +70,76 @@ pub enum Credential {
     },
 }
 
+/// Who a call to the CDR is made as, and what they declare with it.
+#[derive(Debug, Clone)]
+pub struct Credential {
+    signed_as: SignedAs,
+    /// The purpose of use the user chose for all they do.
+    purpose: Option<String>,
+    /// Why they open one record the CDR refused them.
+    stated: Option<Stated>,
+}
+
+/// Why a user opens one record outside their care relationships: a purpose
+/// of use and a reason in their own words, sent with the requests that name
+/// that record and no other.
+///
+/// The reason may hold health data, so it stays on the server: its `Debug`
+/// redacts it (GDPR Art. 5(1)(c) and (f)).
+#[derive(Debug, Clone)]
+pub struct Stated {
+    /// The record.
+    pub ehr_id: Uuid,
+    /// The purpose of use, a code the CDR lists.
+    pub purpose: String,
+    /// The reason, as typed.
+    pub reason: Secret,
+}
+
 impl Credential {
+    /// The holder of an access token.
+    #[must_use]
+    pub const fn bearer(token: Secret) -> Self {
+        Self {
+            signed_as: SignedAs::Bearer(token),
+            purpose: None,
+            stated: None,
+        }
+    }
+
+    /// A CDR account.
+    #[must_use]
+    pub const fn basic(username: String, password: Secret) -> Self {
+        Self {
+            signed_as: SignedAs::Basic { username, password },
+            purpose: None,
+            stated: None,
+        }
+    }
+
+    /// The same user declaring `purpose` with every request, in place of the
+    /// configured one.
+    #[must_use]
+    pub fn for_purpose(self, purpose: Option<String>) -> Self {
+        Self { purpose, ..self }
+    }
+
+    /// Whether they state why they open a record.
+    #[must_use]
+    pub const fn states_a_reason(&self) -> bool {
+        self.stated.is_some()
+    }
+
+    /// The same user stating why they open one record.
+    #[must_use]
+    pub fn stating(self, stated: Option<Stated>) -> Self {
+        Self { stated, ..self }
+    }
+
     fn credentials(&self) -> Credentials {
-        match self {
-            Self::Bearer(token) => Credentials::bearer(token.to_secret_string()),
-            Self::Basic { username, password } => {
+        match &self.signed_as {
+            SignedAs::Bearer(token) => Credentials::bearer(token.to_secret_string()),
+            SignedAs::Basic { username, password } => {
                 Credentials::basic(username.clone(), password.to_secret_string())
             }
         }
@@ -298,7 +364,7 @@ pub struct Cdr {
     extensions: Url,
     fhir: Url,
     management: Url,
-    purpose: Option<purpose::Purpose>,
+    purposes: purpose::Purposes,
 }
 
 impl Cdr {
@@ -337,7 +403,7 @@ impl Cdr {
             extensions,
             fhir,
             management,
-            purpose: settings.purpose_of_use.clone().map(purpose::Purpose::new),
+            purposes: purpose::Purposes::new(settings.purpose_of_use.clone()),
         })
     }
 
@@ -405,8 +471,8 @@ impl Cdr {
         )
     }
 
-    /// Sends `request` below `base` as the user, declaring the configured
-    /// purpose of use, and returns its answer when the CDR answered
+    /// Sends `request` below `base` as the user, with the purpose of
+    /// use and the reason they declare, and returns its answer when the CDR answered
     /// `expected`; any other status is a [`CdrError::Status`].
     async fn answer(
         &self,

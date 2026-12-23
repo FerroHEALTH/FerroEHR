@@ -24,6 +24,7 @@ pub mod ehrs;
 pub mod errors;
 pub mod give;
 pub mod help;
+pub mod justification;
 pub mod launch;
 pub mod marks;
 pub mod parties;

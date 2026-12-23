@@ -111,6 +111,7 @@ pub fn configure(
                 site,
                 cdr: cdr.clone(),
                 launch: launcher.as_ref().map_or_else(Vec::new, Launcher::offers),
+                sessions: sessions.clone(),
             };
             move |middleware, config| {
                 middleware.append(policy.for_debug(config.app.debug));

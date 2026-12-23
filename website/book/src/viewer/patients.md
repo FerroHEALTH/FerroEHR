@@ -137,6 +137,27 @@ CDR returned no …" and every record carries the line that something may be
 left out. A list shows at most its newest 200 entries (500 laboratory
 results) and says when the record holds more.
 
+### Open a refused record on a reason
+
+When no care relationship of yours covers a record, the page asks for a
+purpose of use, from the list the CDR accepts
+(`GET /ferroehr/rest/extensions/v1/access/purposes`), and for your reason in
+1 to 1000 characters. **Open for 15 minutes** sends both with every request
+for that record, in the headers the CDR names, and with no other request.
+The access policy decides whether they open the record and whether the
+purpose is an emergency ([Justified access outside the care
+relationships](../access-control.md#justified-access-outside-the-care-relationships)).
+When it does not admit them, the page says so and asks again.
+
+A line on the record says until when the access holds, and **End now** closes
+the record. The patient reads your reason in their access log. It may hold
+health data, so the viewer keeps it in your session on the server and never
+in your browser, an address or a log.
+
+A purpose for everything you do is a choice under **Preferences**. Without
+one the viewer declares the purpose the site configures
+(`cdr.purpose_of_use`).
+
 On the **Summary**, **Vital signs** leads with the latest reading of each vital sign the
 record holds, each read by AQL ordered by its event time with `LIMIT 1`:
 blood pressure (`openEHR-EHR-OBSERVATION.blood_pressure.v2`, `at0004` over
@@ -328,6 +349,9 @@ fields you change put into it:
   what goes, among it a group that is left empty. A value the template requires
   cannot be cleared.
 - The entries, events and items keep the order they were stored in.
+- A decimal number is shown and typed the way your language writes it: `38.4` in
+  English, `38,4` in Dutch. A mark of thousands, or the decimal mark of the
+  other language, is refused.
 - A value the form cannot carry is shown without a control, with the reason.
   That holds for multimedia, an interval, a duration with a fraction or below
   zero, a value outside the template's list, and an ordinal or a scale whose
@@ -467,7 +491,8 @@ when either read fails the list shows that failure instead of a guess.
 a key of letters, digits, dot and hyphen and an optional value. The tag goes
 on the versioned object, so it stays across versions, and it commits no
 version. Setting a key the object already carries without a path replaces
-that tag. Each row's **Remove tag** removes every tag under its key from its
+that tag. When someone else tags the same object at the same moment, both tags
+stay. Each row's **Remove tag** removes every tag under its key from its
 object after you confirm. The reads and writes are ITS-REST 1.1.0's item tag
 resources: `GET /ehr/{ehr_id}/tags`, and `GET`, `PUT` and `DELETE` on
 `/ehr/{ehr_id}/composition/{uid_based_id}/tags` and
