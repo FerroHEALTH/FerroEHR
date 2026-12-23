@@ -266,6 +266,35 @@ const ORDERED: Erasure = Erasure {
     words: "Erasure for a legal obligation",
 };
 
+/// The erasure the CDR takes, its ground a `DV_CODED_TEXT`.
+#[derive(serde::Serialize)]
+struct Wanted {
+    uid: &'static str,
+    grounds: [Ground; 1],
+}
+
+/// One ground of an erasure.
+#[derive(serde::Serialize)]
+struct Ground {
+    #[serde(rename = "_type")]
+    class: &'static str,
+    value: &'static str,
+    defining_code: Code,
+}
+
+/// The `CODE_PHRASE` of a ground.
+#[derive(serde::Serialize)]
+struct Code {
+    terminology_id: Terminology,
+    code_string: &'static str,
+}
+
+/// The terminology of a code.
+#[derive(serde::Serialize)]
+struct Terminology {
+    value: &'static str,
+}
+
 /// Posts `form` to the act `route` of the filtered review.
 async fn act<T: serde::Serialize + ?Sized>(
     viewer: &Viewer,
@@ -364,10 +393,17 @@ async fn a_checkpoint_the_cdr_refuses_comes_back_with_its_status() {
 async fn an_erasure_names_the_entry_and_the_provision_that_orders_it() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    let wanted: serde_json::Value = serde_json::from_str(
-        r#"{"uid":"0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a01","grounds":[{"_type":"DV_CODED_TEXT","value":"Erasure for a legal obligation","defining_code":{"terminology_id":{"value":"http://data.europa.eu/eli/reg/2016/679/oj"},"code_string":"art_17.par_1.pnt_e"}}]}"#,
-    )
-    .expect("the body parses");
+    let wanted = Wanted {
+        uid: ENTRY,
+        grounds: [Ground {
+            class: "DV_CODED_TEXT",
+            value: ORDERED.words,
+            defining_code: Code {
+                terminology_id: Terminology { value: ORDERED.law },
+                code_string: ORDERED.provision,
+            },
+        }],
+    };
     Mock::given(method("POST"))
         .and(path(ERASE))
         .and(body_partial_json(wanted))
