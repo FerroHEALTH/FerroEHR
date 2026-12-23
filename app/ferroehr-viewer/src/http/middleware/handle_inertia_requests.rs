@@ -131,12 +131,13 @@ impl inertia::Middleware for HandleInertiaRequests {
                 })
         });
         async move {
-            // NOTE: no specification governs this: our own design; only a page behind a live
-            // session reads the CDR's state, so a page without one makes no call to the CDR.
-            let state = match signed {
+            // NOTE: laravel-rust 0.4 inertia.md, "Lazy and other props": a lazy prop is read after the
+            // handler, so a call of the page that failed is known to the state beside it. Only a page
+            // behind a live session reads the state: our own design.
+            let state = inertia::lazy(async move || match signed {
                 Some(credential) => Some(CdrState::of(&cdr, &credential).await),
                 None => None,
-            };
+            });
             Ok(props! {
                 locale => locale,
                 preferences => preferences,

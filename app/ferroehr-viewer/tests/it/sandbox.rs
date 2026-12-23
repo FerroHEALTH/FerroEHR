@@ -156,3 +156,35 @@ async fn a_cdr_that_did_not_answer_is_asked_again_by_the_next_page() {
         .await;
     up.assert_inertia().equals("cdr.state", "up");
 }
+
+#[tokio::test]
+async fn a_page_whose_call_failed_asks_for_the_status_again() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.app.freeze_time();
+    Mock::given(method("GET"))
+        .and(path(STATUS))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("status-production.json").expect("a fixture"),
+            "application/json",
+        ))
+        .up_to_n_times(1)
+        .mount(&viewer.cdr)
+        .await;
+    let up = viewer
+        .app
+        .get("/preferences")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    up.assert_inertia().equals("cdr.state", "up");
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&viewer.cdr)
+        .await;
+    let failed = viewer
+        .app
+        .get("/templates")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    failed.assert_inertia().equals("cdr.state", "down");
+}

@@ -1,2 +1,2 @@
 - The viewer's pages open faster after the first one. The browser keeps the viewer's scripts, styles and fonts, about 500 kB compressed, where it fetched them again on every full page load. Pages and data stay `Cache-Control: no-store`.
-- The viewer asks the CDR for its status at most once in 30 seconds, not on every page. The state in the top bar and the count on the sandbox band can be that old; the Server pages still read the present state.
+- The viewer asks the CDR for its status at most once in 30 seconds, not on every page. The state in the top bar and the count on the sandbox band can be that old. A page that finds the CDR failing asks again at once, and the Server pages always read the present state.

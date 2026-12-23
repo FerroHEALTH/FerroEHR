@@ -5,8 +5,9 @@
 //!
 //! The release and the deployment profile change when the CDR restarts, so
 //! a page takes the last answer for that long and sends no call of its own.
-//! A failure is never held: the next page asks again. No specification
-//! governs this: our own design.
+//! A failure is never held, and a call that finds the CDR failing drops what
+//! is held ([`Standing::doubt`]), so the page that shows the failure states
+//! the CDR as it is now. No specification governs this: our own design.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -57,6 +58,21 @@ pub(super) struct Standing {
 impl std::fmt::Debug for Standing {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Standing").finish_non_exhaustive()
+    }
+}
+
+impl Standing {
+    /// Drops the held status when `error` says the CDR did not answer or
+    /// failed, so the next reader asks for it again. A refusal is an answer of
+    /// a CDR that works, and leaves it.
+    pub(super) fn doubt(&self, error: &CdrError) {
+        let failure = error.failure();
+        if failure.status.is_none_or(|status| status >= 500) {
+            self.status
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take();
+        }
     }
 }
 

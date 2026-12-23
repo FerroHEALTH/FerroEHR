@@ -540,8 +540,12 @@ impl Cdr {
         let answer = client
             .execute(request)
             .await
-            .map_err(|source| CdrError::Call { source })?;
-        answered(answer, expected)
+            .map_err(|source| CdrError::Call { source })
+            .and_then(|answer| answered(answer, expected));
+        if let Err(error) = &answer {
+            self.standing.doubt(error);
+        }
+        answer
     }
 }
 
