@@ -42,3 +42,14 @@ export const tags: typeof en.tags = {
         target: 'De tag noemt geen object dat het CDR kent.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    tags: 'Tags',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    tagRemoved: 'Het CDR heeft de tag verwijderd.',
+    tagSet: 'Het CDR heeft de tag gezet.',
+};

@@ -95,3 +95,14 @@ export const access: typeof en.access = {
         reasonText: 'De notitie bevat letters zonder accenten, cijfers en leestekens, en geen dubbel aanhalingsteken.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    access: 'Toegang',
+    accessEdit: 'Toegangsinstellingen wijzigen',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    accessSaved: 'Het CDR heeft de nieuwe versie van de toegangsinstellingen opgeslagen.',
+};

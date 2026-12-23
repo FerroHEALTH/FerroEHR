@@ -37,3 +37,14 @@ export const refused = {
     accessLog: 'Read its access log',
     cancel: 'Cancel',
 };
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    justificationEnded: 'You closed the record you opened on a reason.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        refused: typeof refused;
+    }
+}

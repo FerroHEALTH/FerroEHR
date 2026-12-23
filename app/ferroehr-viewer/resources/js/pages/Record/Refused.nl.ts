@@ -39,3 +39,8 @@ export const refused: typeof en.refused = {
     accessLog: 'Toegangslog lezen',
     cancel: 'Annuleren',
 };
+
+/** What the shell says once after a write of this page, in Dutch. */
+export const notices: typeof en.notices = {
+    justificationEnded: 'U sloot het dossier dat u met een reden opende.',
+};
