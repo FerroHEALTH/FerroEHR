@@ -68,7 +68,9 @@ export function CareRoleField({
                 <SelectTrigger
                     id="care-role"
                     aria-label={t.role}
-                    className="w-full"
+                    // NOTE: FerroHEALTH/FerroUI#1060, WCAG 2.2 SC 1.4.3: the kit's dark hover takes the
+                    // placeholder under 4.5:1, so the background stays as it is at rest.
+                    className="w-full dark:hover:bg-input/30"
                     disabled={offered === null}
                     aria-invalid={error ? true : undefined}
                 >
