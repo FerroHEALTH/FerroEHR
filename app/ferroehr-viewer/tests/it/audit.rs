@@ -7,10 +7,12 @@
 //! the record holds never reaches the page.
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{body_partial_json, header, method, path, query_param};
+use wiremock::matchers::{
+    body_partial_json, body_string_contains, header, method, path, query_param,
+};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, carried, fixture};
+use crate::support::{ACCESS, Lines, SESSION_COOKIE, Viewer, carried, fixture};
 
 /// Where the CDR serves the ITI-81 search.
 const AUDIT_EVENTS: &str = "/ferroehr/rest/fhir/r4/AuditEvent";
@@ -22,6 +24,67 @@ const PATIENT_LIST: &str = "/ferroehr/rest/extensions/v1/admin/patient-list";
 #[derive(serde::Serialize)]
 struct Asked {
     subject_id: &'static str,
+}
+
+/// The patient a trail is narrowed to, as the page posts it.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Narrowed {
+    ehr_id: Option<&'static str>,
+}
+
+/// The EHR of the patient the cases choose.
+const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
+
+/// The identifier that EHR names its patient by.
+const IDENTIFIER: &str = "SYN-000-4821";
+
+/// The part of a patient list search by record the stub matches on.
+#[derive(serde::Serialize)]
+struct AskedRecord {
+    ehr_id: &'static str,
+}
+
+/// Mounts the trail of the one patient, which the CDR answers to a search by
+/// `POST` alone, `calls` times.
+async fn serve_narrowed(viewer: &Viewer, calls: u64) {
+    Mock::given(method("POST"))
+        .and(path(format!("{AUDIT_EVENTS}/_search")))
+        .and(header("content-type", "application/x-www-form-urlencoded"))
+        .and(body_string_contains(format!(
+            "&patient.identifier={IDENTIFIER}&"
+        )))
+        .and(body_string_contains("outcome=4,8,12"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("audit-events.json").expect("a fixture"),
+            "application/fhir+json",
+        ))
+        .expect(calls)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(PATIENT_LIST))
+        .and(body_partial_json(AskedRecord { ehr_id: EHR }))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("record.json").expect("a fixture"),
+            "application/json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// Asserts that no address the viewer asked the CDR for holds the patient's
+/// identifier.
+async fn assert_no_address_names_the_patient(viewer: &Viewer) {
+    let asked = viewer
+        .cdr
+        .received_requests()
+        .await
+        .expect("the requests are kept");
+    assert!(!asked.is_empty());
+    for request in asked {
+        assert!(!request.url.as_str().contains(IDENTIFIER));
+    }
 }
 
 /// Mounts the search and the patient list: one subject listed, the other not.
@@ -219,7 +282,8 @@ async fn the_export_is_the_cdrs_bundle_unchanged_and_never_cached() {
     serve_trail(&viewer).await;
     let answer = viewer
         .app
-        .get("/audit/export?from=2026-12-17&to=2026-12-18&failures=true")
+        .post("/audit/export?from=2026-12-17&to=2026-12-18&failures=true")
+        .json(Narrowed { ehr_id: None })
         .cookie(SESSION_COOKIE, &session)
         .await;
     answer.assert_ok();
@@ -244,7 +308,8 @@ async fn the_export_adds_no_patient_name_or_birth_date() {
     serve_trail(&viewer).await;
     let answer = viewer
         .app
-        .get("/audit/export?from=2026-12-18")
+        .post("/audit/export?from=2026-12-18")
+        .json(Narrowed { ehr_id: None })
         .cookie(SESSION_COOKIE, &session)
         .await;
     answer.assert_ok();
@@ -279,7 +344,8 @@ async fn the_export_asks_for_the_trails_filters_from_the_first_record() {
         .await;
     viewer
         .app
-        .get("/audit/export?from=2026-12-18&action=R&principal=svc-lab-interface&page=3&size=50")
+        .post("/audit/export?from=2026-12-18&action=R&principal=svc-lab-interface&page=3&size=50")
+        .json(Narrowed { ehr_id: None })
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_ok();
@@ -297,7 +363,8 @@ async fn an_export_the_cdr_refuses_is_a_403() {
         .await;
     viewer
         .app
-        .get("/audit/export?from=2026-12-18")
+        .post("/audit/export?from=2026-12-18")
+        .json(Narrowed { ehr_id: None })
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_forbidden();
@@ -315,7 +382,8 @@ async fn an_export_the_cdr_cannot_read_answers_its_status() {
         .await;
     viewer
         .app
-        .get("/audit/export?from=2026-12-18")
+        .post("/audit/export?from=2026-12-18")
+        .json(Narrowed { ehr_id: None })
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_not_found();
@@ -326,7 +394,163 @@ async fn the_export_is_behind_the_sign_in() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     viewer
         .app
-        .get("/audit/export")
+        .post("/audit/export")
+        .json(Narrowed { ehr_id: None })
         .await
         .assert_redirect_to("/sign-in");
+}
+
+#[tokio::test]
+async fn a_trail_of_one_patient_is_searched_in_the_body_with_the_other_filters() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_trail(&viewer).await;
+    serve_narrowed(&viewer, 1).await;
+    let page = viewer
+        .app
+        .post("/audit?from=2026-12-18&failures=true&page=1&size=25")
+        .json(Narrowed { ehr_id: Some(EHR) })
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Audit/Trail")
+        .equals("trail.patient.ehrId", EHR)
+        .equals("trail.patient.identified", true)
+        .equals("trail.patient.subject.person.name", "Jordan Sample")
+        .equals("trail.filters.page", 1)
+        .equals("trail.filters.failures", true);
+    assert!(
+        !carried(&page).contains(IDENTIFIER),
+        "the identifier never reaches the page"
+    );
+    assert_no_address_names_the_patient(&viewer).await;
+}
+
+#[tokio::test]
+async fn the_export_of_one_patient_holds_the_same_search() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_narrowed(&viewer, 1).await;
+    let file = viewer
+        .app
+        .post("/audit/export?from=2026-12-18&failures=true")
+        .json(Narrowed { ehr_id: Some(EHR) })
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    file.assert_ok();
+    file.assert_header("cache-control", "no-store");
+    file.assert_header(
+        "content-disposition",
+        "attachment; filename=\"audit-trail-2026-12-18-2026-12-18.json\"",
+    );
+    assert_no_address_names_the_patient(&viewer).await;
+}
+
+#[tokio::test]
+async fn a_record_that_names_no_patient_has_no_trail_and_no_export() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_narrowed(&viewer, 0).await;
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r#"{"_type":"EHR_STATUS","subject":{"_type":"PARTY_SELF"}}"#,
+            "application/json",
+        ))
+        .with_priority(2)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .post("/audit?failures=true")
+        .json(Narrowed { ehr_id: Some(EHR) })
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("trail.patient.identified", false)
+        .equals("trail.listing.value.total", 0);
+    viewer
+        .app
+        .post("/audit/export?failures=true")
+        .json(Narrowed { ehr_id: Some(EHR) })
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_not_found();
+}
+
+#[tokio::test]
+async fn a_search_the_cdr_refuses_for_one_patient_keeps_its_status() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(format!("{AUDIT_EVENTS}/_search")))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .post("/audit")
+        .json(Narrowed { ehr_id: Some(EHR) })
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("trail.listing.state", "failed")
+        .equals("trail.listing.failure.status", 500);
+}
+
+/// A term as the filter posts it.
+#[derive(serde::Serialize)]
+struct Term {
+    term: &'static str,
+}
+
+#[tokio::test]
+async fn the_filter_offers_patients_by_name_and_never_by_identifier() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_trail(&viewer).await;
+    let offered = viewer
+        .app
+        .post("/audit/patients")
+        .form(&Term { term: IDENTIFIER })
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    offered.assert_ok();
+    let offered = offered.text();
+    assert!(offered.contains("Jordan Sample"));
+    assert!(offered.contains(EHR));
+    assert!(!offered.contains(IDENTIFIER));
+}
+
+#[tokio::test]
+async fn neither_the_patient_nor_the_term_reaches_a_log_line_or_a_span() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_trail(&viewer).await;
+    serve_narrowed(&viewer, 1).await;
+    let (lines, held) = Lines::listen();
+    viewer
+        .app
+        .post("/audit?from=2026-12-18&failures=true")
+        .json(Narrowed { ehr_id: Some(EHR) })
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_ok();
+    viewer
+        .app
+        .post("/audit/patients")
+        .form(&Term { term: IDENTIFIER })
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_ok();
+    drop(held);
+    let logged = lines.text();
+    for told in [IDENTIFIER, "Jordan", "1980-01-01"] {
+        assert!(!logged.contains(told), "the log tells {told}");
+    }
 }

@@ -25,6 +25,14 @@ answers a refusal the page shows with its status.
   address; no patient ever does. The CDR pages the trail, 25, 50 or 100
   records at a time.
 
+- **Patient** narrows the trail to the records about one patient. Search the
+  patient list by name, date of birth or identifier and choose. The viewer reads
+  the identifier the record names its patient by and asks the CDR with it in the
+  search's body (`POST /ferroehr/rest/fhir/r4/AuditEvent/_search`), so it stands
+  in no address and never reaches your browser. A reload of the page shows every
+  patient again. A record that names its patient by no identifier has no trail
+  of its own.
+
 Reading the trail is itself logged: the CDR records the search, and the
 patient list records each patient a page names.
 

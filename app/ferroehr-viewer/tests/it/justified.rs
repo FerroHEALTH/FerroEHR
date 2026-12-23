@@ -10,15 +10,13 @@
 //! control decision procedure, Refusals).
 
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::sync::{Arc, Mutex};
 
 use http::StatusCode;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, carried, fixture, refusal};
+use crate::support::{Lines, SESSION_COOKIE, Viewer, carried, fixture, refusal};
 
 /// The record the user opens.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -285,32 +283,10 @@ async fn a_reason_or_a_purpose_the_cdr_would_not_take_is_refused() {
     page.assert_inertia().equals("offer.tried", false);
 }
 
-/// What a subscriber wrote.
-#[derive(Clone, Default)]
-struct Lines(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Lines {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().expect("the lines").extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 #[tokio::test]
 async fn the_reason_reaches_no_answer_no_cookie_and_no_log_line() {
     let (viewer, session) = under_a_policy(&["TREAT"]).await;
-    let lines = Lines::default();
-    let writer = lines.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_span_events(tracing_subscriber::fmt::format::FmtSpan::FULL)
-        .with_writer(move || writer.clone())
-        .finish();
-    let held = tracing::subscriber::set_default(subscriber);
+    let (lines, held) = Lines::listen();
     let answers = [
         state(&viewer, &session, "TREAT", REASON).await,
         open(&viewer, &session, &format!("/patients/{EHR}")).await,
@@ -318,8 +294,7 @@ async fn the_reason_reaches_no_answer_no_cookie_and_no_log_line() {
         open(&viewer, &session, &format!("/patients/{EHR}")).await,
     ];
     drop(held);
-    let logged = String::from_utf8(lines.0.lock().expect("the lines").clone()).expect("text");
-    assert!(!logged.is_empty(), "the requests are logged");
+    let logged = lines.text();
     for told in answers.iter().map(carried).chain([logged]) {
         for reason in [REASON, SENT, "Overdracht"] {
             assert!(!told.contains(reason), "the reason is told: {reason}");

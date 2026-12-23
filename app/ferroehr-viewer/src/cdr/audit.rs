@@ -16,7 +16,7 @@
 use std::fmt;
 
 use ferrohealth_secret::secret::Secret;
-use http::{Method, StatusCode};
+use http::{HeaderValue, Method, StatusCode};
 use jiff::Timestamp;
 use openehr_its::rest::client::{Answer, ClientError, Request};
 use serde::Deserialize;
@@ -91,6 +91,8 @@ pub struct AuditQuery {
     pub action: Option<Action>,
     /// Only the records of this authenticated principal.
     pub principal: Option<String>,
+    /// Only the records about the patient of this identifier.
+    pub patient: Option<Secret>,
     /// The records of the day before the page.
     pub offset: u32,
     /// The most records the page holds.
@@ -115,25 +117,29 @@ impl AuditQuery {
             pairs.push(format!("action={}", action.code()));
         }
         if let Some(principal) = &self.principal {
-            // NOTE: FHIR R4 search, Escaping Search Parameters: a backslash escapes `$`, `,`, `|` and itself in a value.
-            let escaped = principal
-                .chars()
-                .fold(String::new(), |mut text, character| {
-                    if matches!(character, '\\' | ',' | '$' | '|') {
-                        text.push('\\');
-                    }
-                    text.push(character);
-                    text
-                });
-            let encoded: String =
-                url::form_urlencoded::byte_serialize(escaped.as_bytes()).collect();
-            pairs.push(format!("agent={encoded}"));
+            pairs.push(format!("agent={}", searched(principal)));
+        }
+        if let Some(patient) = &self.patient {
+            pairs.push(format!("patient.identifier={}", searched(patient.expose())));
         }
         pairs.push(format!("_count={}", self.count));
         pairs.push(format!("_offset={}", self.offset));
         pairs.push(String::from("_total=accurate"));
         pairs.join("&")
     }
+}
+
+/// `value` as one value of a search parameter, percent-encoded.
+fn searched(value: &str) -> String {
+    // NOTE: FHIR R4 search, Escaping Search Parameters: a backslash escapes `$`, `,`, `|` and itself in a value.
+    let escaped = value.chars().fold(String::new(), |mut text, character| {
+        if matches!(character, '\\' | ',' | '$' | '|') {
+            text.push('\\');
+        }
+        text.push(character);
+        text
+    });
+    url::form_urlencoded::byte_serialize(escaped.as_bytes()).collect()
 }
 
 /// A FHIR R4 `searchset` Bundle of audit records, typed over what the trail
@@ -384,14 +390,30 @@ impl Cdr {
         Ok(self.audit_search(credential, query).await?.body().to_vec())
     }
 
-    /// The ITI-81 search `query` asks for (`GET {root}fhir/r4/AuditEvent`).
+    /// The ITI-81 search `query` asks for (`GET {root}fhir/r4/AuditEvent`),
+    /// or FHIR R4's search by `POST` for one patient
+    /// (`POST {root}fhir/r4/AuditEvent/_search`).
     async fn audit_search(
         &self,
         credential: &Credential,
         query: &AuditQuery,
     ) -> Result<Answer, CdrError> {
-        let mut request = Request::new(Method::GET, String::from("/AuditEvent"));
-        request.raw_query(&query.query_string());
+        let mut request = if query.patient.is_some() {
+            // NOTE: FHIR R4 http.html, search: the parameters of a `POST` are its form body, so the
+            // patient's identifier stands in no request line a proxy or a log keeps.
+            let mut request = Request::new(Method::POST, String::from("/AuditEvent/_search"));
+            request.raw_body(
+                query.query_string(),
+                Some(HeaderValue::from_static(
+                    "application/x-www-form-urlencoded",
+                )),
+            );
+            request
+        } else {
+            let mut request = Request::new(Method::GET, String::from("/AuditEvent"));
+            request.raw_query(&query.query_string());
+            request
+        };
         request
             .header("Accept", FHIR_JSON)
             .map_err(|source: ClientError| CdrError::Call { source })?;
@@ -418,6 +440,7 @@ mod tests {
             failures: false,
             action: None,
             principal: None,
+            patient: None,
             offset: 20,
             count: 10,
         };
@@ -428,6 +451,26 @@ mod tests {
     }
 
     #[test]
+    fn a_patient_is_one_escaped_value_and_never_in_a_debug_text() {
+        let query = AuditQuery {
+            from: at("2026-12-18T00:00:00Z"),
+            to: at("2026-12-19T00:00:00Z"),
+            failures: false,
+            action: None,
+            principal: None,
+            patient: Some(Secret::new("SYN 1,2")),
+            offset: 0,
+            count: 25,
+        };
+        assert!(
+            query
+                .query_string()
+                .contains("&patient.identifier=SYN+1%5C%2C2&"),
+        );
+        assert!(!format!("{query:?}").contains("SYN"));
+    }
+
+    #[test]
     fn the_filters_ask_for_every_outcome_but_success_and_one_action() {
         let query = AuditQuery {
             from: at("2026-12-31T00:00:00Z"),
@@ -435,6 +478,7 @@ mod tests {
             failures: true,
             action: Some(Action::Read),
             principal: None,
+            patient: None,
             offset: 0,
             count: 10,
         };
@@ -452,6 +496,7 @@ mod tests {
             failures: false,
             action: None,
             principal: Some(String::from("lab, interface")),
+            patient: None,
             offset: 0,
             count: 10,
         };

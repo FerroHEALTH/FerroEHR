@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     DataTable,
     DataTableDateRange,
     DataTableFacet,
     LoggedNote,
     PageHeader,
     StatusBadge,
-    buttonVariants,
     useFormat,
     useLocale,
     type DataTableColumn,
@@ -19,8 +19,10 @@ import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { Codes } from '@/components/Codes';
+import { ExportFailure, useDownload } from '@/components/ExportResult';
 import { FailureNote } from '@/components/FailureNote';
 import { PatientCell, type Subject } from '@/components/PatientCell';
+import { PatientFilter } from '@/components/PatientFilter';
 import { useViewerMessages } from '@/lang';
 import { tones, type Action, type Outcome } from '@/lib/audit';
 import { counted, fill } from '@/lib/format';
@@ -50,7 +52,11 @@ type Filters = {
 };
 
 /** The page's props (`views::audit::Trail`). */
-type Trail = { filters: Filters; listing: Part<{ rows: Row[]; total: number }> };
+type Trail = {
+    filters: Filters;
+    patient: { ehrId: string; subject: Subject; identified: boolean } | null;
+    listing: Part<{ rows: Row[]; total: number }>;
+};
 
 /** The actions the facet offers, in the order FHIR lists them. */
 const actions: readonly Action[] = ['C', 'R', 'U', 'D', 'E'];
@@ -64,7 +70,8 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
     const t = useViewerMessages().audit;
     const { number, moment, dayRange } = useFormat();
     const locale = useLocale();
-    const { filters, listing } = trail;
+    const { filters, patient, listing } = trail;
+    const { busy, failure, save } = useDownload();
     const read = listing.state === 'read' ? listing.value : null;
     const [principal, setPrincipal] = useState(filters.principal ?? '');
 
@@ -77,12 +84,13 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
         ...(next.principal ? { principal: next.principal } : {}),
     });
 
-    const visit = (changed: Partial<Filters>) => {
+    // One patient's trail is asked with the record in the body, so no address names it.
+    const visit = (changed: Partial<Filters>, ehrId: string | null = patient?.ehrId ?? null) => {
         const next = { ...filters, page: 0, ...changed };
-        router.get('/audit', { ...narrowed(next), page: next.page, size: next.size });
+        const query = { ...narrowed(next), page: String(next.page), size: String(next.size) };
+        if (ehrId === null) router.get('/audit', query);
+        else router.post(`/audit?${new URLSearchParams(query).toString()}`, { ehrId });
     };
-
-    const exported = `/audit/export?${new URLSearchParams(narrowed(filters)).toString()}`;
 
     const columns: DataTableColumn<Row>[] = [
         {
@@ -156,14 +164,25 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                     description={t.line}
                     secondary={
                         // A user the CDR lets read the trail may export it; any other read shows no button.
-                        read ? (
-                            <a href={exported} download className={buttonVariants({ variant: 'outline' })}>
+                        read && patient?.identified !== false ? (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                    save({
+                                        action: `/audit/export?${new URLSearchParams(narrowed(filters)).toString()}`,
+                                        run: { ehrId: patient?.ehrId ?? null },
+                                    })
+                                }
+                            >
                                 <DownloadIcon aria-hidden="true" />
                                 {t.export}
-                            </a>
+                            </Button>
                         ) : undefined
                     }
                 />
+                <ExportFailure failure={failure} />
                 <DataTable
                     caption={t.caption}
                     columns={columns}
@@ -184,7 +203,11 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                                 title={t.days}
                                 value={{ from: filters.from, to: filters.to }}
                                 onChange={(range) =>
-                                    range ? visit({ from: range.from, to: range.to }) : router.get('/audit')
+                                    range
+                                        ? visit({ from: range.from, to: range.to })
+                                        : patient
+                                          ? router.post('/audit', { ehrId: patient.ehrId })
+                                          : router.get('/audit')
                                 }
                                 clearLabel={t.clearFilter}
                             />
@@ -206,13 +229,16 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                                 }
                                 clearLabel={t.clearFilter}
                             />
+                            <PatientFilter chosen={patient?.subject ?? null} onChoose={(ehrId) => visit({}, ehrId)} />
                         </>
                     }
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit({ page: index, size })}
                     empty={
                         listing.state === 'read' ? (
-                            <p className="text-muted-foreground text-sm">{t.none}</p>
+                            <p className="text-muted-foreground text-sm">
+                                {patient?.identified === false ? t.noIdentifier : t.none}
+                            </p>
                         ) : (
                             <FailureNote failure={listing.failure} />
                         )

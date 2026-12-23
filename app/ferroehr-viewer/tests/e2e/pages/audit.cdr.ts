@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { get, json, type Answer } from '../answer.ts';
+import { get, json, post, type Answer } from '../answer.ts';
 
 /**
  * The invented audit records, newest first: minutes before now, principal, ITS-REST operation,
@@ -40,10 +40,14 @@ function auditBundle(search: URLSearchParams) {
     const outcomes = search.get('outcome')?.split(',');
     const action = search.get('action');
     const agent = search.get('agent');
+    const patient = search.get('patient.identifier');
     const now = Date.now();
     const entry = AUDITED.filter(
-        ([, who, , act, outcome]) =>
-            (!outcomes || outcomes.includes(outcome)) && (!action || act === action) && (!agent || who === agent),
+        ([, who, , act, outcome, subject]) =>
+            (!patient || subject === patient) &&
+            (!outcomes || outcomes.includes(outcome)) &&
+            (!action || act === action) &&
+            (!agent || who === agent),
     ).map(([minutes, who, operation, act, outcome, subject], index) => ({
         resource: {
             resourceType: 'AuditEvent',
@@ -75,7 +79,11 @@ function auditBundle(search: URLSearchParams) {
     return { resourceType: 'Bundle', type: 'searchset', total: entry.length, entry };
 }
 
-/** The ITI-81 search of the audit trail. */
+/** The ITI-81 search of the audit trail, and FHIR's search by `POST` for the trail of one patient. */
 export const answers: Answer[] = [
+    post('fhir/r4/AuditEvent/_search', ({ body }) => ({
+        ...json(auditBundle(new URLSearchParams(body))),
+        type: 'application/fhir+json',
+    })),
     get('fhir/r4/AuditEvent', ({ search }) => ({ ...json(auditBundle(search)), type: 'application/fhir+json' })),
 ];

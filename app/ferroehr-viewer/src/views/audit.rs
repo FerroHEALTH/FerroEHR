@@ -10,6 +10,7 @@
 //! list by it, and the page draws what the list answers.
 
 use serde::Serialize;
+use uuid::Uuid;
 
 use crate::cdr::audit::{Action, AuditEvent, Outcome};
 use crate::views::part::Part;
@@ -81,12 +82,27 @@ pub struct Filters {
     pub size: u16,
 }
 
+/// The patient a trail is narrowed to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chosen {
+    /// The patient's record, which the page names the choice by.
+    pub ehr_id: Uuid,
+    /// The patient, as the patient list answers it.
+    pub subject: Subject,
+    /// Whether the record names its patient by an identifier. The trail of
+    /// one that names none cannot be narrowed to it.
+    pub identified: bool,
+}
+
 /// The audit trail page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Trail {
     /// What the page shows.
     pub filters: Filters,
+    /// The patient it is narrowed to, if any.
+    pub patient: Option<Chosen>,
     /// The page, or how its read failed.
     pub listing: Part<Listing>,
 }
