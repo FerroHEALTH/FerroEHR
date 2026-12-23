@@ -43,9 +43,9 @@ function refused(document: unknown): boolean {
 /** The version id of a composition whose entries say more than their values. */
 const ENTRIES = '5b6c7d8e-4f5a-4b6c-9d0e-2f3a4b5c6d7e::example.cdr::1';
 
-/** A coded text of the openEHR terminology. */
-function term(code: string, value: string): object {
-    const terminology = { _type: 'TERMINOLOGY_ID', value: 'openehr' };
+/** A coded text of the openEHR terminology, or of `system`. */
+function term(code: string, value: string, system = 'openehr'): object {
+    const terminology = { _type: 'TERMINOLOGY_ID', value: system };
     return {
         _type: 'DV_CODED_TEXT',
         value,
@@ -121,7 +121,7 @@ const entries = [
         ism_transition: {
             _type: 'ISM_TRANSITION',
             current_state: term('528', 'cancelled'),
-            careflow_step: { _type: 'DV_TEXT', value: 'Medication course cancelled' },
+            careflow_step: term('at0012', 'Medication course cancelled', 'local'),
         },
         description: tree('Medication item', { _type: 'DV_TEXT', value: 'Naproxen 250 mg' }),
     }),
