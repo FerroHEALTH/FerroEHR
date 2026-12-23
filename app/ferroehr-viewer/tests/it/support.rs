@@ -494,6 +494,10 @@ pub(crate) fn refusal(code: &str) -> impl wiremock::Respond + use<> {
 
 /// Serves the invented party `uid` of `parties.json` as the latest version
 /// of its `VERSIONED_PARTY`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the stored fixture is wrapped as the JSON the CDR serves"
+)]
 pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dyn Error>> {
     let set: serde_json::Value = serde_json::from_str(&fixture("parties.json")?)?;
     let party = set["rows"]

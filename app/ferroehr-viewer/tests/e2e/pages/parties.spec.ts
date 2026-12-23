@@ -118,7 +118,7 @@ test('a binding key another person holds is refused in the dialog', async ({ pag
     await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('menuitem', { name: 'Change binding key…' }).click();
     await expect(page.getByRole('alertdialog', { name: 'Change the binding key?' })).toBeVisible();
-    await page.getByLabel('Issuer').fill('https://login.example/tenant');
+    await page.getByLabel('Issuer', { exact: true }).fill('https://login.example/tenant');
     await page.getByLabel('Id at the issuer').fill('SYN-LOGIN-7731');
     await page.getByRole('button', { name: 'Change key', exact: true }).click();
     await expect(page.getByText(/the new key belongs to someone else/)).toBeVisible();

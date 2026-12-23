@@ -4,6 +4,10 @@
 //! The dump and the load of the repository and the change of a person's
 //! binding key, each held to the address and the body the CDR's served
 //! `OpenAPI` document gives.
+#![expect(
+    clippy::disallowed_types,
+    reason = "the bodies are held to the served document as the JSON they are on the wire"
+)]
 
 use std::collections::BTreeMap;
 use std::time::Duration;

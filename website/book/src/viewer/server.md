@@ -51,13 +51,13 @@ and the templates and stored queries the CDR lists. The counts of EHRs and
 compositions leave out every EHR whose `EHR_STATUS.is_queryable` is false; the
 admin reports do not.
 
-**Dump…** writes every EHR to an archive on the CDR's own file system
+**Dump…** writes every EHR and every party to an archive on the CDR's own file system
 (`POST /admin/dump`), as canonical JSON or XML, in loose files, a ZIP or a 7z
 file. The archive holds patient data, so protect the location as you protect
 the database. **Load…** reads such an archive back (`POST /admin/load`) and
-leaves out an EHR whose id the repository already holds. Both ask for a
+leaves out an EHR or a party whose id the repository already holds. Both ask for a
 confirmation and need the CDR's admin API and its admin role. The page then
-names each EHR the CDR left out, with the CDR's reason, or shows the status
+names each one the CDR left out, with the CDR's reason, or shows the status
 of a refusal.
 
 The CDR answers when the work is done and ends it at its own
