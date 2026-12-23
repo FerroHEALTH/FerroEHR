@@ -25,3 +25,17 @@ export const results = {
     unnamed: 'Unnamed analyte',
     source: 'Read from openEHR-EHR-CLUSTER.laboratory_test_analyte.v1 in openEHR-EHR-OBSERVATION.laboratory_test_result.v1. A flag is the normal status the result carries, or its place against the normal range it carries.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    results: 'Results',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        results: typeof results;
+    }
+    interface PageNav {
+        results: string;
+    }
+}

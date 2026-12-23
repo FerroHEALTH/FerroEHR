@@ -38,3 +38,26 @@ export const partyForm = {
         stale: 'Someone saved a newer version since you opened the form. Reload it to edit that version.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    editParty: 'Edit',
+    newParty: 'New party',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    partOfRefused: 'The CDR created the party but refused its part of. Choose it again here.',
+    partyCreated: 'The CDR created the party.',
+    partySaved: 'The CDR saved the new version of the party.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        partyForm: typeof partyForm;
+    }
+    interface PageNav {
+        editParty: string;
+        newParty: string;
+    }
+}

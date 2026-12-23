@@ -37,3 +37,17 @@ export const retention = {
     disposal:
         "The CDR disposes of nothing on a timer. Disposing of a due record is the controller's decision, carried out as a physical delete; the audit trail keeps that it happened.",
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    retention: 'Retention',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        retention: typeof retention;
+    }
+    interface PageNav {
+        retention: string;
+    }
+}

@@ -46,3 +46,22 @@ export const importExtract = {
         unread: 'The file could not be read. Choose it again.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    importExtract: 'Import EHR Extract',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    extractImported: 'The CDR imported the EHR Extract.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        importExtract: typeof importExtract;
+    }
+    interface PageNav {
+        importExtract: string;
+    }
+}

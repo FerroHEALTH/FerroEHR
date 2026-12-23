@@ -40,3 +40,9 @@ export const summary = {
     high: 'High',
     low: 'Low',
 };
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        summary: typeof summary;
+    }
+}
