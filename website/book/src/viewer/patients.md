@@ -677,6 +677,11 @@ The tab needs the CDR's admin API (`api.admin`) and, with `[authz.rbac]` on,
 the admin role; a register the CDR refuses shows its status in place of its
 content.
 
+The patient list leaves out a record under a restriction of processing. Its
+**Legal marks** and **Access log** tabs still open at their address, under
+*Record not in the patient list* in place of the patient's name, so an
+administrator can lift the restriction (GDPR Art. 18(3)).
+
 ![A record's Legal marks: the restriction register, the objection to research processing, the compositions held from the person and the retention facts](img/record-legal-marks.png)
 
 [The same page in the dark theme](img/record-legal-marks-dark.png)

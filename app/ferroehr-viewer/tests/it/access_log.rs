@@ -239,3 +239,47 @@ async fn an_entry_the_log_does_not_hold_is_drawn_as_its_refusal() {
         .equals("entry.failure.kind", "refused")
         .equals("entry.failure.status", 404);
 }
+
+/// The patient list leaves out a record under a restriction of processing,
+/// and a reviewer still reads who accessed it.
+#[tokio::test]
+async fn a_record_the_patient_list_leaves_out_opens_its_log() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
+        )
+        .mount(&viewer.cdr)
+        .await;
+    answer(&viewer, LOG.to_owned(), 200, Some("access-log-page.json")).await;
+    answer(
+        &viewer,
+        format!("{LOG}/{TOMBSTONE}"),
+        200,
+        Some("access-log-tombstone.json"),
+    )
+    .await;
+    for (at, component) in [
+        (String::from("access-log"), "Record/AccessLog"),
+        (format!("access-log/{TOMBSTONE}"), "Record/AccessLogEntry"),
+    ] {
+        let page = viewer
+            .app
+            .get(format!("/patients/{EHR}/{at}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_ok();
+        page.assert_inertia()
+            .component(component)
+            .equals("record", ());
+    }
+    viewer
+        .app
+        .get(format!("/patients/{EHR}/access-log/{ENTRY}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_not_found();
+}

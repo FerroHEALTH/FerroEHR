@@ -1841,7 +1841,7 @@ hospital_viewer_extensions() {
   h_viewer_page /archetypes/upload
   h_viewer_whole ArchetypeUpload "the upload form of an archetype"
   h_viewer_send /archetypes/upload -F adl=2 -F "file=@$source;type=text/plain"
-  assert_eq "303 /archetypes?q=$archetype" "$H_CODE $H_TO" "the viewer uploads an archetype"
+  assert_eq "302 /archetypes?q=$archetype" "$H_CODE $H_TO" "the viewer uploads an archetype"
   h_viewer_page "/archetypes?q=$archetype"
   h_viewer_whole Archetypes "the archetypes"
   assert_eq "$archetype" "$(h_viewer_prop '[.props.archetypes.listing.value.rows[].id] | join(" ")')" \
@@ -1859,11 +1859,11 @@ hospital_viewer_extensions() {
     "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop .props.template.source.state) $(h_viewer_prop .props.template.source.value.format)" \
     "an ADL 1.4 template in its ADL 2 form"
   h_viewer_send "/templates/$(jq -rn --arg t "$template" '$t|@uri')" -X DELETE
-  assert_eq "303 /templates" "$H_CODE $H_TO" "the viewer deletes a template"
+  assert_eq "302 /templates" "$H_CODE $H_TO" "the viewer deletes a template"
   h_call 1 admin GET "/definition/template/adl1.4/$(jq -rn --arg t "$template" '$t|@uri')"
   h_assert_code 404 "the deleted template"
   h_viewer_send "/queries/stored/$query/versions/1.0.0" -X DELETE
-  assert_eq "303 /queries/stored" "$H_CODE $H_TO" "the viewer deletes a stored query version"
+  assert_eq "302 /queries/stored" "$H_CODE $H_TO" "the viewer deletes a stored query version"
   h_call 1 admin GET "/definition/query/$query/1.0.0"
   h_assert_code 404 "the deleted query version"
 
@@ -1872,9 +1872,20 @@ hospital_viewer_extensions() {
   h_viewer_whole Record/LegalMarks "the legal marks of the restricted record"
   assert_eq "1 gdpr-18-1-a" \
     "$(h_viewer_prop '.props.restrictions.value | "\(length) \(.[0].ground)"')" "its restriction of processing"
+  h_viewer_send "/patients/$marked/legal-marks/restriction/lift" --data-urlencode covers=
+  assert_eq "302 /patients/$marked/legal-marks" "$H_CODE $H_TO" "the viewer lifts the restriction"
+  h_call 1 admin GET "$HX/admin/restriction?ehr_id=$marked"
+  assert_eq "200 1 true" "$H_CODE $(jq -r '"\(.restrictions | length) \(.restrictions[0].lifted_at != null)"' <<<"$H_BODY" 2>/dev/null)" \
+    "the register keeps the lifted request (GDPR Art. 18(3))"
+  h_viewer_send "/patients/$marked/legal-marks/restriction" --data-urlencode covers= --data-urlencode ground=gdpr-18-1-a
+  assert_eq "302 /patients/$marked/legal-marks" "$H_CODE $H_TO" "the viewer places the restriction again"
+  h_viewer_page "/patients/$marked/legal-marks"
+  h_viewer_whole Record/LegalMarks "the legal marks after the restriction was placed in the viewer"
+  h_viewer_page "/patients/$marked/access-log"
+  h_viewer_whole Record/AccessLog "the access log of the restricted record"
   marked="$(hv ehr_unqueryable)"
   h_viewer_send "/patients/$marked/legal-marks/objection" -X POST
-  assert_eq "303 /patients/$marked/legal-marks" "$H_CODE $H_TO" "the viewer records an objection to research"
+  assert_eq "302 /patients/$marked/legal-marks" "$H_CODE $H_TO" "the viewer records an objection to research"
   h_call 1 admin GET "$HX/admin/research-objection?ehr_id=$marked"
   assert_eq "200 true" "$H_CODE $(jq -r '.objected // empty' <<<"$H_BODY" 2>/dev/null)" "the CDR holds the objection"
 
