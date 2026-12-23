@@ -6,14 +6,6 @@
 //! (`simplified_formats/master05-rm_mapping.adoc`; master04 §"RM Attributes
 //! prefix").
 
-#![expect(
-    clippy::disallowed_types,
-    reason = "a datum of the simplified wire is a JSON scalar (ITS-REST Simplified Formats); \
-              the builders read it into typed RM and the emitters write it (#1694, #6003)"
-)]
-
-use serde_json::Value;
-
 use super::{Attr, data_values, parties};
 use crate::flat::error::FlatError;
 use crate::flat::sim::SimNode;
