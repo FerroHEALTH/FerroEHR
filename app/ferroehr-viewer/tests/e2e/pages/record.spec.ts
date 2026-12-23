@@ -66,3 +66,15 @@ test('a record that is not queryable shows what it holds', async ({ page }) => {
     await expect(page.getByText('The CDR returned no')).toHaveCount(0);
     await capture(page, 'record-not-queryable');
 });
+
+test('a list longer than the viewer reads says that the record holds more', async ({ page }) => {
+    const note = page.getByRole('note').filter({ hasText: 'Only the newest 200 were read. The record holds more.' });
+    await page.goto('/patients/0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034');
+    await expect(note).toHaveCount(1);
+    await capture(page, 'record-summary-cut');
+    await page.goto('/patients/0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034/problems');
+    await expect(note).toBeVisible();
+    await page.getByRole('tab', { name: 'All 200' }).click();
+    await expect(page.getByText('Appendicitis').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'record-problems-cut');
+});
