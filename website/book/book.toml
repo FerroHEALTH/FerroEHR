@@ -28,6 +28,8 @@ enable = true
 # The pages of screens the viewer no longer has, and the two FHIR connector
 # pages removed with the connector, land on the section index. The four EHDS
 # system documents moved to the FerroHEALTH book (#3705), where their old paths land.
+# The views of a record left viewer/patients.html for a page each, so their
+# old headings lead there.
 # The party-binding breaking-changes page lands on the migration page.
 [output.html.redirect]
 "/admin-ui/index.html" = "../viewer/index.html"
@@ -49,6 +51,22 @@ enable = true
 "/viewer/access-control.html" = "index.html"
 "/viewer/browsing.html" = "index.html"
 "/viewer/terminology.html" = "index.html"
+"/viewer/patients.html#a-composition" = "record/compositions.html#a-composition"
+"/viewer/patients.html#a-new-composition" = "record/compositions.html#a-new-composition"
+"/viewer/patients.html#a-record" = "record/index.html"
+"/viewer/patients.html#access" = "record/access.html"
+"/viewer/patients.html#access-log" = "record/access-log.html"
+"/viewer/patients.html#care" = "record/care.html"
+"/viewer/patients.html#commit-several-changes" = "record/contributions.html#commit-several-changes"
+"/viewer/patients.html#compositions" = "record/compositions.html"
+"/viewer/patients.html#contributions" = "record/contributions.html"
+"/viewer/patients.html#directory" = "record/directory.html"
+"/viewer/patients.html#legal-marks" = "record/legal-marks.html"
+"/viewer/patients.html#open-a-refused-record-on-a-reason" = "record/index.html#open-a-refused-record-on-a-reason"
+"/viewer/patients.html#problems-and-medication" = "record/problems.html"
+"/viewer/patients.html#results" = "record/results.html"
+"/viewer/patients.html#status" = "record/status.html"
+"/viewer/patients.html#tags" = "record/tags.html"
 "/installation/party-binding-breaking-changes.html" = "party-binding-migration.html"
 "/compliance/information-sheet.html" = "https://ferrohealth.eu/docs/ehds/information-sheet.html"
 "/compliance/instructions-for-use.html" = "https://ferrohealth.eu/docs/ehds/instructions-for-use.html"

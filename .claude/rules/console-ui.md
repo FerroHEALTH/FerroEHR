@@ -71,6 +71,9 @@ FerroEHR Viewer.
   - a record's tab is one line of `resources/js/lib/record-tabs.ts`, in
     name order, whose `order` places it in the header and whose title is
     the `tab` word of the page's own section;
+  - it documents itself in a book page of its own under
+    `website/book/src/viewer/`, a view of a record under `viewer/record/`,
+    with one line in `SUMMARY.md`;
   - a name or a notice of no one page goes into `nav` or `notices` of
     `lang/en.ts` and `nl.ts`, whose keys stand in name order.
 
