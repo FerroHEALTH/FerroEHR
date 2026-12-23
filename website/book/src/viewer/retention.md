@@ -25,3 +25,13 @@ the CDR's admin role you meet the no-access page.
 The CDR disposes of nothing on a timer. Disposing of a due record is the
 controller's decision, carried out as a physical delete, and the audit trail
 keeps that it happened.
+
+## Add a rule
+
+**Add a rule** opens a sheet that declares a period in the register: the
+jurisdiction, the kind of record it applies to, an optional EHDS priority
+category, how many years it keeps a record, what it counts from and the
+legal citation it rests on. The viewer sends it to the CDR
+(`PUT /ferroehr/rest/extensions/v1/admin/retention/policy`), which replaces
+an earlier rule for the same kind, category and jurisdiction. A rule the
+CDR refuses comes back with its status, and the sheet keeps what you typed.

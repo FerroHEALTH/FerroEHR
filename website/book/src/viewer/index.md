@@ -22,6 +22,8 @@ build your own EHR on the CDR.
 - **[Audit trail](audit.md)**, at `/audit`: the CDR's audit records of a
   range of days through IHE ITI-81, each patient by name, sex and date of
   birth.
+- **[Access log](access-log.md)**, at `/access-log`: every access to every
+  record, for the privacy officer, and the check of the log's chain.
 - **[Parties](parties.md)**, at `/parties`: every party of the demographic
   store with its kind, identifier, roles and relationships, and a search of
   them.
