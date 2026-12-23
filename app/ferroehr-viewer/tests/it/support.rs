@@ -472,3 +472,22 @@ fn vital_fixture(vital: Vital) -> &'static str {
         Vital::News2 => "vital-news2.json",
     }
 }
+
+/// The CDR's `403` under the refusal `code`. As a CDR does, it names the code
+/// in a member of its own only to a request that prefers the representation
+/// (ITS-REST 1.1.0 overview, `Requests_and_responses.md`).
+pub(crate) fn refusal(code: &str) -> impl wiremock::Respond + use<> {
+    let named = format!(
+        r#"{{"type":"about:blank","title":"Forbidden","status":403,"detail":"{code}","refusal":"{code}"}}"#
+    );
+    let unnamed =
+        format!(r#"{{"type":"about:blank","title":"Forbidden","status":403,"detail":"{code}"}}"#);
+    move |request: &wiremock::Request| {
+        let prefers = request
+            .headers
+            .get("prefer")
+            .is_some_and(|value| value == "return=representation");
+        let body = if prefers { &named } else { &unnamed };
+        ResponseTemplate::new(403).set_body_raw(body.clone(), "application/problem+json")
+    }
+}

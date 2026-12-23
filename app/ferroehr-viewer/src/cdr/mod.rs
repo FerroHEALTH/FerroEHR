@@ -239,7 +239,9 @@ impl CdrError {
     /// The code under which the CDR refused the read of a record: the
     /// `refusal` member of its problem body (`refused-no-care-relationship`
     /// and the like), or `processing-restricted`, the problem type of a record
-    /// under a restriction of processing. `None` for any other failure.
+    /// under a restriction of processing. `None` for any other failure, and
+    /// for a request that did not carry `Prefer: return=representation`,
+    /// without which the CDR leaves the member out.
     #[must_use]
     pub fn refusal(&self) -> Option<String> {
         /// The member of the CDR's problem body that names a refusal.
