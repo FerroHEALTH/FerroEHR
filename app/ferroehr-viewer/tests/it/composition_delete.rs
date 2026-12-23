@@ -106,14 +106,16 @@ async fn a_version_that_is_no_longer_the_latest_is_not_deleted() {
 
 #[tokio::test]
 async fn a_refused_deletion_comes_back_with_its_status() {
-    for (status, code) in [
-        (403, "forbidden:403"),
-        (404, "refused:404"),
-        (500, "refused:500"),
+    // NOTE: RFC 9110 §9.2.2: `DELETE` is idempotent, so the client sends it again after a `5xx`,
+    // three times in all, and never after another refusal.
+    for (status, code, times) in [
+        (403, "forbidden:403", 1),
+        (404, "refused:404", 1),
+        (500, "refused:500", 3),
     ] {
         let viewer = Viewer::start().await.expect("the viewer starts");
         let (session, _) = viewer.sign_in().await.expect("the user signs in");
-        answers(&viewer, ResponseTemplate::new(status), 1).await;
+        answers(&viewer, ResponseTemplate::new(status), times).await;
         delete(&viewer, &session, "Written in the wrong record")
             .await
             .assert_invalid_messages(&[("cdr", code)]);
