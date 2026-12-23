@@ -417,17 +417,32 @@ const TEMPLATE = /^openehr\/v1\/definition\/template\/adl1\.4\/.+$/;
 /** The CKM vital signs operational template of the corpus. */
 const VITAL_SIGNS = new URL('../../../../corpus/templates/ckm/vital-signs.opt', import.meta.url);
 
+/** The prescription template, whose elements take several kinds of value; any template named for one. */
+const PRESCRIPTION = new URL('../../../../corpus/templates/ckm/eprescription-fhir.opt', import.meta.url);
+
 /** A new composition of an EHR, below the root. */
 const NEW_COMPOSITION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/composition$/;
 
 /** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
 const REFUSED_MAGNITUDE = 999;
 
+/** Whether `document`, in FLAT or canonical JSON, holds the refused magnitude. */
+function isRefused(document: unknown): boolean {
+    if (document === REFUSED_MAGNITUDE) return true;
+    return typeof document === 'object' && document !== null && Object.values(document).some(isRefused);
+}
+
 /** The version id the stub gives a new composition: the invented base version. */
 const CREATED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1';
 
-/** The version id the stub gives a saved version of a composition. */
-const SAVED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::3';
+/** Each saved version of a composition by its id, so a page that opens it again reads what was sent. */
+const savedVersions = new Map<string, unknown>();
+
+/** The id of the version after `replaces`, an `If-Match` value. */
+function nextVersion(replaces: string): string {
+    const [object, system, number] = replaces.replaceAll('"', '').split('::');
+    return `${object}::${system}::${Number(number) + 1}`;
+}
 
 /** The revision history of an EHR's status, below the root. */
 const STATUS_HISTORY = /^openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history$/;
@@ -739,11 +754,12 @@ const server = createServer((request, response) => {
         }
         const version = below === null ? null : VERSION.exec(below);
         if (request.method === 'GET' && version) {
-            const base = decodeURIComponent(version[1] ?? '').endsWith('::1');
+            const uid = decodeURIComponent(version[1] ?? '');
+            const file = uid.endsWith('::1') ? 'composition-version-1.json' : 'composition-version-2.json';
+            const stored = readFileSync(new URL(file, fixtures), 'utf8');
+            const saved = savedVersions.get(uid);
             response.writeHead(200, headers);
-            response.end(
-                readFileSync(new URL(base ? 'composition-version-1.json' : 'composition-version-2.json', fixtures)),
-            );
+            response.end(saved === undefined ? stored : JSON.stringify({ ...JSON.parse(stored), data: saved }));
             return;
         }
         const ehr = request.method === 'GET' && below !== null ? RECORD.exec(below) : null;
@@ -804,12 +820,11 @@ const server = createServer((request, response) => {
         }
         if (request.method === 'GET' && below !== null && TEMPLATE.test(below)) {
             response.writeHead(200, { 'content-type': 'application/xml', 'cache-control': 'no-store' });
-            response.end(readFileSync(VITAL_SIGNS));
+            response.end(readFileSync(below.includes('prescription') ? PRESCRIPTION : VITAL_SIGNS));
             return;
         }
         if (request.method === 'POST' && below !== null && NEW_COMPOSITION.test(below)) {
-            const document = JSON.parse(await body(request)) as Record<string, unknown>;
-            if (Object.values(document).includes(REFUSED_MAGNITUDE)) {
+            if (isRefused(JSON.parse(await body(request)))) {
                 response.writeHead(422, headers);
                 response.end(JSON.stringify({ message: 'the template refuses the composition' }));
                 return;
@@ -819,13 +834,15 @@ const server = createServer((request, response) => {
             return;
         }
         if (request.method === 'PUT' && below !== null && COMPOSITION.test(below)) {
-            const document = JSON.parse(await body(request)) as Record<string, unknown>;
-            if (Object.values(document).includes(REFUSED_MAGNITUDE)) {
+            const document: unknown = JSON.parse(await body(request));
+            if (isRefused(document)) {
                 response.writeHead(412, headers);
                 response.end(JSON.stringify({ message: 'a newer version of the composition is saved' }));
                 return;
             }
-            response.writeHead(204, { etag: `"${SAVED}"`, 'cache-control': 'no-store' });
+            const saved = nextVersion(request.headers['if-match'] ?? '');
+            savedVersions.set(saved, document);
+            response.writeHead(204, { etag: `"${saved}"`, 'cache-control': 'no-store' });
             response.end();
             return;
         }
