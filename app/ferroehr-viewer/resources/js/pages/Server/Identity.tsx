@@ -127,7 +127,7 @@ export default function Identity({ messages }: Readonly<Props>) {
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2">
-                                {t.waiting}
+                                <h2>{t.waiting}</h2>
                                 <StatusBadge tone={messages.value.length === 0 ? 'ok' : 'warn'}>
                                     {String(messages.value.length)}
                                 </StatusBadge>
@@ -141,58 +141,77 @@ export default function Identity({ messages }: Readonly<Props>) {
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>{t.received}</TableHead>
-                                            <TableHead>{t.reason}</TableHead>
-                                            <TableHead className="text-right">{t.attempts}</TableHead>
-                                            <TableHead>{t.splits}</TableHead>
+                                            <TableHead phone="under">{t.reason}</TableHead>
+                                            <TableHead phone="under" className="text-right">
+                                                {t.attempts}
+                                            </TableHead>
+                                            <TableHead phone="under">{t.splits}</TableHead>
                                             <TableHead>
                                                 <span className="sr-only">{t.retry}</span>
                                             </TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
-                                        {messages.value.map((message) => (
-                                            <TableRow key={message.messageId}>
-                                                <TableCell>{moment(message.receivedAt)}</TableCell>
-                                                <TableCell>
-                                                    <code className="font-mono text-xs">{message.reason}</code>
-                                                </TableCell>
-                                                <TableCell className="text-right tabular-nums">
-                                                    {message.attempts}
-                                                </TableCell>
-                                                <TableCell className="whitespace-normal">
-                                                    {message.splits
-                                                        .map((split) => t.splitCount(split.identifiers, split.subjects))
-                                                        .join('; ')}
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <div className="flex justify-end gap-2">
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() =>
-                                                                router.post(
-                                                                    `/server/identity/${message.messageId}/retry`,
-                                                                    {},
-                                                                    { preserveScroll: true },
-                                                                )
-                                                            }
-                                                        >
-                                                            <RotateCcwIcon aria-hidden="true" />
-                                                            {t.retry}
-                                                        </Button>
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() => setSettling(message.messageId)}
-                                                        >
-                                                            {t.settle}
-                                                        </Button>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
+                                        {messages.value.map((message) => {
+                                            const splits = message.splits
+                                                .map((split) => t.splitCount(split.identifiers, split.subjects))
+                                                .join('; ');
+                                            return (
+                                                <TableRow key={message.messageId}>
+                                                    <TableCell
+                                                        under={[
+                                                            { label: t.reason, value: <code>{message.reason}</code> },
+                                                            {
+                                                                label: t.attempts,
+                                                                value: (
+                                                                    <>
+                                                                        <span aria-hidden="true">{t.attempts} </span>
+                                                                        {message.attempts}
+                                                                    </>
+                                                                ),
+                                                            },
+                                                            { label: t.splits, value: splits },
+                                                        ]}
+                                                    >
+                                                        {moment(message.receivedAt)}
+                                                    </TableCell>
+                                                    <TableCell phone="under">
+                                                        <code className="font-mono text-xs">{message.reason}</code>
+                                                    </TableCell>
+                                                    <TableCell phone="under" className="text-right tabular-nums">
+                                                        {message.attempts}
+                                                    </TableCell>
+                                                    <TableCell phone="under">{splits}</TableCell>
+                                                    <TableCell className="text-right">
+                                                        <div className="flex justify-end gap-2">
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() =>
+                                                                    router.post(
+                                                                        `/server/identity/${message.messageId}/retry`,
+                                                                        {},
+                                                                        { preserveScroll: true },
+                                                                    )
+                                                                }
+                                                            >
+                                                                <RotateCcwIcon aria-hidden="true" />
+                                                                {t.retry}
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() => setSettling(message.messageId)}
+                                                            >
+                                                                {t.settle}
+                                                            </Button>
+                                                        </div>
+                                                    </TableCell>
+                                                </TableRow>
+                                            );
+                                        })}
                                     </TableBody>
                                 </Table>
                             )}

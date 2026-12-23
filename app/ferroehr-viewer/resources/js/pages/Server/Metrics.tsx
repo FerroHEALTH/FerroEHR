@@ -79,26 +79,57 @@ function Traffic({ traffic }: Readonly<{ traffic: NonNullable<ServerMetrics['tra
             </div>
             <Card>
                 <CardHeader>
-                    <CardTitle>{t.slowest}</CardTitle>
+                    <CardTitle>
+                        <h2>{t.slowest}</h2>
+                    </CardTitle>
                 </CardHeader>
                 <CardContent>
                     <Table>
                         <TableHeader>
                             <TableRow>
                                 <TableHead>{t.route}</TableHead>
-                                <TableHead className="text-right">{t.calls}</TableHead>
-                                <TableHead className="text-right">{t.p50}</TableHead>
+                                <TableHead phone="under" className="text-right">
+                                    {t.calls}
+                                </TableHead>
+                                <TableHead phone="under" className="text-right">
+                                    {t.p50}
+                                </TableHead>
                                 <TableHead className="text-right">{t.p95}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {traffic.routes.map((route) => (
                                 <TableRow key={`${route.method} ${route.template}`}>
-                                    <TableCell>
+                                    <TableCell
+                                        under={[
+                                            {
+                                                label: t.calls,
+                                                value: (
+                                                    <>
+                                                        {number(route.calls)}{' '}
+                                                        <span aria-hidden="true">{t.calls.toLowerCase()}</span>
+                                                    </>
+                                                ),
+                                            },
+                                            {
+                                                label: t.p50,
+                                                value: (
+                                                    <>
+                                                        <span aria-hidden="true">{t.p50} </span>
+                                                        {millis(route.p50)}
+                                                    </>
+                                                ),
+                                            },
+                                        ]}
+                                    >
                                         <code className="font-mono text-xs">{`${route.method} ${route.template}`}</code>
                                     </TableCell>
-                                    <TableCell className="text-right tabular-nums">{number(route.calls)}</TableCell>
-                                    <TableCell className="text-right tabular-nums">{millis(route.p50)}</TableCell>
+                                    <TableCell phone="under" className="text-right tabular-nums">
+                                        {number(route.calls)}
+                                    </TableCell>
+                                    <TableCell phone="under" className="text-right tabular-nums">
+                                        {millis(route.p50)}
+                                    </TableCell>
                                     <TableCell className="text-right tabular-nums">{millis(route.p95)}</TableCell>
                                 </TableRow>
                             ))}
@@ -150,7 +181,9 @@ export default function Metrics({ metrics, prometheus }: Readonly<Props>) {
                         )}
                         <Card>
                             <CardHeader>
-                                <CardTitle>{t.gauges}</CardTitle>
+                                <CardTitle>
+                                    <h2>{t.gauges}</h2>
+                                </CardTitle>
                             </CardHeader>
                             <CardContent>
                                 {metrics.value.gauges.length === 0 ? (
@@ -160,17 +193,20 @@ export default function Metrics({ metrics, prometheus }: Readonly<Props>) {
                                         <TableHeader>
                                             <TableRow>
                                                 <TableHead>{t.metric}</TableHead>
-                                                <TableHead>{t.labels}</TableHead>
+                                                <TableHead phone="under">{t.labels}</TableHead>
                                                 <TableHead className="text-right">{t.value}</TableHead>
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
                                             {metrics.value.gauges.map((gauge) => (
                                                 <TableRow key={`${gauge.name} ${gauge.labels}`}>
-                                                    <TableCell title={gauge.help ?? undefined}>
+                                                    <TableCell
+                                                        title={gauge.help ?? undefined}
+                                                        under={[{ label: t.labels, value: gauge.labels }]}
+                                                    >
                                                         <code className="font-mono text-xs">{gauge.name}</code>
                                                     </TableCell>
-                                                    <TableCell className="text-muted-foreground text-xs whitespace-normal">
+                                                    <TableCell phone="under" className="text-muted-foreground text-xs">
                                                         {gauge.labels}
                                                     </TableCell>
                                                     <TableCell className="text-right tabular-nums">

@@ -103,7 +103,9 @@ export default function Activity(props: Readonly<Props>) {
                 {pools.state === 'read' && pools.value.length > 0 ? (
                     <Card>
                         <CardHeader>
-                            <CardTitle>{t.pools}</CardTitle>
+                            <CardTitle>
+                                <h2>{t.pools}</h2>
+                            </CardTitle>
                         </CardHeader>
                         <CardContent>
                             <Table>

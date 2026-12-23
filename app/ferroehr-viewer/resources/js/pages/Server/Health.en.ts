@@ -11,8 +11,10 @@ export const serverHealth = {
     silent: 'The CDR does not answer',
     ready: 'Ready',
     notReady: 'Not ready',
-    passing: (n: number, of: number) =>
-        n === of ? `All ${String(of)} checks pass` : `${String(n)} of ${String(of)} checks pass`,
+    passing: (up: number, degraded: number, of: number) =>
+        up === of
+            ? `All ${String(of)} checks pass`
+            : `${String(up)} of ${String(of)} checks pass${degraded > 0 ? `, ${String(degraded)} degraded` : ''}`,
     phase: 'Phase',
     check: 'Check',
     detail: 'Detail',
