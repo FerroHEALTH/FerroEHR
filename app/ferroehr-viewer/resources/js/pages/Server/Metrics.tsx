@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
-    buttonVariants,
     Card,
     CardContent,
     CardDescription,
@@ -19,7 +18,6 @@ import {
     useLocale,
 } from '@ferrohealth/ui';
 import { Head } from '@inertiajs/react';
-import { ActivityIcon } from 'lucide-react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
@@ -37,7 +35,7 @@ type ServerMetrics = {
 };
 
 /** The page's props (`handlers::server::metrics`). */
-type Props = { metrics: Part<ServerMetrics>; prometheus: string | null };
+type Props = { metrics: Part<ServerMetrics>; prometheus: string };
 
 /** A duration in seconds, in milliseconds as the canvas writes it. */
 function useMillis() {
@@ -141,8 +139,8 @@ function Traffic({ traffic }: Readonly<{ traffic: NonNullable<ServerMetrics['tra
 
 /**
  * The Metrics page: the requests, server errors and slowest routes the CDR's request duration histogram
- * counts since it started, and every gauge it exports, with a link to the Prometheus endpoint that a
- * metrics stack scrapes for the series over time.
+ * counts since it started, and every gauge it exports, with the path a metrics
+ * stack scrapes for the series over time.
  */
 export default function Metrics({ metrics, prometheus }: Readonly<Props>) {
     const t = useViewerMessages().serverMetrics;
@@ -155,17 +153,9 @@ export default function Metrics({ metrics, prometheus }: Readonly<Props>) {
                     title={t.title}
                     description={t.line}
                     secondary={
-                        prometheus ? (
-                            <a
-                                href={prometheus}
-                                target="_blank"
-                                rel="noreferrer"
-                                className={buttonVariants({ variant: 'outline' })}
-                            >
-                                <ActivityIcon aria-hidden="true" />
-                                {t.prometheus}
-                            </a>
-                        ) : undefined
+                        <p className="text-muted-foreground text-sm">
+                            {t.prometheus} <code className="font-mono text-xs">{prometheus}</code>
+                        </p>
                     }
                 />
                 {metrics.state === 'failed' ? (

@@ -26,7 +26,7 @@ use ferroehr::system_log::store::delivery::{Due, Parked, ParkedAct, Sink};
 use ferroehr::system_log::store::{AuditRecord, AuditStore, RecordEnd};
 
 /// A template read of subject `n`, a system record.
-fn record(n: u32) -> AuditRecord {
+pub(crate) fn record(n: u32) -> AuditRecord {
     let mut event = AuditEvent::new(
         EventActionCode::Read,
         ObjectClass::Template,
@@ -44,14 +44,14 @@ fn record(n: u32) -> AuditRecord {
 }
 
 /// A store over `pool` delivering to the FHIR Feed, with its cursors started.
-async fn feeding(pool: &PgPool) -> AuditStore {
+pub(crate) async fn feeding(pool: &PgPool) -> AuditStore {
     let store = AuditStore::new(pool.clone()).with_fhir_feed(true);
     store.start_cursors().await.expect("the cursors start");
     store
 }
 
 /// The highest position drawn.
-async fn last_seq(pool: &PgPool) -> i64 {
+pub(crate) async fn last_seq(pool: &PgPool) -> i64 {
     sqlx::query_scalar("SELECT coalesce(max(seq), 0) FROM audit.audit_event")
         .fetch_one(pool)
         .await
@@ -61,7 +61,7 @@ async fn last_seq(pool: &PgPool) -> i64 {
 /// Frontier rounds of `store` until the delivery frontier of the system
 /// records reaches `target`, which another test's transaction anywhere in
 /// the cluster may delay for a while.
-async fn delivering_up_to(pool: &PgPool, store: &AuditStore, target: i64) {
+pub(crate) async fn delivering_up_to(pool: &PgPool, store: &AuditStore, target: i64) {
     let mut frontier = Frontier::default();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {

@@ -814,6 +814,7 @@ services:
       APP_KEY: base64:${FERROEHR_VIEWER_APP_KEY:-}
       APP_URL: http://localhost:${FERROEHR_VIEWER_PORT:-3000}
       FERROEHR_VIEWER__CDR__BASE_URL: http://ferroehr:8080/ferroehr/rest/
+      FERROEHR_VIEWER__CDR__PUBLIC_BASE_URL: http://localhost:${FERROEHR_PORT:-8080}/ferroehr/rest/
       FERROEHR_VIEWER__SIGN_IN__BASIC: "true"
       # The quickstart serves plain HTTP on localhost, so the secure-by-default
       # session cookie flag opts out here; a TLS-fronted deployment (the hosted

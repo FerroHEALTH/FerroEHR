@@ -1012,6 +1012,18 @@ adds for ITS-REST beside the CDR's `status` route.
 {{- end }}
 
 {{/*
+The same product root as a browser reaches it, as the viewer's `[cdr]
+public_base_url` names it: on config.server.public_base_url, and empty without
+one.
+*/}}
+{{- define "ferroehr.viewerCdrPublicUrl" -}}
+{{- with dig "server" "public_base_url" "" (.Values.config | default dict) }}
+{{- $basePath := dig "api" "base_path" "/ferroehr/rest/openehr/v1" $.Values.config | trimSuffix "/" }}
+{{- printf "%s%s/" (trimSuffix "/" .) (trimSuffix "/openehr/v1" $basePath) }}
+{{- end }}
+{{- end }}
+
+{{/*
 The in-cluster root of the release's own CDR management surface, its base path
 included, as the viewer's `[cdr] management_base_url` names it. On the API port
 it is on the CDR origin; on its own port (config.management.listen) the Service
