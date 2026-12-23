@@ -171,6 +171,8 @@ impl From<Entry> for Analyte {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cdr::record::Vital;
+    use crate::views::record::reading::Reading;
 
     /// A result row: the given name, magnitude and units, and the cells after the laboratory.
     fn result(magnitude: Option<&str>, units: Option<&str>, rest: [Option<&str>; 7]) -> Analyte {
