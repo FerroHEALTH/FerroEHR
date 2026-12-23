@@ -122,10 +122,13 @@ written day first in English ("16 Dec 2026") and in Dutch.
 
 A date or time a record holds is written with the parts that were recorded and
 no other (BASE 1.3.0 `Iso8601_date_time`): "May 2026" for a month, "18 Dec 2026,
-10 h" for an hour without its minutes. Its clock is the record's own, and is not
-moved to your time zone. Where its offset is not the one of your time zone at
-that moment, it stands behind the time: "09:50 UTC" or "09:50 UTC+05:30". A time
-recorded without an offset stands without one. A text that is no date of openEHR
+10 h" for an hour without its minutes. A time with an offset states the local time where it was
+recorded, so it keeps that clock, with the offset behind it where yours is
+another at that moment: "10:42 UTC+02:00", or "08:15 UTC" for `+00:00`. A time
+that ends in `Z` states an instant in UTC and not the local time (RFC 9557
+section 2.2), so it is in your time zone, and pointing at it gives the text as
+it is stored; a composition's page writes that text behind its start time. A
+time recorded without an offset stands without one. A text that is no date of openEHR
 stands as it was recorded, with "(not a readable date)" behind it. What the CDR
 itself writes down, such as when a version was committed or a record was read,
 is in your time zone.

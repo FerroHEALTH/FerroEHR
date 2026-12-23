@@ -19,6 +19,7 @@ import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { TemplateHeader } from '@/components/TemplateHeader';
+import { RecordedTime } from '@/components/RecordedTime';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { useRecorded } from '@/lib/use-recorded';
@@ -72,7 +73,7 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
     );
     const narrowing: Narrowing = { q: page.search, days: page.days, composer: page.composers };
     const narrowed = page.search !== '' || page.days !== null || page.composers.length > 0;
-    const { written, day: born } = useRecorded();
+    const { day: born } = useRecorded();
 
     const visit = (next: Narrowing, index = 0, size?: PageSize) => {
         const href = templateHref(page.id, 'compositions');
@@ -123,7 +124,7 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
             header: t.start,
             meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
-            cell: ({ row }) => (row.original.start ? written(row.original.start) : ''),
+            cell: ({ row }) => (row.original.start ? <RecordedTime at={row.original.start} /> : ''),
         },
         {
             id: 'composer',

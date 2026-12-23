@@ -23,6 +23,7 @@ import type { ReactNode } from 'react';
 
 import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
+import { RecordedTime } from '@/components/RecordedTime';
 import { RecordHeader } from '@/components/RecordHeader';
 import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
@@ -254,7 +255,7 @@ export default function RecordSummary({
                                                     </TableCell>
                                                     <TableCell phone="under">{row.composer ?? ''}</TableCell>
                                                     <TableCell phone="under" oneLine className="text-muted-foreground">
-                                                        {row.start ? written(row.start) : ''}
+                                                        {row.start ? <RecordedTime at={row.start} /> : ''}
                                                     </TableCell>
                                                 </TableRow>
                                             ))}

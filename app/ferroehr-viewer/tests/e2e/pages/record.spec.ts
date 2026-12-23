@@ -61,11 +61,14 @@ test('the laboratory results of a record', async ({ page }) => {
     for (const time of [
         '18 Dec 2026, 10 h',
         '17 Dec 2026, 10:42',
-        '10 Dec 2026, 08:15 UTC',
+        '16 Dec 2026, 10:42 UTC+02:00',
+        '10 Dec 2026, 09:15',
+        '9 Dec 2026, 08:15 UTC',
         'May 2026',
         'before the summer (not a readable date)',
     ])
         await expect(page.getByRole('cell', { name: time, exact: true })).toBeVisible();
+    await expect(page.getByTitle('2026-12-10T08:15:00Z')).toHaveText('10 Dec 2026, 09:15');
     await expect(page.getByText('3 results with a bound', { exact: false })).toBeVisible();
     await capture(page, 'record-results-times');
 });

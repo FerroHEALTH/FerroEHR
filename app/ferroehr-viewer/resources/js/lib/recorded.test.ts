@@ -73,11 +73,25 @@ describe('a recorded date and time', () => {
 
     it('keeps the clock of the record, with its offset where the page has another', () => {
         expect(amsterdam.written('2026-12-18T10:42:00+01:00')).toBe('18 Dec 2026, 10:42');
-        expect(amsterdam.written('2026-12-18T10:42:00Z')).toBe('18 Dec 2026, 10:42 UTC');
+        expect(amsterdam.written('2026-12-18T10:42:00+00:00')).toBe('18 Dec 2026, 10:42 UTC');
+        const london = recordedWriter('en', 'Europe/London', 'medium', words);
+        expect(london.written('2026-12-18T10:42:00+00:00')).toBe('18 Dec 2026, 10:42');
         expect(amsterdam.written('2026-07-18T10:42:00+01:00')).toBe('18 Jul 2026, 10:42 UTC+01:00');
         expect(amsterdam.written('2026-12-18T23:30:00-05:30')).toBe('18 Dec 2026, 23:30 UTC-05:30');
         expect(amsterdam.written('2026-12-18T10:42:00')).toBe('18 Dec 2026, 10:42');
         expect(amsterdam.day('2026-12-18T23:30:00-05:00')).toBe('18 Dec 2026');
+    });
+
+    // RFC 9557 section 2.2: `Z` says that the offset to local time is unknown.
+    it('writes an instant in the zone of the page, and gives the stored text in its long form', () => {
+        expect(amsterdam.written('2026-12-18T09:50:00Z')).toBe('18 Dec 2026, 10:50');
+        expect(amsterdam.written('2026-07-18T09:50:00Z')).toBe('18 Jul 2026, 11:50');
+        expect(amsterdam.written('2026-12-31T23:30:00Z')).toBe('1 Jan 2027, 00:30');
+        expect(amsterdam.day('2026-12-31T23:30:00Z')).toBe('1 Jan 2027');
+        expect(amsterdam.month('2026-12-31T23:30:00Z')).toBe('January 2027');
+        expect(amsterdam.long('2026-12-18T09:50:00Z')).toBe('18 Dec 2026, 10:50 (2026-12-18T09:50:00Z)');
+        expect(amsterdam.long('2026-12-18T10:50:00+01:00')).toBe('18 Dec 2026, 10:50');
+        expect(amsterdam.written('2026-12-18T09Z')).toBe('18 Dec 2026, 09 h UTC');
     });
 
     it('stands as it is where it cannot be read, and says so', () => {

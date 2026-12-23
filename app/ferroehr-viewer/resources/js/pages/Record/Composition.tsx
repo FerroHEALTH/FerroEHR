@@ -88,13 +88,13 @@ function Nearby({
 /** The Reading tab: the context, each entry with its values, and the template and archetypes. */
 function ReadingView({ reading }: Readonly<{ reading: Reading }>) {
     const t = useViewerMessages().composition;
-    const { written } = useRecorded();
+    const { long } = useRecorded();
     const { facts } = reading;
     const context = [
         { id: 'setting', label: t.setting, value: facts.setting },
         { id: 'facility', label: t.facility, value: facts.facility },
         { id: 'composer', label: t.composer, value: facts.composer },
-        { id: 'start', label: t.start, value: facts.start ? written(facts.start) : null },
+        { id: 'start', label: t.start, value: facts.start ? long(facts.start) : null },
         { id: 'language', label: t.language, value: facts.language },
     ].filter((item): item is { id: string; label: string; value: string } => item.value !== null);
     return (

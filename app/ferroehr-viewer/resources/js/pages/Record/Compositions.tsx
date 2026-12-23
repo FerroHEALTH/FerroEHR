@@ -16,10 +16,10 @@ import { useState } from 'react';
 
 import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
+import { RecordedTime } from '@/components/RecordedTime';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
-import { useRecorded } from '@/lib/use-recorded';
 import { counted } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { CompositionRow, Part, PatientRow } from '@/types/view';
@@ -61,7 +61,6 @@ export default function RecordCompositions({
 }: Readonly<{ ehrId: string; record: Part<PatientRow>; compositions: Compositions; now: string }>) {
     const t = useViewerMessages().compositions;
     const { number } = useFormat();
-    const { written } = useRecorded();
     const locale = useLocale();
     const [term, setTerm] = useState(compositions.search);
     const { listing, options } = compositions;
@@ -119,7 +118,9 @@ export default function RecordCompositions({
             meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => (
-                <span className="text-muted-foreground">{row.original.start ? written(row.original.start) : ''}</span>
+                <span className="text-muted-foreground">
+                    {row.original.start ? <RecordedTime at={row.original.start} /> : ''}
+                </span>
             ),
         },
         {

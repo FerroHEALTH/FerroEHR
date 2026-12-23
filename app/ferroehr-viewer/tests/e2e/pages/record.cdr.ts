@@ -57,7 +57,9 @@ function results(): { columns: unknown[]; rows: unknown[][] } {
     const times = [
         ferritin(48, '2026-12-18T10'),
         ferritin(46, '2026-12-17T10:42:00,5+01'),
+        ferritin(45, '2026-12-16T10:42:00+02:00'),
         ferritin(44, '2026-12-10T08:15:00Z'),
+        ferritin(43, '2026-12-09T08:15:00+00:00'),
         ferritin(39, '2026-05'),
         ferritin(35, 'before the summer'),
     ];

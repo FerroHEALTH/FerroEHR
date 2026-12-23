@@ -20,6 +20,8 @@ export type Recorded = Readonly<{
     milliseconds?: number;
     /** The offset from UTC in minutes, absent when none was recorded. */
     offset?: number;
+    /** Whether the offset is `Z`: an instant is stated, and the local time at the place is not. */
+    instant?: true;
 }>;
 
 const EXTENDED =
@@ -61,6 +63,7 @@ export function readRecorded(text: string): Recorded | null {
         ...(minute !== undefined && { minute }),
         ...(second !== undefined && { milliseconds: second * 1000 + Math.trunc(Number(`0.${parts[7] ?? 0}`) * 1000) }),
         ...(offset !== undefined && { offset }),
+        ...(parts[8] === 'Z' && { instant: true as const }),
     };
 }
 
@@ -138,6 +141,8 @@ function zoneText(offset: number): string {
 export type WriteRecorded = Readonly<{
     /** With every part that was recorded, to the minute. */
     written: (text: string) => string;
+    /** As `written`, with the UTC text behind it where that is what is stored. */
+    long: (text: string) => string;
     /** No finer than its day. */
     day: (text: string) => string;
     /** Its month and year, for a heading. */
@@ -149,8 +154,14 @@ export type WriteRecorded = Readonly<{
 /**
  * The writers of recorded dates and times in the language `locale` and the date format `dateFormat`.
  *
- * The clock is the record's own: "10:42" stays 10:42 for a reader in another time zone. Its offset
- * stands behind it where the zone `timeZone` of the page has another one at that moment.
+ * A time with a stated offset keeps the record's own clock: "10:42" stays 10:42 for a reader in another
+ * time zone, with the offset behind it where the zone `timeZone` of the page has another one at that
+ * moment. A time with `Z` names an instant and no local time, so it is written in `timeZone`.
+ *
+ * No specification governs this: our own design, on RFC 9557 section 2.2, "If the time in UTC is
+ * known, but the offset to local time is unknown, this can be represented with an offset of `Z`",
+ * which "differs semantically from an offset of +00:00". BASE reads `Z` as `+0000` and says nothing
+ * of how a time is shown.
  */
 export function recordedWriter(
     locale: string,
@@ -169,21 +180,37 @@ export function recordedWriter(
         if (at.month === undefined) return String(at.year).padStart(4, '0');
         return at.day === undefined ? month(at, form) : writer.date(new Date(clock(at)));
     };
+    // An hour alone in UTC stays there: in a zone of a half hour it would be parts of two.
+    const here = (at: Recorded): Recorded => {
+        if (!at.instant || at.minute === undefined) return at;
+        const offset = offsetOf(timeZone, orderOf(at));
+        const local = new Date(clock(at) + offset * 60_000);
+        return {
+            year: local.getUTCFullYear(),
+            month: local.getUTCMonth() + 1,
+            day: local.getUTCDate(),
+            hour: local.getUTCHours(),
+            minute: local.getUTCMinutes(),
+            offset,
+        };
+    };
     const zone = (at: Recorded) =>
         at.offset === undefined || at.offset === offsetOf(timeZone, orderOf(at)) ? '' : ` ${zoneText(at.offset)}`;
     const read = (write: (at: Recorded) => string) => (text: string) => {
         const at = readRecorded(text);
-        return at === null ? fill(words.unreadable, { text }) : write(at);
+        return at === null ? fill(words.unreadable, { text }) : write(here(at));
     };
+    const written = read((at) => {
+        if (at.hour === undefined) return date(at);
+        const clocked =
+            at.minute === undefined
+                ? fill(words.hour, { date: date(at), hour: String(at.hour).padStart(2, '0') })
+                : writer.moment(new Date(clock(at)));
+        return clocked + zone(at);
+    });
     return {
-        written: read((at) => {
-            if (at.hour === undefined) return date(at);
-            const clocked =
-                at.minute === undefined
-                    ? fill(words.hour, { date: date(at), hour: String(at.hour).padStart(2, '0') })
-                    : writer.moment(new Date(clock(at)));
-            return clocked + zone(at);
-        }),
+        written,
+        long: (text) => (readRecorded(text)?.instant ? `${written(text)} (${text})` : written(text)),
         day: read((at) => date(at)),
         month: read((at) => (at.month === undefined ? date(at) : month(at, 'long'))),
         dayMonth: read((at) => (at.day === undefined ? date(at) : writer.dayMonth(new Date(clock(at))))),

@@ -20,6 +20,7 @@ import { useState } from 'react';
 
 import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
+import { RecordedTime } from '@/components/RecordedTime';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { flagOf, writtenValue, type Flag } from '@/lib/clinical';
@@ -205,10 +206,10 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
                                     ''
                                 ) : row.composition ? (
                                     <Link href={compositionHref(ehrId, row.composition)} className="hover:underline">
-                                        {written(row.time)}
+                                        <RecordedTime at={row.time} />
                                     </Link>
                                 ) : (
-                                    written(row.time)
+                                    <RecordedTime at={row.time} />
                                 )}
                             </TableCell>
                             <TableCell className="text-right font-medium tabular-nums">
