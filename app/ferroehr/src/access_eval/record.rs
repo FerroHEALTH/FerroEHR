@@ -48,7 +48,8 @@ use openehr_rm::draft::access_log::access_log::access_care_ground::AccessCareGro
 mod care;
 
 use crate::access_eval::care_tie::Tie;
-use crate::access_eval::condition::{Judgement, Noted, RequestAccess};
+use crate::access_eval::condition::noted::Noted;
+use crate::access_eval::condition::{Judgement, RequestAccess};
 use crate::access_eval::justification::Justification;
 use crate::access_eval::procedure::Verdict;
 use crate::access_eval::scope::{Item, Pred};
@@ -332,7 +333,7 @@ impl RequestAccess {
         Some((ground, justification))
     }
 
-    /// The legal grounds of the controller rules that refused `ehr_id`; with
+    /// The legal grounds of the controller rules in the refusal told of `ehr_id`; with
     /// no EHR, those of the request's first refusal. Empty for a refusal by
     /// any other step and for an admitted access.
     #[must_use]
@@ -340,11 +341,11 @@ impl RequestAccess {
         let Some((_, noted)) = self.noted(ehr_id) else {
             return Vec::new();
         };
-        if Step::of(noted.refusal) != Step::ControllerRule {
+        if Step::of(noted.told) != Step::ControllerRule {
             return Vec::new();
         }
         noted
-            .by
+            .told_by
             .iter()
             .filter_map(|at| self.rules().get(*at))
             .flat_map(|rule| rule.legal_grounds.as_deref().unwrap_or_default())

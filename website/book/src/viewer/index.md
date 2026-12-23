@@ -22,11 +22,16 @@ build your own EHR on the CDR.
 - **[Audit trail](audit.md)**, at `/audit`: the CDR's audit records of a
   range of days through IHE ITI-81, each patient by name, sex and date of
   birth.
+- **[Access log](access-log.md)**, at `/access-log`: every access to every
+  record, for the privacy officer, and the check of the log's chain.
 - **[Parties](parties.md)**, at `/parties`: every party of the demographic
   store with its kind, identifier, roles and relationships, and a search of
   them.
 - **[Templates](templates.md)**, at `/templates`: the ADL 1.4 and ADL 2
   templates, the archetypes each uses and the compositions that use it.
+- **[Archetypes](archetypes.md)**, at `/archetypes`: the ADL 1.4 and ADL 2
+  archetypes, one archetype with its nodes and what each constrains, and the
+  templates that use it.
 - **[Queries](queries.md)**, at `/queries/build`, `/queries/aql`,
   `/queries/cohort` and `/queries/stored`: a query builder over a
   template's data points, an AQL editor the CDR's parser checks as you
@@ -38,9 +43,12 @@ build your own EHR on the CDR.
 - **[Retention](retention.md)**, at `/retention`: the retention register and
   the EHRs due for disposal.
 - **[Server](server.md)**, at `/server`, `/server/health` and
-  `/server/repository`: the CDR's production safeguards, readiness,
-  components, build and licence, each check of its readiness probe, and the
-  repository's identity and contents.
+  `/server/api`, `/server/metrics`, `/server/repository`, `/server/identity`
+  and `/server/integrity`: the CDR's production safeguards, readiness,
+  components, build and licence, each check of its readiness probe, its
+  interfaces and SMART configuration, its traffic and gauges, the repository's identity and
+  contents, the refused patient identity messages with Retry and Settle, and
+  the storage integrity sweep.
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they

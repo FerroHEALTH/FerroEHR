@@ -51,7 +51,12 @@ A workflow's `GITHUB_TOKEN` cannot read the organisation's issue fields
 (GraphQL answers `organization: null`, not an error), so no lane sets a
 priority or an effort. The lanes set the type through the REST issue update
 after the create (`file-watcher-issue`'s `type` input, `hosted-watch.yml`),
-and a refused type is a warning, never a lost finding. **Whoever picks up such
+and a refused type is a warning, never a lost finding. A lane files into the
+milestone the tracker is working on: of the open `vX.Y.Z` milestones, the
+lowest that still holds an open issue (`file-issue.sh milestone`). Move a
+finding to a later milestone only with the reason in a comment. A pin of
+another FerroHEALTH product more than two releases behind is `High`, and its
+issue says so. **Whoever picks up such
 an issue sets the missing type, priority and effort before anything else**;
 the SessionStart dump and `/phase-status` show the gap as `<?/?>`.
 

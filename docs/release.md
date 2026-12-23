@@ -10,7 +10,10 @@ tag and the recovery of the chart leg after it.
 ## What a release PR carries
 
 A release PR moves the version facts: the workspace version, the chart,
-`CITATION.cff`, `.zenodo.json` and the party statement. The release notes are
+`CITATION.cff`, `.zenodo.json` and the party statement. It also writes the
+release's lead, `RELEASE_LEAD.md`: the heading `# X.Y.Z`, then in plain words
+what is new, what is fixed and what is a known gap. The notes open with it, and
+the viewer's help page shows its first list as what is new. The release notes are
 a function of the changelog fragments at the tagged commit, so they are
 composed when the tag is pushed. No specification governs this: our own
 design.
@@ -20,8 +23,10 @@ design.
   fragment while the PR waits leaves it valid. At the tag, `plan.sh notes`
   lists the fragments as the stable cut will write them, a fragment merged
   after the PR included, and commits nothing. The fragments stay for the
-  stable cut. A pre-release's date is the date of its tagged commit, in UTC
-  (`plan.sh release-date`).
+  stable cut. The changelog guard asks such a PR for no fragment: it knows
+  the cut by its diff, a new pre-release version and nothing else on a
+  user-visible surface (`scripts/checks/changelog-guard.sh`). A pre-release's
+  date is the date of its tagged commit, in UTC (`plan.sh release-date`).
 - **A stable release (`vX.Y.Z`)** is the one cut that assembles: its PR runs
   `scripts/release/changelog.sh --assemble X.Y.Z YYYY-MM-DD`, which writes the
   section and deletes the fragments. Its milestone is empty by then, so no
@@ -55,6 +60,7 @@ The checks, in the order the plan job runs them:
 | At a stable tag, no fragment is left under `changelog.d/`: the cut assembled every one (`scripts/release/changelog.sh --assemble X.Y.Z YYYY-MM-DD`). At a pre-release tag (`vX.Y.Z-rcN`) `CHANGELOG.md` has no section for the pre-release, which takes none, and the fragments stay for the stable cut. CI runs this check (`plan.sh fragments vX.Y.Z`) in the merge queue on every change that moves the workspace to a stable version, so a fragment merged ahead of the stable release PR fails the PR before the tag, and again on the push to `main`, so a release commit merged past the queue turns `main` red before the tag. A change that moves the workspace to a pre-release fails there when it touches `changelog.d/` or `CHANGELOG.md` | `plan.sh`, `scripts/release/changelog.sh --check` |
 | The technical documentation and the CRA risk assessment follow their paths since the previous release | `scripts/checks/technical-documentation.sh`, `scripts/checks/cra-risk-assessment.sh` |
 | The release's changes become the notes, with the support period and the CRA user-information link. A stable release lists its changelog section. A pre-release lists the fragments at the tagged commit as the stable cut will write them, so a fragment merged after its release PR is in the notes of the tag that follows | `plan.sh notes`, `scripts/checks/release-notes.sh` |
+| The notes open with the lead of the release: `RELEASE_LEAD.md` names this version in its heading and lists what is new | `plan.sh notes` |
 | The notes fit GitHub's release body, which refuses more than 125,000 characters: changes over 90,000 bytes go in as their opening paragraph, their Security section in full and a link to the whole list (the section in the tag's `CHANGELOG.md`, or the fragments under `changelog.d/` at a pre-release's tag), and composed notes over 110,000 bytes refuse the tag, leaving room for what the release run appends | `plan.sh notes`, `check_notes_size` |
 | The chart's `appVersion`, its unpublished version, the changes and image tags it takes for this release (`chart-annotations.sh`), the party statement, `CITATION.cff`, `.zenodo.json`, the compose image tags, the default demographic definitions' release assets and the documented keys | the scripts `plan.sh` names |
 | The information sheet and the instructions for use at the commit `docs/ehds/system-documents.env` pins name only configuration keys this release reads (EHDS Art. 28(b)): every `[table]`, `[table] key`, `FERROEHR__` form, dotted key and `toml` block in a section whose heading names FerroEHR resolves in the shipped default configuration, and a paragraph that names a key as unknown names one this release refuses. A refused key fails the plan, and the fix is a corrected page in the FerroHEALTH book and the pin moved to it. `accompanying-documents.sh` refuses the same pages when it attaches them | `scripts/checks/ifu-config-keys.sh` |

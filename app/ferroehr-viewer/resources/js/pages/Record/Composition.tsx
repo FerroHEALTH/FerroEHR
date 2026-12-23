@@ -218,9 +218,7 @@ export default function RecordComposition({
                         ) : (
                             <>
                                 <CardHeader>
-                                    <CardTitle>
-                                        <h2 className="text-lg">{composition.value.name ?? t.unnamed}</h2>
-                                    </CardTitle>
+                                    <CardTitle className="text-lg">{composition.value.name ?? t.unnamed}</CardTitle>
                                     <CardDescription>{line.join(' · ')}</CardDescription>
                                 </CardHeader>
                                 <CardContent className="flex flex-col gap-4">
