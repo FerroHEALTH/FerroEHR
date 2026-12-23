@@ -14,6 +14,9 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use crate::preferences::Locale;
+use crate::views::number::shown;
+
 /// The problem list entry a problem criterion reads.
 const PROBLEM: &str = "openEHR-EHR-EVALUATION.problem_diagnosis.v1";
 
@@ -56,6 +59,27 @@ pub enum Criterion {
         /// The youngest age, in whole years.
         years: u16,
     },
+}
+
+impl Criterion {
+    /// The criterion as the page draws it, its number as `locale` writes it.
+    #[must_use]
+    pub fn shown(self, locale: Locale) -> Self {
+        match self {
+            Self::Result {
+                analyte,
+                above,
+                unit,
+                days,
+            } => Self::Result {
+                analyte,
+                above: shown(&above, locale),
+                unit,
+                days,
+            },
+            other => other,
+        }
+    }
 }
 
 /// The count query of the first criteria of a cohort: its AQL, its

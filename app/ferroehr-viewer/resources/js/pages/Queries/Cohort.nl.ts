@@ -39,6 +39,7 @@ export const cohort: typeof en.cohort = {
     errors: {
         count: 'Voeg tussen een en acht criteria toe.',
         invalid: 'Vul dit in.',
+        decimal: 'Vul een getal in zoals 7,5, met een decimale komma en zonder punten.',
     } as Record<string, string>,
 };
 

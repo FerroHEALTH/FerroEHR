@@ -19,8 +19,9 @@
 //! - An empty `formatting` of an ordinal or scale symbol: a `NonEmptyString`
 //!   in every v2 schema (`components/RM/Release-1.0.2/DataTypes.xsd`).
 //!
-//! No ITS-XML release carries the first two, so only the `development`
-//! profile refuses them.
+//! FerroEHR pins ITS-XML at its `master`, so the ordinal rule holds under every
+//! profile (#5258). No ITS-XML release carries SPECPR-432, and only the
+//! `development` profile refuses a missing `item`.
 
 use quick_xml::NsReader;
 use quick_xml::events::{BytesStart, Event};
@@ -94,12 +95,12 @@ pub(crate) fn validate_opt_v2_schema(xml: &str, profile: SpecProfile) -> Result<
             has_text: false,
             has_item: false,
         };
-        if development && let Some(old) = old_shape(&stack, &frame) {
+        if let Some(old) = old_shape(&stack, &frame) {
             return Err(refusal(
                 &stack,
                 &frame.name,
                 format!(
-                    "carries xsi:type=\"{old}\", which the development AM 1.4 schema no longer \
+                    "carries xsi:type=\"{old}\", which the AM 1.4 schema no longer \
                      accepts here (ITS-XML SPECPR-492: write the entry as an ORDINAL or SCALE \
                      with no xsi:type)"
                 ),
@@ -252,7 +253,7 @@ mod tests {
     }
 
     #[test]
-    fn development_refuses_an_old_value_type_on_list_and_assumed_value() {
+    fn the_v2_namespace_refuses_an_old_value_type_on_list_and_assumed_value() {
         for (class, old) in [("C_DV_ORDINAL", "DV_ORDINAL"), ("C_DV_SCALE", "DV_SCALE")] {
             for element in ["list", "assumed_value"] {
                 let path = refused_path(&opt(V2, class, element, Some(old), None));
@@ -265,7 +266,7 @@ mod tests {
     }
 
     #[test]
-    fn development_refuses_a_coded_text_symbol() {
+    fn the_v2_namespace_refuses_a_coded_text_symbol() {
         let path = refused_path(&opt(
             V2,
             "C_DV_ORDINAL",
@@ -286,15 +287,19 @@ mod tests {
     }
 
     #[test]
-    fn development_accepts_the_new_shape() {
+    fn the_v2_namespace_accepts_the_new_shape() {
         for class in ["C_DV_ORDINAL", "C_DV_SCALE"] {
             let xml = opt(V2, class, "list", None, None);
-            assert!(validate_opt_v2_schema(&xml, SpecProfile::Development).is_ok());
+            for profile in [SpecProfile::Development, SpecProfile::Stable] {
+                assert!(validate_opt_v2_schema(&xml, profile).is_ok(), "{profile}");
+            }
         }
     }
 
+    // NOTE: ITS-XML SPECPR-492 on the pinned master (#5258); the owner dropped the
+    // profile split of #6930, so the whole old shape is refused under every profile.
     #[test]
-    fn stable_accepts_the_old_shape() {
+    fn the_old_value_type_and_symbol_together_are_refused_under_both_profiles() {
         let xml = opt(
             V2,
             "C_DV_ORDINAL",
@@ -302,7 +307,15 @@ mod tests {
             Some("DV_ORDINAL"),
             Some("DV_CODED_TEXT"),
         );
-        assert!(validate_opt_v2_schema(&xml, SpecProfile::Stable).is_ok());
+        for profile in [SpecProfile::Development, SpecProfile::Stable] {
+            let Err(ServiceError::Unprocessable { violation, .. }) =
+                validate_opt_v2_schema(&xml, profile)
+            else {
+                panic!("{profile}: the old ordinal shape must be refused");
+            };
+            let path = violation.path().unwrap_or_default();
+            assert!(path.ends_with("/children/list"), "{profile}: {path}");
+        }
     }
 
     #[test]
