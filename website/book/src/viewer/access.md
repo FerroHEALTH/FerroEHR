@@ -90,3 +90,25 @@ version was committed, both by AQL.
 ![The registers with their source, entries and last change](img/registers.png)
 
 [The same page in the dark theme](img/registers-dark.png)
+
+## Audit categories and access delay
+
+Two [admin registers](../access-policy.md#the-admin-registers) of the CDR have
+a page each. Both need the CDR's admin role.
+
+- **Audit categories**, at `/access-policy/audit-categories`, is the EHDS
+  category of each template and archetype, which the access log records.
+- **Access delay**, at `/access-policy/access-delay`, is how long a new record
+  in the categories it names is held from the person, under EHDS Art. 3(3).
+
+Each page shows the fields of the current version, who committed it and when,
+and every version back to version 0, the default no one committed. **Show**
+draws an older version.
+
+**Edit** opens the whole register as JSON. **Replace the register** writes it
+over the version you opened (`PUT
+/ferroehr/rest/extensions/v1/admin/registers/{register}` with `If-Match`), and
+it applies on the next request. The page shows the CDR's own words when it
+refuses the document (`400`) or when someone changed the register first
+(`412`); you then start again from the newest version. Your text stays until
+you do.

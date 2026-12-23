@@ -68,7 +68,8 @@ jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 futures.workspace = true
 reqwest.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# A register version keeps its document as the CDR wrote it (`raw_value`).
+serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 tracing.workspace = true

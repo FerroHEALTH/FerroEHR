@@ -72,6 +72,8 @@ mod party_form;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]
+mod policy_registers;
+#[cfg(test)]
 mod preferences;
 #[cfg(test)]
 mod privacy;

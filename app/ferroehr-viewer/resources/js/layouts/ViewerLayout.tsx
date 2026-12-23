@@ -179,6 +179,16 @@ function useNav(url: string): NavGroup[] {
                             href: '/access-policy/registers',
                             isActive: within(url, '/access-policy/registers'),
                         },
+                        {
+                            title: t.auditCategories,
+                            href: '/access-policy/audit-categories',
+                            isActive: within(url, '/access-policy/audit-categories'),
+                        },
+                        {
+                            title: t.accessDelay,
+                            href: '/access-policy/access-delay',
+                            isActive: within(url, '/access-policy/access-delay'),
+                        },
                     ],
                 },
                 {

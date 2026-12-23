@@ -39,6 +39,7 @@ pub mod party_edit;
 pub mod party_name;
 pub mod party_write;
 pub mod patients;
+pub mod policy_registers;
 pub mod purpose;
 pub mod query;
 pub mod record;
@@ -283,6 +284,13 @@ impl CdrError {
         // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without both is
         // a refusal for another cause than a role.
         serde_json::from_slice(self.body()?.raw()).ok()
+    }
+
+    /// The CDR's own words for its refusal: the `detail` of its problem body.
+    /// Only for a call whose answer can name no patient.
+    #[must_use]
+    pub fn words(&self) -> Option<&str> {
+        self.body()?.message()
     }
 
     /// The body of the CDR's refusal, `None` for a failure without one.

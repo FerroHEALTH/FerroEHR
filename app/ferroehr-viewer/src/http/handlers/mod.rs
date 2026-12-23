@@ -36,6 +36,7 @@ pub mod party;
 pub mod party_form;
 pub mod party_offers;
 pub mod patients;
+pub mod policy_registers;
 pub mod preferences;
 pub mod record;
 pub mod retention;
