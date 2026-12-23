@@ -69,3 +69,24 @@ export const stored = {
         exact: 'An exact version is major.minor.patch, such as 1.1.0.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    query: 'Query',
+    storedQueries: 'Stored queries',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    queryVersionDeleted: 'The CDR deleted the stored query version.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        stored: typeof stored;
+    }
+    interface PageNav {
+        query: string;
+        storedQueries: string;
+    }
+}

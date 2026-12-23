@@ -16,3 +16,9 @@ export const refused = {
     } as Record<string, string>,
     back: 'Back to the patient list',
 };
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        refused: typeof refused;
+    }
+}

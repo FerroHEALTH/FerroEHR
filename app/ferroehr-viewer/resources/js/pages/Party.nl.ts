@@ -39,3 +39,8 @@ export const party: typeof en.party = {
     versionsNote: 'Partijen hebben versies zoals composities; een oudere versie blijft leesbaar.',
     logged: 'Uw inzage van deze partij wordt gelogd.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    party: 'Partij',
+};

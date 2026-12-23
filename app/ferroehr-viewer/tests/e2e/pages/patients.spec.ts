@@ -1,0 +1,85 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import { expect, test } from '@playwright/test';
+
+import { capture } from '../capture';
+
+test('the patient list', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Find a patient' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
+    await expect(page.getByText('Jordan Sample')).toBeVisible();
+    await expect(page.getByText('No demographics')).toBeVisible();
+    await capture(page, 'patients');
+});
+
+test('a patient search', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('searchbox', { name: 'Name, birth date, subject id or EHR id' }).fill('robin');
+    await page
+        .getByRole('search', { name: 'Name, birth date, subject id or EHR id' })
+        .getByRole('button', { name: 'Search', exact: true })
+        .click();
+    await expect(page.getByText('Robin Example')).toBeVisible();
+    await expect(page.getByText('Jordan Sample')).toHaveCount(0);
+    await capture(page, 'patients-search');
+});
+
+test('the patient list narrowed to the records that need attention', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('button', { name: 'Status' }).click();
+    await page.getByRole('option', { name: 'Needs attention' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Not queryable').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Jordan Sample')).toHaveCount(0);
+    await capture(page, 'patients-attention');
+});
+
+test('a revealed subject id', async ({ page }) => {
+    await page.goto('/patients');
+    await page
+        .getByRole('button', { name: /Reveal/ })
+        .first()
+        .click();
+    await expect(page.getByText('SYN-000-4821')).toBeVisible();
+    await capture(page, 'patients-reveal', { fullPage: false });
+});
+
+test('the new EHR form', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('link', { name: 'New EHR' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'New EHR' })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Subject namespace' }).fill('example.mrn');
+    await capture(page, 'new-ehr');
+});
+
+test('a new EHR is created and its record opens', async ({ page }) => {
+    await page.goto('/patients/new');
+    await page.getByRole('textbox', { name: 'Subject namespace' }).fill('example.mrn');
+    await page.getByRole('textbox', { name: 'Subject id' }).fill('SYN-000-9001');
+    await page.getByRole('button', { name: 'Create EHR' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();
+    await expect(page.getByText('The CDR created the EHR.')).toBeVisible();
+});
+
+test('a subject without its namespace is refused on the form', async ({ page }) => {
+    await page.goto('/patients/new');
+    await page.getByRole('textbox', { name: 'Subject id' }).fill('SYN-000-9001');
+    await page.getByRole('button', { name: 'Create EHR' }).click();
+    await expect(page.getByText('Give both the subject namespace and the subject id, or neither.')).toBeVisible();
+    await capture(page, 'new-ehr-refused');
+});
+
+test('a record is deleted after its id is typed', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete EHR…' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Delete this EHR?' })).toBeVisible();
+    await expect(page.getByText('Type the first 8 characters of the EHR id:')).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('textbox').fill('7d2f9a1c');
+    await capture(page, 'delete-ehr', { fullPage: false });
+    await page.getByRole('button', { name: 'Delete EHR', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
+    await expect(page.getByText('The CDR deleted the EHR.')).toBeVisible();
+});

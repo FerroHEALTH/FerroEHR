@@ -19,7 +19,13 @@ import { Head, Link } from '@inertiajs/react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
-import type { RegisterRow } from '@/types/view';
+import type { Part } from '@/types/view';
+
+/** A register of the access policy (`cdr::registers::Register`). */
+type RegisterKey = 'professionals' | 'careUnits' | 'agents';
+
+/** One register with what it holds (`views::access::RegisterRow`). */
+type RegisterRow = { register: RegisterKey; held: Part<{ entries: number; changed: string | null }> };
 
 /** The page's props (`handlers::access::registers`). */
 type Props = { registers: RegisterRow[] };
