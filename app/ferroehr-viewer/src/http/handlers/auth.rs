@@ -98,7 +98,7 @@ pub async fn ended(request: Request) -> laravel::Result<Response> {
     } else {
         "Auth/SessionExpired"
     };
-    // NOTE: laravel-rust 0.4 inertia.md, "History encryption": clearing the history
+    // NOTE: laravel-rust 0.5 inertia.md, "History encryption": clearing the history
     // rotates its key, so no page of the ended session decrypts again.
     Ok(inertia::render(component, props! {})
         .clear_history()

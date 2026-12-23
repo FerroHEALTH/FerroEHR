@@ -170,7 +170,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         }
     }
 
-    // NOTE: laravel-rust 0.4 inertia.md, "History encryption": a page's props reach the
+    // NOTE: laravel-rust 0.5 inertia.md, "History encryption": a page's props reach the
     // browser's history encrypted, and the sign-out clears the key.
     fn configure(&self, config: inertia::Config) -> inertia::Config {
         config.encrypt_history(true)

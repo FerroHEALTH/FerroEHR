@@ -105,7 +105,7 @@ pub fn configure(
         .with_config(|config, _| {
             // The product names every page's title, whatever `APP_NAME` says.
             config.app.name = String::from("FerroEHR");
-            // NOTE: NIST SP 800-38D; laravel-rust 0.4 encryption.md, "Configuration": cookies
+            // NOTE: NIST SP 800-38D; laravel-rust 0.5 encryption.md, "Configuration": cookies
             // default to AES-256-CBC, so the viewer seals them with AES-256-GCM.
             config.app.cipher = Cipher::Aes256Gcm;
         })
@@ -113,7 +113,7 @@ pub fn configure(
             head.defaults(Head::new().title_template(format!("%s - {}", config.app.name)));
         })
         .with_errors(|errors, _| {
-            // NOTE: laravel-rust 0.4 inertia.md, "Expired pages": a 303 sends an expired form
+            // NOTE: laravel-rust 0.5 inertia.md, "Expired pages": a 303 sends an expired form
             // back with a GET, and the notice is a message key, never text.
             errors.render(|_: &TokenMismatch, request, _| {
                 request
