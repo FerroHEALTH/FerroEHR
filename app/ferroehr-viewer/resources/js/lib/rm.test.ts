@@ -315,6 +315,9 @@ describe('what an entry says around its values', () => {
         expect(read({ _type: 'OBSERVATION', subject: { _type: 'PARTY_SELF' } }).entries[0]?.warnings).toEqual([]);
         const self = { _type: 'PARTY_RELATED', relationship: term('0', 'self'), name: 'Jordan Sample' };
         expect(read({ _type: 'OBSERVATION', subject: self }).entries[0]?.warnings).toEqual([]);
+        const code = { terminology_id: { value: 'local' }, code_string: '0' };
+        const elsewhere = { ...self, relationship: { value: 'zero', defining_code: code } };
+        expect(read({ _type: 'OBSERVATION', subject: elsewhere }).entries[0]?.warnings).toHaveLength(1);
     });
 
     it('says what an interval sums up at its event and at each of its values', () => {

@@ -386,7 +386,8 @@ function party(value: unknown, words: EntryWords): string {
 function another(subject: unknown, words: EntryWords): string | null {
     const data = node(subject);
     if (!data || data._type === 'PARTY_SELF') return null;
-    if (at(data, 'relationship', 'defining_code', 'code_string') === SELF) return null;
+    const code = node(data.relationship)?.defining_code;
+    if (at(code, 'code_string') === SELF && at(code, 'terminology_id', 'value') === 'openehr') return null;
     return fill(words.about, { who: party(data, words) || words.another });
 }
 

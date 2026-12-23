@@ -230,7 +230,8 @@ pub const VITALS: [(Vital, &str); 7] = [
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] \
          WHERE e/ehr_id/value = $ehr_id \
-         AND (o/subject/relationship/defining_code/code_string = '0' \
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
          OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
          AND NOT EXISTS o/subject/name \
          AND NOT EXISTS o/subject/identifiers)) \
@@ -251,7 +252,8 @@ pub const VITALS: [(Vital, &str); 7] = [
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse.v2] \
          WHERE e/ehr_id/value = $ehr_id \
-         AND (o/subject/relationship/defining_code/code_string = '0' \
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
          OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
          AND NOT EXISTS o/subject/name \
          AND NOT EXISTS o/subject/identifiers)) \
@@ -272,7 +274,8 @@ pub const VITALS: [(Vital, &str); 7] = [
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] \
          WHERE e/ehr_id/value = $ehr_id \
-         AND (o/subject/relationship/defining_code/code_string = '0' \
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
          OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
          AND NOT EXISTS o/subject/name \
          AND NOT EXISTS o/subject/identifiers)) \
@@ -293,7 +296,8 @@ pub const VITALS: [(Vital, &str); 7] = [
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.respiration.v2] \
          WHERE e/ehr_id/value = $ehr_id \
-         AND (o/subject/relationship/defining_code/code_string = '0' \
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
          OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
          AND NOT EXISTS o/subject/name \
          AND NOT EXISTS o/subject/identifiers)) \
@@ -313,7 +317,8 @@ pub const VITALS: [(Vital, &str); 7] = [
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse_oximetry.v1] \
          WHERE e/ehr_id/value = $ehr_id \
-         AND (o/subject/relationship/defining_code/code_string = '0' \
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
          OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
          AND NOT EXISTS o/subject/name \
          AND NOT EXISTS o/subject/identifiers)) \
@@ -330,7 +335,8 @@ pub const VITALS: [(Vital, &str); 7] = [
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.acvpu.v1] \
          WHERE e/ehr_id/value = $ehr_id \
-         AND (o/subject/relationship/defining_code/code_string = '0' \
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
          OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
          AND NOT EXISTS o/subject/name \
          AND NOT EXISTS o/subject/identifiers)) \
@@ -347,7 +353,8 @@ pub const VITALS: [(Vital, &str); 7] = [
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.news2.v1] \
          WHERE e/ehr_id/value = $ehr_id \
-         AND (o/subject/relationship/defining_code/code_string = '0' \
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
          OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
          AND NOT EXISTS o/subject/name \
          AND NOT EXISTS o/subject/identifiers)) \

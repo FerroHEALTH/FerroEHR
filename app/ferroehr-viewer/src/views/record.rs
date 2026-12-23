@@ -105,7 +105,9 @@ impl About {
         match subject {
             PartyProxy::PartySelf(_) => None,
             PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(related)) => {
-                (related.relationship.defining_code.code_string != SELF).then(|| Self {
+                let code = &related.relationship.defining_code;
+                let own = code.code_string == SELF && code.terminology_id.value == "openehr";
+                (!own).then(|| Self {
                     relationship: Some(related.relationship.value.clone()),
                     name: related.name.clone(),
                 })
@@ -729,6 +731,14 @@ mod tests {
         assert_eq!(
             None,
             About::other(&related("0", "self", Some("Jordan Sample")))
+        );
+        let mut elsewhere = related("0", "zero", None);
+        if let PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(one)) = &mut elsewhere {
+            one.relationship.defining_code.terminology_id.value = "local".to_owned();
+        }
+        assert!(
+            About::other(&elsewhere).is_some(),
+            "0 is self in the openEHR terminology alone"
         );
         let foetus = Problem::from(row(related("3", "foetus", None), "a::b::1", &["Anaemia"]));
         let about = foetus.about.expect("another subject");

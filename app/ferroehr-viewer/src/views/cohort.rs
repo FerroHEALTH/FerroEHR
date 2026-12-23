@@ -108,7 +108,8 @@ pub enum Bound {
 /// `0|self|` is the patient.
 fn of_the_patient(alias: &str) -> String {
     format!(
-        "({alias}/subject/relationship/defining_code/code_string = '0' \
+        "(({alias}/subject/relationship/defining_code/code_string = '0' \
+         AND {alias}/subject/relationship/defining_code/terminology_id/value = 'openehr') \
          OR (NOT EXISTS {alias}/subject/relationship/defining_code/code_string \
          AND NOT EXISTS {alias}/subject/name \
          AND NOT EXISTS {alias}/subject/identifiers))"
