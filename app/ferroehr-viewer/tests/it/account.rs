@@ -77,23 +77,6 @@ async fn an_account_the_cdr_accepts_is_signed_in_and_sent_with_basic() {
 }
 
 #[tokio::test]
-async fn an_account_signs_in_to_the_page_it_was_sent_from() {
-    let viewer = Viewer::offering(true).await.expect("the viewer starts");
-    viewer.serve_fixtures().await.expect("the fixtures mount");
-    for (named, lands) in [
-        ("%2Fpatients%3Fpage%3D1", "/patients?page=1"),
-        ("%2F%2Felsewhere.example%2F", "/"),
-    ] {
-        viewer
-            .app
-            .post(format!("/sign-in?return={named}"))
-            .form(form(PASSWORD))
-            .await
-            .assert_redirect_to(lands);
-    }
-}
-
-#[tokio::test]
 async fn an_account_the_cdr_refuses_goes_back_with_the_account_error() {
     let viewer = Viewer::offering(true).await.expect("the viewer starts");
     Mock::given(method("GET"))
@@ -146,4 +129,34 @@ async fn an_empty_account_form_is_refused_before_the_cdr_is_asked() {
         .form(form(""))
         .await;
     refused.assert_invalid(&["password"]);
+}
+
+/// The mark every page gives the user `form` signs in as.
+async fn mark(viewer: &Viewer, form: BTreeMap<&str, &str>) -> String {
+    let signed = viewer.app.post("/sign-in").form(form).await;
+    let session = signed.cookie(SESSION_COOKIE).expect("a session cookie");
+    let page = viewer
+        .app
+        .get("/preferences")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .prop("user.key")
+        .and_then(|mark| mark.as_str())
+        .expect("the user's mark")
+        .to_owned()
+}
+
+#[tokio::test]
+async fn a_user_keeps_one_mark_that_no_other_user_has() {
+    let viewer = Viewer::offering(true).await.expect("the viewer starts");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    let first = mark(&viewer, form(PASSWORD)).await;
+    let again = mark(&viewer, form(PASSWORD)).await;
+    assert_eq!(first, again, "the same user has the same mark");
+    let other = BTreeMap::from([("username", "synthetic-other"), ("password", PASSWORD)]);
+    let other = mark(&viewer, other).await;
+    assert_ne!(first, other, "another user has another");
+    assert!(!first.contains("synthetic"), "the mark names nobody");
 }

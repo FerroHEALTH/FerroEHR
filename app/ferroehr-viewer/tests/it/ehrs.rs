@@ -14,7 +14,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{body_json, body_string, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, sign_in_to};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
 /// The id of the invented EHR the CDR makes.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -49,7 +49,7 @@ async fn the_new_ehr_form_is_behind_the_sign_in() {
         .app
         .get("/patients/new")
         .await
-        .assert_redirect_to(sign_in_to("/patients/new"));
+        .assert_redirect_to("/sign-in");
 }
 
 #[tokio::test]

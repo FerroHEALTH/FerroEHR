@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use laravel::testing::MakesHttpRequests as _;
 
-use crate::support::{SESSION_COOKIE, Viewer, sign_in_to};
+use crate::support::{SESSION_COOKIE, Viewer};
 
 /// The cookie the viewer keeps the user's choices in.
 const PREFERENCES_COOKIE: &str = "ferroehr_viewer_preferences";
@@ -20,7 +20,7 @@ async fn the_preferences_page_is_behind_the_sign_in() {
         .app
         .get("/preferences")
         .await
-        .assert_redirect_to(sign_in_to("/preferences"));
+        .assert_redirect_to("/sign-in");
 }
 
 #[tokio::test]

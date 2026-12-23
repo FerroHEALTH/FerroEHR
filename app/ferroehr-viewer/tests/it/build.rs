@@ -16,7 +16,7 @@ use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::compose::vital_signs;
-use crate::support::{SESSION_COOKIE, Viewer, fixture, sign_in_to};
+use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The invented template.
 const TEMPLATE: &str = "Example vital signs.v1";
@@ -81,7 +81,7 @@ async fn the_builder_is_behind_the_sign_in() {
         .app
         .get("/queries/build")
         .await
-        .assert_redirect_to(sign_in_to("/queries/build"));
+        .assert_redirect_to("/sign-in");
 }
 
 #[tokio::test]

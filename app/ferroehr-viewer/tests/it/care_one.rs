@@ -12,7 +12,7 @@ use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture, sign_in_to};
+use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -123,11 +123,7 @@ fn untouched() -> Vec<(&'static str, &'static str)> {
 #[tokio::test]
 async fn the_page_is_behind_the_sign_in() {
     let viewer = Viewer::start().await.expect("the viewer starts");
-    viewer
-        .app
-        .get(page())
-        .await
-        .assert_redirect_to(sign_in_to(page()));
+    viewer.app.get(page()).await.assert_redirect_to("/sign-in");
 }
 
 #[tokio::test]

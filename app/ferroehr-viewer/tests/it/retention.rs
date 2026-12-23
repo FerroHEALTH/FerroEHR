@@ -9,7 +9,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{body_partial_json, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture, sign_in_to};
+use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The register.
 const REGISTER: &str = "/ferroehr/rest/extensions/v1/admin/retention/policy";
@@ -77,7 +77,7 @@ async fn retention_is_behind_the_sign_in() {
         .app
         .get("/retention")
         .await
-        .assert_redirect_to(sign_in_to("/retention"));
+        .assert_redirect_to("/sign-in");
 }
 
 #[tokio::test]

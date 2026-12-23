@@ -1,1 +1,1 @@
-- Signing in again returns to the page the session ended on, through the provider and with a CDR account, as before v6.0.0-rc12. A change sent after the session ended returns to its page and is not sent again.
+- Signing in again returns to the page the session ended on, through the provider and with a CDR account, as before v6.0.0-rc12. The page is kept in the browser tab alone, for 15 minutes, and never in an address. Only the same user returns to it: anyone else, and a user who signed out, lands on the overview.

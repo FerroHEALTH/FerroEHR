@@ -19,7 +19,7 @@ use serde::Deserialize as _;
 use wiremock::matchers::{body_partial_json, body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, sign_in_to};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
 /// Where the CDR answers an ad hoc query.
 const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
@@ -149,11 +149,7 @@ async fn the_access_policy_pages_are_behind_the_sign_in() {
         "/access-policy/grants".to_owned(),
         format!("/access-policy/grants/{ROLE}"),
     ] {
-        viewer
-            .app
-            .get(&page)
-            .await
-            .assert_redirect_to(sign_in_to(&page));
+        viewer.app.get(page).await.assert_redirect_to("/sign-in");
     }
 }
 

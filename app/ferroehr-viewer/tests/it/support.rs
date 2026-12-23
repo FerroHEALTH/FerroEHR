@@ -466,15 +466,7 @@ impl Viewer {
     /// Signs a user in at the provider and returns the session cookie's
     /// value, with every answer of the flow for a test that inspects them.
     pub(crate) async fn sign_in(&self) -> Result<(String, Vec<TestResponse>), Box<dyn Error>> {
-        self.sign_in_for("%2F").await
-    }
-
-    /// [`Viewer::sign_in`] for the page `back`, percent-encoded.
-    pub(crate) async fn sign_in_for(
-        &self,
-        back: &str,
-    ) -> Result<(String, Vec<TestResponse>), Box<dyn Error>> {
-        let begun = self.app.get(format!("/login?return={back}")).await;
+        let begun = self.app.get("/login?return=%2F").await;
         let location = Url::parse(begun.header("location").ok_or("a redirect")?)?;
         let query: BTreeMap<String, String> = location.query_pairs().into_owned().collect();
         let nonce = query.get("nonce").ok_or("a nonce")?;
@@ -516,15 +508,6 @@ fn vital_fixture(vital: Vital) -> &'static str {
         Vital::Consciousness => "vital-consciousness.json",
         Vital::News2 => "vital-news2.json",
     }
-}
-
-/// The sign-in page's address for a guest who asked for `page`, which it
-/// carries for the sign-in to return to.
-pub(crate) fn sign_in_to(page: impl AsRef<str>) -> String {
-    let back = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair("return", page.as_ref())
-        .finish();
-    format!("/sign-in?{back}")
 }
 
 /// The CDR's `403` under the refusal `code`. As a CDR does, it names the code

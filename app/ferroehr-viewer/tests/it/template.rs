@@ -12,7 +12,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture, sign_in_to};
+use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The ADL 1.4 template the pages show, as its path segment.
 const VITALS: &str =
@@ -96,7 +96,7 @@ async fn a_template_page_is_behind_the_sign_in() {
         .app
         .get("/templates/Example%20vital%20signs.v1")
         .await
-        .assert_redirect_to(sign_in_to("/templates/Example%20vital%20signs.v1"));
+        .assert_redirect_to("/sign-in");
 }
 
 #[tokio::test]

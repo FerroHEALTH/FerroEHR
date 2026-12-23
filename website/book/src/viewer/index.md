@@ -214,6 +214,12 @@ Connect sign-in), `/auth/callback` and `/logout`.
 
 [The same page in the dark theme](img/session-expired-dark.png)
 
+When you sign in again within 15 minutes of the end of a session, in the same
+browser tab, you return to the page it ended on. The viewer keeps that page in the
+tab alone, never in an address, and gives it to nobody else: another user, and
+anyone after you signed out, starts on the overview. A change you sent after the
+session ended is not sent again.
+
 ![The page shown when a sign-in was stopped](img/sign-in-stopped.png)
 
 [The same page in the dark theme](img/sign-in-stopped-dark.png)

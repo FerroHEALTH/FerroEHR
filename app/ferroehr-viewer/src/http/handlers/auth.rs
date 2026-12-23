@@ -12,19 +12,18 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 
 use crate::cdr::{Cdr, Credential};
-use crate::sign_in::{Offer, SIGNED_OUT, page_in};
+use crate::sign_in::{Offer, SIGNED_OUT};
 
-/// `GET /sign-in`: the sign-in page with the ways the viewer offers and
-/// the page to return to; a user who is signed in goes there, or home.
+/// `GET /sign-in`: the sign-in page with the ways the viewer offers; a user
+/// who is signed in goes home.
 ///
 /// # Errors
 /// Fails when the page cannot be rendered.
 pub async fn sign_in(offer: Inject<Offer>, request: Request) -> laravel::Result<Response> {
-    let back = page_in(request.uri().query()).map(|back| back.as_str().to_owned());
     if matches!(request.extension::<Held>(), Some(Held::SignedIn(_))) {
-        return Ok(Redirect::to(back.as_deref().unwrap_or("/")).into_response());
+        return Ok(Redirect::to("/").into_response());
     }
-    Ok(inertia::render("Auth/SignIn", props! { offer => &*offer, back => back }).into_response())
+    Ok(inertia::render("Auth/SignIn", props! { offer => &*offer }).into_response())
 }
 
 /// The user name and password of a CDR account.
@@ -46,7 +45,7 @@ impl std::fmt::Debug for AccountInput {
 }
 
 /// `POST /sign-in`: signs a CDR account in, once the CDR accepts its user
-/// name and password, and goes to the page its address names, or home.
+/// name and password, and goes home.
 ///
 /// The password stays in the session store in this process, as a provider's
 /// token does, and every call to the CDR sends it with HTTP Basic.
@@ -65,7 +64,6 @@ pub async fn basic(
         laravel::abort!(404);
     }
     let headers = request.headers().clone();
-    let back = page_in(request.uri().query());
     let input: AccountInput = request.validate().await?;
     let credential = Credential::basic(input.username.clone(), Secret::new(input.password.clone()));
     if let Err(error) = cdr.check(&credential).await {
@@ -83,32 +81,26 @@ pub async fn basic(
             tracing::error!(error = %error, "the session of a CDR account could not be kept");
             laravel::abort(500)
         })?;
-    Ok(
-        Redirect::to(back.as_ref().map_or("/", |back| back.as_str()))
-            .into_response()
-            .with_header(http::header::SET_COOKIE, cookie),
-    )
+    Ok(Redirect::to("/")
+        .into_response()
+        .with_header(http::header::SET_COOKIE, cookie))
 }
 
 /// `GET /signed-out` and `GET /session-expired`: the page a sign-out, or a
-/// request whose session ended, lands on.
-///
-/// Each clears the encrypted history, so the back button shows no page of
-/// the session. The expired page carries the page to return to on to the
-/// sign-in.
+/// request whose session ended, lands on. Each clears the encrypted
+/// history, so the back button shows no page of the session.
 ///
 /// # Errors
 /// Fails when the page cannot be rendered.
 pub async fn ended(request: Request) -> laravel::Result<Response> {
-    let (component, back) = if request.uri().path() == SIGNED_OUT {
-        ("Auth/SignedOut", None)
+    let component = if request.uri().path() == SIGNED_OUT {
+        "Auth/SignedOut"
     } else {
-        ("Auth/SessionExpired", page_in(request.uri().query()))
+        "Auth/SessionExpired"
     };
-    let back = back.map(|back| back.as_str().to_owned());
     // NOTE: laravel-rust 0.4 inertia.md, "History encryption": clearing the history
     // rotates its key, so no page of the ended session decrypts again.
-    Ok(inertia::render(component, props! { back => back })
+    Ok(inertia::render(component, props! {})
         .clear_history()
         .into_response())
 }

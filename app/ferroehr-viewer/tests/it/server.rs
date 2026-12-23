@@ -10,7 +10,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture, sign_in_to};
+use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// Answers `GET {at}` with the fixture `name` and `status`.
 async fn serve(viewer: &Viewer, at: &str, status: u16, name: &str) {
@@ -31,7 +31,7 @@ async fn the_server_overview_is_behind_the_sign_in() {
         .app
         .get("/server")
         .await
-        .assert_redirect_to(sign_in_to("/server"));
+        .assert_redirect_to("/sign-in");
 }
 
 #[tokio::test]
@@ -115,7 +115,7 @@ async fn the_health_page_is_behind_the_sign_in() {
         .app
         .get("/server/health")
         .await
-        .assert_redirect_to(sign_in_to("/server/health"));
+        .assert_redirect_to("/sign-in");
 }
 
 #[tokio::test]

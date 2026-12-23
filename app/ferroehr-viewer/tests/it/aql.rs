@@ -14,7 +14,7 @@ use serde::Serialize;
 use wiremock::matchers::{body_json, body_string, header, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, sign_in_to};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
 /// An invented query over every EHR's weights.
 const WEIGHTS: &str = "SELECT e/ehr_id/value AS ehr, c/context/start_time/value AS time \
@@ -59,7 +59,7 @@ async fn the_editor_is_behind_the_sign_in() {
         .app
         .get("/queries/aql")
         .await
-        .assert_redirect_to(sign_in_to("/queries/aql"));
+        .assert_redirect_to("/sign-in");
 }
 
 #[tokio::test]
