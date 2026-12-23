@@ -345,7 +345,10 @@ impl<'a> Reader<'a> {
             self.nodes.push(node);
             (self.nodes.len().saturating_sub(1), depth.saturating_add(1))
         } else {
+            // NOTE: RM data_structures §ELEMENT.value is a DATA_VALUE, a complex object; a primitive
+            // under `value` is what a data value holds, such as `DV_DURATION.value`.
             if attribute == "value"
+                && matches!(object, CObject::CComplexObject(_))
                 && let Some(node) = self.nodes.get_mut(holder)
             {
                 let value = object.rm_type_name().to_owned();
@@ -584,6 +587,21 @@ mod tests {
             }]
         );
         assert!(systolic.description.starts_with("Peak systemic arterial"));
+    }
+
+    #[test]
+    fn a_pattern_inside_a_data_value_names_no_type() {
+        let definition = blood_pressure();
+        let average = node(&definition, "at1042");
+        assert_eq!(average.rm_types, ["INTERVAL_EVENT"]);
+        assert!(
+            definition
+                .nodes
+                .iter()
+                .flat_map(|node| &node.rm_types)
+                .all(|name| name.chars().all(|c| c.is_ascii_uppercase() || c == '_')),
+            "every type is an RM class"
+        );
     }
 
     #[test]

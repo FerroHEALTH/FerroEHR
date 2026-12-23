@@ -30,13 +30,18 @@ const KIND = {
 } as const;
 
 /** The id a template file names and the archetypes it uses, each marked when the CDR stores it. */
-function Preview({ text, adl, held }: Readonly<{ text: string; adl: Adl; held: Part<string[]> }>) {
+function Preview({
+    text,
+    adl,
+    held,
+    refused,
+}: Readonly<{ text: string; adl: Adl; held: Part<string[]>; refused: boolean }>) {
     const t = useViewerMessages().templateUpload;
     const { templateId, archetypes } = previewTemplate(text, adl);
     const heldIds = held.state === 'read' ? held.value : null;
     return (
         <div className="flex flex-col gap-3">
-            <ParsedId id={templateId} words={t} />
+            <ParsedId refused={refused} id={templateId} words={t} />
             {archetypes.length > 0 ? (
                 <Table>
                     <TableCaption className="sr-only">{t.caption}</TableCaption>
@@ -86,7 +91,7 @@ export default function TemplateUpload({ held, limit }: Readonly<{ held: Part<st
             limit={limit}
             words={t}
             steps={() => [t.howValidated, t.howAudited]}
-            preview={(text, adl) => <Preview text={text} adl={adl} held={held} />}
+            preview={(text, adl, refused) => <Preview refused={refused} text={text} adl={adl} held={held} />}
         />
     );
 }

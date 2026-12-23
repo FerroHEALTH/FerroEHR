@@ -149,7 +149,7 @@ async fn a_refused_file_carries_what_the_cdr_said_with_three_violations_at_most(
             ("file", "refused"),
             (
                 "reason",
-                "the content fails validation at 4 path(s)\nrule 1\nrule 2\nrule 3",
+                "rule 1\nrule 2\nrule 3\nthe content fails validation at 4 path(s)",
             ),
         ]);
 }

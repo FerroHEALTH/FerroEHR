@@ -70,8 +70,8 @@ export function UploadForm({
     words: Words;
     /** What happens to the file of the chosen release, each a paragraph. */
     steps: (adl: Adl) => readonly string[];
-    /** The preview of the file's text. */
-    preview: (text: string, adl: Adl) => ReactNode;
+    /** The preview of the file's text, and whether the CDR refused the file. */
+    preview: (text: string, adl: Adl, refused: boolean) => ReactNode;
 }>) {
     const shared = useViewerMessages().upload;
     const form = useForm<{ adl: Adl; file: File | null }>({ adl: '1.4', file: null });
@@ -141,7 +141,7 @@ export function UploadForm({
                                         <p className="break-words whitespace-pre-line">{errors.reason}</p>
                                     </div>
                                 ) : null}
-                                {text === null ? null : preview(text, adl)}
+                                {text === null ? null : preview(text, adl, errors.file !== undefined)}
                                 <div className="flex flex-wrap justify-end gap-2">
                                     <Link href={kind.list} className={buttonVariants({ variant: 'outline' })}>
                                         {t.cancel}

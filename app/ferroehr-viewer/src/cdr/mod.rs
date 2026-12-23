@@ -320,8 +320,8 @@ impl CdrError {
         }
     }
 
-    /// What the CDR said of its refusal: the `detail` of its problem body (RFC
-    /// 9457 §3.1.4), then what its first three violations say, one a line, cut
+    /// What the CDR said of its refusal: what its first three violations say,
+    /// then the `detail` of its problem body (RFC 9457 §3.1.4), one a line, cut
     /// at 600 characters. `None` when the body says nothing. The text of
     /// a refused definition file names the file's own nodes; a refusal about a
     /// record is never drawn from here.
@@ -340,12 +340,14 @@ impl CdrError {
         let Self::Status { body, .. } = self else {
             return None;
         };
-        let mut said = vec![body.problem()?.detail()?.to_owned()];
+        let detail = body.problem()?.detail()?.to_owned();
+        let mut said = Vec::new();
         // NOTE: RFC 9457 §3.2: an extension member may be absent, and a refusal without
         // violations is said by its detail alone.
         if let Ok(violations) = serde_json::from_slice::<Violations>(body.raw()) {
             said.extend(violations.errors.into_iter().take(3).map(|one| one.detail));
         }
+        said.push(detail);
         Some(said.join("\n").chars().take(SAID).collect())
     }
 

@@ -19,7 +19,12 @@ const KIND = {
 } as const;
 
 /** What an archetype file says of itself, and whether the CDR already stores its id. */
-function Preview({ text, adl, held }: Readonly<{ text: string; adl: Adl; held: Part<string[]> }>) {
+function Preview({
+    text,
+    adl,
+    held,
+    refused,
+}: Readonly<{ text: string; adl: Adl; held: Part<string[]>; refused: boolean }>) {
     const messages = useViewerMessages();
     const t = messages.archetypeUpload;
     const read = previewArchetype(text);
@@ -27,7 +32,7 @@ function Preview({ text, adl, held }: Readonly<{ text: string; adl: Adl; held: P
     const stored = held.state === 'read' && held.value.some((heldId) => heldId.toLowerCase() === id);
     return (
         <div className="flex flex-col gap-3 rounded-xl border p-4">
-            <ParsedId id={read.archetypeId} words={t} />
+            <ParsedId refused={refused} id={read.archetypeId} words={t} />
             {read.archetypeId ? (
                 <FactGrid
                     facts={[
@@ -62,7 +67,7 @@ export default function ArchetypeUpload({ held, limit }: Readonly<{ held: Part<s
             limit={limit}
             words={t}
             steps={(adl) => [adl === '1.4' ? t.how14 : t.how2, t.howAudited]}
-            preview={(text, adl) => <Preview text={text} adl={adl} held={held} />}
+            preview={(text, adl, refused) => <Preview refused={refused} text={text} adl={adl} held={held} />}
         />
     );
 }
