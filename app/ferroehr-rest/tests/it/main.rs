@@ -199,4 +199,5 @@ mod trace_shape;
 mod unread_write_http;
 mod version_id_argument_http;
 mod warm_start;
+mod xml_commit_keeps_text_http;
 mod xml_document_roots_http;
