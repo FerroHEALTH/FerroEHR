@@ -85,6 +85,8 @@ const shell = {
     record: {
         views: 'Views of this record',
         noCard: 'No demographics',
+        unlisted: 'Record not in the patient list',
+        unlistedLine: 'The patient list leaves out a record under a restriction of processing (GDPR Art. 18).',
         born: 'born {date}',
         bornAged: 'born {date} ({age})',
         subject: 'Subject',

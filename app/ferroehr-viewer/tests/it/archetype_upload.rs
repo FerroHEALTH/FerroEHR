@@ -12,7 +12,7 @@ use wiremock::{Mock, ResponseTemplate};
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
 /// The Definition API's archetypes at the CDR.
-const ARCHETYPES: &str = "/ferroehr/rest/openehr/v1/definition/archetype";
+const ARCHETYPES: &str = "/ferroehr/rest/extensions/v1/definition/archetype";
 
 /// Uploads a small file of `adl` while the CDR answers `status`, and
 /// asserts the refusal `expected`.

@@ -1,0 +1,1 @@
+- The viewer asks the CDR for the archetypes, the ADL 2 form of an ADL 1.4 template, a record's legal marks and its access log at the address the CDR serves them at, below `extensions/v1`, and deletes a template or a stored query version there. Each of them answered `404` before, so these pages showed a refusal.

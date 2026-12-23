@@ -7,7 +7,7 @@
 //! processing (GDPR Art. 21(6)), the access delay (EHDS Art. 3(3)) and the
 //! retention anchor with the objects held from disposal.
 //!
-//! Every route is FerroEHR's own admin extension below the openEHR path
+//! Every route is FerroEHR's own admin extension below `extensions/v1`
 //! (`/admin/restriction`, `/admin/research-objection`, `/admin/access-delay`
 //! and `/admin/retention/...`); no ITS-REST operation governs them.
 
@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::cdr::query::Scope;
-use crate::cdr::{Cdr, CdrError, Credential};
+use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// One row of the restriction register: a request, lifted or in force.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
@@ -224,7 +224,7 @@ pub enum Write {
 }
 
 impl Register {
-    /// The route below `{api}admin/`.
+    /// The route below `{ext}admin/`.
     const fn route(self) -> &'static str {
         match self {
             Self::Restriction => "restriction",
@@ -237,7 +237,7 @@ impl Register {
 }
 
 impl Write {
-    /// The route below `{api}admin/`.
+    /// The route below `{ext}admin/`.
     const fn route(self) -> &'static str {
         match self {
             Self::Restrict => "restriction",
@@ -250,7 +250,7 @@ impl Write {
 }
 
 impl Cdr {
-    /// Reads `register` of `ehr_id` (`GET {api}admin/{route}?ehr_id=`), FerroEHR's
+    /// Reads `register` of `ehr_id` (`GET {ext}admin/{route}?ehr_id=`), FerroEHR's
     /// own extension, as `T`.
     ///
     /// # Errors
@@ -264,10 +264,14 @@ impl Cdr {
     ) -> Result<T, CdrError> {
         let mut request = Request::new(Method::GET, format!("/admin/{}", register.route()));
         request.query("ehr_id", ehr_id);
-        self.send(request, credential).await
+        decode(
+            &self
+                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .await?,
+        )
     }
 
-    /// Posts `body` as `write` (`POST {api}admin/{route}`), FerroEHR's own
+    /// Posts `body` as `write` (`POST {ext}admin/{route}`), FerroEHR's own
     /// extension, which answers `204`.
     ///
     /// # Errors
@@ -285,9 +289,14 @@ impl Cdr {
         request
             .json_body(body, None)
             .map_err(|source: ClientError| CdrError::Call { source })?;
-        self.answer(&self.api, request, credential, StatusCode::NO_CONTENT)
-            .await
-            .map(drop)
+        self.answer(
+            &self.extensions,
+            request,
+            credential,
+            StatusCode::NO_CONTENT,
+        )
+        .await
+        .map(drop)
     }
 }
 

@@ -22,21 +22,21 @@ const BED = {
 
 /** The archetypes of both releases, their ids alone and with their facts, one source, and an upload. */
 export const answers: Answer[] = [
-    get('openehr/v1/definition/archetype/adl1.4', fixture('archetypes-adl1.4.json')),
-    get('openehr/v1/definition/archetype/adl2', fixture('archetypes-adl2.json')),
-    get('openehr/v1/definition/archetype/adl1.4/summaries', fixture('archetype-summaries-adl1.4.json')),
-    get('openehr/v1/definition/archetype/adl2/summaries', () =>
+    get('extensions/v1/definition/archetype/adl1.4', fixture('archetypes-adl1.4.json')),
+    get('extensions/v1/definition/archetype/adl2', fixture('archetypes-adl2.json')),
+    get('extensions/v1/definition/archetype/adl1.4/summaries', fixture('archetype-summaries-adl1.4.json')),
+    get('extensions/v1/definition/archetype/adl2/summaries', () =>
         json([...read<unknown[]>('archetype-summaries-adl2.json'), BED]),
     ),
-    get(/openehr\/v1\/definition\/archetype\/adl1\.4\/(?!summaries$)[^/]+/, () => ({
+    get(/extensions\/v1\/definition\/archetype\/adl1\.4\/(?!summaries$)[^/]+/, () => ({
         type: 'text/plain',
         body: readFileSync(BLOOD_PRESSURE),
     })),
-    get(/openehr\/v1\/definition\/archetype\/adl2\/(?!summaries$)[^/]+/, {
+    get(/extensions\/v1\/definition\/archetype\/adl2\/(?!summaries$)[^/]+/, {
         ...fixture('archetype.adls'),
         type: 'text/plain',
     }),
-    post('openehr/v1/definition/archetype/adl2', ({ body }) =>
+    post('extensions/v1/definition/archetype/adl2', ({ body }) =>
         body.includes('example_invalid')
             ? problem({
                   status: 422,
