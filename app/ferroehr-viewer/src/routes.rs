@@ -75,6 +75,7 @@ pub fn web(route: &mut Router) {
         handlers::template::routes(route);
         handlers::template_compositions::routes(route);
         handlers::templates::routes(route);
+        handlers::your_access::routes(route);
     });
     route.fallback(handlers::errors::not_found);
 }

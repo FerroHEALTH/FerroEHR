@@ -36,6 +36,7 @@ pub mod patients;
 pub mod record;
 pub mod result;
 pub mod retention;
+pub mod scope;
 pub mod server;
 pub mod status;
 pub mod stored;
