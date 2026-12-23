@@ -19,6 +19,7 @@ import {
     ContactIcon,
     FileClockIcon,
     LayersIcon,
+    KeyRoundIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
     LockIcon,
@@ -232,6 +233,12 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
                     title: t.preferences,
                     href: '/preferences',
                     icon: <SlidersHorizontalIcon aria-hidden="true" />,
+                },
+                {
+                    id: '/your-access',
+                    title: t.yourAccess,
+                    href: '/your-access',
+                    icon: <KeyRoundIcon aria-hidden="true" />,
                 },
                 {
                     id: '/help',
