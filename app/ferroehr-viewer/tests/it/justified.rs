@@ -18,7 +18,7 @@ use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, carried, fixture};
+use crate::support::{SESSION_COOKIE, Viewer, carried, fixture, refusal};
 
 /// The record the user opens.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -78,10 +78,7 @@ async fn serve_policy(viewer: &Viewer, code: &str, admitted: &[&str]) {
     for ehr in [EHR, OTHER] {
         Mock::given(method("GET"))
             .and(path(status_of(ehr)))
-            .respond_with(ResponseTemplate::new(403).set_body_raw(
-                format!(r#"{{"status":403,"title":"Forbidden","refusal":"{code}"}}"#),
-                "application/problem+json",
-            ))
+            .respond_with(refusal(code))
             .with_priority(3)
             .mount(&viewer.cdr)
             .await;

@@ -1,0 +1,56 @@
+{
+  "templateId": "Example vital signs.v1",
+  "version": "2.3",
+  "defaultLanguage": "en",
+  "languages": ["en", "nl"],
+  "tree": {
+    "id": "example_vital_signs", "name": "Example vital signs", "localizedName": "Example vital signs", "rmType": "COMPOSITION",
+    "nodeId": "openEHR-EHR-COMPOSITION.encounter.v1", "min": 1, "max": 1, "aqlPath": "",
+    "children": [
+      {
+        "id": "blood_pressure", "name": "Blood pressure", "localizedName": "Blood pressure", "rmType": "OBSERVATION",
+        "nodeId": "openEHR-EHR-OBSERVATION.blood_pressure.v2", "min": 0, "max": 1,
+        "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]",
+        "children": [
+          {
+            "id": "systolic", "name": "Systolic", "localizedName": "Systolic", "rmType": "DV_QUANTITY", "nodeId": "at0004",
+            "min": 0, "max": 1, "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value",
+            "inputs": [{ "suffix": "magnitude", "type": "DECIMAL" }, { "suffix": "unit", "type": "CODED_TEXT", "list": [{ "value": "mm[Hg]", "label": "mm[Hg]", "validation": { "range": { "minOp": ">=", "min": 0, "maxOp": "<=", "max": 1000 } } }] }]
+          },
+          {
+            "id": "diastolic", "name": "Diastolic", "localizedName": "Diastolic", "rmType": "DV_QUANTITY", "nodeId": "at0005",
+            "min": 0, "max": 1, "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value",
+            "inputs": [{ "suffix": "magnitude", "type": "DECIMAL" }, { "suffix": "unit", "type": "CODED_TEXT", "list": [{ "value": "mm[Hg]", "label": "mm[Hg]", "validation": { "range": { "minOp": ">=", "min": 0, "maxOp": "<=", "max": 1000 } } }] }]
+          },
+          {
+            "id": "position", "name": "Position", "localizedName": "Position", "rmType": "DV_CODED_TEXT", "nodeId": "at0008",
+            "min": 0, "max": 1, "aqlPath": "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]/data[at0001]/events[at0006]/state[at0007]/items[at0008]/value",
+            "inputs": [{ "suffix": "code", "type": "CODED_TEXT", "list": [{ "value": "at1000", "label": "Standing" }, { "value": "at1001", "label": "Sitting" }, { "value": "at1002", "label": "Reclining" }, { "value": "at1003", "label": "Lying" }] }]
+          }
+        ]
+      },
+      {
+        "id": "pulse", "name": "Pulse", "localizedName": "Pulse", "rmType": "OBSERVATION",
+        "nodeId": "openEHR-EHR-OBSERVATION.pulse.v2", "min": 0, "max": 1,
+        "aqlPath": "/content[openEHR-EHR-OBSERVATION.pulse.v2]",
+        "children": [
+          {
+            "id": "rate", "name": "Rate", "localizedName": "Rate", "rmType": "DV_QUANTITY", "nodeId": "at0004",
+            "min": 0, "max": 1, "aqlPath": "/content[openEHR-EHR-OBSERVATION.pulse.v2]/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value",
+            "inputs": [{ "suffix": "magnitude", "type": "DECIMAL" }, { "suffix": "unit", "type": "CODED_TEXT", "list": [{ "value": "/min", "label": "/min", "validation": { "range": { "minOp": ">=", "min": 0, "maxOp": "<=", "max": 1000 } } }] }]
+          }
+        ]
+      },
+      {
+        "id": "pulse_at_rest", "name": "Pulse at rest", "localizedName": "Pulse at rest", "rmType": "OBSERVATION",
+        "nodeId": "openEHR-EHR-OBSERVATION.pulse.v2", "min": 0, "max": 1,
+        "aqlPath": "/content[openEHR-EHR-OBSERVATION.pulse.v2,'Pulse at rest']"
+      },
+      {
+        "id": "comment", "name": "Comment", "localizedName": "Comment", "rmType": "DV_TEXT", "nodeId": "at0009",
+        "min": 0, "max": 1, "aqlPath": "/content[openEHR-EHR-OBSERVATION.pulse.v2,'Pulse at rest']/data[at0002]/events[at0003]/data[at0001]/items[at0009]/value",
+        "inputs": [{ "type": "TEXT" }]
+      }
+    ]
+  }
+}

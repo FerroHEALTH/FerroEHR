@@ -1,0 +1,38 @@
+{
+  "_type": "REVISION_HISTORY",
+  "items": [
+    {
+      "_type": "REVISION_HISTORY_ITEM",
+      "version_id": {
+        "_type": "OBJECT_VERSION_ID",
+        "value": "1e5f2a96-3b7c-4d8e-9f01-a2b3c4d5e6f7::example.cdr::1"
+      },
+      "audits": [
+        {
+          "_type": "AUDIT_DETAILS",
+          "system_id": "example.cdr",
+          "time_committed": {
+            "_type": "DV_DATE_TIME",
+            "value": "2026-12-16T09:20:00Z"
+          },
+          "change_type": {
+            "_type": "DV_CODED_TEXT",
+            "value": "creation",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "openehr"
+              },
+              "code_string": "249"
+            }
+          },
+          "committer": {
+            "_type": "PARTY_IDENTIFIED",
+            "name": "Sam Example, duty administrator of the regional care team registry, night shift"
+          }
+        }
+      ]
+    }
+  ]
+}

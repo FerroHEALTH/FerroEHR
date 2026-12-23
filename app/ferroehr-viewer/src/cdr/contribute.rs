@@ -1,0 +1,254 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The commit of several changes of a record as one `CONTRIBUTION`.
+//!
+//! ITS-REST 1.1.0 EHR API: `POST {api}ehr/{ehr_id}/contribution` takes a
+//! `NewContribution`, its versions and its audit, and commits all of them or
+//! none. The body is canonical JSON: the Simplified Formats form of it names
+//! one template for every version and carries compositions alone
+//! (ITS-REST 1.1.0 overview, "Simplified Formats"), so a FLAT document is
+//! built into its `COMPOSITION` here first.
+
+use http::{Method, StatusCode};
+use openehr_base::containers::NonEmptyVec;
+use openehr_base::v1_3::base_types::identification::object_version_id::ObjectVersionId;
+use openehr_base::v1_3::base_types::identification::terminology_id::TerminologyId;
+use openehr_its::rest::client::{ClientError, Request};
+use openehr_its::rest::generated::common::{UpdateAudit, UpdateAuditData, UpdateVersion};
+use openehr_its::rest::generated::ehr::{NewContribution, Versionable};
+use openehr_rm::v1_2::common::generic::party_identified::{PartyIdentified, PartyIdentifiedData};
+use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
+use openehr_rm::v1_2::composition::composition::Composition;
+use openehr_rm::v1_2::data_types::basic::dv_identifier::DvIdentifier;
+use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
+use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
+use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
+use openehr_sdt::flat::convert::submitted_rm_from_tree;
+use openehr_sdt::flat::sim::flat::parse_flat_text;
+use openehr_sdt::flat::webtemplate::model::WebTemplate;
+use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
+use uuid::Uuid;
+
+use crate::cdr::compose::FlatDocument;
+use crate::cdr::composition::VersionUid;
+use crate::cdr::{Cdr, CdrError, Credential};
+
+/// The provider a user signs in at, by its issuer identifier; `None` when
+/// the viewer has none.
+#[derive(Debug, Clone)]
+pub struct Provider(pub Option<String>);
+
+/// Who commits, as the audit of a contribution states them.
+///
+/// ITS-REST 1.1.0 requires `UPDATE_AUDIT.committer`; the CDR judges it
+/// against the caller and records its own.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Committer {
+    /// The login of a user of the provider.
+    Login {
+        /// The provider's issuer identifier, the access token's `iss`.
+        issuer: String,
+        /// The user's `sub` at that issuer.
+        subject: String,
+    },
+    /// The user name of a CDR account.
+    Account(String),
+}
+
+impl std::fmt::Debug for Committer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Login { .. } => "Login",
+            Self::Account(_) => "Account",
+        })
+    }
+}
+
+impl From<&Committer> for PartyProxy {
+    fn from(committer: &Committer) -> Self {
+        let (name, identifiers) = match committer {
+            Committer::Login { issuer, subject } => (
+                None,
+                Some(NonEmptyVec::of(DvIdentifier {
+                    issuer: Some(issuer.clone()),
+                    assigner: None,
+                    id: subject.clone(),
+                    r#type: None,
+                })),
+            ),
+            Committer::Account(name) => (Some(name.clone()), None),
+        };
+        Self::PartyIdentified(PartyIdentified::PartyIdentified(PartyIdentifiedData {
+            external_ref: None,
+            name,
+            identifiers,
+        }))
+    }
+}
+
+/// One version of a contribution.
+#[derive(Clone)]
+pub struct Change {
+    /// The kind of change, its version's audit change type.
+    pub kind: AuditChangeType,
+    /// The version it replaces, `None` for an object's first version.
+    pub replaces: Option<VersionUid>,
+    /// The version's content.
+    pub data: Versionable,
+}
+
+impl std::fmt::Debug for Change {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Change")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The audit every version of a contribution shares.
+#[derive(Clone)]
+pub struct Audit {
+    /// Who commits.
+    pub committer: Committer,
+    /// The change type of the contribution itself.
+    pub kind: AuditChangeType,
+    /// Why the record changes.
+    pub description: String,
+}
+
+impl std::fmt::Debug for Audit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Audit")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The coded text of the openEHR terminology's concept `code` (RM 1.2.0
+/// `DV_CODED_TEXT`).
+fn coded(code: &str, rubric: &str) -> DvCodedText {
+    DvCodedText {
+        value: rubric.to_owned(),
+        hyperlink: None,
+        formatting: None,
+        mappings: None,
+        language: None,
+        encoding: None,
+        defining_code: CodePhrase {
+            terminology_id: TerminologyId {
+                value: String::from("openehr"),
+            },
+            code_string: code.to_owned(),
+            preferred_term: None,
+        },
+    }
+}
+
+impl Audit {
+    /// The `UPDATE_AUDIT` of a change of `kind` (ITS-REST 1.1.0
+    /// `UpdateAudit`); the CDR sets the commit time and the system.
+    fn of(&self, kind: AuditChangeType) -> UpdateAudit {
+        UpdateAudit::UpdateAudit(UpdateAuditData {
+            _type: Some(String::from("UPDATE_AUDIT")),
+            system_id: None,
+            change_type: coded(kind.code(), kind.rubric()),
+            description: Some(DvText::DvText(DvTextData {
+                value: self.description.clone(),
+                hyperlink: None,
+                formatting: None,
+                mappings: None,
+                language: None,
+                encoding: None,
+            })),
+            committer: PartyProxy::from(&self.committer),
+            additional_properties: std::collections::BTreeMap::new(),
+        })
+    }
+
+    /// The contribution that commits `changes`, each a complete version
+    /// (RM 1.2.0 common, "Change Control Package") with the contribution's
+    /// description in its own audit.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] for a replaced version whose id is no
+    /// `OBJECT_VERSION_ID`.
+    pub fn contribution(&self, changes: Vec<Change>) -> Result<NewContribution, CdrError> {
+        let complete = VersionLifecycleState::Complete;
+        let versions = changes
+            .into_iter()
+            .map(|change| {
+                let preceding_version_uid = change
+                    .replaces
+                    .map(|uid| ObjectVersionId::new(uid.to_string()))
+                    .transpose()
+                    .map_err(|_no_version_id| CdrError::Shape)?;
+                Ok(UpdateVersion {
+                    preceding_version_uid,
+                    signature: None,
+                    lifecycle_state: coded(complete.code(), complete.rubric()),
+                    attestations: None,
+                    data: Some(change.data),
+                    commit_audit: self.of(change.kind),
+                    additional_properties: std::collections::BTreeMap::new(),
+                })
+            })
+            .collect::<Result<_, CdrError>>()?;
+        Ok(NewContribution {
+            uid: None,
+            versions,
+            audit: self.of(self.kind),
+            additional_properties: std::collections::BTreeMap::new(),
+        })
+    }
+}
+
+/// Why a FLAT document is no composition of its template. It names no key
+/// and no value, so it is safe in a log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the template refuses the document")]
+pub struct Unbuilt;
+
+/// The `COMPOSITION` the FLAT document `document` of the template `template`
+/// gives, with `now` as the time a value the document leaves out takes
+/// (Simplified Formats `master04`, "Validation").
+///
+/// # Errors
+/// Returns [`Unbuilt`] for a document the template refuses.
+pub fn composition(
+    document: &FlatDocument,
+    template: &WebTemplate,
+    now: jiff::Timestamp,
+) -> Result<Composition, Unbuilt> {
+    let text = serde_json::to_vec(document).map_err(|_unwritten| Unbuilt)?;
+    let tree = parse_flat_text(&text)
+        .map_err(|_no_object| Unbuilt)?
+        .map_err(|_refused_key| Unbuilt)?;
+    submitted_rm_from_tree(&tree, template, &now.to_string()).map_err(|_refused| Unbuilt)
+}
+
+impl Cdr {
+    /// Commits `contribution` to the EHR `ehr_id`
+    /// (`POST {api}ehr/{ehr_id}/contribution`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `201`, among them the
+    /// `412` of a replaced version that is no longer the latest and the
+    /// `422` of content a template refuses, and the errors of the call. The
+    /// CDR then committed none of the versions.
+    pub async fn commit_contribution(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        contribution: &NewContribution,
+    ) -> Result<(), CdrError> {
+        let mut request = Request::new(Method::POST, format!("/ehr/{ehr_id}/contribution"));
+        request
+            .header("Prefer", "return=minimal")
+            .and_then(|()| request.json_body(contribution, None))
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        self.answer(&self.api, request, credential, StatusCode::CREATED)
+            .await
+            .map(drop)
+    }
+}

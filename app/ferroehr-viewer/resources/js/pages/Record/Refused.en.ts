@@ -9,7 +9,8 @@ export const refused = {
     reasons: {
         'refused-no-care-relationship': 'You have no care relationship with this patient.',
         'refused-reason-missing': 'The access policy asks why you open this record.',
-        'refused-purpose-missing': 'The access policy asks for a purpose of use, and none was declared.',
+        'refused-purpose-missing':
+            'The access policy asks for a purpose of use, and none was declared. Choose one in your preferences, or ask your administrator to set one for this viewer.',
         'refused-outside-episode': 'The record lies outside the episodes of care you reach.',
         'refused-consent-required': 'The record needs a consent, and none applies to you.',
         'processing-restricted': 'Processing of this record is restricted (GDPR Art. 18).',

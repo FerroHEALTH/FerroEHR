@@ -27,6 +27,8 @@ build your own EHR on the CDR.
 - **[Parties](parties.md)**, at `/parties`: every party of the demographic
   store with its kind, identifier, roles and relationships, and a search of
   them.
+- **[Templates](templates.md)**, at `/templates`: the ADL 1.4 and ADL 2
+  templates, the archetypes each uses and the compositions that use it.
 - **[Queries](queries.md)**, at `/queries/build`, `/queries/aql`,
   `/queries/cohort` and `/queries/stored`: a query builder over a
   template's data points, an AQL editor the CDR's parser checks as you

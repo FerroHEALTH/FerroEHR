@@ -539,7 +539,7 @@ fn adl_text_response(adl: String) -> Response {
 
 /// Read the list cursor from the
 /// `offset` / `fetch` query parameters; a non-numeric value is a `400`.
-fn page(query: Option<&str>) -> Result<Page, RestError> {
+pub(super) fn page(query: Option<&str>) -> Result<Page, RestError> {
     Ok(Page {
         item_offset: cursor_param(query, "offset")?,
         items_to_fetch: cursor_param(query, "fetch")?,

@@ -1,0 +1,311 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A template page's reads: an ADL 1.4 template's web template and its
+//! sources, and an ADL 2 template's source.
+//!
+//! ITS-REST 1.1.0 Definition API: `GET {api}definition/template/adl1.4/{id}`
+//! answers the web template under `Accept: application/openehr.wt+json`
+//! (Simplified Formats, "Web Template Metadata") and the OPT under
+//! `Accept: application/xml`; `GET {api}definition/template/adl2/{id}`
+//! answers the ADL 2 source under `Accept: text/plain`. An ADL 1.4
+//! template's ADL 2 form is the CDR's own extension,
+//! `GET {api}definition/template/adl1.4/{id}/adl2`, one converted source
+//! per archetype root.
+
+use http::{Method, StatusCode};
+use openehr_its::rest::client::{ClientError, Request, path_segment};
+use serde::Deserialize;
+
+use crate::cdr::dashboard::TemplateKind;
+use crate::cdr::{Cdr, CdrError, Credential, text};
+
+/// A web template, as far as the page reads it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebTemplate {
+    /// The template it describes.
+    pub template_id: String,
+    /// The web template format version.
+    pub version: Option<String>,
+    /// The default language.
+    pub default_language: Option<String>,
+    /// Every language it carries.
+    #[serde(default)]
+    pub languages: Vec<String>,
+    /// Its root node.
+    pub tree: WebNode,
+}
+
+/// A node of a web template.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebNode {
+    /// Its FLAT segment.
+    pub id: String,
+    /// Its name in the default language.
+    pub localized_name: Option<String>,
+    /// Its runtime name, when the template fixes one.
+    pub name: Option<String>,
+    /// Its RM type.
+    pub rm_type: String,
+    /// Its archetype node id, an archetype id at an archetype root.
+    pub node_id: Option<String>,
+    /// Its occurrences' lower bound.
+    pub min: Option<i32>,
+    /// Its occurrences' upper bound, `-1` when unbounded.
+    pub max: i32,
+    /// Its path from the template's root.
+    pub aql_path: String,
+    /// The inputs of a leaf.
+    #[serde(default)]
+    pub inputs: Vec<WebInput>,
+    /// Its children.
+    #[serde(default)]
+    pub children: Vec<WebNode>,
+}
+
+/// An input of a leaf node.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct WebInput {
+    /// The attribute it fills, `None` for the value itself.
+    pub suffix: Option<String>,
+    /// Its input type.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// The values it takes.
+    #[serde(default)]
+    pub list: Vec<WebCode>,
+    /// Its constraint.
+    pub validation: Option<Validation>,
+}
+
+/// One value an input takes.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct WebCode {
+    /// The value, a code or a unit.
+    pub value: String,
+    /// Its label.
+    pub label: Option<String>,
+    /// The constraint the value carries, a unit's magnitude range.
+    pub validation: Option<Validation>,
+}
+
+/// A constraint on an input.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Validation {
+    /// Its range.
+    pub range: Option<Range>,
+}
+
+/// A range of an input.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Range {
+    /// The lower bound.
+    pub min: Option<Bound>,
+    /// The upper bound.
+    pub max: Option<Bound>,
+}
+
+/// A bound of a range: a number, or a date or time as text.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum Bound {
+    /// A number.
+    Number(f64),
+    /// A text.
+    Text(String),
+}
+
+/// The format a template's source is read in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceFormat {
+    /// An ADL 1.4 template's OPT, as XML.
+    Opt,
+    /// The template as ADL 2.
+    Adl2,
+}
+
+/// One converted root of an ADL 1.4 template.
+#[derive(Deserialize)]
+struct Root {
+    /// Its ADL 2 source.
+    adl2: String,
+}
+
+/// An ADL 1.4 template's ADL 2 conversion.
+#[derive(Deserialize)]
+struct Conversion {
+    /// Its roots, the template's own first.
+    roots: Vec<Root>,
+}
+
+/// The Definition API's path of the template `template_id` of `kind`.
+fn template_path(kind: TemplateKind, template_id: &str) -> String {
+    let release = match kind {
+        TemplateKind::Adl14 => "adl1.4",
+        TemplateKind::Adl2 => "adl2",
+    };
+    format!(
+        "/definition/template/{release}/{}",
+        path_segment(&template_id)
+    )
+}
+
+/// A `GET` of `path` that accepts `accept`.
+fn accepting(path: String, accept: &str) -> Result<Request, CdrError> {
+    let mut request = Request::new(Method::GET, path);
+    request
+        .header("Accept", accept)
+        .map_err(|source: ClientError| CdrError::Call { source })?;
+    Ok(request)
+}
+
+impl Cdr {
+    /// Reads the web template the CDR serves for the ADL 1.4 template
+    /// `template_id`.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
+    /// template the CDR does not hold among them, and the errors of the call.
+    pub async fn web_template_document(
+        &self,
+        credential: &Credential,
+        template_id: &str,
+    ) -> Result<WebTemplate, CdrError> {
+        self.send(
+            accepting(
+                template_path(TemplateKind::Adl14, template_id),
+                "application/openehr.wt+json",
+            )?,
+            credential,
+        )
+        .await
+    }
+
+    /// Reads the source of the template `template_id` of `kind` in
+    /// `format`: an ADL 1.4 template's OPT or its ADL 2 conversion, the
+    /// converted roots one after the other, or an ADL 2 template's source.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] for an OPT asked of an ADL 2 template or
+    /// a source that is no text, [`CdrError::Status`] for any answer but
+    /// `200`, and the errors of the call.
+    pub async fn template_source(
+        &self,
+        credential: &Credential,
+        kind: TemplateKind,
+        template_id: &str,
+        format: SourceFormat,
+    ) -> Result<String, CdrError> {
+        let path = template_path(kind, template_id);
+        let request = match (kind, format) {
+            (TemplateKind::Adl14, SourceFormat::Opt) => accepting(path, "application/xml")?,
+            (TemplateKind::Adl14, SourceFormat::Adl2) => {
+                let conversion: Conversion = self
+                    .send(
+                        accepting(format!("{path}/adl2"), "application/json")?,
+                        credential,
+                    )
+                    .await?;
+                return Ok(conversion
+                    .roots
+                    .into_iter()
+                    .map(|root| root.adl2)
+                    .collect::<Vec<_>>()
+                    .join("\n"));
+            }
+            (TemplateKind::Adl2, SourceFormat::Adl2) => accepting(path, "text/plain")?,
+            (TemplateKind::Adl2, SourceFormat::Opt) => return Err(CdrError::Shape),
+        };
+        text(
+            &self
+                .answer(&self.api, request, credential, StatusCode::OK)
+                .await?,
+        )
+    }
+
+    /// Reads an example composition of the template `template_id` of `kind`
+    /// as canonical JSON, generated by the CDR
+    /// (`GET {api}definition/template/{adl1.4|adl2}/{template_id}/example`,
+    /// ITS-REST 1.1.0 Definition API).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`,
+    /// [`CdrError::Shape`] for a body that is no text, and the errors of the
+    /// call.
+    pub async fn template_example(
+        &self,
+        credential: &Credential,
+        kind: TemplateKind,
+        template_id: &str,
+    ) -> Result<String, CdrError> {
+        let request = accepting(
+            format!("{}/example", template_path(kind, template_id)),
+            "application/json",
+        )?;
+        text(
+            &self
+                .answer(&self.api, request, credential, StatusCode::OK)
+                .await?,
+        )
+    }
+
+    /// Deletes the template `template_id`
+    /// (`DELETE {api}admin/template/{template_id}`, the CDR's own admin
+    /// route, which answers `204`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any other answer, among them the
+    /// `409` of a template a committed version uses and the `403` of a user
+    /// without the ADMIN role, and the errors of the call.
+    pub async fn delete_template(
+        &self,
+        credential: &Credential,
+        template_id: &str,
+    ) -> Result<(), CdrError> {
+        let request = Request::new(
+            Method::DELETE,
+            format!("/admin/template/{}", path_segment(&template_id)),
+        );
+        self.answer(&self.api, request, credential, StatusCode::NO_CONTENT)
+            .await
+            .map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Bound, WebTemplate};
+
+    #[test]
+    fn a_web_template_reads_its_tree_inputs_and_ranges() {
+        let template: WebTemplate =
+            serde_json::from_str(include_str!("../../tests/fixtures/cdr/web-template.json"))
+                .expect("the fixture is a web template");
+        assert_eq!(template.languages, ["en", "nl"]);
+        let systolic = template
+            .tree
+            .children
+            .first()
+            .and_then(|pressure| pressure.children.first())
+            .expect("a systolic node");
+        assert_eq!(systolic.rm_type, "DV_QUANTITY");
+        let unit = systolic
+            .inputs
+            .iter()
+            .find(|input| input.suffix.as_deref() == Some("unit"))
+            .expect("a unit input");
+        assert_eq!(
+            unit.list.first().map(|code| code.value.as_str()),
+            Some("mm[Hg]")
+        );
+        let range = unit
+            .list
+            .first()
+            .and_then(|code| code.validation.as_ref())
+            .and_then(|validation| validation.range.as_ref())
+            .expect("a range");
+        assert_eq!(range.max, Some(Bound::Number(1000.0)));
+    }
+}

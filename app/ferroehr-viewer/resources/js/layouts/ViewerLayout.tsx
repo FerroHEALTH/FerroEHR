@@ -18,6 +18,7 @@ import {
     CodeIcon,
     ContactIcon,
     FileClockIcon,
+    LayersIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
     LockIcon,
@@ -76,6 +77,17 @@ function useNav(url: string): NavGroup[] {
                     href: '/parties',
                     icon: <ContactIcon aria-hidden="true" />,
                     isActive: within(url, '/parties'),
+                },
+            ],
+        },
+        {
+            label: t.definitions,
+            items: [
+                {
+                    title: t.templates,
+                    href: '/templates',
+                    icon: <LayersIcon aria-hidden="true" />,
+                    isActive: within(url, '/templates'),
                 },
             ],
         },
