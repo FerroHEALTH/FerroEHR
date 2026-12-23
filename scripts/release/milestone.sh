@@ -51,20 +51,30 @@ valid_tag() {
   fi
 }
 
+# read_list WHAT PATH: prints the list at PATH, its pages joined into one array.
+# Fails naming WHAT unless GitHub answers with nothing but arrays of objects,
+# so a read without an answer never passes for an empty list.
+read_list() {
+  local what="$1" path="$2" pages
+  pages="$(gh api --paginate "$path")" || die "GitHub did not answer the $what. Nothing is known about them, so run this again"
+  jq -es 'if length > 0 and all(.[]; type == "array" and all(.[]; type == "object")) then add else error("not a list") end' <<<"$pages" ||
+    die "GitHub's answer for the $what is not a list. Nothing is known about them, so run this again"
+}
+
 # find_milestone REPO TAG: prints "<number> <state>" of the milestone titled
 # exactly TAG, or nothing when there is none.
 find_milestone() {
-  local repo="$1" tag="$2"
-  gh api --paginate "repos/$repo/milestones?state=all&per_page=100" |
-    jq -rs --arg t "$tag" 'add // [] | map(select(.title == $t)) | first // empty | "\(.number) \(.state)"'
+  local repo="$1" tag="$2" milestones
+  milestones="$(read_list "milestones of $repo" "repos/$repo/milestones?state=all&per_page=100")" || return 1
+  jq -r --arg t "$tag" 'map(select(.title == $t)) | first // empty | "\(.number) \(.state)"' <<<"$milestones"
 }
 
 # open_items REPO NUMBER: one line per open issue or pull request in the
 # milestone, both of which the milestone's open count includes.
 open_items() {
-  local repo="$1" number="$2"
-  gh api --paginate "repos/$repo/issues?milestone=$number&state=open&per_page=100" |
-    jq -rs 'add // [] | .[] | "#\(.number) \(if .pull_request then "(pull request) " else "" end)\(.title)"'
+  local repo="$1" number="$2" items
+  items="$(read_list "open items of milestone #$number" "repos/$repo/issues?milestone=$number&state=open&per_page=100")" || return 1
+  jq -r '.[] | "#\(.number) \(if .pull_request then "(pull request) " else "" end)\(.title)"' <<<"$items"
 }
 
 # refuse_open TAG ITEMS: fails naming every open item, when there is one.
@@ -78,17 +88,18 @@ refuse_open() {
 }
 
 check() {
-  local tag="$1" repository found number state
+  local tag="$1" repository found number state items
   valid_tag "$tag"
   if [[ "$tag" == *-* ]]; then
     echo "milestone: $tag is a pre-release, which finishes no milestone."
     return 0
   fi
   repository="$(repo)"
-  found="$(find_milestone "$repository" "$tag")"
+  found="$(find_milestone "$repository" "$tag")" || exit 1
   [[ -n "$found" ]] || die "no milestone of $repository is titled '$tag'. Create it before the release is cut"
   read -r number state <<<"$found"
-  refuse_open "$tag" "$(open_items "$repository" "$number")"
+  items="$(open_items "$repository" "$number")" || exit 1
+  refuse_open "$tag" "$items"
   echo "milestone: $tag (#$number, $state) holds no open item."
 }
 
@@ -109,15 +120,17 @@ close() {
     fi
   fi
   repository="$(repo)"
-  found="$(find_milestone "$repository" "$tag")"
+  found="$(find_milestone "$repository" "$tag")" || exit 1
   [[ -n "$found" ]] || die "no milestone of $repository is titled '$tag', so there is nothing to close"
   read -r number state <<<"$found"
   if [[ "$state" == closed ]]; then
     echo "milestone: $tag (#$number) is already closed."
     return 0
   fi
-  refuse_open "$tag" "$(open_items "$repository" "$number")"
-  gh api -X PATCH "repos/$repository/milestones/$number" -f state=closed >/dev/null
+  items="$(open_items "$repository" "$number")" || exit 1
+  refuse_open "$tag" "$items"
+  gh api -X PATCH "repos/$repository/milestones/$number" -f state=closed >/dev/null ||
+    die "GitHub did not close milestone $tag"
   echo "milestone: closed $tag (#$number)."
 }
 
@@ -128,9 +141,15 @@ self_test() {
   export GITHUB_REPOSITORY=o/r
   STUB_MILESTONES='[{"number":4,"title":"v1.1.0","state":"open"}][{"number":3,"title":"v1.0.0","state":"open"}]'
   STUB_ISSUES='[]'
+  STUB_DOWN=''
   # The stub answers the three calls the script makes and records each close.
   # shellcheck disable=SC2329 # the functions under test call it in place of gh
   gh() {
+    if [[ -n "$STUB_DOWN" && "$*" == *"$STUB_DOWN"* ]]; then
+      printf '%s' "$STUB_ANSWER"
+      echo "gh: No server is currently available (HTTP 503)" >&2
+      return 1
+    fi
     case "$*" in
       "api --paginate repos/o/r/milestones?state=all&per_page=100") printf '%s' "$STUB_MILESTONES" ;;
       "api --paginate repos/o/r/issues?milestone=3&state=open&per_page=100") printf '%s' "$STUB_ISSUES" ;;
@@ -176,6 +195,26 @@ self_test() {
   STUB_ISSUES='[]'
   expect "close counts a closed milestone as done" 0 "already closed" no -- close v1.0.0
   expect "check passes a closed, empty milestone" 0 "holds no open item" no -- check v1.0.0
+  # A read without a usable answer refuses, and close then closes nothing.
+  local read_of wanted answer open='[{"number":3,"title":"v1.0.0","state":"open"}]'
+  for read_of in milestones issues; do
+    wanted="milestones of o/r"
+    [[ "$read_of" == issues ]] && wanted="open items of milestone #3"
+    STUB_MILESTONES="$open" STUB_ISSUES='[]' STUB_DOWN="/$read_of?"
+    for answer in '' '{"message":"No server is currently available"}' '[]'; do
+      STUB_ANSWER="$answer"
+      expect "check refuses failed $read_of that printed '$answer'" 1 "GitHub did not answer the $wanted" no -- check v1.0.0
+      expect "close refuses failed $read_of that printed '$answer'" 1 "GitHub did not answer the $wanted" no -- close v1.0.0
+    done
+    STUB_DOWN=''
+    for answer in '' '{"message":"Not a list"}' '[{"number":3' 'null' '["text"]'; do
+      if [[ "$read_of" == issues ]]; then STUB_ISSUES="$answer"; else STUB_MILESTONES="$answer"; fi
+      expect "check refuses $read_of answered as '$answer'" 1 "answer for the $wanted is not a list" no -- check v1.0.0
+      expect "close refuses $read_of answered as '$answer'" 1 "answer for the $wanted is not a list" no -- close v1.0.0
+    done
+  done
+  STUB_MILESTONES="$open" STUB_ISSUES='[]' STUB_DOWN='api -X PATCH' STUB_ANSWER=''
+  expect "close fails when GitHub does not close the milestone" 1 "GitHub did not close milestone" no -- close v1.0.0
   unset -f gh
   if [[ "$fails" -ne 0 ]]; then
     echo "milestone: self-test FAILED ($fails)" >&2

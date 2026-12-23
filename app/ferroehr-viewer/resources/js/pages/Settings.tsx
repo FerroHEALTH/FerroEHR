@@ -73,14 +73,16 @@ export default function Settings({ sections }: Readonly<Props>) {
                         {sections.value.map((section) => (
                             <Card key={section.name} id={`settings-${section.name}`} className="scroll-mt-20">
                                 <CardHeader>
-                                    <CardTitle className="font-mono">{`[${section.name}]`}</CardTitle>
+                                    <CardTitle className="font-mono">
+                                        <h2>{`[${section.name}]`}</h2>
+                                    </CardTitle>
                                 </CardHeader>
                                 <CardContent>
                                     <Table>
                                         <TableHeader>
                                             <TableRow>
                                                 <TableHead>{t.key}</TableHead>
-                                                <TableHead>{t.value}</TableHead>
+                                                <TableHead phone="under">{t.value}</TableHead>
                                                 <TableHead>
                                                     <span className="sr-only">{t.fromFile}</span>
                                                 </TableHead>
@@ -89,10 +91,22 @@ export default function Settings({ sections }: Readonly<Props>) {
                                         <TableBody>
                                             {section.entries.map((entry) => (
                                                 <TableRow key={entry.key}>
-                                                    <TableCell>
+                                                    <TableCell
+                                                        under={[
+                                                            {
+                                                                label: t.value,
+                                                                value:
+                                                                    entry.value === null ? (
+                                                                        t.unset
+                                                                    ) : (
+                                                                        <code>{entry.value}</code>
+                                                                    ),
+                                                            },
+                                                        ]}
+                                                    >
                                                         <code className="font-mono text-xs">{entry.key}</code>
                                                     </TableCell>
-                                                    <TableCell className="whitespace-normal break-all">
+                                                    <TableCell phone="under" className="[overflow-wrap:anywhere]">
                                                         {entry.value === null ? (
                                                             <span className="text-muted-foreground">{t.unset}</span>
                                                         ) : (

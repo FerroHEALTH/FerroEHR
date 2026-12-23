@@ -109,7 +109,7 @@ function Result({ report }: Readonly<{ report: IntegrityReport }>) {
                                     {mismatch.version}
                                 </TableCell>
                                 <TableCell phone="under">{mismatch.kind}</TableCell>
-                                <TableCell>
+                                <TableCell oneLine>
                                     <code className="font-mono text-xs">{mismatch.defect}</code>
                                 </TableCell>
                             </TableRow>

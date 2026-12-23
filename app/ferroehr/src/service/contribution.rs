@@ -16,8 +16,6 @@ use std::collections::HashMap;
 
 use openehr_base::prelude::HierObjectId;
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateVersion};
-use openehr_rm::prelude::DvText;
-use serde_json::Value;
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
@@ -25,6 +23,7 @@ use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::demographic::validate::Container;
+use crate::service::ehr::kind_rules::reject_duplicate_singleton;
 use crate::service::ehr::status::SubjectColumns;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::system_log::categories::AccessedContent;
@@ -274,6 +273,10 @@ async fn write_contribution(
     if let Some(outcome) = commit_member_set(cx, ehr_id, party_only, &mut write).await? {
         return Ok(outcome);
     }
+    let by_object = match ehr_id {
+        Some(ehr_id) if !write.folder_commits.is_empty() => cx.judged_by_object(ehr_id).await?,
+        _ => false,
+    };
     let mut conn = cx.recorded_conn(domain_pool(cx, party_only)).await?;
     let mut tx = conn.begin().await?;
     // The content-write gate, under a row lock (RM ehr master04 §EHR Active
@@ -302,6 +305,13 @@ async fn write_contribution(
         cx.check_ehr_access_writer(&mut tx, ehr_id, &mut write.changes)
             .await?;
     }
+    let records = match ehr_id.filter(|_| by_object) {
+        Some(ehr_id) => {
+            cx.keep_hidden_references(&mut tx, ehr_id, &mut write.changes)
+                .await?
+        }
+        None => Vec::new(),
+    };
     for (_, change) in &write.changes {
         if let Change::Modify {
             vo_id,
@@ -331,8 +341,10 @@ async fn write_contribution(
     .await
     .map_err(body_target_not_found_is_bad_request)?;
     if let Some(ehr_id) = ehr_id {
+        let own: Vec<VoId> = outcome.versions.iter().map(|v| v.vo_id).collect();
         for folder in &write.folder_commits {
-            crate::validation::versioned::check_folder_item_refs(&mut *tx, ehr_id, folder).await?;
+            cx.check_committed_folder(&mut tx, ehr_id, folder, &own)
+                .await?;
         }
         // Keep the EHR's promoted subject columns in sync after each committed
         // EHR_STATUS version (one EHR per subject — RM ehr master04 §EHR
@@ -363,7 +375,7 @@ async fn write_contribution(
         content: (!content.is_empty()).then_some(AccessedContent::Objects(content)),
         ..facts
     };
-    cx.commit_recorded(tx, &facts, Vec::new()).await?;
+    cx.commit_recorded(tx, &facts, records).await?;
     Ok(outcome)
 }
 
@@ -734,60 +746,4 @@ fn refuse_content_into_inactive_ehr(
         }
         _ => Ok(()),
     }
-}
-
-/// Reject the *creation* of a duplicate EHR structure. An EHR holds exactly
-/// one `EHR_STATUS` and one `EHR_ACCESS` (RM ehr, EHR class). A FOLDER
-/// creation is rejected when a LIVE hierarchy with the SAME root
-/// `archetype_node_id` already exists (CNF schedule master08
-/// §`commit_contribution` E.2 — creating the existing root FOLDER again is
-/// negative); a distinct hierarchy joins `EHR.folders` (RM ehr master04
-/// §Folders). COMPOSITIONs are unbounded.
-///
-/// # Errors
-/// [`ServiceError::Conflict`] on a duplicate `EHR_STATUS`/`EHR_ACCESS` or an
-/// already-live same-identity folder hierarchy; the lookup errors.
-async fn reject_duplicate_singleton(
-    cx: &FerroEhrService,
-    ehr_id: EhrId,
-    kind: Kind,
-    body: &Body,
-) -> Result<(), ServiceError> {
-    match kind {
-        Kind::EhrStatus | Kind::EhrAccess => {
-            if cx.current_vo(ehr_id, kind).await?.is_some() {
-                return Err(ServiceError::conflict(format!(
-                    "EHR {ehr_id} already has a {}; only one is permitted (RM ehr, EHR class)",
-                    kind.as_str()
-                )));
-            }
-        }
-        Kind::Folder => {
-            let root = body.archetype_node_id().unwrap_or_default();
-            let name = match body {
-                Body::Folder(folder) => match &folder.name {
-                    DvText::DvCodedText(text) => text.value.as_str(),
-                    DvText::DvText(text) => text.value.as_str(),
-                },
-                other => other
-                    .canonical()
-                    .and_then(|data| data.pointer("/name/value"))
-                    .and_then(Value::as_str)
-                    .unwrap_or_default(),
-            };
-            if crate::storage::ehr_repo::live_folder_root_exists(&cx.pool, ehr_id, root, name)
-                .await?
-            {
-                return Err(ServiceError::conflict(format!(
-                    "EHR {ehr_id} already has a folder hierarchy rooted at \
-                     {root:?} named {name:?}; re-creating an existing directory \
-                     is invalid (CNF schedule master08 §commit_contribution \
-                     E.2) — commit a modification, or a hierarchy with a \
-                     distinct root (RM ehr master04 §Folders)"
-                )));
-            }
-        }
-        _ => {}
-    }
-    Ok(())
 }

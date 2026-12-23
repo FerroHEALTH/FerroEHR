@@ -21,8 +21,9 @@ Read-only chart review here runs clean without a cluster or cargo:
 Two things `validate.sh` does not check and a reviewer must check by hand:
 
 - **`chart-version-guard`** (`.github/workflows/ci.yml`, job `chart-version`):
-  ANY diff under `deploy/helm/ferroehr/**` requires a `Chart.yaml` `version`
-  bump, or the `no-chart-bump` label. The guard is pull-request-only, so it does
+  a diff under `deploy/helm/ferroehr/**` requires a `Chart.yaml` `version`
+  above the newest release tag's, or the `no-chart-bump` label
+  (`scripts/checks/chart-version-guard.sh <base>` answers it locally). The guard is pull-request-only, so it does
   not fire in a merge queue. Value overlays, goldens and `validate.sh` itself
   live one level up and do not trigger it.
 - **`chart-boot`** (`deploy/helm/ci/boot-check.sh`): whether the image ACCEPTS
@@ -33,7 +34,7 @@ Two things `validate.sh` does not check and a reviewer must check by hand:
   `additionalProperties: false`, so the schema will not catch it either.
 
 **How to apply:** run validate.sh and quote its result, then check the
-Chart.yaml bump separately; never report a chart change as clean on
+Chart.yaml version separately; never report a chart change as clean on
 validate.sh alone.
 
 Related: [[deployment-schema-name-surfaces]]

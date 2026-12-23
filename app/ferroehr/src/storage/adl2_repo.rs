@@ -200,6 +200,21 @@ pub async fn adl(pool: &PgPool, hrid: &str) -> Result<Option<String>, StorageErr
     )
 }
 
+/// The ADL2 source of the archetype stored under `hrid`, or `None` when no
+/// artefact or an artefact of another kind is stored under it.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn archetype_adl(pool: &PgPool, hrid: &str) -> Result<Option<String>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT adl FROM adl2_artefact WHERE lower(hrid) = lower($1) AND kind = $2",
+    )
+    .bind(hrid)
+    .bind(ARCHETYPE_KIND)
+    .fetch_optional(&mut *acquire(pool).await?)
+    .await?)
+}
+
 /// The stored HRIDs of `kind` (every kind for `None`) in order, `offset` rows
 /// skipped and at most `limit` returned (`None` returns every row).
 ///
