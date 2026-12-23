@@ -5,6 +5,11 @@ import { compose, type PageFile } from './compose';
 
 /** The words of the shell and the shared components in English; the library brings its own. */
 const shell = {
+    /** A recorded date or time (`lib/recorded.ts`). */
+    recordedTime: {
+        hour: '{date}, {hour} h',
+        unreadable: '{text} (not a readable date)',
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'The clinical data repository of your organisation. Access is logged.',

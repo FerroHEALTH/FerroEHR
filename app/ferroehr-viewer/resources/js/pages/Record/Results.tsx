@@ -27,6 +27,8 @@ import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { magnitudeWriter } from '@/lib/magnitude';
+import { placeOf } from '@/lib/recorded';
+import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow } from '@/types/view';
 
@@ -84,9 +86,10 @@ function FlagBadge({ flag }: Readonly<{ flag: Flag }>) {
 }
 
 /** The selected analyte: its heading, its results over time with the upper reference limit, and its table. */
-function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series: Series; now: string }>) {
+function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Series }>) {
     const t = useViewerMessages().results;
-    const { number, moment, recent, date, dayMonth } = useFormat();
+    const { number } = useFormat();
+    const { written, day, dayMonth } = useRecorded();
     const locale = useLocale();
     const write = magnitudeWriter(locale);
     const latest = series.rows[0];
@@ -98,20 +101,24 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                   high: writtenValue({ value: latest.high, precision: latest.highPrecision }, write),
               })
             : (latest?.guidance ?? null);
-    // The line joins measured points of one unit: "< 5" is no measured 5 and 4 mmol/L is no 4 mg/L.
+    // The line joins measured points of one unit: "< 5" is no measured 5, 4 mmol/L is no 4 mg/L, and
+    // "May 2026" is no moment.
     const timed = series.rows.filter(
         (row) =>
             row.time !== null &&
+            placeOf(row.time) !== null &&
             row.value !== null &&
             row.over === null &&
             (row.bound === null || row.bound === '=') &&
             row.units === latest?.units &&
             Number.isFinite(Number(row.value)),
     );
-    const data: ChartPoint[] = timed
-        .slice()
-        .reverse()
-        .map((row) => ({ when: row.time ?? '', value: Number(row.value) }));
+    const drawn = timed
+        .map((row) => ({ at: placeOf(row.time ?? '') ?? 0, time: row.time ?? '', value: Number(row.value) }))
+        .sort((a, b) => a.at - b.at)
+        .map(({ at, time, value }) => ({ when: new Date(at).toISOString(), time, value }));
+    const data: ChartPoint[] = drawn.map(({ when, value }) => ({ when, value }));
+    const recordedAt = new Map(drawn.map(({ when, time }) => [when, time]));
     const limit = (text: string | null | undefined) =>
         text != null && Number.isFinite(Number(text)) ? Number(text) : null;
     const low = limit(latest?.low);
@@ -126,8 +133,8 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                 ? { reference: { value: low, label: t.lower } }
                 : {};
     const undrawn = series.rows.length - timed.length;
-    const oldest = timed.at(-1)?.time;
-    const newest = timed[0]?.time;
+    const oldest = drawn[0]?.time;
+    const newest = drawn.at(-1)?.time;
     return (
         <section className="flex min-w-0 flex-col gap-4" aria-labelledby="analyte">
             <div className="flex flex-wrap items-start gap-3">
@@ -160,14 +167,17 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                     data={data}
                     xKey="when"
                     series={[{ key: 'value', label: t.result }]}
-                    timeAxis={{ tick: dayMonth, point: moment }}
+                    timeAxis={{
+                        tick: (at) => dayMonth(recordedAt.get(at) ?? at),
+                        point: (at) => written(recordedAt.get(at) ?? at),
+                    }}
                     {...normal}
                     summary={[
                         fill(t.summary, {
                             count: number(data.length),
                             name: series.name,
-                            first: date(oldest),
-                            last: date(newest),
+                            first: day(oldest),
+                            last: day(newest),
                             value: writtenValue(latest, write) || t.inComposition,
                             units,
                         }),
@@ -195,10 +205,10 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                                     ''
                                 ) : row.composition ? (
                                     <Link href={compositionHref(ehrId, row.composition)} className="hover:underline">
-                                        {recent(row.time, now)}
+                                        {written(row.time)}
                                     </Link>
                                 ) : (
-                                    moment(row.time)
+                                    written(row.time)
                                 )}
                             </TableCell>
                             <TableCell className="text-right font-medium tabular-nums">
@@ -225,7 +235,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
  */
 export default function RecordResults({ ehrId, record, cut, results, units, now }: Readonly<Props>) {
     const t = useViewerMessages().results;
-    const { date } = useFormat();
+    const { day } = useRecorded();
     const write = magnitudeWriter(useLocale());
     const all = results.state === 'read' ? seriesOf(withPrintSymbols(results.value, units), t.unnamed) : [];
     const [picked, setPicked] = useState<string | null>(null);
@@ -262,7 +272,7 @@ export default function RecordResults({ ehrId, record, cut, results, units, now 
                                                         ? fill(t.latest, {
                                                               value: written,
                                                               units: latest.units ?? '',
-                                                              when: date(latest.time),
+                                                              when: day(latest.time),
                                                           })
                                                         : written}
                                                 </span>
@@ -273,7 +283,7 @@ export default function RecordResults({ ehrId, record, cut, results, units, now 
                                 })}
                             </nav>
                             <div className="min-w-0 flex-[4_1_560px]">
-                                <AnalyteResults ehrId={ehrId} series={shown} now={now} />
+                                <AnalyteResults ehrId={ehrId} series={shown} />
                             </div>
                         </div>
                         <p className="text-muted-foreground text-sm">{t.source}</p>

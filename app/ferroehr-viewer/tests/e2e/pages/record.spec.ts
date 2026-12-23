@@ -57,6 +57,17 @@ test('the laboratory results of a record', async ({ page }) => {
     await page.getByRole('button', { name: /Influenza A RNA/ }).click();
     await expect(page.getByRole('cell', { name: 'Not detected', exact: true })).toBeVisible();
     await capture(page, 'record-results-text');
+    await page.getByRole('button', { name: /Ferritin/ }).click();
+    for (const time of [
+        '18 Dec 2026, 10 h',
+        '17 Dec 2026, 10:42',
+        '10 Dec 2026, 08:15 UTC',
+        'May 2026',
+        'before the summer (not a readable date)',
+    ])
+        await expect(page.getByRole('cell', { name: time, exact: true })).toBeVisible();
+    await expect(page.getByText('3 results with a bound', { exact: false })).toBeVisible();
+    await capture(page, 'record-results-times');
 });
 
 test('a record the CDR refuses is its refusal, never an empty record', async ({ page }) => {

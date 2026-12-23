@@ -120,6 +120,21 @@ list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
+A date or time a record holds is written with the parts that were recorded and
+no other (BASE 1.3.0 `Iso8601_date_time`): "May 2026" for a month, "18 Dec 2026,
+10 h" for an hour without its minutes. Its clock is the record's own, and is not
+moved to your time zone. Where its offset is not the one of your time zone at
+that moment, it stands behind the time: "09:50 UTC" or "09:50 UTC+05:30". A time
+recorded without an offset stands without one. A text that is no date of openEHR
+stands as it was recorded, with "(not a readable date)" behind it. What the CDR
+itself writes down, such as when a version was committed or a record was read,
+is in your time zone.
+
+Lists are in the order the CDR answers them, in which a partial time counts from
+its first moment: "May 2026" as 1 May. No specification orders partial times:
+our own design. A partial time is a span, so a chart leaves it out and says how
+many it leaves out.
+
 Before a page of a record is drawn, the viewer asks the CDR for its status
 (`GET /ehr/{ehr_id}/ehr_status`). When the CDR refuses, because you may not
 read the record or because its processing is restricted (GDPR Art. 18), the

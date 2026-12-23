@@ -10,7 +10,6 @@ import {
     CardTitle,
     StatusBadge,
     buttonVariants,
-    useFormat,
     useLocale,
 } from '@ferrohealth/ui';
 import { Link } from '@inertiajs/react';
@@ -21,6 +20,8 @@ import { flagOf, writtenValue } from '@/lib/clinical';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import { magnitudeWriter } from '@/lib/magnitude';
+import { latestFirst } from '@/lib/recorded';
+import { useRecorded } from '@/lib/use-recorded';
 import type { Part, Reading } from '@/types/view';
 
 /** One vital sign of the strip: its name, its value with its units and its flag. */
@@ -55,9 +56,9 @@ function Tile({ reading }: Readonly<{ reading: Reading }>) {
  * The latest reading of each vital sign of a record, with the flag its normal status gives, the time
  * of the latest reading and the NEWS2 score when the record holds one.
  */
-export function VitalSigns({ ehrId, vitals, now }: Readonly<{ ehrId: string; vitals: Part<Reading[]>; now: string }>) {
+export function VitalSigns({ ehrId, vitals }: Readonly<{ ehrId: string; vitals: Part<Reading[]> }>) {
     const t = useViewerMessages().summary;
-    const { recent } = useFormat();
+    const { written } = useRecorded();
     const write = magnitudeWriter(useLocale());
     if (vitals.state === 'failed') {
         return (
@@ -76,9 +77,9 @@ export function VitalSigns({ ehrId, vitals, now }: Readonly<{ ehrId: string; vit
     const latest = vitals.value
         .map((reading) => reading.time)
         .filter((time): time is string => time !== null)
-        .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+        .sort(latestFirst)[0];
     const description = [
-        latest ? recent(latest, now) : null,
+        latest ? written(latest) : null,
         news2?.value ? fill(t.news2, { score: writtenValue(news2, write) }) : null,
     ].filter((part): part is string => part !== null);
     return (

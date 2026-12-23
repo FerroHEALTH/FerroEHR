@@ -27,6 +27,7 @@ import { RecordHeader } from '@/components/RecordHeader';
 import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
 import { isActiveOrder, isActiveProblem, useOnset } from '@/lib/clinical';
+import { useRecorded } from '@/lib/use-recorded';
 import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
@@ -136,7 +137,8 @@ export default function RecordSummary({
     now: string;
 }>) {
     const t = useViewerMessages().summary;
-    const { number, recent: written } = useFormat();
+    const { number } = useFormat();
+    const { written } = useRecorded();
     const onset = useOnset();
     const title = record.state === 'read' ? (record.value.name ?? t.unnamedRecord) : t.unnamedRecord;
     const { recent } = summary;
@@ -195,7 +197,6 @@ export default function RecordSummary({
                                     ? { state: 'read', value: withPrintSymbols(summary.vitals.value, units) }
                                     : summary.vitals
                             }
-                            now={now}
                         />
                         <Card className="min-w-0">
                             <CardHeader>
@@ -235,7 +236,7 @@ export default function RecordSummary({
                                                         under={[
                                                             {
                                                                 label: t.time,
-                                                                value: row.start ? written(row.start, now) : '',
+                                                                value: row.start ? written(row.start) : '',
                                                             },
                                                             { label: t.composer, value: row.composer ?? '' },
                                                         ]}
@@ -253,7 +254,7 @@ export default function RecordSummary({
                                                     </TableCell>
                                                     <TableCell phone="under">{row.composer ?? ''}</TableCell>
                                                     <TableCell phone="under" oneLine className="text-muted-foreground">
-                                                        {row.start ? written(row.start, now) : ''}
+                                                        {row.start ? written(row.start) : ''}
                                                     </TableCell>
                                                 </TableRow>
                                             ))}

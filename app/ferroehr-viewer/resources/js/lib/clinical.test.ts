@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vite-plus/test';
 
-import { flagOf, writtenValue } from './clinical';
+import { flagOf, isActiveOrder, writtenValue } from './clinical';
 import { magnitudeWriter } from './magnitude';
 
 const number = magnitudeWriter('nl');
@@ -42,5 +42,31 @@ describe('flagOf', () => {
         expect(flagOf({ ...range, value: '10', bound: '>' })).toBe('high');
         expect(flagOf({ ...range, value: '10', bound: '>=' })).toBeNull();
         expect(flagOf({ ...range, value: '2', bound: '>' })).toBeNull();
+    });
+});
+
+describe('isActiveOrder', () => {
+    const now = '2026-12-18T12:00:00Z';
+    const order = (stop: string | null) => ({
+        composition: null,
+        medication: null,
+        directions: null,
+        route: null,
+        start: null,
+        stop,
+        prescriber: null,
+    });
+
+    it('ends an order when the last part its stop states has passed', () => {
+        expect(isActiveOrder(order(null), now)).toBe(true);
+        expect(isActiveOrder(order('2026-12-18T11:59'), now)).toBe(false);
+        expect(isActiveOrder(order('2026-12-18T12+01'), now)).toBe(false);
+        expect(isActiveOrder(order('2026-12-18'), now)).toBe(true);
+        expect(isActiveOrder(order('2026-12'), now)).toBe(true);
+        expect(isActiveOrder(order('2026-11'), now)).toBe(false);
+    });
+
+    it('ends no order on a stop nobody can read', () => {
+        expect(isActiveOrder(order('when better'), now)).toBe(true);
     });
 });

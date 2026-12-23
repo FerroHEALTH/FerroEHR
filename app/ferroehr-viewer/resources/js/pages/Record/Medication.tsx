@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { DataTable, StatusBadge, useFormat, type DataTableColumn, type PageSize } from '@ferrohealth/ui';
+import { DataTable, StatusBadge, type DataTableColumn, type PageSize } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -10,6 +10,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { isActiveOrder } from '@/lib/clinical';
+import { useRecorded } from '@/lib/use-recorded';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
@@ -25,13 +26,13 @@ type Props = { ehrId: string; record: Part<PatientRow>; orders: Part<Order[]>; c
  */
 export default function RecordMedication({ ehrId, record, cut, orders, now }: Readonly<Props>) {
     const t = useViewerMessages().medication;
-    const { date } = useFormat();
+    const { day } = useRecorded();
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const rows = orders.state === 'read' ? orders.value : [];
     const period = (order: Order): string => {
-        if (order.start && order.stop) return fill(t.between, { start: date(order.start), stop: date(order.stop) });
-        if (order.start) return fill(t.from, { start: date(order.start) });
-        if (order.stop) return fill(t.until, { stop: date(order.stop) });
+        if (order.start && order.stop) return fill(t.between, { start: day(order.start), stop: day(order.stop) });
+        if (order.start) return fill(t.from, { start: day(order.start) });
+        if (order.stop) return fill(t.until, { stop: day(order.stop) });
         return '';
     };
     const columns: DataTableColumn<Order>[] = [

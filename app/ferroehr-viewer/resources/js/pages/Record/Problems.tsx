@@ -18,7 +18,8 @@ import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
-import { isActiveProblem, usePartialDate } from '@/lib/clinical';
+import { isActiveProblem } from '@/lib/clinical';
+import { useRecorded } from '@/lib/use-recorded';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow, Problem } from '@/types/view';
@@ -37,7 +38,7 @@ type Props = { ehrId: string; record: Part<PatientRow>; problems: Part<Problem[]
 export default function RecordProblems({ ehrId, record, cut, problems, now }: Readonly<Props>) {
     const t = useViewerMessages().problems;
     const { number } = useFormat();
-    const partial = usePartialDate();
+    const { day } = useRecorded();
     const [shown, setShown] = useState<Shown>('active');
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const all = problems.state === 'read' ? problems.value : [];
@@ -75,7 +76,7 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
             id: 'onset',
             header: t.onset,
             meta: { oneLine: true, phone: 'under' },
-            cell: ({ row }) => (row.original.onset ? partial(row.original.onset) : ''),
+            cell: ({ row }) => (row.original.onset ? day(row.original.onset) : ''),
         },
         {
             id: 'severity',

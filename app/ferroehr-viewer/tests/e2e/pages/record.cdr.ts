@@ -40,7 +40,28 @@ function results(): { columns: unknown[]; rows: unknown[][] } {
     const at = ['2026-12-18T09:50:00Z', 'City Lab'];
     const troponin = [uid, 'Blood tests', 'Troponin T', 5, 'ng/L', null, 0, 14, '< 14 ng/L', ...at, '<'];
     const influenza = [uid, 'Swab', 'Influenza A RNA', null, null, null, null, null, null, ...at, null, 'Not detected'];
-    return { ...list, rows: [...list.rows, troponin, influenza] };
+    const ferritin = (value: number, time: string) => [
+        uid,
+        'Blood tests',
+        'Ferritin',
+        value,
+        'ug/L',
+        null,
+        30,
+        300,
+        '30 to 300 ug/L',
+        time,
+        'City Lab',
+    ];
+    // Newest first as the CDR answers them, a partial time by its lowest moment and an unreadable one last.
+    const times = [
+        ferritin(48, '2026-12-18T10'),
+        ferritin(46, '2026-12-17T10:42:00,5+01'),
+        ferritin(44, '2026-12-10T08:15:00Z'),
+        ferritin(39, '2026-05'),
+        ferritin(35, 'before the summer'),
+    ];
+    return { ...list, rows: [...list.rows, troponin, influenza, ...times] };
 }
 
 /**

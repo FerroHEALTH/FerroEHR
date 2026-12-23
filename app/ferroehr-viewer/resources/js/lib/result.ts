@@ -3,23 +3,34 @@
 
 import type { ChartPoint } from '@ferrohealth/ui';
 
+import { isDay, orderOf, placeOf, readRecorded } from '@/lib/recorded';
 import type { StoredRan } from '@/types/view';
 
-/** An RFC 3339 instant or a calendar day, as AQL answers a date-time or a date. */
-const INSTANT = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
-
-/** The chart of a result over time: the column of instants, up to five numeric columns, oldest first. */
-export type ResultChart = { x: string; series: string[]; points: ChartPoint[] };
+/**
+ * The chart of a result over time: up to five numeric columns against the column `x` of times, oldest
+ * first; the recorded time of each point by its place, and how many rows have none.
+ */
+export type ResultChart = {
+    x: string;
+    series: string[];
+    points: ChartPoint[];
+    recorded: ReadonlyMap<string, string>;
+    unplaced: number;
+};
 
 /**
- * The chart `ran` draws, or null: one column whose every value is an instant and at least one whose
- * every value is a number, with two rows or more.
+ * The chart `ran` draws, or null: one column whose every value is a recorded time and at least one
+ * whose every value is a number, with two rows or more that have a place. In a column of days each
+ * stands at its day; beside times, a day or a month is a span and has no place.
  */
 export function chartOf(ran: StoredRan): ResultChart | null {
     if (ran.rows.length < 2) return null;
     const every = (column: number, test: (value: unknown) => boolean) => ran.rows.every((row) => test(row[column]));
-    const at = ran.columns.findIndex((_, column) =>
-        every(column, (value) => typeof value === 'string' && INSTANT.test(value)),
+    const readable = (value: unknown) => typeof value === 'string' && readRecorded(value) !== null;
+    // Four digits alone read as a year, and are as likely a code, so one value has to be a day or a time.
+    const placeable = (value: unknown) => isDay(String(value)) || placeOf(String(value)) !== null;
+    const at = ran.columns.findIndex(
+        (_, column) => every(column, readable) && ran.rows.some((row) => placeable(row[column])),
     );
     if (at < 0) return null;
     const numeric = ran.columns
@@ -28,12 +39,22 @@ export function chartOf(ran: StoredRan): ResultChart | null {
         .slice(0, 5);
     if (numeric.length === 0) return null;
     const x = ran.columns[at] ?? '';
-    const points = ran.rows
-        .map((row) => {
-            const point: ChartPoint = { [x]: String(row[at]) };
-            for (const { name, column } of numeric) point[name] = row[column] as number;
-            return point;
-        })
-        .sort((a, b) => Date.parse(String(a[x])) - Date.parse(String(b[x])));
-    return { x, series: numeric.map(({ name }) => name), points };
+    const days = every(at, (value) => isDay(String(value)));
+    const placed = ran.rows.flatMap((row) => {
+        const text = String(row[at]);
+        const read = readRecorded(text);
+        const place = days && read !== null ? orderOf(read) : placeOf(text);
+        return place === null ? [] : [{ place, text, row }];
+    });
+    if (placed.length < 2) return null;
+    placed.sort((a, b) => a.place - b.place);
+    const recorded = new Map<string, string>();
+    const points = placed.map(({ place, text, row }) => {
+        const when = new Date(place).toISOString();
+        recorded.set(when, text);
+        const point: ChartPoint = { [x]: when };
+        for (const { name, column } of numeric) point[name] = row[column] as number;
+        return point;
+    });
+    return { x, series: numeric.map(({ name }) => name), points, recorded, unplaced: ran.rows.length - placed.length };
 }

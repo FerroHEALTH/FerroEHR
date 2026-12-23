@@ -4,7 +4,6 @@
 import {
     DataTable,
     DataTableFacet,
-    dateWriter,
     Select,
     SelectContent,
     SelectItem,
@@ -12,17 +11,17 @@ import {
     SelectValue,
     useFormat,
     useLocale,
-    utcDay,
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { TemplateHeader } from '@/components/TemplateHeader';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
+import { useRecorded } from '@/lib/use-recorded';
 import { counted, fill } from '@/lib/format';
 import { templateHref } from '@/lib/template';
 import type { FrameProps } from '@/types/global';
@@ -63,9 +62,8 @@ const PERIODS = ['all', '7', '30', '365'];
  */
 export default function TemplateCompositions({ page }: Readonly<Props>) {
     const t = useViewerMessages().templateCompositions;
-    const { number, moment } = useFormat();
+    const { number } = useFormat();
     const locale = useLocale();
-    const { preferences } = usePage().props;
     const [term, setTerm] = useState(page.search);
     const { listing, options, patients } = page;
     const read = listing.state === 'read' ? listing.value : null;
@@ -74,8 +72,7 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
     );
     const narrowing: Narrowing = { q: page.search, days: page.days, composer: page.composers };
     const narrowed = page.search !== '' || page.days !== null || page.composers.length > 0;
-    // A date of birth is a calendar day, so it is written in no time zone of its own.
-    const day = dateWriter(locale, 'UTC', preferences.dateFormat);
+    const { written, day: born } = useRecorded();
 
     const visit = (next: Narrowing, index = 0, size?: PageSize) => {
         const href = templateHref(page.id, 'compositions');
@@ -93,7 +90,7 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
                 const subject = subjects.get(row.original.ehrId);
                 const facts = [
                     subject?.sex,
-                    subject?.birthDate ? day.date(utcDay(subject.birthDate)) : null,
+                    subject?.birthDate ? born(subject.birthDate) : null,
                     subject?.subjectLast ? `••••\u00a0${subject.subjectLast}` : null,
                 ].filter(Boolean);
                 return (
@@ -126,7 +123,7 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
             header: t.start,
             meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
-            cell: ({ row }) => (row.original.start ? moment(row.original.start) : ''),
+            cell: ({ row }) => (row.original.start ? written(row.original.start) : ''),
         },
         {
             id: 'composer',

@@ -15,7 +15,6 @@ import {
     TabsList,
     TabsTrigger,
     buttonVariants,
-    useFormat,
     useLocale,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
@@ -25,6 +24,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
+import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
 import { magnitudeWriter } from '@/lib/magnitude';
 import { readComposition, type Reading, type UnitSymbols } from '@/lib/rm';
@@ -47,16 +47,11 @@ function Nearby({
     nearby,
 }: Readonly<{ ehrId: string; current: string; nearby: Part<CompositionRow[]> }>) {
     const t = useViewerMessages().composition;
-    const { moment } = useFormat();
-    const locale = useLocale();
+    const { written, month: monthOf } = useRecorded();
     if (nearby.state === 'failed') return <FailureNote failure={nearby.failure} />;
     const months = new Map<string, CompositionRow[]>();
     for (const row of nearby.value) {
-        const month = row.start
-            ? new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
-                  new Date(row.start),
-              )
-            : '';
+        const month = row.start ? monthOf(row.start) : '';
         months.set(month, [...(months.get(month) ?? []), row]);
     }
     return (
@@ -79,7 +74,7 @@ function Nearby({
                             >
                                 <span>{row.name ?? t.unnamed}</span>
                                 <span className="text-muted-foreground text-xs">
-                                    {[row.start ? moment(row.start) : null, row.composer].filter(Boolean).join(' · ')}
+                                    {[row.start ? written(row.start) : null, row.composer].filter(Boolean).join(' · ')}
                                 </span>
                             </Link>
                         ) : null,
@@ -93,13 +88,13 @@ function Nearby({
 /** The Reading tab: the context, each entry with its values, and the template and archetypes. */
 function ReadingView({ reading }: Readonly<{ reading: Reading }>) {
     const t = useViewerMessages().composition;
-    const { moment } = useFormat();
+    const { written } = useRecorded();
     const { facts } = reading;
     const context = [
         { id: 'setting', label: t.setting, value: facts.setting },
         { id: 'facility', label: t.facility, value: facts.facility },
         { id: 'composer', label: t.composer, value: facts.composer },
-        { id: 'start', label: t.start, value: facts.start ? moment(facts.start) : null },
+        { id: 'start', label: t.start, value: facts.start ? written(facts.start) : null },
         { id: 'language', label: t.language, value: facts.language },
     ].filter((item): item is { id: string; label: string; value: string } => item.value !== null);
     return (
@@ -194,7 +189,7 @@ export default function RecordComposition({
     now: string;
 }>) {
     const t = useViewerMessages().composition;
-    const { moment } = useFormat();
+    const { written } = useRecorded();
     const write = magnitudeWriter(useLocale());
     const shown = composition.state === 'read' ? composition.value : null;
     const reading = shown?.document ? readComposition(shown.document, units, write) : null;
@@ -202,7 +197,7 @@ export default function RecordComposition({
     const line = [
         reading?.facts.template ? fill(t.templateLine, { template: reading.facts.template }) : null,
         reading?.facts.category,
-        reading?.facts.start ? moment(reading.facts.start) : null,
+        reading?.facts.start ? written(reading.facts.start) : null,
         shown?.number && latest ? fill(t.versionOf, { number: shown.number, latest }) : null,
     ].filter(Boolean);
     return (

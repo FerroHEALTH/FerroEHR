@@ -1192,6 +1192,7 @@ probes_hospital() {
   hospital_ehr_launch
   hospital_viewer_records
   hospital_viewer_values
+  hospital_viewer_times
   hospital_viewer_extensions
   hospital_log
   hospital_pixm
@@ -1812,6 +1813,46 @@ h_viewer_result() {
   local name="$1"
   jq -r --arg n "$name" '.props.results.value[] | select(.name == $n) | "\(.bound) \(.value | if . then tonumber + 0 else . end) \(.units) \(.text) \(.precision)"' \
     <<<"$H_BODY" 2>/dev/null
+}
+
+# A recorded time in each form openEHR takes (#8217, BASE foundation_types
+# Iso8601_date_time): a month alone, an hour without its minutes, a decimal
+# comma and an offset without minutes. The CDR stores and orders them, and the
+# results page opens with each as it was recorded.
+hospital_viewer_times() {
+  probe "P-HOSP-VIEWER-TIMES" "$PROBE_WORKING" "server" "#8217" \
+    "the CDR orders partial times and unusual forms of a time, and the viewer's results page opens with them"
+  local ehr lab time at=0 times newest
+  # Newest first, a partial time by its lowest moment.
+  times=("2026-12-18T10" "2026-12-17T10:42:00,5+01:00" "2026-12-16T10:42:00+01" "2026-05")
+  newest="${times[*]}"
+  ehr="$(hv ehr_objecting)"
+  h_call 1 admin POST /definition/template/adl1.4 @crates/openehr-its/tests/fixtures/sdk/laborbefund.opt "" application/xml
+  [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template Laborbefund"
+  lab="$(h_example Laborbefund | jq -c '
+    .content[].data.events[].data.items |= [.[]
+      | if .archetype_node_id == "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1" then .items |= map(
+          if .archetype_node_id == "at0024" then .value = {_type:"DV_TEXT",value:"Synthetic time"}
+          elif .archetype_node_id == "at0001" then del(.null_flavour) | .value = {_type:"DV_QUANTITY",magnitude:5,units:"mg/L"}
+          else . end)
+        else . end]')"
+  for time in "${times[@]}"; do
+    at=$((at + 1))
+    h_commit_values "c_time_$at" "$ehr" "$(jq -c --arg t "$time" '.content[].data.events[].time.value = $t' <<<"$lab")"
+  done
+
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr/results"
+  assert_eq "200 Record/Results" "$H_CODE $(h_viewer_prop .component)" "the results page"
+  assert_eq "$newest" "$(h_viewer_prop '[.props.results.value[] | select(.name == "Synthetic time") | .time] | join(" ")')" \
+    "the times as they were recorded, newest first"
+  echo "      the CDR orders a month, an hour, a decimal comma and a short offset, and the page opens with them"
+  h_viewer_leave
+  probe_done
 }
 
 # The recorded values on the viewer's record pages (#8171): a result below its
