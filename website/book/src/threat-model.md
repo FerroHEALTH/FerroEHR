@@ -337,9 +337,11 @@ node authentication.
 
 ### B8: The supply chain
 
-**Control.** Releases are built by a reusable workflow that satisfies SLSA v1.0
-Build L3, signed through Sigstore with a signer identity a consumer can pin,
-carrying a CycloneDX dependency SBOM, a SPDX repository SBOM, in-toto
+**Control.** Releases are built by a reusable workflow that satisfies SLSA v1.2
+Build L3 (for the container images that covers the assembly and the signature,
+not yet the compile of the binaries inside them:
+[what level each artifact reaches](verifying-releases.md#what-slsa-level-each-artifact-reaches)),
+signed through Sigstore with a signer identity a consumer can pin, carrying a CycloneDX dependency SBOM, a SPDX repository SBOM, in-toto
 provenance and a plain `sha256sum`; the verification procedure is
 [Verifying releases](verifying-releases.md). The release is created as a draft
 and only published once its full asset set is present, because a published
