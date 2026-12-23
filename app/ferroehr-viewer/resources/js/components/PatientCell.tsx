@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { dateWriter, useLocale, utcDay } from '@ferrohealth/ui';
-import { usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 
 import { useViewerMessages } from '@/lang';
+import { recordHref } from '@/lib/ehr';
 
 /** The patient a record names, as the patient list answers it (`views::audit::Subject`). */
 export type Subject =
@@ -16,8 +17,11 @@ export type Subject =
     | { state: 'unlisted' }
     | { state: 'unread' };
 
-/** A patient in a table's cell: the name over the sex, the date of birth and the masked subject id. */
-export function PatientCell({ subject }: Readonly<{ subject: Subject }>) {
+/**
+ * A patient in a table's cell: the name over the sex, the date of birth and the masked subject id.
+ * The name links to the patient's record when `ehrId` names it.
+ */
+export function PatientCell({ subject, ehrId }: Readonly<{ subject: Subject; ehrId?: string | null }>) {
     const t = useViewerMessages().audit;
     const locale = useLocale();
     const { preferences } = usePage().props;
@@ -37,9 +41,16 @@ export function PatientCell({ subject }: Readonly<{ subject: Subject }>) {
                 birthDate ? born.date(utcDay(birthDate)) : null,
                 subjectLast ? `•••• ${subjectLast}` : null,
             ].filter(Boolean);
+            const shown = name ?? t.noCard;
             return (
                 <span className="flex flex-col">
-                    <span className="font-medium">{name ?? t.noCard}</span>
+                    {ehrId ? (
+                        <Link href={recordHref(ehrId)} className="w-fit font-medium hover:underline">
+                            {shown}
+                        </Link>
+                    ) : (
+                        <span className="font-medium">{shown}</span>
+                    )}
                     {line.length > 0 ? <span className="text-muted-foreground text-xs">{line.join(' · ')}</span> : null}
                 </span>
             );
