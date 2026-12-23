@@ -86,6 +86,8 @@ mod retention;
 #[cfg(test)]
 mod sandbox;
 #[cfg(test)]
+mod server;
+#[cfg(test)]
 mod sign_in;
 #[cfg(test)]
 mod status;

@@ -186,7 +186,7 @@ async fn a_criterion_out_of_its_range_is_refused_before_the_cdr_is_asked() {
             "criteria.0.code",
         ),
         (
-            r#"{"kind":"result","analyte":"CRP","above":"lots","unit":"mg/L","days":30}"#,
+            r#"{"kind":"result","analyte":"CRP","above":" ","unit":"mg/L","days":30}"#,
             "criteria.0.above",
         ),
         (
@@ -198,6 +198,50 @@ async fn a_criterion_out_of_its_range_is_refused_before_the_cdr_is_asked() {
         count(&viewer, &session, &format!("[{criterion}]"))
             .await
             .assert_invalid_messages(&[(field, "invalid")]);
+    }
+}
+
+/// The value a result is above is typed and shown as the person's language
+/// writes it, and the AQL keeps the point.
+#[tokio::test]
+async fn a_dutch_cohort_reads_and_shows_a_decimal_comma() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(body_string_contains(r#""r1_above":7.5"#))
+        .respond_with(counted(42))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .respond_with(counted(1284))
+        .mount(&viewer.cdr)
+        .await;
+    let post = async |above: &str| {
+        viewer
+            .app
+            .post("/queries/cohort")
+            .header("referer", "http://localhost/queries/cohort")
+            .header("accept-language", "nl")
+            .header("content-type", "application/json")
+            .header("accept", "application/json")
+            .body(format!(
+                r#"{{"criteria":[{{"kind":"result","analyte":"CRP","above":"{above}","unit":"mg/L","days":30}}]}}"#
+            ))
+            .cookie(SESSION_COOKIE, &session)
+            .await
+    };
+    let page = post("7,5").await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("criteria.0.above", "7,5")
+        .equals("steps.0.value.n", 42);
+    for above in ["7.5", "1.234,5", "lots"] {
+        post(above)
+            .await
+            .assert_invalid_messages(&[("criteria.0.above", "decimal")]);
     }
 }
 
