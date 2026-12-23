@@ -92,10 +92,6 @@ services:
     environment:
       # The access policy requires a purpose of use for every access.
       FERROEHR_VIEWER__CDR__PURPOSE_OF_USE: TREAT
-      # What an administrator does in the viewer: the ADMIN API and the archetypes.
-      # FerroSMART grants each only to a role that holds it (hs_config).
-      FERROEHR_VIEWER__OIDC__SCOPES__4: user/template-*.cruds
-      FERROEHR_VIEWER__OIDC__SCOPES__5: __ferroehr.platform
       FERROEHR_VIEWER__LAUNCH__RESOURCE: $HS_BASE
       FERROEHR_VIEWER__LAUNCH__APP__0__NAME: Hospital app
       FERROEHR_VIEWER__LAUNCH__APP__0__CLIENT_ID: $HS_APP
