@@ -18,6 +18,7 @@ use ferrohealth_secret::secret::Secret;
 use ferrohealth_session::clock::ManualClock;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::SessionSection;
+use ferrohealth_smart::jws::algorithm::Algorithm;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
@@ -308,6 +309,42 @@ impl Viewer {
                 ..SessionSection::default()
             },
         };
+        Self::on(config, provider, cdr, away).await
+    }
+
+    /// A viewer that takes an ID Token signed with one of `algorithms` alone,
+    /// signing its user in at `provider`.
+    pub(crate) async fn verifying(
+        provider: Provider,
+        algorithms: Vec<Algorithm>,
+    ) -> Result<Self, Box<dyn Error>> {
+        let cdr = MockServer::start().await;
+        let config = Config {
+            cdr: app::config::Cdr {
+                base_url: format!("{}/ferroehr/rest/", cdr.uri()),
+                ..app::config::Cdr::default()
+            },
+            oidc: Some(OidcSection {
+                algorithms: Some(algorithms),
+                ..provider.section()
+            }),
+            session: SessionSection {
+                secure_cookie: false,
+                ..SessionSection::default()
+            },
+            ..Config::default()
+        };
+        Self::on(config, provider, cdr, None).await
+    }
+
+    /// The viewer of `config`, its CDR answering what every record page asks
+    /// first.
+    async fn on(
+        config: Config,
+        provider: Provider,
+        cdr: MockServer,
+        away: Option<Away>,
+    ) -> Result<Self, Box<dyn Error>> {
         // NOTE: RM 1.2.0 EHR_STATUS.is_queryable and ITS-REST 1.1.0 docs/query/Request.md: a CDR
         // reads a query that names no EHR as one over the population, so a stub that answered it
         // would hide a record drawn as empty.
