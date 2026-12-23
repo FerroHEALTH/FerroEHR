@@ -62,8 +62,10 @@ function Levels({ loggers }: Readonly<{ loggers: Loggers }>) {
                                     <code className="font-mono text-xs">{directive.module}</code>
                                 )}
                             </TableCell>
-                            <TableCell className="font-mono text-xs uppercase">{directive.level}</TableCell>
-                            <TableCell>
+                            <TableCell oneLine className="font-mono text-xs uppercase">
+                                {directive.level}
+                            </TableCell>
+                            <TableCell oneLine>
                                 <StatusBadge tone={configured ? 'neutral' : 'warn'}>
                                     {configured ? t.configured : t.changed}
                                 </StatusBadge>

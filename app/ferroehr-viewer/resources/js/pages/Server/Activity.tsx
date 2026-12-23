@@ -120,10 +120,10 @@ export default function Activity(props: Readonly<Props>) {
                                             <TableCell>
                                                 <code className="font-mono text-xs">{pool.name}</code>
                                             </TableCell>
-                                            <TableCell className="text-right tabular-nums">
+                                            <TableCell oneLine className="text-right tabular-nums">
                                                 {number(pool.inUse)}
                                             </TableCell>
-                                            <TableCell className="text-right tabular-nums">
+                                            <TableCell oneLine className="text-right tabular-nums">
                                                 {number(pool.idle)}
                                             </TableCell>
                                         </TableRow>

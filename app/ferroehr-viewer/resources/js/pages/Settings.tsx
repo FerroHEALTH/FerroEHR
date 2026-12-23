@@ -46,6 +46,8 @@ function FromFile() {
  */
 export default function Settings({ sections }: Readonly<Props>) {
     const t = useViewerMessages().settings;
+    /** What stands where a setting has no value, or an empty one. */
+    const absent = (value: string | null) => (value === null ? t.unset : t.empty);
     return (
         <>
             <Head title={t.title} />
@@ -93,22 +95,23 @@ export default function Settings({ sections }: Readonly<Props>) {
                                                         under={[
                                                             {
                                                                 label: t.value,
-                                                                value:
-                                                                    entry.value === null ? (
-                                                                        t.unset
-                                                                    ) : (
-                                                                        <code>{entry.value}</code>
-                                                                    ),
+                                                                value: entry.value ? (
+                                                                    <code>{entry.value}</code>
+                                                                ) : (
+                                                                    absent(entry.value)
+                                                                ),
                                                             },
                                                         ]}
                                                     >
                                                         <code className="font-mono text-xs">{entry.key}</code>
                                                     </TableCell>
                                                     <TableCell phone="under" className="[overflow-wrap:anywhere]">
-                                                        {entry.value === null ? (
-                                                            <span className="text-muted-foreground">{t.unset}</span>
-                                                        ) : (
+                                                        {entry.value ? (
                                                             <code className="font-mono text-xs">{entry.value}</code>
+                                                        ) : (
+                                                            <span className="text-muted-foreground">
+                                                                {absent(entry.value)}
+                                                            </span>
                                                         )}
                                                     </TableCell>
                                                     <TableCell className="text-right">

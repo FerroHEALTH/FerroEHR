@@ -12,6 +12,7 @@ export const settings = {
     key: 'Setting',
     value: 'Value',
     unset: 'Not set',
+    empty: 'Empty',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

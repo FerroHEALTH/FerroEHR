@@ -14,6 +14,7 @@ export const settings: typeof en.settings = {
     key: 'Instelling',
     value: 'Waarde',
     unset: 'Niet ingesteld',
+    empty: 'Leeg',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */
