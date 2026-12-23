@@ -344,6 +344,8 @@ impl StoredTemplate {
 /// read keeps from them. A refusal that rests on anything else, such as the
 /// controller's marking, which they are not shown, leaves it out.
 const fn told_of(outcome: Outcome) -> bool {
+    // NOTE: our own design (#8158), the first rule that refuses decides, so a composition both a
+    // directive and the marking keep from the gate-keeper counts, as they read that directive.
     match outcome {
         Outcome::Admit => true,
         Outcome::Absent(code) | Outcome::Refused(code) => matches!(
