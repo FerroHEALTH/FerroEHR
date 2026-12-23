@@ -530,6 +530,34 @@ pub async fn require_ehr<'e>(
     }
 }
 
+/// [`require_ehr`] of an EHR whose data the call processes.
+///
+/// A whole EHR under a restriction of processing refuses it, since GDPR Art. 18(2) leaves storage
+/// as the only processing (`docs/law/eu/gdpr/text.html`). No openEHR spec
+/// governs restriction: our own design/extension.
+///
+/// # Errors
+/// As [`require_ehr`]; [`ServiceError::Restricted`] for a restricted EHR.
+pub async fn require_processable_ehr<'e>(
+    executor: impl PgExecutor<'e>,
+    ehr_id: EhrId,
+) -> Result<(), ServiceError> {
+    let restricted: Option<bool> =
+        sqlx::query_scalar("SELECT restricted_at IS NOT NULL FROM ehr WHERE id = $1")
+            .bind(ehr_id)
+            .fetch_optional(executor)
+            .await
+            .map_err(StorageError::from)?;
+    match restricted {
+        Some(false) => Ok(()),
+        Some(true) => Err(ServiceError::restricted(&format!("EHR {ehr_id}"))),
+        None => Err(ServiceError::not_found(
+            Missing::Ehr,
+            format!("EHR {ehr_id}"),
+        )),
+    }
+}
+
 /// The EHR whose promoted subject id is `subject_id`, in any namespace, or
 /// `None`.
 ///
