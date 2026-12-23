@@ -178,6 +178,11 @@ function useNav(url: string): NavGroup[] {
                     defaultOpen: within(url, '/access-policy'),
                     items: [
                         {
+                            title: t.policy,
+                            href: '/access-policy',
+                            isActive: url.split('?')[0] === '/access-policy',
+                        },
+                        {
                             title: t.grants,
                             href: '/access-policy/grants',
                             isActive: within(url, '/access-policy/grants'),
