@@ -75,6 +75,36 @@ pub enum CommitAudit {
     Attestation,
 }
 
+/// `commit_audit_facts` — the facts of every commit audit, which the
+/// `commit_audit` view reads with their shared part.
+#[derive(Debug, Clone, Copy, sea_query::Iden)]
+pub enum CommitAuditFacts {
+    /// The `commit_audit_facts` table itself.
+    #[iden = "commit_audit_facts"]
+    Table,
+    /// `id` — the audit row id (a uuidv7).
+    Id,
+    /// `shared` — the `commit_audit_shared` row of the audit.
+    Shared,
+    /// `committer` — the canonical `PARTY_PROXY` of a committer in a patient
+    /// context, as JSONB, when the shared part holds none.
+    Committer,
+}
+
+/// `commit_audit_shared` — the parts of commit audits that name no record
+/// subject, one row for each distinct content.
+#[derive(Debug, Clone, Copy, sea_query::Iden)]
+pub enum CommitAuditShared {
+    /// The `commit_audit_shared` table itself.
+    #[iden = "commit_audit_shared"]
+    Table,
+    /// `id` — the row id.
+    Id,
+    /// `committer` — the canonical `PARTY_PROXY` of a committer outside a
+    /// patient context, as JSONB.
+    Committer,
+}
+
 /// `vo_attestation` — the `ATTESTATION`s of a version, at committal and
 /// after it (RM common master06 §Attestation).
 #[derive(Debug, Clone, Copy, sea_query::Iden)]

@@ -28,6 +28,7 @@ mod attestation;
 mod care;
 mod caseload;
 mod coerce;
+mod committed_by;
 mod compact;
 pub mod composition_reads;
 mod condition;

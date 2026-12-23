@@ -717,7 +717,7 @@ pub(super) fn text_leaf(steps: &[FragmentStep]) -> Option<TextLeaf> {
 /// `element`s and read through an initplan, so a custom plan sees the set no
 /// better than the generic plan does and the statement settles on the
 /// generic one (`PostgreSQL` docs, `PREPARE`, "Notes"; #6544).
-fn in_hidden_set<'a>(
+pub(super) fn in_hidden_set<'a>(
     value: Expr,
     members: impl Iterator<Item = &'a str>,
     element: SetElement,
@@ -735,7 +735,7 @@ fn in_hidden_set<'a>(
 
 /// The element type the members of a hidden set are bound as.
 #[derive(Debug, Clone, Copy)]
-enum SetElement {
+pub(super) enum SetElement {
     Text,
     Numeric,
 }
