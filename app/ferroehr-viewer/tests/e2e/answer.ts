@@ -38,6 +38,8 @@ export type Reply = { status?: number; type?: string; headers?: Record<string, s
 export type Answer = {
     /** The request in words, for the message when two files answer it. */
     asks: string;
+    /** The method and the path it answers, which `served.test.ts` holds against what the CDR serves. */
+    address: { method: string; path: string | RegExp };
     /** What the path captured when this answers `asked`, or null when it does not. */
     takes: (asked: Asked) => string[] | null;
     reply: Reply | ((asked: Asked) => Reply);
@@ -70,6 +72,7 @@ export const done: Reply = { status: 204 };
 function on(method: string, path: string | RegExp, reply: Answer['reply']): Answer {
     return {
         asks: `${method} ${String(path)}`,
+        address: { method, path },
         takes: (asked) => {
             if (asked.method !== method) return null;
             if (typeof path === 'string') return asked.below === path ? [] : null;
@@ -90,7 +93,12 @@ export const remove = (path: string | RegExp, reply: Answer['reply']) => on('DEL
  * since two files that keep one query are a failure.
  */
 export function aql(asks: string, when: (q: string) => boolean, reply: Answer['reply']): Answer {
-    return { asks: `the query ${asks}`, takes: (asked) => (asked.aql && when(asked.aql.q) ? [] : null), reply };
+    return {
+        asks: `the query ${asks}`,
+        address: { method: 'POST', path: 'openehr/v1/query/aql' },
+        takes: (asked) => (asked.aql && when(asked.aql.q) ? [] : null),
+        reply,
+    };
 }
 
 /** The page files' answers, each with the file it comes from. */
