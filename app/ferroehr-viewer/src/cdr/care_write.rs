@@ -350,7 +350,7 @@ impl Cdr {
             Method::GET,
             format!(
                 "/terminology/{PARTICIPATION}/value_set/{}",
-                path_segment(set)
+                path_segment(&set)
             ),
         );
         let extract: Extract = decode(
