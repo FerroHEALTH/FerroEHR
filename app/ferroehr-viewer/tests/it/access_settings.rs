@@ -4,13 +4,18 @@
 //! A record's access settings over a `wiremock` CDR: the page reads the
 //! current `EHR_ACCESS` and its revision history from the CDR's extension
 //! routes and draws the directives of its `ACCESS_DIRECTIVE_SETTINGS`.
+#![expect(
+    clippy::disallowed_types,
+    reason = "a written settings document is asserted member by member over its canonical JSON"
+)]
 
 use laravel::testing::MakesHttpRequests as _;
 use openehr_rm::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use serde::Serialize;
-use wiremock::matchers::{header, headers, method, path};
+use serde_json::json;
+use wiremock::matchers::{body_string_contains, header, headers, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
@@ -194,6 +199,8 @@ struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
     until: Option<&'static str>,
     emergency: bool,
+    #[serde(flatten)]
+    scope: serde_json::Value,
 }
 
 /// The edit form's post.
@@ -214,6 +221,7 @@ fn kept(kept: usize, name: &'static str, emergency: bool) -> Row {
         from: None,
         until: None,
         emergency,
+        scope: json!({}),
     }
 }
 
@@ -227,6 +235,7 @@ fn added(kind: &'static str, effect: &'static str) -> Row {
         from: None,
         until: None,
         emergency: false,
+        scope: json!({}),
     }
 }
 
@@ -493,4 +502,229 @@ async fn settings_of_another_scheme_are_not_edited() {
     put(&viewer, &session, &edit)
         .await
         .assert_invalid_messages(&[("scheme", "other")]);
+}
+
+/// The composition the record holds, as the query lists it.
+const NOTE: &str = "0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f80";
+
+/// Mounts the record's compositions, its kinds of document with their
+/// counts, the CDR's templates and the name of the GP.
+async fn serve_choices(viewer: &Viewer) {
+    let row = |columns: serde_json::Value| {
+        ResponseTemplate::new(200).set_body_json(json!({ "rows": columns }))
+    };
+    for (query, rows) in [
+        (
+            "SELECT c/uid/value, c/name/value",
+            json!([[
+                format!("{NOTE}::example.cdr::1"),
+                "Admission note",
+                "2026-12-16T19:32:00Z"
+            ]]),
+        ),
+        (
+            "SELECT DISTINCT c/archetype_details",
+            json!([["Example vital signs.v1"]]),
+        ),
+        ("AND c/archetype_details/template_id/value", json!([[3]])),
+    ] {
+        Mock::given(method("POST"))
+            .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+            .and(body_string_contains(query))
+            .respond_with(row(rows))
+            .with_priority(1)
+            .mount(&viewer.cdr)
+            .await;
+    }
+    for (adl, name) in [
+        ("adl1.4", "templates-adl1.4.json"),
+        ("adl2", "templates-adl2.json"),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/ferroehr/rest/openehr/v1/definition/template/{adl}"
+            )))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_raw(fixture(name).expect("a fixture"), "application/json"),
+            )
+            .mount(&viewer.cdr)
+            .await;
+    }
+}
+
+/// The directives of the `EHR_ACCESS` the viewer put.
+async fn sent(viewer: &Viewer) -> Vec<serde_json::Value> {
+    let received = viewer.cdr.received_requests().await.unwrap_or_default();
+    let put = received
+        .iter()
+        .find(|request| request.method.as_str() == "PUT")
+        .expect("the PUT");
+    let access: serde_json::Value = serde_json::from_slice(&put.body).expect("JSON");
+    access["settings"]["directives"]
+        .as_array()
+        .cloned()
+        .expect("directives")
+}
+
+#[tokio::test]
+async fn the_edit_page_offers_documents_and_kinds_with_what_they_cover_now() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    serve_choices(&viewer).await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/access/edit"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("documents.value.0.voId", NOTE)
+        .equals("documents.value.0.name", "Admission note")
+        .equals("kinds.value.0.id", "Example vital signs.v1")
+        .equals("kinds.value.0.held", 3)
+        .equals("kinds.value.1.held", 0);
+}
+
+#[tokio::test]
+async fn a_kind_of_document_is_hidden_from_everyone_except_the_gp() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    serve_choices(&viewer).await;
+    Mock::given(method("PUT"))
+        .and(path(access_path()))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let gp = json!({ "uid": "4a1c7e52-0b3d-4f6a-9c2e-1d8b5a7f3e01", "kind": "PERSON" });
+    let mut hidden = added("restriction", "deny");
+    hidden.emergency = true;
+    hidden.scope =
+        json!({ "covers": "kinds", "kinds": ["Example vital signs.v1"], "except": [gp] });
+    let mut note = added("restriction", "deny");
+    note.scope = json!({ "covers": "documents", "documents": [NOTE], "names": [gp] });
+    let edit = Edit {
+        version: VERSION,
+        directives: vec![kept(0, "Mental health notes hidden", true), hidden, note],
+        reason: "Patient asked",
+    };
+    put(&viewer, &session, &edit)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/access"));
+    let sent = sent(&viewer).await;
+    assert_eq!(3, sent.len());
+    assert_eq!(
+        json!(["Example vital signs.v1"]),
+        sent[1]["data"][0]["templates"]
+    );
+    assert_eq!(serde_json::Value::Null, sent[1]["applies_to"]);
+    assert_eq!(
+        "permit",
+        sent[1]["exceptions"][0]["effect"]["defining_code"]["code_string"]
+    );
+    assert_eq!(
+        gp["uid"],
+        sent[1]["exceptions"][0]["applies_to"][0]["party"]["id"]["value"]
+    );
+    assert_eq!(json!(true), sent[1]["emergency_override"]);
+    assert_eq!(NOTE, sent[2]["data"][0]["objects"][0]["id"]["value"]);
+    assert_eq!(gp["uid"], sent[2]["applies_to"][0]["party"]["id"]["value"]);
+}
+
+#[tokio::test]
+async fn a_choice_the_cdr_does_not_hold_is_refused_before_the_write() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    serve_choices(&viewer).await;
+    for (scope, message) in [
+        (
+            json!({ "covers": "kinds", "kinds": ["mental health"] }),
+            "gone",
+        ),
+        (json!({ "covers": "documents", "documents": [EHR] }), "gone"),
+        (json!({ "covers": "kinds", "kinds": [] }), "covers"),
+        (json!({ "covers": "categories" }), "covers"),
+        (
+            json!({ "names": [{ "uid": NOTE, "kind": "ROLE" }] }),
+            "party",
+        ),
+    ] {
+        let mut row = added("restriction", "deny");
+        row.scope = scope;
+        let edit = Edit {
+            version: VERSION,
+            directives: vec![row],
+            reason: "Patient asked",
+        };
+        put(&viewer, &session, &edit)
+            .await
+            .assert_invalid_messages(&[("directives", message)]);
+    }
+    let received = viewer.cdr.received_requests().await.unwrap_or_default();
+    assert!(received.iter().all(|one| one.method.as_str() != "PUT"));
+}
+
+#[tokio::test]
+async fn a_stored_exception_and_its_period_are_drawn() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_access(&viewer).await;
+    serve_choices(&viewer).await;
+    let term = |code: &str, terminology: &str| {
+        json!({ "_type": "DV_CODED_TEXT", "value": code, "defining_code": { "_type": "CODE_PHRASE",
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology }, "code_string": code } })
+    };
+    let settings = json!({
+        "_type": "ACCESS_DIRECTIVE_SETTINGS",
+        "default_access": term("open", "openehr_access"),
+        "directives": [{
+            "_type": "ACCESS_DIRECTIVE", "archetype_node_id": "at0001",
+            "name": { "_type": "DV_TEXT", "value": "Hidden, except from Dr. Smit" },
+            "kind": term("restriction", "openehr_access"),
+            "effect": term("deny", "HL7_ConsentProvisionType"),
+            "data": [{ "_type": "ACCESS_DATA_SCOPE",
+                "objects": [{ "_type": "OBJECT_REF", "namespace": "local", "type": "VERSIONED_COMPOSITION",
+                    "id": { "_type": "HIER_OBJECT_ID", "value": NOTE } }],
+                "recorded": { "_type": "DV_INTERVAL", "lower": { "_type": "DV_DATE_TIME", "value": "2026-12-01T00:00:00Z" },
+                    "lower_unbounded": false, "upper_unbounded": true, "lower_included": true, "upper_included": false } }],
+            "exceptions": [{ "_type": "ACCESS_DIRECTIVE", "archetype_node_id": "at0001",
+                "name": { "_type": "DV_TEXT", "value": "Dr. Smit" },
+                "kind": term("consent", "openehr_access"),
+                "effect": term("permit", "HL7_ConsentProvisionType"),
+                "applies_to": [{ "_type": "ACCESS_ACTOR_SCOPE", "party": { "_type": "PARTY_REF",
+                    "namespace": "demographic", "type": "PERSON",
+                    "id": { "_type": "HIER_OBJECT_ID", "value": "4a1c7e52-0b3d-4f6a-9c2e-1d8b5a7f3e01" } } }],
+                "emergency_override": false }],
+            "emergency_override": true
+        }]
+    });
+    Mock::given(method("GET"))
+        .and(path(access_path()))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(access_with(&settings.to_string()), "application/json"),
+        )
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/access"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("settings.value.directives.0.covers.0.0.kind", "objects")
+        .equals(
+            "settings.value.directives.0.covers.0.0.values.0",
+            "Admission note",
+        )
+        .equals("settings.value.directives.0.covers.0.1.kind", "recorded")
+        .equals(
+            "settings.value.directives.0.except.0.names.0.0.kind",
+            "party",
+        );
 }

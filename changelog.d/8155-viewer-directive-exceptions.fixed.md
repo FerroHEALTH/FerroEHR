@@ -1,0 +1,1 @@
+- The viewer's Access tab shows whom a stored directive leaves out, the storage period and the operations it is limited to, and names the parties and documents it covers. A directive that hid data "except from Dr. Smit" looked as if it hid it from everyone.

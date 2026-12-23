@@ -32,7 +32,7 @@ export const answers: Answer[] = [
     ),
     aql(
         'of the count of a record',
-        (q) => q.startsWith('SELECT COUNT(c/uid/value)') && q.includes('$ehr_id'),
+        (q) => q.startsWith('SELECT COUNT(c/uid/value)') && q.includes('$ehr_id') && !/ = \$template\b/.test(q),
         ({ aql: query }) => {
             const { set, narrowed } = kept(query?.parameters ?? {});
             return narrowed

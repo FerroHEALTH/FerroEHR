@@ -9,18 +9,25 @@
 //! `ACCESS_DIRECTIVE_SETTINGS` (the `access_directives` scheme). Settings of
 //! another scheme are named by their scheme and not read.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use openehr_base::serde_support::OpenSubtype;
+use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
+use openehr_base::v1_3::base_types::identification::object_ref::ObjectRef;
+use openehr_its::rest::generated::definition::TemplateMetadata;
 use openehr_rm::draft::access_control::access_control::access_actor_scope::AccessActorScope;
 use openehr_rm::draft::access_control::access_control::access_data_scope::AccessDataScope;
 use openehr_rm::draft::access_control::access_control::access_directive::AccessDirective;
 use openehr_rm::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings;
+use openehr_rm::v1_2::data_types::quantity::date_time::dv_date_time::DvDateTime;
+use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use serde::Serialize;
 
 use crate::cdr::composition::VersionUid;
+use crate::cdr::parties::{id_text, object_id};
 
 /// The scheme name of the access directive settings
 /// (`EHR_ACCESS.scheme()`).
@@ -31,8 +38,22 @@ pub const ACCESS_DIRECTIVES: &str = "ACCESS_DIRECTIVE_SETTINGS";
 pub struct Facet {
     /// The attribute, by its model name (`templates`, `care_roles`, ...).
     pub kind: &'static str,
-    /// Its values in words: a term's text, an identifier, a count.
+    /// Its values in words: a term's text, an identifier, a name. A party the
+    /// user may not read has none, and `unnamed` counts the documents they
+    /// may not read. `recorded` holds two instants, the start and the end, each
+    /// empty where it is open.
     pub values: Vec<String>,
+}
+
+/// Whom a directive leaves out, and of what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Exception {
+    /// The data left out; empty leaves out all the directive covers.
+    pub covers: Vec<Vec<Facet>>,
+    /// The callers left out; empty leaves out everyone.
+    pub names: Vec<Vec<Facet>>,
+    /// The purposes of use left out, by their text.
+    pub purposes: Vec<String>,
 }
 
 /// One directive as the page draws it.
@@ -51,6 +72,10 @@ pub struct Directive {
     /// The callers it names, one list of facets per actor scope; empty
     /// names every caller the kind binds.
     pub names: Vec<Vec<Facet>>,
+    /// Whom it leaves out.
+    pub except: Vec<Exception>,
+    /// The operations it applies to, by their code; empty applies to every one.
+    pub operations: Vec<String>,
     /// The purposes of use it applies to, by their text.
     pub purposes: Vec<String>,
     /// The start of its period, an ISO 8601 date-time.
@@ -111,9 +136,55 @@ fn texts(list: Option<&openehr_base::containers::NonEmptyVec<DvCodedText>>) -> V
     list.map_or_default(|list| list.iter().map(|term| term.value.clone()).collect())
 }
 
+/// The names of what settings name, by versioned object.
+type Names = BTreeMap<String, String>;
+
+/// The versioned object `reference` names.
+fn object(reference: &ObjectRef) -> &str {
+    match reference {
+        ObjectRef::ObjectRef(reference) => versioned(&reference.id),
+        ObjectRef::AccessGroupRef(reference) => versioned(&reference.id),
+        ObjectRef::PartyRef(reference) => versioned(&reference.id),
+        ObjectRef::LocatableRef(reference) => object_id(reference.id.value()),
+    }
+}
+
+/// The versioned object `id` is of.
+fn versioned(id: &ObjectId) -> &str {
+    object_id(id_text(id))
+}
+
+/// The documents `objects` name: a facet of the names, and one with the
+/// count of those without one.
+fn documents(objects: &[ObjectRef], names: &Names) -> [Option<Facet>; 2] {
+    let named: Vec<String> = objects
+        .iter()
+        .filter_map(|reference| names.get(object(reference)).cloned())
+        .collect();
+    let unnamed = objects.len().saturating_sub(named.len());
+    [
+        facet("objects", named),
+        (unnamed > 0).then(|| Facet {
+            kind: "unnamed",
+            values: vec![unnamed.to_string()],
+        }),
+    ]
+}
+
+/// The start and the end of `interval`, each empty where it is open.
+fn span(interval: &DvInterval<DvDateTime>) -> Vec<String> {
+    let bound = |open: bool, at: Option<&DvDateTime>| {
+        at.filter(|_| !open).map_or_default(|at| at.value.clone())
+    };
+    vec![
+        bound(interval.lower_unbounded, interval.lower.as_ref()),
+        bound(interval.upper_unbounded, interval.upper.as_ref()),
+    ]
+}
+
 /// The facets of a data scope.
-fn data(scope: &AccessDataScope) -> Vec<Facet> {
-    let objects = scope.objects.as_ref().map_or(0, |objects| objects.len());
+fn data(scope: &AccessDataScope, names: &Names) -> Vec<Facet> {
+    let [named, unnamed] = documents(scope.objects.as_deref().unwrap_or_default(), names);
     [
         facet(
             "templates",
@@ -132,14 +203,8 @@ fn data(scope: &AccessDataScope) -> Vec<Facet> {
         facet("categories", texts(scope.categories.as_ref())),
         facet("sensitivities", texts(scope.sensitivities.as_ref())),
         facet("confidentialities", texts(scope.confidentialities.as_ref())),
-        facet(
-            "objects",
-            if objects == 0 {
-                Vec::new()
-            } else {
-                vec![objects.to_string()]
-            },
-        ),
+        named,
+        unnamed,
         facet(
             "episodes",
             scope
@@ -147,23 +212,33 @@ fn data(scope: &AccessDataScope) -> Vec<Facet> {
                 .as_ref()
                 .map_or_default(|list| list.iter().map(|episode| episode.id.clone()).collect()),
         ),
+        facet(
+            "origins",
+            scope
+                .origins
+                .as_ref()
+                .map_or_default(|list| list.iter().cloned().collect()),
+        ),
+        facet("recorded", scope.recorded.as_ref().map_or_default(span)),
     ]
     .into_iter()
     .flatten()
     .collect()
 }
 
-/// The facets of an actor scope; a named party is counted, never named here.
-fn actor(scope: &AccessActorScope) -> Vec<Facet> {
+/// The facets of an actor scope; a party without a name in `names` holds no
+/// value.
+fn actor(scope: &AccessActorScope, names: &Names) -> Vec<Facet> {
     let one = |term: Option<&DvCodedText>| term.map_or_default(|term| vec![term.value.clone()]);
     [
-        facet(
-            "party",
-            scope
-                .party
-                .as_ref()
-                .map_or_default(|party| vec![party.r#type.clone()]),
-        ),
+        scope.party.as_ref().map(|party| Facet {
+            kind: "party",
+            values: names
+                .get(versioned(&party.id))
+                .cloned()
+                .into_iter()
+                .collect(),
+        }),
         facet("role", one(scope.role.as_ref())),
         facet("relationship", one(scope.relationship.as_ref())),
         facet("care_roles", texts(scope.care_roles.as_ref())),
@@ -176,21 +251,47 @@ fn actor(scope: &AccessActorScope) -> Vec<Facet> {
     .collect()
 }
 
-impl From<&AccessDirective> for Directive {
-    fn from(directive: &AccessDirective) -> Self {
+/// The data and actor scopes of `directive`, in facets.
+fn scopes(directive: &AccessDirective, names: &Names) -> (Vec<Vec<Facet>>, Vec<Vec<Facet>>) {
+    let covers = directive
+        .data
+        .as_ref()
+        .map_or_default(|scopes| scopes.iter().map(|scope| data(scope, names)).collect());
+    let callers = directive
+        .applies_to
+        .as_ref()
+        .map_or_default(|scopes| scopes.iter().map(|scope| actor(scope, names)).collect());
+    (covers, callers)
+}
+
+impl Directive {
+    /// `directive` with what it names by `names`.
+    fn of(directive: &AccessDirective, names: &Names) -> Self {
+        let (covers, callers) = scopes(directive, names);
         let validity = directive.time_validity.as_ref();
         Self {
             name: crate::views::composition::text(&directive.name).to_owned(),
             kind: code(&directive.kind),
             effect: code(&directive.effect),
-            covers: directive
-                .data
+            covers,
+            names: callers,
+            except: directive.exceptions.as_ref().map_or_default(|exceptions| {
+                exceptions
+                    .iter()
+                    .map(|exception| {
+                        let (covers, callers) = scopes(exception, names);
+                        Exception {
+                            covers,
+                            names: callers,
+                            purposes: texts(exception.purposes.as_ref()),
+                        }
+                    })
+                    .collect()
+            }),
+            operations: directive
+                .operations
                 .as_ref()
-                .map_or_default(|scopes| scopes.iter().map(data).collect()),
-            names: directive
-                .applies_to
-                .as_ref()
-                .map_or_default(|scopes| scopes.iter().map(actor).collect()),
+                .map_or_default(|list| list.iter().map(code).collect()),
             purposes: texts(directive.purposes.as_ref()),
             from: validity
                 .and_then(|validity| validity.lower.as_ref())
@@ -215,13 +316,115 @@ pub fn directive_settings(
     serde_json::from_value(serde_json::to_value(settings)?)
 }
 
+/// What settings name, by versioned object.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NamedObjects {
+    /// The parties.
+    pub parties: BTreeSet<String>,
+    /// The documents.
+    pub documents: BTreeSet<String>,
+}
+
+impl NamedObjects {
+    /// Adds what `directive` and its exceptions name.
+    fn add(&mut self, directive: &AccessDirective) {
+        for scope in directive.applies_to.iter().flat_map(|scopes| scopes.iter()) {
+            self.parties.extend(
+                scope
+                    .party
+                    .iter()
+                    .map(|party| versioned(&party.id).to_owned()),
+            );
+        }
+        for scope in directive.data.iter().flat_map(|scopes| scopes.iter()) {
+            self.documents.extend(
+                scope
+                    .objects
+                    .iter()
+                    .flat_map(|objects| objects.iter())
+                    .map(|reference| object(reference).to_owned()),
+            );
+        }
+        for exception in directive.exceptions.iter().flat_map(|list| list.iter()) {
+            self.add(exception);
+        }
+    }
+}
+
+/// What the directives of `access` name; settings of another scheme name
+/// nothing a page draws.
+///
+/// # Errors
+/// Returns the decoding error when settings that name the access directive
+/// scheme do not read as it.
+pub fn named_objects(access: &EhrAccess) -> Result<NamedObjects, serde_json::Error> {
+    let mut named = NamedObjects::default();
+    let Some(settings) = access
+        .settings
+        .as_ref()
+        .filter(|settings| settings.type_name() == ACCESS_DIRECTIVES)
+    else {
+        return Ok(named);
+    };
+    for directive in directive_settings(settings)?
+        .directives
+        .iter()
+        .flat_map(|list| list.iter())
+    {
+        named.add(directive);
+    }
+    Ok(named)
+}
+
+/// A kind of document a directive can cover, a template the CDR stores.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DocumentKind {
+    /// The template id.
+    pub id: String,
+    /// Its readable name, its concept.
+    pub name: String,
+    /// How many documents of the record it covers now, as far as the user
+    /// may read them.
+    pub held: u64,
+}
+
+impl DocumentKind {
+    /// The kinds of `templates` with their count in `held`: the kinds the
+    /// record holds first, each part by name.
+    #[must_use]
+    pub fn list(
+        templates: impl Iterator<Item = TemplateMetadata>,
+        held: &BTreeMap<String, u64>,
+    ) -> Vec<Self> {
+        let mut kinds: Vec<Self> = templates
+            .map(|template| Self {
+                held: held.get(&template.template_id).copied().unwrap_or(0),
+                id: template.template_id,
+                name: template.concept,
+            })
+            .collect();
+        kinds.sort_by(|one, other| {
+            (one.held == 0, one.name.to_lowercase(), &one.id).cmp(&(
+                other.held == 0,
+                other.name.to_lowercase(),
+                &other.id,
+            ))
+        });
+        kinds
+    }
+}
+
 impl Settings {
-    /// The settings of `access`.
+    /// The settings of `access`, each party and document it names by
+    /// `names`.
     ///
     /// # Errors
     /// Returns the decoding error when settings that name the access
     /// directive scheme do not read as it.
-    pub fn of(access: &EhrAccess) -> Result<Self, serde_json::Error> {
+    pub fn of(
+        access: &EhrAccess,
+        names: &BTreeMap<String, String>,
+    ) -> Result<Self, serde_json::Error> {
         let Some(settings) = access.settings.as_ref() else {
             return Ok(Self::Other { scheme: None });
         };
@@ -240,10 +443,11 @@ impl Settings {
             version,
             number,
             default_access: code(&read.default_access),
-            directives: read
-                .directives
-                .as_ref()
-                .map_or_default(|list| list.iter().map(Directive::from).collect()),
+            directives: read.directives.as_ref().map_or_default(|list| {
+                list.iter()
+                    .map(|directive| Directive::of(directive, names))
+                    .collect()
+            }),
         })
     }
 }

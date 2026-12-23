@@ -7,6 +7,9 @@
     ["example.admission.v2"],
     ["example.medication_order.v4"],
     ["example.imaging_report.v1"],
-    ["example.medication_list.v1"]
+    ["example.medication_list.v1"],
+    [
+      "Example vital signs.v1"
+    ]
   ]
 }

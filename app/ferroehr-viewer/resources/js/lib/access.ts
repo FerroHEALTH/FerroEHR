@@ -11,26 +11,49 @@ import type { AccessDirective, ScopeFacet } from '@/types/view';
 export function useDirectiveWords() {
     const t = useViewerMessages().access;
     const { moment } = useFormat();
+    const part = (facet: ScopeFacet) => {
+        const [first = '', last = ''] = facet.values;
+        switch (facet.kind) {
+            case 'party':
+                return first || (t.facets.party ?? '');
+            case 'unnamed':
+                return fill(t.unnamed, { count: first });
+            case 'recorded':
+                return [
+                    first ? fill(t.storedSince, { from: moment(first) }) : null,
+                    last ? fill(t.storedBefore, { until: moment(last) }) : null,
+                ]
+                    .filter((bound) => bound !== null)
+                    .join(', ');
+            default:
+                return `${t.facets[facet.kind] ?? facet.kind}: ${facet.values.join(', ')}`;
+        }
+    };
     const scopes = (list: ScopeFacet[][], empty: string) =>
-        list.length === 0
-            ? empty
-            : list
-                  .map((facets) =>
-                      facets
-                          .map((facet) =>
-                              facet.kind === 'party'
-                                  ? (t.facets.party ?? '')
-                                  : `${t.facets[facet.kind] ?? facet.kind}: ${facet.values.join(', ')}`,
-                          )
-                          .join(' · '),
-                  )
-                  .join('; ');
+        list.length === 0 ? empty : list.map((facets) => facets.map(part).join(' · ')).join('; ');
+    const purposes = (list: string[]) => (list.length > 0 ? fill(t.purposes, { purposes: list.join(', ') }) : null);
+    const except = (directive: AccessDirective) =>
+        directive.except.map((exception) =>
+            fill(t.exceptFor, {
+                who: [
+                    exception.names.length > 0 ? scopes(exception.names, '') : null,
+                    exception.covers.length > 0 ? scopes(exception.covers, '') : null,
+                    purposes(exception.purposes),
+                ]
+                    .filter((one): one is string => one !== null)
+                    .join(' · '),
+            }),
+        );
     const names = (directive: AccessDirective) =>
         [
             scopes(directive.names, t.everyone),
-            directive.purposes.length > 0 ? fill(t.purposes, { purposes: directive.purposes.join(', ') }) : null,
+            purposes(directive.purposes),
+            directive.operations.length > 0
+                ? fill(t.onlyTo, { operations: directive.operations.map((one) => t.operations[one] ?? one).join(', ') })
+                : null,
+            ...except(directive),
         ]
-            .filter((part): part is string => part !== null)
+            .filter((one): one is string => one !== null)
             .join(' · ');
     const period = (directive: Pick<AccessDirective, 'from' | 'until'>) => {
         if (directive.from === null) return directive.until === null ? t.always : moment(directive.until);

@@ -17,7 +17,7 @@
 //! access control, Reading and Writing the Settings). No directive name or
 //! note reaches a log line.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::extract::Path;
 use jiff::civil::Date;
@@ -27,25 +27,24 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_base::containers::NonEmptyVec;
 use openehr_base::serde_support::OpenSubtype;
-use openehr_base::v1_3::base_types::identification::terminology_id::TerminologyId;
 use openehr_rm::draft::access_control::access_control::access_directive::AccessDirective;
-use openehr_rm::v1_2::data_types::quantity::date_time::dv_date_time::DvDateTime;
-use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
-use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
-use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
-use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use uuid::Uuid;
 
-use crate::cdr::parties::text_of;
+use crate::cdr::access_directive::{Covers, Days, Kind, Named, NewDirective, text};
+use crate::cdr::dashboard::Adl;
+use crate::cdr::parties::{PartyKind, text_of};
 use crate::cdr::status::{MODIFICATION, audit_details};
-use crate::cdr::{Cdr, CdrError};
+use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::http::handlers::record::header;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
-use crate::views::access_settings::{ACCESS_DIRECTIVES, Settings, directive_settings};
+use crate::views::access_settings::{
+    ACCESS_DIRECTIVES, DocumentKind, Settings, directive_settings, named_objects,
+};
 use crate::views::composition::revisions;
+use crate::views::marks::Choice;
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
@@ -59,9 +58,41 @@ pub fn routes(route: &mut Router) {
     route.put("/patients/{ehr_id}/access", update);
 }
 
-/// The kinds of directive the form adds, the `access directive kind` codes
-/// of a directive of an EHR (draft access control, `ACCESS_DIRECTIVE.kind`).
-const KINDS: [&str; 4] = ["consent", "restriction", "opt_out", "delegation"];
+/// A party of an added directive, as the party search offered it.
+#[laravel::input]
+#[serde(deny_unknown_fields)]
+pub struct PartyInput {
+    /// Its versioned object.
+    uid: Uuid,
+    /// Its class, such as `PERSON`.
+    kind: String,
+}
+
+impl std::fmt::Debug for PartyInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PartyInput")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The parties of `inputs`.
+///
+/// # Errors
+/// Fails validation with `directives` for a class that is no party.
+fn parties(inputs: &[PartyInput]) -> laravel::Result<BTreeSet<Named>> {
+    let mut parties = BTreeSet::new();
+    for input in inputs {
+        let Some(kind) = PartyKind::of_class(&input.kind) else {
+            invalid!(directives => "party");
+        };
+        parties.insert(Named {
+            uid: input.uid,
+            kind,
+        });
+    }
+    Ok(parties)
+}
 
 /// One directive as the form posts it.
 #[laravel::input]
@@ -80,6 +111,27 @@ pub struct DirectiveInput {
     /// The effect of an added directive, `permit` or `deny`.
     #[serde(default)]
     effect: Option<String>,
+    /// What an added directive covers: `record`, `documents` or `kinds`.
+    #[serde(default)]
+    covers: Option<String>,
+    /// The documents an added directive covers, by their versioned object.
+    #[serde(default)]
+    documents: BTreeSet<Uuid>,
+    /// The templates an added directive covers.
+    #[serde(default)]
+    kinds: BTreeSet<String>,
+    /// The first day the data an added directive covers were stored.
+    #[serde(default)]
+    stored_from: Option<Date>,
+    /// The last day they were.
+    #[serde(default)]
+    stored_until: Option<Date>,
+    /// The parties an added directive names.
+    #[serde(default)]
+    names: Vec<PartyInput>,
+    /// The parties it leaves out.
+    #[serde(default)]
+    except: Vec<PartyInput>,
     /// The first day an added directive is in force.
     #[serde(default)]
     from: Option<Date>,
@@ -146,12 +198,13 @@ pub async fn show(
         cdr.ehr_access_history(&credential, ehr_id),
     );
     let record = header(head)?;
+    let names = names(&cdr, &credential, ehr_id, access.as_ref().ok()).await;
     Ok(inertia::render(
         "Record/Access",
         props! {
             ehrId => ehr_id,
             record => record,
-            settings => Part::of("EHR access", read(access), |settings| settings),
+            settings => Part::of("EHR access", read(access, &names), |settings| settings),
             revisions => Part::of("EHR access history", history, |history| revisions(&history)),
             now => jiff::Timestamp::now().to_string(),
         },
@@ -168,26 +221,91 @@ pub async fn edit(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
-    let (head, access) = futures::join!(
+    let (head, access, documents, kinds) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.ehr_access(&credential, ehr_id),
+        cdr.named_compositions(&credential, ehr_id),
+        kinds(&cdr, &credential, ehr_id),
     );
     let record = header(head)?;
+    let names = names(&cdr, &credential, ehr_id, access.as_ref().ok()).await;
     Ok(inertia::render(
         "Record/AccessEdit",
         props! {
             ehrId => ehr_id,
             record => record,
-            settings => Part::of("EHR access", read(access), |settings| settings),
+            settings => Part::of("EHR access", read(access, &names), |settings| settings),
+            documents => Part::of("compositions", documents, |list| list.iter().map(Choice::from).collect::<Vec<_>>()),
+            kinds => Part::of("kinds of document", kinds, std::convert::identity),
             now => jiff::Timestamp::now().to_string(),
         },
     ))
 }
 
-/// The settings of `access` as the pages draw them; settings the view model
-/// cannot read are the CDR's answer of an unexpected shape.
-fn read(access: Result<EhrAccess, CdrError>) -> Result<Settings, CdrError> {
-    access.and_then(|access| Settings::of(&access).map_err(|_unread| CdrError::Shape))
+/// The settings of `access` as the pages draw them, each party and document
+/// they name by `names`; settings the view model cannot read are the CDR's
+/// answer of an unexpected shape.
+fn read(
+    access: Result<EhrAccess, CdrError>,
+    names: &BTreeMap<String, String>,
+) -> Result<Settings, CdrError> {
+    access.and_then(|access| Settings::of(&access, names).map_err(|_unread| CdrError::Shape))
+}
+
+/// The names of the parties and the documents `access` names, by their
+/// versioned object, as far as the user may read them.
+async fn names(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+    access: Option<&EhrAccess>,
+) -> BTreeMap<String, String> {
+    let Some(Ok(named)) = access.map(named_objects) else {
+        return BTreeMap::new();
+    };
+    let documents = async {
+        if named.documents.is_empty() {
+            Ok(Vec::new())
+        } else {
+            cdr.named_compositions(credential, ehr_id).await
+        }
+    };
+    let (parties, documents) =
+        futures::join!(cdr.party_names(credential, &named.parties), documents);
+    // NOTE: our own design, a name only describes a directive, so one that does not read leaves
+    // "a named party" or a count in its place and the directive is drawn.
+    let mut names = unread("party names", parties).unwrap_or_default();
+    names.extend(
+        unread("compositions", documents)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|one| (one.vo_id.to_string(), one.name)),
+    );
+    names
+}
+
+/// What `read` answered, its failure logged once under `what`.
+fn unread<T>(what: &'static str, read: Result<T, CdrError>) -> Option<T> {
+    read.inspect_err(|error| {
+        let failure = error.failure();
+        tracing::warn!(read = what, kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+    })
+    .ok()
+}
+
+/// The kinds of document the CDR stores, each with how many documents of the
+/// record it covers now, those the record holds first.
+async fn kinds(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+) -> Result<Vec<DocumentKind>, CdrError> {
+    let (adl14, adl2, held) = futures::try_join!(
+        cdr.templates(credential, Adl::Adl14),
+        cdr.templates(credential, Adl::Adl2),
+        cdr.record_kinds(credential, ehr_id),
+    )?;
+    Ok(DocumentKind::list(adl14.into_iter().chain(adl2), &held))
 }
 
 /// `PUT /patients/{ehr_id}/access`: commits the posted directives as the
@@ -213,6 +331,7 @@ pub async fn update(
         Ok(current) => current,
         Err(error) => return version_refused(&error, SAVE_ACCESS),
     };
+    chosen(&cdr, &credential, ehr_id, &input.directives).await?;
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let access = edited(current, &input.directives, &zone)?;
     match cdr
@@ -224,6 +343,47 @@ pub async fn update(
         }
         Err(error) => version_refused(&error, SAVE_ACCESS),
     }
+}
+
+/// Checks that the CDR holds every document and kind of document `rows`
+/// choose, since a directive on any other would cover nothing.
+///
+/// # Errors
+/// Fails validation with `directives` for a choice the CDR does not hold,
+/// and with `cdr` when it does not say.
+async fn chosen(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+    rows: &[DirectiveInput],
+) -> laravel::Result<()> {
+    if rows.iter().any(|row| !row.documents.is_empty()) {
+        let held: BTreeSet<Uuid> = match cdr.named_compositions(credential, ehr_id).await {
+            Ok(held) => held.into_iter().map(|one| one.vo_id).collect(),
+            Err(error) => return version_refused(&error, SAVE_ACCESS),
+        };
+        if rows.iter().any(|row| !row.documents.is_subset(&held)) {
+            invalid!(directives => "gone");
+        }
+    }
+    if rows.iter().any(|row| !row.kinds.is_empty()) {
+        let stored = futures::try_join!(
+            cdr.templates(credential, Adl::Adl14),
+            cdr.templates(credential, Adl::Adl2),
+        );
+        let held: BTreeSet<String> = match stored {
+            Ok((adl14, adl2)) => adl14
+                .into_iter()
+                .chain(adl2)
+                .map(|one| one.template_id)
+                .collect(),
+            Err(error) => return version_refused(&error, SAVE_ACCESS),
+        };
+        if rows.iter().any(|row| !row.kinds.is_subset(&held)) {
+            invalid!(directives => "gone");
+        }
+    }
+    Ok(())
 }
 
 /// `access` with its directives replaced by `rows`: a kept row carries its
@@ -285,135 +445,53 @@ fn edited(
     Ok(access)
 }
 
-/// A `DV_TEXT` of `value`.
-fn text(value: &str) -> DvText {
-    DvText::DvText(DvTextData {
-        value: value.to_owned(),
-        hyperlink: None,
-        formatting: None,
-        mappings: None,
-        language: None,
-        encoding: None,
-    })
-}
-
-/// A `DV_CODED_TEXT` of `code` in `terminology`, its text the code.
-fn coded(code: &str, terminology: &str) -> DvCodedText {
-    DvCodedText {
-        value: code.to_owned(),
-        hyperlink: None,
-        formatting: None,
-        mappings: None,
-        language: None,
-        encoding: None,
-        defining_code: CodePhrase {
-            terminology_id: TerminologyId {
-                value: terminology.to_owned(),
-            },
-            code_string: code.to_owned(),
-            preferred_term: None,
-        },
-    }
-}
-
-/// The directive `row` adds, named `name`, at the archetype node `node`.
-///
-/// A restriction and an opt-out deny (`Restriction_denies`,
-/// `Opt_out_denies_whole_record`), and its period runs from the start of
-/// `from` to the end of `until` in the site's time zone `zone`.
+/// The directive `row` adds, named `name`, at the archetype node `node`, its
+/// days read in the site's time zone `zone`.
 ///
 /// # Errors
-/// Fails validation with `directives` for a kind or effect outside the
-/// codes, a restriction or opt-out that permits, or a period that ends
-/// before it starts.
+/// Fails validation with `directives` for a kind, an effect or a coverage
+/// outside the codes, and for a directive that cannot be written
+/// ([`crate::cdr::access_directive::Unwritable`]).
 fn added(
     row: &DirectiveInput,
     name: &str,
     node: &str,
     zone: &TimeZone,
 ) -> laravel::Result<AccessDirective> {
-    let Some(kind) = row.kind.as_deref().filter(|kind| KINDS.contains(kind)) else {
+    let Some(kind) = row.kind.as_deref().and_then(Kind::of) else {
         invalid!(directives => "kind");
     };
-    let Some(effect) = row
-        .effect
-        .as_deref()
-        .filter(|effect| matches!(*effect, "permit" | "deny"))
-    else {
-        invalid!(directives => "effect");
+    let denies = match row.effect.as_deref() {
+        Some("deny") => true,
+        Some("permit") => false,
+        _ => invalid!(directives => "effect"),
     };
-    if matches!(kind, "restriction" | "opt_out") && effect != "deny" {
-        invalid!(directives => "effect");
+    let covers = match row.covers.as_deref() {
+        None | Some("record") => Covers::Record,
+        Some("documents") => Covers::Documents(row.documents.clone()),
+        Some("kinds") => Covers::Kinds(row.kinds.clone()),
+        Some(_) => invalid!(directives => "covers"),
+    };
+    let new = NewDirective {
+        name,
+        node,
+        kind,
+        denies,
+        covers,
+        stored: Days {
+            from: row.stored_from,
+            until: row.stored_until,
+        },
+        names: parties(&row.names)?,
+        except: parties(&row.except)?,
+        force: Days {
+            from: row.from,
+            until: row.until,
+        },
+        emergency: row.emergency,
+    };
+    match new.directive(zone) {
+        Ok(directive) => Ok(directive),
+        Err(unwritable) => invalid!(directives => unwritable.to_string()),
     }
-    let time_validity = if row.from.is_some() || row.until.is_some() {
-        Some(period(row.from, row.until, zone)?)
-    } else {
-        None
-    };
-    Ok(AccessDirective {
-        name: text(name),
-        archetype_node_id: node.to_owned(),
-        uid: None,
-        links: None,
-        archetype_details: None,
-        feeder_audit: None,
-        kind: coded(kind, "openehr_access"),
-        effect: coded(effect, "HL7_ConsentProvisionType"),
-        applies_to: None,
-        operations: None,
-        purposes: None,
-        data: None,
-        time_validity,
-        emergency_override: row.emergency,
-        exceptions: None,
-        instructed_by: None,
-        instructed: None,
-        legal_grounds: None,
-        evidence: None,
-        identifiers: None,
-        details: None,
-    })
-}
-
-/// The `DV_INTERVAL<DV_DATE_TIME>` from the start of `from` to the end of
-/// `until` in `zone`, open where a day is not given.
-///
-/// # Errors
-/// Fails validation with `directives` when `until` is before `from` or a day
-/// has no start in `zone`.
-fn period(
-    from: Option<Date>,
-    until: Option<Date>,
-    zone: &TimeZone,
-) -> laravel::Result<DvInterval<DvDateTime>> {
-    if let (Some(from), Some(until)) = (from, until)
-        && until < from
-    {
-        invalid!(directives => "period");
-    }
-    let start = |day: Date| {
-        zone.to_timestamp(day.at(0, 0, 0, 0))
-            .map(|start| DvDateTime {
-                normal_status: None,
-                normal_range: None,
-                other_reference_ranges: None,
-                magnitude_status: None,
-                accuracy: None,
-                value: start.to_string(),
-            })
-    };
-    let Ok(lower) = from.map(start).transpose() else {
-        invalid!(directives => "period");
-    };
-    let Ok(upper) = until.map(|day| day.tomorrow().and_then(start)).transpose() else {
-        invalid!(directives => "period");
-    };
-    Ok(DvInterval {
-        lower_unbounded: lower.is_none(),
-        upper_unbounded: upper.is_none(),
-        lower_included: lower.is_some(),
-        upper_included: false,
-        lower,
-        upper,
-    })
 }

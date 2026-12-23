@@ -2,29 +2,19 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Alert,
+    AlertDescription,
     Badge,
     Button,
     buttonVariants,
     Card,
     CardContent,
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
+    ConfirmDialog,
     Field,
     FieldError,
-    FieldGroup,
     FieldLabel,
     Input,
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
     Switch,
-    SwitchField,
     Table,
     TableBody,
     TableCaption,
@@ -38,166 +28,27 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
+import { AddDirective } from '@/components/AddDirective';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { useDirectiveWords } from '@/lib/access';
+import { posted, useConsequences, type DirectiveRow } from '@/lib/directive';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { AccessDirective, AccessSettings, Part, PatientRow } from '@/types/view';
+import type { AccessDirective, AccessSettings, DocumentKind, MarkChoice, Part, PatientRow } from '@/types/view';
 
-/** The page's props (`handlers::access::edit`). */
+/** The page's props (`handlers::access_settings::edit`). */
 type Props = {
     ehrId: string;
     record: Part<PatientRow>;
     settings: Part<AccessSettings>;
+    documents: Part<MarkChoice[]>;
+    kinds: Part<DocumentKind[]>;
     now: string;
 };
-
-/** One row of the form (`handlers::access::DirectiveInput`): a kept directive by its place, or a new one. */
-type Row = {
-    kept?: number;
-    name: string;
-    kind?: string;
-    effect?: string;
-    from?: string;
-    until?: string;
-    emergency: boolean;
-};
-
-/** The kinds a directive of an EHR takes (draft access control, `ACCESS_DIRECTIVE.kind`). */
-const KINDS = ['consent', 'restriction', 'opt_out', 'delegation'];
-
-/** Whether a directive of `kind` must deny (`Restriction_denies`, `Opt_out_denies_whole_record`). */
-const denies = (kind: string) => kind === 'restriction' || kind === 'opt_out';
-
-/** The dialog that adds a directive covering the whole record: its name, kind, effect, period and emergency override. */
-function AddDirective({
-    open,
-    onOpenChange,
-    onAdd,
-}: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; onAdd: (row: Row) => void }>) {
-    const t = useViewerMessages().access;
-    const words = useDirectiveWords();
-    const blank: Row = { name: '', kind: 'consent', effect: 'permit', from: '', until: '', emergency: false };
-    const [row, setRow] = useState<Row>(blank);
-    const kind = row.kind ?? 'consent';
-    const backwards = row.from && row.until ? row.until < row.from : false;
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
-        if (row.name.trim() === '' || backwards) return;
-        onAdd({ ...row, from: row.from || undefined, until: row.until || undefined });
-        setRow(blank);
-        onOpenChange(false);
-    };
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent>
-                <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-                    <DialogHeader>
-                        <DialogTitle>{t.addTitle}</DialogTitle>
-                        <DialogDescription>{t.addLine}</DialogDescription>
-                    </DialogHeader>
-                    <FieldGroup>
-                        <Field>
-                            <FieldLabel htmlFor="directive-name">{t.name}</FieldLabel>
-                            <Input
-                                id="directive-name"
-                                autoComplete="off"
-                                value={row.name}
-                                onChange={(event) => setRow({ ...row, name: event.target.value })}
-                            />
-                        </Field>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Field>
-                                <FieldLabel htmlFor="directive-kind">{t.kind}</FieldLabel>
-                                <Select
-                                    items={KINDS.map((value) => ({ value, label: words.kind(value) }))}
-                                    value={kind}
-                                    onValueChange={(next) =>
-                                        typeof next === 'string' &&
-                                        setRow({ ...row, kind: next, effect: denies(next) ? 'deny' : row.effect })
-                                    }
-                                >
-                                    <SelectTrigger id="directive-kind" className="w-full">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {KINDS.map((value) => (
-                                            <SelectItem key={value} value={value}>
-                                                {words.kind(value)}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </Field>
-                            <Field>
-                                <FieldLabel htmlFor="directive-effect">{t.effect}</FieldLabel>
-                                <Select
-                                    items={['permit', 'deny'].map((value) => ({ value, label: words.effect(value) }))}
-                                    value={row.effect ?? 'permit'}
-                                    disabled={denies(kind)}
-                                    onValueChange={(next) =>
-                                        typeof next === 'string' && setRow({ ...row, effect: next })
-                                    }
-                                >
-                                    <SelectTrigger id="directive-effect" className="w-full">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {['permit', 'deny'].map((value) => (
-                                            <SelectItem key={value} value={value}>
-                                                {words.effect(value)}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </Field>
-                            <Field>
-                                <FieldLabel htmlFor="directive-from">{t.fromDay}</FieldLabel>
-                                <Input
-                                    id="directive-from"
-                                    type="date"
-                                    value={row.from}
-                                    onChange={(event) => setRow({ ...row, from: event.target.value })}
-                                />
-                            </Field>
-                            <Field data-invalid={backwards ? true : undefined}>
-                                <FieldLabel htmlFor="directive-until">{t.untilDay}</FieldLabel>
-                                <Input
-                                    id="directive-until"
-                                    type="date"
-                                    aria-invalid={backwards ? true : undefined}
-                                    value={row.until}
-                                    onChange={(event) => setRow({ ...row, until: event.target.value })}
-                                />
-                                {backwards ? <FieldError>{t.directiveErrors.period}</FieldError> : null}
-                            </Field>
-                        </div>
-                        {row.effect === 'deny' ? (
-                            <SwitchField
-                                name="directive-emergency"
-                                label={t.emergencyOverrides}
-                                checked={row.emergency}
-                                onChange={(checked) => setRow({ ...row, emergency: checked })}
-                            />
-                        ) : null}
-                    </FieldGroup>
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                            {t.cancel}
-                        </Button>
-                        <Button type="submit" disabled={row.name.trim() === '' || backwards}>
-                            {t.add}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-}
 
 /** The form over settings the viewer reads: the directives to keep, rename, remove or add, and the note. */
 function EditForm({
@@ -205,40 +56,78 @@ function EditForm({
     version,
     number,
     stored,
-}: Readonly<{ ehrId: string; version: string; number: number | null; stored: AccessDirective[] }>) {
+    documents,
+    kinds,
+}: Readonly<{
+    ehrId: string;
+    version: string;
+    number: number | null;
+    stored: AccessDirective[];
+    documents: MarkChoice[];
+    kinds: DocumentKind[];
+}>) {
     const t = useViewerMessages().access;
     const words = useDirectiveWords();
+    const d = useViewerMessages().directive;
+    const consequences = useConsequences(documents, kinds);
     const [adding, setAdding] = useState(false);
-    const form = useForm<{ version: string; directives: Row[]; reason: string }>({
+    const [checking, setChecking] = useState(false);
+    const form = useForm<{ version: string; directives: DirectiveRow[]; reason: string }>({
         version,
         directives: stored.map((directive, kept) => ({ kept, name: directive.name, emergency: directive.emergency })),
         reason: '',
     });
     const errors: Partial<Record<string, string>> = form.errors;
     const rows = form.data.directives;
-    const change = (at: number, row: Row) =>
+    const change = (at: number, row: DirectiveRow) =>
         form.setData(
             'directives',
             rows.map((current, index) => (index === at ? row : current)),
         );
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.put(recordHref(ehrId, 'access'));
+        setChecking(true);
     };
+    const commit = () => {
+        form.transform((data) => ({ ...data, directives: data.directives.map(posted) }));
+        form.put(recordHref(ehrId, 'access'), { onFinish: () => setChecking(false) });
+    };
+    const { changes, hides } = consequences(stored, rows);
     const rowError = Object.keys(errors).some((key) => key.startsWith('directives.'))
         ? t.directiveErrors.name
         : undefined;
     const directiveError = errors.directives ? t.directiveErrors[errors.directives] : rowError;
     const reasonError = errors.reason ? t.reasonErrors[errors.reason] : undefined;
-    const shown = (row: Row): Pick<AccessDirective, 'kind' | 'effect' | 'from' | 'until'> & Partial<AccessDirective> =>
-        row.kept === undefined
-            ? {
-                  kind: row.kind ?? '',
-                  effect: row.effect ?? '',
-                  from: row.from ?? null,
-                  until: row.until ?? null,
-              }
-            : (stored[row.kept] ?? { kind: '', effect: '', from: null, until: null });
+    const shown = (row: DirectiveRow): Pick<AccessDirective, 'kind' | 'effect' | 'from' | 'until'> =>
+        (row.kept === undefined ? undefined : stored[row.kept]) ?? {
+            kind: row.kind ?? '',
+            effect: row.effect ?? '',
+            from: row.from || null,
+            until: row.until || null,
+        };
+    const covered = (row: DirectiveRow) => {
+        const directive = row.kept === undefined ? undefined : stored[row.kept];
+        if (directive) return words.covers(directive);
+        if (row.covers === 'documents')
+            return documents
+                .filter((one) => row.documents?.includes(one.voId))
+                .map((one) => one.name)
+                .join(', ');
+        if (row.covers === 'kinds')
+            return kinds
+                .filter((one) => row.kinds?.includes(one.id))
+                .map((one) => one.name)
+                .join(', ');
+        return t.wholeRecord;
+    };
+    const named = (row: DirectiveRow) => {
+        const directive = row.kept === undefined ? undefined : stored[row.kept];
+        if (directive) return words.names(directive);
+        const list = (parties: DirectiveRow['names']) => (parties ?? []).map((party) => party.name).join(', ');
+        return [list(row.names) || t.everyone, row.except?.length ? fill(t.exceptFor, { who: list(row.except) }) : null]
+            .filter((one) => one !== null)
+            .join(' · ');
+    };
     return (
         <>
             <form onSubmit={submit} noValidate className="flex flex-col gap-6">
@@ -272,12 +161,8 @@ function EditForm({
                                             {words.effect(directive.effect)}
                                         </Badge>
                                     );
-                                    const covers = directive.covers
-                                        ? words.covers(directive as AccessDirective)
-                                        : t.wholeRecord;
-                                    const names = directive.names
-                                        ? words.names(directive as AccessDirective)
-                                        : t.everyone;
+                                    const covers = covered(row);
+                                    const names = named(row);
                                     const emergency =
                                         directive.effect === 'deny' ? (
                                             <Switch
@@ -382,7 +267,37 @@ function EditForm({
                     </Link>
                 </div>
             </form>
+            <ConfirmDialog
+                open={checking}
+                onOpenChange={setChecking}
+                title={d.review}
+                description={d.reviewLine}
+                confirmLabel={d.commit}
+                onConfirm={commit}
+                processing={form.processing}
+            >
+                <div className="flex max-h-[50dvh] flex-col gap-4 overflow-y-auto text-sm">
+                    {changes.length === 0 ? <p>{d.reviewNone}</p> : null}
+                    {changes.map((one, index) => (
+                        <div key={`${index} ${one.name}`} className="flex flex-col gap-1">
+                            <p className="font-medium [overflow-wrap:anywhere]">{one.name}</p>
+                            {one.lines.map((line) => (
+                                <p key={line} className="[overflow-wrap:anywhere]">
+                                    {line}
+                                </p>
+                            ))}
+                        </div>
+                    ))}
+                    {hides ? (
+                        <Alert>
+                            <AlertDescription>{d.care}</AlertDescription>
+                        </Alert>
+                    ) : null}
+                </div>
+            </ConfirmDialog>
             <AddDirective
+                documents={documents}
+                kinds={kinds}
                 open={adding}
                 onOpenChange={setAdding}
                 onAdd={(row) => form.setData('directives', [...rows, row])}
@@ -392,7 +307,7 @@ function EditForm({
 }
 
 /** The form that commits a record's next access settings, from the canvas's Edit access settings. */
-export default function RecordAccessEdit({ ehrId, record, settings, now }: Readonly<Props>) {
+export default function RecordAccessEdit({ ehrId, record, settings, documents, kinds, now }: Readonly<Props>) {
     const t = useViewerMessages().access;
     const body = () => {
         if (settings.state === 'failed') return <FailureNote failure={settings.failure} />;
@@ -400,7 +315,16 @@ export default function RecordAccessEdit({ ehrId, record, settings, now }: Reado
         if (value.kind !== 'directives' || value.version === null) {
             return <p className="text-muted-foreground text-sm">{t.schemeError}</p>;
         }
-        return <EditForm ehrId={ehrId} version={value.version} number={value.number} stored={value.directives} />;
+        return (
+            <EditForm
+                ehrId={ehrId}
+                version={value.version}
+                number={value.number}
+                stored={value.directives}
+                documents={documents.state === 'read' ? documents.value : []}
+                kinds={kinds.state === 'read' ? kinds.value : []}
+            />
+        );
     };
     return (
         <>
@@ -414,6 +338,8 @@ export default function RecordAccessEdit({ ehrId, record, settings, now }: Reado
                     <h2 className="text-xl font-semibold">{t.editTitle}</h2>
                     <p className="text-muted-foreground text-sm">{t.editLine}</p>
                 </div>
+                {documents.state === 'failed' ? <FailureNote failure={documents.failure} /> : null}
+                {kinds.state === 'failed' ? <FailureNote failure={kinds.failure} /> : null}
                 {body()}
             </div>
         </>

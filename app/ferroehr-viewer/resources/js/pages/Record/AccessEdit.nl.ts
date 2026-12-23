@@ -1,0 +1,75 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import type { directive as english } from './AccessEdit.en';
+
+/** The words of adding a directive and of the summary before the settings are committed, in Dutch. */
+export const directive: typeof english = {
+    addLine: 'Eén instructie van de persoon over wie de gegevens mag zien. Het CDR beslist er elk verzoek mee.',
+    nameLine: 'Alleen zichtbaar in deze lijst. De naam beslist niets.',
+    kindLines: {
+        consent: 'Een toestemming, of een weigering die de aanvrager te horen krijgt.',
+        restriction: 'Verbergt gegevens voor zorgverleners. Voor hen lijken die niet te bestaan.',
+        opt_out: 'Houdt het hele dossier buiten de toegangsdiensten voor gezondheidsgegevens.',
+        delegation: 'Wat een vertegenwoordiger voor deze persoon mag doen.',
+    },
+    denyLine: 'De aanvrager hoort dat de toegang is geweigerd. Kies Beperking om gegevens zonder spoor te verbergen.',
+    coversWords: {
+        record: 'Het hele dossier',
+        documents: 'Documenten uit dit dossier',
+        kinds: 'Soorten documenten',
+    },
+    coversLines: {
+        record: 'Ook wat later wordt toegevoegd.',
+        documents: 'Elk gekozen document, met de latere versies ervan.',
+        kinds: 'Elk document van de gekozen soorten, ook als het later wordt toegevoegd.',
+    },
+    documents: 'Documenten',
+    kinds: 'Soorten documenten',
+    undated: 'Geen datum',
+    held: 'Nu {count} in dit dossier',
+    heldNone: 'Nu geen in dit dossier',
+    filter: 'Filter de lijst',
+    noMatch: 'Niets gevonden.',
+    noDocuments: 'De viewer vond geen document in dit dossier.',
+    noKinds: 'De viewer vond geen soort document in het CDR.',
+    storedFromDay: 'Alleen opgeslagen vanaf',
+    storedUntilDay: 'Alleen opgeslagen tot en met',
+    names: 'Over wie het gaat',
+    namesNone: 'Niemand genoemd: het gaat over iedereen.',
+    namesNoneRestriction: 'Niemand genoemd: de gegevens zijn verborgen voor elke zorgverlener.',
+    except: 'Behalve',
+    exceptNone:
+        'Voor wie het niet geldt, zoals de huisarts. Een toestemming naast een weigering doet dit niet: de weigering wint.',
+    searchParty: 'Zoek op naam of kenmerk',
+    dropParty: '{name} weghalen',
+    review: 'Controleer wat er verandert',
+    reviewLine: 'De nieuwe instellingen gelden vanaf het volgende verzoek.',
+    reviewNone: 'Er verandert geen richtlijn, alleen een naam of de volgorde.',
+    care: 'Vertel de persoon: gegevens verbergen kan gevolgen hebben voor de zorg.',
+    commit: 'Vastleggen',
+    theRecord: 'het hele dossier',
+    theDocuments: 'deze documenten: {documents}',
+    theKinds: 'elk document van deze soorten: {kinds}',
+    kindNow: '{kind} (nu {count})',
+    storedFrom: ', opgeslagen vanaf {from}',
+    storedUntil: ', opgeslagen tot en met {until}',
+    professionals: 'Elke zorgverlener',
+    representatives: 'Elke vertegenwoordiger',
+    everyone: 'Iedereen behalve de persoon',
+    hides: '{who}: ziet dit niet meer: {what}. Het lijkt niet te bestaan.',
+    refuses: '{who}: krijgt een weigering, en hoort dat ook, voor {what}.',
+    permits:
+        '{who}: mag dit zien zonder zorgrelatie, voor zover de eigen rol dat toelaat: {what}. Dit heft geen beperking of weigering op.',
+    delegationPermits: '{who}: mag dit voor deze persoon zien zolang de vertegenwoordiging is vastgelegd: {what}.',
+    delegationDenies: '{who}: krijgt een weigering bij handelen voor deze persoon, voor {what}.',
+    optOut: 'De toegangsdiensten voor gezondheidsgegevens bereiken dit dossier niet meer.',
+    exceptLine: 'Dit geldt niet voor {who}.',
+    coversNone: 'Dit dossier heeft nu geen van deze documenten, dus er verandert niets tot er een bij komt.',
+    starts: 'Het gaat in op {from}.',
+    ends: 'Het eindigt na {until}.',
+    emergencyOpens:
+        'In een noodgeval ziet iemand die dat van het toegangsbeleid mag en een reden opgeeft dit toch. Het toegangslogboek noemt die persoon.',
+    emergencyHolds: 'Ook een noodgeval opent dit niet.',
+    removed: 'Deze richtlijn geldt niet meer.',
+};

@@ -201,6 +201,12 @@ export type StoredRan = {
 /** One attribute of a scope with its values (`views::access::Facet`). */
 export type ScopeFacet = { kind: string; values: string[] };
 
+/** Whom a directive leaves out, and of what (`views::access_settings::Exception`). */
+export type DirectiveException = { covers: ScopeFacet[][]; names: ScopeFacet[][]; purposes: string[] };
+
+/** A kind of document a directive can cover, with how many the record holds now (`views::access_settings::DocumentKind`). */
+export type DocumentKind = { id: string; name: string; held: number };
+
 /** One directive of a record's access settings (`views::access::Directive`). */
 export type AccessDirective = {
     name: string;
@@ -208,6 +214,8 @@ export type AccessDirective = {
     effect: string;
     covers: ScopeFacet[][];
     names: ScopeFacet[][];
+    except: DirectiveException[];
+    operations: string[];
     purposes: string[];
     from: string | null;
     until: string | null;

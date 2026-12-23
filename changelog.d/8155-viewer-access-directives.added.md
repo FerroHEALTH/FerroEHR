@@ -1,0 +1,1 @@
+- In the viewer, a new access directive can cover single documents or kinds of document of a record, name one or more parties, and leave parties out, such as "hidden from everyone except the GP". Before the settings are saved, the page says in words who will no longer see what.

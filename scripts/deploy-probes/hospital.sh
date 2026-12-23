@@ -1181,6 +1181,7 @@ probes_hospital() {
   hospital_abac
   hospital_systems
   hospital_queries
+  hospital_part_restricted
   hospital_care_and_consent
   hospital_scim_lifecycle
   hospital_portal
@@ -1336,6 +1337,56 @@ hospital_queries() {
   h_rows 1 sys:hie-member "$eva" TREAT >/dev/null
   h_assert_code 404 "the member's client's query scoped to Eva's EHR: ${H_BODY:0:200}"
   h_query_agrees 2 sys:hie-outside "$eva" TREAT "" "the outside client"
+  probe_done
+}
+
+# The settings of Eva with two parts of her record hidden, in the shape the
+# viewer's form writes (#8155): one document from everyone except Dr. Smit, and
+# one kind of document from Nurse de Vries alone.
+j_eva_parts() {
+  local document kind
+  document="$(jq -nc --arg id "$(hv c_diagnosis)" \
+    --argjson x "$(j_directive consent permit "Dr. Smit" "{\"applies_to\":$(j_naming PERSON "$(hv person_carla)")}")" \
+    '{data:[{_type:"ACCESS_DATA_SCOPE",objects:[{_type:"OBJECT_REF",namespace:"local",type:"VERSIONED_COMPOSITION",
+      id:{_type:"HIER_OBJECT_ID",value:($id | split("::")[0])}}]}],exceptions:[$x]}')"
+  kind="$(jq -nc --arg t "$H_T_VITALS" --argjson a "$(j_naming PERSON "$(hv person_bram)")" \
+    '{data:[{_type:"ACCESS_DATA_SCOPE",templates:[$t]}],applies_to:$a}')"
+  jq -c --argjson d "$(j_directive restriction deny "Diagnosis, except Dr. Smit" "$document")" \
+    --argjson k "$(j_directive restriction deny "Vital signs, from Nurse de Vries" "$kind")" \
+    '.directives += [$d,$k]' <<<"$(j_eva_settings "$(h_day 0)" "$(h_day 365)")"
+}
+
+# The body of a refusal without the ids it repeats, to compare two of them.
+h_refusal_words() {
+  jq -cS 'del(.instance, .request_id, .trace_id)' <<<"$H_BODY" 2>/dev/null \
+    | sed -E 's/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(::[^" ]*)?/ID/g'
+}
+
+hospital_part_restricted() {
+  local eva lab="" hidden
+  eva="$(hv ehr_eva)"
+  [[ -n "$(hv c_lab)" ]] && lab=c_lab
+  probe "P-HOSP-PART-RESTRICTED" "$PROBE_WORKING" "server" "#8155" \
+    "Eva hides one document except from Dr. Smit and one kind of document from Nurse de Vries: each reads as unknown to the one and is served to the other, in reads, lists and counts"
+  h_settings 1 "pt:eva:$eva" "$eva" "$(j_eva_parts)" || h_fail_call "Eva hides two parts of her record"
+  h_read 2 p:anna "$eva" c_diagnosis TREAT 404 refused-restricted "Dr. Jansen reads the hidden diagnosis"
+  hidden="$(h_refusal_words)"
+  h_call 2 p:anna GET "/ehr/$eva/composition/0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f80" "" TREAT
+  h_assert_code 404 "Dr. Jansen reads a document that never was"
+  assert_eq "$(h_refusal_words)" "$hidden" "the hidden diagnosis answers as a document that never was"
+  h_read 1 p:carla "$eva" c_diagnosis TREAT 200 "" "Dr. Smit reads the diagnosis"
+  h_read 1 p:bram "$eva" c_vitals TREAT 404 refused-restricted "Nurse de Vries reads the hidden vital signs"
+  h_read 2 p:anna "$eva" c_vitals TREAT 200 "" "Dr. Jansen reads the vital signs"
+  h_read 2 p:dirk "$eva" c_diagnosis ETREAT 200 "" "Dr. Bakker reads the diagnosis in an emergency"
+  h_query_agrees 1 p:anna "$eva" TREAT "c_encounter c_vitals c_hiv c_nurse_dx $lab" "Dr. Jansen beside the hidden diagnosis"
+  h_query_agrees 2 p:bram "$eva" TREAT "c_encounter c_nurse_dx $lab" "Nurse de Vries beside both hidden parts"
+  h_query_agrees 2 p:carla "$eva" TREAT "c_encounter c_vitals c_mental c_hiv c_diagnosis c_nurse_dx $lab" \
+    "Dr. Smit, from whom nothing is hidden"
+  h_call 1 p:anna GET "$HX/ehr/$eva/ehr_access" "" TREAT
+  h_assert_code 404 "Dr. Jansen reads the settings that hide it"
+  h_settings 2 "pt:eva:$eva" "$eva" "$(j_eva_settings "$(h_day 0)" "$(h_day 365)")" \
+    || h_fail_call "Eva shows both parts again"
+  h_read 1 p:anna "$eva" c_diagnosis TREAT 200 "" "Dr. Jansen reads the diagnosis again"
   probe_done
 }
 
