@@ -77,7 +77,9 @@ and its versions with when and by whom each was saved
 **New party** above the list opens `/parties/new`. Choose the kind, then
 give the name, a type (*Care unit*, *Laboratory*), an identifier with its
 namespace, an address, and the organisation the party is part of; for a role,
-the person who performs it. **Create party** sends the party to the CDR with
+who performs it, a person, an organisation, a group or an agent. Both are found
+by a search on a part of a name or a whole identifier. **Create party** sends
+the party to the CDR with
 `POST /demographic/{kind}` and opens its page. The CDR refuses a new party
 that already carries a relationship, so the viewer writes *Part of* with a
 `PUT` once the party exists. If the CDR refuses that second write, the edit
@@ -95,9 +97,9 @@ stays exactly as it is stored, with its codes and its missing values, and so
 does everything the form does not show (other relationships, contacts,
 languages, roles). A person's identifier is shown masked; leave the field
 empty to keep it. An address, a type or another party's identifier that you
-empty is removed. **Part of** names the party's organisation also when it is
-not among the newest ones the list offers, and only the choice *None* removes
-it. A part the form cannot carry, such as a name stored in several parts, is
+empty is removed. **Part of** names the party's organisation. A search offers
+another, and nothing changes until you choose one; the cross behind the name
+removes it. A part the form cannot carry, such as a name stored in several parts, is
 locked and says so. If someone saved a newer version
 since you opened the form, the CDR answers `412` and the form says to reload.
 The kind is shown but cannot change, because the update names it in its path.

@@ -65,11 +65,10 @@ async fn answers(viewer: &Viewer, marker: &str, rows: &[usize]) -> Result<(), Bo
     Ok(())
 }
 
-/// Serves the choices of "part of" and the ward.
+/// Serves the ward and the name of its hospital.
 async fn serve_form(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
-    answers(viewer, "CONTAINS ORGANISATION p", &[0, 5]).await?;
-    answers(viewer, "CONTAINS PERSON p", &[2, 3]).await?;
-    answers(viewer, "LIKE $uid", &[1]).await
+    answers(viewer, "LIKE $uid", &[1]).await?;
+    answers(viewer, "LIKE $p0", &[0]).await
 }
 
 /// The form of a new laboratory that is part of the hospital.
@@ -100,10 +99,9 @@ fn edited_ward() -> BTreeMap<&'static str, String> {
 }
 
 #[tokio::test]
-async fn the_new_party_form_offers_organisations_and_persons() {
+async fn the_new_party_form_opens_empty() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    serve_form(&viewer).await.expect("the CDR answers");
     let page = viewer
         .app
         .get("/parties/new")
@@ -113,9 +111,65 @@ async fn the_new_party_form_offers_organisations_and_persons() {
     page.assert_inertia()
         .component("PartyForm")
         .equals("form.uid", serde_json::Value::Null)
-        .has_count("form.organisations.value", 2)
-        .equals("form.organisations.value.0.name", "Acme Hospital")
-        .equals("form.persons.value.0.kind", "PERSON");
+        .equals("form.draft", serde_json::Value::Null);
+}
+
+/// The kinds of party the search asks the CDR for, for `sought`, each asked
+/// with the term.
+async fn kinds_asked(sought: &str) -> Vec<&'static str> {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    answers(&viewer, "Acme", &[0])
+        .await
+        .expect("the CDR answers");
+    let offers = viewer
+        .app
+        .post("/parties/offers")
+        .form([("q", " Acme "), ("sought", sought)])
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    offers.assert_ok();
+    offers.assert_json_path("parties.0.name", "Acme Hospital");
+    offers.assert_json_path("failure", serde_json::Value::Null);
+    let asked = viewer.cdr.received_requests().await.unwrap_or_default();
+    ["PERSON", "ORGANISATION", "GROUP", "AGENT", "ROLE", "PARTY"]
+        .into_iter()
+        .filter(|kind| {
+            let root = format!("{kind} p ");
+            asked
+                .iter()
+                .any(|request| String::from_utf8_lossy(&request.body).contains(&root))
+        })
+        .collect()
+}
+
+/// A role is performed by an actor of any kind and never by a role (RM
+/// `ROLE.performer`), and a party is part of an organisation.
+#[tokio::test]
+async fn a_search_offers_the_kinds_that_fit() {
+    assert_eq!(
+        kinds_asked("actor").await,
+        ["PERSON", "ORGANISATION", "GROUP", "AGENT"]
+    );
+    assert_eq!(kinds_asked("organisation").await, ["ORGANISATION"]);
+}
+
+#[tokio::test]
+async fn a_search_the_cdr_refuses_answers_its_status() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    let offers = viewer
+        .app
+        .post("/parties/offers")
+        .form([("q", "person"), ("sought", "actor")])
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    offers.assert_ok();
+    offers.assert_json_path("failure.status", 403);
 }
 
 #[tokio::test]
@@ -273,15 +327,6 @@ async fn a_newer_version_of_the_party_keeps_the_input_and_says_so() {
         .assert_invalid_messages(&[("version", "stale")]);
 }
 
-/// Serves the ward and choices of "part of" that do not hold its hospital,
-/// as in a store of more organisations than the form offers.
-async fn serve_form_without_the_hospital(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
-    answers(viewer, "CONTAINS ORGANISATION p", &[5]).await?;
-    answers(viewer, "CONTAINS PERSON p", &[2, 3]).await?;
-    answers(viewer, "LIKE $uid", &[1]).await?;
-    answers(viewer, "LIKE $p0", &[0]).await
-}
-
 /// The ward's form as it is drawn, with `part_of` as its part of.
 fn untouched_ward(part_of: &str) -> BTreeMap<&'static str, String> {
     BTreeMap::from([
@@ -300,7 +345,7 @@ fn untouched_ward(part_of: &str) -> BTreeMap<&'static str, String> {
 async fn saved(form: BTreeMap<&'static str, String>) -> Result<Party, Box<dyn Error>> {
     let viewer = Viewer::start().await?;
     let (session, _) = viewer.sign_in().await?;
-    serve_form_without_the_hospital(&viewer).await?;
+    serve_form(&viewer).await?;
     Mock::given(method("PUT"))
         .and(path(format!("{DEMOGRAPHIC}/group/{WARD}")))
         .respond_with(ResponseTemplate::new(200).set_body_json(party(1)?))
@@ -324,19 +369,16 @@ async fn saved(form: BTreeMap<&'static str, String>) -> Result<Party, Box<dyn Er
 }
 
 #[tokio::test]
-async fn the_edit_form_names_a_part_of_its_choices_do_not_hold() {
+async fn the_edit_form_names_the_party_it_is_part_of() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    serve_form_without_the_hospital(&viewer)
-        .await
-        .expect("the CDR answers");
+    serve_form(&viewer).await.expect("the CDR answers");
     viewer
         .app
         .get(format!("/parties/{WARD}/edit"))
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_inertia()
-        .has_count("form.organisations.value", 1)
         .equals("form.draft.value.partOf", HOSPITAL)
         .equals("form.draft.value.partOfName", "Acme Hospital")
         .has_count("form.draft.value.fixed", 0);

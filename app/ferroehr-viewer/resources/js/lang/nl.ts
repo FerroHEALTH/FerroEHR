@@ -109,6 +109,13 @@ const shell: ShellWords = {
         untilLine: 'De laatste dag van de termijn. Leeg houdt haar achter zo lang als het CDR toestaat.',
         untilError: 'Deze dag heeft geen begin in de tijdzone van de site.',
     },
+    partyPicker: {
+        unnamed: 'Geen naam',
+        clear: '{label} leegmaken',
+        noMatch: 'Geen partij gevonden.',
+        failed: 'Het CDR beantwoordde de zoekvraag niet ({status}).',
+        failedPlain: 'Het CDR beantwoordde de zoekvraag niet.',
+    },
     composeForm: {
         required: 'Verplicht',
         none: 'Geen',

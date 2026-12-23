@@ -23,28 +23,12 @@ import {
     Textarea,
 } from '@ferrohealth/ui';
 import { useForm } from '@inertiajs/react';
-import { SearchIcon } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
+import { PartyPicker } from '@/components/PartyPicker';
 import { useViewerMessages } from '@/lang';
-import { fill } from '@/lib/format';
-import { csrfToken } from '@/lib/session';
-import type { Failure } from '@/types/view';
-
-/** A party a role can go to, as the search offers it (`handlers::give::Actor`). */
-type Actor = { id: string; name: string | null; kind: 'PERSON' | 'ORGANISATION' | 'GROUP' | 'AGENT' };
-
-/** The parties whose name holds `term` or whose identifier it is; the term travels in the body. */
-async function searchActors(term: string): Promise<{ actors: Actor[]; failure: Failure | null }> {
-    const body = new URLSearchParams({ q: term });
-    const answer = await fetch('/access-policy/actors', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-        body,
-    });
-    return (await answer.json()) as { actors: Actor[]; failure: Failure | null };
-}
+import { offersAt } from '@/lib/parties';
+import type { PartyRow } from '@/types/view';
 
 /**
  * The dialog that gives a role of the access policy to a party: the CDR writes a new role the party
@@ -64,21 +48,8 @@ export function GiveGrant({
     onOpenChange: (open: boolean) => void;
 }>) {
     const t = useViewerMessages().grants;
-    const kinds = useViewerMessages().parties.kinds;
     const form = useForm({ role: role ?? '', to: '', kind: '', from: '', until: '', reason: '' });
-    const [term, setTerm] = useState('');
-    const [found, setFound] = useState<{ actors: Actor[]; failure: Failure | null } | null>(null);
-    const [chosen, setChosen] = useState<Actor | null>(null);
-    const search = () => {
-        if (term.trim() === '') return;
-        setChosen(null);
-        form.setData((data) => ({ ...data, to: '', kind: '' }));
-        void searchActors(term.trim()).then(setFound);
-    };
-    const choose = (actor: Actor) => {
-        setChosen(actor);
-        form.setData((data) => ({ ...data, to: actor.id, kind: actor.kind }));
-    };
+    const [chosen, setChosen] = useState<PartyRow | null>(null);
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.post('/access-policy/grants', {
@@ -86,13 +57,10 @@ export function GiveGrant({
             onSuccess: () => {
                 form.reset();
                 setChosen(null);
-                setFound(null);
-                setTerm('');
                 onOpenChange(false);
             },
         });
     };
-    const label = (actor: Actor) => `${actor.name ?? actor.id} · ${kinds[actor.kind]}`;
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
             <SheetContent size="md">
@@ -102,62 +70,18 @@ export function GiveGrant({
                         <SheetDescription>{t.giveLine}</SheetDescription>
                     </SheetHeader>
                     <FieldGroup className="flex-1 overflow-y-auto px-4">
-                        <Field data-invalid={form.errors.to ? true : undefined}>
-                            <FieldLabel htmlFor="give-to">{t.giveTo}</FieldLabel>
-                            <div className="flex gap-2">
-                                <Input
-                                    id="give-to"
-                                    type="search"
-                                    placeholder={t.giveSearch}
-                                    value={term}
-                                    onChange={(event) => setTerm(event.target.value)}
-                                    onKeyDown={(event) => {
-                                        if (event.key === 'Enter') {
-                                            event.preventDefault();
-                                            search();
-                                        }
-                                    }}
-                                    aria-invalid={form.errors.to ? true : undefined}
-                                />
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="icon"
-                                    aria-label={t.giveSearch}
-                                    onClick={search}
-                                >
-                                    <SearchIcon aria-hidden="true" />
-                                </Button>
-                            </div>
-                            {chosen ? (
-                                <FieldDescription>{label(chosen)}</FieldDescription>
-                            ) : found?.failure ? (
-                                <p className="text-muted-foreground text-sm" role="status">
-                                    {fill(t.giveSearchFailed, { status: found.failure.status ?? '' })}
-                                </p>
-                            ) : found && found.actors.length === 0 ? (
-                                <p className="text-muted-foreground text-sm" role="status">
-                                    {t.giveNoMatch}
-                                </p>
-                            ) : found ? (
-                                <ul className="flex flex-col gap-1" aria-label={t.giveTo}>
-                                    {found.actors.map((actor) => (
-                                        <li key={actor.id}>
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                className="w-full justify-start"
-                                                onClick={() => choose(actor)}
-                                            >
-                                                {label(actor)}
-                                            </Button>
-                                        </li>
-                                    ))}
-                                </ul>
-                            ) : null}
-                            {form.errors.to || form.errors.kind ? <FieldError>{t.giveToError}</FieldError> : null}
-                        </Field>
+                        <PartyPicker
+                            id="give-to"
+                            label={t.giveTo}
+                            placeholder={t.giveSearch}
+                            error={form.errors.to || form.errors.kind ? t.giveToError : undefined}
+                            chosen={chosen}
+                            search={(term) => offersAt('/parties/offers', { q: term, sought: 'actor' })}
+                            onChoose={(party) => {
+                                setChosen(party);
+                                form.setData((data) => ({ ...data, to: party.uid, kind: party.kind ?? '' }));
+                            }}
+                        />
                         <Field data-invalid={form.errors.role ? true : undefined}>
                             <FieldLabel htmlFor="give-role">{t.giveRoleLabel}</FieldLabel>
                             <Select
