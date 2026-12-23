@@ -118,6 +118,59 @@ async fn the_list_reads_the_window_with_the_persons_own_reads() {
         .equals("log.value.rows.3.removed", "2026-12-15T00:00:00.000Z");
 }
 
+/// Mounts one answer of the log to the queries `asked`, its first record
+/// repeated `rows` times.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a page of the log is made of one fixture record, member by member"
+)]
+async fn answer_rows(viewer: &Viewer, asked: &[(&'static str, &'static str)], rows: usize) {
+    let page = fixture("access-log-page.json").expect("a fixture");
+    let mut page: serde_json::Value = serde_json::from_str(&page).expect("JSON");
+    let first = page["entries"][0].clone();
+    page["entries"] = vec![first; rows].into();
+    let mut mock = Mock::given(method("GET")).and(path(LOG));
+    for (name, value) in asked {
+        mock = mock.and(query_param(*name, *value));
+    }
+    mock.respond_with(ResponseTemplate::new(200).set_body_json(page))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+#[tokio::test]
+async fn a_long_period_is_read_in_parts_that_end_at_one_instant() {
+    let (viewer, session) = signed_in().await;
+    let at = "2026-12-18T10:00:00Z";
+    answer_rows(&viewer, &[("offset", "0"), ("to", at)], 1000).await;
+    answer_rows(&viewer, &[("offset", "1000"), ("to", at)], 2).await;
+    for (offset, rows, capped) in [(0, 1000, true), (1000, 2, false)] {
+        let page = viewer
+            .app
+            .get(format!(
+                "/patients/{EHR}/access-log?all=true&offset={offset}&at={at}"
+            ))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_ok();
+        page.assert_inertia()
+            .equals("log.value.days", Option::<u16>::None)
+            .equals("log.value.offset", offset)
+            .equals("log.value.at", at)
+            .has_count("log.value.rows", rows)
+            .equals("log.value.capped", capped);
+    }
+    let received = viewer.cdr.received_requests().await.expect("the requests");
+    assert!(
+        received
+            .iter()
+            .filter(|request| request.url.path() == LOG)
+            .all(|request| request.url.query_pairs().all(|(name, _)| name != "from")),
+        "everything the CDR holds has no first instant"
+    );
+}
+
 #[tokio::test]
 async fn the_list_carries_no_justification_reason_or_credential_subject() {
     let (viewer, session) = signed_in().await;

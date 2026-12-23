@@ -4,16 +4,23 @@
 import {
     Badge,
     DataTable,
+    DataTableDateRange,
     DataTableFacet,
     KeyText,
     Label,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
     Switch,
+    buttonVariants,
     useFormat,
     useLocale,
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
@@ -25,8 +32,95 @@ import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { LogListed, LogRow, Part, PatientRow } from '@/types/view';
 
-/** The access log records of a window of days (`views::access_log::Window`). */
-type LogWindow = { days: number; rows: LogListed[]; capped: boolean };
+/** A part of the access log records of a period (`views::access_log::Window`). */
+type LogWindow = {
+    days: number | null;
+    from: string | null;
+    to: string | null;
+    offset: number;
+    at: string;
+    rows: LogListed[];
+    capped: boolean;
+};
+
+/** The days back the page offers (`handlers::access_log::PERIODS`). */
+const PERIODS = ['30', '90', '365'];
+
+/** The address of the log of the record `ehrId` over `query`: a period and a place in it, never a name. */
+function logHref(ehrId: string, query: Record<string, string>): string {
+    return `${recordHref(ehrId, 'access-log')}?${new URLSearchParams(query).toString()}`;
+}
+
+/** What the address says of the period of `log`. */
+function periodOf(log: LogWindow): Record<string, string> {
+    if (log.from !== null && log.to !== null) return { from: log.from, to: log.to };
+    return log.days === null ? { all: 'true' } : { days: String(log.days) };
+}
+
+/** The choice of a period: days back, everything, or two days of the reader's own. */
+function PeriodChoice({ ehrId, log }: Readonly<{ ehrId: string; log: LogWindow }>) {
+    const t = useViewerMessages().accessLog;
+    const own = log.from !== null && log.to !== null ? { from: log.from, to: log.to } : null;
+    const items = [...PERIODS, 'all', ...(own ? ['own'] : [])].map((value) => ({
+        value,
+        label: t.periodNames[value] ?? value,
+    }));
+    const open = (query: Record<string, string>) => router.visit(logHref(ehrId, query));
+    return (
+        <>
+            <Select
+                items={items}
+                value={own ? 'own' : log.days === null ? 'all' : String(log.days)}
+                onValueChange={(value) => {
+                    if (typeof value === 'string' && value !== 'own')
+                        open(value === 'all' ? { all: 'true' } : { days: value });
+                }}
+            >
+                <SelectTrigger aria-label={t.period} size="sm">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    {items.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                            {item.label}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+            <DataTableDateRange
+                title={t.ownPeriod}
+                value={own}
+                onChange={(range) => open(range ? { from: range.from, to: range.to } : { days: '30' })}
+                clearLabel={t.clearPeriod}
+            />
+        </>
+    );
+}
+
+/** The parts before and after this one, where the period holds more than the CDR answers at once. */
+function Parts({ ehrId, log }: Readonly<{ ehrId: string; log: LogWindow }>) {
+    const t = useViewerMessages().accessLog;
+    if (log.offset === 0 && !log.capped) return null;
+    const part = (offset: number) => logHref(ehrId, { ...periodOf(log), offset: String(offset), at: log.at });
+    const style = buttonVariants({ variant: 'outline', size: 'sm' });
+    return (
+        <nav aria-label={t.parts} className="flex flex-wrap gap-2">
+            {log.offset > 0 ? (
+                <Link href={part(Math.max(0, log.offset - PART))} className={style}>
+                    {t.newer}
+                </Link>
+            ) : null}
+            {log.capped ? (
+                <Link href={part(log.offset + log.rows.length)} className={style}>
+                    {t.older}
+                </Link>
+            ) : null}
+        </nav>
+    );
+}
+
+/** The most records the CDR answers at once (`cdr::access_log::PAGE_ROWS`). */
+const PART = 1000;
 
 /** The page's props (`handlers::access_log::index`). */
 type Props = {
@@ -49,7 +143,7 @@ export function logEntryHref(ehrId: string, uid: string): string {
 export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Props>) {
     const t = useViewerMessages().accessLog;
     const words = useLogWords();
-    const { number, moment } = useFormat();
+    const { number, moment, dayRange } = useFormat();
     const locale = useLocale();
     const [actions, setActions] = useState<string[]>([]);
     const [outcomes, setOutcomes] = useState<string[]>([]);
@@ -77,6 +171,16 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
             seen.set(value, { value, label, count: (known?.count ?? 0) + 1 });
         }
         return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label, locale));
+    };
+    const period = (part: LogWindow) =>
+        part.from !== null && part.to !== null
+            ? dayRange(part.from, part.to)
+            : (t.periodWords[part.days === null ? 'all' : String(part.days)] ?? '');
+    const count = (part: LogWindow) => {
+        if (part.offset === 0 && !part.capped)
+            return `${counted(locale, rows.length, t.count, number(rows.length))}, ${period(part)}`;
+        const place = { first: number(part.offset + 1), last: number(part.offset + all.length), period: period(part) };
+        return `${fill(part.capped ? t.partOf : t.lastPart, place)} ${t.filtersPart}`;
     };
     const resetPage = () => setPage({ index: 0, size: page.size });
     const narrow = (set: (selected: string[]) => void) => (selected: string[]) => {
@@ -173,7 +277,7 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
                 ) : (
                     <>
                         <DataTable
-                            caption={t.caption}
+                            caption={fill(t.caption, { period: period(log.value) })}
                             columns={columns}
                             rows={rows.slice(page.index * page.size, (page.index + 1) * page.size)}
                             rowId={(row) => row.uid}
@@ -183,6 +287,7 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
                             onSortingChange={() => undefined}
                             filters={
                                 <>
+                                    <PeriodChoice ehrId={ehrId} log={log.value} />
                                     <DataTableFacet
                                         title={t.action}
                                         options={options(
@@ -245,13 +350,14 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
                                     </div>
                                 </>
                             }
-                            empty={<p className="text-muted-foreground text-sm">{t.none}</p>}
+                            empty={
+                                <p className="text-muted-foreground text-sm">
+                                    {fill(t.none, { period: period(log.value) })}
+                                </p>
+                            }
                         />
-                        <p className="text-muted-foreground text-sm">
-                            {log.value.capped
-                                ? fill(t.capped, { count: number(all.length) })
-                                : counted(locale, rows.length, t.count, number(rows.length))}
-                        </p>
+                        <p className="text-muted-foreground text-sm">{count(log.value)}</p>
+                        <Parts ehrId={ehrId} log={log.value} />
                     </>
                 )}
             </div>

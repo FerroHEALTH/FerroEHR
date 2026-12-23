@@ -272,15 +272,24 @@ impl From<&AccessLogRecord> for Listed {
     }
 }
 
-/// The records of the window.
+/// A part of the records of a period, as many as the CDR answers at once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Window {
-    /// The days the window reaches back.
-    pub days: u16,
-    /// The records in the window, newest first.
+    /// The days the period reaches back, `None` for another period.
+    pub days: Option<u16>,
+    /// The first day of a period from one day to another.
+    pub from: Option<jiff::civil::Date>,
+    /// Its last day.
+    pub to: Option<jiff::civil::Date>,
+    /// How many newer records of the period come before this part.
+    pub offset: u64,
+    /// The instant the period was first read at; every part ends there, so a
+    /// record written since moves none.
+    pub at: String,
+    /// The records of the part, newest first.
     pub rows: Vec<Listed>,
-    /// Whether the window holds more records than the page lists.
+    /// Whether the period can hold older records than this part.
     pub capped: bool,
 }
 
