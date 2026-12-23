@@ -16,7 +16,7 @@ use laravel::validation::invalid;
 
 use crate::cdr::dashboard::EHRS;
 use crate::cdr::query::Scope;
-use crate::cdr::term::SNOMED_CT;
+use crate::cdr::terminology::SNOMED_CT;
 use crate::cdr::{Cdr, Credential};
 use crate::preferences::Locale;
 use crate::views::cohort::{Counted, Criterion, counting};

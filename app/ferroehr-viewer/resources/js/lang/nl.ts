@@ -81,6 +81,8 @@ const shell: ShellWords = {
     record: {
         views: 'Weergaven van dit dossier',
         noCard: 'Geen persoonsgegevens',
+        unlisted: 'Dossier niet in de patiëntenlijst',
+        unlistedLine: 'De patiëntenlijst toont geen dossier waarvan de verwerking is beperkt (AVG art. 18).',
         born: 'geboren {date}',
         bornAged: 'geboren {date} ({age})',
         subject: 'Persoon',
