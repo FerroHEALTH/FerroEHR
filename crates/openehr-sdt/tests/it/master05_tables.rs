@@ -1317,8 +1317,7 @@ fn master05_link() {
         json!({"links": [link()]}),
     );
     let enforced = "RM common §LINK declares `meaning`/`type`/`target` 1..1; the flat build \
-                    substitutes an empty DV_TEXT / DV_EHR_URI for a missing suffix rather \
-                    than rejecting";
+                    refuses a missing suffix by name";
     check(
         &flat,
         "test/_link:0",
@@ -1360,7 +1359,7 @@ fn master05_feeder_audit() {
                 At(Sub("|system_id")),
                 "yes",
                 "RM common §FEEDER_AUDIT declares `originating_system_audit` 1..1; the flat \
-                 build substitutes `system_id: \"unknown\"` rather than rejecting. (The Flat \
+                 build refuses one without `|system_id` by name. (The Flat \
                  type column says PARTY_IDENTIFIED — an editorial slip; the RM attribute is a \
                  FEEDER_AUDIT_DETAILS, as the row below and the example block both show.)",
             ),
@@ -1407,7 +1406,7 @@ fn master05_feeder_audit_details() {
                 At(Str),
                 "yes",
                 "RM common §FEEDER_AUDIT_DETAILS declares `system_id` 1..1; the flat build \
-                 substitutes `\"unknown\"` rather than rejecting",
+                 refuses a missing one by name",
             ),
             row("|version_id", At(Str), "no", ""),
             row("|time", At(Str), "no", ""),
@@ -1731,7 +1730,7 @@ fn master05_participation() {
                 At(Str),
                 "yes",
                 "RM common §PARTICIPATION declares `function` 1..1; the flat build \
-                 substitutes an empty DV_TEXT rather than rejecting",
+                 refuses a missing one by name",
             ),
             row("|mode", At(Str), "no", ""),
             row("|name", At(Str), "no", ""),
@@ -1786,8 +1785,8 @@ fn master05_object_ref() {
     );
     let base = format!("{ENTRY}/_guideline_id");
     let enforced = "BASE base_types §OBJECT_REF declares `namespace`, `type` and `id` 1..1; \
-                    the flat build defaults the absent parts (`ANY`, `EHR`, `id_scheme`) \
-                    rather than rejecting";
+                    the flat build refuses a missing `|type` or `|namespace` by name, and an \
+                    `|id` without a scheme that is no UID";
     check(
         &flat,
         &base,
@@ -2232,7 +2231,7 @@ fn master05_term_mapping() {
                 At(Str),
                 "yes",
                 "RM data_types §TERM_MAPPING declares `match` 1..1; the flat build \
-                 substitutes `=` rather than rejecting",
+                 refuses a missing one by name",
             ),
             row(
                 "/target",
@@ -2734,8 +2733,8 @@ fn master05_reference_range() {
                 "/meaning",
                 At(Str),
                 "yes",
-                "RM data_types §REFERENCE_RANGE declares `meaning` 1..1; the flat build omits \
-                 an absent meaning rather than rejecting",
+                "RM data_types §REFERENCE_RANGE declares `meaning` 1..1; the flat build \
+                 refuses a missing one by name",
             ),
         ],
     );

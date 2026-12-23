@@ -411,7 +411,10 @@ fn apply_root_composer(
         return Ok(());
     };
     if node.raw.is_none() && map::parties::exceeds_ctx(node) && !explicit {
-        defaults.composer = Some(map::parties::build_party(node, "PERSON")?);
+        defaults.composer = Some(
+            map::parties::build_party(node, "PERSON")
+                .map_err(|e| e.under(|| "composer".to_owned()))?,
+        );
     }
     Ok(())
 }
@@ -941,8 +944,10 @@ fn place_direct_rm_path(
         }
         DirectPath::HistoryOrigin => {
             *history_origin = occ
-                .and_then(SimNode::bare)
-                .and_then(Value::as_str)
+                .map(|node| node.text(""))
+                .transpose()
+                .map_err(|e| e.under(|| sub_path.clone()))?
+                .flatten()
                 .map(str::to_owned);
         }
         DirectPath::Performer => {
@@ -981,17 +986,15 @@ fn build_party_ref(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
         });
     }
     let required = |suffix: &str| {
-        node.attrs
-            .get(suffix)
-            .and_then(Value::as_str)
-            .ok_or_else(|| FlatError::MissingRequiredSuffix {
-                key: format!("{path}|{suffix}"),
-            })
+        map::parties::required(node, suffix).map_err(|e| e.under(|| path.to_owned()))
     };
     let id = required("id")?;
     let namespace = required("namespace")?;
     let party_type = required("type")?;
-    let id_obj = match node.attrs.get("id_scheme").and_then(Value::as_str) {
+    let scheme = node
+        .text("id_scheme")
+        .map_err(|e| e.under(|| path.to_owned()))?;
+    let id_obj = match scheme {
         Some(scheme) => typed::make("GENERIC_ID", [("value", s(id)), ("scheme", s(scheme))])?,
         None => typed::hier_object_id(id, &format!("{path}|id"))?,
     };
@@ -1011,10 +1014,10 @@ fn build_party_ref(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
 /// # Errors
 /// [`FlatError`] from the leaf build.
 fn coded_group_value(node: &SimNode, group: &str, sub_path: &str) -> Result<Obj, FlatError> {
-    let bound =
-        node.attrs.get("code").and_then(Value::as_str).filter(|_| {
-            !node.attrs.contains_key("value") && !node.attrs.contains_key("terminology")
-        });
+    let bound = node
+        .text("code")
+        .map_err(|e| e.under(|| sub_path.to_owned()))?
+        .filter(|_| !node.attrs.contains_key("value") && !node.attrs.contains_key("terminology"));
     match bound {
         Some(code) => map::coded_from_group(group, code),
         None => map::build_leaf(node, "DV_CODED_TEXT", sub_path),
@@ -1054,10 +1057,11 @@ fn build_ism_transition(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
 /// resolving its rubric from `group`.
 fn build_ism_coded(node: &SimNode, group: Option<&str>, path: &str) -> Result<Obj, FlatError> {
     let has_value = node.attrs.contains_key("value");
-    let terminology = node.attrs.get("terminology").and_then(Value::as_str);
+    let text = |suffix: &str| node.text(suffix).map_err(|e| e.under(|| path.to_owned()));
+    let terminology = text("terminology")?;
     if !has_value
         && let Some(group) = group
-        && let Some(code) = node.attrs.get("code").and_then(Value::as_str)
+        && let Some(code) = text("code")?
         && matches!(terminology, None | Some("openehr"))
     {
         return map::coded_from_group(group, code);

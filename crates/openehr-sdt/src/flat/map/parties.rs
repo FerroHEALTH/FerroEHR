@@ -87,30 +87,48 @@ pub(super) fn emit_object_ref<'a, I: Instance<'a>>(oref: I, out: &mut SimNode) {
     put(out, "namespace", oref.attr("namespace"));
 }
 
+/// The text of a suffix the master05 tables mark `Required: yes`.
+///
+/// # Errors
+/// [`FlatError::MissingRequiredSuffix`] when the document gives none, and
+/// [`SimNode::text`]'s refusal of a value that is no text.
+pub(crate) fn required<'a>(node: &'a SimNode, suffix: &str) -> Result<&'a str, FlatError> {
+    node.text(suffix)?
+        .ok_or_else(|| FlatError::MissingRequiredSuffix {
+            key: format!("|{suffix}"),
+        })
+}
+
 /// An OBJECT_REF from `|id` (+ `|type`/`|id_scheme`(or `|scheme`)/`|namespace`).
 /// `None` when no `|id` is present. master05 §OBJECT_REF: `type`, `id.value`,
-/// `id.scheme`, `namespace` are all required, so absent parts default.
+/// `namespace` are required.
+///
+/// # Errors
+/// [`FlatError::MissingRequiredSuffix`] naming the first absent one.
 pub(super) fn build_object_ref(node: &SimNode) -> Result<Option<Obj>, FlatError> {
-    let Some(id) = node.attrs.get("id").and_then(Value::as_str) else {
+    let Some(id) = node.text("id")? else {
         return Ok(None);
     };
-    let ty = node
-        .attrs
-        .get("type")
-        .and_then(Value::as_str)
-        .unwrap_or("ANY");
-    let scheme = node
-        .attrs
-        .get("id_scheme")
-        .or_else(|| node.attrs.get("scheme"))
-        .and_then(Value::as_str)
-        .unwrap_or("id_scheme");
-    let ns = node
-        .attrs
-        .get("namespace")
-        .and_then(Value::as_str)
-        .unwrap_or("EHR");
-    typed::generic_object_ref(ns, ty, id, scheme).map(Some)
+    let ty = required(node, "type")?;
+    let ns = required(node, "namespace")?;
+    let scheme = match node.text("id_scheme")? {
+        Some(scheme) => Some(scheme),
+        None => node.text("scheme")?,
+    };
+    if let Some(scheme) = scheme {
+        return typed::generic_object_ref(ns, ty, id, scheme).map(Some);
+    }
+    // NOTE: BASE `object_ref.adoc`, `id` is any OBJECT_ID and only a GENERIC_ID has a scheme, so an
+    // id without one is read as the UID it has to be: our own design, no scheme is invented.
+    typed::make(
+        "OBJECT_REF",
+        [
+            ("id", o(typed::hier_object_id(id, "|id")?)),
+            ("namespace", s(ns)),
+            ("type", s(ty)),
+        ],
+    )
+    .map(Some)
 }
 
 // ── PARTY_PROXY family (master05 §§PARTY_SELF, PARTY_IDENTIFIED, PARTY_RELATED) ─
@@ -177,11 +195,7 @@ pub(crate) fn emit_party<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
 /// The relationship child decides the subtype, so it is read here rather than
 /// through [`super::build_rm_attr`].
 pub(crate) fn build_party(node: &SimNode, default_party_type: &str) -> Result<Obj, FlatError> {
-    let explicit_self = node
-        .attrs
-        .get("_type")
-        .and_then(Value::as_str)
-        .is_some_and(|t| t == "PARTY_SELF");
+    let explicit_self = node.text("_type")? == Some("PARTY_SELF");
     let relationship = relationship_child(node);
     let identifiers = build_party_identifiers(node)?;
 
@@ -271,15 +285,12 @@ const PERFORMER_REF_TYPE: &str = "PERSON";
 /// §PARTY_IDENTIFIED); a `|id_scheme` makes the id a `GENERIC_ID`, else a
 /// `HIER_OBJECT_ID`.
 fn external_ref(node: &SimNode, default_party_type: &str) -> Result<Option<Obj>, FlatError> {
-    let Some(id) = node.attrs.get("id").and_then(Value::as_str) else {
+    let Some(id) = node.text("id")? else {
         return Ok(None);
     };
-    let namespace = node
-        .attrs
-        .get("id_namespace")
-        .and_then(Value::as_str)
-        .unwrap_or("EHR");
-    let id_obj = match node.attrs.get("id_scheme").and_then(Value::as_str) {
+    // master05 §PARTY_IDENTIFIED: `|id_namespace` is "required if id is set".
+    let namespace = required(node, "id_namespace")?;
+    let id_obj = match node.text("id_scheme")? {
         Some(scheme) => typed::make("GENERIC_ID", [("value", s(id)), ("scheme", s(scheme))])?,
         None => typed::hier_object_id(id, "|id")?,
     };
@@ -377,11 +388,7 @@ fn emit_performer<'a, I: Instance<'a>>(performer: I, out: &mut SimNode) {
 /// optional coded `mode` resolved against the openEHR `participation mode` group
 /// (master05 §PARTICIPATION note "ValueSet openEHR participation mode group").
 pub(super) fn build_participation(node: &SimNode) -> Result<Obj, FlatError> {
-    let function = node
-        .attrs
-        .get("function")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let function = required(node, "function")?;
     let mut p = typed::make(
         "PARTICIPATION",
         [
@@ -389,7 +396,7 @@ pub(super) fn build_participation(node: &SimNode) -> Result<Obj, FlatError> {
             ("performer", o(build_performer(node)?)),
         ],
     )?;
-    if let Some(mode) = node.attrs.get("mode").and_then(Value::as_str) {
+    if let Some(mode) = node.text("mode")? {
         p.put(
             "mode",
             o(super::coded_from_group("participation_mode", mode)?),

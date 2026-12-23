@@ -190,27 +190,26 @@ pub(crate) fn resolve(ctx: Option<&SimNode>, now: &str) -> Result<CtxDefaults, F
         }
     }
 
-    let bare = |name: &str| ctx.child(name).and_then(SimNode::bare);
-    let bare_str = |name: &str| bare(name).and_then(Value::as_str);
+    let bare_str = |name: &str| bare_text(ctx, name);
 
-    out.id_namespace = bare_str("id_namespace").map(str::to_owned);
-    out.id_scheme = bare_str("id_scheme").map(str::to_owned);
-    out.language = bare_str("language").map(str::to_owned);
-    out.territory = bare_str("territory").map(str::to_owned);
-    if let Some(t) = bare_str("time") {
+    out.id_namespace = bare_str("id_namespace")?.map(str::to_owned);
+    out.id_scheme = bare_str("id_scheme")?.map(str::to_owned);
+    out.language = bare_str("language")?.map(str::to_owned);
+    out.territory = bare_str("territory")?.map(str::to_owned);
+    if let Some(t) = bare_str("time")? {
         t.clone_into(&mut out.time);
     }
-    out.end_time = bare_str("end_time").map(str::to_owned);
-    out.history_origin = bare_str("history_origin").map(str::to_owned);
-    out.action_time = bare_str("action_time").map(str::to_owned);
-    out.activity_timing = bare_str("activity_timing").map(str::to_owned);
-    out.location = bare_str("location").map(str::to_owned);
-    out.instruction_narrative = bare_str("instruction_narrative").map(str::to_owned);
+    out.end_time = bare_str("end_time")?.map(str::to_owned);
+    out.history_origin = bare_str("history_origin")?.map(str::to_owned);
+    out.action_time = bare_str("action_time")?.map(str::to_owned);
+    out.activity_timing = bare_str("activity_timing")?.map(str::to_owned);
+    out.location = bare_str("location")?.map(str::to_owned);
+    out.instruction_narrative = bare_str("instruction_narrative")?.map(str::to_owned);
 
-    if let Some(s) = bare_str("setting") {
+    if let Some(s) = bare_str("setting")? {
         out.setting = Some(coded_from_group("setting", s)?);
     }
-    if let Some(s) = bare_str("action_ism_transition_current_state") {
+    if let Some(s) = bare_str("action_ism_transition_current_state")? {
         out.action_ism_current_state = Some(coded_from_group("instruction_states", s)?);
     }
 
@@ -231,19 +230,41 @@ pub(crate) fn resolve(ctx: Option<&SimNode>, now: &str) -> Result<CtxDefaults, F
     Ok(out)
 }
 
+/// The text of the bare `ctx/<name>` value.
+///
+/// # Errors
+/// [`FlatError::InvalidValue`] naming the key, for a value that is no text.
+fn bare_text<'a>(ctx: &'a SimNode, name: &str) -> Result<Option<&'a str>, FlatError> {
+    let Some(node) = ctx.child(name) else {
+        return Ok(None);
+    };
+    node.text("").map_err(|e| e.under(|| format!("ctx/{name}")))
+}
+
+/// The text of the suffix `key` on the `ctx/<name>` node.
+///
+/// # Errors
+/// As [`bare_text`].
+fn suffix_text<'a>(node: &'a SimNode, name: &str, key: &str) -> Result<Option<&'a str>, FlatError> {
+    node.text(key)
+        .map_err(|e| e.under(|| format!("ctx/{name}")))
+}
+
 /// master06 §Composer: `composer_self` → PARTY_SELF; `composer_name` →
 /// PARTY_IDENTIFIED name; `composer_id` → `external_ref.id.value`.
 fn resolve_composer(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatError> {
-    let self_flag = ctx
-        .child("composer_self")
-        .and_then(SimNode::bare)
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let self_flag = match ctx.child("composer_self").and_then(SimNode::bare) {
+        None => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(_) => {
+            return Err(FlatError::InvalidValue {
+                path: "ctx/composer_self".to_owned(),
+                reason: "takes a boolean".to_owned(),
+            });
+        }
+    };
     let name = ctx.child("composer_name").and_then(SimNode::bare);
-    let id = ctx
-        .child("composer_id")
-        .and_then(SimNode::bare)
-        .and_then(Value::as_str);
+    let id = bare_text(ctx, "composer_id")?;
     if self_flag {
         let mut p = access::construct("PARTY_SELF")?;
         if let Some(id) = id {
@@ -263,7 +284,7 @@ fn resolve_facility(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatE
         return Ok(None);
     };
     let name = hcf.attrs.get("name");
-    let id = hcf.attrs.get("id").and_then(Value::as_str);
+    let id = suffix_text(hcf, "health_care_facility", "id")?;
     if name.is_none() && id.is_none() {
         return Ok(None);
     }
@@ -273,10 +294,7 @@ fn resolve_facility(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatE
 /// master06 §provider: a PARTY_IDENTIFIED from `provider_name`/`provider_id`.
 fn resolve_provider(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatError> {
     let name = ctx.child("provider_name").and_then(SimNode::bare);
-    let id = ctx
-        .child("provider_id")
-        .and_then(SimNode::bare)
-        .and_then(Value::as_str);
+    let id = bare_text(ctx, "provider_id")?;
     if name.is_none() && id.is_none() {
         return Ok(None);
     }
@@ -289,24 +307,15 @@ fn resolve_workflow(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatE
     let Some(wf) = ctx.child("work_flow_id") else {
         return Ok(None);
     };
-    let Some(id) = wf.attrs.get("id").and_then(Value::as_str) else {
+    let part = |key: &str| suffix_text(wf, "work_flow_id", key);
+    let Some(id) = part("id")? else {
         return Ok(None);
     };
-    let ty = wf
-        .attrs
-        .get("type")
-        .and_then(Value::as_str)
-        .unwrap_or("ANY");
-    let scheme = wf
-        .attrs
-        .get("id_scheme")
-        .and_then(Value::as_str)
+    let ty = part("type")?.unwrap_or("ANY");
+    let scheme = part("id_scheme")?
         .or(d.id_scheme.as_deref())
         .unwrap_or("id_scheme");
-    let ns = wf
-        .attrs
-        .get("namespace")
-        .and_then(Value::as_str)
+    let ns = part("namespace")?
         .or(d.id_namespace.as_deref())
         .unwrap_or("EHR");
     typed::generic_object_ref(ns, ty, id, scheme).map(Some)
@@ -322,15 +331,19 @@ fn resolve_links(ctx: &SimNode) -> Result<Vec<Obj>, FlatError> {
         .iter()
         .filter(|occ| !occ.is_empty())
         .map(|occ| {
-            let text = |key: &str| occ.attrs.get(key).and_then(Value::as_str).unwrap_or("");
+            // master05 §LINK: all three are `Required: yes`.
+            let text = |key: &str| {
+                crate::flat::map::parties::required(occ, key)
+                    .map_err(|e| e.under(|| "ctx/link".to_owned()))
+            };
             typed::make(
                 "LINK",
                 [
-                    ("type", o(typed::dv_text(text("type"))?)),
-                    ("meaning", o(typed::dv_text(text("meaning"))?)),
+                    ("type", o(typed::dv_text(text("type")?)?)),
+                    ("meaning", o(typed::dv_text(text("meaning")?)?)),
                     (
                         "target",
-                        o(typed::make("DV_EHR_URI", [("value", s(text("target")))])?),
+                        o(typed::make("DV_EHR_URI", [("value", s(text("target")?))])?),
                     ),
                 ],
             )
@@ -347,6 +360,12 @@ fn resolve_participations(ctx: &SimNode, d: &CtxDefaults) -> Result<Vec<Obj>, Fl
             .and_then(|c| c.occurrences.get(i))
             .filter(|o| !o.is_empty())
     };
+    let text = |name: &str, i: usize| match occ(name, i) {
+        Some(node) => node
+            .text("")
+            .map_err(|e| e.under(|| format!("ctx/{name}:{i}"))),
+        None => Ok(None),
+    };
     let max = [
         "participation_name",
         "participation_function",
@@ -362,15 +381,9 @@ fn resolve_participations(ctx: &SimNode, d: &CtxDefaults) -> Result<Vec<Obj>, Fl
     let mut out = Vec::new();
     for i in 0..max {
         let name = occ("participation_name", i).and_then(SimNode::bare);
-        let function = occ("participation_function", i)
-            .and_then(SimNode::bare)
-            .and_then(Value::as_str);
-        let mode = occ("participation_mode", i)
-            .and_then(SimNode::bare)
-            .and_then(Value::as_str);
-        let id = occ("participation_id", i)
-            .and_then(SimNode::bare)
-            .and_then(Value::as_str);
+        let function = text("participation_function", i)?;
+        let mode = text("participation_mode", i)?;
+        let id = text("participation_id", i)?;
         let identifiers = occ("participation_identifiers", i)
             .map(|n| participation_identifiers(n, i))
             .transpose()?
@@ -426,7 +439,10 @@ fn resolve_participations(ctx: &SimNode, d: &CtxDefaults) -> Result<Vec<Obj>, Fl
 /// non-compact master06 form.
 fn participation_identifiers(node: &SimNode, index: usize) -> Result<Vec<Obj>, FlatError> {
     // Compact bare form (master06 §Participation example, index 0).
-    if let Some(compact) = node.bare().and_then(Value::as_str) {
+    let compact = node
+        .text("")
+        .map_err(|e| e.under(|| format!("ctx/participation_identifiers:{index}")))?;
+    if let Some(compact) = compact {
         return parse_compact_identifiers(compact, index);
     }
     // Non-compact form: `|<field>:j` attrs grouped by `j`.

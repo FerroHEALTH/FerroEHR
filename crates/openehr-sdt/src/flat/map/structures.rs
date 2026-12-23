@@ -51,7 +51,7 @@ pub(super) fn build_rm_attr(
         })
     };
     let out = match name {
-        "uid" => match first().and_then(SimNode::bare).and_then(Value::as_str) {
+        "uid" => match first().map(|node| node.text("")).transpose()?.flatten() {
             Some(v) => Some(("uid", Attr::object(uid_value(v, &format!("{path}/{seg}"))?))),
             None => None,
         },
@@ -115,11 +115,12 @@ pub(super) fn build_rm_attr(
         )),
         "reason" => Some((
             "reason",
-            Attr::Many(build_each(occurrences, |o| match data_values::build_leaf(
-                o, "DV_TEXT", None,
-            )? {
-                Some(text) => Ok(text),
-                None => typed::dv_text(""),
+            Attr::Many(build_each(occurrences, |o| {
+                data_values::build_leaf(o, "DV_TEXT", None)?.ok_or_else(|| {
+                    FlatError::MissingRequiredSuffix {
+                        key: "|value".to_owned(),
+                    }
+                })
             })?),
         )),
         "end_time" => leaf("DV_DATE_TIME")?.map(|v| ("end_time", v)),
@@ -220,13 +221,8 @@ fn uid_value(v: &str, path: &str) -> Result<Obj, FlatError> {
 /// each `Required: yes` (RM `org.openehr.rm.common.link.adoc` §Attributes).
 /// `index` is the `_link` occurrence, for the reported key.
 fn build_link(node: &SimNode, path: &str, index: usize) -> Result<Obj, FlatError> {
-    let required = |suffix: &str| -> Result<&str, FlatError> {
-        node.attrs
-            .get(suffix)
-            .and_then(Value::as_str)
-            .ok_or_else(|| FlatError::MissingRequiredSuffix {
-                key: format!("{path}/_link:{index}|{suffix}"),
-            })
+    let required = |suffix: &str| {
+        parties::required(node, suffix).map_err(|e| e.under(|| format!("{path}/_link:{index}")))
     };
     let text = |value: &str| {
         openehr_rm::v1_2::data_types::text::dv_text::DvText::DvText(
@@ -287,11 +283,7 @@ fn build_feeder_audit(node: &SimNode) -> Result<Obj, FlatError> {
 }
 
 fn build_audit_details(node: &SimNode) -> Result<Obj, FlatError> {
-    let system_id = node
-        .attrs
-        .get("system_id")
-        .and_then(Value::as_str)
-        .unwrap_or("unknown");
+    let system_id = parties::required(node, "system_id")?;
     let mut d = typed::make("FEEDER_AUDIT_DETAILS", [("system_id", s(system_id))])?;
     if let Some(v) = node.attrs.get("version_id") {
         d.put_datum("version_id", v)?;
@@ -318,11 +310,7 @@ fn build_audit_details(node: &SimNode) -> Result<Obj, FlatError> {
 /// so `namespace` is `EHR` and `type` is `COMPOSITION` for a version uid (BASE
 /// `master09-identification`) or `VERSIONED_COMPOSITION` for an object uid.
 fn build_instruction_details(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
-    let uid = node
-        .attrs
-        .get("composition_uid")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let uid = parties::required(node, "composition_uid")?;
     let (ref_type, id) = if uid.contains("::") {
         ("COMPOSITION", typed::object_version_id(uid, path)?)
     } else {

@@ -31,6 +31,8 @@ use openehr_rm::v1_2::access::RmObject;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
+use crate::flat::error::FlatError;
+
 /// The occurrences of one child segment.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SimChild {
@@ -109,6 +111,18 @@ impl PartialEq for RawDatum {
     }
 }
 
+/// What a JSON value is, for a refusal that never repeats the value itself.
+fn json_kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "a boolean",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a text",
+        Value::Array(_) => "an array",
+        Value::Object(_) => "an object",
+    }
+}
+
 /// One node of a simplified data instance.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SimNode {
@@ -153,6 +167,28 @@ impl SimNode {
     #[must_use]
     pub fn bare(&self) -> Option<&Value> {
         self.attrs.get("")
+    }
+
+    /// The text of the datum `key` (`""` for the bare value), `None` when the
+    /// document gives none.
+    ///
+    /// # Errors
+    /// [`FlatError::InvalidValue`] for a number, boolean, array or object where
+    /// master05 types the key a String (master04 §Validation, "Data types match
+    /// expected types").
+    pub fn text(&self, key: &str) -> Result<Option<&str>, FlatError> {
+        match self.attrs.get(key) {
+            None => Ok(None),
+            Some(Value::String(text)) => Ok(Some(text)),
+            Some(other) => Err(FlatError::InvalidValue {
+                path: if key.is_empty() {
+                    String::new()
+                } else {
+                    format!("|{key}")
+                },
+                reason: format!("takes a text, and this is {}", json_kind(other)),
+            }),
+        }
     }
 
     /// The child occurrence at `name`/`index`, created if absent; an explicit index

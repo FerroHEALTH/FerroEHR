@@ -16,6 +16,8 @@ const TEMPLATES: &str =
 const NOW: &str = "2024-01-01T00:00:00Z";
 const INSTRUCTION: &str = "test_all_types/test_all_types_2:0/section_2/section_3/test_all_types:0";
 const INTERVAL: &str = "test_all_types/test_all_types_1:0/interval_quantity";
+const ENTRY: &str = "test_all_types/test_all_types:0";
+const QUANTITY: &str = "test_all_types/test_all_types:0/quantity";
 
 fn web_template(file: &str) -> WebTemplate {
     let opt_xml = std::fs::read_to_string(format!("{TEMPLATES}/{file}"))
@@ -240,6 +242,86 @@ fn dv_interval_unbounded_flags_round_trip() {
         assert!(
             !back.contains_key(&format!("{INTERVAL}|{other}_unbounded")),
             "only in output if true"
+        );
+    }
+}
+
+/// The refusal of the one quantity of `test_all_types`, given with `extra`.
+fn refusal_beside_a_quantity(extra: &[(&str, Value)]) -> String {
+    let wt = web_template("all_types/Test_all_types.opt");
+    let magnitude = format!("{QUANTITY}|magnitude");
+    let unit = format!("{QUANTITY}|units");
+    let mut pairs = vec![
+        (magnitude.as_str(), json!(68.07)),
+        (unit.as_str(), json!("mg")),
+    ];
+    composition_from_flat(&flat(&pairs), &wt, NOW)
+        .unwrap_or_else(|e| panic!("the quantity alone converts: {e}"));
+    pairs.extend(extra.iter().map(|(key, value)| (*key, value.clone())));
+    match composition_from_flat(&flat(&pairs), &wt, NOW) {
+        Ok(built) => panic!("{extra:?} was accepted: {built}"),
+        Err(refused) => refused.to_string(),
+    }
+}
+
+/// The tables of master05 type every suffix (master04 §Validation: "Data types
+/// match expected types"), so a value of another type is refused and no default
+/// stands in for it. The refusal names the key and never the value.
+#[test]
+fn a_value_of_another_type_is_refused_and_not_replaced_by_the_default() {
+    let range = format!("{QUANTITY}/_normal_range");
+    let included = format!("{range}|lower_included");
+    let refused = refusal_beside_a_quantity(&[(&included, json!("false"))]);
+    assert!(refused.contains("lower_included"), "{refused}");
+
+    let participation = format!("{ENTRY}/_other_participation:0");
+    let function = format!("{participation}|function");
+    let refused = refusal_beside_a_quantity(&[(&function, json!(987_654))]);
+    assert!(
+        refused.contains("_other_participation|function") && !refused.contains("987654"),
+        "{refused}"
+    );
+
+    let refused = refusal_beside_a_quantity(&[("ctx/composer_self", json!("true"))]);
+    assert!(refused.contains("ctx/composer_self"), "{refused}");
+    let refused = refusal_beside_a_quantity(&[("ctx/location", json!(7))]);
+    assert!(refused.contains("ctx/location"), "{refused}");
+}
+
+/// A suffix master05 marks `Required: yes` is refused by its key when the
+/// document leaves it out, and nothing is invented for it.
+#[test]
+fn a_missing_required_suffix_is_refused_by_name() {
+    let entry = |tail: &str| format!("{ENTRY}/{tail}");
+    for (given, value, missing) in [
+        (
+            entry("_other_participation:0|name"),
+            json!("Dr. Ada"),
+            "|function",
+        ),
+        (entry("_provider|id"), json!("199"), "|id_namespace"),
+        (entry("_guideline_id|id"), json!("3445"), "|type"),
+        (
+            entry("_feeder_audit/originating_system_audit|version_id"),
+            json!("final"),
+            "|system_id",
+        ),
+        (
+            entry("text/_mapping:0/target|code"),
+            json!("21794005"),
+            "|match",
+        ),
+        (
+            format!("{QUANTITY}/_other_reference_ranges:0|upper_unbounded"),
+            json!(true),
+            "/meaning",
+        ),
+    ] {
+        let text = entry("text");
+        let refused = refusal_beside_a_quantity(&[(&text, json!("words")), (&given, value)]);
+        assert!(
+            refused.contains(missing) && refused.contains("is required"),
+            "{given}: {refused}"
         );
     }
 }
