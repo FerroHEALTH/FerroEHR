@@ -794,7 +794,7 @@ fn element_read_expr(f: &XmlField, spec: &str, door_env: Option<&XmlSchema<'_>>)
         return var;
     }
     if let Some(default) = &f.default {
-        // A mandatory field archie omits (the Interval flags) reads its default when absent.
+        // A mandatory field a published schema lets a document leave out reads its default.
         let default = resolve_default(default, |marker| match door_env {
             Some(env) => door_param(env, marker),
             None => panic!(

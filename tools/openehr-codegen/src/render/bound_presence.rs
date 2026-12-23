@@ -18,11 +18,7 @@ fn locals<'a>(
     fields: impl Iterator<Item = (&'a str, Option<&'a str>)> + Clone,
     present: impl Fn(usize, &str) -> String,
 ) -> String {
-    let named: Vec<&str> = fields
-        .clone()
-        .filter_map(|(_, default)| default)
-        .map(|default| default.trim_start_matches('!'))
-        .collect();
+    let named: Vec<&str> = fields.clone().filter_map(|(_, default)| default).collect();
     let mut out = String::new();
     for (index, (name, _)) in fields.enumerate() {
         let local = local(name);

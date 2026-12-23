@@ -100,21 +100,46 @@ mod tests {
         )
     }
 
-    // ITS-JSON INTERVAL requires all four flags, and BASE interval.adoc ties
-    // none to its bound; an omitted flag follows its bound (our own design, #5203).
+    // BASE interval.adoc has lower_included and upper_included 1..1 and ITS-XML
+    // BaseTypes.xsd has them minOccurs=0: a wire without them is read (our own design).
     #[test]
-    fn an_omitted_flag_follows_its_bound() {
+    fn an_omitted_included_flag_follows_its_bound() {
         let q = r#"{"_type": "DV_QUANTITY", "magnitude": 1.0, "units": "kg"}"#;
-        let lower_only = format!(r#"{{"_type": "DV_INTERVAL", "lower": {q}}}"#);
-        assert_eq!(decoded_flags(&lower_only), (false, true, true, false));
-        let upper_only = format!(r#"{{"_type": "DV_INTERVAL", "upper": {q}}}"#);
-        assert_eq!(decoded_flags(&upper_only), (true, false, false, true));
-        let both = format!(r#"{{"_type": "DV_INTERVAL", "lower": {q}, "upper": {q}}}"#);
-        assert_eq!(decoded_flags(&both), (false, true, false, true));
-        assert_eq!(
-            decoded_flags(r#"{"_type": "DV_INTERVAL"}"#),
-            (true, false, true, false)
-        );
+        for (bounds, lower_unbounded, upper_unbounded) in [
+            (format!(r#""lower": {q}, "upper": {q},"#), false, false),
+            (format!(r#""lower": {q},"#), false, true),
+            (format!(r#""upper": {q},"#), true, false),
+        ] {
+            let json = format!(
+                r#"{{"_type": "DV_INTERVAL", {bounds} "lower_unbounded": {lower_unbounded}, "upper_unbounded": {upper_unbounded}}}"#
+            );
+            assert_eq!(
+                decoded_flags(&json),
+                (
+                    lower_unbounded,
+                    !lower_unbounded,
+                    upper_unbounded,
+                    !upper_unbounded
+                )
+            );
+        }
+    }
+
+    // BASE interval.adoc (1..1), ITS-JSON DV_INTERVAL.json (required) and ITS-XML
+    // BaseTypes.xsd (mandatory) all demand lower_unbounded and upper_unbounded.
+    #[test]
+    fn an_omitted_unbounded_flag_is_refused_by_name() {
+        let q = r#"{"_type": "DV_QUANTITY", "magnitude": 1.0, "units": "kg"}"#;
+        for (missing, stated) in [
+            ("lower_unbounded", "upper_unbounded"),
+            ("upper_unbounded", "lower_unbounded"),
+        ] {
+            let json = format!(
+                r#"{{"_type": "DV_INTERVAL", "lower": {q}, "upper": {q}, "{stated}": false, "lower_included": true, "upper_included": true}}"#
+            );
+            let err = serde_json::from_str::<DvInterval<DvQuantity>>(&json).unwrap_err();
+            assert!(err.to_string().contains(missing), "{err}");
+        }
     }
 
     #[test]

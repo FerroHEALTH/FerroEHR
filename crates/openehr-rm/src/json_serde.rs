@@ -8470,8 +8470,12 @@ const _: () = {
             ::core::result::Result::Ok(crate::v1_1::data_types::quantity::dv_interval::DvInterval {
                 lower: __s0.flatten(),
                 upper: __s1.flatten(),
-                lower_unbounded: __s2.flatten().unwrap_or(!__present_lower),
-                upper_unbounded: __s3.flatten().unwrap_or(!__present_upper),
+                lower_unbounded: __s2
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("lower_unbounded"))?,
+                upper_unbounded: __s3
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("upper_unbounded"))?,
                 lower_included: __s4.flatten().unwrap_or(__present_lower),
                 upper_included: __s5.flatten().unwrap_or(__present_upper),
             })
@@ -44771,8 +44775,12 @@ const _: () = {
             ::core::result::Result::Ok(crate::v1_2::data_types::quantity::dv_interval::DvInterval {
                 lower: __s0.flatten(),
                 upper: __s1.flatten(),
-                lower_unbounded: __s2.flatten().unwrap_or(!__present_lower),
-                upper_unbounded: __s3.flatten().unwrap_or(!__present_upper),
+                lower_unbounded: __s2
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("lower_unbounded"))?,
+                upper_unbounded: __s3
+                    .flatten()
+                    .ok_or_else(|| ::serde::de::Error::missing_field("upper_unbounded"))?,
                 lower_included: __s4.flatten().unwrap_or(__present_lower),
                 upper_included: __s5.flatten().unwrap_or(__present_upper),
             })
