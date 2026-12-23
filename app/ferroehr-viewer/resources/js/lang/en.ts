@@ -220,7 +220,7 @@ const shell = {
             units_system: 'unit system (with a new unit)',
         } as Record<string, string>,
         valueErrors: {
-            decimal: 'Enter a number.',
+            decimal: 'Enter a number such as 1234.5, with a decimal point and no commas.',
             integer: 'Enter a whole number.',
             boolean: 'Pick yes or no.',
             choice: 'Pick a value from the list.',
