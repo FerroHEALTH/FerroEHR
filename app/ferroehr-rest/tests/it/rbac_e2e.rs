@@ -206,16 +206,16 @@ async fn admin_op_forbidden_for_user_role() {
     assert_eq!(s, StatusCode::FORBIDDEN, "USER must not reach an admin op");
 }
 
-/// The answer to `method path` for `user`, with `Prefer:
+/// The answer to `method path` for the credential `authorization`, with `Prefer:
 /// return=representation` when `preferred`, its `instance` left out: the
 /// request id differs for every request.
 async fn refusal(
     app: &Router,
     (method, path): (&str, &str),
-    user: &str,
+    authorization: &str,
     preferred: bool,
 ) -> (StatusCode, Value) {
-    let mut request = common::req(method, common::full(path)).auth(basic(user));
+    let mut request = common::req(method, common::full(path)).auth(authorization);
     if preferred {
         request = request.prefer_representation();
     }
@@ -234,12 +234,12 @@ async fn a_refusal_for_want_of_a_role_names_it_on_request() {
     let (_pg, app) = app(true, None).await;
     let path = format!("/admin/ehr/{EHR_ID}");
     for (user, roles) in [("user", json!(["USER"])), ("noroles", json!([]))] {
-        let (status, body) = refusal(&app, ("DELETE", &path), user, true).await;
+        let (status, body) = refusal(&app, ("DELETE", &path), &basic(user), true).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{user}: {body}");
         assert_eq!(body["required_role"], json!("ADMIN"), "{user}: {body}");
         assert_eq!(body["roles"], roles, "{user}: {body}");
 
-        let (status, body) = refusal(&app, ("DELETE", &path), user, false).await;
+        let (status, body) = refusal(&app, ("DELETE", &path), &basic(user), false).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{user}: {body}");
         assert_names_no_role(&body);
     }
@@ -262,7 +262,7 @@ async fn a_refusal_names_the_role_as_the_site_does() {
     )
     .await;
     let path = format!("/admin/ehr/{EHR_ID}");
-    let (status, body) = refusal(&app, ("DELETE", &path), "user", true).await;
+    let (status, body) = refusal(&app, ("DELETE", &path), &basic("user"), true).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["required_role"], json!("Beheerder"), "{body}");
     assert_eq!(body["roles"], json!(["USER"]), "{body}");
@@ -286,17 +286,23 @@ async fn a_refusal_about_a_record_or_a_party_names_no_role() {
         .build();
     assert_eq!(status(&app, create).await, StatusCode::CREATED);
     let person = common::basic_person(&pg.pool(), "user").await.to_string();
+    let exp = jiff::Timestamp::now().as_second() + 3600;
+    // A role the clinical routes admit, and no scope the demographic ones do.
+    let unscoped = common::bearer(&json!({
+        "sub": "svc", "iss": ISSUER, "aud": AUDIENCE, "exp": exp,
+        "roles": ["USER"], "scope": "openid",
+    }));
     for preferred in [true, false] {
         let record = format!("/ehr/{EHR_ID}");
-        let (status, body) = refusal(&app, ("GET", &record), "noroles", preferred).await;
+        let (status, body) = refusal(&app, ("GET", &record), &basic("noroles"), preferred).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
         assert_names_no_role(&body);
 
         let mut answers = Vec::new();
         for id in [person.as_str(), EHR_ID] {
             let party = format!("/demographic/person/{id}");
-            let (status, body) = refusal(&app, ("GET", &party), "noroles", preferred).await;
-            assert!(status.is_client_error(), "{status}: {body}");
+            let (status, body) = refusal(&app, ("GET", &party), &unscoped, preferred).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
             assert_names_no_role(&body);
             answers.push((status, body.to_string().replace(id, "the-id")));
         }

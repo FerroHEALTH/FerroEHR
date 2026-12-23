@@ -30303,7 +30303,7 @@
             "items": {
               "type": "string"
             },
-            "description": "`forbidden` for want of a role, with `Prefer: return=representation`:\nthe caller's own roles in upper case, empty when they hold none."
+            "description": "`forbidden` for want of a role, with `Prefer: return=representation`:\nthe caller's own roles in upper case, empty when they hold none. Compare\nthem with `required_role` without regard to case."
           },
           "status": {
             "type": "integer",

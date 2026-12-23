@@ -220,7 +220,8 @@ pub struct ProblemDocument {
     /// the role the operation needs, as the site names it.
     pub required_role: Option<String>,
     /// `forbidden` for want of a role, with `Prefer: return=representation`:
-    /// the caller's own roles in upper case, empty when they hold none.
+    /// the caller's own roles in upper case, empty when they hold none. Compare
+    /// them with `required_role` without regard to case.
     pub roles: Option<Vec<String>>,
 }
 
