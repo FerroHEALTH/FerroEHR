@@ -20,8 +20,10 @@ design.
   fragment while the PR waits leaves it valid. At the tag, `plan.sh notes`
   lists the fragments as the stable cut will write them, a fragment merged
   after the PR included, and commits nothing. The fragments stay for the
-  stable cut. A pre-release's date is the date of its tagged commit, in UTC
-  (`plan.sh release-date`).
+  stable cut. The changelog guard asks such a PR for no fragment: it knows
+  the cut by its diff, a new pre-release version and nothing else on a
+  user-visible surface (`scripts/checks/changelog-guard.sh`). A pre-release's
+  date is the date of its tagged commit, in UTC (`plan.sh release-date`).
 - **A stable release (`vX.Y.Z`)** is the one cut that assembles: its PR runs
   `scripts/release/changelog.sh --assemble X.Y.Z YYYY-MM-DD`, which writes the
   section and deletes the fragments. Its milestone is empty by then, so no

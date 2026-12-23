@@ -17,9 +17,10 @@ optional:
   container/compose/Helm artifacts, feature flags. The CI `changelog-guard`
   job (`scripts/checks/changelog-guard.sh`) fails the PR without a fragment
   (escape hatch: the `no-changelog` label, only for genuinely invisible
-  changes such as internal refactors, CI and docs), and fails any PR that
-  writes under `[Unreleased]`, label or not, because that section is the
-  lines every open PR used to conflict on.
+  changes such as internal refactors, CI and docs), except the cut of a
+  pre-release, which it knows by its diff, and fails any PR that writes
+  under `[Unreleased]`, label or not, because that section is the lines
+  every open PR used to conflict on.
 - A fragment's `<section>` is one of the standard subsections: `added`,
   `changed`, `deprecated`, `removed`, `fixed`, `security` (`### Added` and
   the rest at the cut). Write for the end user (what changed for them), not
