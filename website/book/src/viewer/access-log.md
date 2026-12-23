@@ -7,6 +7,9 @@ default. The viewer reads it with your credential (`GET
 role you meet the no-access page; a CDR whose audit store is off answers a
 refusal the page shows with its status.
 
+The accesses to one record are on its own tab:
+[Access log](patients.md#access-log) under **Patients**.
+
 - **The cards** count the accesses your filters select, those an emergency
   admitted and those the CDR refused.
 - **Each access** shows its time, who accessed with their roles and
