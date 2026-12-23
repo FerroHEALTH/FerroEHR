@@ -1667,6 +1667,7 @@ hospital_viewer_records() {
     assert_eq "200 Record/Compositions" "$H_CODE $(h_viewer_prop .component)" "the compositions of the record $record"
     assert_eq 1 "$(h_viewer_prop .props.compositions.listing.value.total)" \
       "the compositions page of the record $record counts its composition"
+    echo "      the record $record: $H_CODE, $(h_viewer_prop .props.compositions.listing.value.total) composition"
   done
   for record in "" /compositions /problems /medication /results; do
     h_viewer_page "/patients/$(hv ehr_restricted)$record"
@@ -1674,6 +1675,7 @@ hospital_viewer_records() {
       "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop .props.refusal)" "the restricted record's page '${record:-/}'"
     assert_eq 0 "$(h_viewer_prop '[.props | keys[] | select(. == "record" or . == "summary" or . == "compositions")] | length')" \
       "the restricted record's page '${record:-/}' carries no part of the record"
+    echo "      the restricted record's page '${record:-/}': $H_CODE $(h_viewer_prop .props.refusal)"
   done
   h_viewer_leave
   probe_done
@@ -1714,6 +1716,11 @@ hospital_viewer_records() {
     | length > 0 and all(.[]; any(.purposes[]?; .defining_code.code_string == "ETREAT")
       and any(.authorisations[]?; .kind.defining_code.code_string == "emergency" and .reason == $r))' <<<"$entries")" \
     "every access that opened the record names the emergency and its reason"
+  # Codes and counts alone: the reason itself is never printed.
+  echo "      the access log of the record, Dr. Bakker's entries: $(jq -r --arg r "$reason" 'def code: .outcome.result.defining_code.code_string;
+    "refused \([.[] | select(code == "refused")] | length), granted \([.[] | select(code == "granted")] | length), of which with ETREAT, the emergency and the stated reason \([.[]
+      | select(code == "granted" and any(.purposes[]?; .defining_code.code_string == "ETREAT")
+        and any(.authorisations[]?; .kind.defining_code.code_string == "emergency" and .reason == $r))] | length)"' <<<"$entries")"
   probe_done
 }
 
