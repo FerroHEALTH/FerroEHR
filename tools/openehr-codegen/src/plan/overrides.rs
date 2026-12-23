@@ -710,7 +710,8 @@ pub(crate) const FIELD_DEFAULTS: &[FieldDefault] = &[
 const INCLUDED_FLAG_CITATION: &str = "BASE docs/UML/classes/org.openehr.base.foundation_types.\
 interval.adoc (1..1) and ITS-JSON DV_INTERVAL.json (required) against ITS-XML BaseTypes.xsd \
 (minOccurs=0, no default stated) and the CNF valid data all_types.contribution-no-multimedia.json, \
-which leaves them out. The one default BASE states is Point_interval's, true";
+which leaves them out. The defaults the texts state are true: BASE point_interval.adoc and \
+ITS-REST simplified_formats/master05-rm_mapping.adoc §DV_INTERVAL";
 
 /// Renders a property's vendored `default` facet as a Rust expression of the
 /// field's type, or `None` when the facet cannot be one.
