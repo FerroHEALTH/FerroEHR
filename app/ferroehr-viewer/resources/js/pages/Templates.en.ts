@@ -3,6 +3,7 @@
 
 /** The words of `pages/Templates.tsx` in English. */
 export const templates = {
+    upload: 'Upload a template',
     title: 'Templates',
     line: 'The operational templates the CDR validates every composition against.',
     search: 'Filter by id or concept',

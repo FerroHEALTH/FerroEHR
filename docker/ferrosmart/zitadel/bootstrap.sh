@@ -1,11 +1,11 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
-# Bootstraps ZITADEL v4.22.0 as FerroSMART's upstream login for
+# Bootstraps ZITADEL v4.23.2 as FerroSMART's upstream login for
 # docker-compose.ferrosmart-zitadel.yml, through ZITADEL's v2 APIs with the
 # IAM_OWNER token its first instance wrote (`cmd/setup/steps.yaml`,
 # FirstInstance), as FerroSMART documents the setup:
-# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.13.0/docs/architecture.md#1320-upstream-providers-zitadel
+# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.22.0/docs/architecture.md#1320-upstream-providers-zitadel
 #
 #   project      ferrosmart, role assertion on, the roles CLINICIAN and
 #                PATIENT (project/v2 CreateProject, AddProjectRole)

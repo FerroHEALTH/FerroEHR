@@ -69,6 +69,7 @@
   - [Access log](viewer/access-log.md)
   - [Parties](viewer/parties.md)
   - [Templates](viewer/templates.md)
+  - [Archetypes](viewer/archetypes.md)
   - [Queries](viewer/queries.md)
   - [Access policy](viewer/access.md)
   - [Retention](viewer/retention.md)

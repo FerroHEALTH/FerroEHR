@@ -86,6 +86,7 @@ mod aql_single_ehr_buffers;
 mod aql_template_like;
 mod audit_chain;
 mod audit_delivery;
+mod audit_delivery_status;
 mod audit_ehds_mapping;
 mod audit_feed;
 mod audit_idle;

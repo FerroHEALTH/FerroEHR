@@ -1,4 +1,4 @@
-# Provenance: ZITADEL v4.22.0 documentation and sources (excerpt)
+# Provenance: ZITADEL v4.23.2 documentation and sources (excerpt)
 
 - Source: <https://github.com/zitadel/zitadel>, the documentation under
   `apps/docs/content/`, the setup steps `cmd/setup/steps.yaml`, the official
@@ -6,11 +6,11 @@
   OIDC server under `internal/api/oidc/`; and
   <https://github.com/zitadel/oidc>, the OIDC library ZITADEL's `go.mod`
   pins at `v3.47.5`, under `zitadel-oidc/`
-- Version: ZITADEL v4.22.0, the newest stable release when retrieved; tag
-  `v4.22.0` resolves to commit `f880ef0fb5d9036863b7ff8215fbf01ee90db53f` (2026-12-09T06:45:21Z). zitadel/oidc
+- Version: ZITADEL v4.23.2, the newest stable release when retrieved; tag
+  `v4.23.2` resolves to commit `b1aad4be89f27701400946460578f998db486d6e` (2026-12-22T15:42:58Z). zitadel/oidc
   tag `v3.47.5` resolves to commit `fb9fbfe7d0d7c74e2e54ecc7356106dbd741dd7c`. The script
   fetches both commits, each file checked against the sha256 below
-- Retrieved: 2026-12-14
+- Retrieved: 2026-12-23
 - Upstream licences: the repository is AGPL-3.0-only (`LICENSE`, vendored).
   Its `LICENSING.md`, also vendored, reads: "The following files and
   directories, including their subdirectories, are licensed under the Apache
@@ -19,7 +19,7 @@
   `deploy/compose/docker-compose.yml` and the `internal/api/oidc/` files
   are AGPL-3.0-only, copied verbatim for citation and never built, linked or
   modified. zitadel/oidc is Apache-2.0, its `LICENSE` vendored under
-  `zitadel-oidc/`. Read 2026-12-14.
+  `zitadel-oidc/`. Read 2026-12-23.
 - Images run, never vendored: `ghcr.io/zitadel/zitadel` (the server,
   AGPL-3.0-only) and `ghcr.io/zitadel/zitadel-login` (the Login v2 UI from
   `apps/login/`, MIT), both pinned by digest in `docs/VERSIONS.md` and run
@@ -38,7 +38,7 @@
 | `apps/docs/content/apis/openidoauth/scopes.mdx` | `43d3649accd295538cf3169095c074de8398a47a8fb03421678ea8042fa707e2` |
 | `apps/docs/content/apis/openidoauth/grant-types.mdx` | `0455350d47cc9989f874f4b64b9b359712b61503f77441801398fc8fcacd8cb9` |
 | `apps/docs/content/apis/openidoauth/endpoints.mdx` | `da481abbf7d11d7fc3409baad0393a985f3bf5732e4062173f57af9b177a8323` |
-| `apps/docs/content/apis/scim2.mdx` | `06e233f54bad6400bd52d003c14c8a983d7c41dd7ce41169744e5c3542d26273` |
+| `apps/docs/content/apis/scim2.mdx` | `77eac5d74aa17c39dcde6e1ec4113a7e78c10ea9316093a8d3fec4c757c5c8d4` |
 | `apps/docs/content/apis/actions/complement-token.mdx` | `46850b32d4a11e54defb8fe35c414b60260a0eaaabade375ed1a7245fe0f5045` |
 | `apps/docs/content/concepts/knowledge/opaque-tokens.mdx` | `82412a170f567962e72c75be4b0ec30e95b6bcd6f98a6a4db97ea521ba44ede5` |
 | `apps/docs/content/concepts/features/actions_v2.mdx` | `ad1d175f7ed745b6d62c9ea2e5973f9e5b13afb21588cec28d5323b2b1aefa7e` |
@@ -48,12 +48,12 @@
 | `apps/docs/content/guides/integrate/service-accounts/authenticate-service-accounts.mdx` | `7fe2c4c4c7c415c46bcdf224e47b9622d1dd6ccfcd002391cfe1174953ae19da` |
 | `apps/docs/content/guides/integrate/service-accounts/client-credentials.mdx` | `264b9fcf7025f58ce20ee9df1074d1b9374f4f333db66a0eb3f9fb6e86931fe9` |
 | `apps/docs/content/guides/integrate/service-accounts/private-key-jwt.mdx` | `19e75f60128e481107d4508da28088a05e6d9938428d611ecb99825397892ef4` |
-| `apps/docs/content/guides/integrate/service-accounts/personal-access-token.mdx` | `d82f343be5e192b454c25f6a39625e4c091bf55f8ab148137c8fdfe3b33beabf` |
-| `apps/docs/content/guides/integrate/token-exchange.mdx` | `95e78bcb5b624bd6dabdbce8ce7d217d922d37491f36b585f9e307d3b6916474` |
+| `apps/docs/content/guides/integrate/service-accounts/personal-access-token.mdx` | `742373b652c2f4c2115aca17ae85a8936bff1eae615d50dca1b4ae618bf0d230` |
+| `apps/docs/content/guides/integrate/token-exchange.mdx` | `87d5e5e63c4069e93c5a04405cf24a6f37651e118ba242ab9ac8b3801824c10d` |
 | `apps/docs/content/guides/integrate/token-introspection/index.mdx` | `8d4b41e53c6fdbc3ba924fbf3fae4baabeed192d24141978cbf4bfb3972bc8e5` |
 | `apps/docs/content/guides/integrate/token-introspection/basic-auth.mdx` | `4f1f0b40f24e70766859abcd223892ecb0f7fe9d53d8cc91da92ab2e44b2cefc` |
 | `apps/docs/content/guides/integrate/token-introspection/private-key-jwt.mdx` | `926304ae1b9c11b8d8cce9b2cc5808ca9513fda84e9673b50ba007ed03b1de65` |
-| `apps/docs/content/guides/integrate/login-ui/oidc-standard.mdx` | `6fb12712152b8d5f4bd7da5eec4d113e2e567f3cdd0e928d3f6b93fb7f45a8af` |
+| `apps/docs/content/guides/integrate/login-ui/oidc-standard.mdx` | `187c744140cb4220797468c2a1ee167e283c4c83547ab3a5917b2380afebd461` |
 | `apps/docs/content/guides/integrate/login-ui/username-password.mdx` | `ba2a92e3bfe183db7a63ba33695c9472d3ed79161f2e31464d3001522a00e5df` |
 | `apps/docs/content/guides/integrate/login-ui/login-app.mdx` | `6d42499886454351c2738b9851b0c45be24971c5a13f98f79bdccd38d83fd18b` |
 | `apps/docs/content/guides/manage/terraform-provider.mdx` | `db504f9cbced179fafd8e674f89cf4d7d5a0d67f35b1f3f89628b7fdb00f67f6` |
@@ -65,7 +65,7 @@
 | `apps/docs/content/self-hosting/manage/login-client.mdx` | `4e3d691dd3a1948a25e6882fb93463663578be8c1be5079c8961c5f6c5208423` |
 | `apps/docs/content/self-hosting/manage/custom-domain.mdx` | `87ad8f42551f482ebbeb870c4836d7d1dbabfb3e9105e2c0b19b8f96a3265731` |
 | `apps/docs/content/self-hosting/manage/tls_modes.mdx` | `6f71c71d7c8c8e812478f0207442df5a24303cdd703fec6afc120f0bfda12034` |
-| `apps/docs/content/self-hosting/manage/productionchecklist.mdx` | `8e1143de122e88e7f19c76ae339aff9b5c9b76167032d9f7233d01d72c8a1431` |
+| `apps/docs/content/self-hosting/manage/productionchecklist.mdx` | `7c98abdbb35d2270da5f148e69aa5a83f06b06daaaf4c21850749b8f237236b8` |
 | `apps/docs/content/self-hosting/manage/reverseproxy/reverse_proxy.mdx` | `829977e45208b86d4e18608ae14a2a798b7a440357c47a25851ac937600ee523` |
 | `apps/docs/content/self-hosting/manage/reverseproxy/_proxy_guide_tls_mode.mdx` | `c73bf17bc13d9469067ed8a05f8699e12b671b0ba3b132fb43840982ecd49659` |
 | `apps/docs/content/self-hosting/manage/reverseproxy/nginx/index.mdx` | `ef12ffec9e8a35db53bc1dcc93cb2821995499a6d8056deffeed84ac054779e5` |

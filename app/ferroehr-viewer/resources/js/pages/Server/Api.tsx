@@ -101,9 +101,7 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
                 />
                 <Card>
                     <CardHeader>
-                        <CardTitle>
-                            <h2>{t.interfaces}</h2>
-                        </CardTitle>
+                        <CardTitle>{t.interfaces}</CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-3">
                         {build.state === 'failed' ? <FailureNote failure={build.failure} /> : null}
@@ -133,9 +131,7 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
                 </Card>
                 <Card>
                     <CardHeader>
-                        <CardTitle>
-                            <h2>{t.smart}</h2>
-                        </CardTitle>
+                        <CardTitle>{t.smart}</CardTitle>
                     </CardHeader>
                     <CardContent>
                         {smart.state === 'failed' ? (
