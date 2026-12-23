@@ -207,7 +207,7 @@ fn no_other_function_is_admitted() {
             ("COMPOSITION", "is_persistent", "is_persistent"),
             ("OBSERVATION", "is_archetype_root", "is_archetype_root"),
             ("OBSERVATION", "concept", "concept"),
-            ("OBSERVATION", "data/events/offset", "offset"),
+            ("OBSERVATION", "data/is_periodic", "is_periodic"),
             ("OBSERVATION", "subject_is_self/value", "value"),
         ] {
             let error = planned(class, path, profile).expect_err("the path is refused");
