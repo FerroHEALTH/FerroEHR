@@ -36,6 +36,8 @@ mod audit;
 #[cfg(test)]
 mod audit_delivery;
 #[cfg(test)]
+mod audit_record;
+#[cfg(test)]
 mod build;
 #[cfg(test)]
 mod care;
@@ -59,9 +61,12 @@ mod contributions;
 mod dashboard;
 #[cfg(test)]
 mod directory;
+#[cfg(test)]
 mod edited;
 #[cfg(test)]
 mod ehrs;
+#[cfg(test)]
+mod export;
 #[cfg(test)]
 mod give;
 #[cfg(test)]
@@ -120,3 +125,5 @@ mod template_compositions;
 mod template_upload;
 #[cfg(test)]
 mod templates;
+#[cfg(test)]
+mod your_access;

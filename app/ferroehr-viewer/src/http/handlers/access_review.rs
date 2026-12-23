@@ -3,33 +3,37 @@
 
 //! `GET /access-log`: the access log across every record, a page at a time,
 //! and `POST /access-log`: the same page once the CDR verified the log's
-//! chain.
+//! chain. `POST /access-log/checkpoint` signs a checkpoint of the log and
+//! `POST /access-log/erase` replaces an entry by its tombstone; the CDR admits
+//! both for its admin role alone.
 //!
 //! The days, the filters and the page are the query; no patient and no
-//! accessor is ever in it. Each patient is read from the patient list by the
+//! accessor is ever in it, and an erasure names its entry in the body. Each patient is read from the patient list by the
 //! EHR id, sent in that search's body. The CDR writes every read of the log
 //! to the log itself. No openEHR specification governs the review: our own
 //! design over the CDR's own extension.
 
 use std::collections::BTreeSet;
 
-use axum::extract::Query;
+use axum::extract::{Query, RawQuery};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, ToSpan as _};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::validation::invalid;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::cdr::access_review::ReviewQuery;
+use crate::cdr::access_review::{Provision, ReviewQuery};
 use crate::cdr::patients::PatientQuery;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::http::handlers::audit::person;
+use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::http::no_access::admitted;
 use crate::views::access_log::Ground;
-use crate::views::access_review::{Filters, Listing, Review, Row, Verified, ehr_of};
+use crate::views::access_review::{Filters, Listing, Review, Row, Sealed, Verified, ehr_of};
 use crate::views::part::Part;
 use crate::views::patients::{PAGE_SIZES, Subject};
 use crate::views::user::Signed;
@@ -38,6 +42,8 @@ use crate::views::user::Signed;
 pub fn routes(route: &mut Router) {
     route.get("/access-log", index);
     route.post("/access-log", verify);
+    route.post("/access-log/checkpoint", sign);
+    route.post("/access-log/erase", erase);
 }
 
 /// The days before today the review reaches back when none are asked for.
@@ -125,6 +131,113 @@ pub async fn verify(
     ))
 }
 
+/// The review as `query` drew it, with `notice`.
+fn done(query: Option<String>, notice: &'static str) -> Redirect {
+    let review = query.map_or_else(
+        || String::from("/access-log"),
+        |query| format!("/access-log?{query}"),
+    );
+    Redirect::to(review).with(NOTICE, notice)
+}
+
+/// `POST /access-log/checkpoint`: signs a checkpoint of the head of the log
+/// and draws the review again.
+///
+/// # Errors
+/// Fails validation with `checkpoint`, the failure's code, when the CDR
+/// refuses or fails it.
+pub async fn sign(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    RawQuery(query): RawQuery,
+) -> laravel::Result<Redirect> {
+    if let Err(error) = cdr.sign_access_log_checkpoint(&credential).await {
+        let failure = error.failure();
+        tracing::warn!(write = "sign an access log checkpoint", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
+        invalid!(checkpoint => failure.to_string());
+    }
+    Ok(done(query, "checkpointSigned"))
+}
+
+/// The most characters a law, a provision or its words hold.
+const MOST_CHARACTERS: usize = 500;
+
+/// An erasure as its dialog posts it.
+#[laravel::input]
+#[validate(anyone)]
+pub struct EraseInput {
+    /// The entry erased.
+    #[validate(required.message("uid"))]
+    uid: Option<String>,
+    /// The law that orders the erasure.
+    #[validate(required.message("law"))]
+    law: Option<String>,
+    /// The provision's code within the law.
+    #[validate(required.message("provision"))]
+    provision: Option<String>,
+    /// The provision in words.
+    #[validate(required.message("words"))]
+    words: Option<String>,
+}
+
+impl std::fmt::Debug for EraseInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EraseInput").finish_non_exhaustive()
+    }
+}
+
+/// `text` trimmed, when it is not empty and at most [`MOST_CHARACTERS`] long.
+fn written(text: Option<String>) -> Option<String> {
+    text.map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty() && text.chars().count() <= MOST_CHARACTERS)
+}
+
+/// `text` as [`written`], when no blank stands in it, as in no code.
+fn code(text: Option<String>) -> Option<String> {
+    written(text).filter(|text| !text.contains(char::is_whitespace))
+}
+
+/// `POST /access-log/erase`: replaces an entry by its tombstone, on the
+/// provision of a law that orders it, and draws the review again.
+///
+/// # Errors
+/// Fails validation with `uid`, `law`, `provision` or `words` for a field
+/// that is empty or longer than 500 characters, or a law or provision with a
+/// blank in it, and with `cdr` when the CDR refuses or fails the erasure.
+pub async fn erase(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    RawQuery(query): RawQuery,
+    Valid(input): Valid<EraseInput>,
+) -> laravel::Result<Redirect> {
+    let Some(uid) = code(input.uid) else {
+        invalid!(uid => "uid");
+    };
+    let Some(law) = code(input.law) else {
+        invalid!(law => "law");
+    };
+    let Some(provision) = code(input.provision) else {
+        invalid!(provision => "provision");
+    };
+    let Some(words) = written(input.words) else {
+        invalid!(words => "words");
+    };
+    let provision = Provision {
+        law,
+        code: provision,
+        words,
+    };
+    if let Err(error) = cdr
+        .erase_access_log_entry(&credential, &uid, &provision)
+        .await
+    {
+        let failure = error.failure();
+        tracing::warn!(write = "erase an access log entry", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
+        invalid!(cdr => failure.to_string());
+    }
+    Ok(done(query, "entryErased"))
+}
+
 /// The review `query` chooses.
 ///
 /// # Errors
@@ -141,12 +254,18 @@ async fn review(
         .to_zoned_datetime(zone.clone())
         .date();
     let filters = query.filters(today);
-    let read = page(cdr, credential, &filters, &zone).await;
+    let (read, checkpoint) = futures::join!(
+        page(cdr, credential, &filters, &zone),
+        cdr.access_log_checkpoint(credential),
+    );
     // NOTE: the review is the CDR's admin role's; a refusal of it is the no-access page.
     admitted(&read)?;
     Ok(Review {
         filters,
         listing: Part::of("access log review", read, |listing| listing),
+        checkpoint: Part::of("access log checkpoint", checkpoint, |newest| {
+            newest.map(Sealed::from)
+        }),
         verified: None,
     })
 }
@@ -182,7 +301,7 @@ async fn page(
             limit: 1,
             ..PatientQuery::default()
         };
-        (ehr_id, person(cdr, credential, &query).await)
+        (ehr_id, person(cdr, credential, &query).await.0)
     }))
     .await;
     let rows = review

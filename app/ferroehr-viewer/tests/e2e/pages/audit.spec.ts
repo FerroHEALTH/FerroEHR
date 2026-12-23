@@ -37,14 +37,32 @@ test('the audit trail narrowed to one principal', async ({ page }) => {
 
 test('the audit trail exported as the FHIR Bundle of the CDR', async ({ page }) => {
     await page.goto('/audit?failures=true');
-    const link = page.getByRole('link', { name: 'Export' });
-    const href = await link.getAttribute('href');
-    expect(href).toMatch(/^\/audit\/export\?.*failures=true/);
-    const answer = await page.request.get(href ?? '');
+    const answered = page.waitForResponse((answer) => new URL(answer.url()).pathname === '/audit/export');
+    const downloaded = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export' }).filter({ visible: true }).first().click();
+    const answer = await answered;
+    expect(new URL(answer.url()).search).toContain('failures=true');
     expect(answer.headers()['content-type']).toBe('application/fhir+json');
     expect(answer.headers()['cache-control']).toBe('no-store');
-    expect((await answer.json()).resourceType).toBe('Bundle');
-    const downloaded = page.waitForEvent('download');
-    await link.click();
     expect((await downloaded).suggestedFilename()).toMatch(/^audit-trail-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.json$/);
+});
+
+test('the audit trail of one patient, whom no address names', async ({ page }) => {
+    await page.goto('/audit');
+    await page.getByRole('button', { name: 'Patient', exact: true }).filter({ visible: true }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Choose a patient' });
+    await dialog.getByRole('searchbox').fill('Jordan');
+    await dialog.getByRole('searchbox').press('Enter');
+    await expect(dialog.getByRole('button', { name: /Jordan Sample/ })).toBeVisible();
+    await capture(page, 'audit-choose-patient', { fullPage: false });
+    await dialog
+        .getByRole('button', { name: /Jordan Sample/ })
+        .first()
+        .click();
+    await expect(page.getByRole('button', { name: 'Patient: Jordan Sample' })).toBeVisible();
+    await expect(page.getByText('svc-ferrotask')).toHaveCount(0);
+    expect(page.url()).not.toMatch(/7d2f9a1c|SYN-|Jordan/);
+    await capture(page, 'audit-patient');
+    await page.getByRole('button', { name: 'Show the records of every patient' }).click();
+    await expect(page.getByText('svc-ferrotask').filter({ visible: true }).first()).toBeVisible();
 });

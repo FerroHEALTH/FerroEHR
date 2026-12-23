@@ -81,11 +81,36 @@ impl std::fmt::Debug for RunInput {
 
 /// The stored query `name` names, or the not-found page for a name outside
 /// the grammar.
-fn named(name: &str) -> laravel::Result<QualifiedQueryName> {
+pub(crate) fn named(name: &str) -> laravel::Result<QualifiedQueryName> {
     match name.parse() {
         Ok(name) => Ok(name),
         Err(_) => laravel::abort!(404),
     }
+}
+
+/// The version pattern a run in `mode` with the posted `version` sends; none
+/// for the latest.
+///
+/// # Errors
+/// Fails validation with `version` for one outside the grammar `mode` takes.
+pub(crate) fn pattern(
+    mode: Mode,
+    version: Option<&str>,
+) -> laravel::Result<Option<VersionPattern>> {
+    let version = version.map(str::trim);
+    Ok(match mode {
+        Mode::Latest => None,
+        Mode::Prefix => match version.map(str::parse) {
+            Some(Ok(prefix @ (VersionPattern::Major(_) | VersionPattern::MajorMinor(..)))) => {
+                Some(prefix)
+            }
+            _ => invalid!(version => "prefix"),
+        },
+        Mode::Exact => match version.map(str::parse::<QueryVersion>) {
+            Some(Ok(version)) => Some(VersionPattern::Exact(version)),
+            _ => invalid!(version => "exact"),
+        },
+    })
 }
 
 /// The stored query `name` with its versions, or the not-found page when
@@ -207,27 +232,7 @@ pub async fn run(
     Valid(input): Valid<RunInput>,
 ) -> laravel::Result<Page> {
     let name = named(&name)?;
-    let version = match input.mode {
-        Mode::Latest => None,
-        Mode::Prefix => match input.version.as_deref().map(str::trim).map(str::parse) {
-            Some(Ok(VersionPattern::Major(major))) => Some(VersionPattern::Major(major)),
-            Some(Ok(VersionPattern::MajorMinor(major, minor))) => {
-                Some(VersionPattern::MajorMinor(major, minor))
-            }
-            _ => invalid!(version => "prefix"),
-        },
-        Mode::Exact => {
-            let Some(Ok(version)) = input
-                .version
-                .as_deref()
-                .map(str::trim)
-                .map(str::parse::<QueryVersion>)
-            else {
-                invalid!(version => "exact");
-            };
-            Some(VersionPattern::Exact(version))
-        }
-    };
+    let version = pattern(input.mode, input.version.as_deref())?;
     let parameters = crate::cdr::query::parameters(&input.parameters);
     let size = i64::from(PAGE_ROWS);
     let offset = i64::from(input.page).saturating_mul(size);

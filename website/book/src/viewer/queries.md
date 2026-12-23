@@ -58,6 +58,24 @@ version; the name `aql` is reserved.
 
 [The same dialog in the dark theme](img/save-query-dark.png)
 
+## Export a result
+
+After a run, **Export CSV** and **Export JSON** save every row of that run, from
+the builder, the AQL page and a stored query's **Run** tab. The JSON is the
+result set as the CDR answered it. The CSV (RFC 4180) has the column names in
+its first line; text a spreadsheet would run as a formula gets a `'` in front.
+A column that holds a whole quantity, count, proportion, ordinal or scale is
+written as the record pages write it, with its bound and its unit (`< 5 mg/L`).
+Any other whole value is its JSON. A column that selects the magnitude alone
+holds that number and no bound: select the whole value, or its
+`magnitude_status` too, to keep it.
+
+An export holds every row or none. It runs the query again without a page, and
+a CDR refuses a query of more rows than `record.query.max_result_rows` (10,000
+unless configured). The page then shows the status: narrow the query, or give
+it a `LIMIT`. The file is named by its day, and the query and its values reach
+no address, file name or log.
+
 ## Cohort
 
 The cohort page at `/queries/cohort` counts the records that match a list
@@ -69,6 +87,9 @@ narrows the cohort, against every EHR the CDR holds. The value a result is above
 is typed the way your language writes it: `7.5` in English, `7,5` in Dutch. A count below 10
 shows as "fewer than 10", and so does a count the CDR withholds under its
 own small-cell threshold.
+
+A result stored with a bound counts only when the bound puts it above the
+value: "< 150" does not count as above 100, and "> 100" does.
 
 A problem and a result are counted with one AQL count over the EHRs, which
 **Show the AQL** shows and **Save as stored query** saves. An EHR holds no
@@ -139,8 +160,8 @@ page keeps only the versions of the name itself.
 
 **Delete this version** in a row's menu, or **Delete a version** on the
 Versions tab, asks you to type the version before it deletes it with the
-CDR's `DELETE /admin/query/{qualified_query_name}/{version}`. The CDR's
-admin API (`api.admin`) has to be on, and with `[authz.rbac]` on, you need
+CDR's `DELETE /admin/query/{qualified_query_name}/{version}` below
+`extensions/v1`. The CDR's admin API (`api.admin`) has to be on, and with `[authz.rbac]` on, you need
 the admin role. Clients that ask for that version get `404` from then on,
 and the query's other versions stay. A refusal of the CDR is shown with its
 status.

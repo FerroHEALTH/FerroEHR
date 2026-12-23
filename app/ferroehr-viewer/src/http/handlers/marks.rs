@@ -25,7 +25,7 @@ use crate::cdr::marks::{
 };
 use crate::cdr::{Cdr, CdrError};
 use crate::config::Site;
-use crate::http::handlers::record::header;
+use crate::http::handlers::record::header_beside;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::marks::{Choice, Names, ObjectionView, delays, restrictions, retention};
 use crate::views::part::Part;
@@ -72,7 +72,7 @@ pub async fn show(
         cdr.legal_register::<Anchored>(&credential, Register::Anchor, ehr_id),
         cdr.legal_register::<DisposalHolds>(&credential, Register::DisposalHolds, ehr_id),
     );
-    let record = header(head)?;
+    let record = header_beside(head, restricted.is_ok())?;
     // NOTE: a failed list only leaves each mark's object unnamed and the dialogs without a
     // composition to choose; every register still draws, and the failure is logged.
     let named = match named {

@@ -173,7 +173,8 @@ with the time of the latest reading and the NEWS2 total score
 A unit is written by the print symbol UCUM gives it (`mm[Hg]` as
 "mm Hg", `Cel` as "°C"), as the CDR's terminology answers it from the
 terminology server; a unit it answers no symbol for, or a CDR whose terminology extension or
-terminology server is off, keeps the UCUM code the CDR stores. **Trends** opens the
+terminology server is off, keeps the UCUM code the CDR stores. A value stored
+as a bound shows it, for example "< 5" (`DV_QUANTIFIED.magnitude_status`). **Trends** opens the
 Results tab.
 
 The **Summary** shows the record's four latest compositions with their
@@ -296,6 +297,13 @@ when it carries none, its place against the normal range it carries
 (RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
 composition that holds it.
 
+A result with a bound shows it, such as "< 5 ng/L", and is flagged from the
+normal range only when every value it can be lies outside it. The chart joins
+measured values of one unit, so a bounded result stands in the table only,
+and the line under the chart counts what it leaves out. A result that is a text, a coded text, an
+ordinal or a proportion shows as that, and an absent one with the reason the
+laboratory gave. A value the tab cannot write reads "In the composition".
+
 ![A record's laboratory results, with C-reactive protein over time against its reference range](img/record-results.png)
 
 [The same page in the dark theme](img/record-results-dark.png)
@@ -312,7 +320,8 @@ latest compositions by month. Its line names the template, the category,
 the start time and "Version 2 of 3". **Reading** shows the context (setting,
 facility, composer, start time, language) and each entry with the values it
 records, labelled by the cluster names that lead to them, then the template
-and archetypes. **Document** shows the composition as canonical JSON, and
+and archetypes. A quantity has its bound and the print symbol of its unit, as on
+the Summary. **Document** shows the composition as canonical JSON, and
 as XML, FLAT or STRUCTURED once you pick one, each read from the CDR in the
 format its `Accept` names. The version is the CDR's `ORIGINAL_VERSION`
 (ITS-REST 1.1.0, `GET /ehr/{ehr_id}/versioned_composition/{uid}/version/{version_uid}`).
@@ -653,11 +662,15 @@ The page never shows a justification's reason, a query's text or the
 credential's subject.
 
 The log is the draft access log package's resource
-(`GET /ehr/{ehr_id}/access_log` and `.../access_log/{uid}` below the openEHR
-path, `docs/specifications/access-log`). The CDR serves it to the person,
-their representative and a reviewer, and records each read of it in the log
+(`GET /ehr/{ehr_id}/access_log` and `.../access_log/{uid}` below
+`extensions/v1`, `docs/specifications/access-log`). The CDR serves it to the
+person, their representative and a reviewer, and records each read of it in the log
 itself, so opening this page is logged. A window with more than 1000
 entries lists the newest 1000 and says so.
+
+**Export the whole log** saves every entry since the record began, not the last
+30 days alone, as JSON. Each entry is what the CDR answers you, unchanged, so it
+also holds what the page leaves out, such as the reason of a justified access.
 
 ![The Access log tab: the accesses of the last 30 days with their accessor, action, what they reached and their outcome, one justified and one emergency access marked](img/record-access-log.png)
 
@@ -671,10 +684,16 @@ entries lists the newest 1000 and says so.
 
 The **Legal marks** tab at `/patients/{ehr_id}/legal-marks` shows the four
 marks the law asks the CDR to keep beside the record's content, each read
-from FerroEHR's own admin extensions and each write behind a confirmation.
+from FerroEHR's own admin extensions below
+`extensions/v1` and each write behind a confirmation.
 The tab needs the CDR's admin API (`api.admin`) and, with `[authz.rbac]` on,
 the admin role; a register the CDR refuses shows its status in place of its
 content.
+
+The patient list leaves out a record under a restriction of processing. Its
+**Legal marks** and **Access log** tabs still open at their address, under
+*Record not in the patient list* in place of the patient's name, so an
+administrator can lift the restriction (GDPR Art. 18(3)).
 
 ![A record's Legal marks: the restriction register, the objection to research processing, the compositions held from the person and the retention facts](img/record-legal-marks.png)
 

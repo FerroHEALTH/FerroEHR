@@ -42,8 +42,8 @@ template as XML; an ADL 2 template offers **Download source**.
   generates for the template
   (`GET /definition/template/{release}/{template_id}/example`).
 - **Delete template** asks for the template id and then calls the CDR's own
-  `DELETE /admin/template/{template_id}`, which needs the admin API and the
-  ADMIN role. While a composition uses the template the CDR answers `409`,
+  `DELETE /admin/template/{template_id}` below `extensions/v1`, which
+  needs the admin API and the ADMIN role. While a composition uses the template the CDR answers `409`,
   and the page says so.
 
 The page has four tabs:
@@ -63,8 +63,8 @@ The page has four tabs:
   joined by `/` (Simplified Formats, "FLAT format").
 - **Source:** an ADL 1.4 template as its OPT (`Accept: application/xml`) or
   as ADL 2, one converted source per archetype root from the CDR's
-  `GET /definition/template/adl1.4/{template_id}/adl2`. An ADL 2 template
-  shows its source (`Accept: text/plain`). The size and the SHA-256 of the
+  `GET /definition/template/adl1.4/{template_id}/adl2` below `extensions/v1`.
+  An ADL 2 template shows its source (`Accept: text/plain`). The size and the SHA-256 of the
   text stand above it.
 - **Compositions:** the compositions committed against the template, at
   `/templates/{template_id}/compositions`, newest first.
@@ -100,7 +100,7 @@ or ADL 2 and one file: an OPT (`.opt`) or an ADL 2 operational template
 Before anything is sent, the page reads the file in the browser and shows
 the template id and the archetypes it names, each marked *Yes* when the
 CDR stores that archetype (`GET /definition/archetype/adl1.4` and
-`…/adl2`, the CDR's extension).
+`…/adl2`, the CDR's extension below `extensions/v1`).
 
 **Upload the template** posts the file to `POST /definition/template/adl1.4`
 as `application/xml` or to `POST /definition/template/adl2` as

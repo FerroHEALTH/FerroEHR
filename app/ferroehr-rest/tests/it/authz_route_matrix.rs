@@ -569,6 +569,7 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
 const HANDLER_ADMIN_READ: &[(&str, &str)] = &[
     ("GET", "/fhir/r4/AuditEvent"),
     ("GET", "/fhir/r4/AuditEvent/{id}"),
+    ("POST", "/fhir/r4/AuditEvent/_search"),
 ];
 
 /// The reads any authenticated caller makes, a roleless one included: the
