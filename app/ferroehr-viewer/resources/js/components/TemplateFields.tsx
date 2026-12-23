@@ -16,15 +16,17 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    Textarea,
     useFormat,
+    useLocale,
 } from '@ferrohealth/ui';
+import { type ReactNode, useState } from 'react';
 
 import { useViewerMessages } from '@/lang';
-import { fill } from '@/lib/format';
-import { quantity, type Values } from '@/lib/template-values';
+import { controlType, isEmpty, isMultiline, quantity, takenBy, type Values } from '@/lib/form';
+import { counted, fill } from '@/lib/format';
 import type { Bounds, FormField, FormInput, TemplateForm } from '@/types/view';
 
-/** Each input's text, by the FLAT key it writes. */
 /** The value a select holds for "none", which a Select item cannot carry as an empty string. */
 const NONE = '\u0000';
 
@@ -88,8 +90,16 @@ function Control({
     onChange,
 }: Readonly<{ id: string; input: FormInput; value: string; invalid: boolean; onChange: (value: string) => void }>) {
     const t = useViewerMessages().composeForm;
+    // Kept for as long as the field is drawn, so it does not change under the person's typing.
+    const [type] = useState(() => controlType(input.kind, value));
+    const [multiline] = useState(() => isMultiline(value));
+    // The kinds of a proportion are the reference model's, so they come named and not worded.
+    const choices = input.choices.map((choice) => ({
+        ...choice,
+        label: (input.suffix === 'type' ? t.kinds[choice.label] : undefined) ?? choice.label,
+    }));
     if (input.choices.length > 0)
-        return <ChoiceSelect id={id} value={value} choices={input.choices} invalid={invalid} onChange={onChange} />;
+        return <ChoiceSelect id={id} value={value} choices={choices} invalid={invalid} onChange={onChange} />;
     if (input.kind === 'BOOLEAN')
         return (
             <ChoiceSelect
@@ -104,7 +114,16 @@ function Control({
             />
         );
     const numeric = ['INTEGER', 'DECIMAL', 'COUNT', 'QUANTITY'].includes(input.kind);
-    const type = { DATE: 'date', TIME: 'time', DATETIME: 'datetime-local' }[input.kind as string] ?? 'text';
+    if (multiline)
+        return (
+            <Textarea
+                id={id}
+                rows={4}
+                aria-invalid={invalid ? true : undefined}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+            />
+        );
     return (
         <Input
             id={id}
@@ -118,16 +137,102 @@ function Control({
     );
 }
 
+/** Which kind of value of its element a field is for, and which bound of an interval, where it is one. */
+function KindOfValue({ field }: Readonly<{ field: FormField }>) {
+    const t = useViewerMessages().composeForm;
+    const bound = field.key.endsWith('/lower') ? t.from : field.key.endsWith('/upper') ? t.to : undefined;
+    const kind = field.otherKinds?.length ? (t.valueKinds[field.rmType] ?? field.rmType) : undefined;
+    const words = [bound, kind].filter((word) => word !== undefined).join(', ');
+    return words ? <span className="text-muted-foreground font-normal"> ({words})</span> : null;
+}
+
+/** The stored `magnitude_status` beside a value, as a select: `<` 5 is another result than 5. */
+function StatusSelect({
+    id,
+    field,
+    status,
+    value,
+    onChange,
+}: Readonly<{
+    id: string;
+    field: FormField;
+    status: FormInput;
+    value: string;
+    onChange: (value: string) => void;
+}>) {
+    const t = useViewerMessages().composeForm;
+    return (
+        <ChoiceSelect
+            id={`${id}-status`}
+            label={fill(t.statusOf, { field: field.label })}
+            value={value}
+            choices={status.choices.map((choice) => ({ ...choice, label: t.statuses[choice.value] ?? choice.label }))}
+            invalid={false}
+            onChange={onChange}
+        />
+    );
+}
+
+/** What a change of the stored value takes with it, and, once it is cleared, what goes and stays. */
+function GoesLine({
+    field,
+    values,
+    replaced,
+}: Readonly<{
+    field: FormField;
+    values: Values;
+    /** Whether the element has a value of another kind now. */
+    replaced: boolean;
+}>) {
+    const t = useViewerMessages().composeForm;
+    const named = (attributes: string[]) => attributes.map((name) => t.attributes[name] ?? name).join(', ');
+    const clearing = field.clearing;
+    const emptied = isEmpty(field, values) && !replaced;
+    if (field.mandatory && emptied) return <FieldDescription role="status">{t.mandatory}</FieldDescription>;
+    if (clearing && emptied)
+        return (
+            <FieldDescription role="status">
+                {[
+                    fill(t.cleared, { entry: clearing.stays }),
+                    ...(clearing.parts.length > 0 ? [fill(t.clearedParts, { parts: named(clearing.parts) })] : []),
+                    ...clearing.clusters.map((cluster) =>
+                        fill(field.required ? t.clearedRequired : t.clearedCluster, { cluster }),
+                    ),
+                ].join(' ')}
+            </FieldDescription>
+        );
+    if (!field.goes?.length) return null;
+    return <FieldDescription>{fill(t.goes, { parts: named(field.goes) })}</FieldDescription>;
+}
+
+/** A field the form does not write: its stored value, when it has one, and why there is no control. */
+function LockedField({ label, locked }: Readonly<{ label: ReactNode; locked: NonNullable<FormField['locked']> }>) {
+    const t = useViewerMessages().composeForm;
+    return (
+        <Field>
+            <span className="text-sm font-medium">{label}</span>
+            {locked.texts.length > 0 ? <p className="text-sm break-words">{locked.texts.join(' ')}</p> : null}
+            <FieldDescription>
+                {t.locks[locked.reason]}
+                {locked.texts.length > 0 ? ` ${t.stays}` : null}
+            </FieldDescription>
+        </Field>
+    );
+}
+
 /** One field: a quantity as its magnitude beside its unit, any other field as one control per input. */
 function TemplateField({
     id,
     field,
+    beside,
     values,
     errors,
     onChange,
 }: Readonly<{
     id: string;
     field: FormField;
+    /** The fields of its item, among them the other kinds of value its element may take. */
+    beside: FormField[];
     values: Values;
     errors: Partial<Record<string, string>>;
     onChange: (key: string, value: string) => void;
@@ -144,14 +249,37 @@ function TemplateField({
     const label = (
         <>
             {field.label}
+            <KindOfValue field={field} />
             {field.required ? <span className="text-muted-foreground font-normal"> {t.required}</span> : null}
         </>
     );
+    if (field.locked) return <LockedField label={label} locked={field.locked} />;
+    const taken = takenBy(field, beside, values);
+    // A cleared field whose element has another kind of value now says what the old one took along.
+    if (taken && !field.clearing)
+        return (
+            <Field>
+                <span className="text-sm font-medium">{label}</span>
+                <FieldDescription>{t.taken[taken]}</FieldDescription>
+            </Field>
+        );
+    const replaced = taken !== undefined;
+    const status = field.status;
+    const statusSelect = status ? (
+        <StatusSelect
+            id={id}
+            field={field}
+            status={status}
+            value={values[status.key] ?? ''}
+            onChange={(value) => onChange(status.key, value)}
+        />
+    ) : null;
     if (pair) {
         const error = errorOf(pair.magnitude) ?? errorOf(pair.unit);
         return (
             <Field data-invalid={error ? true : undefined}>
                 <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                {statusSelect}
                 <div className="grid grid-cols-[1fr_7.5rem] items-center gap-2">
                     <Control
                         id={id}
@@ -174,6 +302,7 @@ function TemplateField({
                     )}
                 </div>
                 {boundsLine ? <FieldDescription>{boundsLine}</FieldDescription> : null}
+                <GoesLine field={field} values={values} replaced={replaced} />
                 {error ? <FieldError>{error}</FieldError> : null}
             </Field>
         );
@@ -181,6 +310,8 @@ function TemplateField({
     return (
         <>
             {field.inputs.map((input, index) => {
+                // The one kind of a proportion its template allows is no choice to make.
+                if (input.suffix === 'type' && input.choices.length === 1) return null;
                 const error = errorOf(input);
                 const inputId = index === 0 ? id : `${id}-${index}`;
                 return (
@@ -188,9 +319,13 @@ function TemplateField({
                         <FieldLabel htmlFor={inputId}>
                             {label}
                             {field.inputs.length > 1 && input.suffix ? (
-                                <span className="text-muted-foreground font-normal"> ({input.suffix})</span>
+                                <span className="text-muted-foreground font-normal">
+                                    {' '}
+                                    ({t.suffixes[input.suffix] ?? input.suffix})
+                                </span>
                             ) : null}
                         </FieldLabel>
+                        {index === 0 ? statusSelect : null}
                         <Control
                             id={inputId}
                             input={input}
@@ -199,6 +334,9 @@ function TemplateField({
                             onChange={(value) => onChange(input.key, value)}
                         />
                         {index === 0 && boundsLine ? <FieldDescription>{boundsLine}</FieldDescription> : null}
+                        {index === field.inputs.length - 1 ? (
+                            <GoesLine field={field} values={values} replaced={replaced} />
+                        ) : null}
                         {error ? <FieldError>{error}</FieldError> : null}
                     </Field>
                 );
@@ -219,6 +357,9 @@ export function TemplateFields({
     errors: Partial<Record<string, string>>;
     onChange: (key: string, value: string) => void;
 }>) {
+    const t = useViewerMessages().composeForm;
+    const locale = useLocale();
+    const { number } = useFormat();
     return (
         <>
             {form.groups.map((group, groupIndex) => (
@@ -229,17 +370,26 @@ export function TemplateFields({
                             <span className="text-muted-foreground font-mono text-xs">{group.archetype}</span>
                         ) : null}
                     </CardHeader>
-                    <CardContent className="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4">
-                        {group.fields.map((field, fieldIndex) => (
-                            <TemplateField
-                                key={field.key}
-                                id={`field-${groupIndex}-${fieldIndex}`}
-                                field={field}
-                                values={values}
-                                errors={errors}
-                                onChange={onChange}
-                            />
-                        ))}
+                    <CardContent className="flex flex-col gap-4">
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4">
+                            {group.fields.map((field, fieldIndex) => (
+                                <TemplateField
+                                    key={field.key}
+                                    id={`field-${groupIndex}-${fieldIndex}`}
+                                    field={field}
+                                    beside={group.fields}
+                                    values={values}
+                                    errors={errors}
+                                    onChange={onChange}
+                                />
+                            ))}
+                        </div>
+                        {/* Below the grid: a line over all its columns would keep the empty ones. */}
+                        {group.more ? (
+                            <p className="text-muted-foreground text-sm">
+                                {counted(locale, group.more, t.more, number(group.more))}
+                            </p>
+                        ) : null}
                     </CardContent>
                 </Card>
             ))}

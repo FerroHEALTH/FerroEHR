@@ -2,20 +2,29 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A composition edited as a new version over a `wiremock` CDR: the form of
-//! its template is filled from the version's FLAT document, and a save is a
-//! `PUT` of the changed document with `If-Match` the version it replaces
-//! and the change type and reason in `openehr-audit-details` (ITS-REST 1.1.0
-//! EHR API).
+//! its template is filled from the version, and a save is a `PUT` of the
+//! version's composition in canonical JSON with the changed fields in it,
+//! with `If-Match` the version it replaces and the change type and reason in
+//! `openehr-audit-details` (ITS-REST 1.1.0 EHR API).
 //!
 //! The version is the invented `composition-version-1.json`, of the template
 //! `example.vital_signs.v2`, which the CDR answers with the CKM vital signs
 //! OPT of the corpus.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the body of a save is compared as canonical JSON, whatever class it holds"
+)]
+
 use std::collections::BTreeMap;
 
-use app::cdr::compose::{FlatDocument, FlatValue};
+use app::views::edited::EditedComposition;
 use laravel::testing::MakesHttpRequests as _;
+use openehr_its::json::{from_canonical_value, to_canonical_value};
+use openehr_rm::prelude::Composition;
+use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use serde::Serialize;
+use serde_json::{Value, json};
 use wiremock::matchers::{body_json, header, headers, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -37,27 +46,59 @@ const SAVED: &str = "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2";
 /// The template of the invented version.
 const TEMPLATE: &str = "example.vital_signs.v2";
 
-/// A key of the version that no field of the form writes.
-const COMPOSER: &str = "vital_signs2/composer|name";
+/// The FLAT key of the version's body weight, "~" 71.5 kg.
+const WEIGHT: &str = "vital_signs2/body_weight/any_event:0/weight";
+
+/// The FLAT key of the version's pulse rate, 96 /min.
+const PULSE: &str = "vital_signs2/pulse_heart_beat/any_event:0/rate";
+
+/// The place of the temperature's value in the composition.
+const TEMPERATURE_VALUE: &str = "/content/0/data/events/0/data/items/0/value";
+
+/// The place of the body weight's value in the composition.
+const WEIGHT_VALUE: &str = "/content/1/data/events/0/data/items/0/value";
 
 /// The edit page of the version.
 fn edit_page() -> String {
     format!("/patients/{EHR}/compositions/{VERSION}/edit")
 }
 
-/// The version as a FLAT document: a temperature of 37.2 Cel and its composer.
-fn stored() -> FlatDocument {
-    FlatDocument::from([
-        (String::from(TEMPERATURE), FlatValue::Decimal(37.2)),
-        (String::from(UNIT), FlatValue::Text(String::from("Cel"))),
-        (
-            String::from(COMPOSER),
-            FlatValue::Text(String::from("Synthetic Clinician")),
-        ),
-    ])
+/// The composition of the version, as the reference model writes it.
+pub(crate) fn stored() -> Value {
+    let version = fixture("composition-version-1.json").expect("a fixture");
+    let mut version: Value = serde_json::from_slice(version.as_ref()).expect("a version");
+    let composition: Composition =
+        from_canonical_value(&version["data"].take()).expect("a composition");
+    to_canonical_value(&composition)
 }
 
-/// Mounts the record header, the version, its FLAT document and its template.
+/// [`stored`] with `change` made to the value at `place`.
+fn stored_with(place: &str, change: impl Fn(&mut Value)) -> Value {
+    let mut composition = stored();
+    change(composition.pointer_mut(place).expect("a value"));
+    composition
+}
+
+/// [`stored`] with the temperature corrected to 37.9 Cel, which takes the
+/// normal status of the old value with it.
+pub(crate) fn corrected() -> Value {
+    stored_with(TEMPERATURE_VALUE, |value| {
+        *value = json!({"_type": "DV_QUANTITY", "magnitude": 37.9, "units": "Cel"});
+    })
+}
+
+/// The text of every input of the form of the version `composition`, as its
+/// page posts it when nobody touched it.
+pub(crate) fn untouched(composition: &Value) -> BTreeMap<String, String> {
+    let opt = openehr_its::opt14::from_xml(&vital_signs()).expect("an OPT");
+    let wt = build_web_template(&opt).expect("a Web Template");
+    let composition: Composition = from_canonical_value(composition).expect("a composition");
+    EditedComposition::open(&composition, &wt, "2026-12-22T10:00:00Z")
+        .expect("the composition opens")
+        .filled()
+}
+
+/// Mounts the record header, the version and its template.
 async fn serve_version(viewer: &Viewer) {
     viewer.serve_record().await.expect("the record's reads");
     Mock::given(method("GET"))
@@ -69,14 +110,6 @@ async fn serve_version(viewer: &Viewer) {
             fixture("composition-version-1.json").expect("a fixture"),
             "application/json",
         ))
-        .mount(&viewer.cdr)
-        .await;
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition/{VERSION}"
-        )))
-        .and(header("accept", "application/openehr.wt.flat+json"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(stored()))
         .mount(&viewer.cdr)
         .await;
     Mock::given(method("GET"))
@@ -95,15 +128,17 @@ async fn serve_version(viewer: &Viewer) {
 struct Posted {
     change_type: &'static str,
     reason: &'static str,
-    values: BTreeMap<&'static str, &'static str>,
+    values: BTreeMap<String, String>,
 }
 
 /// An amendment of the temperature to 37.9 Cel.
 fn posted() -> Posted {
+    let mut values = untouched(&stored());
+    values.insert(String::from(TEMPERATURE), String::from("37.9"));
     Posted {
         change_type: "250",
         reason: "Corrected the reading",
-        values: BTreeMap::from([(TEMPERATURE, "37.9"), (UNIT, "Cel")]),
+        values,
     }
 }
 
@@ -127,24 +162,23 @@ async fn refuse_saves(viewer: &Viewer, status: u16) {
         .await;
 }
 
-/// Mounts a save that answers the version `SAVED`, matched on `document`
+/// Mounts a save that answers the version `SAVED`, matched on `composition`
 /// and the audit pair `change`.
-async fn expect_save(viewer: &Viewer, document: &FlatDocument, change: &str) {
+async fn expect_save(viewer: &Viewer, composition: &Value, change: &str) {
     Mock::given(method("PUT"))
         .and(path(format!(
             "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition/{OBJECT}"
         )))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
         .and(header("if-match", format!("\"{VERSION}\"").as_str()))
-        .and(header("content-type", "application/openehr.wt.flat+json"))
-        .and(header("openehr-template-id", TEMPLATE))
+        .and(header("content-type", "application/json"))
         .and(header("prefer", "return=minimal"))
         // NOTE: wiremock splits a header value at its commas, so the two pairs are matched apart.
         .and(headers(
             "openehr-audit-details",
             vec![change, "description.value=\"Corrected the reading\""],
         ))
-        .and(body_json(document))
+        .and(body_json(composition))
         .respond_with(ResponseTemplate::new(204).insert_header("etag", format!("\"{SAVED}\"")))
         .expect(1)
         .mount(&viewer.cdr)
@@ -178,10 +212,13 @@ async fn the_form_is_filled_from_the_version() {
         .equals("version.value.uid", VERSION)
         .equals("version.value.number", 1)
         .equals("version.value.template", TEMPLATE)
-        .equals("form.value.groups.0.name", "Body temperature")
-        .equals(&format!("filled.value.{TEMPERATURE}"), "37.2")
-        .equals(&format!("filled.value.{UNIT}"), "Cel")
-        .has_count("filled.value", 2)
+        .equals("form.value.form.groups.0.name", "Body temperature")
+        .equals(&format!("form.value.filled.{TEMPERATURE}"), "37.2")
+        .equals(&format!("form.value.filled.{UNIT}"), "Cel")
+        .equals("form.value.form.groups.0.fields.0.goes.0", "normal_status")
+        .equals(&format!("form.value.filled.{WEIGHT}|magnitude"), "71.5")
+        .equals(&format!("form.value.filled.{WEIGHT}|units"), "kg")
+        .equals(&format!("form.value.filled.{WEIGHT}|magnitude_status"), "~")
         .equals("changeTypes.0", "250")
         .equals("changeTypes.1", "251");
 }
@@ -209,9 +246,7 @@ async fn an_amendment_puts_the_changed_document_with_if_match_and_opens_the_new_
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_version(&viewer).await;
-    let mut expected = stored();
-    expected.insert(String::from(TEMPERATURE), FlatValue::Decimal(37.9));
-    expect_save(&viewer, &expected, "change_type.code_string=\"250\"").await;
+    expect_save(&viewer, &corrected(), "change_type.code_string=\"250\"").await;
     save(&viewer, &session, &posted())
         .await
         .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
@@ -222,11 +257,38 @@ async fn a_modification_carries_its_own_change_type() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_version(&viewer).await;
-    let mut expected = stored();
-    expected.insert(String::from(TEMPERATURE), FlatValue::Decimal(37.9));
-    expect_save(&viewer, &expected, "change_type.code_string=\"251\"").await;
+    expect_save(&viewer, &corrected(), "change_type.code_string=\"251\"").await;
     let mut form = posted();
     form.change_type = "251";
+    save(&viewer, &session, &form)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
+}
+
+#[tokio::test]
+async fn a_value_the_form_left_alone_keeps_what_the_form_does_not_show() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_version(&viewer).await;
+    expect_save(&viewer, &stored(), "change_type.code_string=\"250\"").await;
+    let mut form = posted();
+    form.values = untouched(&stored());
+    save(&viewer, &session, &form)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
+}
+
+#[tokio::test]
+async fn a_changed_weight_keeps_its_unit_and_the_status_the_form_shows() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_version(&viewer).await;
+    let expected = stored_with(WEIGHT_VALUE, |value| value["magnitude"] = json!(72.0));
+    expect_save(&viewer, &expected, "change_type.code_string=\"250\"").await;
+    let mut form = posted();
+    form.values = untouched(&stored());
+    form.values
+        .insert(format!("{WEIGHT}|magnitude"), String::from("72"));
     save(&viewer, &session, &form)
         .await
         .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
@@ -238,14 +300,34 @@ async fn a_cleared_field_leaves_the_new_version() {
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_version(&viewer).await;
     let mut expected = stored();
-    expected.remove(TEMPERATURE);
-    expected.remove(UNIT);
+    // The tree of the event holds nothing but the pulse rate, which the template does not ask.
+    expected
+        .pointer_mut("/content/3/data/events/0/data")
+        .and_then(Value::as_object_mut)
+        .expect("the tree")
+        .remove("items");
     expect_save(&viewer, &expected, "change_type.code_string=\"250\"").await;
     let mut form = posted();
-    form.values = BTreeMap::from([(TEMPERATURE, ""), (UNIT, "")]);
+    form.values = untouched(&stored());
+    form.values
+        .insert(format!("{PULSE}|magnitude"), String::new());
+    form.values.insert(format!("{PULSE}|units"), String::new());
     save(&viewer, &session, &form)
         .await
         .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
+}
+
+#[tokio::test]
+async fn a_required_value_is_not_cleared_and_no_save_is_sent() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_version(&viewer).await;
+    let mut form = posted();
+    form.values.insert(String::from(TEMPERATURE), String::new());
+    form.values.insert(String::from(UNIT), String::new());
+    save(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[(&format!("values.{TEMPERATURE}"), "required")]);
 }
 
 #[tokio::test]

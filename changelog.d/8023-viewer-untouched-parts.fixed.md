@@ -1,0 +1,2 @@
+- Editing a party in the EHR viewer changes only what you change. A save removed "Part of" when its organisation was not among the 100 newest, removed a type without a value, and turned a coded type or address into plain text. Emptying an address or another party's identifier now removes it, where the form said "saved" and kept it.
+- The access settings of a record keep the code of a directive's name when they are saved.

@@ -164,6 +164,11 @@ pub struct Cdr {
     pub base_url: String,
     /// How long one call to the CDR may take.
     pub timeout: ferrohealth_config::units::Duration,
+    /// The purpose of use every request a user makes declares, a code the CDR
+    /// lists at `GET {extensions}access/purposes`; without it the viewer
+    /// declares none, and a policy that requires a purpose refuses each access.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub purpose_of_use: Option<String>,
     /// `[cdr.tls]`: the trust roots beside the platform's, the client
     /// certificate and the TLS floor of the connection to the CDR.
     pub tls: TlsClientSection,
@@ -174,6 +179,7 @@ impl Default for Cdr {
         Self {
             base_url: String::from("http://127.0.0.1:8080/ferroehr/rest/"),
             timeout: ferrohealth_config::units::Duration::from_secs(30),
+            purpose_of_use: None,
             tls: TlsClientSection::default(),
         }
     }
@@ -248,6 +254,8 @@ pub struct CdrSettings {
     pub root: Url,
     /// How long one call may take.
     pub timeout: Duration,
+    /// The purpose of use each request declares, when one is configured.
+    pub purpose_of_use: Option<String>,
     /// The TLS configuration `[cdr.tls]` builds, which keeps the CDR's
     /// origin cleared for revocation when its roots ask for that.
     pub tls: PresentedTls,
@@ -284,6 +292,7 @@ impl Config {
     /// # Errors
     /// Returns [`Error::Url`] or [`Error::UrlShape`] for an address that is
     /// not an http or https root, [`Error::Zero`] for a zero timeout,
+    /// [`Error::Purpose`] for a purpose of use that is no code,
     /// [`Error::TimeZone`] for a zone the IANA database does not hold,
     /// [`Error::Territory`] for a territory of no ISO 3166-1 code,
     /// [`Error::Tls`] for a `[cdr.tls]` file that does not read,
@@ -297,6 +306,11 @@ impl Config {
             0 => return Err(Error::Zero { key: "cdr.timeout" }),
             millis => Duration::from_millis(millis),
         };
+        if let Some(code) = &self.cdr.purpose_of_use
+            && (code.is_empty() || !code.bytes().all(|byte| byte.is_ascii_graphic()))
+        {
+            return Err(Error::Purpose);
+        }
         if let Some(profile) = &self.site.profile_url {
             base_url("site.profile_url", profile)?;
         }
@@ -332,7 +346,12 @@ impl Config {
         let launch = crate::launch::Launcher::from_sections(&self.launch, self.oidc.as_ref())?;
         Ok(Settings {
             site: self.site.clone(),
-            cdr: CdrSettings { root, timeout, tls },
+            cdr: CdrSettings {
+                root,
+                timeout,
+                purpose_of_use: self.cdr.purpose_of_use.clone(),
+                tls,
+            },
             sign_in: self.sign_in.clone(),
             session: self.session.check()?,
             oidc,
@@ -404,6 +423,16 @@ mod tests {
             "https://cdr.example.org/ferroehr/rest/",
             settings.cdr.root.as_str()
         );
+    }
+
+    #[test]
+    fn a_purpose_of_use_is_one_code() {
+        let settings = resolved("[cdr]\npurpose_of_use = \"TREAT\"\n").expect("the file is valid");
+        assert_eq!(settings.cdr.purpose_of_use.as_deref(), Some("TREAT"));
+        for refused in ["", "TREAT ETREAT"] {
+            let refused = resolved(&format!("[cdr]\npurpose_of_use = \"{refused}\"\n"));
+            assert!(matches!(refused, Err(Error::Purpose)), "{refused:?}");
+        }
     }
 
     #[test]

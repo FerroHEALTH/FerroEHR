@@ -29,7 +29,7 @@ import { TemplateFields } from '@/components/TemplateFields';
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { instant, localMinute } from '@/lib/minute';
-import { postedValues, startingValues, type Values } from '@/lib/template-values';
+import { postedValues, startingValues, type Values } from '@/lib/form';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow, TemplateForm } from '@/types/view';
 

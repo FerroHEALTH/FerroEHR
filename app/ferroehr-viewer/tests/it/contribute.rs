@@ -12,8 +12,8 @@
 
 use std::collections::BTreeMap;
 
-use app::cdr::compose::{FlatDocument, FlatValue};
 use laravel::testing::MakesHttpRequests as _;
+use openehr_its::json::to_canonical_value;
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateAuditData};
 use openehr_its::rest::generated::ehr::{NewContribution, Versionable};
 use openehr_rm::v1_2::common::generic::party_identified::PartyIdentified;
@@ -23,6 +23,7 @@ use serde::Serialize;
 use wiremock::matchers::{header, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
+use crate::amend::{corrected, stored, untouched};
 use crate::compose::{TEMPERATURE, UNIT, vital_signs};
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
@@ -59,45 +60,6 @@ async fn answer(viewer: &Viewer, at: &str, accept: Option<&str>, body: String) {
     .await;
 }
 
-/// The version replaced as a FLAT document, its context with it.
-fn stored() -> FlatDocument {
-    let text = |value: &str| FlatValue::Text(value.to_owned());
-    FlatDocument::from([
-        (String::from(TEMPERATURE), FlatValue::Decimal(37.2)),
-        (String::from(UNIT), text("Cel")),
-        (String::from("vital_signs2/language|code"), text("en")),
-        (
-            String::from("vital_signs2/language|terminology"),
-            text("ISO_639-1"),
-        ),
-        (String::from("vital_signs2/territory|code"), text("NL")),
-        (
-            String::from("vital_signs2/territory|terminology"),
-            text("ISO_3166-1"),
-        ),
-        (
-            String::from("vital_signs2/composer|name"),
-            text("Synthetic Clinician"),
-        ),
-        (
-            String::from("vital_signs2/context/start_time"),
-            text("2026-12-16T08:30:00Z"),
-        ),
-        (
-            String::from("vital_signs2/context/setting|code"),
-            text("232"),
-        ),
-        (
-            String::from("vital_signs2/context/setting|value"),
-            text("secondary medical care"),
-        ),
-        (
-            String::from("vital_signs2/context/setting|terminology"),
-            text("openehr"),
-        ),
-    ])
-}
-
 /// Mounts the reads of the page and of every change.
 async fn serve(viewer: &Viewer) {
     viewer.serve_record().await.expect("the record's reads");
@@ -125,13 +87,6 @@ async fn serve(viewer: &Viewer) {
         &format!("{api}/ehr/{EHR}/versioned_composition/{object}/version/{VERSION}"),
         None,
         read("composition-version-1.json"),
-    )
-    .await;
-    answer(
-        viewer,
-        &format!("{api}/ehr/{EHR}/composition/{VERSION}"),
-        Some("application/openehr.wt.flat+json"),
-        serde_json::to_string(&stored()).expect("a document serializes"),
     )
     .await;
     answer(
@@ -167,12 +122,12 @@ enum Staged {
         template: &'static str,
         start: &'static str,
         setting: &'static str,
-        values: BTreeMap<&'static str, &'static str>,
+        values: BTreeMap<String, String>,
     },
     Version {
         version: &'static str,
         change_type: &'static str,
-        values: BTreeMap<&'static str, &'static str>,
+        values: BTreeMap<String, String>,
     },
     Status {
         version: &'static str,
@@ -193,8 +148,11 @@ struct Posted {
 }
 
 /// A temperature of `magnitude` Cel.
-fn temperature(magnitude: &'static str) -> BTreeMap<&'static str, &'static str> {
-    BTreeMap::from([(TEMPERATURE, magnitude), (UNIT, "Cel")])
+fn temperature(magnitude: &str) -> BTreeMap<String, String> {
+    BTreeMap::from(
+        [(TEMPERATURE, magnitude), (UNIT, "Cel")]
+            .map(|(key, text)| (key.to_owned(), text.to_owned())),
+    )
 }
 
 /// A new composition with a temperature of `magnitude` Cel.
@@ -207,12 +165,15 @@ fn creation(magnitude: &'static str) -> Staged {
     }
 }
 
-/// An amendment of the stored version.
+/// An amendment of the stored version, its temperature corrected and the
+/// other inputs as the page fills them.
 fn amendment() -> Staged {
+    let mut values = untouched(&stored());
+    values.extend(temperature("37.9"));
     Staged::Version {
         version: VERSION,
         change_type: "250",
-        values: temperature("37.9"),
+        values,
     }
 }
 
@@ -329,7 +290,7 @@ async fn each_kind_of_change_opens_its_own_form() {
         .equals("draft.kind", "version")
         .equals("draft.version.value.number", 1)
         .equals("draft.form.state", "read")
-        .equals("draft.filled.state", "read");
+        .equals(&format!("draft.form.value.filled.{TEMPERATURE}"), "37.2");
     let status = viewer
         .app
         .get(format!("{}?status=true", page()))
@@ -393,7 +354,7 @@ async fn a_commit_posts_every_change_as_one_contribution() {
     );
     let [
         Some(Versionable::Composition(created)),
-        Some(Versionable::Composition(_)),
+        Some(Versionable::Composition(amended)),
         Some(Versionable::EhrStatus(changed)),
     ] = [0, 1, 2].map(|index| {
         contribution
@@ -405,6 +366,11 @@ async fn a_commit_posts_every_change_as_one_contribution() {
         panic!("two compositions and a status");
     };
     assert_eq!(created.territory.code_string, "NL");
+    assert_eq!(
+        to_canonical_value(amended),
+        corrected(),
+        "the new version holds what the form does not show"
+    );
     assert!(!changed.is_queryable, "the status leaves the queries");
     assert!(
         changed.subject.external_ref.is_some(),
@@ -473,6 +439,26 @@ async fn a_refused_field_names_its_change_and_nothing_is_committed() {
     commit(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[(&format!("changes.1.values.{TEMPERATURE}"), "decimal")]);
+    assert!(committed(&viewer).await.is_empty(), "nothing is committed");
+}
+
+/// A new version in a contribution follows the rules of the edit page.
+#[tokio::test]
+async fn a_required_value_is_not_cleared_in_a_contribution() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer).await;
+    commits_answer(&viewer, 201).await;
+    let mut values = untouched(&stored());
+    values.retain(|key, _| ![TEMPERATURE, UNIT].contains(&key.as_str()));
+    let form = posted(vec![Staged::Version {
+        version: VERSION,
+        change_type: "250",
+        values,
+    }]);
+    commit(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[(&format!("changes.0.values.{TEMPERATURE}"), "required")]);
     assert!(committed(&viewer).await.is_empty(), "nothing is committed");
 }
 

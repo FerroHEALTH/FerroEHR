@@ -25,18 +25,18 @@ import { RefusalAlert } from '@/components/RefusalAlert';
 import { TemplateFields } from '@/components/TemplateFields';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
+import { postedValues, startingValues, type Values } from '@/lib/form';
 import { fill } from '@/lib/format';
-import { postedValues, startingValues, type Values } from '@/lib/template-values';
 import type { FrameProps } from '@/types/global';
-import type { EditedVersion, Part, PatientRow, TemplateForm } from '@/types/view';
+import type { EditedVersion, OpenedForm, Part, PatientRow, TemplateForm } from '@/types/view';
 
 /** The page's props (`handlers::compose::edit`). */
 type Props = {
     ehrId: string;
     record: Part<PatientRow>;
     version: Part<EditedVersion>;
-    form: Part<TemplateForm> | null;
-    filled: Part<Record<string, string>>;
+    /** `null` for a version of no template, its value `null` for one the form does not open. */
+    form: Part<OpenedForm | null> | null;
     changeTypes: string[];
     now: string;
 };
@@ -162,18 +162,12 @@ function Amend({
  * with `If-Match`, the change type and the reason. A refusal, a newer version among them, is drawn
  * beside the kept input.
  */
-export default function CompositionEdit({ ehrId, record, version, form, filled, changeTypes, now }: Readonly<Props>) {
+export default function CompositionEdit({ ehrId, record, version, form, changeTypes, now }: Readonly<Props>) {
     const t = useViewerMessages().compositionEdit;
     const edited = version.state === 'read' ? version.value : null;
     const name = edited?.name ?? edited?.template ?? '';
-    const failure =
-        version.state === 'failed'
-            ? version.failure
-            : form?.state === 'failed'
-              ? form.failure
-              : filled.state === 'failed'
-                ? filled.failure
-                : null;
+    const failure = version.state === 'failed' ? version.failure : form?.state === 'failed' ? form.failure : null;
+    const opened = form?.state === 'read' ? form.value : null;
     return (
         <>
             <Head title={fill(t.title, { name })} />
@@ -187,12 +181,12 @@ export default function CompositionEdit({ ehrId, record, version, form, filled, 
                         ‹ {fill(t.back, { name })}
                     </Link>
                 ) : null}
-                {edited && form?.state === 'read' && filled.state === 'read' ? (
+                {edited && opened ? (
                     <Amend
                         ehrId={ehrId}
                         version={edited}
-                        form={form.value}
-                        filled={filled.value}
+                        form={opened.form}
+                        filled={opened.filled}
                         changeTypes={changeTypes}
                     />
                 ) : (
@@ -201,7 +195,7 @@ export default function CompositionEdit({ ehrId, record, version, form, filled, 
                             {failure ? (
                                 <FailureNote failure={failure} />
                             ) : (
-                                <p className="text-muted-foreground text-sm">{t.noTemplate}</p>
+                                <p className="text-muted-foreground text-sm">{form ? t.notOpened : t.noTemplate}</p>
                             )}
                         </CardContent>
                     </Card>

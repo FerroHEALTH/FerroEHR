@@ -30,6 +30,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::composition::composition::Composition;
+use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_term::codes::{AuditChangeType, Setting};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -44,6 +45,7 @@ use crate::http::handlers::composition::version_uid;
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::composition::text;
+use crate::views::edited::{EditedComposition, Unsaved};
 use crate::views::form::{Form, Unwritten};
 use crate::views::part::Part;
 use crate::views::user::{Signed, User};
@@ -341,6 +343,55 @@ impl std::fmt::Debug for Edited {
     }
 }
 
+/// The form of a version and the text each of its inputs holds.
+#[derive(Clone, Serialize)]
+pub(super) struct OpenedForm {
+    /// The form, each field with what the stored value brings.
+    form: Form,
+    /// The text of each input, by its FLAT key.
+    filled: BTreeMap<String, String>,
+}
+
+impl OpenedForm {
+    /// `composition` in the form of its template `wt`, `None` when the form
+    /// does not open it.
+    pub(super) fn of(composition: &Composition, wt: &WebTemplate) -> Option<Self> {
+        let now = jiff::Timestamp::now().to_string();
+        match EditedComposition::open(composition, wt, &now) {
+            Ok(edited) => Some(Self {
+                form: edited.form().clone(),
+                filled: edited.filled(),
+            }),
+            Err(error) => {
+                tracing::warn!(
+                    kind = error.kind(),
+                    "a composition does not open in the form of its template"
+                );
+                None
+            }
+        }
+    }
+}
+
+impl std::fmt::Debug for OpenedForm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OpenedForm")
+            .field("filled", &self.filled.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl From<Unsaved> for Refused {
+    fn from(unsaved: Unsaved) -> Self {
+        match unsaved {
+            Unsaved::Form(unwritten) => Self::from(unwritten),
+            Unsaved::Flat(_) => Self::new("values", "composition"),
+            Unsaved::Carry { key: Some(key), .. } => Self::new(format!("values.{key}"), "unplaced"),
+            Unsaved::Carry { key: None, .. } => Self::new("values", "unplaced"),
+        }
+    }
+}
+
 /// The template the composition of `version` is an instance of
 /// (RM 1.2.0, `LOCATABLE.archetype_details.template_id`).
 pub(super) fn template_of(version: &OriginalVersion<Composition>) -> Option<String> {
@@ -365,10 +416,9 @@ pub async fn edit(
     Path((ehr_id, uid)): Path<(Uuid, String)>,
 ) -> laravel::Result<Page> {
     let uid = version_uid(&uid)?;
-    let (head, version, document) = futures::join!(
+    let (head, version) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.composition_version(&credential, ehr_id, &uid),
-        cdr.flat_composition(&credential, ehr_id, &uid),
     );
     let record = header(head)?;
     if let Err(CdrError::Status {
@@ -379,18 +429,19 @@ pub async fn edit(
         laravel::abort!(404);
     }
     let template = version.as_ref().ok().and_then(template_of);
-    let form = match &template {
-        Some(template) => Some(Part::of(
+    let composition = version
+        .as_ref()
+        .ok()
+        .and_then(|version| version.data.as_ref());
+    let now = jiff::Timestamp::now().to_string();
+    let form = match (&template, composition) {
+        (Some(template), Some(composition)) => Some(Part::of(
             "template",
             cdr.web_template(&credential, template).await,
-            |wt| Form::of(&wt),
+            |wt| OpenedForm::of(composition, &wt),
         )),
-        None => None,
+        _ => None,
     };
-    let filled = Part::of("composition document", document, |document| match &form {
-        Some(Part::Read { value }) => value.filled(&document),
-        _ => BTreeMap::new(),
-    });
     let edited = Part::of("composition version", version, |version| {
         Edited::of(&uid, &version)
     });
@@ -401,9 +452,8 @@ pub async fn edit(
             record => record,
             version => edited,
             form => form,
-            filled => filled,
             changeTypes => CHANGE_TYPES.map(AuditChangeType::code),
-            now => jiff::Timestamp::now().to_string(),
+            now => now,
         },
     ))
 }
@@ -466,24 +516,29 @@ pub async fn update(
     let Ok(audit) = audit_details(change.code(), input.reason.trim()) else {
         invalid!(reason => "reasonText");
     };
-    let (version, document) = futures::join!(
-        cdr.composition_version(&credential, ehr_id, &uid),
-        cdr.flat_composition(&credential, ehr_id, &uid),
-    );
-    let version = version.or_else(|error| refused(WRITE, &error))?;
+    let version = cdr
+        .composition_version(&credential, ehr_id, &uid)
+        .await
+        .or_else(|error| refused(WRITE, &error))?;
     let Some(template) = template_of(&version) else {
         invalid!(template => "none");
     };
-    let document = document.or_else(|error| refused(WRITE, &error))?;
-    let form = match cdr.web_template(&credential, &template).await {
-        Ok(wt) => Form::of(&wt),
+    let Some(composition) = version.data else {
+        invalid!(template => "none");
+    };
+    let wt = match cdr.web_template(&credential, &template).await {
+        Ok(wt) => wt,
         Err(error) => return refused(WRITE, &error),
     };
-    let document = form
-        .amended(&input.values, document)
-        .or_else(|unwritten| Refused::from(unwritten).raise())?;
+    let now = jiff::Timestamp::now().to_string();
+    let Ok(edited) = EditedComposition::open(&composition, &wt, &now) else {
+        invalid!(values => "unopened");
+    };
+    let next = edited
+        .next(&input.values, &wt)
+        .or_else(|error| Refused::from(error).raise())?;
     match cdr
-        .update_composition(&credential, ehr_id, &uid, &template, &document, &audit)
+        .update_composition(&credential, ehr_id, &uid, &next, &audit)
         .await
     {
         Ok(saved) => Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved")),

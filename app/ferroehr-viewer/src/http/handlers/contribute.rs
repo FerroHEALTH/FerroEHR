@@ -25,26 +25,26 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_its::rest::generated::ehr::Versionable;
-use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_term::codes::AuditChangeType;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::cdr::compose::FlatDocument;
 use crate::cdr::composition::VersionUid;
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::contribute::{Audit, Change, Committer, Provider, composition};
 use crate::cdr::dashboard::TemplateKind;
+use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::http::handlers::compose::{
-    CHANGE_TYPES, Edited, Event, Refused, Settings, context, template_of,
+    CHANGE_TYPES, Edited, Event, OpenedForm, Refused, Settings, context, template_of,
 };
 use crate::http::handlers::composition::version_uid;
 use crate::http::handlers::record::header;
 use crate::http::handlers::status::{HalfSubject, StatusChange, changed};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::compositions::Row;
+use crate::views::edited::EditedComposition;
 use crate::views::form::Form;
 use crate::views::part::Part;
 use crate::views::status::Status;
@@ -95,10 +95,9 @@ enum Draft {
     Version {
         /// The version it replaces.
         version: Part<Edited>,
-        /// The form its template builds, `None` when it names none.
-        form: Option<Part<Form>>,
-        /// The text of each input in the version it replaces.
-        filled: Part<BTreeMap<String, String>>,
+        /// Its form, `None` when it names no template and read as `None` when
+        /// the form does not open it.
+        form: Option<Part<Option<OpenedForm>>>,
     },
     /// A new version of the EHR status.
     Status {
@@ -125,28 +124,22 @@ async fn draft(
     }
     if let Some(version) = query.version {
         let uid = version_uid(&version)?;
-        let (version, document) = futures::join!(
-            cdr.composition_version(credential, ehr_id, &uid),
-            cdr.flat_composition(credential, ehr_id, &uid),
-        );
-        let form = match version.as_ref().ok().and_then(template_of) {
-            Some(template) => Some(Part::of(
+        let version = cdr.composition_version(credential, ehr_id, &uid).await;
+        let read = version.as_ref().ok();
+        let template = read.and_then(template_of);
+        let form = match (template, read.and_then(|version| version.data.as_ref())) {
+            (Some(template), Some(composition)) => Some(Part::of(
                 "template",
                 cdr.web_template(credential, &template).await,
-                |wt| Form::of(&wt),
+                |wt| OpenedForm::of(composition, &wt),
             )),
-            None => None,
+            _ => None,
         };
-        let filled = Part::of("composition document", document, |document| match &form {
-            Some(Part::Read { value }) => value.filled(&document),
-            _ => BTreeMap::new(),
-        });
         return Ok(Some(Draft::Version {
             version: Part::of("composition version", version, |version| {
                 Edited::of(&uid, &version)
             }),
             form,
-            filled,
         }));
     }
     if query.status {
@@ -170,11 +163,11 @@ pub async fn new(
     Path(ehr_id): Path<Uuid>,
     Query(query): Query<DraftQuery>,
 ) -> laravel::Result<Page> {
-    let (newest, parameters) = Narrowing::default().page(ehr_id, 0, OFFERED);
+    let (newest, parameters) = Narrowing::default().page(0, OFFERED);
     let (head, templates, compositions, draft) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.templates(&credential, TemplateKind::Adl14),
-        cdr.query(&credential, &newest, &parameters),
+        cdr.query(&credential, Scope::Record(ehr_id), &newest, &parameters),
         draft(&cdr, &credential, ehr_id, query),
     );
     let record = header(head)?;
@@ -342,7 +335,13 @@ impl Desk<'_> {
         let document = form
             .document(&staged.values, context)
             .map_err(Refused::from)?;
-        self.composed(AuditChangeType::Creation, None, &document, &wt)
+        let built =
+            composition(&document, &wt, self.now).map_err(|_unbuilt| field("values", "refused"))?;
+        Ok(Change {
+            kind: AuditChangeType::Creation,
+            replaces: None,
+            data: Versionable::Composition(built),
+        })
     }
 
     /// The version after the one a composition's form was drawn from.
@@ -352,18 +351,21 @@ impl Desk<'_> {
             .into_iter()
             .find(|kind| kind.code() == staged.change_type.trim())
             .ok_or_else(|| field("changeType", "changeType"))?;
-        let (read, document) = futures::join!(
-            self.cdr
-                .composition_version(self.credential, self.ehr_id, &uid),
-            self.cdr
-                .flat_composition(self.credential, self.ehr_id, &uid),
-        );
-        let template = template_of(&read?).ok_or_else(|| field("template", "none"))?;
+        let read = self
+            .cdr
+            .composition_version(self.credential, self.ehr_id, &uid)
+            .await?;
+        let template = template_of(&read).ok_or_else(|| field("template", "none"))?;
+        let stored = read.data.ok_or_else(|| field("template", "none"))?;
         let wt = self.cdr.web_template(self.credential, &template).await?;
-        let document = Form::of(&wt)
-            .amended(&staged.values, document?)
-            .map_err(Refused::from)?;
-        self.composed(kind, Some(uid), &document, &wt)
+        let edited = EditedComposition::open(&stored, &wt, &self.now.to_string())
+            .map_err(|_unopened| field("values", "unopened"))?;
+        let next = edited.next(&staged.values, &wt).map_err(Refused::from)?;
+        Ok(Change {
+            kind,
+            replaces: Some(uid),
+            data: Versionable::Composition(next),
+        })
     }
 
     /// The version after the one the status's form was drawn from.
@@ -381,23 +383,6 @@ impl Desk<'_> {
             kind: AuditChangeType::Modification,
             replaces: Some(uid),
             data: Versionable::EhrStatus(status),
-        })
-    }
-
-    /// The version `document` builds, a composition of the template `wt`.
-    fn composed(
-        &self,
-        kind: AuditChangeType,
-        replaces: Option<VersionUid>,
-        document: &FlatDocument,
-        wt: &WebTemplate,
-    ) -> Result<Change, Unstaged> {
-        let built =
-            composition(document, wt, self.now).map_err(|_unbuilt| field("values", "refused"))?;
-        Ok(Change {
-            kind,
-            replaces,
-            data: Versionable::Composition(built),
         })
     }
 }

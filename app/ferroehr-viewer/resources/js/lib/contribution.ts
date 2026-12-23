@@ -5,7 +5,7 @@ import type { CareEvent } from '@/components/EventFields';
 import type { StatusChange } from '@/components/StatusFields';
 
 import { instant } from './minute';
-import { postedValues, type Values } from './template-values';
+import { postedValues, type Values } from './form';
 import type { EditedVersion, EhrStatusView, TemplateForm } from '@/types/view';
 
 /** A change staged in the browser until its contribution is committed; `id` holds while the list changes. */

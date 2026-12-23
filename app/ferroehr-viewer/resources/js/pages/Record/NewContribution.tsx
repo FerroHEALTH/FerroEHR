@@ -51,13 +51,14 @@ import {
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { localMinute } from '@/lib/minute';
-import { startingValues, type Values } from '@/lib/template-values';
+import { startingValues } from '@/lib/form';
 import type { FrameProps } from '@/types/global';
 import type {
     CompositionRow,
     EditedVersion,
     EhrStatusView,
     Failure,
+    OpenedForm,
     Part,
     PatientRow,
     TemplateForm,
@@ -66,7 +67,7 @@ import type {
 /** The form of one change as the server draws it (`handlers::contribute::Draft`). */
 type Draft =
     | { kind: 'creation'; form: Part<TemplateForm> }
-    | { kind: 'version'; version: Part<EditedVersion>; form: Part<TemplateForm> | null; filled: Part<Values> }
+    | { kind: 'version'; version: Part<EditedVersion>; form: Part<OpenedForm | null> | null }
     | { kind: 'status'; status: Part<EhrStatusView> };
 
 /** The page's props (`handlers::contribute::new`). */
@@ -87,7 +88,9 @@ type Panel =
     | { kind: 'pick'; of: 'creation' | 'version' }
     | { kind: 'edit'; change: StagedChange }
     | { kind: 'show'; id: string }
-    | { kind: 'failed'; failure: Failure | null };
+    | { kind: 'failed'; failure: Failure }
+    /** A version no form edits, and why. */
+    | { kind: 'closed'; why: 'template' | 'unopened' };
 
 /** The panel a draft opens: its form, or why the CDR gave none. */
 function opened(id: string, draft: Draft, props: Props): Panel {
@@ -99,10 +102,10 @@ function opened(id: string, draft: Draft, props: Props): Panel {
     }
     if (draft.kind === 'version') {
         if (draft.version.state === 'failed') return { kind: 'failed', failure: draft.version.failure };
-        if (draft.form === null) return { kind: 'failed', failure: null };
+        if (draft.form === null) return { kind: 'closed', why: 'template' };
         if (draft.form.state === 'failed') return { kind: 'failed', failure: draft.form.failure };
-        if (draft.filled.state === 'failed') return { kind: 'failed', failure: draft.filled.failure };
-        const form = draft.form.value;
+        if (draft.form.value === null) return { kind: 'closed', why: 'unopened' };
+        const { form, filled } = draft.form.value;
         return {
             kind: 'edit',
             change: {
@@ -111,7 +114,7 @@ function opened(id: string, draft: Draft, props: Props): Panel {
                 form,
                 version: draft.version.value,
                 changeType: props.changeTypes[0] ?? '',
-                values: startingValues(form, draft.filled.value),
+                values: startingValues(form, filled),
             },
         };
     }
@@ -216,7 +219,11 @@ function Editor({
     const { newContribution: t, compositionEdit } = useViewerMessages();
     const [change, setChange] = useState(initial);
     const formError = ['territory', 'composer', 'template', 'values', 'version']
-        .map((key) => (errors[key] ? t.errors[key] : undefined))
+        .map((key) => {
+            const code = errors[key];
+            // A code of the values says what is wrong with them, in the words of the edit page.
+            return code ? ((key === 'values' ? compositionEdit.errors[code] : undefined) ?? t.errors[key]) : undefined;
+        })
         .find((message) => message !== undefined);
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -385,7 +392,7 @@ function StagedList({
  */
 export default function NewContribution(props: Readonly<Props>) {
     const { ehrId, record, templates, compositions, settings, changeTypes, contributionTypes, now } = props;
-    const { newContribution: t, newComposition } = useViewerMessages();
+    const { newContribution: t, newComposition, compositionEdit } = useViewerMessages();
     const locale = useLocale();
     const { moment, number } = useFormat();
     const nameOf = useChangeName();
@@ -469,11 +476,12 @@ export default function NewContribution(props: Readonly<Props>) {
                     onPick={(version) => open({ version })}
                 />
             );
-    else if (panel?.kind === 'failed')
-        beside = panel.failure ? (
-            <FailureNote failure={panel.failure} />
-        ) : (
-            <p className="text-muted-foreground text-sm">{t.noTemplate}</p>
+    else if (panel?.kind === 'failed') beside = <FailureNote failure={panel.failure} />;
+    else if (panel?.kind === 'closed')
+        beside = (
+            <p className="text-muted-foreground text-sm">
+                {panel.why === 'template' ? t.noTemplate : compositionEdit.notOpened}
+            </p>
         );
     else if (editing)
         beside = (

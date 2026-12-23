@@ -20,12 +20,14 @@ use laravel::validation::invalid;
 use uuid::Uuid;
 
 use crate::cdr::patients::Patient;
-use crate::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS};
+use crate::cdr::record::{
+    ALLERGIES, Entries, MEDICATION, MOST, MOST_RECENT, MOST_RESULTS, PROBLEMS, RECENT, RESULTS,
+};
 use crate::cdr::{Cdr, CdrError};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
 use crate::views::patients::Row;
-use crate::views::record::{Analyte, Item, Order, Problem, Reading, Recent, Summary};
+use crate::views::record::{Analyte, Cut, Item, Order, Problem, Reading, Recent, Summary};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -48,19 +50,24 @@ pub async fn summary(
 ) -> laravel::Result<Response> {
     let (head, recent, problems, medication, allergies, vitals) = futures::join!(
         cdr.record(&credential, ehr_id),
-        cdr.entries(&credential, RECENT, ehr_id),
-        cdr.entries(&credential, PROBLEMS, ehr_id),
-        cdr.entries(&credential, MEDICATION, ehr_id),
-        cdr.entries(&credential, ALLERGIES, ehr_id),
+        cdr.entries(&credential, RECENT, ehr_id, MOST_RECENT),
+        cdr.entries(&credential, PROBLEMS, ehr_id, MOST),
+        cdr.entries(&credential, MEDICATION, ehr_id, MOST),
+        cdr.entries(&credential, ALLERGIES, ehr_id, MOST),
         cdr.vitals(&credential, ehr_id),
     );
     let record = header(head)?;
-    let items = |list: Vec<_>| list.into_iter().map(Item::from).collect::<Vec<_>>();
-    let problems_of = |list: Vec<_>| list.into_iter().map(Problem::from).collect::<Vec<_>>();
-    let orders_of = |list: Vec<_>| list.into_iter().map(Order::from).collect::<Vec<_>>();
+    let items = |list: Entries| list.rows.into_iter().map(Item::from).collect::<Vec<_>>();
+    let problems_of = |list: Entries| list.rows.into_iter().map(Problem::from).collect::<Vec<_>>();
+    let orders_of = |list: Entries| list.rows.into_iter().map(Order::from).collect::<Vec<_>>();
     let summary = Summary {
+        cut: Cut {
+            problems: cut(&problems),
+            medication: cut(&medication),
+            allergies: cut(&allergies),
+        },
         recent: Part::of("recent compositions", recent, |list| {
-            list.into_iter().map(Recent::from).collect()
+            list.rows.into_iter().map(Recent::from).collect()
         }),
         problems: Part::of("problems", problems, problems_of),
         medication: Part::of("medication", medication, orders_of),
@@ -103,15 +110,16 @@ pub async fn problems(
 ) -> laravel::Result<Response> {
     let (head, problems) = futures::join!(
         cdr.record(&credential, ehr_id),
-        cdr.entries(&credential, PROBLEMS, ehr_id),
+        cdr.entries(&credential, PROBLEMS, ehr_id, MOST),
     );
     let record = header(head)?;
+    let more = cut(&problems);
     let problems = Part::of("problems", problems, |list| {
-        list.into_iter().map(Problem::from).collect::<Vec<_>>()
+        list.rows.into_iter().map(Problem::from).collect::<Vec<_>>()
     });
     Ok(inertia::render(
         "Record/Problems",
-        props! { ehrId => ehr_id, record => record, problems => problems, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, problems => problems, cut => more, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
 }
@@ -128,15 +136,16 @@ pub async fn medication(
 ) -> laravel::Result<Response> {
     let (head, orders) = futures::join!(
         cdr.record(&credential, ehr_id),
-        cdr.entries(&credential, MEDICATION, ehr_id),
+        cdr.entries(&credential, MEDICATION, ehr_id, MOST),
     );
     let record = header(head)?;
+    let more = cut(&orders);
     let orders = Part::of("medication", orders, |list| {
-        list.into_iter().map(Order::from).collect::<Vec<_>>()
+        list.rows.into_iter().map(Order::from).collect::<Vec<_>>()
     });
     Ok(inertia::render(
         "Record/Medication",
-        props! { ehrId => ehr_id, record => record, orders => orders, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, orders => orders, cut => more, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
 }
@@ -153,11 +162,12 @@ pub async fn results(
 ) -> laravel::Result<Response> {
     let (head, results) = futures::join!(
         cdr.record(&credential, ehr_id),
-        cdr.entries(&credential, RESULTS, ehr_id),
+        cdr.entries(&credential, RESULTS, ehr_id, MOST_RESULTS),
     );
     let record = header(head)?;
+    let more = cut(&results);
     let results = Part::of("results", results, |list| {
-        list.into_iter().map(Analyte::from).collect::<Vec<_>>()
+        list.rows.into_iter().map(Analyte::from).collect::<Vec<_>>()
     });
     let units = match &results {
         Part::Read { value } => {
@@ -174,9 +184,15 @@ pub async fn results(
     };
     Ok(inertia::render(
         "Record/Results",
-        props! { ehrId => ehr_id, record => record, results => results, units => units, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, results => results, cut => more, units => units, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
+}
+
+/// Whether the record holds more entries than `read` answered; a failed read
+/// is drawn as its failure, so it cuts nothing off.
+fn cut(read: &Result<Entries, CdrError>) -> bool {
+    read.as_ref().is_ok_and(|entries| entries.more)
 }
 
 /// The header of a record from the read of its patient-list row.
