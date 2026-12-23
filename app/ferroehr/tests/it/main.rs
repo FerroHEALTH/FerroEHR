@@ -97,6 +97,7 @@ mod audit_reservation;
 mod audit_search_pages;
 mod audit_store;
 mod audit_text;
+mod audit_token_plans;
 mod bulk_statistics;
 mod caller_facts;
 mod canonical_json_literals;
