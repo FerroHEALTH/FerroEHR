@@ -625,7 +625,6 @@ fn delete_request(
 /// The parameter and read rejections the operation declares.
 pub(crate) async fn tags_get(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
     let h = &parts.headers;
-    let ok = StatusCode::OK;
     let p = parts.decode(
         CompositionTagsGetParams::from_request,
         CompositionTagsGetParams::PARAMS,
@@ -640,7 +639,7 @@ pub(crate) async fn tags_get(state: AppState, parts: RequestParts) -> Result<Res
         .backend()
         .target_tags_get(ehr_id, parse_uid_based_id(&p.uid_based_id)?, "COMPOSITION")
         .await?;
-    let mut resp = negotiate::body::respond(h, ok, &openehr_its::json::to_canonical_value(&tags));
+    let mut resp = item_tags::listed(h, &tags);
     resp.extensions_mut().insert(object);
     Ok(resp)
 }

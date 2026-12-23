@@ -23,6 +23,9 @@ export type Asked = {
     accept: string;
     /** The `If-Match` value as it was sent, or empty. */
     ifMatch: string;
+    /** The purpose of use and the reason the request declares, as they were sent, or empty. */
+    purpose: string;
+    reason: string;
     body: string;
     /** The AQL text and its parameters, of a `POST` to the query endpoint alone. */
     aql: { q: string; parameters: Record<string, string> } | null;

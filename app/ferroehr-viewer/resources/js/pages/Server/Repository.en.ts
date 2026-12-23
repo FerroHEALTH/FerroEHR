@@ -16,6 +16,7 @@ export const serverRepository = {
     compositions: 'Compositions',
     versions: 'Composition versions',
     contributions: 'Contributions',
+    parties: 'Parties',
     templates: 'Templates',
     storedQueries: 'Stored queries',
 };

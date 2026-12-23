@@ -170,6 +170,7 @@ async fn tag_targets_must_be_within_the_same_ehr() {
         crate::fixtures::at(vo_a.to_string()),
         "COMPOSITION",
         tag.clone(),
+        None,
     )
     .await
     .expect("own-EHR tag accepted");
@@ -182,6 +183,7 @@ async fn tag_targets_must_be_within_the_same_ehr() {
             crate::fixtures::at(vo_a.to_string()),
             "COMPOSITION",
             tag.clone(),
+            None,
         )
         .await
         .expect_err("cross-EHR tag target must be rejected");
@@ -250,6 +252,7 @@ async fn tagging_does_not_re_version_or_contribute() {
                 Some("first"),
                 None,
             )],
+            None,
         )
         .await
         .expect("tag write");
@@ -262,6 +265,7 @@ async fn tagging_does_not_re_version_or_contribute() {
                 Some("second"),
                 None,
             )],
+            None,
         )
         .await
         .expect("tag replace");

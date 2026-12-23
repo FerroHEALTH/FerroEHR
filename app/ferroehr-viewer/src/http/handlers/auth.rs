@@ -65,10 +65,7 @@ pub async fn basic(
     }
     let headers = request.headers().clone();
     let input: AccountInput = request.validate().await?;
-    let credential = Credential::Basic {
-        username: input.username.clone(),
-        password: Secret::new(input.password.clone()),
-    };
+    let credential = Credential::basic(input.username.clone(), Secret::new(input.password.clone()));
     if let Err(error) = cdr.check(&credential).await {
         let failure = error.failure();
         tracing::info!(kind = ?failure.kind, status = ?failure.status, "a CDR account sign-in was refused");

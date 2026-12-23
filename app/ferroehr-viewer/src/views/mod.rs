@@ -23,6 +23,7 @@ pub mod directory;
 pub mod edited;
 pub mod form;
 pub mod import;
+pub mod justification;
 pub mod marks;
 pub mod part;
 pub mod parties;

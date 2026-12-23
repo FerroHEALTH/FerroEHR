@@ -26,7 +26,7 @@ struct Adhoc<'a> {
 
 /// The header that runs a query within a single EHR (ITS-REST 1.1.0
 /// `docs/query/Request.md`, "About the `ehr_id` parameter").
-const EHR: &str = "openehr-ehr-id";
+pub(super) const EHR: &str = "openehr-ehr-id";
 
 /// Whose data a query of the viewer's own reads.
 ///

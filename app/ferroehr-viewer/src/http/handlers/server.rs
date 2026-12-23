@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use crate::cdr::Cdr;
 use crate::cdr::dashboard::{COMPOSITIONS, EHRS, TemplateKind};
+use crate::cdr::parties::Narrowing;
 use crate::cdr::query::Scope;
 use crate::cdr::server::Report;
 use crate::views::dashboard::{StoredQueries, Templates};
@@ -62,12 +63,14 @@ pub async fn health(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
 /// `GET /server/repository`: the repository's identity and what it holds.
 pub async fn repository(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
     let none = BTreeMap::<&str, String>::new();
-    let (identity, ehrs, compositions, versions, contributions, adl14, adl2, stored) = tokio::join!(
+    let (every_party, bound) = Narrowing::default().count();
+    let (identity, ehrs, compositions, versions, contributions, parties, adl14, adl2, stored) = tokio::join!(
         cdr.identity(&credential),
         cdr.count(&credential, Scope::Population, EHRS, &none),
         cdr.count(&credential, Scope::Population, COMPOSITIONS, &none),
         cdr.report_count(&credential, Report::CompositionVersion),
         cdr.report_count(&credential, Report::Contribution),
+        cdr.count(&credential, Scope::Population, &every_party, &bound),
         cdr.templates(&credential, TemplateKind::Adl14),
         cdr.templates(&credential, TemplateKind::Adl2),
         cdr.stored_queries(&credential),
@@ -81,6 +84,7 @@ pub async fn repository(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
             compositions => Part::of("compositions", compositions, std::convert::identity),
             versions => Part::of("composition versions", versions, std::convert::identity),
             contributions => Part::of("contributions", contributions, std::convert::identity),
+            parties => Part::of("parties", parties, std::convert::identity),
             templates => Part::of("templates", templates, |templates| templates.adl14 + templates.adl2),
             storedQueries => Part::of("stored queries", stored, |list| StoredQueries::of(&list).total),
         },
