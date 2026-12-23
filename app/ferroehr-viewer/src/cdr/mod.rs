@@ -11,10 +11,12 @@
 //! its body never reaches a log or the browser.
 
 pub mod access_log;
+pub mod access_policy;
 pub mod access_review;
 pub mod access_settings;
 pub mod archetypes;
 pub mod audit;
+pub mod audit_record;
 pub mod care;
 pub mod care_change;
 pub mod care_edit;

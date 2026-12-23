@@ -45,6 +45,8 @@ use std::collections::BTreeMap;
 
 use crate::error::refusal::Missing;
 use crate::error::{INTERNAL_MESSAGE, ServiceError};
+#[cfg(not(feature = "fhir"))]
+use crate::service::terminology::browse::{Concept, ConceptPage, ValueSetPage};
 use crate::service::terminology::types::{
     DefinedTerm, TermEntry, TermRelationship, TerminologyExtract, TerminologyRelation,
 };
@@ -80,6 +82,9 @@ enum Wire {}
 pub struct FhirTerminologyProvider {
     /// The client of the server, carrying the timeout and the credentials.
     wire: Wire,
+    /// The base URL without its userinfo, which a page link is rebuilt on.
+    #[cfg(feature = "fhir")]
+    base: url::Url,
     /// The base URL with any userinfo masked, the server's name on the trace
     /// record.
     endpoint: String,
@@ -157,6 +162,7 @@ impl FhirTerminologyProvider {
         #[cfg(feature = "fhir")]
         Ok(Self {
             wire: wire::connect(cfg)?,
+            base: wire::base(cfg)?,
             endpoint: cfg.masked_url(),
             fail_on_error: cfg.refuses_on_error(),
         })
@@ -460,6 +466,10 @@ impl Expansion {
 #[cfg(feature = "fhir")]
 mod wire;
 
+/// The reads a person browses the server with.
+#[cfg(feature = "fhir")]
+mod browse;
+
 /// A slim build holds no provider, so these are never called.
 #[cfg(not(feature = "fhir"))]
 impl FhirTerminologyProvider {
@@ -499,6 +509,44 @@ impl FhirTerminologyProvider {
         &self,
         _value_set_url: &str,
     ) -> std::future::Ready<Result<Result<Expansion, Absence>, ServiceError>> {
+        match self.wire {}
+    }
+
+    /// Unreachable: no provider exists without the `fhir` feature.
+    pub(super) fn search_concepts(
+        &self,
+        _system: &str,
+        _filter: &str,
+        _offset: u64,
+        _size: u32,
+    ) -> std::future::Ready<Result<ConceptPage, ServiceError>> {
+        match self.wire {}
+    }
+
+    /// Unreachable: no provider exists without the `fhir` feature.
+    pub(super) fn concept(
+        &self,
+        _system: &str,
+        _code: &str,
+    ) -> std::future::Ready<Result<Concept, ServiceError>> {
+        match self.wire {}
+    }
+
+    /// Unreachable: no provider exists without the `fhir` feature.
+    pub(super) fn value_sets(
+        &self,
+        _title: Option<&str>,
+        _size: u32,
+        _cursor: Option<&str>,
+    ) -> std::future::Ready<Result<ValueSetPage, ServiceError>> {
+        match self.wire {}
+    }
+
+    /// Unreachable: no provider exists without the `fhir` feature.
+    pub(super) fn value_set_count(
+        &self,
+        _value_set_url: &str,
+    ) -> std::future::Ready<Result<Option<u64>, ServiceError>> {
         match self.wire {}
     }
 

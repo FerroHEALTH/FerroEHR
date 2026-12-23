@@ -7,7 +7,8 @@
 //! `GET {root}fhir/r4/AuditEvent`, a FHIR R4 search answered with a
 //! `searchset` Bundle of IHE `BALP` `AuditEvent`s.
 //!
-//! The documents are typed over the elements the trail reads. The patient
+//! The documents are typed over the elements the trail and one record's
+//! page read. The patient
 //! entity names the subject by its identifier, which can be a national one,
 //! so its value is held as a [`Secret`] and leaves this module only as the
 //! body of a patient list search.
@@ -171,19 +172,47 @@ pub struct AuditEvent {
     pub action: Option<Action>,
     /// `AuditEvent.outcome`.
     pub outcome: Option<Outcome>,
+    /// `AuditEvent.outcomeDesc`.
+    pub outcome_desc: Option<String>,
     /// `AuditEvent.agent`.
     #[serde(default)]
     pub agent: Vec<Agent>,
+    /// `AuditEvent.source`.
+    pub source: Option<Source>,
     /// `AuditEvent.entity`.
     #[serde(default)]
     pub entity: Vec<Entity>,
 }
 
-/// A FHIR `Coding`, its code alone.
+/// An `AuditEvent.source`, its observer alone.
 #[derive(Debug, Deserialize)]
+pub struct Source {
+    /// The system that recorded the event.
+    pub observer: Option<Who>,
+}
+
+/// A FHIR `Coding`.
+#[derive(Debug, Clone, Deserialize)]
 pub struct Coding {
     /// `Coding.code`.
     pub code: Option<String>,
+    /// `Coding.display`.
+    pub display: Option<String>,
+}
+
+/// A FHIR `CodeableConcept`, its codings alone.
+#[derive(Debug, Deserialize)]
+pub struct Concept {
+    /// `CodeableConcept.coding`.
+    #[serde(default)]
+    pub coding: Vec<Coding>,
+}
+
+/// An agent's `network`, its address alone.
+#[derive(Debug, Deserialize)]
+pub struct Network {
+    /// `network.address`, a machine name or an IP address.
+    pub address: Option<String>,
 }
 
 /// An `AuditEvent.agent`.
@@ -192,15 +221,42 @@ pub struct Agent {
     /// Whether the agent asked for the access.
     #[serde(default)]
     pub requestor: bool,
+    /// `agent.type`, how the agent took part.
+    #[serde(rename = "type")]
+    pub kind: Option<Concept>,
     /// Who the agent is.
     pub who: Option<Who>,
+    /// `agent.network`.
+    pub network: Option<Network>,
 }
 
-/// An agent's `who` reference, its display alone.
+/// An agent's `who` or a source's `observer`: a reference by a display, an
+/// identifier or both.
 #[derive(Debug, Deserialize)]
 pub struct Who {
     /// `Reference.display`.
     pub display: Option<String>,
+    /// `Reference.identifier`.
+    pub identifier: Option<Named>,
+}
+
+impl Who {
+    /// The name the record gives: the display, else the identifier's value.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.display.as_deref().or_else(|| {
+            self.identifier
+                .as_ref()
+                .and_then(|identifier| identifier.value.as_deref())
+        })
+    }
+}
+
+/// The identifier of a user, a client or a system, its value alone.
+#[derive(Debug, Deserialize)]
+pub struct Named {
+    /// `Identifier.value`.
+    pub value: Option<String>,
 }
 
 /// An `AuditEvent.entity`.
@@ -213,6 +269,8 @@ pub struct Entity {
     pub role: Option<Coding>,
     /// `entity.what`.
     pub what: Option<What>,
+    /// `entity.name`.
+    pub name: Option<String>,
 }
 
 /// An entity's `what` reference, its identifier alone.
@@ -241,6 +299,31 @@ const PERSON: &str = "1";
 /// The `object-role` code of a patient (FHIR R4 `AuditEvent.entity.role`).
 const PATIENT: &str = "1";
 
+/// The code IHE BALP types the entity with that holds the request id
+/// (`BasicAuditEntityType`).
+const REQUEST_ID: &str = "XrequestId";
+
+impl Entity {
+    /// Whether the entity is the patient (IHE BALP: type `1`, role `1`).
+    #[must_use]
+    pub fn is_patient(&self) -> bool {
+        self.kind.as_ref().and_then(|kind| kind.code.as_deref()) == Some(PERSON)
+            && self.role.as_ref().and_then(|role| role.code.as_deref()) == Some(PATIENT)
+    }
+
+    /// Whether the entity holds the request id.
+    #[must_use]
+    pub fn is_request(&self) -> bool {
+        self.kind.as_ref().and_then(|kind| kind.code.as_deref()) == Some(REQUEST_ID)
+    }
+
+    /// The value of the identifier the entity is named by.
+    #[must_use]
+    pub fn value(&self) -> Option<&Secret> {
+        self.what.as_ref()?.identifier.as_ref()?.value.as_ref()
+    }
+}
+
 impl AuditEvent {
     /// The identifier of the patient entity (IHE BALP: type `1`, role `1`),
     /// when the record names one.
@@ -248,22 +331,17 @@ impl AuditEvent {
     pub fn patient(&self) -> Option<&Secret> {
         self.entity
             .iter()
-            .find(|entity| {
-                entity.kind.as_ref().and_then(|kind| kind.code.as_deref()) == Some(PERSON)
-                    && entity.role.as_ref().and_then(|role| role.code.as_deref()) == Some(PATIENT)
-            })
-            .and_then(|entity| entity.what.as_ref())
-            .and_then(|what| what.identifier.as_ref())
-            .and_then(|identifier| identifier.value.as_ref())
+            .find(|entity| entity.is_patient())
+            .and_then(Entity::value)
     }
 
-    /// The requestor's display (IHE BALP: the agent with `requestor` true).
+    /// The requestor's name (IHE BALP: the agent with `requestor` true).
     #[must_use]
     pub fn principal(&self) -> Option<&str> {
         self.agent
             .iter()
             .filter(|agent| agent.requestor)
-            .find_map(|agent| agent.who.as_ref().and_then(|who| who.display.as_deref()))
+            .find_map(|agent| agent.who.as_ref().and_then(Who::name))
     }
 
     /// The operation the record names: the last subtype's code, the ITS-REST

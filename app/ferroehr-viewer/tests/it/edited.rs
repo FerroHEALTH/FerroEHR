@@ -466,6 +466,44 @@ fn a_stored_number_stays_in_each_language() -> Result<()> {
     Ok(())
 }
 
+/// A number the form shows has every digit the version holds, so a form saved
+/// untouched changes none of them and keeps the precision beside it.
+#[test]
+fn a_small_number_is_shown_whole_and_stays_with_its_precision() -> Result<()> {
+    for (magnitude, precision, text) in [
+        (0.0004, 4, "0.0004"),
+        (0.000_000_1, 7, "0.0000001"),
+        (1.234_567_89, -1, "1.23456789"),
+        (5.0, 1, "5"),
+    ] {
+        let (stored, wt) = with_first_element("/quantity_open.opt", |element| {
+            element["value"] = json!({
+                "_type": "DV_QUANTITY",
+                "magnitude": magnitude,
+                "precision": precision,
+                "units": "mm[Hg]",
+            });
+        })?;
+        for locale in Locale::ALL {
+            let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, locale)?;
+            let values = untouched(&edited);
+            let written = if locale == Locale::Nl {
+                text.replace('.', ",")
+            } else {
+                text.to_owned()
+            };
+            ensure!(
+                values
+                    .values()
+                    .any(|value| value.as_deref() == Some(written.as_str())),
+                "the form shows {written}"
+            );
+            assert_eq!(to_canonical_value(&edited.next(&values, &wt)?), stored);
+        }
+    }
+    Ok(())
+}
+
 /// Puts beside every value of `tree` what the form does not draw: another
 /// participation of each entry, a renamed element with a link and a feeder audit, and of its value a mapping, a
 /// hyperlink, a status and the ranges and statuses its class has.
