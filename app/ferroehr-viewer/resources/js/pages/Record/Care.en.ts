@@ -56,3 +56,22 @@ export const care = {
         '422': 'The access policy does not accept this relationship.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    care: 'Care',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    careAdded: 'The CDR added the care relationship.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        care: typeof care;
+    }
+    interface PageNav {
+        care: string;
+    }
+}

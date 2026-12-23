@@ -49,3 +49,8 @@ export const help: typeof en.help = {
         aql: 'AQL-naslag',
     },
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    help: 'Help',
+};

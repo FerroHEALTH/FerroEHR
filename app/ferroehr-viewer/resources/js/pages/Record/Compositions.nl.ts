@@ -24,3 +24,8 @@ export const compositions: typeof en.compositions = {
     unnamed: 'Zonder naam',
     count: { one: '{count} compositie', other: '{count} composities' },
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    compositions: 'Composities',
+};

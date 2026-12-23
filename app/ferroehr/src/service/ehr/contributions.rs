@@ -185,7 +185,8 @@ impl FerroEhrService {
     /// The EHR contribution-list extension (`GET /ehr/{ehr_id}/contribution`
     /// without a uid): the EHR's CONTRIBUTIONs newest first, paged, as
     /// `{ "rows": [ { uid, time_committed, committer, inserted_by_person,
-    /// change_type, change_type_rubric } ], "total" }`.
+    /// change_type, change_type_rubric } ], "total" }`. Both hold the
+    /// CONTRIBUTIONs [`Self::ehr_contribution`] serves the caller, no other.
     ///
     /// `committer` is the committer's `name`, `inserted_by_person` whether the
     /// committer is `PARTY_SELF` or `PARTY_RELATED` (EHDS Art. 5), and
@@ -204,12 +205,13 @@ impl FerroEhrService {
     ) -> Result<Value, ServiceError> {
         // Existence (the EHR-existence check → 404) + the unwindowed total in one call.
         crate::storage::ehr_repo::require_ehr(&mut *acquire(&self.pool).await?, an_ehr_id).await?;
+        let served = self.contributions_served(an_ehr_id).await?;
         let total = crate::storage::version_repo::contribution::count_contributions(
-            &self.pool, an_ehr_id, None, None,
+            &self.pool, an_ehr_id, &served, None, None,
         )
         .await?;
         let rows = crate::storage::version_repo::contribution::list_contribution_summaries(
-            &self.pool, an_ehr_id, offset, fetch,
+            &self.pool, an_ehr_id, &served, offset, fetch,
         )
         .await?;
         let rows: Vec<Value> = rows
@@ -227,6 +229,35 @@ impl FerroEhrService {
             })
             .collect();
         Ok(json!({ "rows": rows, "total": total }))
+    }
+
+    /// Which CONTRIBUTIONs of `ehr_id` the running request is served: judged by
+    /// their objects only where the access decision depends on the object.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the settings, the verdict or the objects cannot
+    /// be read.
+    async fn contributions_served(
+        &self,
+        ehr_id: EhrId,
+    ) -> Result<crate::storage::version_repo::contribution::Served, ServiceError> {
+        let settings = Box::pin(self.ehr_access_view(ehr_id)).await?.reads();
+        let withheld = crate::system_log::access_context::access_delay_enforced_on(ehr_id);
+        let by_object = match crate::access_eval::condition::current() {
+            Some(access) => self.ehr_verdict(&access, ehr_id).await?.item_dependent(),
+            None => false,
+        };
+        let among = if withheld || by_object {
+            Some(
+                crate::storage::version_repo::contribution::served_contributions(
+                    &self.pool, ehr_id, withheld,
+                )
+                .await?,
+            )
+        } else {
+            None
+        };
+        Ok(crate::storage::version_repo::contribution::Served { settings, among })
     }
 
     /// The `POST /ehr/{ehr_id}/contribution` commit with the wire `Prefer`

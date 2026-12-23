@@ -20,6 +20,8 @@
               version.origins stamp is read as stored"
 )]
 
+use std::collections::BTreeSet;
+
 use serde_json::Value;
 use sqlx::postgres::PgRow;
 use sqlx::{Column as _, Row};
@@ -233,6 +235,43 @@ pub async fn of_objects(
         .collect()
 }
 
+/// The objects among `vo_ids` the running request is served: the evaluator
+/// admits them ([`HeadFacts::admitted`]), and none is withheld from the person
+/// when `person_withheld` (EHDS Art. 3(3)).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn served_objects(
+    conn: &mut sqlx::PgConnection,
+    vo_ids: &[VoId],
+    person_withheld: bool,
+) -> Result<BTreeSet<VoId>, StorageError> {
+    let withheld: BTreeSet<VoId> = if person_withheld {
+        let ids: Vec<Uuid> = vo_ids.iter().map(|id| id.0).collect();
+        sqlx::query_scalar(
+            "SELECT vo_id FROM vo_head WHERE vo_id = ANY($1) AND person_withheld_until > now()",
+        )
+        .bind(ids)
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .collect()
+    } else {
+        BTreeSet::new()
+    };
+    let facts = of_objects(conn, vo_ids).await?;
+    Ok(served(&facts, &withheld))
+}
+
+/// The objects of `facts` the evaluator admits, without the `withheld` ones.
+fn served(facts: &[HeadFacts], withheld: &BTreeSet<VoId>) -> BTreeSet<VoId> {
+    facts
+        .iter()
+        .filter(|facts| facts.admitted() && !withheld.contains(&facts.vo_id))
+        .map(|facts| facts.vo_id)
+        .collect()
+}
+
 /// The facts of every versioned object each of `contributions` committed a
 /// version of, as `(contribution, facts)` in contribution and object order.
 ///
@@ -269,4 +308,40 @@ pub async fn of_contributions(
             ))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use uuid::Uuid;
+
+    use super::{HeadFacts, served};
+    use crate::ids::{EhrId, VoId};
+    use crate::storage::access_projection::Revision;
+
+    /// An object withheld from the person is not among those served.
+    #[test]
+    fn a_withheld_object_is_not_served() {
+        let ehr_id = Some(EhrId(Uuid::now_v7()));
+        let facts = [Uuid::now_v7(), Uuid::now_v7()].map(|id| HeadFacts {
+            vo_id: VoId(id),
+            ehr_id,
+            template: None,
+            archetype: None,
+            origins: None,
+            recorded: None,
+            episodes: None,
+            revision: Revision::default(),
+        });
+        let [kept, withheld] = [facts[0].vo_id, facts[1].vo_id];
+        assert_eq!(
+            served(&facts, &BTreeSet::new()),
+            BTreeSet::from([kept, withheld])
+        );
+        assert_eq!(
+            served(&facts, &BTreeSet::from([withheld])),
+            BTreeSet::from([kept])
+        );
+    }
 }

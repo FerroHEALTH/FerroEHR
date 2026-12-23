@@ -610,3 +610,157 @@ async fn a_malformed_id_is_refused_on_every_restriction_route() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "register: {answer}");
     assert!(answer.contains("invalid EHR id: not-a-uuid"), "{answer}");
 }
+
+/// The tags `GET /ehr/{ehr_id}/tags` lists the clinician, each as the object
+/// it is on and its value.
+async fn listed_tags(app: &Router, ehr: &str) -> Vec<(String, String)> {
+    let path = format!("{BASE}/ehr/{ehr}/tags");
+    let (status, body) = send(app, "GET", &path, "clinician", None, None).await;
+    assert_eq!(status, StatusCode::OK, "tags: {body}");
+    let tags: Vec<Value> = serde_json::from_str(&body).expect("a list of tags");
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    tags.iter()
+        .map(|tag| (text(&tag["target"]["value"]), text(&tag["value"])))
+        .collect()
+}
+
+/// The CONTRIBUTION list as the clinician is served it: its uids, newest
+/// first, and its total.
+async fn listed_contributions(app: &Router, ehr: &str) -> (Vec<String>, u64) {
+    let path = format!("{EXT}/ehr/{ehr}/contribution?fetch=100");
+    let (status, body) = send(app, "GET", &path, "clinician", None, None).await;
+    assert_eq!(status, StatusCode::OK, "contributions: {body}");
+    let list: Value = serde_json::from_str(&body).expect("a list of contributions");
+    let uids = list["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| row["uid"].as_str().expect("a uid").to_owned())
+        .collect();
+    (uids, list["total"].as_u64().expect("a total"))
+}
+
+/// The lists of a record hold what each entry's own read serves the caller:
+/// the tags of the compositions it may read, and the CONTRIBUTIONs it may
+/// open, counted alike.
+#[tokio::test]
+async fn the_lists_of_a_record_follow_the_access_decision() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let kept = commit(&app, &ehr).await;
+    let hidden = commit(&app, &ehr).await;
+    let (before, _) = listed_contributions(&app, &ehr).await;
+    let of_hidden = before.first().expect("the newest contribution").clone();
+    for (vo, value) in [(&kept, "kept"), (&hidden, "hidden")] {
+        let (status, body) = send(
+            &app,
+            "PUT",
+            &format!("{BASE}/ehr/{ehr}/composition/{vo}/tags"),
+            "clinician",
+            None,
+            Some((
+                "application/json",
+                json!([{ "key": "topic", "value": value }]).to_string(),
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "tag {value}: {body}");
+    }
+    assert_eq!(listed_tags(&app, &ehr).await.len(), 2, "both before");
+
+    mark(&app, &ehr, Some(&hidden), false).await;
+
+    let tags = listed_tags(&app, &ehr).await;
+    assert_eq!(tags, [(kept.clone(), "kept".to_owned())], "the tags");
+    let (uids, total) = listed_contributions(&app, &ehr).await;
+    assert!(!uids.contains(&of_hidden), "the composition's: {uids:?}");
+    let expected: Vec<String> = before
+        .iter()
+        .filter(|uid| **uid != of_hidden)
+        .cloned()
+        .collect();
+    assert_eq!(uids, expected, "those before, and none on the settings");
+    assert_eq!(
+        usize::try_from(total).ok(),
+        Some(uids.len()),
+        "the total counts what is listed"
+    );
+    let read = |uid: String| {
+        let (app, path) = (app.clone(), format!("{BASE}/ehr/{ehr}/contribution/{uid}"));
+        async move { send(&app, "GET", &path, "clinician", None, None).await }
+    };
+    for uid in uids {
+        let (status, body) = read(uid).await;
+        assert_eq!(status, StatusCode::OK, "a listed one opens: {body}");
+        let contribution: Value = serde_json::from_str(&body).expect("a contribution");
+        let versions = contribution["versions"].as_array().expect("versions");
+        assert!(!versions.is_empty(), "with its versions: {body}");
+    }
+    let (status, body) = read(of_hidden.clone()).await;
+    let (unknown_status, unknown_body) = read(UNKNOWN_VO.to_owned()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(status, unknown_status);
+    assert_eq!(error_kind(&body), error_kind(&unknown_body));
+
+    mark(&app, &ehr, Some(&hidden), true).await;
+    assert_eq!(listed_tags(&app, &ehr).await.len(), 2, "both after a lift");
+    let (uids, _) = listed_contributions(&app, &ehr).await;
+    assert_eq!(uids, before, "all after a lift");
+}
+
+/// The answer to `method` on the tags of the composition `vo` as the
+/// clinician, a `PUT` naming a state of the list in `If-Match`: the status,
+/// whether it carries an `ETag`, and the kind of the error.
+async fn tags_of(app: &Router, ehr: &str, vo: &str, method: &str) -> (StatusCode, bool, Value) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(format!("{BASE}/ehr/{ehr}/composition/{vo}/tags"))
+        .header(header::AUTHORIZATION, basic("clinician"))
+        .header(header::ACCEPT, "application/json");
+    let body = if method == "PUT" {
+        request = request
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::IF_MATCH, "W/\"0000\"");
+        Body::from(json!([{ "key": "topic", "value": "new" }]).to_string())
+    } else {
+        Body::empty()
+    };
+    let (status, headers, body) = common::send(app, request.body(body).unwrap()).await;
+    let kind = if status.is_success() {
+        Value::Null
+    } else {
+        error_kind(&body)
+    };
+    (status, headers.contains_key(header::ETAG), kind)
+}
+
+/// The `ETag` of a tag list belongs to the list of one object, and a caller
+/// who may not read the object is given neither it nor the `412` of a state
+/// that moved: both answers are those of an unknown object. The list of the
+/// whole record carries none, so nothing in it counts what is left out.
+#[tokio::test]
+async fn the_state_of_a_tag_list_is_told_to_its_readers_alone() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let hidden = commit(&app, &ehr).await;
+    let (status, tagged, _) = tags_of(&app, &ehr, &hidden, "GET").await;
+    assert_eq!((status, tagged), (StatusCode::OK, true), "to a reader");
+    let (status, ..) = tags_of(&app, &ehr, &hidden, "PUT").await;
+    assert_eq!(status, StatusCode::PRECONDITION_FAILED, "to a reader");
+
+    mark(&app, &ehr, Some(&hidden), false).await;
+    for method in ["GET", "PUT"] {
+        let told = tags_of(&app, &ehr, &hidden, method).await;
+        assert_eq!((told.0, told.1), (StatusCode::NOT_FOUND, false), "{method}");
+        let unknown = tags_of(&app, &ehr, UNKNOWN_VO, method).await;
+        assert_eq!(told, unknown, "{method}, as for an unknown object");
+    }
+    let request = Request::get(format!("{BASE}/ehr/{ehr}/tags"))
+        .header(header::AUTHORIZATION, basic("clinician"))
+        .header(header::ACCEPT, "application/json")
+        .body(Body::empty())
+        .unwrap();
+    let (status, headers, body) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!headers.contains_key(header::ETAG), "of the whole record");
+}

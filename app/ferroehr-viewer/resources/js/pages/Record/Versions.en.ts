@@ -29,3 +29,17 @@ export const versions = {
     back: 'Back to the composition',
     noChange: 'The two versions record the same values.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    versions: 'Versions',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        versions: typeof versions;
+    }
+    interface PageNav {
+        versions: string;
+    }
+}
