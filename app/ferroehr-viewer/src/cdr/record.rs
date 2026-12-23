@@ -99,7 +99,7 @@ pub const ALLERGIES: &str = "SELECT c/uid/value, \
 /// protocol's `openEHR-EHR-CLUSTER.organisation.v1`;
 /// `openEHR-EHR-CLUSTER.laboratory_test_analyte.v1`: `at0024`, `at0001`,
 /// `at0004`). A result that is no quantity comes as its text, its ordinal's
-/// symbol, its proportion or the null flavour of its absence, and a
+/// symbol, its proportion or the null flavour and reason of its absence, and a
 /// magnitude with its `DV_QUANTIFIED.magnitude_status` and its precision.
 pub const RESULTS: &str = "SELECT c/uid/value, \
      o/data[at0001]/events[at0002]/data[at0003]/items[at0005]/value/value, \
@@ -121,7 +121,12 @@ pub const RESULTS: &str = "SELECT c/uid/value, \
      a/items[at0001]/null_flavour/value, \
      a/items[at0001]/value/precision, \
      a/items[at0001]/value/normal_range/lower/precision, \
-     a/items[at0001]/value/normal_range/upper/precision \
+     a/items[at0001]/value/normal_range/upper/precision, \
+     a/items[at0001]/value/normal_range/lower_included, \
+     a/items[at0001]/value/normal_range/upper_included, \
+     a/items[at0001]/value/accuracy, \
+     a/items[at0001]/value/accuracy_is_percent, \
+     a/items[at0001]/null_reason/value \
      FROM EHR e CONTAINS COMPOSITION c \
      CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] \
      CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] \
@@ -279,13 +284,14 @@ impl Entry {
             .into_iter()
             .map(|row| {
                 let mut cells = row.into_iter().map(|cell| {
-                    // NOTE: no specification governs this: our own design; a number is kept as its
-                    // JSON text, and a cell that holds neither (an absent node is `null`) is empty.
+                    // NOTE: no specification governs this: our own design; a number and a
+                    // boolean are kept as their JSON text, and a cell that holds neither (an absent node is `null`) is empty.
                     match cell {
                         serde_json::Value::String(text) => {
                             Some(text).filter(|text| !text.is_empty())
                         }
                         serde_json::Value::Number(number) => Some(number.to_string()),
+                        serde_json::Value::Bool(flag) => Some(flag.to_string()),
                         _ => None,
                     }
                 });

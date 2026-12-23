@@ -20,6 +20,7 @@ export const results: typeof en.results = {
         one: '{count} uitslag met een grens zoals < 5, een andere eenheid of geen getal staat alleen in de tabel.',
         other: '{count} uitslagen met een grens zoals < 5, een andere eenheid of geen getal staan alleen in de tabel.',
     },
+    absent: 'Niet vastgelegd: {why}',
     inComposition: 'In de compositie',
     caption: 'De uitslagen van {name}',
     collected: 'Afgenomen',

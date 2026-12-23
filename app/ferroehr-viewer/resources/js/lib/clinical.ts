@@ -63,6 +63,8 @@ export function flagOf(
         bound?: string | null;
         low?: string | null;
         high?: string | null;
+        lowExcluded?: boolean;
+        highExcluded?: boolean;
     }>,
 ): Flag {
     if (reading.status !== null) {
@@ -75,8 +77,13 @@ export function flagOf(
     const bound = reading.bound ?? '=';
     const high = reading.high != null ? Number(reading.high) : Infinity;
     const low = reading.low != null ? Number(reading.low) : -Infinity;
-    if (!bound.startsWith('<') && (value > high || (bound === '>' && value === high))) return 'high';
-    if (!bound.startsWith('>') && (value < low || (bound === '<' && value === low))) return 'low';
+    if (
+        !bound.startsWith('<') &&
+        (value > high || (value === high && (bound === '>' || reading.highExcluded === true)))
+    )
+        return 'high';
+    if (!bound.startsWith('>') && (value < low || (value === low && (bound === '<' || reading.lowExcluded === true))))
+        return 'low';
     return null;
 }
 
@@ -87,6 +94,7 @@ export type Recorded = Readonly<{
     over?: string | null;
     text?: string | null;
     precision?: number | null;
+    accuracy?: Readonly<{ half: string; percent: boolean }> | null;
 }>;
 
 /**
@@ -103,4 +111,10 @@ export function writtenValue(recorded: Recorded, write: WriteMagnitude): string 
         magnitude(recorded.value),
         recorded.over ? `/${magnitude(recorded.over)}` : '',
     ].join('');
+}
+
+/** The accuracy `recorded` carries, after its units: " ± 0.5" or " ± 5 %" (`DV_AMOUNT.accuracy`), else nothing. */
+export function writtenAccuracy(recorded: Recorded, write: WriteMagnitude): string {
+    if (!recorded.accuracy) return '';
+    return ` ± ${write(Number(recorded.accuracy.half), null)}${recorded.accuracy.percent ? ' %' : ''}`;
 }

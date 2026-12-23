@@ -22,11 +22,11 @@ import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
-import { flagOf, writtenValue, type Flag } from '@/lib/clinical';
+import { flagOf, writtenAccuracy, writtenValue, type Flag } from '@/lib/clinical';
 import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
-import { magnitudeWriter } from '@/lib/magnitude';
+import { magnitudeWriter, type WriteMagnitude } from '@/lib/magnitude';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow } from '@/types/view';
 
@@ -49,6 +49,10 @@ type Analyte = {
     precision: number | null;
     lowPrecision: number | null;
     highPrecision: number | null;
+    lowExcluded: boolean;
+    highExcluded: boolean;
+    accuracy: { half: string; percent: boolean } | null;
+    absent: boolean;
 };
 
 /** The page's props (`handlers::record::results`). */
@@ -83,6 +87,21 @@ function FlagBadge({ flag }: Readonly<{ flag: Flag }>) {
     return <StatusBadge tone="warn">{flag === 'high' ? t.high : t.low}</StatusBadge>;
 }
 
+/** The normal range `row` carries, each end it has with its comparison where it stands alone or is left out. */
+function rangeText(row: Analyte, write: WriteMagnitude, t: { range: string }): string | null {
+    const low = writtenValue({ value: row.low, precision: row.lowPrecision }, write);
+    const high = writtenValue({ value: row.high, precision: row.highPrecision }, write);
+    if (low && high && !row.lowExcluded && !row.highExcluded) return fill(t.range, { low, high });
+    const ends = [low && `${row.lowExcluded ? '>' : '≥'} ${low}`, high && `${row.highExcluded ? '<' : '≤'} ${high}`];
+    return ends.filter(Boolean).join(', ') || null;
+}
+
+/** A result as the page writes it: its value and accuracy, its text, or why there is none. */
+function resultText(row: Analyte, write: WriteMagnitude, t: { inComposition: string; absent: string }): string {
+    if (row.absent) return fill(t.absent, { why: row.text ?? '' });
+    return writtenValue(row, write) || t.inComposition;
+}
+
 /** The selected analyte: its heading, its results over time with the upper reference limit, and its table. */
 function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series: Series; now: string }>) {
     const t = useViewerMessages().results;
@@ -91,13 +110,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
     const write = magnitudeWriter(locale);
     const latest = series.rows[0];
     const units = latest?.units ?? '';
-    const range =
-        latest?.low != null && latest.high != null
-            ? fill(t.range, {
-                  low: writtenValue({ value: latest.low, precision: latest.lowPrecision }, write),
-                  high: writtenValue({ value: latest.high, precision: latest.highPrecision }, write),
-              })
-            : (latest?.guidance ?? null);
+    const range = latest ? (rangeText(latest, write, t) ?? latest.guidance) : null;
     // The line joins measured points of one unit: "< 5" is no measured 5 and 4 mmol/L is no 4 mg/L.
     const timed = series.rows.filter(
         (row) =>
@@ -135,9 +148,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                 </div>
                 {latest ? (
                     <p className="flex items-baseline gap-1.5">
-                        <span className="text-3xl font-semibold tabular-nums">
-                            {writtenValue(latest, write) || t.inComposition}
-                        </span>
+                        <span className="text-3xl font-semibold tabular-nums">{resultText(latest, write, t)}</span>
                         <span className="text-muted-foreground text-sm">{units}</span>
                     </p>
                 ) : null}
@@ -156,7 +167,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                             name: series.name,
                             first: date(oldest),
                             last: date(newest),
-                            value: writtenValue(latest, write) || t.inComposition,
+                            value: resultText(latest, write, t),
                             units,
                         }),
                         undrawn > 0 ? counted(locale, undrawn, t.undrawn, number(undrawn)) : '',
@@ -190,9 +201,7 @@ function AnalyteResults({ ehrId, series, now }: Readonly<{ ehrId: string; series
                                 )}
                             </TableCell>
                             <TableCell className="text-right font-medium tabular-nums">
-                                {writtenValue(row, write)
-                                    ? `${writtenValue(row, write)} ${row.units ?? ''}`.trim()
-                                    : t.inComposition}
+                                {`${resultText(row, write, t)} ${row.units ?? ''}`.trim() + writtenAccuracy(row, write)}
                             </TableCell>
                             <TableCell oneLine>
                                 <FlagBadge flag={flagOf(row)} />
@@ -234,7 +243,7 @@ export default function RecordResults({ ehrId, record, cut, results, units, now 
                             <nav aria-label={t.analytes} className="flex min-w-0 flex-[1_1_200px] flex-col gap-0.5">
                                 {all.map((series) => {
                                     const latest = series.rows[0];
-                                    const written = latest ? writtenValue(latest, write) || t.inComposition : '';
+                                    const written = latest ? resultText(latest, write, t) : '';
                                     return (
                                         <button
                                             key={series.name}

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vite-plus/test';
 
-import { flagOf, writtenValue } from './clinical';
+import { flagOf, writtenAccuracy, writtenValue } from './clinical';
 import { magnitudeWriter } from './magnitude';
 
 const number = magnitudeWriter('nl');
@@ -42,5 +42,20 @@ describe('flagOf', () => {
         expect(flagOf({ ...range, value: '10', bound: '>' })).toBe('high');
         expect(flagOf({ ...range, value: '10', bound: '>=' })).toBeNull();
         expect(flagOf({ ...range, value: '2', bound: '>' })).toBeNull();
+    });
+});
+
+describe('the limits and the accuracy a value carries', () => {
+    it('flags a value on a limit the range leaves out', () => {
+        const range = { status: null, low: '3', high: '10', lowExcluded: true, highExcluded: true };
+        expect(flagOf({ ...range, value: '10' })).toBe('high');
+        expect(flagOf({ ...range, value: '3' })).toBe('low');
+        expect(flagOf({ ...range, value: '5' })).toBeNull();
+    });
+
+    it('writes the accuracy as a half range or in percent', () => {
+        expect(writtenAccuracy({ value: '82', accuracy: { half: '0.5', percent: false } }, number)).toBe(' ± 0,5');
+        expect(writtenAccuracy({ value: '82', accuracy: { half: '5.0', percent: true } }, number)).toBe(' ± 5 %');
+        expect(writtenAccuracy({ value: '82', accuracy: null }, number)).toBe('');
     });
 });

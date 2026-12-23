@@ -264,6 +264,15 @@ const UNITARY: &str = "1";
 /// `DV_PROPORTION.type` of a percentage.
 const PERCENT: &str = "2";
 
+/// The accuracy of a value (`DV_AMOUNT.accuracy`, RM 1.2.0).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Accuracy {
+    /// Half the range the true value lies in.
+    pub half: String,
+    /// Whether that is a percentage of the value, and not in its units.
+    pub percent: bool,
+}
+
 /// A laboratory result for one analyte (`RESULTS`).
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -304,6 +313,14 @@ pub struct Analyte {
     pub low_precision: Option<i32>,
     /// The same of its upper end.
     pub high_precision: Option<i32>,
+    /// Whether the normal range leaves its lower end out (`INTERVAL.lower_included`).
+    pub low_excluded: bool,
+    /// Whether it leaves its upper end out.
+    pub high_excluded: bool,
+    /// How accurate the value is, `None` when that was not recorded.
+    pub accuracy: Option<Accuracy>,
+    /// Whether the text says why there is no result.
+    pub absent: bool,
 }
 
 impl fmt::Debug for Analyte {
@@ -333,13 +350,31 @@ impl From<Entry> for Analyte {
             precision: None,
             low_precision: None,
             high_precision: None,
+            low_excluded: false,
+            high_excluded: false,
+            accuracy: None,
+            absent: false,
         };
         let mut rest = || cells.next().flatten();
         let (text, symbol) = (rest(), rest());
         let (numerator, denominator, kind) = (rest(), rest(), rest());
-        let absent = rest();
+        let flavour = rest();
         let mut stated = || rest().as_deref().and_then(decimals);
         let (precision, low_precision, high_precision) = (stated(), stated(), stated());
+        let mut excluded = || rest().as_deref() == Some("false");
+        let (low_excluded, high_excluded) = (excluded(), excluded());
+        // NOTE: RM 1.2.0 DV_AMOUNT.accuracy: -1 is `unknown_accuracy_value`, no accuracy recorded.
+        let (half, percent) = (rest(), rest());
+        let accuracy = half
+            .filter(|half| !half.starts_with('-'))
+            .map(|half| Accuracy {
+                half,
+                percent: percent.as_deref() == Some("true"),
+            });
+        let absence = flavour.map(|flavour| match rest() {
+            Some(reason) => format!("{flavour}, {reason}"),
+            None => flavour,
+        });
         let text = match (text, symbol) {
             (Some(value), Some(symbol)) => Some(format!("{value} {symbol}")),
             (text, symbol) => text.or(symbol),
@@ -353,10 +388,14 @@ impl From<Entry> for Analyte {
             value: row.value.or(numerator),
             units: row.units.or(units),
             over,
-            text: text.or(absent),
+            absent: text.is_none() && absence.is_some(),
+            text: text.or(absence),
             precision,
             low_precision,
             high_precision,
+            low_excluded,
+            high_excluded,
+            accuracy,
             ..row
         }
     }
@@ -423,6 +462,55 @@ mod tests {
         assert_eq!((text("45"), text("%"), None), of(PERCENT));
         assert_eq!((text("45"), None, None), of(UNITARY));
         assert_eq!((text("45"), None, text("100")), of("0"));
+    }
+
+    #[test]
+    fn the_limits_of_a_range_the_accuracy_and_the_reason_of_an_absence_are_kept() {
+        let row = |cells: &[&str]| {
+            let filled = |cell: &&str| Some((*cell).to_owned()).filter(|cell| !cell.is_empty());
+            Analyte::from(Entry {
+                composition: None,
+                cells: cells.iter().map(filled).collect(),
+            })
+        };
+        let measured = row(&[
+            "test", "K", "4.0", "mmol/L", "N", "3.5", "5.0", "", "time", "lab", "", "", "", "", "",
+            "", "", "1", "1", "1", "true", "false", "5", "true",
+        ]);
+        assert!(!measured.low_excluded && measured.high_excluded);
+        let accuracy = measured.accuracy.expect("an accuracy");
+        assert_eq!(("5", true), (accuracy.half.as_str(), accuracy.percent));
+        assert!(!measured.absent);
+        let absent = row(&[
+            "test",
+            "K",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "time",
+            "lab",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "unknown",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "-1",
+            "",
+            "sample lost",
+        ]);
+        assert_eq!(Some("unknown, sample lost"), absent.text.as_deref());
+        assert!(absent.absent);
+        assert_eq!(None, absent.accuracy);
     }
 
     #[test]
