@@ -36,14 +36,15 @@ on:
 
 concurrency:
   # A pull request's runs share its ref; every push to main shares one group;
-  # each merge-group entry gets a group of its own commit, which the queue
-  # alone cancels. A newer push to main cancels the older push run: a verified
-  # push only writes caches, and a cancelled bypass push is covered by the next
-  # queue group built on it and by the nightly full run. Pending runs in one
-  # group give way to the newest one
+  # each merge-group entry gets one of its own ref, which names its pull request
+  # and its base, so an entry rebuilt on the same base cancels its dead run and
+  # never another entry's (#7827; queue-sweep.yml takes the rest). A newer push
+  # to main cancels the older push run: a verified push only writes caches, and a
+  # cancelled bypass push is covered by the next queue group built on it and by
+  # the nightly full run. Pending runs in one group give way to the newest one
   # (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency).
-  group: ci-${{ case(github.event_name == 'pull_request', github.ref, github.event_name == 'push', 'main-push', github.sha) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  group: ci-${{ case(github.event_name == 'pull_request', github.ref, github.event_name == 'push', 'main-push', github.event_name == 'merge_group', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 # No permissions by default; every job grants itself the minimum it needs
 # (job-level permissions override workflow-level ones —
@@ -826,6 +827,9 @@ jobs:
       - name: shellcheck / The cache prune keeps main's newest entry of each family and expires the rest
         if: ${{ !cancelled() }}
         run: bash scripts/watch/actions-cache-prune.sh --self-test
+      - name: queue-sweep / The sweep takes no live queue run for a dead one
+        if: ${{ !cancelled() }}
+        run: bash scripts/watch/queue-sweep.sh --self-test
       - name: shellcheck
         if: ${{ !cancelled() }}
         run: bash scripts/watch/spec-update.sh --self-test
