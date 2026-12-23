@@ -1,0 +1,12 @@
+{
+  "terminology_id": "openehr",
+  "terminology_version": "3.1.0",
+  "terms": {
+    "431": { "code": "431", "text": "persistent", "language": "en", "is_preferred_term": null },
+    "433": { "code": "433", "text": "event", "language": "en", "is_preferred_term": null },
+    "451": { "code": "451", "text": "episodic", "language": "en", "is_preferred_term": null },
+    "815": { "code": "815", "text": "report", "language": "en", "is_preferred_term": null }
+  },
+  "relationships": null,
+  "relations": null
+}
