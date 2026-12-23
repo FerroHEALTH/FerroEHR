@@ -1826,12 +1826,13 @@ hospital_viewer_entries() {
   ehr="$(hv ehr_objecting)"
   h_call 1 admin POST /definition/template/adl1.4 @corpus/templates/ckm/vital-signs.opt "" application/xml
   [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the vital signs template"
-  # No template of the corpus holds medication_order.v3, so the minimal
-  # instruction and action are cut to the nodes the viewer reads.
-  sed -e 's/INSTRUCTION\.minimal\.v1/INSTRUCTION.medication_order.v3/' -e 's/minimal_instruction\.en\.v1/probe_medication_order.v1/' \
+  # Both templates are FerroEHR's own test templates, no published ones: no
+  # template of the corpus holds medication_order.v3, so they are derived here
+  # from the minimal instruction and action, with the nodes the viewer reads.
+  sed -e 's/INSTRUCTION\.minimal\.v1/INSTRUCTION.medication_order.v3/' -e 's/minimal_instruction\.en\.v1/ferroehr_probe_medication_order.v1/' \
     -e 's/DV_DURATION/DV_TEXT/; s/>DURATION</>STRING</; s/C_DURATION/C_STRING/; s/>PTM</>.*</; s/at0003/at0070/' \
     corpus/fixtures/opt/valid/minimal_instruction.opt > "$PROBE_TMP/order.opt"
-  sed -e 's/minimal_action\.en\.v1/probe_cancelled_action.v1/' -e 's/<code_list>526</<code_list>528</' \
+  sed -e 's/minimal_action\.en\.v1/ferroehr_probe_cancelled_action.v1/' -e 's/<code_list>526</<code_list>528</' \
     corpus/templates/minimal_action.opt > "$PROBE_TMP/action.opt"
   for named in order action; do
     h_call 1 admin POST /definition/template/adl1.4 "@$PROBE_TMP/$named.opt" "" application/xml
@@ -1858,12 +1859,12 @@ hospital_viewer_entries() {
       | .time.value = (now - 60 | todate)
       | (.data.items[] | select(.archetype_node_id == "at0004") | .value.magnitude) = 140)' <<<"$pulse")"
 
-  order="$(h_example probe_medication_order.v1)"
+  order="$(h_example ferroehr_probe_medication_order.v1)"
   for named in kept cancelled; do
     h_commit_values "c_order_$named" "$ehr" "$(jq -c --arg n "Synthetic $named" \
       '(.. | objects | select(.archetype_node_id? == "at0070") | .value) = {_type:"DV_TEXT",value:$n}' <<<"$order")"
   done
-  action="$(h_example probe_cancelled_action.v1 | jq -c --arg id "$(hv c_order_cancelled)" '
+  action="$(h_example ferroehr_probe_cancelled_action.v1 | jq -c --arg id "$(hv c_order_cancelled)" '
     .content |= .[0:1] | .content[0].time.value = (now - 30 | todate)
     | .content[0].ism_transition = {_type:"ISM_TRANSITION",archetype_node_id:"at0003",name:{_type:"DV_TEXT",value:"Planned"},
         current_state:{_type:"DV_CODED_TEXT",value:"cancelled",
