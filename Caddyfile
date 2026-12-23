@@ -6,6 +6,8 @@
 # ACME CA; localhost gets one from Caddy's own CA.
 {
 	admin off
+	persist_config off
+	skip_install_trust
 	# There is no access log, and Caddy's own log leaves out the lines of a
 	# failed request: they name its address, which can name a record.
 	log default {

@@ -28,6 +28,12 @@ caddy_curl() {
   curl -sS --cacert "$PROBE_TMP/caddy-root.crt" -b "$PROBE_TMP/caddy.jar" -c "$PROBE_TMP/caddy.jar" "$@"
 }
 
+# The component of the Inertia page a body holds: a page with no content answers
+# 200 too, so the status alone does not say that it was drawn.
+page_component() {
+  sed -nE 's/.*<script data-page="app" type="application\/json">\{"component":"([^"]*)".*/\1/p'
+}
+
 probes_caddy() {
   bold "the Caddy overlay"
   caddy_up
@@ -35,9 +41,9 @@ probes_caddy() {
   probe "P-CADDY-HTTPS" "$PROBE_WORKING" "$CADDY_LAYER" "#8108" \
     "the viewer and the API answer over HTTPS on one host name"
   local viewer api
-  viewer="$(caddy_curl -o /dev/null -w '%{http_code}' "$CADDY_URL/sign-in")"
+  viewer="$(caddy_curl "$CADDY_URL/sign-in" | page_component)"
   api="$(caddy_curl -o /dev/null -w '%{http_code}' "$CADDY_URL/ferroehr/rest/status")"
-  assert_eq "200 200" "$viewer $api" "Caddy ends TLS and routes /ferroehr/* to the CDR"
+  assert_eq "Auth/SignIn 200" "$viewer $api" "Caddy ends TLS and routes /ferroehr/* to the CDR"
   probe_done
 
   probe "P-CADDY-REDIRECT" "$PROBE_WORKING" "$CADDY_LAYER" "#8108" "plain http is sent on to https"
@@ -56,8 +62,8 @@ probes_caddy() {
     -d "_token=$token" -d username=ferroehr -d password=wrong "$CADDY_URL/sign-in")"
   caddy_curl -o /dev/null -e "$CADDY_URL/sign-in" \
     -d "_token=$token" -d username=ferroehr -d password=ferroehr "$CADDY_URL/sign-in"
-  home="$(caddy_curl -o /dev/null -w '%{http_code}' "$CADDY_URL/patients")"
-  assert_eq "$CADDY_URL/sign-in 200" "$refused $home" \
+  home="$(caddy_curl "$CADDY_URL/patients" | page_component)"
+  assert_eq "$CADDY_URL/sign-in Patients" "$refused $home" \
     "a refused form goes back to its own page over https, and the account opens the patient list"
   probe_done
 
@@ -71,6 +77,12 @@ probes_caddy() {
     [[ "$status" -eq 7 ]] || open="$open $port"
   done
   assert_eq "" "$open" "the viewer and the CDR are reached through the proxy alone"
+  probe_done
+
+  probe "P-CADDY-USER" "$PROBE_WORKING" "$CADDY_LAYER" "#8108" \
+    "Caddy runs as an ordinary user"
+  assert_eq "65532" "$(dc "${caddy_files[@]}" exec -T caddy id -u 2>/dev/null)" \
+    "it opens ports 80 and 443 without a capability"
   probe_done
 
   probe "P-CADDY-LOG" "$PROBE_WORKING" "$CADDY_LAYER" "#8108" \

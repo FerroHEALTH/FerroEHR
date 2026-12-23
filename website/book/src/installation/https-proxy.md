@@ -50,6 +50,8 @@ What the overlay sets:
 - **The person's address.** The viewer names the address of the person it works
   for on each call to the CDR, and the audit trail records it.
 - **Cookies.** The viewer's cookies are `Secure`.
+- **The user.** Caddy runs as an ordinary user, `65532`, with no capability. The
+  overlay lets such a user open ports 80 and 443 inside the shared namespace.
 - **The log.** Caddy writes no access log and no line of a failed request,
   because both name the address of a page, and an address can name an EHR.
 
