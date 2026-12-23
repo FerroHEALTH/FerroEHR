@@ -379,7 +379,8 @@ mod tests {
                 "openEHR-EHR-OBSERVATION.ldl_result.v1.0.0",
                 "openEHR-EHR-OBSERVATION.lipid_panel.v1",
             ),
-        ]);
+        ])
+        .expect("the edges read");
         let sql = archetype_predicate_sql("openEHR-EHR-OBSERVATION.lipid_panel.v1.0.0", &lineage);
         assert!(
             sql.contains(r#""n"."arch_concept" = ANY(ARRAY ['hdl_result','ldl_result'])"#),
@@ -419,7 +420,8 @@ mod tests {
                 "openEHR-EHR-OBSERVATION.child.v1.1.0",
                 "openEHR-EHR-OBSERVATION.parent.v1.3",
             ),
-        ]);
+        ])
+        .expect("the edges read");
         let sql = archetype_predicate_sql("openEHR-EHR-OBSERVATION.parent.v1.2", &lineage);
         assert!(
             sql.contains(&format!(
@@ -442,7 +444,8 @@ mod tests {
         let lineage = ArchetypeLineage::from_parent_edges([(
             "openEHR-EHR-EVALUATION.genetic_diagnosis.v2.0.0",
             "openEHR-EHR-EVALUATION.diagnosis.v1",
-        )]);
+        )])
+        .expect("the edges read");
         let sql = archetype_predicate_sql("openEHR-EHR-EVALUATION.diagnosis.v1.29.0", &lineage);
         assert!(
             sql.contains(r#""n"."arch_major" = 1"#)

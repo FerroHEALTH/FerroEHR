@@ -141,3 +141,35 @@ async fn a_release_outranks_its_release_candidate_in_either_upload_order() {
         }
     }
 }
+
+/// A stored specialisation parent that does not read stops a query with an
+/// error that names the artefact.
+///
+/// An answer without its data would be smaller than what the store holds and
+/// would not say so.
+#[tokio::test]
+async fn a_parent_that_does_not_read_stops_a_query() {
+    let (db, svc) = store(&["1.0.0"]).await;
+    let aql = "SELECT o/name/value FROM EHR e \
+               CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.res_obs.v1]";
+    let request = ferroehr::service::query::request::AqlQueryRequest::default();
+    svc.execute_aql(aql, None, &request)
+        .await
+        .expect("every stored edge reads");
+
+    let artefact = "openEHR-EHR-OBSERVATION.res_obs_child.v1.0.0";
+    sqlx::query(
+        "INSERT INTO adl2_artefact (hrid, kind, adl, parent_hrid) \
+         VALUES ($1, 'archetype', 'damaged', 'res_obs')",
+    )
+    .bind(artefact)
+    .execute(&db.pool())
+    .await
+    .expect("damage the store");
+    let refused = svc
+        .execute_aql(aql, None, &request)
+        .await
+        .expect_err("the edge does not read");
+    let said = format!("{refused:?}");
+    assert!(said.contains(artefact), "{said}");
+}

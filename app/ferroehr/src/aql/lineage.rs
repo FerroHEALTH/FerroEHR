@@ -216,6 +216,19 @@ pub struct ArchetypeLineage {
     releases: BTreeMap<ArchetypeKey, BTreeSet<Release>>,
 }
 
+/// A stored artefact whose specialisation parent, or whose own identifier, is
+/// no archetype HRID.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the stored artefact {artefact} declares the parent {parent}, and one of the two is no archetype HRID"
+)]
+pub struct UnreadableEdge {
+    /// The identifier the artefact is stored under.
+    pub artefact: String,
+    /// The parent it declares.
+    pub parent: String,
+}
+
 impl crate::memory::Weigh for ArchetypeKey {
     fn heap(&self) -> usize {
         self.namespace
@@ -243,12 +256,13 @@ impl ArchetypeLineage {
     ///
     /// A parent reference without a namespace names the child's own namespace
     /// (BASE `artefact_identification` master07 §Referencing, a reference
-    /// within a source artefact). A pair whose either side is not a readable
-    /// HRID is skipped: every stored artefact was engine-validated at upload,
-    /// so this is defensive only, and a single unreadable row must never cost
-    /// the whole index.
-    #[must_use]
-    pub fn from_parent_edges<I, C, P>(edges: I) -> Self
+    /// within a source artefact).
+    ///
+    /// # Errors
+    /// [`UnreadableEdge`] for a pair whose either side is not a readable HRID.
+    /// Without that edge a query on the parent would miss the child's data and
+    /// not say so, so there is no index at all.
+    pub fn from_parent_edges<I, C, P>(edges: I) -> Result<Self, UnreadableEdge>
     where
         I: IntoIterator<Item = (C, P)>,
         C: AsRef<str>,
@@ -256,11 +270,13 @@ impl ArchetypeLineage {
     {
         let mut index = Self::default();
         for (child, parent) in edges {
-            let (Some(child), Some(parent)) = (
-                decompose_hrid(child.as_ref()),
-                decompose_hrid(parent.as_ref()),
-            ) else {
-                continue;
+            let (artefact, declared) = (child.as_ref(), parent.as_ref());
+            let (Some(child), Some(parent)) = (decompose_hrid(artefact), decompose_hrid(declared))
+            else {
+                return Err(UnreadableEdge {
+                    artefact: artefact.to_owned(),
+                    parent: declared.to_owned(),
+                });
             };
             let mut parent_key = parent.key;
             if parent_key.namespace.is_none() {
@@ -290,7 +306,7 @@ impl ArchetypeLineage {
                 .or_default()
                 .insert(parent.form);
         }
-        index
+        Ok(index)
     }
 
     /// Whether the index carries no specialisation edge at all (no stored
@@ -514,7 +530,8 @@ mod tests {
                 "openEHR-EHR-OBSERVATION.unrelated.v1.0.0",
                 "openEHR-EHR-OBSERVATION.other_root.v1",
             ),
-        ]);
+        ])
+        .expect("the edges read");
         assert!(!lineage.is_empty());
         assert_eq!(
             every(&lineage, &key("lipid_panel", 1), ANY),
@@ -539,7 +556,8 @@ mod tests {
         let lineage = ArchetypeLineage::from_parent_edges([(
             "org.a::openEHR-EHR-OBSERVATION.hdl_result.v1.0.0",
             "openEHR-EHR-OBSERVATION.lipid_panel.v1.2.0",
-        )]);
+        )])
+        .expect("the edges read");
         let parent = ns_key("org.a", "lipid_panel", 1);
         let child: BTreeSet<_> = [ns_key("org.a", "hdl_result", 1)].into_iter().collect();
         for form in [
@@ -576,7 +594,8 @@ mod tests {
         let lineage = ArchetypeLineage::from_parent_edges([(
             "openEHR-EHR-OBSERVATION.genetic_diagnosis.v2.0.0",
             "openEHR-EHR-OBSERVATION.diagnosis.v1",
-        )]);
+        )])
+        .expect("the edges read");
         assert_eq!(
             every(&lineage, &key("diagnosis", 1), ANY),
             [key("genetic_diagnosis", 2)].into_iter().collect()
@@ -600,7 +619,8 @@ mod tests {
                 "openEHR-EHR-OBSERVATION.c.v1.0.0",
                 "openEHR-EHR-OBSERVATION.c.v1",
             ),
-        ]);
+        ])
+        .expect("the edges read");
         assert_eq!(
             every(&lineage, &key("a", 1), ANY),
             [key("b", 1)].into_iter().collect()
@@ -608,13 +628,40 @@ mod tests {
         assert!(every(&lineage, &key("c", 1), ANY).is_empty());
     }
 
-    /// Unreadable rows are skipped, never fatal; an empty index resolves every
-    /// identifier to itself.
+    /// An edge that does not read is an error that names the artefact, on
+    /// either side; an index with no edge resolves every identifier to itself.
     #[test]
-    fn unreadable_edges_are_skipped() {
-        let lineage = ArchetypeLineage::from_parent_edges([("not an hrid", "at0001")]);
-        assert!(lineage.is_empty());
+    fn an_unreadable_edge_is_an_error_that_names_the_artefact() {
+        let readable = "openEHR-EHR-OBSERVATION.lipid_panel.v1.0.0";
+        for (artefact, parent) in [("not an hrid", readable), (readable, "at0001")] {
+            let refused = ArchetypeLineage::from_parent_edges([(artefact, parent)])
+                .expect_err("the edge does not read");
+            assert_eq!(refused.artefact, artefact);
+            assert_eq!(refused.parent, parent);
+        }
+        let lineage = ArchetypeLineage::default();
         assert!(every(&lineage, &key("lipid_panel", 1), ANY).is_empty());
+    }
+
+    /// Every version form the HRID grammar admits reads, a release candidate
+    /// and a build of one among them (ADL2 `master07.05` §Version Identifiers),
+    /// so no artefact an upload accepts stops the index.
+    #[test]
+    fn every_version_form_of_an_artefact_reads() {
+        for version in [
+            "1",
+            "1.2",
+            "1.2.3",
+            "1.2.3-rc",
+            "1.2.3-rc.4",
+            "1.2.3-alpha",
+            "1.2.3-beta.2",
+        ] {
+            let artefact = format!("org.a::openEHR-EHR-OBSERVATION.hdl_result.v{version}");
+            let parent = "openEHR-EHR-OBSERVATION.lipid_panel.v1";
+            let read = ArchetypeLineage::from_parent_edges([(artefact.as_str(), parent)]);
+            assert!(read.is_ok_and(|index| !index.is_empty()), "{version}");
+        }
     }
 
     /// Two releases of one child declaring different parent releases: a
@@ -632,7 +679,8 @@ mod tests {
                 "openEHR-EHR-OBSERVATION.child.v1.1.0",
                 "openEHR-EHR-OBSERVATION.parent.v1.3",
             ),
-        ]);
+        ])
+        .expect("the edges read");
         let parent = key("parent", 1);
         let only = |releases: &[(i64, i64)]| {
             [(
@@ -690,7 +738,8 @@ mod tests {
                 "openEHR-EHR-OBSERVATION.grand.v1.1.0",
                 "openEHR-EHR-OBSERVATION.child.v1",
             ),
-        ]);
+        ])
+        .expect("the edges read");
         let found = lineage.descendants(
             &key("parent", 1),
             ReferenceForm::SpecificInterface { minor: 2 },

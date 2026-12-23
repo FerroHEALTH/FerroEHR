@@ -44,7 +44,9 @@ impl FerroEhrService {
     ///
     /// `service_overloaded` (`503`) when the artefact store does not answer:
     /// a query answered with a narrower index would match fewer rows than the
-    /// store holds, so it is refused instead.
+    /// store holds, so it is refused instead. A fault (`500`) when a stored
+    /// edge does not read, for the same reason; the server's log names the
+    /// artefact.
     pub(crate) async fn archetype_lineage(&self) -> Result<Arc<ArchetypeLineage>, ServiceError> {
         let generation = self.definitions.current();
         // `try_get_with` is moka's single-flight: concurrent misses share one
@@ -55,14 +57,23 @@ impl FerroEhrService {
         crate::db::acquire::awaiting(loading)
             .await
             .map_err(|error| {
-                ServiceError::overloaded("the archetype lineage could not be read", error)
+                if matches!(*error, StorageError::InvalidRows(_)) {
+                    ServiceError::fault_caused(
+                        "a stored artefact's specialisation parent does not read; see the server log",
+                        error,
+                    )
+                } else {
+                    ServiceError::overloaded("the archetype lineage could not be read", error)
+                }
             })
     }
 
     /// Read every stored `specialize` edge and resolve it into the index.
     async fn load_archetype_lineage(&self) -> Result<Arc<ArchetypeLineage>, StorageError> {
         let edges = adl2_repo::parent_edges(&self.pool).await?;
-        Ok(Arc::new(ArchetypeLineage::from_parent_edges(edges)))
+        ArchetypeLineage::from_parent_edges(edges)
+            .map(Arc::new)
+            .map_err(|unreadable| StorageError::InvalidRows(unreadable.to_string()))
     }
 }
 
@@ -85,10 +96,11 @@ mod tests {
             let index = cache
                 .get_with((), async {
                     reads.fetch_add(1, Ordering::Relaxed);
-                    Arc::new(ArchetypeLineage::from_parent_edges([(
+                    let read = ArchetypeLineage::from_parent_edges([(
                         "org.a::openEHR-EHR-OBSERVATION.hdl_result.v1.0.0",
                         "openEHR-EHR-OBSERVATION.lipid_panel.v1.2.0",
-                    )]))
+                    )]);
+                    Arc::new(read.expect("the edge reads"))
                 })
                 .await;
             assert!(!index.is_empty(), "round {round}: the store's index");

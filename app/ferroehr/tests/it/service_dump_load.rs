@@ -1112,6 +1112,87 @@ async fn load_from_an_archive_declaring_an_unknown_format_is_a_bad_request() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The archive under `dir` with the first record of `segment` as `change`
+/// leaves it.
+fn with_first_record(dir: &str, segment: &str, change: impl FnOnce(&mut Value)) {
+    let path = std::path::Path::new(dir).join(segment);
+    let mut records: Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("the segment")).expect("its records");
+    change(&mut records[0]);
+    std::fs::write(&path, records.to_string()).expect("write the segment");
+}
+
+/// A record that lost one of the members a dump writes, or the content of a
+/// version, is a `400` that names its segment, and nothing is loaded.
+#[tokio::test]
+async fn a_record_without_one_of_its_members_is_a_bad_request() {
+    let (_src_db, _src_pool, source) = repository().await;
+    let (_dst_db, dst_pool, target) = repository().await;
+    let ehr = seed_full_ehr(&source).await;
+    crate::fixtures::create_party(&source, wave_uv(&wave_person("Wava")))
+        .await
+        .expect("create_party");
+    let dir = archive_dir();
+    source
+        .export_ehrs(dir.clone(), ExportSpec::canonical_json(1024))
+        .await
+        .expect("export");
+
+    for segment in ["segment-0000.json", "demographic-0000.json"] {
+        let path = std::path::Path::new(&dir).join(segment);
+        let whole = std::fs::read(&path).expect("the segment");
+        let records: Value = serde_json::from_slice(&whole).expect("its records");
+        let members: Vec<String> = records[0]
+            .as_object()
+            .expect("a record")
+            .keys()
+            .cloned()
+            .collect();
+        let of_a_row = [
+            ("versions", "body"),
+            ("versions", "signature"),
+            ("audits", "attestation"),
+        ];
+        let lost = members
+            .iter()
+            .map(|member| (member.as_str(), None))
+            .chain(of_a_row.iter().map(|(rows, member)| (*rows, Some(*member))));
+        for (member, of_row) in lost {
+            with_first_record(&dir, segment, |record| {
+                let holder = match of_row {
+                    Some(_) => &mut record[member][0],
+                    None => record,
+                };
+                let removed = holder
+                    .as_object_mut()
+                    .and_then(|object| object.remove(of_row.unwrap_or(member)));
+                assert!(removed.is_some(), "{segment} {member} {of_row:?}");
+            });
+            let err = target
+                .load_ehrs(dir.clone())
+                .await
+                .expect_err("a damaged record is refused");
+            assert_eq!(refused_entry(&err), segment, "{member} {of_row:?}");
+            std::fs::write(&path, &whole).expect("mend the segment");
+        }
+    }
+    assert!(!ehr_row_exists(&dst_pool, ehr.into()).await);
+
+    // The archive of 6.0.0-rc15 has every one of those members and no moments.
+    let mut manifest = manifest_of(&dir);
+    for member in ["read_from", "read_until"] {
+        manifest.as_object_mut().expect("an object").remove(member);
+    }
+    std::fs::write(
+        std::path::Path::new(&dir).join("manifest.json"),
+        manifest.to_string(),
+    )
+    .expect("write the manifest");
+    let reports = target.load_ehrs(dir.clone()).await.expect("load");
+    assert_clean(&reports, "load of an archive as rc15 writes it");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A segment the server's filesystem refuses to read is the server's fault:
 /// still the `500` `file_not_writable`, with curated text and no path.
 #[cfg(unix)]
