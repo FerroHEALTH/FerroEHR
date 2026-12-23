@@ -81,7 +81,11 @@ fn lacks(document: &Map<String, Value>, wt: &WebTemplate, key: &str) {
     for answer in read(document, wt) {
         match answer {
             Err(FlatError::MissingRequiredSuffix { key: missing }) => {
-                assert_eq!(missing.replace(":0", ""), key.replace(":0", ""));
+                assert_eq!(
+                    missing.replace(":0", ""),
+                    key.replace(":0", ""),
+                    "another key is asked for"
+                );
             }
             other => panic!("{key} must be asked for: {other:?}"),
         }
