@@ -164,6 +164,8 @@ fn version_ref(row: &PgRow, vo_id: VoId) -> Result<VersionRef, StorageError> {
 pub struct ContributionRead {
     /// The CONTRIBUTION's own audit.
     pub audit: ContributionAudit,
+    /// Whether the whole EHR is under a restriction of processing.
+    pub restricted: bool,
     /// The versions it affected that the running request may read.
     pub refs: Vec<VersionRef>,
     /// The content identities of the versions it committed, for the access
@@ -207,7 +209,9 @@ macro_rules! contribution_select {
                  ) x \
              ) END AS content, \
              (EXISTS (SELECT 1 FROM version WHERE contribution_id = c.id) \
-              OR EXISTS (SELECT 1 FROM vo_attestation WHERE contribution_id = c.id)) AS affects, ",
+              OR EXISTS (SELECT 1 FROM vo_attestation WHERE contribution_id = c.id)) AS affects, \
+             EXISTS (SELECT 1 FROM ehr WHERE id = c.ehr_id AND restricted_at IS NOT NULL) \
+                 AS restricted, ",
             access_revision!("c.ehr_id"),
             " FROM contribution c JOIN commit_audit a ON a.id = c.commit_audit_id \
              LEFT JOIN LATERAL ( \
@@ -300,6 +304,7 @@ pub async fn ehr_contribution_read(
     }
     Ok(Some(ContributionRead {
         audit: audit_of(first)?,
+        restricted: first.try_get("restricted")?,
         refs,
         content,
     }))
