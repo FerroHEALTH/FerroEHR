@@ -63,7 +63,14 @@ function Rail({
     line,
     all,
     cut,
-}: Readonly<{ title: string; part: Part<Item[]>; none: string; line?: string; all?: All; cut?: boolean }>) {
+}: Readonly<{
+    title: string;
+    part: Part<Item[]>;
+    none: string;
+    line?: string;
+    all?: All;
+    cut: Part<unknown[]> | null;
+}>) {
     const t = useViewerMessages().summary;
     let body: ReactNode;
     if (part.state === 'failed') body = <FailureNote failure={part.failure} />;
@@ -102,7 +109,7 @@ function Rail({
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
                 {body}
-                <CutNote cut={cut ?? false} count={part.state === 'read' ? part.value.length : 0} />
+                <CutNote cut={cut?.state === 'read'} count={cut?.state === 'read' ? cut.value.length : 0} />
             </CardContent>
         </Card>
     );
@@ -262,7 +269,7 @@ export default function RecordSummary({
                             title={t.problems}
                             part={problems}
                             none={problemRows.length > 0 ? t.noActiveProblems : t.noProblems}
-                            cut={summary.cut.problems}
+                            cut={summary.cut.problems ? summary.problems : null}
                             line={problemLine}
                             all={{
                                 href: recordHref(ehrId, 'problems'),
@@ -276,7 +283,7 @@ export default function RecordSummary({
                             title={t.medication}
                             part={medication}
                             none={orderRows.length > 0 ? t.noActiveMedication : t.noMedication}
-                            cut={summary.cut.medication}
+                            cut={summary.cut.medication ? summary.medication : null}
                             line={orderLine}
                             all={{
                                 href: recordHref(ehrId, 'medication'),
@@ -290,7 +297,7 @@ export default function RecordSummary({
                             title={t.allergies}
                             part={summary.allergies}
                             none={t.noAllergies}
-                            cut={summary.cut.allergies}
+                            cut={summary.cut.allergies ? summary.allergies : null}
                         />
                     </aside>
                 </div>
