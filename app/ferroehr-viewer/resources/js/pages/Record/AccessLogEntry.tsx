@@ -85,7 +85,7 @@ function Happened({ entry }: Readonly<{ entry: Extract<LogRecord, { kind: 'entry
     return (
         <Card className="min-w-0">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-                <CardTitle>{t.happened}</CardTitle>
+                <CardTitle level={3}>{t.happened}</CardTitle>
                 <Badge variant={entry.outcome.code === 'granted' ? 'outline' : 'destructive'}>
                     {words.outcome(entry.outcome)}
                 </Badge>
@@ -104,7 +104,7 @@ function Reached({ entry }: Readonly<{ entry: Extract<LogRecord, { kind: 'entry'
     return (
         <Card className="min-w-0">
             <CardHeader>
-                <CardTitle>{t.reachedTitle}</CardTitle>
+                <CardTitle level={3}>{t.reachedTitle}</CardTitle>
             </CardHeader>
             <CardContent>
                 {entry.reached.length === 0 ? (

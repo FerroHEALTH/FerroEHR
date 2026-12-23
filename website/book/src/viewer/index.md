@@ -22,11 +22,16 @@ build your own EHR on the CDR.
 - **[Audit trail](audit.md)**, at `/audit`: the CDR's audit records of a
   range of days through IHE ITI-81, each patient by name, sex and date of
   birth.
+- **[Access log](access-log.md)**, at `/access-log`: every access to every
+  record, for the privacy officer, and the check of the log's chain.
 - **[Parties](parties.md)**, at `/parties`: every party of the demographic
   store with its kind, identifier, roles and relationships, and a search of
   them.
 - **[Templates](templates.md)**, at `/templates`: the ADL 1.4 and ADL 2
   templates, the archetypes each uses and the compositions that use it.
+- **[Archetypes](archetypes.md)**, at `/archetypes`: the ADL 1.4 and ADL 2
+  archetypes, one archetype with its nodes and what each constrains, and the
+  templates that use it.
 - **[Queries](queries.md)**, at `/queries/build`, `/queries/aql`,
   `/queries/cohort` and `/queries/stored`: a query builder over a
   template's data points, an AQL editor the CDR's parser checks as you

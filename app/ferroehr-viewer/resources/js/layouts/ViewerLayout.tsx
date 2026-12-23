@@ -17,6 +17,7 @@ import {
     ClockIcon,
     CodeIcon,
     ContactIcon,
+    FileClockIcon,
     LayersIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
@@ -26,6 +27,7 @@ import {
     SlidersHorizontalIcon,
     UsersIcon,
     UsersRoundIcon,
+    WorkflowIcon,
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
@@ -88,6 +90,12 @@ function useNav(url: string): NavGroup[] {
                     href: '/templates',
                     icon: <LayersIcon aria-hidden="true" />,
                     isActive: within(url, '/templates'),
+                },
+                {
+                    title: t.archetypes,
+                    href: '/archetypes',
+                    icon: <WorkflowIcon aria-hidden="true" />,
+                    isActive: within(url, '/archetypes'),
                 },
             ],
         },
@@ -155,6 +163,12 @@ function useNav(url: string): NavGroup[] {
                     href: '/audit',
                     icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
+                },
+                {
+                    title: t.accessLog,
+                    href: '/access-log',
+                    icon: <FileClockIcon aria-hidden="true" />,
+                    isActive: within(url, '/access-log'),
                 },
                 {
                     title: t.accessPolicy,

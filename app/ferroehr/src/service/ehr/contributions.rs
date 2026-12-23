@@ -230,7 +230,11 @@ impl FerroEhrService {
         fetch: i64,
     ) -> Result<Value, ServiceError> {
         // Existence (the EHR-existence check → 404) + the unwindowed total in one call.
-        crate::storage::ehr_repo::require_ehr(&mut *acquire(&self.pool).await?, an_ehr_id).await?;
+        crate::storage::ehr_repo::require_processable_ehr(
+            &mut *acquire(&self.pool).await?,
+            an_ehr_id,
+        )
+        .await?;
         let served = self.contributions_served(an_ehr_id).await?;
         let total = crate::storage::version_repo::contribution::count_contributions(
             &self.pool, an_ehr_id, &served, None, None,

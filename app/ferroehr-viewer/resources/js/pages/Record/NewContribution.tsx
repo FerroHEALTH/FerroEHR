@@ -520,7 +520,7 @@ export default function NewContribution(props: Readonly<Props>) {
                 <div className="flex flex-wrap items-start gap-6">
                     <Card className="min-w-0 flex-[3_1_30rem]">
                         <CardHeader className="flex flex-row items-center justify-between gap-2">
-                            <CardTitle>{t.staged}</CardTitle>
+                            <CardTitle level={3}>{t.staged}</CardTitle>
                             <DropdownMenu>
                                 <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" />}>
                                     <PlusIcon aria-hidden="true" />

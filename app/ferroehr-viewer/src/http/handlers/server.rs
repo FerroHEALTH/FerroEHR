@@ -13,7 +13,7 @@ use laravel::prelude::*;
 use std::collections::BTreeMap;
 
 use crate::cdr::Cdr;
-use crate::cdr::dashboard::{COMPOSITIONS, EHRS, TemplateKind};
+use crate::cdr::dashboard::{Adl, COMPOSITIONS, EHRS};
 use crate::cdr::parties::Narrowing;
 use crate::cdr::query::Scope;
 use crate::cdr::server::Report;
@@ -74,8 +74,8 @@ pub async fn repository(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
         cdr.report_count(&credential, Report::CompositionVersion),
         cdr.report_count(&credential, Report::Contribution),
         cdr.count(&credential, Scope::Population, &every_party, &bound),
-        cdr.templates(&credential, TemplateKind::Adl14),
-        cdr.templates(&credential, TemplateKind::Adl2),
+        cdr.templates(&credential, Adl::Adl14),
+        cdr.templates(&credential, Adl::Adl2),
         cdr.stored_queries(&credential),
     );
     let templates = adl14.and_then(|adl14| adl2.map(|adl2| Templates::of(&adl14, &adl2)));
