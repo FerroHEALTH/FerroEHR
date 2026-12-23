@@ -40,7 +40,7 @@ const NO_CATEGORY_TYPES: [(&str, ResourceKind); 3] = [
 pub fn positive_constraints(ir: &QueryIr, params: &Params) -> QueryConstraints {
     let mut positive = BTreeSet::new();
     let mut lowest = BTreeSet::new();
-    collect_positive(&ir.contains, &mut positive, &mut lowest);
+    collect_positive(&ir.contains, &ir.sources, &mut positive, &mut lowest);
     let mut walk = Walk {
         params,
         positive: &positive,
@@ -112,24 +112,29 @@ pub fn positive_constraints(ir: &QueryIr, params: &Params) -> QueryConstraints {
 }
 
 /// Collects into `out` the operands reachable through positive containment,
-/// and into `lowest` those of them that contain nothing.
-fn collect_positive(tree: &ContainsTree, out: &mut BTreeSet<usize>, lowest: &mut BTreeSet<usize>) {
+/// and into `lowest` each `VERSION` among them that contains nothing.
+fn collect_positive(
+    tree: &ContainsTree,
+    sources: &[Source],
+    out: &mut BTreeSet<usize>,
+    lowest: &mut BTreeSet<usize>,
+) {
     match tree {
         ContainsTree::Operand { source, contained } => {
             out.insert(source.0);
             match contained {
                 Some(contained) if contained.link == Link::Contains => {
-                    collect_positive(&contained.tree, out, lowest);
+                    collect_positive(&contained.tree, sources, out, lowest);
                 }
-                Some(_) => {}
-                None => {
+                None if matches!(sources.get(source.0), Some(Source::Version(_))) => {
                     lowest.insert(source.0);
                 }
+                Some(_) | None => {}
             }
         }
         ContainsTree::And(a, b) | ContainsTree::Or(a, b) => {
-            collect_positive(a, out, lowest);
-            collect_positive(b, out, lowest);
+            collect_positive(a, sources, out, lowest);
+            collect_positive(b, sources, out, lowest);
         }
     }
 }
