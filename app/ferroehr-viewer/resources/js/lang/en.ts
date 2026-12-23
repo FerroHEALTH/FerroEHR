@@ -225,6 +225,28 @@ export const en = {
         clearedCluster: '{cluster} goes too when nothing is left in it.',
         clearedRequired: 'The template asks for this value as long as {cluster} holds anything.',
         mandatory: 'This value is required, so it cannot be left empty.',
+        // The bounds of an interval, and the kinds of value of an element that takes several.
+        from: 'from',
+        to: 'to',
+        valueKinds: {
+            DV_BOOLEAN: 'yes or no',
+            DV_CODED_TEXT: 'from a list',
+            DV_COUNT: 'whole number',
+            DV_DATE: 'date',
+            DV_DATE_TIME: 'date and time',
+            DV_DURATION: 'duration',
+            DV_EHR_URI: 'link into a record',
+            DV_IDENTIFIER: 'identifier',
+            DV_MULTIMEDIA: 'file',
+            DV_ORDINAL: 'from a scale',
+            DV_PARSABLE: 'structured text',
+            DV_PROPORTION: 'proportion',
+            DV_QUANTITY: 'number with unit',
+            DV_SCALE: 'from a scale',
+            DV_TEXT: 'text',
+            DV_TIME: 'time',
+            DV_URI: 'link',
+        } as Record<string, string>,
         // An element holds one kind of value, and another field has it.
         taken: {
             held: 'This element has a value of another kind. Clear that one to fill this one.',

@@ -396,6 +396,9 @@ const TEMPLATE = /^openehr\/v1\/definition\/template\/adl1\.4\/.+$/;
 /** The CKM vital signs operational template of the corpus. */
 const VITAL_SIGNS = new URL('../../../../corpus/templates/ckm/vital-signs.opt', import.meta.url);
 
+/** The prescription template, whose elements take several kinds of value; any template named for one. */
+const PRESCRIPTION = new URL('../../../../corpus/templates/ckm/eprescription-fhir.opt', import.meta.url);
+
 /** A new composition of an EHR, below the root. */
 const NEW_COMPOSITION = /^openehr\/v1\/ehr\/[0-9a-f-]+\/composition$/;
 
@@ -783,7 +786,7 @@ const server = createServer((request, response) => {
         }
         if (request.method === 'GET' && below !== null && TEMPLATE.test(below)) {
             response.writeHead(200, { 'content-type': 'application/xml', 'cache-control': 'no-store' });
-            response.end(readFileSync(VITAL_SIGNS));
+            response.end(readFileSync(below.includes('prescription') ? PRESCRIPTION : VITAL_SIGNS));
             return;
         }
         if (request.method === 'POST' && below !== null && NEW_COMPOSITION.test(below)) {

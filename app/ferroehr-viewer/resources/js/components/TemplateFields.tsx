@@ -137,6 +137,15 @@ function Control({
     );
 }
 
+/** Which kind of value of its element a field is for, and which bound of an interval, where it is one. */
+function KindOfValue({ field }: Readonly<{ field: FormField }>) {
+    const t = useViewerMessages().composeForm;
+    const bound = field.key.endsWith('/lower') ? t.from : field.key.endsWith('/upper') ? t.to : undefined;
+    const kind = field.otherKinds?.length ? (t.valueKinds[field.rmType] ?? field.rmType) : undefined;
+    const words = [bound, kind].filter((word) => word !== undefined).join(', ');
+    return words ? <span className="text-muted-foreground font-normal"> ({words})</span> : null;
+}
+
 /** The stored `magnitude_status` beside a value, as a select: `<` 5 is another result than 5. */
 function StatusSelect({
     id,
@@ -240,16 +249,17 @@ function TemplateField({
     const label = (
         <>
             {field.label}
+            <KindOfValue field={field} />
             {field.required ? <span className="text-muted-foreground font-normal"> {t.required}</span> : null}
         </>
     );
-    if (field.locked) return <LockedField label={field.label} locked={field.locked} />;
+    if (field.locked) return <LockedField label={label} locked={field.locked} />;
     const taken = takenBy(field, beside, values);
     // A cleared field whose element has another kind of value now says what the old one took along.
     if (taken && !field.clearing)
         return (
             <Field>
-                <span className="text-sm font-medium">{field.label}</span>
+                <span className="text-sm font-medium">{label}</span>
                 <FieldDescription>{t.taken[taken]}</FieldDescription>
             </Field>
         );
@@ -360,20 +370,23 @@ export function TemplateFields({
                             <span className="text-muted-foreground font-mono text-xs">{group.archetype}</span>
                         ) : null}
                     </CardHeader>
-                    <CardContent className="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4">
-                        {group.fields.map((field, fieldIndex) => (
-                            <TemplateField
-                                key={field.key}
-                                id={`field-${groupIndex}-${fieldIndex}`}
-                                field={field}
-                                beside={group.fields}
-                                values={values}
-                                errors={errors}
-                                onChange={onChange}
-                            />
-                        ))}
+                    <CardContent className="flex flex-col gap-4">
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4">
+                            {group.fields.map((field, fieldIndex) => (
+                                <TemplateField
+                                    key={field.key}
+                                    id={`field-${groupIndex}-${fieldIndex}`}
+                                    field={field}
+                                    beside={group.fields}
+                                    values={values}
+                                    errors={errors}
+                                    onChange={onChange}
+                                />
+                            ))}
+                        </div>
+                        {/* Below the grid: a line over all its columns would keep the empty ones. */}
                         {group.more ? (
-                            <p className="text-muted-foreground col-span-full text-sm">
+                            <p className="text-muted-foreground text-sm">
                                 {counted(locale, group.more, t.more, number(group.more))}
                             </p>
                         ) : null}

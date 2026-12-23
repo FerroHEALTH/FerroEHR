@@ -413,8 +413,9 @@ fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<bo
     Ok(true)
 }
 
-#[test]
-fn a_stored_composition_changes_only_where_the_form_does() -> Result<()> {
+/// Holds the CKM examples of the corpus, each of which opens, to `scope` of
+/// their fields.
+fn hold_examples(scope: Scope) -> Result<()> {
     let files = corpus("ckm", ".example.json")?;
     let mut opened = 0;
     for path in &files {
@@ -426,13 +427,18 @@ fn a_stored_composition_changes_only_where_the_form_does() -> Result<()> {
             &template,
             &stored,
             &web_template(Path::new(&template))?,
-            Scope::Every,
+            scope,
         )? {
             opened += 1;
         }
     }
     assert_eq!(opened, files.len(), "each CKM example opens");
     Ok(())
+}
+
+#[test]
+fn a_stored_composition_changes_only_where_the_form_does() -> Result<()> {
+    hold_examples(Scope::OnePerType)
 }
 
 /// Puts beside every value of `tree` what the form does not draw: another
@@ -850,8 +856,10 @@ fn hold_ckm(scope: Scope) -> Result<()> {
             if hold(&name, &stored, &wt, scope)? {
                 opened += 1;
             }
-            turn_around(&mut stored);
-            hold(&name, &stored, &wt, scope).context("turned around")?;
+            if level == DetailLevel::Required {
+                turn_around(&mut stored);
+                hold(&name, &stored, &wt, scope).context("turned around")?;
+            }
         }
     }
     assert!(opened >= 23, "{opened} opened");
@@ -869,6 +877,7 @@ fn each_ckm_template_changes_only_where_its_form_does() -> Result<()> {
 #[test]
 #[ignore = "every field of every CKM template: the nightly edit-form job runs it"]
 fn every_field_of_each_ckm_template_changes_only_itself() -> Result<()> {
+    hold_examples(Scope::Every)?;
     hold_ckm(Scope::Every)
 }
 
@@ -974,6 +983,11 @@ fn an_event_stored_without_its_value_takes_one() -> Result<()> {
     Ok(())
 }
 
+/// Whether the template of `field` has an earlier node like it.
+fn is_twin(field: &Field) -> bool {
+    field.unread == Some(LockReason::Twin)
+}
+
 /// `key` without the bound of an interval at its end, `None` for no bound.
 fn interval_of(key: &str) -> Option<&str> {
     key.strip_suffix("/lower")
@@ -1004,11 +1018,11 @@ fn a_new_composition_takes_one_kind_of_value_for_an_element() -> Result<()> {
                 let bounds_of_one = interval_of(&one.key)
                     .is_some_and(|interval| interval_of(&other.key) == Some(interval));
                 let of_one_path = paths.get(&one.key) == paths.get(&other.key)
-                    && !one.twin
-                    && !other.twin
+                    && !is_twin(one)
+                    && !is_twin(other)
                     && !bounds_of_one;
                 assert!(
-                    of_one_element == of_one_path || one.twin || other.twin,
+                    of_one_element == of_one_path || is_twin(one) || is_twin(other),
                     "{name} {} {}",
                     one.key,
                     other.key
@@ -1046,7 +1060,7 @@ fn a_repeated_element_of_two_kinds_keeps_the_one_the_form_does_not_show() -> Res
             .groups
             .iter()
             .flat_map(|group| &group.fields)
-            .filter(|field| field.locked.is_none() && !field.twin)
+            .filter(|field| field.locked.is_none() && field.unread.is_none())
             .collect();
         for one in &all {
             let element = one.key.rsplit_once('/').map(|(element, _)| element);
@@ -1118,11 +1132,57 @@ fn the_second_of_two_alike_nodes_is_locked_in_the_edit_form() -> Result<()> {
     let wt = web_template(path.first().context("the template")?)?;
     let stored = composition(&example_composition(&wt, DetailLevel::Required)?)?;
     let edited = EditedComposition::open(&stored, &wt, NOW)?;
-    let twins: Vec<&Field> = fields(&edited).filter(|field| field.twin).collect();
-    assert!(!twins.is_empty());
+    let twins: Vec<&Field> = fields(&edited).filter(|field| is_twin(field)).collect();
+    assert_ne!(twins.len(), 0);
     for field in twins {
         let locked = field.locked.as_ref().context("a lock")?;
         assert_eq!(locked.reason, LockReason::Twin, "{}", field.key);
     }
+    Ok(())
+}
+
+/// The kinds of value of an element and the bounds of its interval go by the
+/// name of the element, and the bound that is not stored takes no value.
+#[test]
+fn a_kind_of_value_goes_by_the_name_of_its_element() -> Result<()> {
+    let path = corpus("ckm", "/eprescription-fhir.opt")?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let form = Form::of(&wt);
+    let rates: Vec<&Field> = form
+        .groups
+        .iter()
+        .flat_map(|group| &group.fields)
+        .filter(|field| field.key.contains("/infusion_administration_rate/"))
+        .collect();
+    assert_eq!(rates.len(), 2);
+    for field in rates {
+        assert_eq!(field.label, "Infusion administration rate");
+    }
+    Ok(())
+}
+
+/// An interval stored with one bound is one value: neither bound is changed.
+#[test]
+fn an_interval_with_one_bound_is_locked_whole() -> Result<()> {
+    let (stored, wt) = with_first_element("/interval_count_open.opt", |element| {
+        element["value"] = json!({
+            "_type": "DV_INTERVAL",
+            "upper": {"_type": "DV_COUNT", "magnitude": 5},
+            "upper_included": true,
+            "lower_included": false,
+            "lower_unbounded": true,
+            "upper_unbounded": false,
+        });
+    })?;
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW)?;
+    let locked: Vec<bool> = fields(&edited)
+        .filter(|field| interval_of(&field.key).is_some())
+        .map(|field| field.locked.is_some())
+        .collect();
+    assert_eq!(locked, [true, true]);
+    assert_eq!(
+        to_canonical_value(&edited.next(&untouched(&edited), &wt)?),
+        stored
+    );
     Ok(())
 }

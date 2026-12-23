@@ -78,7 +78,7 @@ describe('a field of a stored version', () => {
         const other: FormField = {
             ...rate,
             key: 'o',
-            label: 'Rate text',
+            rmType: 'DV_TEXT',
             inputs: [{ key: 'o', suffix: null, kind: 'TEXT', choices: [] }],
             otherKinds: ['r'],
         };
@@ -86,14 +86,14 @@ describe('a field of a stored version', () => {
         const words2 = (values: Record<string, string>, field: Partial<FormField> = {}) =>
             words({}, values, { fields: [{ ...first, ...field }, other] });
         const taken = 'This element has a value of another kind. Clear that one to fill this one.';
-        expect(words2({})).toBe('Pulse Rate Rate text');
-        expect(words2({ r: '96' })).toBe(`Pulse Rate Rate text ${taken}`);
-        expect(words2({ o: 'fast' })).toBe(`Pulse Rate ${taken} Rate text`);
+        expect(words2({})).toBe('Pulse Rate (whole number) Rate (text)');
+        expect(words2({ r: '96' })).toBe(`Pulse Rate (whole number) Rate (text) ${taken}`);
+        expect(words2({ o: 'fast' })).toBe(`Pulse Rate (whole number) ${taken} Rate (text)`);
         const locked = { reason: 'unlisted' as const, texts: ['96'] };
         expect(words2({}, { locked })).toContain('of another kind, which this form cannot change.');
         const stored = { mandatory: true, clearing: { parts: [], clusters: [], stays: 'Pulse' } };
         expect(words2({}, stored)).toContain('cannot be left empty');
-        expect(words2({ o: 'fast' }, stored)).toBe('Pulse Rate Rate text');
+        expect(words2({ o: 'fast' }, stored)).toBe('Pulse Rate (whole number) Rate (text)');
     });
 
     it('counts the stored values it does not show', () => {

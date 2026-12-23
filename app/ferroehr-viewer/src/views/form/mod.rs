@@ -240,10 +240,10 @@ pub struct Field {
     /// hold: an element holds one value.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub other_kinds: Vec<String>,
-    /// Whether the template has an earlier node of the same path and name, so
-    /// a stored value does not say that it is this one's.
+    /// Why a stored value of this field is never read as its own, `None` when
+    /// it is: the edit form does not fill such a field.
     #[serde(skip)]
-    pub twin: bool,
+    pub unread: Option<LockReason>,
     /// Whether the stored value cannot be cleared: the template asks for it in
     /// a node that stays, or the reference model asks for the attribute.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -378,10 +378,15 @@ const PROPORTION_KINDS: [&str; 5] = [
 ];
 
 /// Whether the inputs of a field of `node` cannot say its value: a scale
-/// whose template does not say which number each listed code stands for, and a
+/// whose template does not say which number each listed code stands for, a
 /// multimedia, since no input asks its media type
-/// (RM `DV_MULTIMEDIA.media_type`, 1..1).
+/// (RM `DV_MULTIMEDIA.media_type`, 1..1), and a participation of the context,
+/// which FLAT names by a key of its own (Simplified Formats `master05`,
+/// `EVENT_CONTEXT`).
 fn is_unwritable(node: &WebTemplateNode) -> bool {
+    if node.aql_path.starts_with("/context/participations") {
+        return true;
+    }
     let numbered = |number: fn(&WebTemplateCodedValue) -> bool| {
         let mut listed = node.inputs.iter().flat_map(|input| &input.list).peekable();
         listed.peek().is_some() && listed.all(number)
@@ -462,7 +467,7 @@ impl Field {
                 texts: Vec::new(),
             }),
             other_kinds: Vec::new(),
-            twin: false,
+            unread: None,
             mandatory: false,
             clearing: None,
         }

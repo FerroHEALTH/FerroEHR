@@ -52,14 +52,19 @@ pub(super) fn stays_with(field: &Field, rest: &str, unit_kept: bool) -> bool {
     }
 }
 
+/// Whether the field `key` is a bound of an interval (Simplified Formats
+/// `master05`, `DV_INTERVAL`).
+pub(super) fn is_bound(key: &str) -> bool {
+    key.ends_with("/lower") || key.ends_with("/upper")
+}
+
 /// The key of the element the field `key` is the value of: the field itself,
 /// the node above it for one of the kinds a value may take, or the one above
 /// that for the bound of an interval that is one of those kinds.
 pub(super) fn element_of(key: &str, document: &FlatDocument) -> Option<String> {
     let above = |key: &str| key.rsplit_once('/').map(|(above, _)| above.to_owned());
     let node = above(key);
-    let is_bound = key.ends_with("/lower") || key.ends_with("/upper");
-    let interval = node.as_deref().filter(|_| is_bound).and_then(above);
+    let interval = node.as_deref().filter(|_| is_bound(key)).and_then(above);
     [Some(key.to_owned()), node, interval]
         .into_iter()
         .flatten()

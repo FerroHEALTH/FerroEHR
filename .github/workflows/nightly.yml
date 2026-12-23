@@ -232,7 +232,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test --locked -p ferroehr-viewer --test it -- --ignored --exact edited::every_field_of_each_ckm_template_changes_only_itself
+      - run: cargo test --release --locked -p ferroehr-viewer --test it -- --ignored --exact edited::every_field_of_each_ckm_template_changes_only_itself
 
   # ── openehr-its: the three ITS-REST features, each on its own ──────────────
   # `rest` is the contract both halves share (DTOs, param structs, route tables,

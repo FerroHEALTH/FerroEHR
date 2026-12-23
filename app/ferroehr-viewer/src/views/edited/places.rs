@@ -14,7 +14,9 @@ use serde_json::{Map, Value};
 
 use crate::cdr::carried::Stored;
 use crate::cdr::compose::{FlatDocument, FlatValue};
-use crate::views::edited::keys::{element_of, is_data, is_of_the_element, says_why_null, uid_key};
+use crate::views::edited::keys::{
+    element_of, is_bound, is_data, is_of_the_element, says_why_null, uid_key,
+};
 use crate::views::form::kinds::below;
 use crate::views::form::{Choice, Clearing, Field, Input, LockReason, Locked, text_of};
 
@@ -167,6 +169,10 @@ impl<'v> Places<'v> {
                 None => Held::Unknown,
             },
             (Some(element), false) if own && element.get("value").is_some() => Held::Unknown,
+            // One bound stands empty in an interval the element holds, and the interval is one value.
+            (Some(element), false) if is_bound(&field.key) && holds_interval(element) => {
+                element.get("value").map_or(Held::Unknown, Held::Value)
+            }
             (Some(element), false) if element.get("null_flavour").is_some() => Held::Null,
             (_, false) => Held::Nothing,
             (None, true) => self
@@ -179,8 +185,8 @@ impl<'v> Places<'v> {
     pub(super) fn describe(&self, field: &mut Field) {
         let value = match self.held(field) {
             Held::Nothing => {
-                if field.twin {
-                    field.locked = Some(self.lock(field, LockReason::Twin));
+                if let Some(reason) = field.unread {
+                    field.locked = Some(self.lock(field, reason));
                 }
                 return;
             }

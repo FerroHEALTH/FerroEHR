@@ -227,6 +227,28 @@ export const nl: Messages = {
         clearedCluster: '{cluster} verdwijnt ook als er niets meer in staat.',
         clearedRequired: 'Het template vraagt deze waarde zolang er iets in {cluster} staat.',
         mandatory: 'Deze waarde is verplicht en kan dus niet leeg blijven.',
+        // The bounds of an interval, and the kinds of value of an element that takes several.
+        from: 'van',
+        to: 'tot',
+        valueKinds: {
+            DV_BOOLEAN: 'ja of nee',
+            DV_CODED_TEXT: 'uit een lijst',
+            DV_COUNT: 'geheel getal',
+            DV_DATE: 'datum',
+            DV_DATE_TIME: 'datum en tijd',
+            DV_DURATION: 'duur',
+            DV_EHR_URI: 'link naar een dossier',
+            DV_IDENTIFIER: 'identificatie',
+            DV_MULTIMEDIA: 'bestand',
+            DV_ORDINAL: 'uit een schaal',
+            DV_PARSABLE: 'gestructureerde tekst',
+            DV_PROPORTION: 'verhouding',
+            DV_QUANTITY: 'getal met eenheid',
+            DV_SCALE: 'uit een schaal',
+            DV_TEXT: 'tekst',
+            DV_TIME: 'tijd',
+            DV_URI: 'link',
+        } as Record<string, string>,
         // An element holds one kind of value, and another field has it.
         taken: {
             held: 'Dit element heeft een waarde van een andere soort. Maak die leeg om deze in te vullen.',

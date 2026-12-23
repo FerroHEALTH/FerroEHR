@@ -206,6 +206,11 @@ one field per element the template gives a value. A field is named as the
 template names it, with its unit, the range the template allows and its
 coded list. Fields the template marks as required say so.
 
+An element that may hold one of several kinds of value has a field for each
+kind, with the kind behind its name. It holds one of them: while one field has a
+value the others take none. Clear it to fill another. This holds for the edit of
+a composition too.
+
 The context block names the composer (you), the facility (`site.organisation`)
 and the language (the template's). **Start time** defaults to now and
 **Setting** to *Other care*. **Commit composition** sends the form as a FLAT
@@ -324,12 +329,10 @@ fields you change put into it:
   cannot be cleared.
 - The entries, events and items keep the order they were stored in.
 - A value the form cannot carry is shown without a control, with the reason.
-  That holds for multimedia, a duration with a fraction or below zero, a value
-  outside the template's list, and an ordinal or a scale whose template lists
-  no values.
-- An element that may hold one of several kinds of value has a field for each
-  kind. While one holds a value the others take none: clear it, then fill the
-  other.
+  That holds for multimedia, an interval, a duration with a fraction or below
+  zero, a value outside the template's list, and an ordinal or a scale whose
+  template does not number its values. The second of two fields the template has
+  twice is locked as well, since a stored value does not say which one it is.
 - The form draws the first of what repeats. When an item holds more stored
   values than the form shows, it says how many. They stay as they are.
 - A version the form cannot read entry by entry is not opened for an edit.

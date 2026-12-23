@@ -279,6 +279,24 @@ test('a composition the template refuses keeps its input', async ({ page }) => {
     await capture(page, 'composition-new-refused');
 });
 
+test('an element takes one kind of value at a time', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20prescription.v1',
+    );
+    const rate = page.getByRole('textbox', { name: /^Infusion administration rate \(number with unit\)/ }).first();
+    const text = page.getByRole('textbox', { name: /^Infusion administration rate \(text\)/ }).first();
+    await expect(text).toBeVisible();
+    await rate.fill('7.5');
+    await expect(text).toBeHidden();
+    await expect(
+        page.getByText('This element has a value of another kind. Clear that one to fill this one.').first(),
+    ).toBeVisible();
+    await rate.scrollIntoViewIfNeeded();
+    await capture(page, 'composition-new-one-kind', { fullPage: false });
+    await rate.fill('');
+    await expect(text).toBeVisible();
+});
+
 test('a composition edited as a new version', async ({ page }) => {
     await page.goto(
         '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2',
