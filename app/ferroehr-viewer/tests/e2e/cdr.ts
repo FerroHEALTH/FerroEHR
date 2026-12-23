@@ -73,6 +73,7 @@ async function asked(request: IncomingMessage, url: URL): Promise<Asked> {
         search: url.searchParams,
         accept: request.headers.accept ?? '',
         ifMatch: request.headers['if-match'] ?? '',
+        audit: header(request, 'openehr-audit-details'),
         purpose: header(request, 'x-purpose-of-use'),
         reason: header(request, 'x-access-reason'),
         body: text,

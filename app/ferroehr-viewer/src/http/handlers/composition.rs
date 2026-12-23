@@ -5,7 +5,8 @@
 //!
 //! `GET /patients/{ehr_id}/compositions/{uid}` draws a version, `.../versions` its revision history with the changes of
 //! a version against the one before, and `.../document` answers its content
-//! in one format as JSON.
+//! in one format as JSON. `DELETE /patients/{ehr_id}/compositions/{uid}`
+//! commits a deleted version after the version `uid` and opens it.
 //!
 //! The path holds the ids the CDR minted and nothing else. Every read is the
 //! user's own request to the CDR (ITS-REST 1.1.0 EHR API), which writes it
@@ -16,8 +17,10 @@ use axum::extract::{Path, Query};
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::validation::invalid;
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::composition::composition::Composition;
+use openehr_term::codes::AuditChangeType;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -25,8 +28,10 @@ use crate::cdr::Cdr;
 use crate::cdr::composition::{Format, VersionUid};
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::query::Scope;
+use crate::cdr::status::audit_details;
 use crate::cdr::{CdrError, Failure};
 use crate::http::handlers::record::header;
+use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::composition::{Shown, revisions};
 use crate::views::compositions::Row;
 use crate::views::part::Part;
@@ -35,6 +40,7 @@ use crate::views::user::Signed;
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/patients/{ehr_id}/compositions/{uid}", show);
+    route.delete("/patients/{ehr_id}/compositions/{uid}", remove);
     route.get("/patients/{ehr_id}/compositions/{uid}/versions", versions);
     route.get("/patients/{ehr_id}/compositions/{uid}/document", document);
 }
@@ -109,6 +115,70 @@ pub async fn show(
             now => jiff::Timestamp::now().to_string(),
         },
     ))
+}
+
+/// Why a composition is deleted, as its confirmation posts it.
+#[laravel::input]
+#[validate(anyone)]
+pub struct DeleteInput {
+    /// The deleted version's audit description.
+    // NOTE: ITS-REST 1.1.0 overview, "openehr-audit-details": the reason travels as a quoted
+    // header value, which ends at a double quote and carries visible ASCII as text.
+    #[validate(
+        required.message("reason"),
+        max_length(500).message("reasonLength"),
+        regex(r"\A[ !#-~]*\z").message("reasonText")
+    )]
+    reason: String,
+}
+
+impl std::fmt::Debug for DeleteInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeleteInput").finish_non_exhaustive()
+    }
+}
+
+/// `DELETE /patients/{ehr_id}/compositions/{uid}`: deletes the composition
+/// whose latest version is `uid` and opens the deleted version; the earlier
+/// versions stay readable.
+///
+/// # Errors
+/// Fails with a `404` when `uid` is no version id. Fails validation with
+/// `reason` for a reason no header carries, `version` when `uid` is no
+/// longer the latest version, and `cdr` for any other refusal or failure of
+/// the CDR.
+pub async fn remove(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path((ehr_id, uid)): Path<(Uuid, String)>,
+    Valid(input): Valid<DeleteInput>,
+) -> laravel::Result<Redirect> {
+    let uid = version_uid(&uid)?;
+    let Ok(audit) = audit_details(AuditChangeType::Deleted.code(), input.reason.trim()) else {
+        invalid!(reason => "reasonText");
+    };
+    match cdr
+        .delete_composition(&credential, ehr_id, &uid, &audit)
+        .await
+    {
+        Ok(deleted) => Ok(
+            Redirect::to(format!("/patients/{ehr_id}/compositions/{deleted}"))
+                .with(NOTICE, "compositionDeleted"),
+        ),
+        Err(error) => {
+            let failure = error.failure();
+            tracing::warn!(write = "delete a composition", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
+            // NOTE: ITS-REST 1.1.0 EHR API, composition_delete: a `409` answers a version id that
+            // is not the latest one, and a `412` a failed `If-Match`.
+            if matches!(
+                error.refused(),
+                Some(StatusCode::CONFLICT | StatusCode::PRECONDITION_FAILED)
+            ) {
+                invalid!(version => "stale");
+            }
+            invalid!(cdr => failure.to_string());
+        }
+    }
 }
 
 /// The version a revision page compares.

@@ -1,0 +1,1 @@
+- The viewer deletes a composition again, from **More** on its page, after a confirmation that names it and asks for the reason. The record keeps a deleted version with that reason, and the earlier versions stay readable.

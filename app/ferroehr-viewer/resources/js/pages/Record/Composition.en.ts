@@ -23,6 +23,17 @@ export const composition = {
     empty: 'This entry records no value.',
     unnamed: 'Unnamed',
     edit: 'Edit as a new version',
+    deletedTitle: 'Deleted composition',
+    more: 'More',
+    delete: 'Delete composition',
+    deleteTitle: 'Delete {name}?',
+    deleteLine:
+        'The record then holds a deleted version of this composition, and lists and queries no longer show it. Version {number} and any before it stay readable under Versions.',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    compositionDeleted: 'The CDR deleted the composition. Its earlier versions stay readable.',
 };
 
 declare module '@/lang/compose' {

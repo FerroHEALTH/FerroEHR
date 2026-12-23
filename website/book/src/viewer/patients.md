@@ -322,6 +322,14 @@ version's commit time, committer and change type. Pick a version to see its
 values beside the version before it, with what was added and removed, and
 its envelope: signature, lifecycle state, change and attestations.
 
+**More**, **Delete composition** on the latest version asks for the reason and
+names the composition. It sends `DELETE /ehr/{ehr_id}/composition/{version_uid}`
+with the reason in `openehr-audit-details`, and the CDR commits a deleted
+version with it (RM common, Logical Deletion). Lists and queries no longer show
+the composition, and its earlier versions stay readable under **Versions**. A
+composition that changed since you opened it is not deleted: the CDR answers
+`409`, and the page tells you to open the latest version.
+
 **Edit as a new version** on the latest version opens the form of the
 composition's template at `.../{version_uid}/edit`, filled from the
 version. Pick the change type, *Amendment* (the

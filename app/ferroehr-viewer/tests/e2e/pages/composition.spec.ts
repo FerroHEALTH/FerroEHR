@@ -170,3 +170,55 @@ test('a newer version keeps the edited input', async ({ page }) => {
     await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('999');
     await capture(page, 'composition-edit-stale');
 });
+
+test('a composition deleted after a confirmation', async ({ page }) => {
+    // A composition of its own, so no other journey opens the deleted one.
+    const object = randomUUID();
+    const at = (version: number) =>
+        `/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/${object}::example.cdr::${version}`;
+    await page.goto(at(2));
+    const remove = async () => {
+        await page.getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: 'Delete composition' }).click();
+    };
+    const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+    const confirm = dialog.getByRole('button', { name: 'Delete composition' });
+    await remove();
+    await expect(dialog.getByRole('heading', { name: /^Delete .+\?$/ })).toBeVisible();
+    await confirm.click();
+    await expect(dialog.getByText('Say why it is deleted.')).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Reason for the deletion' }).fill('Written in the wrong record');
+    await capture(page, 'composition-delete', { fullPage: false });
+    await confirm.click();
+    await expect(page.getByText('The CDR deleted the composition. Its earlier versions stay readable.')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${object}::example\\.cdr::3$`));
+    await expect(page.getByRole('heading', { name: 'Deleted composition' })).toBeVisible();
+    await expect(page.getByText('Version 3 of 3')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+    await capture(page, 'composition-deleted');
+    await page.goto(at(2));
+    await expect(page.getByRole('tab', { name: 'Reading' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+});
+
+test('a composition someone else changed is not deleted', async ({ page }) => {
+    const object = randomUUID();
+    const url = `/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/${object}::example.cdr::2`;
+    // Another window of the same user deletes it first.
+    const other = await page.context().newPage();
+    for (const window of [page, other]) {
+        await window.goto(url);
+        await window.getByRole('button', { name: 'More', exact: true }).click();
+        await window.getByRole('menuitem', { name: 'Delete composition' }).click();
+        await window.getByRole('textbox', { name: 'Reason for the deletion' }).fill('Written in the wrong record');
+    }
+    await other.getByRole('button', { name: 'Delete composition' }).click();
+    await expect(other.getByRole('heading', { name: 'Deleted composition' })).toBeVisible();
+    await other.close();
+    await page.getByRole('button', { name: 'Delete composition' }).click();
+    await expect(page.getByText(/Someone saved a newer version since you opened this one/)).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Reason for the deletion' })).toHaveValue(
+        'Written in the wrong record',
+    );
+    await capture(page, 'composition-delete-stale', { fullPage: false });
+});

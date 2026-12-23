@@ -44,6 +44,8 @@ mod compose;
 #[cfg(test)]
 mod composition;
 #[cfg(test)]
+mod composition_delete;
+#[cfg(test)]
 mod compositions;
 #[cfg(test)]
 mod contribute;

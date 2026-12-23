@@ -2,12 +2,17 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     Card,
     CardContent,
     CardDescription,
     CardHeader,
     CardTitle,
     DefinitionList,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
     JsonBlock,
     SegmentedChoice,
     Tabs,
@@ -19,8 +24,10 @@ import {
     useLocale,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
+import { ChevronDownIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 
+import { DeleteWithReason } from '@/components/DeleteWithReason';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -171,6 +178,36 @@ function DocumentView({ ehrId, uid, json }: Readonly<{ ehrId: string; uid: strin
     );
 }
 
+/** What a composition's More menu holds: its deletion, behind a confirmation that names it. */
+function MoreActions({ ehrId, shown }: Readonly<{ ehrId: string; shown: ShownVersion }>) {
+    const t = useViewerMessages().composition;
+    const [deleting, setDeleting] = useState(false);
+    return (
+        <>
+            <DropdownMenu>
+                <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" />}>
+                    {t.more}
+                    <ChevronDownIcon aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-auto">
+                    <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
+                        <Trash2Icon aria-hidden="true" />
+                        {t.delete}
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+            <DeleteWithReason
+                href={compositionHref(ehrId, shown.uid)}
+                title={fill(t.deleteTitle, { name: shown.name ?? t.unnamed })}
+                description={fill(t.deleteLine, { number: shown.number ?? '' })}
+                confirmLabel={t.delete}
+                open={deleting}
+                onOpenChange={setDeleting}
+            />
+        </>
+    );
+}
+
 /**
  * One version of a composition: its name, template and version, its content read by template path
  * and its document in each format the CDR serves, beside the record's latest compositions.
@@ -203,7 +240,7 @@ export default function RecordComposition({
     ].filter(Boolean);
     return (
         <>
-            <Head title={shown?.name ?? t.unnamed} />
+            <Head title={shown?.document === null ? t.deletedTitle : (shown?.name ?? t.unnamed)} />
             <div className="flex flex-col gap-6">
                 <RecordHeader ehrId={ehrId} record={record} active="compositions" now={now} />
                 <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
@@ -218,7 +255,11 @@ export default function RecordComposition({
                         ) : (
                             <>
                                 <CardHeader>
-                                    <CardTitle className="text-lg">{composition.value.name ?? t.unnamed}</CardTitle>
+                                    <CardTitle className="text-lg">
+                                        {composition.value.document === null
+                                            ? t.deletedTitle
+                                            : (composition.value.name ?? t.unnamed)}
+                                    </CardTitle>
                                     <CardDescription>{line.join(' · ')}</CardDescription>
                                 </CardHeader>
                                 <CardContent className="flex flex-col gap-4">
@@ -237,6 +278,9 @@ export default function RecordComposition({
                                             >
                                                 {t.edit}
                                             </Link>
+                                        ) : null}
+                                        {composition.value.document && composition.value.number === latest ? (
+                                            <MoreActions ehrId={ehrId} shown={composition.value} />
                                         ) : null}
                                     </div>
                                     {composition.value.document && reading ? (
