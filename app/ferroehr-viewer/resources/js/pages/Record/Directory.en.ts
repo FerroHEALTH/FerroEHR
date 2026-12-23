@@ -58,3 +58,25 @@ export const directory = {
         reasonText: 'The reason takes letters without accents, digits and punctuation, and no double quote.',
     } as Record<string, string>,
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    directory: 'Directory',
+    editDirectory: 'Edit the directory',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    directoryRestored: 'The CDR saved the older version as a new one.',
+    directorySaved: 'The CDR saved the new version of the directory.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        directory: typeof directory;
+    }
+    interface PageNav {
+        directory: string;
+        editDirectory: string;
+    }
+}

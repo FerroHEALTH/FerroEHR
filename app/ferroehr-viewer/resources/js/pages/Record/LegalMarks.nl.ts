@@ -75,3 +75,17 @@ export const legalMarks: typeof en.legalMarks = {
     ehrHold: 'Blokkade op heel het EHR',
     objectsHeld: 'Geblokkeerde objecten',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav: typeof en.nav = {
+    legalMarks: 'Juridische markeringen',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices: typeof en.notices = {
+    compositionHeld: 'Het CDR houdt de compositie achter voor de persoon.',
+    compositionReleased: 'Het CDR heeft de compositie vrijgegeven aan de persoon.',
+    objectionRecorded: 'Het CDR heeft het bezwaar vastgelegd.',
+    restrictionLifted: 'Het CDR heeft de beperking opgeheven.',
+    restrictionPlaced: 'Het CDR heeft de beperking ingesteld.',
+};

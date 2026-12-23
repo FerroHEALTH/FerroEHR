@@ -37,7 +37,21 @@ import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { EhrFacts, EhrStatusView, Part, PatientRow, Revision } from '@/types/view';
+import type { Part, PatientRow, Revision } from '@/types/view';
+
+/** The facts of a record's `EHR` (`views::status::EhrFacts`). */
+type EhrFacts = { created: string; system: string };
+
+/** A record's current `EHR_STATUS` (`views::status::Status`); the subject id itself never arrives. */
+type EhrStatusView = {
+    version: string | null;
+    number: number | null;
+    queryable: boolean;
+    modifiable: boolean;
+    hasSubject: boolean;
+    namespace: string | null;
+    otherDetails: string | null;
+};
 
 /** The page's props (`handlers::status::show`). */
 type Props = {

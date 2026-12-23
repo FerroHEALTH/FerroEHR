@@ -57,3 +57,22 @@ export const grants = {
     giveUntilError: 'The last day comes on or after the first.',
     giveReasonError: 'Write the reason as plain text without double quotes.',
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    grants: 'Roles and grants',
+};
+
+/** What the shell says once after a write of this page. */
+export const notices = {
+    grantGiven: 'The CDR gave the role.',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        grants: typeof grants;
+    }
+    interface PageNav {
+        grants: string;
+    }
+}

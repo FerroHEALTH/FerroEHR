@@ -22,3 +22,17 @@ export const compositions = {
     unnamed: 'Unnamed',
     count: { one: '{count} composition', other: '{count} compositions' },
 };
+
+/** The page's name in the sidebar and the breadcrumbs. */
+export const nav = {
+    compositions: 'Compositions',
+};
+
+declare module '@/lang/compose' {
+    interface PageMessages {
+        compositions: typeof compositions;
+    }
+    interface PageNav {
+        compositions: string;
+    }
+}
