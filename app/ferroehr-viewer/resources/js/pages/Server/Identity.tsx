@@ -127,7 +127,7 @@ export default function Identity({ messages }: Readonly<Props>) {
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2">
-                                <h2>{t.waiting}</h2>
+                                <span>{t.waiting}</span>
                                 <StatusBadge tone={messages.value.length === 0 ? 'ok' : 'warn'}>
                                     {String(messages.value.length)}
                                 </StatusBadge>

@@ -6,6 +6,7 @@ import { usePage } from '@inertiajs/react';
 
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
+import type { WriteMagnitude } from '@/lib/magnitude';
 import type { Order, Problem } from '@/types/view';
 
 /**
@@ -85,15 +86,17 @@ export type Recorded = Readonly<{
     bound?: string | null;
     over?: string | null;
     text?: string | null;
+    precision?: number | null;
 }>;
 
 /**
  * `recorded` as a page writes it, without its units: the bound before the magnitude ("< 5",
  * `DV_QUANTIFIED.magnitude_status`), a proportion as a fraction, or the text of a value that is no
- * number. `number` writes a magnitude in the page's language.
+ * number. `write` writes a magnitude in the page's language with the decimals it was stated in.
  */
-export function writtenValue(recorded: Recorded, number: (value: number) => string): string {
-    const magnitude = (text: string) => (Number.isFinite(Number(text)) ? number(Number(text)) : text);
+export function writtenValue(recorded: Recorded, write: WriteMagnitude): string {
+    const magnitude = (text: string) =>
+        Number.isFinite(Number(text)) ? write(Number(text), recorded.precision ?? null) : text;
     if (recorded.value === null) return recorded.text ?? '';
     return [
         recorded.bound && recorded.bound !== '=' ? `${recorded.bound} ` : '',

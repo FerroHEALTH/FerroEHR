@@ -52,3 +52,4 @@ pub mod template;
 pub mod template_compositions;
 pub mod templates;
 pub mod user;
+pub mod value_set;
