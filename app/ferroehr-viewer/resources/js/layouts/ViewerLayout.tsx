@@ -17,9 +17,11 @@ import {
     ClockIcon,
     CodeIcon,
     ContactIcon,
+    LayersIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
     LockIcon,
+    ServerIcon,
     ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
@@ -79,6 +81,17 @@ function useNav(url: string): NavGroup[] {
             ],
         },
         {
+            label: t.definitions,
+            items: [
+                {
+                    title: t.templates,
+                    href: '/templates',
+                    icon: <LayersIcon aria-hidden="true" />,
+                    isActive: within(url, '/templates'),
+                },
+            ],
+        },
+        {
             label: t.queries,
             items: [
                 {
@@ -110,6 +123,21 @@ function useNav(url: string): NavGroup[] {
         {
             label: t.console,
             items: [
+                {
+                    title: t.server,
+                    icon: <ServerIcon aria-hidden="true" />,
+                    isActive: within(url, '/server'),
+                    defaultOpen: within(url, '/server'),
+                    items: [
+                        { title: t.serverOverview, href: '/server', isActive: url.split('?')[0] === '/server' },
+                        { title: t.serverHealth, href: '/server/health', isActive: within(url, '/server/health') },
+                        {
+                            title: t.serverRepository,
+                            href: '/server/repository',
+                            isActive: within(url, '/server/repository'),
+                        },
+                    ],
+                },
                 {
                     title: t.audit,
                     href: '/audit',

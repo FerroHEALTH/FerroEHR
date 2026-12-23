@@ -53,6 +53,7 @@ ferrohealth-smart = { workspace = true, features = ["oidc", "server-tls"] }
 # The `[site]`, `[cdr]`, `[sign_in]`, `[oidc]` and `[session]` file the
 # viewer reads, with its `FERROEHR_VIEWER__` overrides and the `_file` rule.
 ferrohealth-config.workspace = true
+ferrohealth-health.workspace = true
 ferrohealth-secret.workspace = true
 # The family TLS provider, X25519MLKEM768 first, installed as the process
 # default every client of the viewer is built over.
@@ -77,6 +78,8 @@ uuid.workspace = true
 # A stored query's parameters are read from its AQL with the CDR's own lexer,
 # and every AQL the viewer sends is parsed by its parser in a test.
 openehr-query = { path = "../../crates/openehr-query" }
+# The digest a template page shows beside its source.
+sha2.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true

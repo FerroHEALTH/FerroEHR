@@ -67,9 +67,11 @@
   - [Patients](viewer/patients.md)
   - [Audit trail](viewer/audit.md)
   - [Parties](viewer/parties.md)
+  - [Templates](viewer/templates.md)
   - [Queries](viewer/queries.md)
   - [Access policy](viewer/access.md)
   - [Retention](viewer/retention.md)
+  - [Server](viewer/server.md)
   - [Preferences](viewer/preferences.md)
 
 # Reference

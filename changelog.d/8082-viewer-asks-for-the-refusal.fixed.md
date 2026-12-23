@@ -1,0 +1,1 @@
+- A record the CDR refuses offers the form for a purpose and a reason against a real CDR too: the viewer now asks the CDR for the code of its refusal, which it had left out. A refusal for want of a purpose of use says where to choose one.

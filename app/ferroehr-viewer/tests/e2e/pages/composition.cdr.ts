@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { readFileSync } from 'node:fs';
-
 import { done, fixture, get, json, post, put, read, type Answer } from '../answer.ts';
 
 /** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
@@ -36,12 +34,6 @@ const documents = new Map<string, string>([
     ],
 ]);
 
-/** The CKM vital signs operational template of the corpus, which every other ADL 1.4 template reads as. */
-const VITAL_SIGNS = new URL('../../../../../corpus/templates/ckm/vital-signs.opt', import.meta.url);
-
-/** The prescription template, whose elements take several kinds of value; any template named for one. */
-const PRESCRIPTION = new URL('../../../../../corpus/templates/ckm/eprescription-fhir.opt', import.meta.url);
-
 /** Whether `document`, in FLAT or canonical JSON, holds the refused magnitude. */
 function refused(document: unknown): boolean {
     if (document === REFUSED_MAGNITUDE) return true;
@@ -65,10 +57,6 @@ export const answers: Answer[] = [
         /openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/[0-9a-f-]+\/revision_history/,
         fixture('revision-history.json'),
     ),
-    get(/openehr\/v1\/definition\/template\/adl1\.4\/(.+)/, ({ parts }) => ({
-        type: 'application/xml',
-        body: readFileSync(parts[0]?.includes('prescription') ? PRESCRIPTION : VITAL_SIGNS),
-    })),
     post(/openehr\/v1\/ehr\/[0-9a-f-]+\/composition/, (asked) =>
         refused(JSON.parse(asked.body))
             ? json({ message: 'the template refuses the composition' }, 422)

@@ -162,6 +162,15 @@ pub struct Cdr {
     /// `openehr/v1/`, its extensions at `extensions/v1/` and its public
     /// status at `status`.
     pub base_url: String,
+    /// The CDR's management surface, its base path included; `/management/`
+    /// on the origin of `base_url` when unset.
+    ///
+    /// The CDR can serve that surface from a listener of its own
+    /// (`management.listen`) and under another path (`management.base_path`),
+    /// so this names the whole address. No openEHR specification governs a
+    /// management surface: our own design.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub management_base_url: Option<String>,
     /// How long one call to the CDR may take.
     pub timeout: ferrohealth_config::units::Duration,
     /// The purpose of use every request a user makes declares, a code the CDR
@@ -178,6 +187,7 @@ impl Default for Cdr {
     fn default() -> Self {
         Self {
             base_url: String::from("http://127.0.0.1:8080/ferroehr/rest/"),
+            management_base_url: None,
             timeout: ferrohealth_config::units::Duration::from_secs(30),
             purpose_of_use: None,
             tls: TlsClientSection::default(),
@@ -252,6 +262,8 @@ pub struct Settings {
 pub struct CdrSettings {
     /// The CDR's product root, ending in `/`.
     pub root: Url,
+    /// The CDR's management surface, ending in `/`.
+    pub management: Url,
     /// How long one call may take.
     pub timeout: Duration,
     /// The purpose of use each request declares, when one is configured.
@@ -302,6 +314,13 @@ impl Config {
     /// [`Error::Launch`] for a refused `[launch]`.
     pub fn resolve(&self) -> Result<Settings, Error> {
         let root = base_url("cdr.base_url", &self.cdr.base_url)?;
+        let management = match &self.cdr.management_base_url {
+            Some(url) => base_url("cdr.management_base_url", url)?,
+            None => root.join("/management/").map_err(|source| Error::Url {
+                key: "cdr.base_url",
+                source,
+            })?,
+        };
         let timeout = match self.cdr.timeout.as_millis() {
             0 => return Err(Error::Zero { key: "cdr.timeout" }),
             millis => Duration::from_millis(millis),
@@ -348,6 +367,7 @@ impl Config {
             site: self.site.clone(),
             cdr: CdrSettings {
                 root,
+                management,
                 timeout,
                 purpose_of_use: self.cdr.purpose_of_use.clone(),
                 tls,
@@ -422,6 +442,37 @@ mod tests {
         assert_eq!(
             "https://cdr.example.org/ferroehr/rest/",
             settings.cdr.root.as_str()
+        );
+    }
+
+    #[test]
+    fn the_management_surface_is_on_the_cdrs_origin_unless_the_file_names_it() {
+        let settings = resolved("[cdr]\nbase_url = \"https://cdr.example.org/ferroehr/rest/\"\n")
+            .expect("the file is valid");
+        assert_eq!(
+            "https://cdr.example.org/management/",
+            settings.cdr.management.as_str()
+        );
+        let own = resolved("[cdr]\nmanagement_base_url = \"http://cdr.example.org:9464/ops\"\n")
+            .expect("the file is valid");
+        assert_eq!(
+            "http://cdr.example.org:9464/ops/",
+            own.cdr.management.as_str()
+        );
+    }
+
+    #[test]
+    fn a_management_address_that_is_no_web_address_is_refused() {
+        let refused = resolved("[cdr]\nmanagement_base_url = \"/ops\"\n");
+        assert!(
+            matches!(
+                refused,
+                Err(Error::Url {
+                    key: "cdr.management_base_url",
+                    ..
+                })
+            ),
+            "{refused:?}"
         );
     }
 

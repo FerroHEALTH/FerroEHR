@@ -42,10 +42,12 @@ pub fn web(route: &mut Router) {
         handlers::build::routes(route);
         handlers::care::routes(route);
         handlers::care_offers::routes(route);
+        handlers::care_one::routes(route);
         handlers::cohort::routes(route);
         handlers::compose::routes(route);
         handlers::composition::routes(route);
         handlers::compositions::routes(route);
+        handlers::contribute::routes(route);
         handlers::contributions::routes(route);
         handlers::dashboard::routes(route);
         handlers::directory::routes(route);
@@ -62,9 +64,13 @@ pub fn web(route: &mut Router) {
         handlers::preferences::routes(route);
         handlers::record::routes(route);
         handlers::retention::routes(route);
+        handlers::server::routes(route);
         handlers::status::routes(route);
         handlers::stored::routes(route);
         handlers::tags::routes(route);
+        handlers::template::routes(route);
+        handlers::template_compositions::routes(route);
+        handlers::templates::routes(route);
     });
     route.fallback(handlers::errors::not_found);
 }
