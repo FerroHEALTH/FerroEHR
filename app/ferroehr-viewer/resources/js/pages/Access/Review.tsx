@@ -231,6 +231,7 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
                     </span>
                 );
             },
+            meta: { oneLine: true },
         },
     ];
     const cards = read
@@ -258,7 +259,7 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
                     {verified ? <VerifiedAlert verified={verified} /> : null}
                 </div>
                 <Card className="py-4">
-                    <CardContent className="flex flex-wrap items-center justify-between gap-4 px-4">
+                    <CardContent className="flex flex-row flex-wrap items-center justify-between gap-4 px-4">
                         <div className="flex min-w-0 flex-col gap-1">
                             <h2 className="text-sm font-medium">{t.checkpoint}</h2>
                             {checkpoint.state === 'failed' ? (

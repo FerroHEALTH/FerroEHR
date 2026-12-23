@@ -30,7 +30,11 @@ export function ExportFailure({ failure, hint }: Readonly<{ failure: Failure | n
     if (!failure) return null;
     return (
         <p role="alert" className="text-destructive text-sm">
-            {[t[failure.kind], failure.status === null ? null : fill(t.status ?? '', { status: failure.status }), hint]
+            {[
+                t[failure.kind],
+                failure.status === null ? null : `${fill(t.status ?? '', { status: failure.status })}.`,
+                hint,
+            ]
                 .filter(Boolean)
                 .join(' ')}
         </p>
