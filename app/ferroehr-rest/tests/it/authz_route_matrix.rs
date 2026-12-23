@@ -327,6 +327,11 @@ const CLINICAL_READ: &[(&str, &str)] = &[
         "GET",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/{version_uid}",
     ),
+    // The count of what data scopes cover, a read by `POST` (#8158).
+    (
+        "POST",
+        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/coverage",
+    ),
     (
         "GET",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_ehr_access",
@@ -572,10 +577,13 @@ const HANDLER_ADMIN_READ: &[(&str, &str)] = &[
 ];
 
 /// The reads any authenticated caller makes, a roleless one included: the
-/// accepted purposes of use, which name no personal data (#6105). Our own
-/// design, spelled at the full extension path.
-const AUTHENTICATED_READ: &[(&str, &str)] =
-    &[("GET", "/ferroehr/rest/extensions/v1/access/purposes")];
+/// accepted purposes of use (#6105) and the categories of data in force
+/// (#8158), which name no personal data. Our own design, spelled at the full
+/// extension path.
+const AUTHENTICATED_READ: &[(&str, &str)] = &[
+    ("GET", "/ferroehr/rest/extensions/v1/access/categories"),
+    ("GET", "/ferroehr/rest/extensions/v1/access/purposes"),
+];
 
 /// The declared classification of every mounted route, keyed by
 /// `(method, absolute path)`.

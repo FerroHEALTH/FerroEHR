@@ -112,6 +112,7 @@ pub(crate) struct RbacGate {
 /// - `POST /admin/access-log/verify`: the access log against its checkpoint.
 /// - `POST /query/cohort`: AQL over a population the demographic domain selects.
 /// - `POST /admin/patient-list`: the patient list and its search.
+/// - `POST /ehr/{ehr_id}/ehr_access/coverage`: a count of what data scopes cover.
 ///
 /// No openEHR spec governs role semantics: our own design.
 const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
@@ -121,6 +122,7 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
     ("POST", "/admin/access-log/verify"),
     ("POST", "/query/cohort"),
     ("POST", "/admin/patient-list"),
+    ("POST", "/ehr_access/coverage"),
 ];
 
 /// Extension routes that are [`OperationClass::Authenticated`]: any caller the
@@ -128,9 +130,11 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
 /// principal included, because they disclose no personal data.
 ///
 /// The accepted purposes of use are what a caller must declare to reach any
-/// record (#6105). Our own design: no openEHR spec governs role semantics.
+/// record (#6105), and the categories of data in force are what a person names
+/// to restrict their own (#8158). Our own design: no openEHR spec governs role semantics.
 /// Matched by method + path SUFFIX so the configured base path is irrelevant.
-const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] = &[("GET", "/access/purposes")];
+const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] =
+    &[("GET", "/access/categories"), ("GET", "/access/purposes")];
 
 /// Extension routes that are [`OperationClass::Admin`] despite not sitting under
 /// `/admin/` — the destructive half of the shared-definition surface.

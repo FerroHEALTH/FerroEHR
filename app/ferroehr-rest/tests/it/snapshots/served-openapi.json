@@ -83,6 +83,54 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/access/categories": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "The categories of data in force (`GET /access/categories`).",
+        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
+        "operationId": "access_categories",
+        "responses": {
+          "200": {
+            "description": "`version`: the version of the `audit-categories` register, `0` for the default; `source`: whose entries apply, `declared` (the deployment's own), `shipped` (FerroEHR's) or `none`; `categories`: each priority category of EHDS Art. 14(1) and each national one, with the `templates` and root `archetypes` mapped to it and the `stored_templates` it covers; `unmapped_templates`: the stored templates no entry names, whose compositions no category covers.",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "version": 0,
+                  "source": "shipped",
+                  "categories": [
+                    {
+                      "system": "http://hl7.eu/fhir/health-data-api/CodeSystem/eehrxf-document-priority-category-cs",
+                      "code": "Laboratory-Reports",
+                      "templates": [
+                        "generic lab test result example simple"
+                      ],
+                      "archetypes": [],
+                      "stored_templates": []
+                    }
+                  ],
+                  "unmapped_templates": [
+                    "Vital signs"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/access/purposes": {
       "get": {
         "tags": [
@@ -9272,6 +9320,14 @@
         "responses": {
           "200": {
             "description": "Replaced, with the identifier or the EHR_ACCESS the `Prefer` header asked for. `ETag`, `Last-Modified` and `Location` name the new version.",
+            "headers": {
+              "covers-nothing": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The directives that name a category of data and cover no composition of the record now, as `directives[0], directives[2]`; absent when there is none."
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {}
@@ -9279,7 +9335,15 @@
             }
           },
           "204": {
-            "description": "Replaced. `ETag`, `Last-Modified` and `Location` name the new version."
+            "description": "Replaced. `ETag`, `Last-Modified` and `Location` name the new version.",
+            "headers": {
+              "covers-nothing": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The directives that name a category of data and cover no composition of the record now, as `directives[0], directives[2]`; absent when there is none."
+              }
+            }
           },
           "400": {
             "description": "`ehr_id` is not a UUID, `If-Match` is absent or not a version uid, or the body is not an EHR_ACCESS.",
@@ -9363,6 +9427,133 @@
           },
           "422": {
             "description": "The body parses and breaks the reference model or the access settings' rules.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/coverage": {
+      "post": {
+        "tags": [
+          "EHR_ACCESS"
+        ],
+        "summary": "Count the compositions of an EHR some data scopes cover\n(`POST /ehr/{ehr_id}/ehr_access/coverage`). **Our own extension**\n(module docs).",
+        "description": "A read: it stores nothing. It says what a directive with these scopes\ncovers now, before the directive is written, so a restriction on a\ncategory that covers nothing is known at once. A composition committed\nlater is covered as well.",
+        "operationId": "ehr_access_get_coverage",
+        "parameters": [
+          {
+            "name": "ehr_id",
+            "in": "path",
+            "description": "The EHR, by `EHR.ehr_id.value`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "`{ \"scopes\": [...] }`: the ACCESS_DATA_SCOPEs, each as a directive's `data` states it, held to the rules of the settings write.",
+          "content": {
+            "application/json": {
+              "schema": {},
+              "example": {
+                "scopes": [
+                  {
+                    "categories": [
+                      {
+                        "_type": "DV_CODED_TEXT",
+                        "value": "Laboratory reports",
+                        "defining_code": {
+                          "_type": "CODE_PHRASE",
+                          "terminology_id": {
+                            "_type": "TERMINOLOGY_ID",
+                            "value": "http://hl7.eu/fhir/health-data-api/CodeSystem/eehrxf-document-priority-category-cs"
+                          },
+                          "code_string": "Laboratory-Reports"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`compositions`: how many compositions the counts are out of; `each`: how many each scope covers alone, in the order asked; `together`: how many they cover as one directive's `data`, every one when no scope is asked. A composition a professional has not released to the person yet is not counted for the person, and one a rule outside the settings refuses a gate-keeper is not counted for them.",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "compositions": 12,
+                  "each": [
+                    3
+                  ],
+                  "together": 3
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ehr_id` is not a UUID, or the body is no list of ACCESS_DATA_SCOPEs.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The access evaluator refuses the caller this EHR, naming its `refused-*` code, or the role, scope or ABAC layer refuses the read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such EHR, an EHR an EHDS restriction or opt-out hides from the caller, or one whose settings the caller may not read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not `application/json`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A scope parses and breaks the access settings' rules, such as one that names nothing.",
             "content": {
               "application/problem+json": {
                 "schema": {

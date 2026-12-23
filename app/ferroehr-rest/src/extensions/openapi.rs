@@ -581,7 +581,8 @@ const FAMILIES: &[(&str, &str, Members)] = &[
         "FerroEHR: Audit",
         "audit",
         // The ITI-81 AuditEvent retrieval under the FHIR root `/fhir/r4`, gated
-        // by the local audit repository, and `/access/purposes` (#6105).
+        // by the local audit repository, `/access/purposes` (#6105) and the category
+        // map in force at `/access/categories` (#8158).
         Members::Tags(&["audit"]),
     ),
     (
