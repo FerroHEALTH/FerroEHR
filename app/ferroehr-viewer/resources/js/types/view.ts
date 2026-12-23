@@ -3,7 +3,8 @@
 
 /** How a read of the CDR failed (`cdr::Failure`): a kind and the status, never a body. */
 export type Failure = {
-    kind: 'forbidden' | 'refused' | 'unreachable' | 'unreadable';
+    /** `off` is a management endpoint the CDR has switched off, which `ManagementOff` explains once per page. */
+    kind: 'forbidden' | 'refused' | 'unreachable' | 'unreadable' | 'off';
     status: number | null;
 };
 

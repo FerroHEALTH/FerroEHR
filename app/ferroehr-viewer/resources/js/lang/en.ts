@@ -55,6 +55,12 @@ const shell = {
         dashboard: 'Overview',
         help: 'Help',
     },
+    managementOff: {
+        title: 'This part of the CDR is switched off',
+        line: 'The CDR leaves its management endpoints closed until its configuration opens them. To see what is missing here, add these lines to ferroehr.toml and restart the CDR:',
+        elsewhere:
+            "If the CDR serves them at an address of their own, name that address in the viewer's configuration, as management_base_url under [cdr].",
+    },
     failure: {
         forbidden: 'The CDR refused your account for this read.',
         refused: 'The CDR refused this read.',

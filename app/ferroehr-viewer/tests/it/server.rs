@@ -85,7 +85,7 @@ async fn a_cdr_that_is_not_ready_still_names_its_components() {
 }
 
 #[tokio::test]
-async fn an_endpoint_the_deployment_has_not_opted_in_is_drawn_as_its_refusal() {
+async fn an_endpoint_that_is_off_is_named_beside_one_that_refuses_the_user() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve(&viewer, "/management/info", 200, "management-info.json").await;
@@ -105,6 +105,8 @@ async fn an_endpoint_the_deployment_has_not_opted_in_is_drawn_as_its_refusal() {
         .equals("status.failure.status", 403)
         .equals("readiness.state", "failed")
         .equals("readiness.failure.status", 404)
+        .equals("off.0", "health")
+        .has_count("off", 1)
         .equals("build.state", "read");
 }
 
@@ -634,4 +636,79 @@ async fn a_configuration_the_cdr_refuses_is_drawn_as_its_refusal() {
     page.assert_inertia()
         .equals("sections.state", "failed")
         .equals("sections.failure.status", 405);
+}
+
+#[tokio::test]
+async fn with_the_management_surface_off_the_public_readiness_answers_without_detail() {
+    for status in [200, 503] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve(
+            &viewer,
+            "/health/readiness",
+            status,
+            "health-readiness.json",
+        )
+        .await;
+        for (page, off) in [("/server", 3), ("/server/health", 1)] {
+            let answer = viewer.app.get(page).cookie(SESSION_COOKIE, &session).await;
+            answer.assert_ok();
+            answer
+                .assert_inertia()
+                .equals("readiness.state", "read")
+                .has_count("readiness.value.indicators", 5)
+                .missing("readiness.value.indicators.0.detail")
+                .has_count("off", off);
+        }
+        let asked = viewer.cdr.received_requests().await.expect("the requests");
+        assert!(
+            asked
+                .iter()
+                .filter(|request| request.url.path() == "/health/readiness")
+                .all(|request| !request.headers.contains_key("authorization")),
+            "{status}: the public document is read without the user's credential"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_page_names_the_setting_of_each_endpoint_that_is_off() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    for (page, endpoint, part) in [
+        ("/server/api", "info", "build"),
+        ("/server/metrics", "metrics", "metrics"),
+        ("/server/activity", "metrics", "inFlight"),
+        ("/server/logging", "loggers", "loggers"),
+    ] {
+        let answer = viewer.app.get(page).cookie(SESSION_COOKIE, &session).await;
+        answer.assert_ok();
+        answer
+            .assert_inertia()
+            .equals("off.0", endpoint)
+            .equals(&format!("{part}.failure.kind"), "off");
+    }
+}
+
+#[tokio::test]
+async fn a_gauge_the_cdr_does_not_export_leaves_the_endpoint_on() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(
+        &viewer,
+        "/management/metrics/db_pool_connections",
+        200,
+        "management-metric-pool.json",
+    )
+    .await;
+    let page = viewer
+        .app
+        .get("/server/activity")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .has_count("off", 0)
+        .equals("pools.state", "read")
+        .equals("memory.failure.kind", "off");
 }

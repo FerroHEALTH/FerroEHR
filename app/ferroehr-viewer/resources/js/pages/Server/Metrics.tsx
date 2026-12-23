@@ -22,6 +22,7 @@ import { Head } from '@inertiajs/react';
 import { ActivityIcon } from 'lucide-react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { ManagementOff } from '@/components/ManagementOff';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
@@ -37,7 +38,12 @@ type ServerMetrics = {
 };
 
 /** The page's props (`handlers::server::metrics`). */
-type Props = { metrics: Part<ServerMetrics>; prometheus: string | null };
+type Props = {
+    /** The management endpoints the CDR has switched off, by their setting. */
+    off: string[];
+    metrics: Part<ServerMetrics>;
+    prometheus: string | null;
+};
 
 /** A duration in seconds, in milliseconds as the canvas writes it. */
 function useMillis() {
@@ -144,7 +150,7 @@ function Traffic({ traffic }: Readonly<{ traffic: NonNullable<ServerMetrics['tra
  * counts since it started, and every gauge it exports, with a link to the Prometheus endpoint that a
  * metrics stack scrapes for the series over time.
  */
-export default function Metrics({ metrics, prometheus }: Readonly<Props>) {
+export default function Metrics({ off, metrics, prometheus }: Readonly<Props>) {
     const t = useViewerMessages().serverMetrics;
     const { number } = useFormat();
     return (
@@ -168,8 +174,11 @@ export default function Metrics({ metrics, prometheus }: Readonly<Props>) {
                         ) : undefined
                     }
                 />
+                <ManagementOff endpoints={off} />
                 {metrics.state === 'failed' ? (
-                    <FailureNote failure={metrics.failure} />
+                    metrics.failure.kind === 'off' ? null : (
+                        <FailureNote failure={metrics.failure} />
+                    )
                 ) : (
                     <>
                         {metrics.value.traffic ? (

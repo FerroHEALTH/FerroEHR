@@ -106,6 +106,7 @@ them.
 A management surface that is off, or that refuses your account, leaves the
 count out. A CDR of the `production` profile raises no band. The hosted
 sandbox and the quickstart run as `sandbox`.
+The viewer uses an answer for one minute before it asks again.
 
 ## Running it
 

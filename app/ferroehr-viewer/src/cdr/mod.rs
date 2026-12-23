@@ -40,6 +40,7 @@ pub mod party_edit;
 pub mod party_name;
 pub mod party_write;
 pub mod patients;
+pub mod posture;
 pub mod purpose;
 pub mod query;
 pub mod record;
@@ -220,6 +221,8 @@ pub enum FailureKind {
     Unreachable,
     /// The CDR answered a body the viewer cannot read.
     Unreadable,
+    /// The CDR has the endpoint switched off, which is a setting and no fault.
+    Off,
 }
 
 impl std::fmt::Display for Failure {
@@ -229,6 +232,7 @@ impl std::fmt::Display for Failure {
             FailureKind::Refused => "refused",
             FailureKind::Unreachable => "unreachable",
             FailureKind::Unreadable => "unreadable",
+            FailureKind::Off => "off",
         };
         match self.status {
             Some(status) => write!(f, "{kind}:{status}"),
@@ -299,6 +303,13 @@ impl CdrError {
         // no node.
         serde_json::from_slice::<Violations>(body.raw())
             .is_ok_and(|found| found.errors.iter().any(|violation| violation.path == path))
+    }
+
+    /// Whether a management endpoint answered that it is off: the CDR mounts
+    /// none its configuration does not open, so a closed one is a `404`.
+    #[must_use]
+    pub fn switched_off(&self) -> bool {
+        self.refused() == Some(StatusCode::NOT_FOUND)
     }
 
     /// The failure a page draws for this error.
@@ -419,6 +430,7 @@ pub struct Cdr {
     extensions: Url,
     fhir: Url,
     management: Url,
+    postures: posture::Postures,
     purposes: purpose::Purposes,
 }
 
@@ -455,6 +467,7 @@ impl Cdr {
             extensions,
             fhir,
             management: settings.management.clone(),
+            postures: posture::Postures::default(),
             purposes: purpose::Purposes::new(settings.purpose_of_use.clone()),
         })
     }

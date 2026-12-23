@@ -20,12 +20,15 @@ import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { ManagementOff } from '@/components/ManagementOff';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
 /** The page's props (`handlers::server::activity`). */
 type Props = {
+    /** The management endpoints the CDR has switched off, by their setting. */
+    off: string[];
     inFlight: Part<number>;
     pools: Part<DatabasePool[]>;
     tasks: Part<number>;
@@ -37,7 +40,7 @@ type Props = {
 /** One database pool's connections (`views::activity::Pool`). */
 type DatabasePool = { name: string; inUse: number; idle: number };
 
-/** One figure: its label, its value or the refusal of its read, and a caption. */
+/** One figure: its label, its value or the refusal of its read, and a caption; a dash where the CDR exports no such gauge. */
 function Figure<T>({
     label,
     part,
@@ -50,6 +53,8 @@ function Figure<T>({
                 <CardDescription>{label}</CardDescription>
                 {part.state === 'read' ? (
                     <p className="text-2xl leading-normal font-medium tabular-nums">{value(part.value)}</p>
+                ) : part.failure.kind === 'off' ? (
+                    <p className="text-muted-foreground text-2xl leading-normal">–</p>
                 ) : (
                     <FailureNote failure={part.failure} />
                 )}
@@ -74,32 +79,35 @@ export default function Activity(props: Readonly<Props>) {
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <PageHeader title={t.title} description={t.line} />
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <Figure label={t.inFlight} part={props.inFlight} value={number} />
-                    <Figure
-                        label={t.connections}
-                        part={pools}
-                        value={(read) => number(sum(read, (pool) => pool.inUse))}
-                        caption={
-                            pools.state === 'read'
-                                ? t.ofTotal(number(sum(pools.value, (pool) => pool.inUse + pool.idle)))
-                                : undefined
-                        }
-                    />
-                    <Figure
-                        label={t.tasks}
-                        part={props.tasks}
-                        value={number}
-                        caption={
-                            <>
-                                {props.queue.state === 'read' ? t.queue(number(props.queue.value)) : null}
-                                {props.queue.state === 'read' && props.workers.state === 'read' ? ' · ' : null}
-                                {props.workers.state === 'read' ? t.workers(number(props.workers.value)) : null}
-                            </>
-                        }
-                    />
-                    <Figure label={t.memory} part={props.memory} value={bytes} />
-                </div>
+                <ManagementOff endpoints={props.off} />
+                {props.off.length > 0 ? null : (
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                        <Figure label={t.inFlight} part={props.inFlight} value={number} />
+                        <Figure
+                            label={t.connections}
+                            part={pools}
+                            value={(read) => number(sum(read, (pool) => pool.inUse))}
+                            caption={
+                                pools.state === 'read'
+                                    ? t.ofTotal(number(sum(pools.value, (pool) => pool.inUse + pool.idle)))
+                                    : undefined
+                            }
+                        />
+                        <Figure
+                            label={t.tasks}
+                            part={props.tasks}
+                            value={number}
+                            caption={
+                                <>
+                                    {props.queue.state === 'read' ? t.queue(number(props.queue.value)) : null}
+                                    {props.queue.state === 'read' && props.workers.state === 'read' ? ' · ' : null}
+                                    {props.workers.state === 'read' ? t.workers(number(props.workers.value)) : null}
+                                </>
+                            }
+                        />
+                        <Figure label={t.memory} part={props.memory} value={bytes} />
+                    </div>
+                )}
                 {pools.state === 'read' && pools.value.length > 0 ? (
                     <Card>
                         <CardHeader>

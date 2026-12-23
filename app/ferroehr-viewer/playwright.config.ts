@@ -70,6 +70,18 @@ export default defineConfig({
             env: viewer(8000, 'tests/e2e/viewer.toml'),
         },
         {
+            // The same viewer over a CDR that has its management endpoints switched off: the stub
+            // answers nothing below this address, as a CDR does for an endpoint it does not mount.
+            command: 'cargo run --locked -p ferroehr-viewer',
+            url: 'http://127.0.0.1:8020/up',
+            timeout: 600_000,
+            reuseExistingServer: false,
+            env: {
+                ...viewer(8020, 'tests/e2e/viewer.toml'),
+                FERROEHR_VIEWER__CDR__MANAGEMENT_BASE_URL: 'http://127.0.0.1:18080/closed/',
+            },
+        },
+        {
             // The hosted sandbox's own file, for its sign-in page alone: no test signs in here, so
             // nothing calls the public CDR the file names.
             command: 'cargo run --locked -p ferroehr-viewer',

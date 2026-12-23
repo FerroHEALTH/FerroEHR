@@ -21,6 +21,7 @@ import { FileJsonIcon } from 'lucide-react';
 
 import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
+import { ManagementOff } from '@/components/ManagementOff';
 import { useViewerMessages } from '@/lang';
 import type { ServerBuild } from '@/lib/server';
 import type { FrameProps } from '@/types/global';
@@ -45,7 +46,13 @@ type SmartDiscovery = {
 };
 
 /** The page's props (`handlers::server::api`). */
-type Props = { bases: ServerBases; build: Part<ServerBuild>; smart: Part<SmartDiscovery> };
+type Props = {
+    /** The management endpoints the CDR has switched off, by their setting. */
+    off: string[];
+    bases: ServerBases;
+    build: Part<ServerBuild>;
+    smart: Part<SmartDiscovery>;
+};
 
 /** A list of short codes, each as a badge. */
 function Codes({ codes }: Readonly<{ codes: string[] }>) {
@@ -68,7 +75,7 @@ function Codes({ codes }: Readonly<{ codes: string[] }>) {
  * The API and SMART page: the interfaces the CDR serves with the releases its build names and the base
  * paths the viewer reaches them at, and the SMART discovery document clients sign in by.
  */
-export default function Api({ bases, build, smart }: Readonly<Props>) {
+export default function Api({ off, bases, build, smart }: Readonly<Props>) {
     const t = useViewerMessages().serverApi;
     const spec = build.state === 'read' ? build.value.spec : null;
     const interfaces: [string, string | null, string][] = [
@@ -99,12 +106,15 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
                         ) : undefined
                     }
                 />
+                <ManagementOff endpoints={off} />
                 <Card>
                     <CardHeader>
                         <CardTitle>{t.interfaces}</CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-3">
-                        {build.state === 'failed' ? <FailureNote failure={build.failure} /> : null}
+                        {build.state === 'failed' && build.failure.kind !== 'off' ? (
+                            <FailureNote failure={build.failure} />
+                        ) : null}
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -135,7 +145,11 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
                     </CardHeader>
                     <CardContent>
                         {smart.state === 'failed' ? (
-                            <FailureNote failure={smart.failure} />
+                            smart.failure.kind === 'off' ? (
+                                <p className="text-muted-foreground text-sm">{t.smartOff}</p>
+                            ) : (
+                                <FailureNote failure={smart.failure} />
+                            )
                         ) : (
                             <dl>
                                 <Fact term={t.issuer}>

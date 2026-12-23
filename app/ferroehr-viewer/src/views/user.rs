@@ -13,6 +13,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::cdr::Credential;
+use crate::cdr::posture::Whose;
 
 /// How the user signed in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -62,6 +63,18 @@ pub fn credential(held: &Held) -> Option<Credential> {
         }),
         Held::TokenExpired | Held::Ended | Held::Absent => None,
     }
+}
+
+/// Whose session `held` is, `None` for one that is not live or names nobody.
+#[must_use]
+pub fn whose(held: &Held) -> Option<Whose> {
+    let Held::SignedIn(session) = held else {
+        return None;
+    };
+    Some(Whose {
+        subject: session.subject().or_else(|| session.operator())?.to_owned(),
+        since: session.signed_in_at(),
+    })
 }
 
 /// The signed-in user's credential with what they declare, which every

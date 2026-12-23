@@ -95,3 +95,45 @@ async fn a_production_cdr_raises_no_band_and_is_not_asked_for_its_full_status() 
             .equals("cdr.sandbox", Option::<u8>::None);
     }
 }
+
+/// How often `viewer` asked the CDR for its full status.
+async fn asked(viewer: &Viewer) -> usize {
+    viewer
+        .cdr
+        .received_requests()
+        .await
+        .expect("the requests")
+        .iter()
+        .filter(|request| request.url.path() == FULL_STATUS)
+        .count()
+}
+
+#[tokio::test]
+async fn a_full_status_that_is_off_is_asked_once_for_every_session() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    for _ in 0..2 {
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        for page in ["/", "/help", "/preferences"] {
+            let answer = viewer.app.get(page).cookie(SESSION_COOKIE, &session).await;
+            answer.assert_ok();
+            answer
+                .assert_inertia()
+                .equals("cdr.sandbox.open", Option::<usize>::None);
+        }
+    }
+    assert_eq!(1, asked(&viewer).await);
+}
+
+#[tokio::test]
+async fn a_count_is_read_once_for_a_session() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    serve_full_status(&viewer).await;
+    for page in ["/", "/help", "/preferences"] {
+        let answer = viewer.app.get(page).cookie(SESSION_COOKIE, &session).await;
+        answer.assert_inertia().equals("cdr.sandbox.open", 2);
+    }
+    assert_eq!(1, asked(&viewer).await);
+}

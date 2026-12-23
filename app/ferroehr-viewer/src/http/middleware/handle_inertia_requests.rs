@@ -9,13 +9,14 @@ use ferrohealth_session::sessions::Sessions;
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 
+use crate::cdr::posture::Whose;
 use crate::cdr::{Cdr, Credential, Profile};
 use crate::config::Site;
 use crate::http::middleware::readable_record::ehr_of;
 use crate::manufacturer::MANUFACTURER;
 use crate::preferences::{Locale, Preferences};
 use crate::views::justification::Holding;
-use crate::views::user::{User, credential};
+use crate::views::user::{User, credential, whose};
 
 /// The session key of the notice a page shows once, such as an expired form.
 pub const NOTICE: &str = "notice";
@@ -63,14 +64,17 @@ pub struct Sandbox {
 }
 
 impl CdrState {
-    /// The state `cdr` answers to the user holding `credential`; a failure
-    /// is logged once, by its kind and status.
-    pub async fn of(cdr: &Cdr, credential: &Credential) -> Self {
+    /// The state `cdr` answers to the user of `whose` holding `credential`; a
+    /// failure is logged once, by its kind and status.
+    pub async fn of(cdr: &Cdr, whose: Option<Whose>, credential: &Credential) -> Self {
         match cdr.status().await {
             Ok(status) => {
                 let sandbox = match status.deployment.profile {
                     Profile::Sandbox => Some(Sandbox {
-                        open: Self::open(cdr, credential).await,
+                        open: match whose {
+                            Some(whose) => cdr.open_safeguards(whose, credential).await,
+                            None => None,
+                        },
                     }),
                     Profile::Production => None,
                 };
@@ -83,20 +87,6 @@ impl CdrState {
                 let failure = error.failure();
                 tracing::warn!(kind = ?failure.kind, status = ?failure.status, "the CDR's status did not read");
                 Self::Down
-            }
-        }
-    }
-
-    /// The count of open safeguards the full status document names.
-    async fn open(cdr: &Cdr, credential: &Credential) -> Option<usize> {
-        // NOTE: no specification governs this: our own design; a management surface that is
-        // off or refuses the user leaves the count legitimately unknown, and the band says so.
-        match cdr.full_status(credential).await {
-            Ok(full) => Some(full.deployment.gaps.len()),
-            Err(error) => {
-                let failure = error.failure();
-                tracing::debug!(kind = ?failure.kind, status = ?failure.status, "the CDR's full status did not read");
-                None
             }
         }
     }
@@ -123,6 +113,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             _ => None,
         };
         let signed = held.and_then(credential);
+        let whose = held.and_then(whose);
         let locale = Locale::of(request);
         let preferences = Preferences::of(request);
         let site = self.site.clone();
@@ -148,7 +139,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             // NOTE: no specification governs this: our own design; only a page behind a live
             // session reads the CDR's state, so a page without one makes no call to the CDR.
             let state = match signed {
-                Some(credential) => Some(CdrState::of(&cdr, &credential).await),
+                Some(credential) => Some(CdrState::of(&cdr, whose, &credential).await),
                 None => None,
             };
             Ok(props! {

@@ -6,7 +6,7 @@
 //! It serves the full status (`GET {management}status`), the readiness with
 //! each indicator's detail (`GET {management}health`) and the build
 //! (`GET {management}info`). Each endpoint answers `404` until the deployment
-//! opts it in, which the page draws as the refusal it is.
+//! opts it in, which the page draws as a setting and no fault.
 //!
 //! The repository's identity and counts come from the CDR's admin API below
 //! its extensions.
@@ -15,10 +15,10 @@ use std::collections::BTreeMap;
 
 use ferrohealth_health::document::Readiness;
 use http::{Method, StatusCode};
-use openehr_its::rest::client::{ClientError, Request};
+use openehr_its::rest::client::{Client, ClientError, Request};
 use serde::{Deserialize, Serialize};
 
-use crate::cdr::{Cdr, CdrError, Credential, decode};
+use crate::cdr::{Cdr, CdrError, Credential, answered, decode};
 
 /// The licence in force, as the full status names it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -167,6 +167,37 @@ impl Cdr {
                 serde_json::from_slice(body.raw()).map_err(|_unread| CdrError::Shape)
             }
             Err(error) => Err(error),
+        }
+    }
+
+    /// Reads the readiness without any indicator's detail (`GET /health/readiness` on the CDR's
+    /// origin), which the CDR always serves and which takes no credential.
+    ///
+    /// # Errors
+    /// As [`Cdr::readiness`].
+    pub async fn public_readiness(&self) -> Result<Readiness, CdrError> {
+        self.tls.clear(&self.root).await;
+        let health = self
+            .root
+            .join("/health/")
+            .map_err(|_unjoined| CdrError::Call {
+                source: ClientError::BaseUrl {
+                    base: self.root.clone(),
+                },
+            })?;
+        let client = Client::new(self.transport.clone(), health)
+            .map_err(|source| CdrError::Call { source })?;
+        match client
+            .execute(Request::new(Method::GET, String::from("/readiness")))
+            .await
+        {
+            Ok(answer) => decode(&answered(answer, StatusCode::OK)?),
+            Err(ClientError::ServiceFailure { status, body, .. })
+                if status == StatusCode::SERVICE_UNAVAILABLE =>
+            {
+                serde_json::from_slice(body.raw()).map_err(|_unread| CdrError::Shape)
+            }
+            Err(source) => Err(CdrError::Call { source }),
         }
     }
 }
@@ -377,23 +408,34 @@ pub struct Metric {
 }
 
 impl Cdr {
-    /// Reads every metric the management surface exports, each with its
-    /// samples (`GET {management}metrics`, then `metrics/{name}` per name).
+    /// Reads the names of the metrics the management surface exports
+    /// (`GET {management}metrics`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
-    /// of the calls.
-    pub async fn metrics(&self, credential: &Credential) -> Result<Vec<Metric>, CdrError> {
+    /// of the call.
+    pub async fn metric_names(&self, credential: &Credential) -> Result<Vec<String>, CdrError> {
         let request = Request::new(Method::GET, String::from("/metrics"));
         let listed: MetricNames = decode(
             &self
                 .answer(&self.management, request, credential, StatusCode::OK)
                 .await?,
         )?;
-        let reads = listed
-            .names
-            .iter()
-            .map(|name| self.metric(credential, name));
+        Ok(listed.names)
+    }
+
+    /// Reads each metric of `names` with its samples
+    /// (`GET {management}metrics/{name}` per name).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the calls.
+    pub async fn metrics(
+        &self,
+        credential: &Credential,
+        names: &[String],
+    ) -> Result<Vec<Metric>, CdrError> {
+        let reads = names.iter().map(|name| self.metric(credential, name));
         futures::future::try_join_all(reads).await
     }
 

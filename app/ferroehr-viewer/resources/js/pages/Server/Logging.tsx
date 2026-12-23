@@ -25,6 +25,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { RotateCcwIcon } from 'lucide-react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { ManagementOff } from '@/components/ManagementOff';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { directives } from '@/lib/logging';
@@ -35,7 +36,11 @@ import type { Part } from '@/types/view';
 type Loggers = { filter: string; boot: string };
 
 /** The page's props (`handlers::logging::show`). */
-type Props = { loggers: Part<Loggers> };
+type Props = {
+    /** The management endpoints the CDR has switched off, by their setting. */
+    off: string[];
+    loggers: Part<Loggers>;
+};
 
 /** The filter in force, one row per module, each marked configured or changed against the boot filter. */
 function Levels({ loggers }: Readonly<{ loggers: Loggers }>) {
@@ -119,7 +124,7 @@ function FilterForm({ filter }: Readonly<{ filter: string }>) {
  * The logging page: the level the CDR logs at per module, marked against the filter it started with, a
  * field that replaces the filter and Reset to configured. The log lines go to the operator's log stack.
  */
-export default function Logging({ loggers }: Readonly<Props>) {
+export default function Logging({ off, loggers }: Readonly<Props>) {
     const t = useViewerMessages().serverLogging;
     const errors = usePage().props.errors as Partial<Record<string, string>>;
     return (
@@ -128,8 +133,11 @@ export default function Logging({ loggers }: Readonly<Props>) {
             <div className="flex flex-col gap-6">
                 <PageHeader title={t.title} description={t.line} />
                 {errors.cdr ? <RefusalAlert code={errors.cdr} /> : null}
+                <ManagementOff endpoints={off} />
                 {loggers.state === 'failed' ? (
-                    <FailureNote failure={loggers.failure} />
+                    loggers.failure.kind === 'off' ? null : (
+                        <FailureNote failure={loggers.failure} />
+                    )
                 ) : (
                     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
                         <Card>

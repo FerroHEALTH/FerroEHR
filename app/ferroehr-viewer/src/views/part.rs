@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 
-use crate::cdr::{CdrError, Failure};
+use crate::cdr::{CdrError, Failure, FailureKind};
 
 /// One part of a page, read on its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -40,5 +40,37 @@ impl<T> Part<T> {
                 Self::Failed { failure }
             }
         }
+    }
+
+    /// The part of a read of the CDR's management surface, as [`Part::of`];
+    /// an endpoint the CDR has switched off is that, and no fault to log.
+    pub fn managed<U>(
+        what: &'static str,
+        result: Result<U, CdrError>,
+        view: impl FnOnce(U) -> T,
+    ) -> Self {
+        match result {
+            Err(error) if error.switched_off() => Self::Failed {
+                failure: Failure {
+                    kind: FailureKind::Off,
+                    ..error.failure()
+                },
+            },
+            result => Self::of(what, result, view),
+        }
+    }
+
+    /// Whether the CDR has the part's endpoint switched off.
+    #[must_use]
+    pub const fn is_off(&self) -> bool {
+        matches!(
+            self,
+            Self::Failed {
+                failure: Failure {
+                    kind: FailureKind::Off,
+                    ..
+                }
+            }
+        )
     }
 }

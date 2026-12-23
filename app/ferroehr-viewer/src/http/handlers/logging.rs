@@ -12,6 +12,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::cdr::{Cdr, CdrError};
+use crate::http::handlers::server::off;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
 use crate::views::user::Signed;
@@ -36,9 +37,10 @@ pub struct FilterInput {
 /// The logging page.
 pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
     let loggers = cdr.loggers(&credential).await;
+    let loggers = Part::managed("log filter", loggers, std::convert::identity);
     inertia::render(
         "Server/Logging",
-        props! { loggers => Part::of("log filter", loggers, std::convert::identity) },
+        props! { off => off([("loggers", loggers.is_off())]), loggers => loggers },
     )
 }
 

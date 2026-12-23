@@ -3,8 +3,23 @@
 The Server pages, under **Console** in the sidebar, show the CDR as its
 management surface reports it. That surface is the CDR's own extension, and
 each endpoint answers only when the deployment opts it in and the caller holds
-the ADMIN role. A page part whose endpoint the CDR refuses shows the refusal
-with its status while the rest still show.
+the ADMIN role. The CDR leaves them all off until you open them. Each page then
+says which of its endpoints is off, with the lines of `ferroehr.toml` that open
+it, and shows what it can read without them:
+
+```toml
+[management]
+enabled = true
+
+[management.endpoints]
+status = "admin_only"
+health = "admin_only"
+```
+
+With `health` off, the pages read the public `GET /health/readiness`, which
+names each check and its state without the detail. A page part whose endpoint
+refuses your account shows the refusal with its status while the rest still
+show.
 
 ## Overview
 
