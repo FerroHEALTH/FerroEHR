@@ -121,9 +121,9 @@ test.describe('another CDR account', () => {
         const answer = await page.goto('/access-log');
         expect(answer?.status()).toBe(403);
         await expect(page.getByRole('heading', { name: 'You do not have access to this page' })).toBeVisible();
-        await expect(
-            page.getByText('This page needs the role Records administrator. Your roles: CLINICIAN.'),
-        ).toBeVisible();
+        await expect(page.getByText('Role needed')).toBeVisible();
+        await expect(page.getByText('Records administrator')).toBeVisible();
+        await expect(page.getByText('CLINICIAN')).toBeVisible();
         await expect(page.getByRole('link', { name: 'Get help' })).toHaveAttribute('href', '/help');
         await capture(page, 'no-access');
     });

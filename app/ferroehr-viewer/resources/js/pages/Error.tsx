@@ -1,13 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { ForbiddenPage, NotFoundPage, UnavailablePage } from '@ferrohealth/ui';
+import { DefinitionList, ForbiddenPage, NotFoundPage, UnavailablePage } from '@ferrohealth/ui';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { ViewerLayout } from '@/layouts/ViewerLayout';
 import { useViewerMessages } from '@/lang';
-import { fill } from '@/lib/format';
 
 /** The role a refused page needs and the user's own, where the CDR names them (`cdr::NeededRole`). */
 type Needed = { role: string; held: string[] };
@@ -28,19 +27,17 @@ export default function Error({
                 <ForbiddenPage
                     {...common}
                     title={t.forbidden}
-                    description={
-                        needed
-                            ? fill(t.neededRole, {
-                                  role: needed.role,
-                                  held:
-                                      needed.held.length === 0
-                                          ? t.noRole
-                                          : fill(t.held, { roles: needed.held.join(', ') }),
-                              })
-                            : t.forbiddenLine
-                    }
+                    description={needed ? t.roleLine : t.forbiddenLine}
                     back={{ label: t.back, href: '/' }}
                 />
+                {needed ? (
+                    <DefinitionList
+                        items={[
+                            { id: 'needed', label: t.roleNeeded, value: needed.role },
+                            { id: 'held', label: t.yourRoles, value: needed.held.join(', ') || t.noRole },
+                        ]}
+                    />
+                ) : null}
                 <Link href="/help" className="text-primary text-sm underline underline-offset-4">
                     {t.help}
                 </Link>
