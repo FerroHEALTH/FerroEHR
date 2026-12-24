@@ -8,7 +8,7 @@
 //! NOTE: no openEHR spec governs migration mechanics or database roles — our
 //! own design/extension.
 
-use crate::fixtures::{throwaway_password, with_role};
+use crate::fixtures::{migration_files, throwaway_password, with_role};
 use ferroehr::config::deployment::DeploymentProfile;
 use ferroehr::db::domain::{Domain, DomainDsn};
 use ferroehr::db::{DbConfig, DbError, MigrationMode};
@@ -127,7 +127,11 @@ async fn a_party_domain_in_its_own_database_is_prepared_and_verified() {
         .fetch_one(&pools.party)
         .await
         .expect("the party pool reads its own domain in the second database");
-    assert_eq!(applied, 24, "the party set is applied whole");
+    assert_eq!(
+        applied,
+        migration_files("party"),
+        "the party set is applied whole"
+    );
     pools.close().await;
 
     let inventory = ferroehr::db::erase_inventory(&with_party(&applying, &storage))

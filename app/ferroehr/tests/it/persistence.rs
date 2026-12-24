@@ -78,10 +78,13 @@ async fn migrations_apply_cleanly_and_idempotently() {
     // The v6.0.0 baseline is one file per subject and later files follow it,
     // numbered per domain with no gaps, so `_sqlx_migrations` reads as the
     // set's table of contents.
-    assert_eq!(applied("ext").await, 5);
-    assert_eq!(applied("clinical").await, 22);
-    assert_eq!(applied("party").await, 25);
-    assert_eq!(applied("audit").await, 20);
+    for domain in ["ext", "clinical", "party", "audit"] {
+        assert_eq!(
+            applied(domain).await,
+            crate::fixtures::migration_files(domain),
+            "the {domain} set is applied whole"
+        );
+    }
 
     let tables = |schema: &'static str| {
         let pool = pool.clone();
