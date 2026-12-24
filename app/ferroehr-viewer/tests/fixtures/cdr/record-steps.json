@@ -1,0 +1,11 @@
+{
+  "columns": [
+    { "name": "#0", "path": "a/instruction_details/instruction_id/id/value" },
+    { "name": "#1", "path": "a/instruction_details/instruction_id/path" },
+    { "name": "#2", "path": "a/time/value" },
+    { "name": "#3", "path": "a/ism_transition/current_state/defining_code/code_string" },
+    { "name": "#4", "path": "a/ism_transition/current_state/value" },
+    { "name": "#5", "path": "a/ism_transition/careflow_step/value" }
+  ],
+  "rows": []
+}

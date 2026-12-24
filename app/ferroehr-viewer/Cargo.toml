@@ -52,7 +52,7 @@ openehr-term = { path = "../../crates/openehr-term" }
 # The sign-in and the session: the code flow with PKCE, the server-side
 # store that keeps every token in this process, and its handlers and layer.
 ferrohealth-session = { workspace = true, features = ["axum"] }
-ferrohealth-smart = { workspace = true, features = ["oidc", "server-tls"] }
+ferrohealth-smart = { workspace = true, features = ["oidc", "openehr-scopes", "server-tls"] }
 # The `[site]`, `[cdr]`, `[sign_in]`, `[oidc]` and `[session]` file the
 # viewer reads, with its `FERROEHR_VIEWER__` overrides and the `_file` rule.
 ferrohealth-config.workspace = true
@@ -71,7 +71,8 @@ jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 futures.workspace = true
 reqwest.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# An exported access log keeps each entry as the CDR wrote it (`raw_value`).
+serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 tracing.workspace = true

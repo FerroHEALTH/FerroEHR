@@ -458,3 +458,50 @@ async fn a_patients_demographic_write_is_refused() {
     )
     .await;
 }
+
+/// The refusal of a committer names what a client sends instead, and each
+/// form it names is accepted where it says: in a body the login alone, or
+/// what the server's own committer states, since `UpdateAudit.yaml` requires
+/// one there; in the header none.
+#[tokio::test]
+async fn the_refusal_of_a_committer_names_forms_the_server_accepts() {
+    let (_db, svc, app) = app().await;
+    professional(&svc, CLINICIAN, "532").await;
+    let credential = token(CLINICIAN, &json!({}));
+    let ehr = ehr(&app, &credential).await;
+    let path = format!("/ehr/{ehr}/contribution");
+    let mut composed = crate::access_evaluator_patient_http::composition();
+    composed["composer"] = placeholder(ISSUER, CLINICIAN);
+    let sent = |committer: &Value| {
+        let body = contribution(&composed, committer, false);
+        with_body("POST", &path, &credential, &body)
+    };
+
+    let other = json!({ "_type": "PARTY_IDENTIFIED", "name": "Someone else" });
+    let (_, body) = answered(&app, sent(&other), StatusCode::FORBIDDEN, "another").await;
+    let refusal: Value = serde_json::from_str(&body).expect("a problem body");
+    let detail = refusal["detail"].as_str().unwrap_or_default();
+    for named in [
+        "a PARTY_IDENTIFIED holding one identifier, the issuer and id of your own login",
+        "a committer that states nothing the server's does not",
+        "The openehr-audit-details header needs none",
+    ] {
+        assert!(detail.contains(named), "{named}: {detail}");
+    }
+
+    let login = placeholder(ISSUER, CLINICIAN);
+    let (_, body) = answered(&app, sent(&login), StatusCode::CREATED, "the login").await;
+    let created: Value = serde_json::from_str(&body).expect("a CONTRIBUTION");
+    let mut ours = created["audit"]["committer"].clone();
+    ours.as_object_mut()
+        .expect("the server's committer")
+        .shift_remove("external_ref");
+    answered(&app, sent(&ours), StatusCode::CREATED, "the server's own").await;
+    let direct = with_body(
+        "POST",
+        &format!("/ehr/{ehr}/composition"),
+        &credential,
+        &composed,
+    );
+    answered(&app, direct, StatusCode::CREATED, "no committer").await;
+}

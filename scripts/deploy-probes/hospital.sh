@@ -96,10 +96,6 @@ services:
     environment:
       # The access policy requires a purpose of use for every access.
       FERROEHR_VIEWER__CDR__PURPOSE_OF_USE: TREAT
-      # What an administrator does in the viewer: the ADMIN API and the archetypes.
-      # FerroSMART grants each only to a role that holds it (hs_config).
-      FERROEHR_VIEWER__OIDC__SCOPES__4: user/template-*.cruds
-      FERROEHR_VIEWER__OIDC__SCOPES__5: __ferroehr.platform
       FERROEHR_VIEWER__LAUNCH__RESOURCE: $HS_BASE
       FERROEHR_VIEWER__LAUNCH__APP__0__NAME: Hospital app
       FERROEHR_VIEWER__LAUNCH__APP__0__CLIENT_ID: $HS_APP
@@ -623,9 +619,9 @@ h_ehr() {
 
 # The example composition of the template `template`, as the server makes it.
 h_example() {
-  local template="$1"
+  local template="$1" level="${2:-required}"
   curl -s -u "$BASIC" -H 'Accept: application/json' \
-    "$H1$HB/definition/template/adl1.4/$(jq -rn --arg t "$template" '$t|@uri')/example"
+    "$H1$HB/definition/template/adl1.4/$(jq -rn --arg t "$template" '$t|@uri')/example?detail_level=$level"
 }
 
 # The placeholder composer naming the professional `who` (`p:<user>`) by the
@@ -1196,6 +1192,8 @@ probes_hospital() {
   hospital_ehr_launch
   hospital_viewer_records
   hospital_viewer_values
+  hospital_viewer_entries
+  hospital_viewer_times
   hospital_viewer_extensions
   hospital_log
   hospital_pixm
@@ -1825,7 +1823,7 @@ hospital_viewer_records() {
 h_commit_values() {
   local name="$1" ehr="$2" body="$3"
   h_call 1 p:carla POST "/ehr/$ehr/composition" "$(h_composed p:carla "$body")" TREAT
-  h_assert_code 201 "the composition $name: $(jq -c '[.message, .validationErrors] | tostring[0:300]' <<<"$H_BODY" 2>/dev/null)"
+  h_assert_code 201 "the composition $name: $(jq -c '[.message, .detail, .validationErrors] | tostring[0:300]' <<<"$H_BODY" 2>/dev/null)"
   hv_set "$name" "$(h_version)"
 }
 
@@ -1836,6 +1834,147 @@ h_viewer_result() {
   local name="$1"
   jq -r --arg n "$name" '.props.results.value[] | select(.name == $n) | "\(.bound) \(.value | if . then tonumber + 0 else . end) \(.units) \(.text) \(.precision)"' \
     <<<"$H_BODY" 2>/dev/null
+}
+
+# A recorded time in each form openEHR takes (#8217, BASE foundation_types
+# Iso8601_date_time): a month alone, an hour without its minutes, a decimal
+# comma and an offset in the compact form. The CDR stores and orders them, and the
+# results page opens with each as it was recorded.
+hospital_viewer_times() {
+  probe "P-HOSP-VIEWER-TIMES" "$PROBE_WORKING" "server" "#8217" \
+    "the CDR orders partial times and unusual forms of a time, and the viewer's results page opens with them"
+  local ehr lab time at=0 times newest
+  # Newest first, a partial time by its lowest moment.
+  times=("2026-12-18T10" "2026-12-17T10:42:00,5+01:00" "2026-12-16T10:42:00+0100" "2026-05")
+  newest="${times[*]}"
+  ehr="$(hv ehr_objecting)"
+  h_call 1 admin POST /definition/template/adl1.4 @crates/openehr-its/tests/fixtures/sdk/laborbefund.opt "" application/xml
+  [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template Laborbefund"
+  lab="$(h_example Laborbefund | jq -c '
+    .content[].data.events[].data.items |= [.[]
+      | if .archetype_node_id == "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1" then .items |= map(
+          if .archetype_node_id == "at0024" then .value = {_type:"DV_TEXT",value:"Synthetic time"}
+          elif .archetype_node_id == "at0001" then del(.null_flavour) | .value = {_type:"DV_QUANTITY",magnitude:5,units:"mg/L"}
+          else . end)
+        else . end]')"
+  for time in "${times[@]}"; do
+    at=$((at + 1))
+    h_commit_values "c_time_$at" "$ehr" "$(jq -c --arg t "$time" '.content[].data.events[].time.value = $t' <<<"$lab")"
+  done
+
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr/results"
+  assert_eq "200 Record/Results" "$H_CODE $(h_viewer_prop .component)" "the results page"
+  assert_eq "$newest" "$(h_viewer_prop '[.props.results.value[] | select(.name == "Synthetic time") | .time] | join(" ")')" \
+    "the times as they were recorded, newest first"
+  echo "      the CDR orders a month, an hour, a decimal comma and a compact offset, and the page opens with them"
+  h_viewer_leave
+  probe_done
+}
+
+# Whose an entry is and what its value and its state mean (#8192, RM 1.2.0
+# ENTRY.subject, INTERVAL_EVENT.math_function and ACTION.ism_transition): a
+# foetus's pulse and a mean over a day never stand as the patient's reading,
+# and an order whose action was cancelled is no current one.
+hospital_viewer_entries() {
+  probe "P-HOSP-VIEWER-ENTRIES" "$PROBE_WORKING" "server" "#8192" \
+    "the viewer tells an entry about a foetus, a mean over a day and a cancelled order from the patient's own"
+  local ehr pulse order action named code state ago
+  ehr="$(hv ehr_objecting)"
+  h_call 1 admin POST /definition/template/adl1.4 @corpus/templates/ckm/vital-signs.opt "" application/xml
+  [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the vital signs template"
+  # Both templates are FerroEHR's own test templates, no published ones: no
+  # template of the corpus holds medication_order.v3, so they are derived here
+  # from the minimal instruction and action, with the nodes the viewer reads.
+  sed -e 's/INSTRUCTION\.minimal\.v1/INSTRUCTION.medication_order.v3/' -e 's/minimal_instruction\.en\.v1/ferroehr_probe_medication_order.v1/' \
+    -e 's/DV_DURATION/DV_TEXT/; s/>DURATION</>STRING</; s/C_DURATION/C_STRING/; s/>PTM</>.*</; s/at0003/at0070/' \
+    corpus/fixtures/opt/valid/minimal_instruction.opt > "$PROBE_TMP/order.opt"
+  sed -e 's/minimal_action\.en\.v1/ferroehr_probe_cancelled_action.v1/' -e 's#<code_list>526</code_list>#<code_list>528</code_list><code_list>530</code_list><code_list>245</code_list>#' \
+    corpus/templates/minimal_action.opt > "$PROBE_TMP/action.opt"
+  for named in order action; do
+    h_call 1 admin POST /definition/template/adl1.4 "@$PROBE_TMP/$named.opt" "" application/xml
+    [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template of the $named"
+  done
+
+  pulse="$(curl -s -u "$BASIC" -H 'Accept: application/json' \
+    "$H1$HB/definition/template/adl1.4/Vital%20signs/example?detail_level=medium" | jq -c '
+      .content |= map(select(.archetype_node_id == "openEHR-EHR-OBSERVATION.pulse.v2"))
+      | .content |= .[0:1] | .content[0].data.events |= .[0:1]
+      | (.content[0].data.events[0].data.items[] | select(.archetype_node_id == "at0004") | .value)
+        = {_type:"DV_QUANTITY",magnitude:72,units:"/min"}')"
+  h_commit_values c_entry_own "$ehr" "$(jq -c '.content[0].data.events[0] |= (._type = "POINT_EVENT"
+    | del(.math_function, .width, .sample_count) | .time.value = (now - 180 | todate))' <<<"$pulse")"
+  h_commit_values c_entry_mean "$ehr" "$(jq -c '.content[0].data.events[0] |= (._type = "INTERVAL_EVENT"
+    | .time.value = (now - 120 | todate) | .width = {_type:"DV_DURATION",value:"PT24H"}
+    | .math_function = {_type:"DV_CODED_TEXT",value:"mean",
+        defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:"146"}}
+    | (.data.items[] | select(.archetype_node_id == "at0004") | .value.magnitude) = 90)' <<<"$pulse")"
+  h_commit_values c_entry_foetus "$ehr" "$(jq -c '.content[0].subject = {_type:"PARTY_RELATED",name:"Foetus 1",
+      relationship:{_type:"DV_CODED_TEXT",value:"foetus",
+        defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:"3"}}}
+    | .content[0].data.events[0] |= (._type = "POINT_EVENT" | del(.math_function, .width, .sample_count)
+      | .time.value = (now - 60 | todate)
+      | (.data.items[] | select(.archetype_node_id == "at0004") | .value.magnitude) = 140)' <<<"$pulse")"
+
+  # A required example leaves out what the template makes optional.
+  order="$(h_example "ferroehr_probe_medication_order.v1" medium)"
+  for named in kept cancelled resumed; do
+    h_commit_values "c_order_$named" "$ehr" "$(jq -c --arg n "Synthetic $named" \
+      '(.. | objects | select(.archetype_node_id? == "at0002") | .items) = [{_type:"ELEMENT",
+        archetype_node_id:"at0070",name:{_type:"DV_TEXT",value:"Medication item"},value:{_type:"DV_TEXT",value:$n}}]' <<<"$order")"
+  done
+  action="$(h_example ferroehr_probe_cancelled_action.v1 medium)"
+  # The resumed order was suspended, and the step that sets it going again
+  # names its state and no transition (RM 1.2.0 ISM_TRANSITION.transition, 0..1).
+  while read -r named order code state ago <&3; do
+    h_commit_values "c_action_$named" "$ehr" "$(jq -c --arg id "$(hv "c_order_$order")" --arg code "$code" \
+      --arg state "$state" --argjson ago "$ago" '
+    .content |= .[0:1] | del(.content[0].description.items) | .content[0].time.value = (now - $ago | todate)
+    | .content[0].ism_transition = {_type:"ISM_TRANSITION",
+        current_state:{_type:"DV_CODED_TEXT",value:$state,
+          defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:$code}},
+        careflow_step:{_type:"DV_CODED_TEXT",value:"Planned",
+          defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"local"},code_string:"at0003"}}}
+    | .content[0].instruction_details = {_type:"INSTRUCTION_DETAILS",activity_id:"activities[at0001]",
+        instruction_id:{_type:"LOCATABLE_REF",namespace:"local",type:"INSTRUCTION",
+          id:{_type:"OBJECT_VERSION_ID",value:$id},
+          path:"/content[openEHR-EHR-INSTRUCTION.medication_order.v3]"}}' <<<"$action")"
+  done 3<<'STEPS'
+suspended resumed 530 suspended 50
+active resumed 245 active 40
+cancelled cancelled 528 cancelled 30
+STEPS
+
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr"
+  assert_eq "200 Record/Summary" "$H_CODE $(h_viewer_prop .component)" "the summary"
+  assert_eq "72 null" "$(h_viewer_prop '.props.summary.vitals.value[] | select(.vital == "pulse")
+    | "\(.value | tonumber + 0) \(.summarised)"')" "the patient's own latest pulse"
+  h_viewer_page "/patients/$ehr/medication"
+  assert_eq "200 Record/Medication" "$H_CODE $(h_viewer_prop .component)" "the medication page"
+  assert_eq "528" "$(h_viewer_prop '.props.orders.value[] | select(.medication == "Synthetic cancelled") | .state.code')" \
+    "the state of the cancelled order"
+  assert_eq "none" "$(h_viewer_prop '.props.orders.value[] | select(.medication == "Synthetic kept") | .state // "none"')" \
+    "the state of the order no action ended"
+  assert_eq "245" "$(h_viewer_prop '.props.orders.value[] | select(.medication == "Synthetic resumed") | .state.code')" \
+    "the state of the order that was suspended and goes on"
+  h_viewer_page "/patients/$ehr/compositions/$(hv c_entry_foetus)"
+  assert_eq "foetus" "$(h_viewer_prop '.props.composition.value.document | fromjson | .content[0].subject.relationship.value')" \
+    "the subject the reading view reads"
+  h_viewer_page "/patients/$ehr/compositions/$(hv c_entry_mean)"
+  assert_eq "146 PT24H" "$(h_viewer_prop '.props.composition.value.document | fromjson | .content[0].data.events[0]
+    | "\(.math_function.defining_code.code_string) \(.width.value)"')" "the function and the width the reading view reads"
+  echo "      the summary keeps the patient's own pulse, and the cancelled order carries its state"
+  h_viewer_leave
+  probe_done
 }
 
 # The recorded values on the viewer's record pages (#8171): a result below its

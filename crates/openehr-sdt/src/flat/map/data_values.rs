@@ -123,10 +123,13 @@ fn attach_ordered_internal(
     node: &SimNode,
 ) -> Result<(), FlatError> {
     if let Some(child) = single(node, "_normal_range") {
-        map.put("normal_range", o(build_interval(child, base)?))?;
+        map.put(
+            "normal_range",
+            o(build_interval(child, base, "_normal_range")?),
+        )?;
     }
     for range in build_indexed(node, "_other_reference_ranges", |n| {
-        build_reference_range(n, base)
+        build_reference_range(n, base, "_other_reference_ranges")
     })? {
         map.push_obj("other_reference_ranges", range)?;
     }
@@ -249,7 +252,7 @@ fn build_core(
         }
         "DV_MULTIMEDIA" => build_multimedia(node),
         "DV_PARSABLE" => build_parsable(node),
-        "DV_INTERVAL" => build_interval(node, &interval_limit(rm_type)).map(Some),
+        "DV_INTERVAL" => build_interval(node, &interval_limit(rm_type), "").map(Some),
         _ => from_bare(node, base, "value"),
     }
 }
@@ -426,6 +429,33 @@ fn build_proportion(node: &SimNode) -> Result<Option<Obj>, FlatError> {
     Ok(Some(o))
 }
 
+/// The suffix of the number an ordinal or scale value of class `base` lacks:
+/// `node` names it by its `|code` alone, and neither the document nor the
+/// template says which number the code stands for (master05 §DV_ORDINAL, "may
+/// be left out if symbol is defined in template"). `None` for any other class
+/// and for a node that holds the parts of another one.
+pub(super) fn missing_number(
+    node: &SimNode,
+    base: &str,
+    wt: Option<&WebTemplateNode>,
+) -> Option<&'static str> {
+    let suffix = match base {
+        "DV_ORDINAL" => "ordinal",
+        "DV_SCALE" => "scale",
+        _ => return None,
+    };
+    let (_, code) = code_attr(node)?;
+    let known = wt_coded_value(wt, code).is_some_and(|cv| {
+        if base == "DV_SCALE" {
+            cv.scale.is_some()
+        } else {
+            cv.ordinal.is_some()
+        }
+    });
+    (!known && attr(node, suffix).is_none() && infer_type(node) == Some("DV_CODED_TEXT"))
+        .then_some(suffix)
+}
+
 /// master05 §§DV_ORDINAL, DV_SCALE. `|value`/`|ordinal`(`|scale`) may be omitted
 /// when the symbol is defined in the template — resolved from the web-template
 /// coded value for `|code`.
@@ -571,12 +601,22 @@ pub(super) fn build_term_mapping(node: &SimNode) -> Result<Obj, FlatError> {
 /// master05 §DV_INTERVAL: `/lower`, `/upper` (of type `t`) + the boundary flags
 /// (defaults: unbounded=false, included=true). `pub(super)` — reused by the
 /// `_normal_range` family in [`super::structures`].
-pub(super) fn build_interval(node: &SimNode, t: &str) -> Result<Obj, FlatError> {
+///
+/// # Errors
+/// [`FlatError::MissingRequiredSuffix`] for an ordinal or scale limit whose
+/// number is not given ([`missing_number`]), its key under `path`.
+pub(super) fn build_interval(node: &SimNode, t: &str, path: &str) -> Result<Obj, FlatError> {
     let mut iv = access::construct("DV_INTERVAL")?;
     for bound in ["lower", "upper"] {
-        if let Some(n) = single(node, bound)
-            && let Some(dv) = build_leaf(n, t, None)?
-        {
+        let Some(n) = single(node, bound) else {
+            continue;
+        };
+        if let Some(suffix) = missing_number(n, t, None) {
+            return Err(FlatError::MissingRequiredSuffix {
+                key: format!("{path}/{bound}|{suffix}"),
+            });
+        }
+        if let Some(dv) = build_leaf(n, t, None)? {
             iv.put(bound, o(dv))?;
         }
     }
@@ -595,7 +635,7 @@ pub(super) fn build_interval(node: &SimNode, t: &str) -> Result<Obj, FlatError> 
 /// master05 §REFERENCE_RANGE: a `range` (DV_INTERVAL`<T>`) + a `meaning` (DV_TEXT,
 /// or DV_CODED_TEXT when coded). `pub(super)` — reused for the
 /// `_other_reference_ranges:i` family in [`super::structures`].
-pub(super) fn build_reference_range(node: &SimNode, t: &str) -> Result<Obj, FlatError> {
+pub(super) fn build_reference_range(node: &SimNode, t: &str, path: &str) -> Result<Obj, FlatError> {
     let meaning = match single(node, "meaning") {
         None => typed::dv_text("")?,
         Some(m) => {
@@ -614,7 +654,7 @@ pub(super) fn build_reference_range(node: &SimNode, t: &str) -> Result<Obj, Flat
         "REFERENCE_RANGE",
         [
             ("meaning", o(meaning)),
-            ("range", o(build_interval(node, t)?)),
+            ("range", o(build_interval(node, t, path)?)),
         ],
     )
 }

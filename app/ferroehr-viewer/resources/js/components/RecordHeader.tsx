@@ -10,9 +10,6 @@ import {
     PageHeader,
     PageTabs,
     StatusBadge,
-    dateWriter,
-    useLocale,
-    utcDay,
 } from '@ferrohealth/ui';
 import { router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
@@ -24,31 +21,20 @@ import { SubjectMask } from '@/components/SubjectMask';
 import { useViewerMessages } from '@/lang';
 import { copyEhrId, recordHref, saveExtract } from '@/lib/ehr';
 import { fill, initials } from '@/lib/format';
+import { ageAt } from '@/lib/recorded';
+import { useRecorded } from '@/lib/use-recorded';
 import { recordTabs, type RecordView } from '@/lib/record-tabs';
 import type { Failure, Part, PatientRow } from '@/types/view';
-
-/** The whole years from the calendar day `birthDate` to the day of the instant `now`, in UTC. */
-function age(birthDate: string, now: string): number {
-    const born = utcDay(birthDate);
-    const today = new Date(now);
-    const years = today.getUTCFullYear() - born.getUTCFullYear();
-    const before =
-        today.getUTCMonth() < born.getUTCMonth() ||
-        (today.getUTCMonth() === born.getUTCMonth() && today.getUTCDate() < born.getUTCDate());
-    return before ? years - 1 : years;
-}
 
 /** The facts every page of a record leads with (`views::patients::Row`). */
 function Facts({ record, now }: Readonly<{ record: PatientRow; now: string }>) {
     const t = useViewerMessages().record;
-    const locale = useLocale();
-    const { preferences } = usePage().props;
-    // A date of birth is a calendar day, so it is written in no time zone of its own.
-    const day = dateWriter(locale, 'UTC', preferences.dateFormat);
+    const { day } = useRecorded();
+    const age = record.birthDate ? ageAt(record.birthDate, now) : null;
     const facts = [
         record.sex,
         record.birthDate
-            ? fill(t.bornAged, { date: day.date(utcDay(record.birthDate)), age: age(record.birthDate, now) })
+            ? fill(age === null ? t.born : t.bornAged, { date: day(record.birthDate), age: age ?? '' })
             : null,
     ].filter((fact): fact is string => fact !== null);
     return (

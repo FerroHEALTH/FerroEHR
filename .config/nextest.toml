@@ -117,3 +117,7 @@ threads-required = "num-test-threads"
 [[profile.ci.overrides]]
 filter = 'package(ferroehr-rest) & binary(it) & (test(=statement_budget::paths::every_hot_path_stays_within_its_budget) | test(=statement_budget::paths::every_hot_path_stays_within_its_wire_budget))'
 success-output = "final"
+
+[[profile.ci.overrides]]
+filter = 'package(ferroehr) & binary(it) & test(=service_aql_subject_is_self::a_cohort_count_reads_the_subject_off_the_entrys_own_row)'
+success-output = "final"
