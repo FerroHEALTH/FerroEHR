@@ -12,8 +12,6 @@
     reason = "integration-test fixture plumbing outside #[test] fns, which the clippy.toml allow-*-in-tests scoping does not reach"
 )]
 
-use std::fmt::Write as _;
-
 use openehr_adl::artefact::ArchetypeRepository;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::create_opt;
@@ -33,36 +31,46 @@ const PUBLISHED: [&str; 3] = ["en", "nl", "pt-br"];
 
 /// A `terminology` section defining `codes` in each of `languages`.
 fn terminology(languages: &[&str], codes: &[&str]) -> String {
-    let mut out = "terminology\n    term_definitions = <\n".to_owned();
-    for language in languages {
-        write!(out, "        [\"{language}\"] = <\n").expect("a string takes text");
-        for code in codes {
-            write!(out, 
-                "            [\"{code}\"] = <text = <\"{code} {language}\">; description = <\"{code} in {language}\">>\n"
-            ).expect("a string takes text");
-        }
-        out.push_str("        >\n");
-    }
-    out + "    >\n"
+    let in_language = |language: &&str| {
+        let terms: String = codes
+            .iter()
+            .map(|code| {
+                let (text, about) = (
+                    format!("{code} {language}"),
+                    format!("{code} in {language}"),
+                );
+                format!("[\"{code}\"] = <text = <\"{text}\">; description = <\"{about}\">>\n")
+            })
+            .collect();
+        format!("[\"{language}\"] = <\n{terms}>\n")
+    };
+    let sections: String = languages.iter().map(in_language).collect();
+    format!("terminology\n    term_definitions = <\n{sections}    >\n")
 }
 
 /// A `language` and `description` section authored in the first of `languages`
 /// and translated to the others.
 fn authored(languages: &[&str]) -> String {
-    let (original, translations) = languages.split_first().expect("one language");
-    let mut out = format!("language\n    original_language = <[ISO_639-1::{original}]>\n");
-    if !translations.is_empty() {
-        out.push_str("    translations = <\n");
-        for language in translations {
-            write!(out, 
-                "        [\"{language}\"] = <\n            language = <[ISO_639-1::{language}]>\n            \
-                 author = <\n                [\"name\"] = <\"Synthetic translator\">\n            >\n        >\n"
-            ).expect("a string takes text");
-        }
-        out.push_str("    >\n");
-    }
-    out + "\ndescription\n    lifecycle_state = <\"unmanaged\">\n    original_author = <\n        \
-           [\"name\"] = <\"Synthetic author\">\n    >\n"
+    let (original, others) = languages.split_first().expect("one language");
+    let translated: String = others
+        .iter()
+        .map(|language| {
+            format!(
+                "[\"{language}\"] = <\nlanguage = <[ISO_639-1::{language}]>\n\
+                 author = <\n[\"name\"] = <\"Synthetic translator\">\n>\n>\n"
+            )
+        })
+        .collect();
+    let translations = if others.is_empty() {
+        String::new()
+    } else {
+        format!("    translations = <\n{translated}    >\n")
+    };
+    format!(
+        "language\n    original_language = <[ISO_639-1::{original}]>\n{translations}\n\
+         description\n    lifecycle_state = <\"unmanaged\">\n    original_author = <\n        \
+         [\"name\"] = <\"Synthetic author\">\n    >\n"
+    )
 }
 
 fn section_archetype() -> String {
