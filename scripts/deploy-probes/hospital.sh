@@ -2093,6 +2093,11 @@ hospital_viewer_cohort() {
   probe "P-HOSP-VIEWER-COHORT" "$PROBE_WORKING" "server" "#8233" \
     "the viewer counts a cohort by every age it names, and says when the CDR withholds a count"
   local lab result
+  if [[ -z "$(hv ehr_young)" || -z "$(hv ehr_old)" ]]; then
+    probe_fail "the patients of hospital_setup, each with an EHR" "P-HOSP-SETUP made none"
+    probe_done
+    return 0
+  fi
   h_call 1 admin POST /definition/template/adl1.4 @crates/openehr-its/tests/fixtures/sdk/laborbefund.opt "" application/xml
   [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the laboratory template"
   lab="$(h_example Laborbefund | jq -c '.content[].data.events[] |= (.time.value = (now - 3600 | todate)
@@ -2150,6 +2155,11 @@ hospital_viewer_build() {
     "the viewer's builder reads two entries of one archetype apart, counts a document once and leaves a donor out"
   local example ehr fixtures=app/ferroehr-viewer/tests/fixtures
   ehr="$(hv ehr_built)"
+  if [[ -z "$ehr" ]]; then
+    probe_fail "the patients of hospital_setup, each with an EHR" "P-HOSP-SETUP made none"
+    probe_done
+    return 0
+  fi
   h_call 1 admin POST /definition/template/adl1.4 "@$fixtures/two-observations.opt" "" application/xml
   [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template with two observations"
   example="$(curl -s -u "$BASIC" -H 'Accept: application/json' \
