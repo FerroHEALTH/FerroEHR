@@ -51,7 +51,7 @@ use crate::storage::access_facts::{self, HeadFacts};
 use crate::system_log::categories::MapSource;
 
 /// One category of the map in force, with what holds its data.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CategoryEntry {
     /// The code system of the category.
     pub system: String,
@@ -68,7 +68,7 @@ pub struct CategoryEntry {
 }
 
 /// The category map in force, beside the templates this store holds.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CategoriesView {
     /// The version of the `audit-categories` register; `0` is the default.
     pub version: i64,

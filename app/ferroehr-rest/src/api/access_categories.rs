@@ -16,6 +16,8 @@
 //! operation governs it.
 
 use axum::response::Response;
+use ferroehr::service::ehr::access_coverage::{CategoriesView, CategoryEntry};
+use ferroehr::system_log::categories::MapSource;
 use http::StatusCode;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -30,6 +32,87 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(access_categories))
 }
 
+/// The category map in force, beside the templates this store holds.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+struct CategoriesInForce {
+    /// The version of the `audit-categories` register; `0` is the default.
+    version: i64,
+    /// Whose entries apply.
+    source: CategorySource,
+    /// Every priority category of EHDS Art. 14(1) and every national one the
+    /// deployment declares, one that holds nothing included.
+    categories: Vec<MappedCategory>,
+    /// The stored templates no entry names, by their id or by their root
+    /// archetype: no category covers their compositions.
+    unmapped_templates: Vec<String>,
+}
+
+/// Whose entries the category map in force holds: the deployment's own
+/// (`declared`), the ones FerroEHR ships (`shipped`), or none (`none`).
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum CategorySource {
+    /// The deployment's own.
+    Declared,
+    /// The ones FerroEHR ships.
+    Shipped,
+    /// None apply.
+    None,
+}
+
+/// One category of data, with what holds its data.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+struct MappedCategory {
+    /// The code system of the category.
+    system: String,
+    /// The code of the category.
+    code: String,
+    /// The templates the map puts in the category, in lower case.
+    templates: Vec<String>,
+    /// The root archetypes the map puts in the category, in lower case, read
+    /// for a composition whose template the map does not name.
+    archetypes: Vec<String>,
+    /// The stored templates whose compositions are of the category.
+    stored_templates: Vec<String>,
+}
+
+impl From<CategoriesView> for CategoriesInForce {
+    fn from(view: CategoriesView) -> Self {
+        Self {
+            version: view.version,
+            source: view.source.into(),
+            categories: view
+                .categories
+                .into_iter()
+                .map(MappedCategory::from)
+                .collect(),
+            unmapped_templates: view.unmapped_templates,
+        }
+    }
+}
+
+impl From<MapSource> for CategorySource {
+    fn from(source: MapSource) -> Self {
+        match source {
+            MapSource::Declared => Self::Declared,
+            MapSource::Shipped => Self::Shipped,
+            MapSource::None => Self::None,
+        }
+    }
+}
+
+impl From<CategoryEntry> for MappedCategory {
+    fn from(entry: CategoryEntry) -> Self {
+        Self {
+            system: entry.system,
+            code: entry.code,
+            templates: entry.templates,
+            archetypes: entry.archetypes,
+            stored_templates: entry.stored_templates,
+        }
+    }
+}
+
 guarded_handler! {
     /// The categories of data in force (`GET /access/categories`).
     ///
@@ -39,31 +122,11 @@ guarded_handler! {
         path = "/access/categories",
         tag = "audit",
         responses(
-            (status = 200, description = "`version`: the version of the \
-                                          `audit-categories` register, `0` for the \
-                                          default; `source`: whose entries apply, \
-                                          `declared` (the deployment's own), `shipped` \
-                                          (FerroEHR's) or `none`; `categories`: each \
-                                          priority category of EHDS Art. 14(1) and each \
-                                          national one, with the `templates` and root \
-                                          `archetypes` mapped to it and the \
-                                          `stored_templates` it covers; \
-                                          `unmapped_templates`: the stored templates no \
-                                          entry names, whose compositions no category \
-                                          covers.",
-             body = serde_json::Value,
-             example = json!({
-                 "version": 0,
-                 "source": "shipped",
-                 "categories": [{
-                     "system": "http://hl7.eu/fhir/health-data-api/CodeSystem/eehrxf-document-priority-category-cs",
-                     "code": "Laboratory-Reports",
-                     "templates": ["generic lab test result example simple"],
-                     "archetypes": [],
-                     "stored_templates": []
-                 }],
-                 "unmapped_templates": ["Vital signs"]
-             })),
+            (status = 200, description = "The category map in force: each category with the \
+                                          templates and root archetypes that hold its \
+                                          data and the stored templates it covers, and \
+                                          the stored templates no entry names.",
+             body = CategoriesInForce),
             (status = 401, description = "No valid credential.", body = serde_json::Value)
         )
     )]
@@ -72,7 +135,7 @@ guarded_handler! {
 
 /// The `access_categories` operation.
 async fn run(state: &AppState, parts: &RequestParts) -> Result<Response, RestError> {
-    let in_force = state.backend().categories_in_force().await?;
+    let in_force = CategoriesInForce::from(state.backend().categories_in_force().await?);
     Ok(negotiate::body::respond(
         &parts.headers,
         StatusCode::OK,
