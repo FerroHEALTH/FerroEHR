@@ -13,10 +13,7 @@ use openehr_its::rest::generated::query::ResultSet;
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture};
-
-/// Where the CDR answers an ad hoc query.
-const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
+use crate::support::{SESSION_COOKIE, Viewer, fixture, serve_party};
 
 /// The Demographic API at the CDR.
 const DEMOGRAPHIC: &str = "/ferroehr/rest/openehr/v1/demographic";
@@ -40,15 +37,8 @@ fn set_of(rows: &[usize]) -> Result<ResultSet, Box<dyn Error>> {
 
 /// Serves the ward and the physician by their ids.
 async fn serve_parties(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
-    for (uid, row) in [(WARD, 1), (PHYSICIAN, 2)] {
-        Mock::given(method("POST"))
-            .and(path(AQL))
-            .and(body_string_contains(format!("{uid}::*")))
-            .respond_with(ResponseTemplate::new(200).set_body_json(set_of(&[row])?))
-            .mount(&viewer.cdr)
-            .await;
-    }
-    Ok(())
+    serve_party(viewer, WARD).await?;
+    serve_party(viewer, PHYSICIAN).await
 }
 
 /// The dialog's form for the ward and the physician.
@@ -157,9 +147,12 @@ async fn a_version_conflict_is_drawn_with_its_status() {
 async fn a_party_the_cdr_does_not_hold_is_drawn_with_its_status() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path(AQL))
-        .respond_with(ResponseTemplate::new(200).set_body_json(set_of(&[]).expect("a set")))
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "{DEMOGRAPHIC}/versioned_party/{WARD}/version"
+        )))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
         .mount(&viewer.cdr)
         .await;
     viewer

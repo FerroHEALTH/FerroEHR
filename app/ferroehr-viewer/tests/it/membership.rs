@@ -8,12 +8,11 @@
 use std::error::Error;
 
 use laravel::testing::MakesHttpRequests as _;
-use openehr_its::rest::generated::query::ResultSet;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
-use wiremock::matchers::{body_string_contains, header, method, path};
+use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture};
+use crate::support::{SESSION_COOKIE, Viewer, fixture, serve_party};
 
 /// The relationships stored on their own.
 const RELATIONSHIPS: &str = "/ferroehr/rest/extensions/v1/demographic/party_relationship";
@@ -22,11 +21,10 @@ const RELATIONSHIPS: &str = "/ferroehr/rest/extensions/v1/demographic/party_rela
 const UID: &str = "6f00ff00-0000-4000-8000-000000000001";
 const VERSION: &str = "6f00ff00-0000-4000-8000-000000000001::example.cdr::1";
 
-/// The invented ward, its member and an agent, each with its row in the
-/// invented parties.
-const WARD: (&str, usize) = ("1f00aa00-0000-4000-8000-000000000002", 1);
-const PHYSICIAN: (&str, usize) = ("1f00aa00-0000-4000-8000-000000000003", 2);
-const AGENT: (&str, usize) = ("1f00aa00-0000-4000-8000-000000000010", 9);
+/// The invented ward, its member and an agent.
+const WARD: &str = "1f00aa00-0000-4000-8000-000000000002";
+const PHYSICIAN: &str = "1f00aa00-0000-4000-8000-000000000003";
+const AGENT: &str = "1f00aa00-0000-4000-8000-000000000010";
 
 /// The membership's page.
 fn page() -> String {
@@ -52,16 +50,9 @@ async fn holding(name: &str) -> (Viewer, String) {
 }
 
 /// Serves each of `parties` by its id.
-async fn serve_parties(viewer: &Viewer, parties: &[(&str, usize)]) -> Result<(), Box<dyn Error>> {
-    for (uid, row) in parties {
-        let mut set: ResultSet = serde_json::from_str(&fixture("parties.json")?)?;
-        set.rows = set.rows.get(*row).cloned().into_iter().collect();
-        Mock::given(method("POST"))
-            .and(path("/ferroehr/rest/openehr/v1/query/aql"))
-            .and(body_string_contains(format!("{uid}::*")))
-            .respond_with(ResponseTemplate::new(200).set_body_json(set))
-            .mount(&viewer.cdr)
-            .await;
+async fn serve_parties(viewer: &Viewer, parties: &[&str]) -> Result<(), Box<dyn Error>> {
+    for uid in parties {
+        serve_party(viewer, uid).await?;
     }
     Ok(())
 }
@@ -153,8 +144,8 @@ async fn the_page_draws_who_is_a_member_of_what_with_its_versions() {
     page.assert_inertia()
         .component("Membership")
         .equals("membership.value.version", VERSION)
-        .equals("membership.value.member.uid", PHYSICIAN.0)
-        .equals("membership.value.team.uid", WARD.0)
+        .equals("membership.value.member.uid", PHYSICIAN)
+        .equals("membership.value.team.uid", WARD)
         .equals("membership.value.role.code", "ATND")
         .equals("membership.value.takesRole", true)
         .equals("membership.value.provisioned", false)
@@ -202,9 +193,9 @@ async fn the_person_of_the_two_is_the_member_from_either_page() {
             .expect(1)
             .mount(&viewer.cdr)
             .await;
-        added(&viewer, &session, at.0, other.0)
+        added(&viewer, &session, at, other)
             .await
-            .assert_redirect_to(format!("/parties/{}/relationships", at.0));
+            .assert_redirect_to(format!("/parties/{at}/relationships"));
         let sent = sent(&viewer, "POST").await;
         assert_eq!("PERSON", sent.source.r#type);
         assert_eq!("GROUP", sent.target.r#type);
@@ -228,7 +219,7 @@ async fn two_parties_that_make_no_membership_are_refused_before_the_cdr_is_asked
             .expect(0)
             .mount(&viewer.cdr)
             .await;
-        added(&viewer, &session, at.0, other.0)
+        added(&viewer, &session, at, other)
             .await
             .assert_invalid_messages(&[("other", "other")]);
     }
@@ -246,7 +237,7 @@ async fn the_cdr_decides_who_may_add_one() {
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
         .await;
-    added(&viewer, &session, WARD.0, PHYSICIAN.0)
+    added(&viewer, &session, WARD, PHYSICIAN)
         .await
         .assert_invalid_messages(&[("cdr", "forbidden:403")]);
 }
