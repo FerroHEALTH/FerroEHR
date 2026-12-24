@@ -21,6 +21,7 @@ export const audit = {
     outcomes: { '0': 'Success', '4': 'Minor failure', '8': 'Serious failure', '12': 'Major failure' },
     noCard: 'No demographics',
     unlisted: 'Not in the patient list',
+    unplaced: 'The record does not say who issued this id',
     unread: 'Patient not read',
     none: 'No audit records match.',
     count: { one: '{count} record', other: '{count} records' },

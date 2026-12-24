@@ -68,7 +68,8 @@ pub struct DefinedTerm {
     /// among alternatives, if supported within the scoping terminology.
     pub is_preferred_term: Option<bool>,
     /// The values of the meta-model attributes the request named that the
-    /// term carries, by attribute name; `None` when the request named none.
+    /// term carries, by attribute name; `None` when the request named none. A
+    /// member of an expansion carries `abstract` when the server marks it so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attributes: Option<BTreeMap<String, String>>,
 }

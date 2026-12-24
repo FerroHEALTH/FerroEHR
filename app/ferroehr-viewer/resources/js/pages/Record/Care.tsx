@@ -8,7 +8,6 @@ import {
     Label,
     StatusBadge,
     Switch,
-    useFormat,
     type DataTableColumn,
     type PageSize,
     type Tone,
@@ -21,6 +20,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
+import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow } from '@/types/view';
@@ -75,7 +75,7 @@ const tones: Record<CareRow['state'], Tone> = { live: 'ok', planned: 'info', end
  */
 export default function RecordCare({ ehrId, record, care, at, today, all, now }: Readonly<Props>) {
     const t = useViewerMessages().care;
-    const { date } = useFormat();
+    const { day: written } = useRecorded();
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const read = (next: { at: string; all: boolean }) =>
         router.get(recordHref(ehrId, 'care'), next.all ? next : { at: next.at }, {
@@ -83,7 +83,7 @@ export default function RecordCare({ ehrId, record, care, at, today, all, now }:
             preserveState: true,
             only: ['care', 'at', 'all'],
         });
-    const day = (value: string | null) => (value === null ? t.open : date(value));
+    const day = (value: string | null) => (value === null ? t.open : written(value));
     const columns: DataTableColumn<CareRow>[] = [
         {
             id: 'carer',
@@ -122,7 +122,7 @@ export default function RecordCare({ ehrId, record, care, at, today, all, now }:
             meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) =>
                 fill(t.span, {
-                    from: row.original.from === null ? t.open : date(row.original.from),
+                    from: row.original.from === null ? t.open : written(row.original.from),
                     until: day(row.original.until),
                 }),
         },

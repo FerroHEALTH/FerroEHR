@@ -1,0 +1,1 @@
+- **A query can tell an entry about the patient from one about someone else.** `o/subject_is_self`, the RM's own function on an entry, is `true` for a `PARTY_SELF` and `false` for a donor, a foetus or a relative, also one known by a reference alone. It works in `SELECT`, `WHERE` and predicates. No other function of the RM is admitted in a path.
