@@ -9,13 +9,14 @@
 //! carries its class (#5455); a key the types leave unclassified fails both
 //! modes ([`class`]). `--check`
 //! writes nothing and fails when the committed file differs from what the
-//! types generate.
+//! types generate, and `--print` writes the generated file to standard output.
 //!
 //! # Examples
 //!
 //! ```text
 //! cargo run -p config-reference
 //! cargo run -p config-reference -- --check
+//! cargo run -p config-reference -- --print
 //! ```
 
 #![allow(
@@ -35,17 +36,29 @@ use std::process::ExitCode;
 /// The shipped default `ferroehr.toml`, relative to the workspace root.
 const TEMPLATE: &str = "app/ferroehr/assets/ferroehr.default.toml";
 
+/// What a run does with the generated file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// Writes it over the committed one.
+    Write,
+    /// Compares it with the committed one.
+    Check,
+    /// Writes it to standard output.
+    Print,
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let check = match args.as_slice() {
-        [] => false,
-        [flag] if flag == "--check" => true,
+    let mode = match args.as_slice() {
+        [] => Mode::Write,
+        [flag] if flag == "--check" => Mode::Check,
+        [flag] if flag == "--print" => Mode::Print,
         _ => {
-            eprintln!("usage: config-reference [--check]");
+            eprintln!("usage: config-reference [--check | --print]");
             return ExitCode::from(2);
         }
     };
-    match run(&root(), check) {
+    match run(&root(), mode) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
@@ -67,30 +80,34 @@ fn schema() -> schemars::Schema {
         .into_root_schema_for::<ferroehr::config::FerroEhrConfig>()
 }
 
-/// Generates the template under `root`, writing it, or with `check`
-/// comparing it; returns whether the committed file matches.
+/// Generates the template under `root` and does with it what `mode` says;
+/// returns `false` only for a check the committed file does not match.
 ///
 /// # Errors
 /// A message when the schema cannot be read or a file cannot be read or
 /// written.
-fn run(root: &Path, check: bool) -> Result<bool, String> {
+fn run(root: &Path, mode: Mode) -> Result<bool, String> {
     let sections = model::sections(schema().as_value())?;
     let files = [(TEMPLATE, render::template(&sections))];
     let mut clean = true;
     for (path, text) in files {
         let file = root.join(path);
-        if check {
-            let committed = std::fs::read_to_string(&file).unwrap_or_default();
-            if committed != text {
-                eprintln!(
-                    "config-reference: {path} differs from what the configuration types \
-                     generate; run `cargo run -p config-reference` and commit the result"
-                );
-                clean = false;
+        match mode {
+            Mode::Check => {
+                let committed = std::fs::read_to_string(&file).unwrap_or_default();
+                if committed != text {
+                    eprintln!(
+                        "config-reference: {path} differs from what the configuration types \
+                         generate; run `cargo run -p config-reference` and commit the result"
+                    );
+                    clean = false;
+                }
             }
-        } else {
-            std::fs::write(&file, text).map_err(|e| format!("{path}: {e}"))?;
-            println!("  wrote {path}");
+            Mode::Write => {
+                std::fs::write(&file, text).map_err(|e| format!("{path}: {e}"))?;
+                println!("  wrote {path}");
+            }
+            Mode::Print => print!("{text}"),
         }
     }
     Ok(clean)
