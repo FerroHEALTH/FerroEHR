@@ -50,6 +50,10 @@ fn composition_without_flags() -> Value {
             "_type": "ADMIN_ENTRY",
             "name": { "_type": "DV_TEXT", "value": "Admin" },
             "archetype_node_id": "openEHR-EHR-ADMIN_ENTRY.admin.v1",
+            "archetype_details": { "_type": "ARCHETYPED",
+                "archetype_id": { "_type": "ARCHETYPE_ID",
+                    "value": "openEHR-EHR-ADMIN_ENTRY.admin.v1" },
+                "rm_version": "1.1.0" },
             "language": phrase("ISO_639-1", "en"),
             "encoding": phrase("IANA_character-sets", "UTF-8"),
             "subject": { "_type": "PARTY_SELF" },
@@ -151,6 +155,7 @@ async fn a_stored_interval_without_its_flags_is_read_and_updated() {
     let container = uid.split("::").next().expect("the container id");
     let update = |body: &Value| {
         req("PUT", format!("{BASE}/ehr/{ehr}/composition/{container}"))
+            .prefer_representation()
             .header(header::IF_MATCH, format!("\"{uid}\""))
             .json(body.to_string())
             .build()
@@ -160,6 +165,10 @@ async fn a_stored_interval_without_its_flags_is_read_and_updated() {
         status,
         StatusCode::BAD_REQUEST,
         "a sender states them: {text}"
+    );
+    assert!(
+        text.contains("lower_unbounded") && text.contains("$.content[0].data.items[0]"),
+        "the refusal names the flag and its place: {text}"
     );
     if let Some(Value::Object(interval)) = stored.pointer_mut(INTERVAL) {
         for (flag, value) in [
