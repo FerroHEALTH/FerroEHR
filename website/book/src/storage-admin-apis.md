@@ -272,6 +272,18 @@ archive's own bookkeeping (the manifest and the segment skeleton) stays JSON
 in both logical formats, because openEHR publishes no XML document form for
 it.
 
+The location must not hold an archive yet: a dump never writes over one. The
+server gives the archive its name (`manifest.json`, `archive.zip` or
+`archive.7z`) as its last step, so a dump that was cut off leaves nothing a
+load would open. Clear such a location, or dump into it again.
+
+A dump and a load answer when they are done, so both must end within
+[`server.request_timeout`](installation/config-server.md), 30 seconds unless
+you set it. The server stops the work when that time is up or when the client
+goes away. Raise the limit for the time of the work when the repository is
+large. A load that stopped keeps the EHRs it had finished; run it again, and it
+reports those as present and loads the rest.
+
 ### `POST {ext}/admin/load`
 
 Populates the repository from an archive. It takes the location and nothing
@@ -303,6 +315,7 @@ whichever format and container you choose.
 | Status | When |
 |---|---|
 | **400** | a missing or blank `file_sys_loc`; a format value outside the lists above; a non-positive `segment_split_size`; an `encoding` field (the openEHR service model declares that enumeration with no members, so no value a client could send names one); on load, an archive carrying externalized multimedia this server has no store for, and a malformed archive (a mangled or truncated container, manifest, segment or blob entry, or a manifest naming no known format), the [`archive-invalid`](using-the-api/problems.md#archive-invalid) problem, which names the entry. Nothing is loaded |
+| **409** | on dump, the location already holds an archive, which is left as it is |
 | **415** | the request `Content-Type` is not `application/json` |
 | **500** | a location that holds **no** archive, or one the server's filesystem refuses to read: the service model's `file_not_writable` error for these operations. Nothing is loaded. On dump, the same status covers a location, segment, payload entry or manifest that could not be created or written |
 
