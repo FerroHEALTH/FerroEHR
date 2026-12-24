@@ -39,9 +39,10 @@ use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::cdr::composition::VersionUid;
 use crate::cdr::dashboard::Adl;
 use crate::cdr::status::audit_details;
-use crate::cdr::{Cdr, CdrError};
+use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::http::handlers::composition::version_uid;
+use crate::http::handlers::lost_answer::{Attempt, Writer, committer};
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::preferences::Locale;
@@ -504,7 +505,7 @@ impl std::fmt::Debug for NewVersionInput {
 /// any other refusal or failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
-    Signed(credential): Signed,
+    (Signed(credential), Extension(held), provider): Writer,
     locale: Locale,
     Path((ehr_id, uid)): Path<(Uuid, String)>,
     Valid(input): Valid<NewVersionInput>,
@@ -541,11 +542,41 @@ pub async fn update(
     let next = edited
         .next(&input.values, &wt)
         .or_else(|error| Refused::from(error).raise())?;
-    match cdr
+    let sent = cdr
         .update_composition(&credential, ehr_id, &uid, &next, &audit)
-        .await
-    {
-        Ok(saved) => Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved")),
-        Err(error) => refused(WRITE, &error),
-    }
+        .await;
+    let saved = match sent {
+        Ok(saved) => saved,
+        Err(error) => {
+            let attempt = Attempt {
+                by: committer(&held, &provider),
+                replaces: &uid.to_string(),
+            };
+            let landed = attempt
+                .landed(
+                    &error,
+                    &next,
+                    cdr.revision_history(&credential, ehr_id, uid.object()),
+                    |version| committed(&cdr, &credential, ehr_id, version),
+                )
+                .await;
+            match landed.and_then(|version| version.parse().ok()) {
+                Some(saved) => saved,
+                None => return refused(WRITE, &error),
+            }
+        }
+    };
+    Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved"))
+}
+
+/// The composition the version `version` of the record `ehr_id` holds.
+async fn committed(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+    version: String,
+) -> Result<Composition, CdrError> {
+    let uid: VersionUid = version.parse().map_err(|_no_version_id| CdrError::Shape)?;
+    let version = cdr.composition_version(credential, ehr_id, &uid).await?;
+    version.data.ok_or(CdrError::Shape)
 }

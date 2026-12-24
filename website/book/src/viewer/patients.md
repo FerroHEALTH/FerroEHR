@@ -390,9 +390,13 @@ showed, the change type and the reason as its audit details
 (`PUT /ehr/{ehr_id}/composition/{versioned_object_uid}` with
 `openehr-audit-details`). The reason
 travels in a header, so it takes letters without accents, digits and
-punctuation, and no double quote. When someone saved a newer version since
+punctuation, and no double quote. When a newer version was saved since
 the form opened, the form keeps your input and says so; any other refusal
-shows the CDR's status.
+shows the CDR's status. When the CDR committed your save and only its answer was
+lost, the viewer sends it again, finds your own version in the revision
+history, compares it with what you sent and says that it is saved. The status,
+the directory, the access settings, a party and a care relationship do the
+same.
 
 The new version is the stored composition, in canonical JSON, with only the
 fields you change put into it:
@@ -501,7 +505,7 @@ next version with `If-Match` naming the version the sheet showed and the
 reason as the version's audit description, change type modification
 (`PUT /ehr/{ehr_id}/ehr_status` with `openehr-audit-details`). The reason
 travels in that header, so it takes letters without accents, digits and
-punctuation, and no double quote. When someone saved a newer version since
+punctuation, and no double quote. When a newer version was saved since
 the sheet opened, the sheet keeps your input and says so; any other refusal
 shows the CDR's status.
 
@@ -554,7 +558,7 @@ and not staged, the commit waits for you to stage it or cancel it.
 
 Give a description and the change type for the audit, and commit. The
 description is written to the contribution's audit and to each version's. When
-someone saved a newer version of one of them since you staged it, the CDR
+a newer version of one of them was saved since you staged it, the CDR
 refuses the contribution with a `412`. This and every other refusal commits
 nothing and keeps every staged change.
 
@@ -611,8 +615,12 @@ id on the clipboard.
 The **Access** tab at `/patients/{ehr_id}/access` shows the person's access
 settings, the record's `EHR_ACCESS`: each directive with its kind (a
 consent, restriction, opt-out or delegation), whether it permits or denies,
-the data it covers, whom it names, its period and whether an emergency
-overrides it, and the rule that holds where no directive applies. Below it,
+what the rule says and whether an emergency overrides it, and the rule that
+holds where no directive applies. A rule is written as on the
+[access policy](access.md): whom it names, the operations, the data, the
+purposes and the period it covers, its exceptions, and the names of what the
+page does not draw. Where the controller marked the record or keeps a party
+out of it, a card says so to the readers the CDR answers that to. Below it,
 **Versions** lists every version of the settings. The CDR shows the settings
 only to the parties that may commit them, and settings of another scheme are
 named and not drawn (`GET /ehr/{ehr_id}/ehr_access` and

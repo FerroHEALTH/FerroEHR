@@ -73,7 +73,7 @@ pub(crate) async fn get_by_version_id<T: EhrObjectType>(
     super::ensure_served_read_version(&p.version_uid, &resp)?;
     let headers = h.clone();
     let served = state.precompressed();
-    super::answered(super::expand_requested(q), move || {
+    super::answered(super::expand_requested(q)?, move || {
         negotiate::resource::read_raw_rm::<T>(
             &headers,
             resp,
@@ -110,7 +110,7 @@ pub(crate) async fn get_at_time<T: EhrObjectType>(
     let resp = super::expand_read_if_requested(&state, q, resp).await?;
     let headers = h.clone();
     let served = state.precompressed();
-    super::answered(super::expand_requested(q), move || {
+    super::answered(super::expand_requested(q)?, move || {
         negotiate::resource::read_raw_rm::<T>(
             &headers,
             resp,

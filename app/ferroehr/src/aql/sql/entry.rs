@@ -36,10 +36,11 @@ use crate::aql::error::AqlError;
 use crate::aql::ir::{QueryDomain, RmSource, Source, TypeSet, VersionScope};
 use crate::db::iden::{NODE_EHR_TYPE_UNINDEXED, Node, VersionRow, VoHead};
 
+use super::Builder;
 use super::anchor::{RangeEntry, ValueAnchor};
 use super::expr::{cast, col, hot, iden, type_cond};
+use super::one_ehr::pinned_ehr;
 use super::stream::StreamPlan;
-use super::{Builder, pinned_ehr};
 
 /// The names of the CTEs of named EHRs' rows, in the order a statement
 /// writes them: one for the ids, then one per relation it reads once.

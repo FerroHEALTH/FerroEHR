@@ -35,7 +35,7 @@ export const ehrStatus = {
     reason: 'Reason for the change',
     save: 'Save',
     cancel: 'Cancel',
-    stale: 'Someone saved a newer version since this sheet opened. Close it and open it again.',
+    stale: 'A newer version was saved since this sheet opened. Close it and open it again.',
     subjectErrors: {
         both: 'Give the subject namespace with a subject id.',
     } as Record<string, string>,
