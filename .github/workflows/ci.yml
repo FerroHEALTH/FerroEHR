@@ -84,7 +84,7 @@ env:
   # Event gating (#2777), the rule behind every `if:` in this file that names
   # an event: the pull request runs the full set. A merge group runs the light
   # set (owner ruling 2026-11-25): change detection, rustfmt, lint, the
-  # guards, cargo-deny, the bin link, the test archive and its smoke set,
+  # guards, cargo-deny, the bin link, the smoke set,
   # release-fragments and conflict-markers, and the viewer's lanes when the
   # viewer changed (#7938, #8016). The pull request already ran the rest on
   # its own tree, and the nightly full run checks main. A job gated
@@ -498,6 +498,14 @@ jobs:
       - name: actionlint / Every CI job gates the merge
         if: ${{ !cancelled() }}
         run: bash scripts/checks/ci-conclusion-complete.sh
+      # The smoke set of a merge group links no integration test, so its clippy
+      # has to type-check them all (#7827).
+      - name: queue-clippy / A merge group type-checks every test target
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          bash scripts/checks/queue-clippy.sh --self-test
+          bash scripts/checks/queue-clippy.sh
 
       # ---- no attribution in commits -----------------------------------
       # ── Always required: no AI/Claude attribution in commit messages ────────────
@@ -1690,7 +1698,8 @@ jobs:
   build-tests:
     name: build tests
     needs: changes
-    if: needs.changes.outputs.server == 'true' && (needs.changes.outputs.queue_verified != 'true' || contains(fromJSON(needs.changes.outputs.cache_refresh), 'build-tests'))
+    # A merge group builds what its smoke set runs, in the job that runs it.
+    if: github.event_name != 'merge_group' && needs.changes.outputs.server == 'true' && (needs.changes.outputs.queue_verified != 'true' || contains(fromJSON(needs.changes.outputs.cache_refresh), 'build-tests'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -1968,16 +1977,22 @@ jobs:
   # ── The merge group's smoke set (owner ruling 2026-11-25, #6516) ──────────────
   # The pull request ran the whole suite, so a merge group proves only that the
   # merged tree builds, links and passes its unit tests and the server's wiring
-  # tests: every library and bin test target, and ferroehr-server's, from the
-  # same archive, about a minute of tests. The full shards, perf, the CPU
-  # budget, conformance and the deployment harness run on the pull request
-  # and nightly (docs/ci-cd.md).
+  # tests: every library and bin test target, and ferroehr-server's
+  # (scripts/lib/smoke-targets.sh). The job builds what it runs, so the queue
+  # waits for one runner and hands no archive over; the clippy job type-checks
+  # the other test targets, which scripts/checks/queue-clippy.sh holds. The full
+  # shards, perf, the CPU budget, conformance and the deployment harness run on
+  # the pull request and nightly (docs/ci-cd.md). A pull request that changes a workflow runs it too, since
+  # that is a change to this lane.
   smoke:
     name: smoke (merge group)
-    needs: [changes, build-tests]
-    if: github.event_name == 'merge_group' && needs.changes.outputs.server == 'true'
+    needs: changes
+    if: >-
+      needs.changes.outputs.server == 'true' &&
+      (github.event_name == 'merge_group' ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: read # the CI PostgreSQL image on GHCR
@@ -2008,19 +2023,58 @@ jobs:
       # xmllint is what the C14N XML parity gate shells out to (serialization.md).
       - name: xmllint
         run: command -v xmllint >/dev/null || bash scripts/lib/apt-install.sh libxml2-utils
-      # The toolchain without a cache: the codegen drift tests run rustfmt.
+      # The same toolchain and cache as build-tests, with rustfmt, which the
+      # codegen drift tests run.
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           components: rustfmt
-          cache: false
+          # sccache holds the compiled crates when its bucket exists (#6521).
+          cache-targets: ${{ vars.SCCACHE_BUCKET == '' }}
+          cache-shared-key: build-tests
+          cache-save-if: false
+      - uses: ./.github/actions/sccache # zizmor: ignore[self-repository] actionlint 1.7.12 refuses the $/ form (rhysd/actionlint#711)
+        with:
+          bucket: ${{ vars.SCCACHE_BUCKET }}
+          endpoint: ${{ vars.SCCACHE_ENDPOINT }}
+          access-key-id: ${{ github.event_name == 'pull_request' && secrets.SCCACHE_RO_ACCESS_KEY_ID || secrets.SCCACHE_RW_ACCESS_KEY_ID }}
+          secret-access-key: ${{ github.event_name == 'pull_request' && secrets.SCCACHE_RO_SECRET_ACCESS_KEY || secrets.SCCACHE_RW_SECRET_ACCESS_KEY }}
+          read-only: ${{ github.event_name == 'pull_request' }}
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-nextest
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: nextest-archive
-          path: ${{ runner.temp }}
-      - run: cargo-nextest nextest run --archive-file "$RUNNER_TEMP/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-tests=pass --profile ci -E 'kind(lib) | kind(bin) | package(ferroehr-server)'
+      - name: The vendor cache uses a held file at its pin with no download and refuses one off it
+        run: bash scripts/vendor/lib/pinned.sh --self-test
+      - name: The smoke set selects each library, each binary and the server's wiring tests
+        run: bash scripts/lib/smoke-targets.sh --self-test
+      # As in build-tests: the unit-test build of `ferroehr-rest` beside its
+      # library takes the runner's memory (#7678, #7784), so the binaries build
+      # first and the swap carries the peak.
+      - name: Add swap for the link peak
+        run: |
+          set -euo pipefail
+          sudo fallocate -l 8G /ci-swap
+          sudo chmod 600 /ci-swap
+          sudo mkswap /ci-swap > /dev/null
+          sudo swapon /ci-swap
+      - name: Build the smoke set
+        env:
+          PACKAGES: ${{ needs.changes.outputs.cargo_args }}
+        run: |
+          set -euo pipefail
+          read -r -a packages <<<"$PACKAGES"
+          mapfile -t targets < <(bash scripts/lib/smoke-targets.sh "${packages[@]}")
+          [[ "${#targets[@]}" -gt 0 ]] || { echo "::error::no smoke target for: $PACKAGES"; exit 1; }
+          echo "smoke targets: ${targets[*]}"
+          cargo test --locked "${packages[@]}" --all-features --no-run --bins
+          cargo nextest run --locked "${packages[@]}" --all-features "${targets[@]}" --no-run
+      - name: Run the smoke set
+        env:
+          PACKAGES: ${{ needs.changes.outputs.cargo_args }}
+        run: |
+          set -euo pipefail
+          read -r -a packages <<<"$PACKAGES"
+          mapfile -t targets < <(bash scripts/lib/smoke-targets.sh "${packages[@]}")
+          cargo nextest run --locked "${packages[@]}" --all-features "${targets[@]}" --no-tests=pass --profile ci
 
 
 
@@ -3251,7 +3305,7 @@ jobs:
           {
             echo "### The merge group's light set"
             echo
-            echo "The pull request ran the full suite. A merge group runs change detection, rustfmt, the lint and guard jobs, cargo-deny, clippy with the slim server feature combos, the bin link, the test archive and its smoke set (unit tests and the server's wiring tests), and, when the viewer changed, its lint, types, unit tests, Rust tests and screens; every other lane is skipped here and runs on the pull request and nightly (docs/ci-cd.md)."
+            echo "The pull request ran the full suite. A merge group runs change detection, rustfmt, the lint and guard jobs, cargo-deny, clippy with the slim server feature combos, the bin link, the smoke set (unit tests and the server's wiring tests), and, when the viewer changed, its lint, types, unit tests, Rust tests and screens; every other lane is skipped here and runs on the pull request and nightly (docs/ci-cd.md)."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Every needed job succeeded or was skipped
         env:
