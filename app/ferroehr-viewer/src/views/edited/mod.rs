@@ -43,6 +43,7 @@ use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::preferences::Locale;
 use crate::views::edited::keys::{
     element_of, given_text, is_data, is_of_the_element, says_why_null, stays_with, uid_key,
+    without_first_index,
 };
 use crate::views::edited::places::Places;
 use crate::views::form::kinds::{below, taken};
@@ -355,10 +356,12 @@ impl EditedComposition {
     /// instruction the change brings.
     fn unread(&self, refusal: FlatError) -> Unsaved {
         let asks = match &refusal {
-            FlatError::MissingRequiredSuffix { key } => self
-                .form
-                .fields()
-                .find(|field| below(key, &field.key).is_some()),
+            FlatError::MissingRequiredSuffix { key } => {
+                let key = without_first_index(key);
+                self.form
+                    .fields()
+                    .find(|field| below(&key, &without_first_index(&field.key)).is_some())
+            }
             _ => None,
         };
         asks.map_or_else(
