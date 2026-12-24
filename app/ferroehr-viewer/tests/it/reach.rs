@@ -9,6 +9,7 @@
 //! Art. 8). No specification governs the pages: our own design.
 
 use std::collections::BTreeMap;
+use std::error::Error;
 
 use http::StatusCode;
 use laravel::testing::MakesHttpRequests as _;
@@ -22,9 +23,9 @@ const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 
 /// A viewer whose CDR answers that the user is an administrator or not, and
 /// the session of the user signed in to it.
-async fn viewer(administrator: bool) -> (Viewer, String) {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+async fn viewer(administrator: bool) -> Result<(Viewer, String), Box<dyn Error>> {
+    let viewer = Viewer::start().await?;
+    let (session, _) = viewer.sign_in().await?;
     let body = format!(
         r#"{{"records":true,"administrator":{administrator},"access_log":{administrator},"parties":true,"definitions":true,"barred_templates":["Example medication list.v1"]}}"#
     );
@@ -33,7 +34,7 @@ async fn viewer(administrator: bool) -> (Viewer, String) {
         .respond_with(ResponseTemplate::new(200).set_body_raw(body, "application/json"))
         .mount(&viewer.cdr)
         .await;
-    (viewer, session)
+    Ok((viewer, session))
 }
 
 /// Holds the CDR to no read of the patient list.
@@ -59,7 +60,7 @@ async fn status(viewer: &Viewer, answer: impl wiremock::Respond + 'static) {
 
 #[tokio::test]
 async fn every_page_carries_what_the_user_reaches() {
-    let (viewer, session) = viewer(false).await;
+    let (viewer, session) = viewer(false).await.expect("the user signs in");
     let page = viewer
         .app
         .get("/help")
@@ -74,7 +75,7 @@ async fn every_page_carries_what_the_user_reaches() {
 
 #[tokio::test]
 async fn an_ehr_id_opens_its_record_for_a_user_without_the_list() {
-    let (viewer, session) = viewer(false).await;
+    let (viewer, session) = viewer(false).await.expect("the user signs in");
     no_list(&viewer).await;
     viewer
         .app
@@ -82,12 +83,12 @@ async fn an_ehr_id_opens_its_record_for_a_user_without_the_list() {
         .form(BTreeMap::from([("q", EHR)]))
         .cookie(SESSION_COOKIE, &session)
         .await
-        .assert_redirect_to(&format!("/patients/{EHR}"));
+        .assert_redirect_to(format!("/patients/{EHR}"));
 }
 
 #[tokio::test]
 async fn a_name_searches_nothing_for_a_user_without_the_list() {
-    let (viewer, session) = viewer(false).await;
+    let (viewer, session) = viewer(false).await.expect("the user signs in");
     no_list(&viewer).await;
     let page = viewer
         .app
@@ -104,7 +105,7 @@ async fn a_name_searches_nothing_for_a_user_without_the_list() {
 
 #[tokio::test]
 async fn a_refused_status_or_care_page_names_its_reason() {
-    let (viewer, session) = viewer(false).await;
+    let (viewer, session) = viewer(false).await.expect("the user signs in");
     status(&viewer, refusal("refused-no-care-relationship")).await;
     viewer.serve_record().await.expect("the record's reads");
     for page in ["status", "care"] {
@@ -124,7 +125,7 @@ async fn a_refused_status_or_care_page_names_its_reason() {
 /// A record that reads as absent answers as an unknown one does.
 #[tokio::test]
 async fn a_status_or_care_page_of_an_absent_record_is_not_found() {
-    let (viewer, session) = viewer(false).await;
+    let (viewer, session) = viewer(false).await.expect("the user signs in");
     status(&viewer, ResponseTemplate::new(404)).await;
     viewer.serve_record().await.expect("the record's reads");
     for page in ["status", "care"] {
@@ -139,7 +140,7 @@ async fn a_status_or_care_page_of_an_absent_record_is_not_found() {
 
 #[tokio::test]
 async fn an_administrator_opens_the_status_page_of_a_record_they_may_not_read() {
-    let (viewer, session) = viewer(true).await;
+    let (viewer, session) = viewer(true).await.expect("the user signs in");
     status(&viewer, refusal("refused-no-care-relationship")).await;
     viewer.serve_record().await.expect("the record's reads");
     let page = viewer
