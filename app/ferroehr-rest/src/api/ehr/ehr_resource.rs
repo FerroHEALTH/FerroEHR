@@ -172,9 +172,10 @@ fn create_request(
     )
 }
 
-/// The header that says since when the served EHR is archived, whole or in
-/// part, absent when it is not: **our own extension**, since AQL answers
-/// nothing of archived content and no openEHR spec governs archiving (#8224).
+/// The header that says since when the served EHR is archived, whole or in part.
+///
+/// It is absent when the EHR is not. **Our own extension**: AQL answers nothing
+/// of archived content, and no openEHR spec governs archiving (#8224).
 const ARCHIVED_SINCE: &str = "ferroehr-archived-since";
 
 /// Render an EHR read (`200_EHR`) with the weak `ETag` carrying

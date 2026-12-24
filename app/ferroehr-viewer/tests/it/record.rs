@@ -520,8 +520,9 @@ async fn says_archived(viewer: &Viewer, session: &str, list: &str) {
 }
 
 /// The CDR answers the patient list to administrators alone, and a clinician
-/// must not take an archived record for an empty one either. The pages share
-/// one read, which the CDR writes to the record's access log.
+/// must not take an archived record for an empty one either.
+///
+/// The pages share one read, which the CDR writes to the record's access log.
 #[tokio::test]
 async fn an_archived_record_says_so_to_a_user_the_patient_list_refuses() {
     let (viewer, session) = refused_and_archived(1).await;
