@@ -18,6 +18,7 @@ use crate::db::acquire::acquire;
 use crate::ids::EhrId;
 use crate::party_binding::card::{JsonPath, PatientSearch};
 use crate::storage::error::StorageError;
+use crate::stored_time::at_or_after;
 
 /// One EHR of a page.
 #[derive(Clone, PartialEq, Eq)]
@@ -95,7 +96,8 @@ impl PatientFilter {
     fn bound(self) -> (bool, Option<jiff_sqlx::Timestamp>, Option<i64>, bool) {
         (
             self.needs_attention,
-            self.committed_since.map(jiff_sqlx::Timestamp::from),
+            self.committed_since
+                .map(|since| jiff_sqlx::Timestamp::from(at_or_after(since))),
             self.compositions_over
                 .map(|over| i64::try_from(over).unwrap_or(i64::MAX)),
             self.not_archived,
