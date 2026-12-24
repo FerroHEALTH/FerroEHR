@@ -122,7 +122,7 @@ mod oracle {
     }
 
     /// Whether `val` is the empty unit of a dimensionless quantity (RM
-    /// `master06-quantity_package.adoc` §DV_QUANTITY) or the empty `system_id` a
+    /// `master06-quantity_package.adoc` §`DV_QUANTITY`) or the empty `system_id` a
     /// stored feeder audit holds.
     fn keeps_empty(key: &str, val: &Value) -> bool {
         matches!(key, "|units" | "|unit" | "|system_id") && val.as_str() == Some("")
