@@ -358,3 +358,25 @@ async fn an_older_version_is_restored_as_a_new_one_without_its_uid() {
     let body = String::from_utf8(written.body).expect("a text body");
     assert!(!body.contains("OBJECT_VERSION_ID"), "{body}");
 }
+
+/// An edit without its folders would remove them all, so it is refused (#8309).
+#[tokio::test]
+async fn an_edit_that_leaves_the_folders_out_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer
+        .app
+        .put(format!("/patients/{EHR}/directory"))
+        .header(
+            "referer",
+            format!("http://localhost/patients/{EHR}/directory"),
+        )
+        .json(
+            [("version", CURRENT), ("reason", "Example")]
+                .into_iter()
+                .collect::<std::collections::BTreeMap<_, _>>(),
+        )
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid(&["folders"]);
+}

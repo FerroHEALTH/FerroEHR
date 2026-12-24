@@ -1,0 +1,1 @@
+- The viewer refuses a form that leaves out a member whose absence would open access: any member of the access policy, the directives of a record's access settings, the last day of a role or a care relationship, and what a lifted restriction covers. It read such a member as empty and said the change was saved. An edit of the folders without its folders is refused as well.

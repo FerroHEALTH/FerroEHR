@@ -19,7 +19,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::{Deserialize, Serialize};
@@ -244,7 +244,7 @@ pub struct CareInput {
     #[validate(required.message("from"))]
     from: Date,
     /// The last day, open when empty.
-    until: Option<Date>,
+    until: Sometimes<Option<Date>>,
 }
 
 impl std::fmt::Debug for CareInput {
@@ -271,7 +271,10 @@ pub async fn store(
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<CareInput>,
 ) -> laravel::Result<Redirect> {
-    if input.until.is_some_and(|until| until < input.from) {
+    let Sometimes::Present(until) = input.until else {
+        invalid!(until => "missing");
+    };
+    if until.is_some_and(|until| until < input.from) {
         invalid!(until => "until");
     }
     let subject = match cdr.ehr_status(&credential, ehr_id).await {
@@ -294,7 +297,7 @@ pub async fn store(
         },
         provider: input.provider,
         from: input.from,
-        until: input.until,
+        until,
     };
     match cdr
         .add_care_relationship(&credential, &subject, &care)
@@ -302,7 +305,7 @@ pub async fn store(
     {
         Ok(()) => Ok(Redirect::to(format!("/patients/{ehr_id}/care")).with(NOTICE, "careAdded")),
         Err(error) => {
-            period_accepted(&error, input.until)?;
+            period_accepted(&error, until)?;
             refused(&error)
         }
     }

@@ -454,3 +454,22 @@ async fn a_refused_period_comes_back_at_its_last_day() {
             .assert_invalid_messages(&[("until", expected)]);
     }
 }
+
+/// A change that leaves a day of the period out is refused, since an empty one
+/// opens the period (#8309).
+#[tokio::test]
+async fn a_change_that_leaves_a_day_out_is_refused() {
+    let (viewer, session) = viewer().await;
+    for day in ["from", "until"] {
+        let mut form = untouched();
+        form.retain(|(name, _)| *name != day);
+        viewer
+            .app
+            .put(page())
+            .header("referer", format!("http://localhost{}", page()))
+            .form(form)
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_invalid(&[day]);
+    }
+}

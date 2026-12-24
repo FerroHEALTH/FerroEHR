@@ -25,7 +25,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use openehr_base::containers::NonEmptyVec;
 use openehr_base::serde_support::OpenSubtype;
 use openehr_base::v1_3::base_types::identification::terminology_id::TerminologyId;
@@ -85,13 +85,10 @@ pub struct DirectiveInput {
     #[serde(default)]
     effect: Option<String>,
     /// The first day an added directive is in force.
-    #[serde(default)]
-    from: Option<Date>,
+    from: Sometimes<Option<Date>>,
     /// The last day an added directive is in force.
-    #[serde(default)]
-    until: Option<Date>,
+    until: Sometimes<Option<Date>>,
     /// `emergency_override`.
-    #[serde(default)]
     emergency: bool,
 }
 
@@ -103,8 +100,8 @@ pub struct AccessInput {
     /// The version the form was drawn from, the one the commit replaces.
     #[validate(required.message("version"))]
     version: String,
-    /// The directives of the next version, in their order.
-    #[serde(default)]
+    /// The directives of the next version, in their order. They are always
+    /// posted, since settings without one restrict nothing.
     directives: Vec<DirectiveInput>,
     /// Why the settings change, the version's audit description.
     // NOTE: ITS-REST 1.1.0 overview, "openehr-audit-details": the reason travels as a quoted
@@ -386,8 +383,12 @@ fn added(
     if matches!(kind, "restriction" | "opt_out") && effect != "deny" {
         invalid!(directives => "effect");
     }
-    let time_validity = if row.from.is_some() || row.until.is_some() {
-        Some(period(row.from, row.until, zone)?)
+    // A period the form does not state is none it left open.
+    let (Sometimes::Present(from), Sometimes::Present(until)) = (row.from, row.until) else {
+        invalid!(directives => "period");
+    };
+    let time_validity = if from.is_some() || until.is_some() {
+        Some(period(from, until, zone)?)
     } else {
         None
     };

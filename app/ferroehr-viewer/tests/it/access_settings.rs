@@ -11,6 +11,7 @@ use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
+use serde_json::value::RawValue;
 use wiremock::matchers::{header, headers, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -261,9 +262,7 @@ struct Row {
     kind: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     effect: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     from: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     until: Option<&'static str>,
     emergency: bool,
 }
@@ -569,4 +568,38 @@ async fn settings_of_another_scheme_are_not_edited() {
     put(&viewer, &session, &edit)
         .await
         .assert_invalid_messages(&[("scheme", "other")]);
+}
+
+/// Settings that name no directive restrict nothing, so a save that leaves the
+/// directives out, or the period of one it adds, is refused (#8309).
+#[tokio::test]
+async fn a_save_that_leaves_the_directives_or_a_period_out_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    Mock::given(method("PUT"))
+        .and(path(access_path()))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    let without = format!(r#"{{"version":"{VERSION}","reason":"Example"}}"#);
+    let open_ended = format!(
+        r#"{{"version":"{VERSION}","reason":"Example","directives":[{{"name":"Added",
+            "kind":"consent","effect":"permit","from":null,"emergency":false}}]}}"#
+    );
+    for form in [without, open_ended] {
+        let form: Box<RawValue> = RawValue::from_string(form).expect("JSON");
+        viewer
+            .app
+            .put(format!("/patients/{EHR}/access"))
+            .header(
+                "referer",
+                format!("http://localhost/patients/{EHR}/access/edit"),
+            )
+            .json(&form)
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_invalid(&["directives"]);
+    }
 }
