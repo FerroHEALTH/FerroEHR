@@ -1612,7 +1612,7 @@ bridge:
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:5381a4b7e8f536a657906139512db33f06581c1688cf731bd0dcde4f22c74392
+    digest: sha256:7ff00e2def99fba5289e894334b313ed6e28a3cdbcf9b23ecdabb0f323ed0e99
   service:
     # -- Service port. The Service is always ClusterIP and the container always
     # listens on 8080.
@@ -1841,10 +1841,10 @@ ferropix:
   image:
     # -- The FerroPIX release the pinned `digest` belongs to. The dependency
     # chart deploys the digest, and the Artifact Hub entry names this tag.
-    tag: "0.0.62"
+    tag: "0.0.67"
     # -- FerroPIX image digest of release `tag`. Pinned here so
     # the image this chart deploys is stated by this chart.
-    digest: "sha256:32fdd4329693a462f28c1c8ab6c77de5507af5b5c9b5708c54a0870dfc1b6716"
+    digest: "sha256:8044e2ef98e0d1aef7f5bff8c038c4ab166aca930fad7a87d6a0b6dee5ca94f9"
   config:
     server:
       # -- FerroPIX's `[server] base_path`, read here to build the FHIR base the
