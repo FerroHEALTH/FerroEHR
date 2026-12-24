@@ -124,10 +124,11 @@ pub struct Patients {
     pub now: String,
 }
 
-/// The filters of the list the canvas draws (`EHR-FindPatient`): a status that
-/// needs attention, a commit in the last two days and more than 100
-/// compositions; and one that leaves archived records out. No specification
-/// governs them: our own design.
+/// The filters of the list.
+///
+/// The canvas draws three (`EHR-FindPatient`): a status that needs attention, a
+/// commit in the last two days and more than 100 compositions. The fourth
+/// leaves archived records out. No specification governs them: our own design.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[expect(

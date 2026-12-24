@@ -301,10 +301,11 @@ impl fmt::Debug for SearchTerms<'_> {
     }
 }
 
-/// The patient `PERSON`s, up to `cap`, whose name at the mapped path holds
-/// `terms.name` and whose date of birth is `terms.birth_date`, each term
-/// matching when it is `None`, an archived `PERSON` like any other
-/// unless `terms` leave it out; read on `conn`.
+/// The patient `PERSON`s, up to `cap`, that `terms` match, read on `conn`.
+///
+/// Each holds `terms.name` in its name at the mapped path and has the date of
+/// birth `terms.birth_date`; a term that is `None` matches every patient. An
+/// archived `PERSON` is one like any other unless `terms` leave it out.
 ///
 /// A term the mapping has no path for matches no patient. The body is read
 /// as `jsonb` and each path compiled by the mapping, so a value matches as
