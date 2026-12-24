@@ -434,7 +434,22 @@ The EHRs come newest first, and `total` counts the whole list. The subject's
 declares the subject as a record subject, and `name`, `birth_date` and `sex`
 are read at the paths of the same names in
 [`[authz.party_binding.patient]`](installation/config-authz.md#the-party-mapping).
-An EHR whose subject has no such `PERSON`, as under an IHE patient identity
+
+A `PERSON` of any other template, such as an employee who is a patient too,
+gives its name alone, read from `PARTY.identities`, where the reference model
+keeps the names of a party. FerroEHR takes the only identity, or of several the
+only one whose purpose is `legal` or `legal name`, the words of the reference
+model. The name is that identity's only text, or the one text that holds all
+the others, as a full name holds the given and the family name. Of several
+names at the path of the patient template the legal one is taken too. A name
+these rules do not settle is left out, never guessed. No openEHR specification
+says which name to show; the rules are our own design.
+
+A search by name looks in every name a `PERSON` holds, so it finds a patient by
+an earlier name too. A date of birth finds only a `PERSON` of the patient
+template.
+
+An EHR whose subject has no `PERSON`, as under an IHE patient identity
 source, is listed with none of the three. The subject id shows its last four
 characters only; the whole id is on the EHR's `EHR_STATUS`. `compositions`
 counts the EHR's compositions that are not deleted, and `last_committed` is

@@ -27,6 +27,7 @@ pub mod grants;
 pub mod key_space;
 pub mod live;
 pub mod lookup;
+mod name;
 pub mod policy;
 pub mod policy_mark;
 pub mod protect;
@@ -558,16 +559,21 @@ impl BindingMapping {
             .map(|patient| patient.card.search(&patient.template))
     }
 
-    /// The card of `body`, the stored text of a `PERSON`, when the `PERSON`
-    /// is of the mapped patient template; `None` otherwise.
+    /// The card of `body`, the stored text of a `PERSON`.
+    ///
+    /// A `PERSON` of the mapped patient template is read at the mapped paths.
+    /// Any other gives the name its identities hold, when it can be told, and
+    /// neither a date of birth nor a sex, which the reference model gives no
+    /// place.
     ///
     /// # Errors
     /// The parse error when `body` is not JSON.
-    pub fn patient_card(&self, body: &str) -> Result<Option<card::PatientCard>, serde_json::Error> {
-        match &self.patient {
-            Some(patient) => patient.card.read_stored(&patient.template, body),
-            None => Ok(None),
-        }
+    pub fn patient_card(&self, body: &str) -> Result<card::PatientCard, serde_json::Error> {
+        let mapped = self
+            .patient
+            .as_ref()
+            .map(|patient| (patient.template.as_str(), patient.card.as_ref()));
+        card::read_stored(mapped, body)
     }
 
     /// The patient template's canonical id and the path of the `ELEMENT`s

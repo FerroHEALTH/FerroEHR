@@ -200,7 +200,9 @@ sex = "/details[id2]/items[id5]"
 The template ids are the ADL 2 ids of the stored archetypes, and the
 membership archetype is named in the interface form each membership's
 `archetype_node_id` carries. The patient template is a person template too,
-never the default: a patient's login binds their `PERSON` in it. A
+never the default: a patient's login binds their `PERSON` in it. A `PERSON` of
+another template who is a patient is shown by the name its identities hold
+([the patient list](../operations-admin-apis.md#the-patient-list)). A
 representation needs no section: FerroEHR recognises it by its coded name, in
 any archetype (see
 [Representatives](../caller-facts.md#representatives)). The default

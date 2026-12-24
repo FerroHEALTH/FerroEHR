@@ -1702,13 +1702,13 @@ h_viewer_page() {
 h_viewer_prop() { local filter="$1"; jq -r "$filter // empty" <<<"$H_BODY" 2>/dev/null; }
 
 # Asserts whom the head of the record page h_viewer_page read names, for a
-# professional who is no administrator (#8277): `name`, the birth date and the
-# sex j_card_patient gives, or with no `name` a PERSON of another template, whose
-# reference the head then keeps.
+# professional who is no administrator (#8277): `name` with the birth date and
+# the sex j_card_patient gives, or with `bare` the name alone, as a PERSON of no
+# patient template gives it (#8282).
 h_viewer_subject() {
-  local what="$1" name="${2:-}" expected
-  expected="read null null null demographic"
-  [[ -n "$name" ]] && expected="read $name 1975-05-05 Female demographic"
+  local what="$1" name="$2" card="${3:-full}" expected
+  expected="read $name 1975-05-05 Female demographic"
+  [[ "$card" = bare ]] && expected="read $name null null demographic"
   assert_eq "$expected" "$(h_viewer_prop '.props.record | "\(.state) \(.value.name) \(.value.birthDate) \(.value.sex) \(.value.namespace)"')" \
     "$what names its patient"
 }
@@ -1739,7 +1739,7 @@ hospital_ehr_launch() {
     return 0
   fi
   h_viewer_page "/patients/$eva"
-  h_viewer_subject "the record of Eva"
+  h_viewer_subject "the record of Eva" "Eva Visser" bare
   code="$(curl -s -o "$PROBE_TMP/launch-body" -D "$PROBE_TMP/launch-headers" -w '%{http_code}' \
     -c "$HS_JAR" -b "$HS_JAR" -H 'Sec-Fetch-Site: same-origin' -H 'X-Inertia: true' \
     -H 'X-Requested-With: XMLHttpRequest' --data-urlencode "app=$HS_APP" "$viewer/patients/$eva/launch")"
@@ -1858,7 +1858,7 @@ hospital_viewer_records() {
   assert_eq "200 Record/Summary 1" \
     "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop '.props.summary.recent.value | length')" \
     "the record opens and lists its composition"
-  h_viewer_subject "the record opened on a justification"
+  h_viewer_subject "the record opened on a justification" "Piet Jansen" bare
   assert_eq no "$([[ "$H_BODY" == *"$reason"* ]] && echo yes || echo no)" "the page carries the stated reason"
   h_viewer_leave
   # The drain writes each entry after its response.

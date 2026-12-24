@@ -11,7 +11,7 @@ use ferroehr::party_binding::card::PatientCard;
 use ferroehr::service::ehr_index::types::SubjectRef;
 
 use crate::fixtures::{create_ehr, create_ehr_subject, set_not_queryable};
-use crate::patient_list::{FEMALE, ehr_of, patient, service};
+use crate::patient_list::{FEMALE, ehr_of, elsewhere, patient, service};
 
 #[tokio::test]
 async fn a_record_names_its_subject_with_the_card() {
@@ -26,6 +26,21 @@ async fn a_record_names_its_subject_with_the_card() {
     assert!(about.is_queryable && about.is_modifiable);
     let shown = format!("{about:?}");
     assert!(!shown.contains("Ada"), "a log line names nobody: {shown}");
+}
+
+/// A `PERSON` of another template gives its name and no more: only the mapping
+/// says where a date of birth and a sex are.
+#[tokio::test]
+async fn a_subject_of_another_template_is_named_alone() {
+    let (_db, svc) = service().await;
+    let ehr = ehr_of(&svc, &elsewhere(&[("Name", &["Eva Ander"])])).await;
+    let about = svc.record_subject(ehr).await.expect("the subject reads");
+    assert!(about.person.is_some(), "the PERSON is the subject's");
+    let named = PatientCard {
+        name: Some("Eva Ander".to_owned()),
+        ..PatientCard::default()
+    };
+    assert_eq!(about.card, named);
 }
 
 #[tokio::test]

@@ -3,9 +3,10 @@
 
 //! A patient's card: the name, date of birth and sex a patient list shows.
 //!
-//! The card is read from the patient's `PERSON` at the paths of
+//! The card of a `PERSON` of the patient template is read at the paths of
 //! `[authz.party_binding.patient]`, and a search by name and date of birth
-//! matches the same paths, compiled, in the party store.
+//! matches the same paths, compiled, in the party store. A `PERSON` of any
+//! other template gives the name its identities hold (`super::name`).
 //!
 //! The name is a `DV_TEXT` in `identities` and the date of birth and the sex
 //! are data values in `details` (RM demographic
@@ -24,6 +25,7 @@ use std::fmt;
 use serde_json::Value;
 
 use super::derive::select;
+use super::name;
 use super::{SelectorError, Step, TEXT, compile, parse};
 use crate::templates::identity::canonical_key;
 use crate::versioning::tree::Tree;
@@ -69,7 +71,24 @@ impl CardPath {
     /// The text of the first value of the path's types in `body`, trimmed,
     /// when it is not empty.
     fn first(&self, body: &Value) -> Option<String> {
-        select(body, &self.steps)
+        self.first_at(body, &self.steps)
+    }
+
+    /// The name at the path in `body`: of several identities the path names,
+    /// the one a person is shown under ([`name::chosen`]).
+    fn name(&self, body: &Value) -> Option<String> {
+        match self.steps.split_at_checked(1) {
+            Some((identity, rest)) if identity.iter().any(|s| s.attribute == "identities") => {
+                self.first_at(name::chosen(select(body, identity))?, rest)
+            }
+            _ => self.first(body),
+        }
+    }
+
+    /// The text of the first value of the path's types `steps` select in
+    /// `node`, trimmed, when it is not empty.
+    fn first_at(&self, node: &Value, steps: &[Step]) -> Option<String> {
+        select(node, steps)
             .into_iter()
             .filter(|value| {
                 value
@@ -125,26 +144,14 @@ impl CardPaths {
         })
     }
 
-    /// The card of `body`, the stored text of a `PERSON`, when its template is
-    /// `template`, a canonical template id.
-    pub(super) fn read_stored(
-        &self,
-        template: &str,
-        body: &str,
-    ) -> Result<Option<PatientCard>, serde_json::Error> {
-        let body: Value = serde_json::from_str(body)?;
-        let of_template = body
-            .pointer("/archetype_details/template_id/value")
-            .and_then(Value::as_str)
-            .is_some_and(|id| canonical_key(id) == template);
-        Ok(of_template.then(|| self.read(&body)))
-    }
-
     /// The card of `body`, each value the first its path selects.
     pub(super) fn read(&self, body: &Value) -> PatientCard {
         let first = |path: &Option<CardPath>| path.as_ref().and_then(|path| path.first(body));
         PatientCard {
-            name: first(&self.name),
+            name: match &self.name {
+                Some(path) => path.name(body),
+                None => name::of_identities(body),
+            },
             birth_date: first(&self.birth_date),
             sex: first(&self.sex),
         }
@@ -158,6 +165,27 @@ impl CardPaths {
             birth_date: self.birth_date.as_ref().map(CardPath::json),
         }
     }
+}
+
+/// The card of `body`, the stored text of a `PERSON`: at the paths of
+/// `mapped` when its template is the one they are of, a canonical template
+/// id, and else the name its identities hold.
+pub(super) fn read_stored(
+    mapped: Option<(&str, &CardPaths)>,
+    body: &str,
+) -> Result<PatientCard, serde_json::Error> {
+    let body: Value = serde_json::from_str(body)?;
+    let template = body
+        .pointer("/archetype_details/template_id/value")
+        .and_then(Value::as_str)
+        .map(canonical_key);
+    Ok(match mapped {
+        Some((of, paths)) if template.as_deref() == Some(of) => paths.read(&body),
+        _ => PatientCard {
+            name: name::of_identities(&body),
+            ..PatientCard::default()
+        },
+    })
 }
 
 /// A compiled SQL/JSON path and its variables.
@@ -240,6 +268,22 @@ mod tests {
         assert_eq!(card.name.as_deref(), Some("Ada Example"));
         assert_eq!(card.birth_date.as_deref(), Some("1971-03-04"));
         assert_eq!(card.sex.as_deref(), Some("Female"));
+    }
+
+    #[test]
+    fn of_several_names_at_the_path_the_legal_one_is_read() {
+        let identity = |purpose: &str, name: &str| {
+            json!({ "_type": "PARTY_IDENTITY", "archetype_node_id": "id6",
+                "name": { "_type": "DV_TEXT", "value": purpose },
+                "details": { "_type": "ITEM_TREE", "archetype_node_id": "id7", "items": [
+                    element("id8", &json!({ "_type": "DV_TEXT", "value": name })),
+                ] } })
+        };
+        let maiden = identity("Maiden name", "Ada Proef");
+        let legal = json!({ "identities": [maiden, identity("Legal name", "Ada Example")] });
+        assert_eq!(paths().read(&legal).name.as_deref(), Some("Ada Example"));
+        let untold = json!({ "identities": [maiden, identity("Other name", "Ada Example")] });
+        assert_eq!(paths().read(&untold).name, None);
     }
 
     #[test]

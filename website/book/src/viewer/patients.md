@@ -7,7 +7,9 @@ the overview opens it, as does **Patients** under Records in the sidebar.
 Each row shows:
 
 - **Patient, Born and Sex:** read from the subject's `PERSON` in the CDR's
-  demographic store at the paths of `[authz.party_binding.patient]`. An EHR
+  demographic store at the paths of `[authz.party_binding.patient]`. A person of
+  another template shows a name alone, by the
+  [rules of the patient list](../operations-admin-apis.md#the-patient-list). An EHR
   whose subject has no `PERSON` there, such as one under a pseudonym from an
   identity source, says *No demographics*.
 - **Subject:** the namespace and the subject id with all but its last four

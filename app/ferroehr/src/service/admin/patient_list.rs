@@ -9,7 +9,8 @@
 //! the other way (`crate::service::linkage::cohort`): the `PERSON` whose id
 //! `EHR_STATUS.subject.external_ref` names (RM ehr master04 §EHR Status), and
 //! the `PERSON` that declares the reference as a record subject. Its card is
-//! read at the `[authz.party_binding.patient]` paths
+//! read at the `[authz.party_binding.patient]` paths, or for a `PERSON` of
+//! another template from its identities
 //! ([`crate::party_binding::card`]). An EHR whose subject has no such
 //! `PERSON`, as under an IHE patient identity source, is listed with no
 //! card. A restricted EHR or `PERSON` is not listed.
@@ -83,7 +84,7 @@ pub struct PatientEntry {
     pub ehr: EhrRow,
     /// The subject's `PERSON`, when the party store holds it.
     pub person: Option<VoId>,
-    /// The subject's card; empty without a `PERSON` of the patient template.
+    /// The subject's card; empty without a `PERSON`.
     pub card: PatientCard,
 }
 
@@ -164,9 +165,7 @@ impl FerroEhrService {
         &self,
         request: &PatientListRequest,
     ) -> Result<Vec<EhrId>, ServiceError> {
-        let Some(search) = self.binding.patient_search() else {
-            return Ok(Vec::new());
-        };
+        let search = self.binding.patient_search();
         let name = request
             .name
             .as_deref()
@@ -259,7 +258,7 @@ impl FerroEhrService {
                 .binding
                 .patient_card(&body)
                 .map_err(|e| ServiceError::internal("read a stored PERSON body", e))?;
-            cards.insert(vo, card.unwrap_or_default());
+            cards.insert(vo, card);
         }
         Ok(candidates
             .into_iter()
