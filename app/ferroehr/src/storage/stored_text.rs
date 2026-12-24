@@ -23,6 +23,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{Column as _, Row, TypeInfo as _, ValueRef as _};
 
 use crate::storage::error::StorageError;
+use crate::telemetry::stage::{self, Stage};
 
 /// The text of a stored body, shared without copying, with the gzip member it
 /// was stored as when the column holds one.
@@ -263,7 +264,10 @@ pub fn bind_body<'q>(
     text: Option<&'q str>,
 ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
     match (is_clinical(kind), text) {
-        (true, Some(text)) => query.bind(crate::storage::gzip::deflate(text.as_bytes())),
+        (true, Some(text)) => {
+            let _stage = stage::enter(Stage::Compress);
+            query.bind(crate::storage::gzip::deflate(text.as_bytes()))
+        }
         (true, None) => query.bind(None::<Vec<u8>>),
         (false, text) => query.bind(text),
     }

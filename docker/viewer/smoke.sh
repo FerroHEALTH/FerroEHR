@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
-# The smoke of a viewer IMAGE: it runs the image, asks the sign-in page, and
+# The smoke of a viewer IMAGE: it asks the image for its version, which must
+# name a build date (#8096), then runs it, asks the sign-in page, and
 # fetches every asset of the Vite bundle the page references from the same
 # container. A viewer whose binary and bundle disagree, or whose image lacks
 # its bundle, fails here (#2550). The browser journeys run against the
@@ -18,6 +19,13 @@ set -euo pipefail
 image="${1:?usage: docker/viewer/smoke.sh <image>}"
 name="viewer-smoke-$$"
 base="http://127.0.0.1:3000"
+
+build="$(docker run --rm "$image" --version)"
+echo "$build"
+if ! grep -qE '^built: [0-9]{4}-[0-9]{2}-[0-9]{2}$' <<<"$build"; then
+  echo "the viewer image names no build date: its build set no SOURCE_DATE_EPOCH (#8096)" >&2
+  exit 1
+fi
 
 docker run -d --rm --name "$name" -p 127.0.0.1:3000:3000 \
   -e APP_KEY="base64:$(openssl rand -base64 32)" \

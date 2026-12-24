@@ -18,6 +18,7 @@ use crate::storage::error::StorageError;
 use crate::storage::render::Decomposed;
 use crate::storage::render::nodes::StoredNode;
 use crate::storage::sql_text::{SqlText, Token};
+use crate::telemetry::stage::{self, Stage};
 
 /// The `event_time` of an inserted row `t`: the time of an event row or the
 /// origin of a history row, read by the function an AQL comparison reads it
@@ -446,6 +447,7 @@ pub(crate) fn bind_node_arrays<'q>(
     mut query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     rows: &[&'q StoredNode],
 ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+    let _stage = stage::enter(Stage::Arrays);
     let n = rows.len();
     let mut nums = Vec::with_capacity(n);
     let mut num_caps = Vec::with_capacity(n);

@@ -29,6 +29,23 @@ pub(super) const REQUESTS: u64 = 20;
 /// generic one.
 const PLANS: u64 = 6;
 
+/// The end of the statement `PostgreSQL` 18 checks a foreign key with (19 runs
+/// none).
+const FOREIGN_KEY_CHECK: &str = " FOR KEY SHARE OF x";
+
+/// The plans the statement `query` may take over `calls` calls.
+///
+/// Each foreign key keeps a plan of its own, and the keys on one table share
+/// one text, so a path that checks several is allowed [`PLANS`] for each
+/// (#8080).
+fn allowed(query: &str, calls: u64) -> u64 {
+    if query.trim_end().ends_with(FOREIGN_KEY_CHECK) {
+        PLANS * calls.div_ceil(REQUESTS)
+    } else {
+        PLANS
+    }
+}
+
 /// The openings of the statements known to plan on every call, each held
 /// over the ceiling: one that settles fails the test until it leaves the list.
 const KNOWN: [&str; 0] = [];
@@ -68,7 +85,7 @@ async fn single_connection() -> (
 }
 
 /// The statements of the window that `PostgreSQL` planned more than
-/// [`PLANS`] times, each with its plans and calls, and the ledger of every
+/// [`allowed`], each with its plans and calls, and the ledger of every
 /// statement it planned.
 async fn planned(pool: &PgPool) -> (Vec<(String, String)>, String) {
     let rows: Vec<(i64, i64, f64, f64, String)> = sqlx::query_as(
@@ -92,7 +109,7 @@ async fn planned(pool: &PgPool) -> (Vec<(String, String)>, String) {
              {text}"
         )
         .unwrap();
-        if u64::try_from(plans).unwrap() > PLANS {
+        if u64::try_from(plans).unwrap() > allowed(&query, u64::try_from(calls).unwrap()) {
             over.push((query, format!("{plans} plans in {calls} calls: {text}")));
         }
     }

@@ -19,7 +19,7 @@ Fixed since then:
 - A refusal no longer tells a record its person restricted from an ordinary one (#8052).
 - A directory names only what its reader may read, and an update never removes a reference the writer may not see (#8087).
 - The party form finds an organisation or a person by a search, where it offered the 100 newest only (#8035).
-- The stacks run FerroTERM 0.7.8, so the viewer writes a unit as a person reads it, "mm Hg" for "mm[Hg]" (#8098).
+- The stacks run FerroTERM 0.7.10, so the viewer writes a unit as a person reads it, "mm Hg" for "mm[Hg]" (#8098).
 - The cohort page takes a decimal comma (#8061), and a date or time typed wrongly is refused at its field (#8056).
 - The Helm chart of a release candidate is published again (#8094).
 

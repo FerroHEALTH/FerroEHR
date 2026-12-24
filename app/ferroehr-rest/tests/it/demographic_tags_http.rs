@@ -143,6 +143,37 @@ async fn container_and_version_tag_collections_are_disjoint() {
     assert!(keys(&body).is_empty(), "version collection cleared");
 }
 
+/// A party's version is named by all three parts of its id (RM common master06
+/// §Distributed Versioning), so a tag on it under another system is refused on
+/// every operation, and so is a list with one tag twice.
+#[tokio::test]
+async fn a_party_tag_needs_a_version_that_exists_and_one_value() {
+    let (_pg, app) = common::app(common::api_config(false)).await;
+    let ovid = create_person(&app).await;
+    let foreign = format!("{}::other.example.org::1", vo_of(&ovid));
+    let (status, body) = put_tags(&app, &foreign, json!([{ "key": "seen" }])).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) = get_tags(&app, "person", &foreign).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let req = common::req(
+        "DELETE",
+        format!("{BASE}/demographic/person/{foreign}/tags/seen"),
+    )
+    .build();
+    let (status, _h, body) = send(&app, req).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+
+    let (status, body) = put_tags(
+        &app,
+        &ovid,
+        json!([{ "key": "seen", "value": "a" }, { "key": "seen", "value": "b" }]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    let (_s, body) = get_tags(&app, "person", &ovid).await;
+    assert!(keys(&body).is_empty(), "nothing is stored: {body}");
+}
+
 /// The demographic list has the same `ETag` and honours `If-Match` as the EHR
 /// one does (ITS-REST overview §"If-Match and accidental overwrites"), and the
 /// container's list and the version's have a state each.

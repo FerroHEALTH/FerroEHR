@@ -1410,7 +1410,7 @@ impl FerroEhrService {
     /// non-empty repository, since a self-consistent dump cannot clash with
     /// itself (one EHR per subject — RM ehr master04 §EHR Status). The caller
     /// reports that per record instead of aborting the load. An archive with two
-    /// versions of one lineage committed at the same instant is
+    /// versions of one lineage two CONTRIBUTIONs committed at one instant is
     /// [`ServiceError::Unprocessable`]; a storage failure is
     /// [`ServiceError::Storage`].
     async fn load_one_ehr(&self, record: EhrRecord) -> Result<(), ServiceError> {
@@ -1463,12 +1463,12 @@ impl FerroEhrService {
 
         // The archive is the ONLY path writing explicit historical commit
         // instants, so it checks what the regular write path holds by
-        // construction: one version of a lineage per instant.
+        // construction: one CONTRIBUTION to a lineage per instant.
         if dump_repo::write::ambiguous_commit_instant(&mut tx, ehr_id).await? {
             return Err(ServiceError::content_invalid(crate::error::Violation::new(
                 format!(
-                    "archive for EHR {ehr_id} carries two versions of one lineage committed at \
-                     the same instant"
+                    "archive for EHR {ehr_id} carries two versions of one lineage that two \
+                     CONTRIBUTIONs committed at the same instant"
                 ),
             )));
         }

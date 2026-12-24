@@ -74,6 +74,7 @@ impl Builder<'_> {
                     .from_subquery(anchor.select, iden(anchor.alias.as_str()));
                 self.q.and_where(link);
             }
+            self.enter_through_committers(&filter);
         }
         self.lower_where(&filter, false).map(Some)
     }
