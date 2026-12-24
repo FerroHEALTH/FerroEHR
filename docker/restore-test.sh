@@ -211,7 +211,7 @@ follow "$BACKUP" restore-databases
 if docker compose up --wait --wait-timeout 180 ferropix; then
   fail "FerroPIX serves a store that was sealed under another key"
 fi
-docker compose logs ferropix | grep -qi "sealing key" || fail "FerroPIX does not say that the sealing key is another one"
+docker compose logs ferropix | grep -qF "db.data_key_file holds key" || fail "FerroPIX does not say that the sealing key is another one"
 throw_away
 
 echo "==> The restore of the page"
