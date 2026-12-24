@@ -102,6 +102,21 @@ describe('chartOf', () => {
         expect(chart?.bounded).toBe(1);
     });
 
+    it('keeps a lone reading of a second series among the points of the first', () => {
+        const chart = chartOf(
+            ran(
+                ['time', 'systolic', 'pulse'],
+                [
+                    ['2026-12-16T19:40:00Z', 128, null],
+                    ['2026-12-17T19:40:00Z', 131, 71],
+                    ['2026-12-18T19:40:00Z', 124, null],
+                ],
+            ),
+        );
+        expect(chart?.series).toEqual(['systolic', 'pulse']);
+        expect(chart?.points.map(({ pulse }) => pulse)).toEqual([undefined, 71, undefined]);
+    });
+
     it('keeps two columns of one name apart', () => {
         const chart = chartOf(
             ran(
