@@ -20,6 +20,7 @@ import {
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
 
+import { ControllerSettings } from '@/components/ControllerSettings';
 import { DirectiveLines, UndrawnSettings } from '@/components/DirectiveLines';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
@@ -149,7 +150,10 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                 </div>
                 {body()}
                 {settings.state === 'read' && settings.value.kind === 'directives' ? (
-                    <UndrawnSettings members={settings.value.undrawn} />
+                    <>
+                        <ControllerSettings marking={settings.value.marking} exclusions={settings.value.exclusions} />
+                        <UndrawnSettings members={settings.value.undrawn} />
+                    </>
                 ) : null}
                 <VersionsCard revisions={revisions} system={system} />
             </div>

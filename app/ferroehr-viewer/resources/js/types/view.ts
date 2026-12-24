@@ -223,6 +223,9 @@ export type AccessDirective = {
     undrawn: string[];
 };
 
+/** The controller's marking of a record (`views::access_settings::Marking`). */
+export type Marking = { level: string; at: string; by: string | null; reason: string | null };
+
 /** A record's access settings (`views::access::Settings`). */
 export type AccessSettings =
     | {
@@ -231,6 +234,8 @@ export type AccessSettings =
           number: number | null;
           defaultAccess: string;
           directives: AccessDirective[];
+          marking: Marking | null;
+          exclusions: AccessDirective[];
           undrawn: string[];
       }
     | { kind: 'other'; scheme: string | null };

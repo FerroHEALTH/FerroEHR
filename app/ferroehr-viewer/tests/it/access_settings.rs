@@ -96,6 +96,8 @@ async fn the_access_page_draws_each_directive_and_the_versions() {
         .equals("settings.value.directives.1.purposes.0", "research")
         .has_count("settings.value.directives.1.covers", 0)
         .equals("settings.value.directives.2.names.0.0.kind", "party")
+        .equals("settings.value.marking", Option::<String>::None)
+        .has_count("settings.value.exclusions", 0)
         .has_count("revisions.value", 2)
         .equals("revisions.value.0.number", 2);
 }
@@ -180,8 +182,9 @@ async fn a_directive_says_its_operations_and_its_exceptions_and_the_settings_wha
         ),
     );
     let access = access_with(&format!(
-        r#"{{"_type":"ACCESS_DIRECTIVE_SETTINGS","default_access":{},"gate_keepers":[{{"_type":"PARTY_IDENTIFIED","name":"Dr Pat Example"}}],"directives":[{deny}]}}"#,
-        term("open", "open")
+        r#"{{"_type":"ACCESS_DIRECTIVE_SETTINGS","default_access":{},"marking":{{"_type":"CONFIDENTIALITY_MARKING","confidentiality":{},"set_by":{{"_type":"PARTY_IDENTIFIED","name":"Example Hospital"}},"set_at":{{"_type":"DV_DATE_TIME","value":"2026-12-01T00:00:00Z"}}}},"exclusions":[{deny}],"gate_keepers":[{{"_type":"PARTY_IDENTIFIED","name":"Dr Pat Example"}}],"directives":[{deny}]}}"#,
+        term("open", "open"),
+        term("restricted", "R")
     ));
     Mock::given(method("GET"))
         .and(path(access_path()))
@@ -201,6 +204,9 @@ async fn a_directive_says_its_operations_and_its_exceptions_and_the_settings_wha
             "settings.value.directives.0.exceptions.0.names.0.0.values.0",
             "general practitioner",
         )
+        .equals("settings.value.marking.level", "R")
+        .equals("settings.value.marking.by", "Example Hospital")
+        .equals("settings.value.exclusions.0.operations", ["export"])
         .equals("settings.value.undrawn", ["gate_keepers"]);
 }
 

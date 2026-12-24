@@ -9,17 +9,57 @@
 //! `ACCESS_DIRECTIVE_SETTINGS` (the `access_directives` scheme). Settings of
 //! another scheme are named by their scheme and not read.
 
+use std::fmt;
+
 use openehr_base::serde_support::OpenSubtype;
 use openehr_rm::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings;
+use openehr_rm::draft::access_control::access_control::confidentiality_marking::ConfidentialityMarking;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use serde::Serialize;
 
 use crate::cdr::composition::VersionUid;
 use crate::views::access_rules::{Directive, code, set};
+use crate::views::composition::{party_name, text};
 
 /// The scheme name of the access directive settings
 /// (`EHR_ACCESS.scheme()`).
 pub const ACCESS_DIRECTIVES: &str = "ACCESS_DIRECTIVE_SETTINGS";
+
+/// The confidentiality the controller marked the record with.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct Marking {
+    /// The level's code: `N`, `R` or `V`.
+    pub level: String,
+    /// When it was set, an ISO 8601 date-time.
+    pub at: String,
+    /// Who set it, when the marking names them.
+    pub by: Option<String>,
+    /// Why.
+    pub reason: Option<String>,
+}
+
+impl fmt::Debug for Marking {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Marking").finish_non_exhaustive()
+    }
+}
+
+impl From<&ConfidentialityMarking> for Marking {
+    fn from(marking: &ConfidentialityMarking) -> Self {
+        let ConfidentialityMarking {
+            confidentiality,
+            set_by,
+            set_at,
+            reason,
+        } = marking;
+        Self {
+            level: code(confidentiality),
+            at: set_at.value.clone(),
+            by: party_name(set_by),
+            reason: reason.as_ref().map(|reason| text(reason).to_owned()),
+        }
+    }
+}
 
 /// The record's access settings as the page draws them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -39,6 +79,12 @@ pub enum Settings {
         default_access: String,
         /// The directives, in their order.
         directives: Vec<Directive>,
+        /// The controller's marking of the record, `None` when it has none or
+        /// the CDR withholds it from this reader.
+        marking: Option<Marking>,
+        /// The parties the controller keeps out, which the CDR answers to the
+        /// controller alone.
+        exclusions: Vec<Directive>,
         /// The members they hold that the page does not draw, by their
         /// model name.
         undrawn: Vec<&'static str>,
@@ -81,9 +127,8 @@ impl Settings {
             directives,
             gate_keepers,
             labels,
-            // NOTE: draft access control, Reading and Writing the Settings: who reads these two depends on the reader, whom the page does not know, so it says nothing of them.
-            marking: _,
-            exclusions: _,
+            marking,
+            exclusions,
         } = directive_settings(settings)?;
         let version = access.uid.as_ref().map(|uid| uid.value().to_owned());
         let number = version
@@ -95,6 +140,9 @@ impl Settings {
             number,
             default_access: code(&default_access),
             directives: directives.iter().flatten().map(Directive::from).collect(),
+            // NOTE: draft access control, Reading and Writing the Settings: the CDR answers these two to the readers who may see them and to no other, so the page draws what came.
+            marking: marking.as_ref().map(Marking::from),
+            exclusions: exclusions.iter().flatten().map(Directive::from).collect(),
             undrawn: set(&[
                 ("gate_keepers", gate_keepers.is_some()),
                 ("labels", labels.is_some()),

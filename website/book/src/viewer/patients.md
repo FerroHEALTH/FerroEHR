@@ -566,7 +566,8 @@ what the rule says and whether an emergency overrides it, and the rule that
 holds where no directive applies. A rule is written as on the
 [access policy](access.md): whom it names, the operations, the data, the
 purposes and the period it covers, its exceptions, and the names of what the
-page does not draw. Below it,
+page does not draw. Where the controller marked the record or keeps a party
+out of it, a card says so to the readers the CDR answers that to. Below it,
 **Versions** lists every version of the settings. The CDR shows the settings
 only to the parties that may commit them, and settings of another scheme are
 named and not drawn (`GET /ehr/{ehr_id}/ehr_access` and
