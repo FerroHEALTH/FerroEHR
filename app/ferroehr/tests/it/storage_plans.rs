@@ -160,7 +160,7 @@ pub(crate) struct Scan {
     /// The index the node used, where it used one.
     pub(crate) index: Option<String>,
     /// The condition the node bound that index with, where it used one.
-    index_cond: Option<String>,
+    pub(crate) index_cond: Option<String>,
     /// Rows the node returned, averaged over its loops — `PostgreSQL` 19
     /// reports this as a fraction rather than an integer
     /// (<https://www.postgresql.org/docs/19/sql-explain.html>).
