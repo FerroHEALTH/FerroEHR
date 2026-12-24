@@ -397,7 +397,7 @@ crates/openehr-sdt/tests/fixtures/named_event/named_event.opt: 12 ae9f3b9fcf7dda
 crates/openehr-sdt/tests/fixtures/slot_fill_twice/slot_fill_twice.opt: 12 61d7808d5f649ce8
 crates/openehr-sdt/tests/fixtures/value_alternatives/value_alternatives.opt: 12 a5fd69386763e700
 docs/specs/openehr/CNF/tests/platform/robot/_resources/test_data_sets/compositions/CANONICAL_JSON/cardinality_of_section__full.json: 6 7aa94986bb5bcec6
-docs/specs/openehr/CNF/tests/platform/robot/_resources/test_data_sets/compositions/CANONICAL_JSON/clinical_content_validation__full.json: 12 4f01a9cfabb361b0
+docs/specs/openehr/CNF/tests/platform/robot/_resources/test_data_sets/compositions/CANONICAL_JSON/clinical_content_validation__full.json: 57 4ebf3e2da4d71981
 docs/specs/openehr/CNF/tests/platform/robot/_resources/test_data_sets/compositions/CANONICAL_JSON/composition_evaluation_test__full.json: 6 8e075e91bdfe77ae
 docs/specs/openehr/CNF/tests/platform/robot/_resources/test_data_sets/compositions/CANONICAL_JSON/nested.en.v1__full.json: 6 82be7b5f07316245
 docs/specs/openehr/CNF/tests/platform/robot/_resources/test_data_sets/compositions/CANONICAL_JSON/nested.en.v1__full_without_links.json: 6 82be7b5f07316245

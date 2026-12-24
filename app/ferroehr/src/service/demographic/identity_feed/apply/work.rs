@@ -27,8 +27,8 @@ use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
+use crate::service::demographic::held::Held;
 use crate::service::demographic::types::PartyKind;
-use crate::service::demographic::validate::Container;
 use crate::versioning::Kind;
 use crate::versioning::body::decoded;
 use crate::versioning::change::{Change, WriteEnvelope};
@@ -173,6 +173,39 @@ impl Work<'_> {
         Ok(())
     }
 
+    /// Moves the record subjects `subjects` from the `PERSON` `from` onto
+    /// `to`, which declares every one of them afterwards.
+    ///
+    /// The move is of the bodies this apply holds; a refusal commits none of
+    /// them, so no `PERSON` gives up a subject another does not take.
+    ///
+    /// # Errors
+    /// [`Refusal::NoHolder`] when `to` is deleted or does not declare one of
+    /// them after the move; a failure of the reads.
+    async fn rehome(
+        &mut self,
+        from: Uuid,
+        to: Uuid,
+        subjects: &[SubjectRef],
+    ) -> Result<(), ApplyError> {
+        if subjects.is_empty() {
+            return Ok(());
+        }
+        let moved = self
+            .person(from)
+            .await?
+            .map_or_default(|person| body::take_record_subjects(&mut person.body, subjects));
+        let homed = self.person(to).await?.is_some_and(|person| {
+            body::put_record_subjects(&mut person.body, moved);
+            body::declares(&person.body, subjects)
+        });
+        if homed {
+            Ok(())
+        } else {
+            Err(ApplyError::Refused(Refusal::NoHolder))
+        }
+    }
+
     /// A merge of `event.id` into the identity its `replaced-by` link names:
     /// the merged `PERSON`'s record subjects move onto the survivor's.
     async fn merge(&mut self, tx: &mut PgConnection, event: &FeedEvent) -> Result<(), ApplyError> {
@@ -212,14 +245,11 @@ impl Work<'_> {
         if let (Some(from), Some(to)) = (merged, survivor_person)
             && from != to
         {
-            let mut moved = Vec::new();
-            if let Some(person) = self.person(from).await? {
-                subjects = body::record_subjects(&person.body);
-                moved = body::take_record_subjects(&mut person.body, &subjects);
-            }
-            if let Some(person) = self.person(to).await? {
-                body::put_record_subjects(&mut person.body, moved);
-            }
+            subjects = self
+                .person(from)
+                .await?
+                .map_or_default(|person| body::record_subjects(&person.body));
+            self.rehome(from, to, &subjects).await?;
         }
         Self::bind(tx, &survivor, survivor_person, None).await?;
         Self::bind(tx, &event.id, merged, Some(&survivor)).await?;
@@ -246,13 +276,7 @@ impl Work<'_> {
             return Err(ApplyError::Refused(Refusal::MergedStateMissing));
         };
         if let (Some(from), Some(to)) = (merge.survivor_person, merge.merged_person) {
-            let mut moved = Vec::new();
-            if let Some(person) = self.person(from).await? {
-                moved = body::take_record_subjects(&mut person.body, &merge.subjects);
-            }
-            if let Some(person) = self.person(to).await? {
-                body::put_record_subjects(&mut person.body, moved);
-            }
+            self.rehome(from, to, &merge.subjects).await?;
         }
         sqlx::query("UPDATE pmir_merge SET reverted_by = $2 WHERE id = $1")
             .bind(merge.id)
@@ -330,6 +354,10 @@ impl Work<'_> {
 
     /// Makes `holder` carry `identifier`: moved from the one `PERSON` whose
     /// identity gave it up, or written when no `PERSON` carries it.
+    ///
+    /// # Errors
+    /// [`Refusal::NoHolder`] when `holder` is deleted, [`Refusal::Contested`]
+    /// and [`Refusal::UnknownDomainType`] as they say; a failure of the reads.
     async fn gain(
         &mut self,
         tx: &mut PgConnection,
@@ -351,6 +379,9 @@ impl Work<'_> {
             .collect();
         if rows.iter().any(|row| row.holder == holder) {
             return Ok(());
+        }
+        if self.person(holder).await?.is_none() {
+            return Err(ApplyError::Refused(Refusal::NoHolder));
         }
         let identifier_type = match rows.as_slice() {
             [] => match (
@@ -427,7 +458,7 @@ impl Work<'_> {
     }
 
     /// The versions the apply commits, the `PERSON`s that give something up
-    /// first, each checked as a direct write is.
+    /// first, each checked on what the message changes.
     pub(super) async fn changes(self) -> Result<Vec<Change>, ApplyError> {
         let mut edited: Vec<(Uuid, Person)> = self
             .persons
@@ -439,13 +470,9 @@ impl Work<'_> {
         for (id, person) in edited {
             let incomplete = matches!(person.lifecycle.as_str(), state::INCOMPLETE);
             let body = decoded(Kind::Person, person.body, incomplete)?;
+            let held = Held::new(&person.original, &person.lifecycle);
             self.service
-                .demographic_body_check(
-                    Kind::Person,
-                    &body,
-                    incomplete,
-                    Some(Container::Existing(VoId(id))),
-                )
+                .demographic_change_check(Kind::Person, (VoId(id), &body), held, incomplete)
                 .await?;
             let envelope = WriteEnvelope {
                 lifecycle_state: Some(person.lifecycle),
