@@ -21,6 +21,8 @@ export const serverIntegrity: typeof en.serverIntegrity = {
     stopped: 'Gestopt',
     stoppedLine:
         'De controle stopte voor het einde. Zij zegt niets over de versies die zij niet bereikte, dus voer haar opnieuw uit. Het log van het CDR zegt misschien waarom.',
+    nothing: 'Niets te controleren',
+    nothingLine: 'Het CDR heeft geen versie binnen dit bereik. Controleer het EPD-id als u er een opgaf.',
     checked: 'Gecontroleerde versies',
     withBody: 'Met inhoud',
     took: 'Duur',

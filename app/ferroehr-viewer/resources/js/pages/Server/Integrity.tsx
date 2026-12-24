@@ -34,12 +34,13 @@ import { useViewerMessages } from '@/lang';
 import { runSweep, type Sweep } from '@/lib/integrity';
 import type { FrameProps } from '@/types/global';
 
-/** The outcome of a sweep: still running, stopped before its end, mismatches found, or passed. */
+/** The outcome of a sweep: still running, stopped before its end, mismatches found, nothing to check, or passed. */
 function Outcome({ sweep }: Readonly<{ sweep: Sweep }>) {
     const t = useViewerMessages().serverIntegrity;
     if (sweep.end === 'running') return <StatusBadge tone="neutral">{t.running}</StatusBadge>;
     if (sweep.end === 'stopped') return <StatusBadge tone="warn">{t.stopped}</StatusBadge>;
     if (sweep.mismatchCount > 0) return <StatusBadge tone="bad">{t.failed}</StatusBadge>;
+    if (sweep.checked === 0) return <StatusBadge tone="neutral">{t.nothing}</StatusBadge>;
     return <StatusBadge tone="ok">{t.passed}</StatusBadge>;
 }
 
@@ -76,6 +77,7 @@ function Result({ sweep }: Readonly<{ sweep: Sweep }>) {
                 )}
             </dl>
             {sweep.end === 'stopped' ? <p className="text-sm">{t.stoppedLine}</p> : null}
+            {report?.checked === 0 ? <p className="text-muted-foreground text-sm">{t.nothingLine}</p> : null}
             {sweep.mismatches.length > 0 ? (
                 <Table>
                     <TableHeader>

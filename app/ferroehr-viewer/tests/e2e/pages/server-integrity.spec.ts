@@ -14,10 +14,10 @@ test('the integrity check names each version whose copies disagree', async ({ pa
 });
 
 test('a check says how far it is, and that it stopped when its answer is cut off', async ({ page, request }, info) => {
-    const digits = [...info.testId].map((c) => (c.codePointAt(0) ?? 0).toString(16)).join('');
+    const digits = Buffer.from(info.testId).toString('hex');
     const ehr = `00000000-0000-4000-8000-${`${digits}${String(info.retry)}`.padStart(12, '0').slice(-12)}`;
     await page.goto('/server/integrity');
-    await page.getByLabel('One EHR').click();
+    await page.getByRole('radio', { name: 'One EHR' }).click();
     await page.getByLabel('EHR id').fill(ehr);
     await page.getByRole('button', { name: 'Verify now' }).click();
     await expect(page.getByText('Checking', { exact: true })).toBeVisible();
@@ -31,4 +31,14 @@ test('a check says how far it is, and that it stopped when its answer is cut off
     await expect(page.getByText('Stopped', { exact: true })).toBeVisible();
     await expect(page.getByText('Passed', { exact: true })).toBeHidden();
     await capture(page, 'server-integrity-stopped');
+});
+
+test('a sweep that read no version does not pass', async ({ page }) => {
+    await page.goto('/server/integrity');
+    await page.getByRole('radio', { name: 'One EHR' }).click();
+    await page.getByLabel('EHR id').fill('00000000-0000-4000-8000-000000000000');
+    await page.getByRole('button', { name: 'Verify now' }).click();
+    await expect(page.getByText('Nothing to check')).toBeVisible();
+    await expect(page.getByText('Passed')).toHaveCount(0);
+    await capture(page, 'server-integrity-nothing');
 });

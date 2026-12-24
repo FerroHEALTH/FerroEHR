@@ -33,14 +33,28 @@ const summary = line({
     elapsed_ms: 2460000,
 });
 
+/** The EHR a test names that the CDR holds no version of. */
+const EMPTY = '00000000-0000-4000-8000-000000000000';
+
+/** What a sweep over it says: its last line, with nothing checked. */
+const nothing = line({
+    type: 'summary',
+    versions_checked: 0,
+    versions_with_body: 0,
+    versions_without_body: 0,
+    mismatch_count: 0,
+    elapsed_ms: 2,
+});
+
 /** The sweeps over one EHR at work, by its id, each with what ends its answer. */
 const atWork = new Map<string, (rest: string) => void>();
 
-/** The sweep over everything runs to its end; one over an EHR waits until the test ends it. */
+/** The sweep over everything runs to its end; one over an EHR waits until the test ends it, but for {@link EMPTY}. */
 function verify({ search }: Asked): Reply {
     const type = 'application/x-ndjson';
     const ehr = search.get('ehr_id');
     if (ehr === null) return { type, body: begun + summary };
+    if (ehr === EMPTY) return { type, body: nothing };
     return { type, body: begun, rest: new Promise((resolve) => atWork.set(ehr, resolve)) };
 }
 

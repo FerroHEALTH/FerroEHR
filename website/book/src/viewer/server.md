@@ -90,7 +90,8 @@ whose two copies disagree as it is found, and at the end the result, the counts
 and the time it took. The check takes as long as it needs; no request limit ends
 it. When you leave the page the check stops. A check that stops before its end
 is shown as **Stopped**: it says nothing of the versions it did not reach, so run
-it again.
+it again. A sweep that read no version, as for an EHR id the CDR does not hold,
+says that there was nothing to check.
 
 ## API and SMART
 
@@ -107,7 +108,8 @@ The metrics page at `/server/metrics` shows the values the CDR exports on its
 management surface now (`GET /management/metrics` and
 `/management/metrics/{name}`). The requests, the server errors and the
 slowest routes come from the request duration histogram since the CDR
-started, each route's p50 and p95 read from its buckets. Every gauge follows
-with its labels and value. The page links the Prometheus endpoint
+started, each route's p50 and p95 read from its buckets. A quantile past the
+last bound of the buckets is written as more than that bound. Every gauge
+follows with its labels and value. The page links the Prometheus endpoint
 (`GET /management/prometheus`), where your metrics stack keeps the series
 over time.
