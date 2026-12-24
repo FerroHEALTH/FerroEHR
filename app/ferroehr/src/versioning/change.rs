@@ -36,7 +36,7 @@ use crate::versioning::attestation::{self, PendingAttest};
 use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
 use crate::versioning::lifecycle::{
-    reject_deleted_with_data, resolve_lifecycle, validate_transition,
+    reject_deleted_with_data, resolve_lifecycle, state, validate_transition,
 };
 use crate::versioning::notice::Notice;
 use crate::versioning::object_version_id::{TreeId, VersionIdError, object_version_id};
@@ -351,8 +351,9 @@ pub(super) struct Preceding {
     pub(super) tree: TreeId,
     pub(super) creating_system_id: String,
     pub(super) committed_at: jiff::Timestamp,
-    /// The tip's lifecycle state.
-    pub(super) lifecycle_state: String,
+    /// The tip's lifecycle state; `None` for one outside the group, which no write
+    /// repeats.
+    pub(super) lifecycle_state: Option<&'static str>,
     /// The tip's `content_digest`; `None` when it carries no content.
     pub(super) content_digest: Option<Vec<u8>>,
     /// The tip's `content_key`: the version whose node rows hold its content.
@@ -513,7 +514,7 @@ async fn next_version(
             tree: tip.tree,
             creating_system_id: tip.creating_system_id,
             committed_at: tip.committed_at,
-            lifecycle_state: tip.lifecycle_state.clone(),
+            lifecycle_state: state::known(&tip.lifecycle_state),
             content_digest: tip.content_digest,
             content_key: tip.content_key,
         }),
@@ -965,7 +966,7 @@ fn skipped_resend(r: &ResolvedWrite, audit: &AuditInput) -> Option<Committed> {
     let (Some(preceding), Some(_)) = (&r.preceding, r.shared_from) else {
         return None;
     };
-    if r.lifecycle != preceding.lifecycle_state
+    if preceding.lifecycle_state != Some(r.lifecycle.as_str())
         || r.client_signature.is_some()
         || !r.attestations.is_empty()
     {

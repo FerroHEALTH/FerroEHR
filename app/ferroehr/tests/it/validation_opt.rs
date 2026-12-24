@@ -89,9 +89,9 @@ fn valid_minimal_passes() {
 }
 
 /// The templates of the corpus the rules refuse, each with the rule and what its
-/// refusal names. None is published by openEHR: four spell `ELEMENT.null_flavour` as
-/// the RM does not, and three bind terms of codes they do not define.
-const REFUSED: [(&str, &str, &str); 7] = [
+/// refusal names. None is published by openEHR: each spells `ELEMENT.null_flavour` as
+/// the RM does not.
+const REFUSED: [(&str, &str, &str); 4] = [
     (
         "knowledge/RIPPLE-Conformance Test.opt",
         "VCARM",
@@ -111,21 +111,6 @@ const REFUSED: [(&str, &str, &str); 7] = [
         "knowledge/opt/RIPPLE-Conformance Test.opt",
         "VCARM",
         "null_flavor",
-    ),
-    (
-        "knowledge/operational_templates/COLNEC Patient Blood Pressure.v1.opt",
-        "VTTBK",
-        "at0.23",
-    ),
-    (
-        "knowledge/operational_templates/patient_blood_pressure.v1.opt",
-        "VTTBK",
-        "at0.23",
-    ),
-    (
-        "knowledge/opt/COLNEC Patient Blood Pressure.v1.opt",
-        "VTTBK",
-        "at0.23",
     ),
 ];
 
@@ -440,17 +425,13 @@ fn binding(keys: &[&str]) -> OperationalTemplate {
     opt
 }
 
-/// Every wrong key of a term binding is reported, a specialised code like any other,
-/// with the terminology it is bound to.
+/// Every wrong key of a term binding is reported with the terminology it is bound
+/// to.
 #[test]
 fn vttbk_names_each_wrong_key_and_its_binding() {
-    let found = violations_of(&binding(&[
-        "at0.7777",
-        "/content/no_such_attribute",
-        "at8888",
-    ]));
-    assert_eq!(found.len(), 3, "{found:?}");
-    for key in ["at0.7777", "/content/no_such_attribute", "at8888"] {
+    let found = violations_of(&binding(&["at7777", "at8888"]));
+    assert_eq!(found.len(), 2, "{found:?}");
+    for key in ["at7777", "at8888"] {
         assert!(
             found.iter().any(|v| v.path == "VTTBK"
                 && v.message.contains(&format!("'{key}'"))
@@ -460,14 +441,17 @@ fn vttbk_names_each_wrong_key_and_its_binding() {
     }
 }
 
-/// A path is a valid key when it names a node of the template, by an attribute the
-/// template leaves open too: `COMPOSITION.context` holds what the RM admits there.
+/// ADL 1.4 gives no rule for a path as a key. The second is its own example
+/// (`master08-adl.adoc` §Path-based Bindings), which the CKM body temperature
+/// archetype holds and which names no node: `item` for `items`.
 #[test]
-fn vttbk_accepts_the_paths_the_template_has() {
-    let found = violations_of(&binding(&["/category", "/context/start_time"]));
+fn vttbk_accepts_a_path_and_a_specialised_code() {
+    let found = violations_of(&binding(&[
+        "/category",
+        "/data[at0002]/events[at0005]/data[at0001]/item[at0004]",
+        "at0.23",
+    ]));
     assert_eq!(found, Vec::<InvariantViolation>::new());
-    let found = violations_of(&binding(&["/category[at7777]/defining_code"]));
-    assert_eq!(found.len(), 1, "{found:?}");
 }
 
 /// A violation in the tree names the path of its node, so an author finds it.

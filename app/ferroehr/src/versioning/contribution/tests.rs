@@ -552,8 +552,9 @@ fn classify_rejects_spec_invalid_combinations() {
 fn classify_attestation_of_existing_version() {
     let (action, kept) = classified("666", true, false).unwrap();
     assert_eq!((action, kept.as_str()), (Action::Attest, "666"));
-    let (action, kept) = classified("attestation", true, false).unwrap();
-    assert_eq!((action, kept.as_str()), (Action::Attest, "666"));
+    // `code_string` holds the code; the rubric in its place names none.
+    let rubric = classify_err("attestation", true, false);
+    assert_eq!(rubric.invariant(), Some("AUDIT_DETAILS.Change_type_valid"));
     assert!(classify_bad_request("666", false, false).contains("preceding_version_uid"));
     let attest_with_data = classify_err("666", true, true);
     assert_eq!(attest_with_data.path(), Some("data"));

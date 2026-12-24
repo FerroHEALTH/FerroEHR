@@ -77,10 +77,6 @@ fn merged_change_type_rejects_the_contribution_only_codes() {
             change_type::ATTESTATION,
             change_type::RESTORATION,
             change_type::FORMAT_CONVERSION,
-            "synthesis",
-            "attestation",
-            "restoration",
-            "format conversion",
         ] {
             let err = merged_change_type(supplied, operation).unwrap_err();
             assert!(
@@ -93,7 +89,16 @@ fn merged_change_type_rejects_the_contribution_only_codes() {
 
 #[test]
 fn merged_change_type_rejects_out_of_group_as_unprocessable() {
-    for token in ["999", "banana", "creation-x", "amendment"] {
+    for token in [
+        "999",
+        "banana",
+        "creation-x",
+        "amendment",
+        "synthesis",
+        "attestation",
+        "restoration",
+        "format conversion",
+    ] {
         match merged_change_type(token, change_type::MODIFICATION) {
             // The refusal is asserted as DATA: the attribute path and the
             // named RM invariant, not a fragment of the sentence.

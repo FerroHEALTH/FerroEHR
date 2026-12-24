@@ -39,6 +39,13 @@ pub(crate) mod state {
     /// `801|abandoned|` — incomplete content that lost relevance before
     /// completion (master06 §Abandoned and Inactive States).
     pub(crate) const ABANDONED: &str = "801";
+
+    /// The constant of the group code `code`, `None` for any other text.
+    pub(crate) fn known(code: &str) -> Option<&'static str> {
+        [COMPLETE, INCOMPLETE, DELETED, INACTIVE, ABANDONED]
+            .into_iter()
+            .find(|known| *known == code)
+    }
 }
 
 /// The `version_lifecycle_state` code an imported version's `lifecycle_state` token

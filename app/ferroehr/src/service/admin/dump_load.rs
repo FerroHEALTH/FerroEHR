@@ -148,6 +148,13 @@ struct Manifest {
     demographic_segments: Vec<String>,
 }
 
+/// What the manifest of every archive version says.
+#[derive(Deserialize)]
+struct Declared {
+    /// As in [`Manifest`].
+    archive_version: u32,
+}
+
 /// The demographic wave's shared rows: the ehr-less contributions and their
 /// commit audits (a demographic contribution may commit several containers,
 /// so these cannot live in any one container's record).
@@ -1144,18 +1151,20 @@ impl FerroEhrService {
             ArchiveReader::Zip { path, .. } | ArchiveReader::SevenZip { path, .. } => path.clone(),
         })?;
         let manifest_bytes = archive.read(MANIFEST_ENTRY)?;
-        let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
-            .map_err(|e| archive_refusal(&dir, MANIFEST_ENTRY, e))?;
-        if manifest.archive_version < ARCHIVE_VERSION_FLOOR {
+        let unread = |e| archive_refusal(&dir, MANIFEST_ENTRY, e);
+        // The version first: an older manifest lacks members the present one has.
+        let Declared { archive_version } =
+            serde_json::from_slice(&manifest_bytes).map_err(unread)?;
+        if archive_version < ARCHIVE_VERSION_FLOOR {
             return Err(ServiceError::precondition(format!(
-                "archive declares archive_version {}, which predates the storage rewrite (this \
+                "archive declares archive_version {archive_version}, which predates the storage rewrite (this \
                  server reads {ARCHIVE_VERSION_FLOOR} and above): its version records carry a \
                  validity interval where this server expects the commit instant validity is now \
                  derived from, so there is nothing to load in place. Load the archive into the \
-                 release that wrote it and export it again, or keep it as the record it is.",
-                manifest.archive_version
+                 release that wrote it and export it again, or keep it as the record it is."
             )));
         }
+        let manifest: Manifest = serde_json::from_slice(&manifest_bytes).map_err(unread)?;
 
         // The manifest's format member says which payload form the segments carry.
         let format: ExportFormat = manifest

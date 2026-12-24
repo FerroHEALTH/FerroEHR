@@ -50,7 +50,7 @@ const PUBLISHED: &[(&str, &str)] = &[("ISM_TRANSITION", "name"), ("ITEM_TABLE", 
 
 /// Whether a template may constrain `attr_name` on `parent_rm` though the generated
 /// model holds no such attribute.
-pub(super) fn declared_beside_the_model(parent_rm: &str, attr_name: &str) -> bool {
+fn declared_beside_the_model(parent_rm: &str, attr_name: &str) -> bool {
     [COMPUTED, PUBLISHED]
         .into_iter()
         .any(|table| table.contains(&(parent_rm, attr_name)))

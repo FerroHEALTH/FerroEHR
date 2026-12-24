@@ -30,15 +30,20 @@ const AQL = 'openehr/v1/query/aql';
 /** The sign-in check of a CDR account, which every account passes. */
 const SIGN_IN_CHECK = 'GET openehr/v1/definition/template/adl1.4';
 
-/** The answers of every page file. */
+/** What a test asks of the stub itself stands below this path, which no CDR serves. */
+const STUB = '/stub/';
+
+/** The answers of every page file, and what its test asks of the stub. */
 const filed: Filed[] = [];
+const controlled: Filed[] = [];
 const pages = new URL('./pages/', import.meta.url);
 for (const file of readdirSync(pages).filter((name) => name.endsWith('.cdr.ts'))) {
     const { answers, controls = [] } = (await import(new URL(file, pages).href)) as {
         answers: Answer[];
         controls?: Answer[];
     };
-    filed.push(...[...answers, ...controls].map((answer) => ({ ...answer, file })));
+    filed.push(...answers.map((answer) => ({ ...answer, file })));
+    controlled.push(...controls.map((answer) => ({ ...answer, file })));
 }
 
 /**
@@ -148,6 +153,9 @@ async function reply(request: IncomingMessage): Promise<Reply> {
     if (request.method === 'GET' && url.pathname === '/up') return { status: 204 };
     if (url.pathname.startsWith(CLOSED)) return json({ message: 'the CDR mounts no such endpoint' }, 404);
     const one = await asked(request, url);
+    if (one.below.startsWith(STUB)) {
+        return answered(controlled, one) ?? json({ message: 'the stub has no such handle' }, 404);
+    }
     if (!serves(one.method, one.below)) {
         return json({ message: `the CDR serves no ${one.method} ${one.below}` }, 500);
     }

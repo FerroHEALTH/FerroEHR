@@ -595,7 +595,8 @@ pub(crate) fn plan_attestation(
 /// The member commits no version, so nothing keeps a `signature` or a
 /// `commit_audit` of its own (RM common master06 §Contributions: "a new
 /// `ATTESTATION` is added to the attestations list of an existing
-/// `ORIGINAL_VERSION`"). An attestation without a description takes the member's.
+/// `ORIGINAL_VERSION`"). An attestation without a description takes the member's,
+/// and one of several that holds a value keeps it.
 ///
 /// NOTE: `UpdateVersion.yaml` requires the `commit_audit` and no text says what it
 /// is for here, so one that states anything else is refused: our own design.
@@ -619,27 +620,36 @@ fn keep_member_audit(
         return Err(lost("signature"));
     }
     let member = &v.audit;
-    for attestation in &mut v.attestations {
-        if attestation.description.is_none() && member.description != contribution.description {
-            attestation.description.clone_from(&member.description);
+    if member.description != contribution.description {
+        for attestation in &mut v.attestations {
+            if attestation.description.is_none() {
+                attestation.description.clone_from(&member.description);
+            }
         }
         if member.description.is_some()
-            && member.description != attestation.description
-            && member.description != contribution.description
+            && v.attestations
+                .iter()
+                .all(|a| a.description != member.description)
         {
             return Err(lost("commit_audit.description"));
         }
-        if member.committer != attestation.committer && member.committer != contribution.committer {
-            return Err(lost("commit_audit.committer"));
-        }
-        if attestation
-            .system_id
-            .as_ref()
-            .is_some_and(|stated| *stated != member.system_id)
-            && member.system_id != contribution.system_id
-        {
-            return Err(lost("commit_audit.system_id"));
-        }
+    }
+    if member.committer != contribution.committer
+        && v.attestations
+            .iter()
+            .all(|a| a.committer != member.committer)
+    {
+        return Err(lost("commit_audit.committer"));
+    }
+    // An attestation without a system of its own is stored with the member's.
+    if member.system_id != contribution.system_id
+        && v.attestations.iter().all(|a| {
+            a.system_id
+                .as_ref()
+                .is_some_and(|stated| *stated != member.system_id)
+        })
+    {
+        return Err(lost("commit_audit.system_id"));
     }
     Ok(())
 }
