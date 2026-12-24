@@ -395,15 +395,13 @@ mod tests {
     use super::{Built, Point};
     use openehr_its::opt14;
     use openehr_sdt::flat::webtemplate::builder::build_web_template;
-    use openehr_sdt::flat::webtemplate::model::WebTemplate;
+    use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 
     #[test]
     fn the_points_lie_under_their_entry() {
-        let opt = opt14::from_xml(include_str!(
+        let built = Built::from(read(include_str!(
             "../../../../corpus/templates/ckm/vital-signs.opt"
-        ))
-        .expect("the corpus vital signs template reads as OPT 1.4");
-        let built = Built::from(build_web_template(&opt).expect("a web template"));
+        )));
         assert_eq!(built.composition, "openEHR-EHR-COMPOSITION.encounter.v1");
         let systolic = built
             .points
@@ -439,41 +437,51 @@ mod tests {
         );
     }
 
-    /// A node of an invented web template, its children nested.
-    fn node(id: &str, rm_type: &str, node_id: &str, path: &str, children: &str) -> String {
-        format!(
-            r#"{{"id":"{id}","name":"{id}","localizedName":"{id}","rmType":"{rm_type}",
-                "nodeId":"{node_id}","min":0,"max":1,"aqlPath":"{path}","children":[{children}]}}"#
-        )
+    /// The web template of the operational template `opt`.
+    fn read(opt: &str) -> WebTemplate {
+        let opt = opt14::from_xml(opt).expect("the template reads as OPT 1.4");
+        build_web_template(&opt).expect("a web template")
+    }
+
+    /// A node of an invented web template.
+    fn node(
+        id: &str,
+        rm_type: &str,
+        node_id: &str,
+        path: &str,
+        children: Vec<WebTemplateNode>,
+    ) -> WebTemplateNode {
+        let mut node = WebTemplateNode::new(rm_type.to_owned(), path.to_owned());
+        node.id = id.to_owned();
+        node.name = Some(id.to_owned());
+        node.node_id = Some(node_id.to_owned());
+        node.children = children;
+        node
     }
 
     /// The builder's view of a template of `children`.
-    fn built(children: &[String]) -> Built {
-        let tree = node(
+    fn built(children: Vec<WebTemplateNode>) -> Built {
+        let mut template = read(include_str!("../../tests/fixtures/two-observations.opt"));
+        template.tree = node(
             "report",
             "COMPOSITION",
             "openEHR-EHR-COMPOSITION.report.v1",
             "",
-            &children.join(","),
+            children,
         );
-        let template: WebTemplate = serde_json::from_str(&format!(
-            r#"{{"templateId":"Invented.v1","version":"2.3","defaultLanguage":"en",
-                "languages":["en"],"tree":{tree}}}"#
-        ))
-        .expect("a web template");
         Built::from(template)
     }
 
     /// An entry of the pulse archetype at `path` with one rate.
-    fn pulse(id: &str, path: &str) -> String {
+    fn pulse(id: &str, path: &str) -> WebTemplateNode {
         let rate = format!("{path}/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value");
-        let rate = node("rate", "DV_COUNT", "at0004", &rate, "");
+        let rate = node("rate", "DV_COUNT", "at0004", &rate, Vec::new());
         node(
             id,
             "OBSERVATION",
             "openEHR-EHR-OBSERVATION.pulse.v2",
             path,
-            &rate,
+            vec![rate],
         )
     }
 
@@ -481,14 +489,12 @@ mod tests {
     /// fixture (`resources/js/lib/build.test.ts`).
     #[test]
     fn a_template_with_one_observation_under_two_names_reads_as_the_pages_fixture() {
-        let opt = opt14::from_xml(include_str!("../../tests/fixtures/two-observations.opt"))
-            .expect("the test template reads as OPT 1.4");
-        let built = Built::from(build_web_template(&opt).expect("a web template"));
-        let expected: serde_json::Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/two-observations.json"))
-                .expect("the fixture");
-        let written = serde_json::to_value(&built).expect("the props");
-        assert_eq!(written, expected);
+        let template = read(include_str!("../../tests/fixtures/two-observations.opt"));
+        let written = serde_json::to_string_pretty(&Built::from(template)).expect("the props");
+        assert_eq!(
+            written,
+            include_str!("../../tests/fixtures/two-observations.json").trim_end()
+        );
     }
 
     fn predicates(points: &[Point]) -> Vec<&str> {
@@ -501,7 +507,7 @@ mod tests {
     #[test]
     fn entries_of_one_archetype_are_told_apart_by_their_names() {
         let path = |name: &str| format!("/content[openEHR-EHR-OBSERVATION.pulse.v2{name}]");
-        let built = built(&[
+        let built = built(vec![
             pulse("Pulse", &path("")),
             pulse("Pulse at rest", &path(",'Pulse at rest'")),
             pulse("Patient's pulse", &path(",'Patient's pulse'")),
@@ -527,9 +533,15 @@ mod tests {
                 "Pulse",
                 &format!("{path}/items[openEHR-EHR-OBSERVATION.pulse.v2]"),
             );
-            node(id, "SECTION", "openEHR-EHR-SECTION.adhoc.v1", &path, &entry)
+            node(
+                id,
+                "SECTION",
+                "openEHR-EHR-SECTION.adhoc.v1",
+                &path,
+                vec![entry],
+            )
         };
-        let built = built(&[
+        let built = built(vec![
             section("Admission", "Admission"),
             section("Discharge", "Discharge"),
         ]);
@@ -560,15 +572,15 @@ mod tests {
     fn a_choice_of_types_is_two_points_and_other_types_are_counted() {
         let entry = "/content[openEHR-EHR-OBSERVATION.lab.v1]";
         let value = format!("{entry}/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value");
-        let children = ["DV_COUNT", "DV_TEXT", "DV_PROPORTION", "DV_DURATION"]
-            .map(|rm_type| node("result", rm_type, "at0004", &value, ""))
-            .join(",");
-        let built = built(&[node(
+        let types = ["DV_COUNT", "DV_TEXT", "DV_PROPORTION", "DV_DURATION"];
+        let result = |rm_type| node("result", rm_type, "at0004", &value, Vec::new());
+        let children = types.into_iter().map(result).collect();
+        let built = built(vec![node(
             "Lab",
             "OBSERVATION",
             "openEHR-EHR-OBSERVATION.lab.v1",
             entry,
-            &children,
+            children,
         )]);
         let places: Vec<&str> = built.points.iter().map(|p| p.place.as_str()).collect();
         assert_eq!(places, ["Lab · DV_COUNT", "Lab · DV_TEXT"]);

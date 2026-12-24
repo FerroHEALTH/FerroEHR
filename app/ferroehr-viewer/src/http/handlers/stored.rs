@@ -227,12 +227,13 @@ pub async fn run(
         }
     };
     let query = query(&cdr, &credential, &name).await?;
-    let checked = match &query {
-        Part::Read { value } => match value.reached(version) {
-            Some(revision) => Some(check(&revision.aql)),
-            None => invalid!(version => "none"),
-        },
-        Part::Failed { .. } => None,
+    let checked = if let Part::Read { value } = &query {
+        let Some(revision) = value.reached(version) else {
+            invalid!(version => "none");
+        };
+        Some(check(&revision.aql))
+    } else {
+        None
     };
     // NOTE: ITS-REST 1.1.0 query/Request.md: `fetch` "cannot be combined with AQL-top"; the text is
     // silent on `LIMIT`, whose rows the CDR pages.

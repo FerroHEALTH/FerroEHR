@@ -223,10 +223,6 @@ async fn a_run_posts_its_parameters_with_a_number_as_a_number() {
         );
 }
 
-/// The body of a run without a window or parameters.
-#[derive(Serialize)]
-struct Bare {}
-
 /// `fetch` "cannot be combined with AQL-top" (ITS-REST 1.1.0 `query/Request.md`).
 #[tokio::test]
 async fn a_stored_query_with_top_is_sent_without_a_window() {
@@ -247,7 +243,7 @@ async fn a_stored_query_with_top_is_sent_without_a_window() {
         .await;
     Mock::given(method("POST"))
         .and(path(format!("/ferroehr/rest/openehr/v1/query/{NAME}")))
-        .and(body_json(Bare {}))
+        .and(body_json(BTreeMap::<&str, i64>::new()))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
             fixture("stored-query-run.json").expect("a fixture"),
             "application/json",
