@@ -53,9 +53,9 @@ pub async fn ehr_commit_audit_ids(
     .await?)
 }
 
-/// The statement of [`delete_ehrs`]: the node rows have no foreign key into
-/// `version` (#5969), so it deletes them through the versions the cascade
-/// removes, each version's nodes by their primary key, and it records each
+/// The statement of [`delete_ehrs`]: the node rows and the notices have no foreign
+/// key into `version` (#5969), so it deletes them through the versions the cascade
+/// removes, each version's rows by their primary key, and it records each
 /// deleted EHR in the deletion register in the same statement.
 macro_rules! delete_ehrs {
     () => {
@@ -64,6 +64,9 @@ macro_rules! delete_ehrs {
               n AS (DELETE FROM node n USING version v, e \
                  WHERE v.ehr_id = e.id AND n.tier = v.tier AND n.vo_id = v.vo_id \
                  AND n.sys_version = v.sys_version), \
+              q AS (DELETE FROM version_notice q USING version v, e \
+                 WHERE v.ehr_id = e.id AND q.vo_id = v.vo_id \
+                 AND q.sys_version = v.sys_version), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
               d AS (INSERT INTO ehr_deletion (ehr_id, request_id) SELECT id, $2::text FROM x \
                  ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = now(), \

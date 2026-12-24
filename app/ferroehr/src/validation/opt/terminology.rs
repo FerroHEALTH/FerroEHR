@@ -8,8 +8,8 @@
 //! `AOM2/master08-validation.adoc`):
 //! - **VATID** — every at-code used as a `node_id` in the definition is
 //!   defined in terminology (master08 line 56).
-//! - **VTTBK** — every term-binding key is a defined archetype term, or a path
-//!   that names a node of the template (master07 line 77).
+//! - **VTTBK** — a term-binding key that is an at-code of the archetype itself
+//!   is defined (master07 line 77); a path and a specialised code are not judged.
 //! - **VTCBK** — every constraint-binding key is a defined ac-code
 //!   (master07 line 80).
 //! - **VTLC** — all term/constraint codes exist in all languages
@@ -23,7 +23,7 @@ use openehr_its::opt14::types::{
 };
 use openehr_rm::v1_2::paths::archetype_node_id_is_term_code;
 
-use super::{NodeView, RuleViolation, attribute_children, flat_path};
+use super::{NodeView, RuleViolation, attribute_children};
 
 // ─── VATID (node-id codes defined in terminology) ───────────────────────────────
 
@@ -72,12 +72,12 @@ pub(super) fn check_node_id(
 
 // ─── VTTBK / VTCBK (binding key validity) ───────────────────────────────────────
 
-/// VTTBK: each term binding key is a defined term or a path of the template.
+/// VTTBK: each term binding key that is an at-code of level 0 is a defined term.
+/// Each wrong key is reported once per terminology, with the binding it stands in.
 ///
-/// "Every term binding must be to either a defined archetype term ('at-code') or
-/// to a path that is valid in the flat archetype."
-/// (`AOM2/master07-terminology_package.adoc` line 77.) Each key is reported once
-/// per terminology, with the binding it stands in.
+/// NOTE: ADL 1.4 has no rule for the keys, and its own example of a path (`master08-adl.adoc`
+/// §Path-based Bindings) is `/data[..]/events[..]/data[..]/item[..]`, which names no node of the
+/// archetype it is from. So AOM2's "a path that is valid in the flat archetype" refuses none here.
 ///
 /// An `ac` code as a key is not judged here: it is neither of the two, and
 /// constraint bindings have a rule of their own ([`check_constraint_bindings`]).
@@ -103,26 +103,18 @@ pub(super) fn check_term_bindings(
                 .map(|item| (set.terminology.as_str(), item.code.as_str()))
         })
         .filter(|(_, key)| {
-            if key.starts_with('/') {
-                let mut roots = vec![&opt.definition];
-                roots.extend(&nested);
-                !flat_path::names_a_node(key, &roots)
-            } else {
-                archetype_node_id_is_term_code(key) && !defined_at.contains(*key)
-            }
+            archetype_node_id_is_term_code(key) && !key.contains('.') && !defined_at.contains(*key)
         })
         .collect();
     unknown
         .into_iter()
         .map(|(terminology, key)| {
-            let what = if key.starts_with('/') {
-                "names no node of the template"
-            } else {
-                "is not defined in its terminology"
-            };
             RuleViolation::new(
                 "VTTBK",
-                format!("the key '{key}' of a term binding to '{terminology}' {what}"),
+                format!(
+                    "the key '{key}' of a term binding to '{terminology}' is not defined in its \
+                     terminology"
+                ),
             )
         })
         .collect()

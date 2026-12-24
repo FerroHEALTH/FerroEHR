@@ -78,6 +78,11 @@ impl Coded {
     /// Why `text` cannot stand beside `code`: it is the rubric openEHR gives
     /// another code of the group, in any language and case, and not one of `code`.
     pub(crate) fn contradiction(self, code: &str, text: &str) -> Option<String> {
+        // The rubric as openEHR writes it is what almost every caller sends.
+        let written = |language: &&str| openehr().rubric(self.group, code, language) == Some(text);
+        if LANGUAGES.iter().any(written) {
+            return None;
+        }
         let text = text.to_lowercase();
         let named = |code: &str| {
             LANGUAGES.iter().any(|language| {

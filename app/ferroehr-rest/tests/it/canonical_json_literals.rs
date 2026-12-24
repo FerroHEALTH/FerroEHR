@@ -52,6 +52,11 @@ const ALLOWLIST: &[(&str, &str)] = &[
          operation docs — documentation illustrations, never served wire",
     ),
     (
+        "overview/committal/tests.rs",
+        "what the unit tests of the committal headers send and expect, written \
+         out so that they do not check the types against themselves",
+    ),
+    (
         "api/message/extract.rs",
         "utoipa `example = json!(…)` EXTRACT payloads on the operation docs — \
          documentation illustrations, never served wire",

@@ -40,9 +40,12 @@ fn tags(object: &str, version: &str) -> HeaderTags {
 /// the wire refuses it before the write.
 const REFUSED: &str = " padded ";
 
-/// The versions and the item tags the store holds.
+/// The versions and the item tags the store holds, of records and of parties.
 async fn held(pool: &PgPool) -> (i64, i64) {
-    sqlx::query_as("SELECT (SELECT count(*) FROM version), (SELECT count(*) FROM item_tag)")
+    let counts = "SELECT (SELECT count(*) FROM clinical.version) \
+             + (SELECT count(*) FROM party.version), \
+         (SELECT count(*) FROM clinical.item_tag) + (SELECT count(*) FROM party.item_tag)";
+    sqlx::query_as(counts)
         .fetch_one(pool)
         .await
         .expect("the counts")
