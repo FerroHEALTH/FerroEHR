@@ -169,6 +169,36 @@ async fn a_time_finer_than_a_commit_time_compares_exactly() {
     }
 }
 
+/// The creation time of an EHR compares exactly in a predicate that names
+/// another condition beside it with `OR` too (#8305, #8249).
+#[tokio::test]
+async fn a_finer_time_compares_exactly_in_one_of_two_ehr_predicates() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let (ehr, _) = three_versions(&svc).await;
+    let created = run(
+        &svc,
+        "SELECT e/time_created/value FROM EHR e",
+        ehr,
+        json!({}),
+    )
+    .await;
+    let created: jiff::Timestamp = created[0][0]
+        .as_str()
+        .and_then(|text| text.parse().ok())
+        .expect("a creation time");
+    for nanos in [400, 600] {
+        let finer = (created + jiff::SignedDuration::from_nanos(nanos)).to_string();
+        for (op, expected) in [("<", 1), ("<=", 1), ("=", 0), (">=", 0), (">", 0)] {
+            let query = format!(
+                "SELECT e/ehr_id/value FROM EHR e[time_created/value {op}  
+                 or ehr_id/value = '00000000-0000-4000-8000-000000000000']"
+            );
+            let rows = run(&svc, &query, ehr, json!({ "t": finer })).await;
+            assert_eq!(rows.len(), expected, "{op} {finer}");
+        }
+    }
+}
+
 /// The whole `DV_DATE_TIME` compares like its `value` (QUERY master03 §Dates
 /// and Times compares `composition/context/start_time` with a date-time
 /// literal), here as a literal after every commit: no version is later.
