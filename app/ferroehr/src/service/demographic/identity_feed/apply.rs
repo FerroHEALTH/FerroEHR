@@ -32,7 +32,7 @@ use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
 use crate::system_log::event::EventActionCode;
 use crate::versioning::audit::change_type;
-use crate::versioning::change;
+use crate::versioning::change::{self, Change};
 use crate::versioning::committer::{CommitterIdentity, with_committer};
 use work::Work;
 
@@ -328,7 +328,14 @@ impl FerroEhrService {
                 message.message_id
             );
             let audit = self.audit_composed(change_type::MODIFICATION, &description);
-            let changes = changes.into_iter().map(|c| (audit.clone(), c)).collect();
+            let creation = self.audit_composed(change_type::CREATION, &description);
+            let changes = changes
+                .into_iter()
+                .map(|change| match change {
+                    Change::Create { .. } => (creation.clone(), change),
+                    _ => (audit.clone(), change),
+                })
+                .collect();
             change::commit_contribution(
                 &mut tx,
                 None,

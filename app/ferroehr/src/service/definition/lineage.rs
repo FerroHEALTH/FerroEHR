@@ -15,7 +15,7 @@
 //!
 //! No openEHR spec governs the caching: our own design. The index is memoised
 //! in the replica's generation of definition copies
-//! ([`crate::service::definition::copies`]), which a request replaces when it
+//! (`crate::service::definition::copies`), which a request replaces when it
 //! reads a newer definition revision, so an AQL execution does not pay the
 //! read per query and never widens a predicate with a superseded graph.
 

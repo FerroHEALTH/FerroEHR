@@ -2008,3 +2008,31 @@ The facts added since 6.0.0-rc14, checked in every text in scope:
 - The public sandbox holds none of HL7's value sets, so the viewer has no care role to choose there (#8110); no text in scope says otherwise.
 - The public sandbox serves 6.0.0-rc14 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-24, for 6.0.0-rc16
+
+**Extent:** partial. Not every text in scope was read for this release.
+
+- **Read whole:** the `README.md`, `SECURITY.md`, the text of the landing page, the OCI labels of the three images and the Helm chart's description.
+- **Read, changed lines alone:** [upgrades](../upgrades.md), since 6.0.0-rc15.
+- **Searched:** the number of published crates and the versions of the logging component in this book, `SECURITY.md` and the architecture record; the earlier version numbers.
+- **Not read:** the rest of this book, the READMEs of the `openehr-*` crates, the viewer's About section and footer, and the pages of the public sandbox. Forty-three pages of this book changed since 6.0.0-rc15.
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc16.
+
+### Changed on 2026-12-24, for 6.0.0-rc16
+
+- **The FerroHEALTH family:** the `README.md` called FerroEHR one of five servers; the family has more now, so it gives no number.
+- **The published crates:** `SECURITY.md`, the [CRA risk assessment](cra-risk-assessment.md) and the [CRA user information](cra-user-information.md) counted nine; there are eleven. The risk assessment gave their licence as Apache-2.0; it is MIT OR Apache-2.0.
+- **The logging component's versions:** the [hazard log](hazard-log.md) and the architecture record named `ehds-logging` and `ihe-atna` 0.50.0; they now name 0.50.1.
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), the chart README and [verifying releases](../verifying-releases.md) name image 6.0.0-rc16.
+
+### Read and kept on 2026-12-24, for 6.0.0-rc16
+
+- What the `README.md`, `SECURITY.md`, the landing page, the image labels and the chart say about functions, interoperability and security, beside the changes above.
+
+### Left open on 2026-12-24, for 6.0.0-rc16
+
+- The texts named above as not read.
+- The public sandbox serves 6.0.0-rc15 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+- The performance verdict of a release candidate is advisory.
