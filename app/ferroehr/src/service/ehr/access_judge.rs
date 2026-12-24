@@ -340,8 +340,9 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// `service_overloaded` (`503`) when the settings copy or the care copy
-    /// cannot be read, and `access-refreshing` (`503`) when the caller facts
-    /// copy stays older than the store.
+    /// cannot be read, or when a role the caller's credential states could not
+    /// be checked and decides what the query reads, and `access-refreshing`
+    /// (`503`) when the caller facts copy stays older than the store.
     pub async fn resolve_care(
         &self,
         condition: &AccessCondition,
@@ -356,6 +357,13 @@ impl FerroEhrService {
         let Some(access) = current() else {
             return Ok(condition.with_care(Care::Census(Vec::new().into())));
         };
+        for ehr_id in access.unchecked_ehrs() {
+            if pinned.is_none_or(|ehrs| ehrs.contains(ehr_id)) {
+                // Read from the store: a deny another replica just added decides here too.
+                let entry = Box::pin(self.load_ehr_access(*ehr_id)).await?;
+                access.settle_role(*ehr_id, &entry).await?;
+            }
+        }
         let mut care = match pinned {
             // NOTE: our own design (#5891, #5967), the read ahead runs beside the clinical read of
             // the entries only, so the request never holds two party connections at once.

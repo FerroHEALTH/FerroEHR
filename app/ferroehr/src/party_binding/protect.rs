@@ -712,17 +712,17 @@ async fn read(
     Ok(protected(mapping, kind, &facts))
 }
 
-/// Refuses the write of the party `vo_id` of `kind` by a caller who is no
-/// administrator when its version `before` or `after` the write is a policy
-/// party.
+/// Refuses the write of the party `vo_id` of `kind` when its version `before` or
+/// `after` it is a policy party, but an administrator's and one that [`retire::ends`].
 fn refuse_policy(
     mapping: &BindingMapping,
     (kind, vo_id): (Kind, VoId),
     before: &Protected,
     after: &Protected,
 ) -> Result<(), ServiceError> {
+    let exempt = administrator(mapping) || retire::ends(vo_id.0);
     match after.policy.as_ref().or(before.policy.as_ref()) {
-        Some(reason) if !administrator(mapping) => Err(ServiceError::not_permitted(format!(
+        Some(reason) if !exempt => Err(ServiceError::not_permitted(format!(
             "the {} {vo_id} is a policy party, as {reason}: only an administrator writes it",
             kind.as_str()
         ))),

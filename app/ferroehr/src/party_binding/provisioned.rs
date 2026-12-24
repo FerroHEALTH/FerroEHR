@@ -29,12 +29,13 @@ use crate::ids::VoId;
 use crate::storage::error::StorageError;
 
 /// The condition that the key row `k` is a live User of the client of `$1`
-/// on `$5` matching the ids `$2`, the `userName`s `$3` and the `externalId`s
-/// `$4`: a professional valid on `$5`.
+/// matching the ids `$2`, the `userName`s `$3` and the `externalId`s
+/// `$4`: a professional, on any date. One whose `ROLE` has ended is still a User,
+/// whom its client can deactivate.
 macro_rules! user_of_client {
     () => {
         "k.selector = 'key' AND k.issuer = $1 AND k.retired_at IS NULL \
-         AND k.professional @> $5::date \
+         AND NOT isempty(k.professional) \
          AND k.party_id = ALL($2::uuid[]) \
          AND NOT EXISTS (SELECT 1 FROM unnest($3::text[]) AS n(v) WHERE NOT EXISTS ( \
              SELECT 1 FROM binding_identifier u WHERE u.party_id = k.party_id \
@@ -56,6 +57,8 @@ pub struct UserRow {
     pub login_identifier: String,
     /// The head's `version_lifecycle_state` code.
     pub lifecycle_state: String,
+    /// Whether a professional `ROLE` it performs is valid today.
+    pub professional: bool,
     /// The `userName`.
     pub user_name: Option<String>,
     /// The `externalId`.
@@ -74,10 +77,11 @@ pub struct UserFilter {
     pub external_ids: Vec<String>,
 }
 
-/// The Users of the client of `binding_issuer` matching `filter` on `today`.
+/// The Users of the client of `binding_issuer` matching `filter`, as they stand on
+/// `today` (`YYYY-MM-DD`).
 ///
 /// They are ordered by container, from the 0-based `offset`, at most
-/// `limit`, with the total match count; `today` is `YYYY-MM-DD`.
+/// `limit`, with the total match count.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -96,11 +100,11 @@ pub async fn users(
     .bind(&filter.ids)
     .bind(&filter.user_names)
     .bind(&filter.external_ids)
-    .bind(today)
     .fetch_one(&mut *conn)
     .await?;
     let rows = sqlx::query(concat!(
         "SELECT DISTINCT ON (k.party_id) k.party_id, k.value, k.lifecycle_state, \
+                k.professional @> $7::date AS professional, \
                 (SELECT u.value FROM binding_identifier u \
                  WHERE u.party_id = k.party_id AND u.selector = 'user_name' \
                    AND u.retired_at IS NULL ORDER BY u.value LIMIT 1) AS user_name, \
@@ -110,15 +114,15 @@ pub async fn users(
                     AS external_id \
          FROM binding_identifier k WHERE ",
         user_of_client!(),
-        " ORDER BY k.party_id, k.value OFFSET $6 LIMIT $7"
+        " ORDER BY k.party_id, k.value OFFSET $5 LIMIT $6"
     ))
     .bind(binding_issuer)
     .bind(&filter.ids)
     .bind(&filter.user_names)
     .bind(&filter.external_ids)
-    .bind(today)
     .bind(page.0)
     .bind(page.1)
+    .bind(today)
     .fetch_all(&mut *conn)
     .await?;
     let mut out = Vec::with_capacity(rows.len());
@@ -127,6 +131,7 @@ pub async fn users(
             party: VoId(row.try_get("party_id")?),
             login_identifier: row.try_get("value")?,
             lifecycle_state: row.try_get("lifecycle_state")?,
+            professional: row.try_get("professional")?,
             user_name: row.try_get("user_name")?,
             external_id: row.try_get("external_id")?,
         });

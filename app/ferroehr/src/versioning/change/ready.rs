@@ -117,14 +117,14 @@ pub(crate) async fn prepare_write(
     let mut prepared = prepare(ctx, &audit, ctx.stamp.mint(), resolved)?;
     prepared.committed.deleted = deleted;
     // A new FOLDER hierarchy joins `EHR.folders` in the guarded statement itself, at the
-    // rank after the highest its gate read found, and a party version on its trunk brings
+    // rank after the highest its gate read found, and a party version that becomes the head brings
     // its reverse-relationship index there too.
     let directory = guard.directory.map(|slot| DirectorySlot {
         new: slot.new && prepared.take_first_folder(),
         ..slot
     });
     let party = guard.party.map(|sync| {
-        let reverse = prepared.on_trunk().then(|| {
+        let reverse = prepared.is_head().then(|| {
             party_facts
                 .as_deref()
                 .map_or_else(Vec::new, |facts| facts.targets.clone())
@@ -213,7 +213,7 @@ impl Ready {
         let mut committed = prepared.committed.clone();
         let held = crate::party_binding::store::Held::of(
             self.guard.party.as_deref(),
-            prepared.trunk_lifecycle(),
+            prepared.head_lifecycle(),
         );
         let guard = Guard {
             reservation: recording.reservation,

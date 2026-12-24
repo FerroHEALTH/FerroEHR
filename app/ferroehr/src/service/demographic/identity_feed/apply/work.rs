@@ -19,7 +19,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::super::body::{self, SubjectRef};
+use super::super::body::{self, SubjectRef, named};
 use super::super::plan;
 use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use super::{ApplyError, Claimed};
@@ -55,6 +55,7 @@ pub(super) struct Work<'a> {
     removed: BTreeSet<(Uuid, String, String)>,
     added: BTreeSet<(Uuid, String, String)>,
     released_types: BTreeMap<String, String>,
+    withheld: Vec<Uuid>,
 }
 
 impl<'a> Work<'a> {
@@ -69,6 +70,7 @@ impl<'a> Work<'a> {
             removed: BTreeSet::new(),
             added: BTreeSet::new(),
             released_types: BTreeMap::new(),
+            withheld: Vec::new(),
         }
     }
 }
@@ -174,7 +176,7 @@ impl Work<'_> {
     }
 
     /// Moves the record subjects `subjects` from the `PERSON` `from` onto
-    /// `to`, which declares every one of them afterwards.
+    /// `to`, which declares each of `needed` afterwards.
     ///
     /// The move is of the bodies this apply holds; a refusal commits none of
     /// them, so no `PERSON` gives up a subject another does not take.
@@ -187,6 +189,7 @@ impl Work<'_> {
         from: Uuid,
         to: Uuid,
         subjects: &[SubjectRef],
+        needed: &[SubjectRef],
     ) -> Result<(), ApplyError> {
         if subjects.is_empty() {
             return Ok(());
@@ -197,7 +200,7 @@ impl Work<'_> {
             .map_or_default(|person| body::take_record_subjects(&mut person.body, subjects));
         let homed = self.person(to).await?.is_some_and(|person| {
             body::put_record_subjects(&mut person.body, moved);
-            body::declares(&person.body, subjects)
+            body::declares(&person.body, needed)
         });
         if homed {
             Ok(())
@@ -206,8 +209,51 @@ impl Work<'_> {
         }
     }
 
+    /// Keeps `subjects`, which moved from the `PERSON` `from` onto `to`,
+    /// withheld there for every other message that split them off `from`.
+    async fn withhold(
+        &mut self,
+        tx: &mut PgConnection,
+        (from, to): (Uuid, Uuid),
+        subjects: &[SubjectRef],
+    ) -> Result<(), ApplyError> {
+        if subjects.is_empty() {
+            return Ok(());
+        }
+        let (namespaces, ids): (Vec<&str>, Vec<&str>) = subjects
+            .iter()
+            .map(|(namespace, id)| (namespace.as_str(), id.as_str()))
+            .unzip();
+        let carried = sqlx::query(
+            "INSERT INTO pmir_suppression (message_id, holder_id, kind, namespace, value) \
+             SELECT s.message_id, $2, s.kind, s.namespace, s.value FROM pmir_suppression s \
+             WHERE s.holder_id = $1 AND s.kind = 'subject' AND s.message_id <> $5 \
+               AND EXISTS (SELECT 1 FROM unnest($3::text[], $4::text[]) AS m(namespace, value) \
+                 WHERE m.namespace = s.namespace AND lower(m.value) = lower(s.value)) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(from)
+        .bind(to)
+        .bind(&namespaces)
+        .bind(&ids)
+        .bind(&self.message.message_id)
+        .execute(&mut *tx)
+        .await?;
+        if carried.rows_affected() > 0 {
+            self.withheld.push(to);
+        }
+        Ok(())
+    }
+
+    /// The `PERSON`s this apply withheld a record subject of.
+    pub(super) fn withheld(&mut self) -> Vec<Uuid> {
+        std::mem::take(&mut self.withheld)
+    }
+
     /// A merge of `event.id` into the identity its `replaced-by` link names:
-    /// the merged `PERSON`'s record subjects move onto the survivor's.
+    /// the merged `PERSON`'s record subjects move onto the survivor's, but for
+    /// one the survivor declares itself, which both keep. An identity merged
+    /// into another one leaves that one first.
     async fn merge(&mut self, tx: &mut PgConnection, event: &FeedEvent) -> Result<(), ApplyError> {
         let Some(survivor) = event
             .replaced_by
@@ -227,29 +273,43 @@ impl Work<'_> {
         {
             return Err(ApplyError::Refused(Refusal::Survivor));
         }
-        let named = plan::resolve(tx, known.as_ref(), &event.identifiers, None).await?;
+        if known.as_ref().is_some_and(|k| k.merged_into.is_some()) {
+            self.unmerge(tx, &event.id).await?;
+        }
+        let identified = plan::resolve(tx, known.as_ref(), &event.identifiers, None).await?;
         let survivor_identifiers = self
             .announcement(&survivor)
             .map_or_default(|announced| announced.identifiers.clone());
-        let survivor_person =
-            plan::resolve(tx, survivor_known.as_ref(), &survivor_identifiers, named).await?;
+        let survivor_person = plan::resolve(
+            tx,
+            survivor_known.as_ref(),
+            &survivor_identifiers,
+            identified,
+        )
+        .await?;
         // NOTE: PMIR 1.6.0 §2:3.93.4.1.2.4, the deprecated Patient may carry none of its former
         // identifiers; the survivor's announcement does, on a PERSON other than the survivor's.
-        let merged = match (named, survivor_person) {
+        let merged = match (identified, survivor_person) {
             (None, Some(survivor)) => {
                 plan::resolve(tx, None, &survivor_identifiers, Some(survivor)).await?
             }
-            (named, _) => named,
+            (identified, _) => identified,
         };
         let mut subjects: Vec<SubjectRef> = Vec::new();
         if let (Some(from), Some(to)) = (merged, survivor_person)
             && from != to
         {
+            let own = self
+                .person(to)
+                .await?
+                .map_or_default(|person| body::record_subjects(&person.body));
             subjects = self
                 .person(from)
                 .await?
                 .map_or_default(|person| body::record_subjects(&person.body));
-            self.rehome(from, to, &subjects).await?;
+            subjects.retain(|subject| !named(&own, subject));
+            self.rehome(from, to, &subjects, &subjects).await?;
+            self.withhold(tx, (from, to), &subjects).await?;
         }
         Self::bind(tx, &survivor, survivor_person, None).await?;
         Self::bind(tx, &event.id, merged, Some(&survivor)).await?;
@@ -270,13 +330,45 @@ impl Work<'_> {
     }
 
     /// The unmerge of `pix`: the record subjects its standing merge moved go
-    /// back to its `PERSON`, and it stands unmerged.
+    /// back to its `PERSON` from wherever later merges took them, and it stands
+    /// unmerged. A subject that merges into `pix` brought stays with it.
+    ///
+    /// # Errors
+    /// [`Refusal::MergedStateMissing`] when no merge of it stands, and
+    /// [`Refusal::NoHolder`] as [`Self::rehome`] gives it, but for a subject a
+    /// reverted merge brought and no `PERSON` on the way holds any more.
     async fn unmerge(&mut self, tx: &mut PgConnection, pix: &str) -> Result<(), ApplyError> {
         let Some(merge) = plan::standing_merge(tx, pix).await? else {
             return Err(ApplyError::Refused(Refusal::MergedStateMissing));
         };
-        if let (Some(from), Some(to)) = (merge.survivor_person, merge.merged_person) {
-            self.rehome(from, to, &merge.subjects).await?;
+        if let Some(to) = merge.merged_person {
+            let trail = plan::trail(tx, &merge).await?;
+            let brought = plan::moved_into(tx, pix).await?;
+            for (from, subjects) in trail.homes {
+                let needed: Vec<SubjectRef> = subjects
+                    .iter()
+                    .filter(|s| named(&brought.standing, s) || !named(&brought.reverted, s))
+                    .cloned()
+                    .collect();
+                self.rehome(from, to, &subjects, &needed).await?;
+                let theirs: Vec<SubjectRef> = subjects
+                    .into_iter()
+                    .filter(|subject| named(&brought.standing, subject))
+                    .collect();
+                self.withhold(tx, (from, to), &theirs).await?;
+            }
+            for onward in trail.onward {
+                let left: Vec<SubjectRef> = onward
+                    .subjects
+                    .into_iter()
+                    .filter(|subject| !named(&merge.subjects, subject))
+                    .collect();
+                sqlx::query("UPDATE pmir_merge SET subjects = $2 WHERE id = $1")
+                    .bind(onward.id)
+                    .bind(sqlx::types::Json(left))
+                    .execute(&mut *tx)
+                    .await?;
+            }
         }
         sqlx::query("UPDATE pmir_merge SET reverted_by = $2 WHERE id = $1")
             .bind(merge.id)

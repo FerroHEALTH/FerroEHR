@@ -18,6 +18,11 @@
 #   FERROEHR_HOST=ehr.example.org
 #   FERROEHR_BIND_HOST=0.0.0.0
 #
+# The host is the id of the system in new data too. A stack that has data and
+# keeps its id names it, `localhost` for the quickstart alone:
+#
+#   FERROEHR__API__SYSTEM_ID=localhost
+#
 # The name has to resolve to this machine, and ports 80 and 443 have to be
 # reachable from the internet, so that Caddy can obtain the certificate. The
 # quickstart's dev credentials stay NOT for production (docker-compose.yml).
@@ -74,6 +79,15 @@ services:
       FERROEHR__SERVER__PUBLIC_BASE_URL: https://${FERROEHR_HOST:-localhost}
       FERROEHR__SERVER__TRUSTED_PROXIES__0: 127.0.0.1
       FERROEHR__SERVER__FORWARDED_HEADER: x-forwarded-for
+
+  # The one-shots that commit as the same system name the same address.
+  ferroehr-grant:
+    environment:
+      FERROEHR__SERVER__PUBLIC_BASE_URL: https://${FERROEHR_HOST:-localhost}
+
+  ferroehr-hold:
+    environment:
+      FERROEHR__SERVER__PUBLIC_BASE_URL: https://${FERROEHR_HOST:-localhost}
 
   ferroehr-viewer:
     profiles: !reset []

@@ -118,6 +118,7 @@ mod tests {
             committed_at: jiff::Timestamp::UNIX_EPOCH,
             content_digest: None,
             content_key: trunk,
+            imported: false,
             open: true,
         }
     }

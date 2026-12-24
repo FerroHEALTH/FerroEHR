@@ -22,6 +22,7 @@ use secrecy::ExposeSecret as _;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use super::apply::APPLY_LOCK;
 use super::plan::{self, Identity};
 use super::{ChangeKind, FeedEvent, FeedSender, Identifier};
 use crate::error::ServiceError;
@@ -220,22 +221,13 @@ impl FerroEhrService {
         .fetch_optional(&mut *tx)
         .await?;
         if stored.is_some() {
-            let splits = self.splits(&mut tx, events).await?;
-            for split in &splits {
-                sqlx::query(
-                    "INSERT INTO pmir_suppression (message_id, holder_id, kind, namespace, value) \
-                     VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
-                )
-                .bind(message_id)
-                .bind(split.holder)
-                .bind(split.kind)
-                .bind(&split.namespace)
-                .bind(&split.value)
+            // NOTE: our own design, an apply holds this lock alone, so what a message splits is
+            // read from the merges as they stand when it is stored.
+            sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
+                .bind(APPLY_LOCK)
                 .execute(&mut *tx)
                 .await?;
-            }
-            let holders = splits.iter().map(|split| split.holder).collect();
-            crate::party_binding::grants::caller::store::finish(&mut tx, holders).await?;
+            Self::withhold_splits(&mut tx, message_id, events).await?;
             sqlx::query("SELECT pg_notify($1, $2)")
                 .bind(CHANNEL)
                 .bind(message_id)
@@ -251,16 +243,45 @@ impl FerroEhrService {
         Ok(stored.is_some())
     }
 
+    /// Stops what `events` of the message `message_id` split off a `PERSON`
+    /// resolving, on `tx`.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the store does not answer.
+    pub(super) async fn withhold_splits(
+        tx: &mut PgConnection,
+        message_id: &str,
+        events: &[FeedEvent],
+    ) -> Result<(), ServiceError> {
+        let splits = Self::splits(tx, events).await?;
+        for split in &splits {
+            sqlx::query(
+                "INSERT INTO pmir_suppression (message_id, holder_id, kind, namespace, value) \
+                 VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
+            )
+            .bind(message_id)
+            .bind(split.holder)
+            .bind(split.kind)
+            .bind(&split.namespace)
+            .bind(&split.value)
+            .execute(&mut *tx)
+            .await
+            .map_err(StorageError::from)?;
+        }
+        let holders = splits.iter().map(|split| split.holder).collect();
+        crate::party_binding::grants::caller::store::finish(tx, holders).await?;
+        Ok(())
+    }
+
     /// The identifiers and record subjects `events` split off a `PERSON`:
     /// those an update or a delete no longer announces, and the record
     /// subjects a standing merge moved when a message about the merged
     /// identity states anything but that merge. Read on `tx` before the
     /// message is applied, so the split holds from receipt.
     async fn splits(
-        &self,
         tx: &mut PgConnection,
         events: &[FeedEvent],
-    ) -> Result<Vec<Split>, ReceiveError> {
+    ) -> Result<Vec<Split>, ServiceError> {
         let mut splits = Vec::new();
         for event in events {
             let known = plan::identity(tx, &event.id).await?;
@@ -272,14 +293,15 @@ impl FerroEhrService {
             if merged_into.is_some()
                 && !restates_merge
                 && let Some(merge) = plan::standing_merge(tx, &event.id).await?
-                && let Some(holder) = merge.survivor_person
             {
-                splits.extend(merge.subjects.into_iter().map(|(namespace, value)| Split {
-                    holder,
-                    kind: "subject",
-                    namespace,
-                    value,
-                }));
+                for (holder, subjects) in plan::trail(tx, &merge).await?.homes {
+                    splits.extend(subjects.into_iter().map(|(namespace, value)| Split {
+                        holder,
+                        kind: "subject",
+                        namespace,
+                        value,
+                    }));
+                }
             }
             if matches!(event.kind, ChangeKind::Merge) || merged_into.is_some() {
                 continue;
@@ -313,7 +335,7 @@ impl FerroEhrService {
         tx: &mut PgConnection,
         known: Option<&Identity>,
         identifiers: &[Identifier],
-    ) -> Result<Option<Uuid>, ReceiveError> {
+    ) -> Result<Option<Uuid>, ServiceError> {
         match plan::resolve(tx, known, identifiers, None).await {
             Ok(person) => Ok(person),
             Err(plan::Resolved::Storage(error)) => Err(error.into()),

@@ -27,7 +27,7 @@
 //!
 //! Both operations return a list of fail reports (`entity_type`, `entity_id`,
 //! `dump_status`, `error [0..1]`), so both answer `200` with a JSON array —
-//! empty when every entity succeeded. The array is the resource; there is no
+//! empty when every entity succeeded without a remark. The array is the resource; there is no
 //! envelope, because no spec defines one.
 
 #![expect(
@@ -161,8 +161,11 @@ guarded_handler! {
                                           is reported per EHR and skipped, never \
                                           fatal, and so is a record whose \
                                           externalized `versions/*.xml` payload \
-                                          will not read. EMPTY when the whole \
-                                          archive loaded.",
+                                          will not read. An EHR that loaded with access \
+                                          settings naming a code outside its value set, \
+                                          or one that could not be checked, has an entry \
+                                          with `dump_status` `true`. EMPTY when the \
+                                          whole archive loaded without either.",
              body = Vec<serde_json::Value>,
              example = json!([{ "entity_type": "EHR",
                                 "entity_id": "7d44b88c-4199-4bad-97dc-d78268e01398",

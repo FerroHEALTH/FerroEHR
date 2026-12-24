@@ -20,6 +20,8 @@
 profile = "sandbox"
 
 [api]
+# The system that authors the sandbox's data, whatever its address.
+system_id = "sandbox.ferroehr.eu"
 # The public API reference the documentation links to; the default asks for the
 # API credential.
 openapi_ui = "public"

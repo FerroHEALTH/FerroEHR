@@ -21,6 +21,8 @@ use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::access_policy::PolicyPrecondition;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
+use ferroehr::service::terminology::config::{OnError, TerminologyServerConfig};
+use ferroehr::service::terminology::fhir::FhirTerminologyProvider;
 use ferroehr::service::version_update::WriteRequest;
 use ferroehr::system_log::config::Retention;
 use ferroehr::system_log::sender::{AuditHandle, start};
@@ -37,6 +39,9 @@ use openehr_rm::draft::access_control::terminology::{
 use openehr_rm::prelude::EhrStatus;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tracing_subscriber::layer::SubscriberExt as _;
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::agreement_parties::{Accessor, Terms};
 use crate::common::{self, BASE};
@@ -108,16 +113,35 @@ fn agreement() -> Terms {
 /// callers a care relationship, a permit or a gate-keeper names when asked;
 /// returns it with its service and pool.
 async fn serve(restricted: bool) -> (testkit::TestDb, PgPool, Arc<FerroEhrService>, Router) {
+    serve_asking(restricted, None).await
+}
+
+/// [`serve`], asking `terminology` whether a code is of its value set.
+async fn serve_asking(
+    restricted: bool,
+    terminology: Option<FhirTerminologyProvider>,
+) -> (testkit::TestDb, PgPool, Arc<FerroEhrService>, Router) {
+    serve_under(restricted, terminology, agreement()).await
+}
+
+/// [`serve_asking`], the partner holding the agreement `terms`.
+async fn serve_under(
+    restricted: bool,
+    terminology: Option<FhirTerminologyProvider>,
+    terms: Terms,
+) -> (testkit::TestDb, PgPool, Arc<FerroEhrService>, Router) {
     let (db, pool) = common::migrated_pool().await;
     let (sender, _handle): (_, AuditHandle) = start(common::local_audit(), None, pool.clone())
         .await
         .expect("the audit sender");
-    let svc = Arc::new(
-        FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
-            .with_ehr_index(EhrIndexProvider::Local)
-            .with_audit(sender)
-            .with_audit_store(ferroehr::system_log::store::AuditStore::new(pool.clone())),
-    );
+    let mut svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
+        .with_ehr_index(EhrIndexProvider::Local)
+        .with_audit(sender)
+        .with_audit_store(ferroehr::system_log::store::AuditStore::new(pool.clone()));
+    if let Some(terminology) = terminology {
+        svc = svc.with_terminology_server(Arc::new(terminology));
+    }
+    let svc = Arc::new(svc);
     let mut auth = common::auth(AuthSection {
         issuer: common::named([IssuerEntry {
             issuer: ferrohealth_secret::secret_url::SecretUrl::new(FEDERATION),
@@ -142,7 +166,7 @@ async fn serve(restricted: bool) -> (testkit::TestDb, PgPool, Arc<FerroEhrServic
             &[],
             Retention::Years(10),
         ));
-    crate::agreement_parties::commit(&svc, FEDERATION, &["remote-portal"], &[agreement()])
+    crate::agreement_parties::commit(&svc, FEDERATION, &["remote-portal"], &[terms])
         .await
         .expect("the agreement commits");
     let mut config = AppConfig {
@@ -295,6 +319,11 @@ fn token(ehr: &str, patient: Option<&str>, ends_in: i64) -> String {
 /// [`token`], the treatment context attesting the care role `role`, a
 /// FHIR Coding `{ system, code }`, when given.
 fn token_in_role(ehr: &str, patient: Option<&str>, ends_in: i64, role: Option<Value>) -> String {
+    common::bearer(&claims_in_role(ehr, patient, ends_in, role))
+}
+
+/// The claims of [`token_in_role`].
+fn claims_in_role(ehr: &str, patient: Option<&str>, ends_in: i64, role: Option<Value>) -> Value {
     let now = jiff::Timestamp::now().as_second();
     let mut claims = json!({
         "iss": FEDERATION, "aud": AUDIENCE, "exp": now + 3600, "scope": READ,
@@ -321,7 +350,7 @@ fn token_in_role(ehr: &str, patient: Option<&str>, ends_in: i64, role: Option<Va
             claims["treatment"]["care_role"] = json!([role]);
         }
     }
-    common::bearer(&claims)
+    claims
 }
 
 /// The status of a read of the EHR `ehr` with `credential`.
@@ -650,4 +679,496 @@ async fn an_attested_caller_reads_a_restricted_record_only_where_a_rule_clears_i
             );
         }
     }
+}
+
+/// The value set the policy of [`bound_policy`] binds care roles to.
+const CARE_ROLE_VS: &str = "http://terminology.example/ValueSet/care-role";
+/// The code system of the care roles the tests name.
+const PARTICIPATION: &str = "HL7_ParticipationType";
+
+/// The client of the terminology server at `base`, under `on_error`.
+fn terminology_at(base: &str, on_error: OnError) -> FhirTerminologyProvider {
+    let cfg = TerminologyServerConfig {
+        endpoint: ferrohealth_smart::config::endpoint::EndpointSection {
+            url: ferrohealth_secret::secret_url::SecretUrl::new(base),
+            timeout: ferrohealth_config::units::Duration::from_millis(800),
+            ..ferrohealth_smart::config::endpoint::EndpointSection::default()
+        },
+        on_error,
+    };
+    FhirTerminologyProvider::new(&cfg).expect("the terminology client builds")
+}
+
+/// A terminology server that answers every membership question with `answer`.
+async fn answering(answer: ResponseTemplate) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/ValueSet/$validate-code"))
+        .respond_with(answer)
+        .mount(&server)
+        .await;
+    server
+}
+
+/// A `200` answer whose `result` is `held`, with the issue `issue` of the
+/// `tx-issue-type` code system when given.
+fn verdict(held: bool, issue: Option<&str>) -> ResponseTemplate {
+    let mut parameters = vec![json!({ "name": "result", "valueBoolean": held })];
+    if let Some(issue) = issue {
+        parameters.push(json!({ "name": "issues", "resource": outcome(issue) }));
+    }
+    ResponseTemplate::new(200)
+        .set_body_json(json!({ "resourceType": "Parameters", "parameter": parameters }))
+}
+
+/// A `200` answer whose `result` is `false` beside the parameter `name`, which
+/// names the code system the server lacks
+/// (<https://hl7.org/fhir/uv/tx-ecosystem/requirements.html>).
+fn lacking(name: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({ "resourceType": "Parameters",
+        "parameter": [{ "name": "result", "valueBoolean": false },
+            { "name": name, "valueCanonical": "http://terminology.example/CodeSystem/role" }] }))
+}
+
+/// An `OperationOutcome` with one issue coded `issue` in `tx-issue-type`.
+fn outcome(issue: &str) -> Value {
+    json!({ "resourceType": "OperationOutcome", "issue": [{ "severity": "error",
+        "code": "processing", "details": { "coding": [{
+            "system": "http://hl7.org/fhir/tools/CodeSystem/tx-issue-type",
+            "code": issue }] } }] })
+}
+
+/// A policy that binds `care_role` to [`CARE_ROLE_VS`], names the agreement
+/// `role` and holds one rule about the care role `named`: a deny of it, or the
+/// permit exception to a deny of every access service.
+fn bound_policy(role: &str, effect: &str, named: &str) -> Value {
+    let care = json!({ "care_roles": [coded(PARTICIPATION, named)] });
+    let mut body = policy_in(Some(naming(role, None)), &care);
+    if effect == "deny" {
+        body["rules"] = json!([rule(
+            "deny",
+            &json!({ "applies_to": [{ "_type": "ACCESS_ACTOR_SCOPE",
+                "relationship": coded(TERMINOLOGY_ID_ACCESS, "care"),
+                "care_roles": [coded(PARTICIPATION, named)] }] }),
+        )]);
+    }
+    body["value_sets"] = json!([{ "_type": "ACCESS_VALUE_SET",
+        "binding": coded(TERMINOLOGY_ID_ACCESS, "care_role"),
+        "value_set": { "_type": "DV_URI", "value": CARE_ROLE_VS } }]);
+    body
+}
+
+/// Commits `body` through a replica of its own, whose terminology server holds
+/// every code, and returns the version's uid.
+async fn put_through_another_replica(
+    pool: &PgPool,
+    precondition: &PolicyPrecondition,
+    body: &Value,
+) -> String {
+    let known = answering(verdict(true, None)).await;
+    let writer = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool))
+        .with_terminology_server(Arc::new(terminology_at(&known.uri(), OnError::Refuse)));
+    writer
+        .put_access_policy(precondition, body)
+        .await
+        .expect("the policy commits")
+        .version_uid
+}
+
+/// Commits `body` through a writer whose terminology server holds every code,
+/// then has `svc` read it: the server `svc` asks may since have lost them.
+async fn commit_while_known(pool: &PgPool, svc: &FerroEhrService, body: &Value) {
+    put_through_another_replica(pool, &PolicyPrecondition::Create, body).await;
+    svc.read_access_policy().await.expect("the policy reads");
+}
+
+/// The credential that attests the care role `ATND` for [`PATIENT`].
+fn attending(target: &str) -> String {
+    let role = json!({ "system": PARTICIPATION, "code": "ATND" });
+    token_in_role(target, Some(PATIENT), 600, Some(role))
+}
+
+/// The status of a read by an attending caller under each rule of
+/// [`bound_policy`], in the order deny `PART`, deny `ATND`, permit `PART`,
+/// permit `ATND`, while the terminology server at `base` is asked.
+async fn decided(base: &str, on_error: OnError) -> [StatusCode; 4] {
+    let mut decided = [StatusCode::IM_A_TEAPOT; 4];
+    let rules = [
+        ("deny", "PART"),
+        ("deny", "ATND"),
+        ("permit", "PART"),
+        ("permit", "ATND"),
+    ];
+    for (slot, (effect, named)) in decided.iter_mut().zip(rules) {
+        let terminology = terminology_at(base, on_error);
+        let (_db, pool, svc, app) = Box::pin(serve_asking(false, Some(terminology))).await;
+        let target = patient_ehr(&svc, PATIENT).await;
+        let role = agreement_role(&pool).await;
+        commit_while_known(&pool, &svc, &bound_policy(&role, effect, named)).await;
+        *slot = read(&app, &target, &attending(&target)).await;
+    }
+    decided
+}
+
+/// A role the value set holds is the relationship's role, so the rules about it
+/// decide and the rules about `PART` do not (draft decision procedure, Holding a
+/// Care Relationship, `attested`).
+#[tokio::test]
+async fn a_checked_attested_role_decides_the_rules_that_name_it() {
+    let server = answering(verdict(true, None)).await;
+    assert_eq!(
+        decided(&server.uri(), OnError::Accept).await,
+        [
+            StatusCode::OK,
+            StatusCode::FORBIDDEN,
+            StatusCode::FORBIDDEN,
+            StatusCode::OK,
+        ]
+    );
+}
+
+/// A role the terminology server judges wrong is `PART` under either setting of
+/// `terminology.on_error`, whether it says so in a `200` or refuses the question
+/// with the issue `invalid-code`.
+#[tokio::test]
+async fn a_wrong_attested_role_is_part_whatever_on_error_says() {
+    for on_error in [OnError::Accept, OnError::Refuse] {
+        for answer in [
+            verdict(false, None),
+            ResponseTemplate::new(422).set_body_json(outcome("invalid-code")),
+        ] {
+            let server = answering(answer).await;
+            assert_eq!(
+                decided(&server.uri(), on_error).await,
+                [
+                    StatusCode::FORBIDDEN,
+                    StatusCode::OK,
+                    StatusCode::OK,
+                    StatusCode::FORBIDDEN,
+                ],
+                "{on_error:?}"
+            );
+        }
+    }
+}
+
+/// Where the answer turns on a role nobody could check, the request is answered
+/// `503` under either setting of `terminology.on_error`, and no permit and no deny
+/// is decided on it (our own design).
+#[tokio::test]
+async fn an_unchecked_attested_role_decides_no_rule() {
+    for on_error in [OnError::Accept, OnError::Refuse] {
+        for (case, answer) in [
+            (
+                "a false for an unknown code system",
+                verdict(false, Some("not-found")),
+            ),
+            (
+                "a false that names the unknown code system",
+                lacking("x-unknown-system"),
+            ),
+            (
+                "a false caused by an unknown code system",
+                lacking("x-caused-by-unknown-system"),
+            ),
+            (
+                "a refusal for an unknown code system",
+                ResponseTemplate::new(404).set_body_json(outcome("not-found")),
+            ),
+            ("a bare 404", ResponseTemplate::new(404)),
+            ("a fault", ResponseTemplate::new(500)),
+        ] {
+            let server = answering(answer).await;
+            assert_eq!(
+                decided(&server.uri(), on_error).await,
+                [StatusCode::SERVICE_UNAVAILABLE; 4],
+                "{case}, {on_error:?}"
+            );
+        }
+        // NOTE: RFC 5737 §3, TEST-NET-1 is never routed, so the connection fails as in an outage.
+        assert_eq!(
+            decided("http://192.0.2.1:1", on_error).await,
+            [StatusCode::SERVICE_UNAVAILABLE; 4],
+            "an unreachable server, {on_error:?}"
+        );
+    }
+}
+
+/// An agreement and the rule about its callers, committed together through another
+/// replica, decide the next request together, though this replica was told of
+/// neither.
+#[tokio::test]
+async fn a_policy_this_replica_has_not_read_decides_an_attested_caller_whole() {
+    let server = answering(verdict(true, None)).await;
+    let terminology = terminology_at(&server.uri(), OnError::Accept);
+    let (_db, pool, svc, app) = Box::pin(serve_asking(false, Some(terminology))).await;
+    let target = patient_ehr(&svc, PATIENT).await;
+    let role = agreement_role(&pool).await;
+    assert_eq!(
+        read(&app, &target, &attending(&target)).await,
+        StatusCode::OK,
+        "no policy names the agreement yet"
+    );
+    put_through_another_replica(
+        &pool,
+        &PolicyPrecondition::Create,
+        &bound_policy(&role, "deny", "ATND"),
+    )
+    .await;
+    assert_eq!(
+        read(&app, &target, &attending(&target)).await,
+        StatusCode::FORBIDDEN
+    );
+}
+
+/// A policy committed while the attestation is read under the one before it leaves
+/// the request undecided, whatever either would say: the caller asks again, and the
+/// new policy decides.
+#[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test holds a transaction on a raw pool connection, outside any request"
+)]
+async fn a_request_two_policy_versions_would_judge_is_asked_again() {
+    let server = answering(verdict(true, None)).await;
+    let terminology = terminology_at(&server.uri(), OnError::Accept);
+    let (_db, pool, svc, app) = Box::pin(serve_asking(false, Some(terminology))).await;
+    let target = patient_ehr(&svc, PATIENT).await;
+    let role = agreement_role(&pool).await;
+    let first = put_through_another_replica(
+        &pool,
+        &PolicyPrecondition::Create,
+        &bound_policy(&role, "deny", "RESP"),
+    )
+    .await;
+
+    // The attested patient is looked up in `ehr` after the first policy is confirmed.
+    let mut held = pool.begin().await.expect("a transaction");
+    sqlx::query("LOCK TABLE clinical.ehr IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *held)
+        .await
+        .expect("the EHR index is held");
+    let asked = tokio::spawn({
+        let (app, target) = (app.clone(), target.clone());
+        async move { read(&app, &target, &attending(&target)).await }
+    });
+    waiting_on_a_lock(&pool).await;
+    put_through_another_replica(
+        &pool,
+        &PolicyPrecondition::Replace(first),
+        &bound_policy(&role, "deny", "ATND"),
+    )
+    .await;
+    held.rollback().await.expect("the EHR index is given back");
+
+    assert_eq!(
+        asked.await.expect("the request answers"),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(
+        read(&app, &target, &attending(&target)).await,
+        StatusCode::FORBIDDEN,
+        "the new policy decides the next request"
+    );
+}
+
+/// Waits until a session of the database waits on a lock.
+async fn waiting_on_a_lock(pool: &PgPool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity \
+             WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(pool)
+        .await
+        .expect("the waiting sessions read");
+        if waiting > 0 {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the request reaches the EHR index and waits on it"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+/// The status a partner attending [`PATIENT`] gets for committing the summary its
+/// agreement allows, directly and in a CONTRIBUTION, under a rule that denies the
+/// care role `ATND` every write, with the terminology server answering `answer`;
+/// and how many versions the record then holds.
+async fn committed_by_an_attending(answer: ResponseTemplate) -> ([StatusCode; 2], i64) {
+    const WRITE: &str = "patient/composition-*.c";
+    let server = answering(answer).await;
+    let terminology = terminology_at(&server.uri(), OnError::Accept);
+    let writer = agreement()
+        .also("read_scope", WRITE)
+        .text("template", "International Patient Summary");
+    let (_db, pool, svc, app) = Box::pin(serve_under(false, Some(terminology), writer)).await;
+    svc.template_adl14_upload(&common::ips_opt_xml())
+        .await
+        .expect("the template uploads");
+    let target = patient_ehr(&svc, PATIENT).await;
+    let role = agreement_role(&pool).await;
+    let mut body = bound_policy(&role, "deny", "ATND");
+    body["rules"][0]["operations"] = json!([coded(TERMINOLOGY_ID_ACCESS, "write")]);
+    commit_while_known(&pool, &svc, &body).await;
+
+    let attested = json!({ "system": PARTICIPATION, "code": "ATND" });
+    let mut claims = claims_in_role(&target, Some(PATIENT), 600, Some(attested));
+    claims["scope"] = json!(format!("{READ} {WRITE}"));
+    let credential = common::bearer(&claims);
+    assert_eq!(
+        read(&app, &target, &credential).await,
+        StatusCode::OK,
+        "no rule turns a read on the role"
+    );
+    let mut summary = common::ips_canonical_composition();
+    summary["context"]["health_care_facility"] = json!({
+        "_type": "PARTY_IDENTIFIED", "name": "Remote clinic",
+        "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": "Registry",
+                          "id": "urn:oid:2.999.7" }] });
+    let audit = json!({ "change_type": coded("openehr", "249"),
+        "committer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Remote" } });
+    let contribution = json!({ "audit": audit,
+        "versions": [{ "data": summary, "commit_audit": audit,
+            "lifecycle_state": coded("openehr", "532") }] });
+    let mut told = [StatusCode::IM_A_TEAPOT; 2];
+    let bodies = [("composition", &summary), ("contribution", &contribution)];
+    for (slot, (resource, body)) in told.iter_mut().zip(bodies) {
+        let request = common::req("POST", format!("{BASE}/ehr/{target}/{resource}"))
+            .auth(&credential)
+            .json(body.to_string())
+            .build();
+        *slot = common::send_body(&app, request).await.0;
+    }
+    let held = sqlx::query_scalar(
+        "SELECT count(*) FROM clinical.version WHERE ehr_id = $1 AND kind = 'COMPOSITION'",
+    )
+    .bind(uuid::Uuid::parse_str(&target).expect("a UUID"))
+    .fetch_one(&pool)
+    .await
+    .expect("the versions count");
+    (told, held)
+}
+
+/// A write that turns on a role nobody could check commits nothing, directly or in
+/// a CONTRIBUTION; a role judged wrong or right is decided as it is.
+#[tokio::test]
+async fn a_write_that_turns_on_an_unchecked_role_commits_nothing() {
+    let ([direct, contributed], held) =
+        Box::pin(committed_by_an_attending(ResponseTemplate::new(500))).await;
+    assert_eq!(direct, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(contributed, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(held, 0, "nothing is stored");
+
+    let ([direct, contributed], held) =
+        Box::pin(committed_by_an_attending(verdict(true, None))).await;
+    assert_eq!(direct, StatusCode::FORBIDDEN, "the denied role");
+    assert_eq!(contributed, StatusCode::FORBIDDEN, "the denied role");
+    assert_eq!(held, 0, "nothing is stored");
+
+    let ([direct, _], held) = Box::pin(committed_by_an_attending(verdict(false, None))).await;
+    assert_eq!(direct, StatusCode::CREATED, "a wrong role is PART");
+    assert!(held >= 1, "the summary is stored");
+}
+
+/// The `503` names no role, no code system and no value set, and the log says
+/// that the terminology server could not decide without the credential's content.
+#[tokio::test]
+async fn an_unchecked_attested_role_is_named_to_nobody() {
+    let server = answering(ResponseTemplate::new(500)).await;
+    let terminology = terminology_at(&server.uri(), OnError::Accept);
+    let (_db, pool, svc, app) = Box::pin(serve_asking(false, Some(terminology))).await;
+    let target = patient_ehr(&svc, PATIENT).await;
+    let role = agreement_role(&pool).await;
+    commit_while_known(&pool, &svc, &bound_policy(&role, "permit", "ATND")).await;
+    let request = common::req("GET", format!("{BASE}/ehr/{target}"))
+        .auth(&attending(&target))
+        .accept("application/json")
+        .prefer_representation();
+    let capture = crate::party_binding_http::Capture::default();
+    let lines = Arc::clone(&capture.0);
+    let (status, answer) = {
+        let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(capture));
+        common::send_body(&app, request.build()).await
+    };
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{answer}");
+    let lines = lines.lock().expect("the captured lines").clone();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("the terminology server could not decide a code")),
+        "the operator reads why: {lines:?}"
+    );
+    for said in lines.iter().chain([&answer]) {
+        for hidden in ["ATND", PARTICIPATION, CARE_ROLE_VS, PATIENT, ASSERTION] {
+            assert!(!said.contains(hidden), "{hidden} was named: {said}");
+        }
+    }
+}
+
+/// With the terminology server out of reach, a caller whose credential attests
+/// no care role is decided as before: `PART` where it attests a treatment
+/// context, and no relationship where it attests none or the policy does not
+/// name its agreement.
+#[tokio::test]
+async fn a_caller_without_an_attested_role_never_meets_the_terminology_server() {
+    let server = answering(ResponseTemplate::new(500)).await;
+    let terminology = terminology_at(&server.uri(), OnError::Accept);
+    let (_db, pool, svc, app) = Box::pin(serve_asking(false, Some(terminology))).await;
+    let target = patient_ehr(&svc, PATIENT).await;
+    let role = agreement_role(&pool).await;
+    commit_while_known(&pool, &svc, &bound_policy(&role, "permit", "PART")).await;
+    for (case, credential, expected) in [
+        (
+            "a context with no role",
+            token(&target, Some(PATIENT), 600),
+            StatusCode::OK,
+        ),
+        ("no context", token(&target, None, 0), StatusCode::FORBIDDEN),
+    ] {
+        assert_eq!(read(&app, &target, &credential).await, expected, "{case}");
+    }
+
+    let terminology = terminology_at(&server.uri(), OnError::Accept);
+    let (_db, pool, svc, app) = Box::pin(serve_asking(false, Some(terminology))).await;
+    let target = patient_ehr(&svc, PATIENT).await;
+    let other = uuid::Uuid::now_v7().to_string();
+    commit_while_known(&pool, &svc, &bound_policy(&other, "permit", "ATND")).await;
+    assert_eq!(
+        read(&app, &target, &attending(&target)).await,
+        StatusCode::FORBIDDEN,
+        "an agreement the policy does not name"
+    );
+    let asked = server.received_requests().await.expect("recorded requests");
+    assert!(
+        asked.is_empty(),
+        "the terminology server was asked: {asked:?}"
+    );
+}
+
+/// A role nobody could check leaves an access no rule on roles decides as it
+/// was, an ordinary read and one no terminology server can be asked about alike,
+/// and the access log names the role as unknown.
+#[tokio::test]
+async fn an_unchecked_attested_role_no_rule_names_admits_and_is_logged_as_unknown() {
+    let server = answering(ResponseTemplate::new(500)).await;
+    let terminology = terminology_at(&server.uri(), OnError::Accept);
+    let (_db, pool, svc, app) = Box::pin(serve_asking(false, Some(terminology))).await;
+    let target = patient_ehr(&svc, PATIENT).await;
+    let role = agreement_role(&pool).await;
+    commit_while_known(&pool, &svc, &bound_policy(&role, "deny", "RESP")).await;
+    assert_eq!(
+        read(&app, &target, &attending(&target)).await,
+        StatusCode::OK
+    );
+    let named = treatment_ground(&pool, &target).await["care"]["role"].clone();
+    assert_eq!(named["value"], "unknown", "{named}");
+    assert_eq!(named["defining_code"]["code_string"], "253", "{named}");
+    assert_eq!(
+        named["defining_code"]["terminology_id"]["value"], "openehr",
+        "{named}"
+    );
 }
