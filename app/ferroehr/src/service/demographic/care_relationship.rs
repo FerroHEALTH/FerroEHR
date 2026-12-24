@@ -22,6 +22,8 @@
               canonical fragments the version reads produce"
 )]
 
+use std::collections::BTreeSet;
+
 use openehr_base::validate::InvariantViolation;
 use openehr_rm::draft::access_control::terminology::{CareRelationship, ForeignCode, Term};
 use openehr_rm::prelude::PartyRelationship;
@@ -35,6 +37,7 @@ use crate::party_binding::derive::container;
 use crate::party_binding::grants::caller::care_of::{CareOf, ProviderKey};
 use crate::party_binding::grants::caller::store::{self, FactRow};
 use crate::party_binding::grants::caller::{CareTeam, FactKind, FactValue};
+use crate::party_binding::grants::care::care_of;
 use crate::party_binding::policy_mark::carries;
 use crate::service::FerroEhrService;
 use crate::service::demographic::care_visible::{Listed, reveal};
@@ -43,6 +46,7 @@ use crate::service::demographic::support::version_response;
 use crate::service::response::ServiceResponse;
 use crate::service::version_update::WriteRequest;
 use crate::storage::access_projection::EhrSubject;
+use crate::versioning::episode::EpisodeKey;
 use crate::versioning::tree::{Tree, Typed};
 
 /// Which care relationships of a subject a list holds: those live on `at`
@@ -131,6 +135,34 @@ impl FerroEhrService {
         subject: &EhrSubject,
     ) -> Result<Option<Uuid>, ServiceError> {
         Ok(self.grants.person_of(subject).await?)
+    }
+
+    /// The `PERSON` that declares the record subject `subject`, `None` when
+    /// none does, with the episodes the stored care relationships of that
+    /// person name, live or ended.
+    ///
+    /// # Errors
+    /// `service_overloaded` (`503`) when a store cannot be read.
+    pub(crate) async fn stored_episodes_of(
+        &self,
+        subject: Option<EhrSubject>,
+    ) -> Result<(Option<Uuid>, BTreeSet<EpisodeKey>), ServiceError> {
+        let person = match subject {
+            Some(subject) => self.grants.person_of(&subject).await?,
+            None => None,
+        };
+        let Some(person) = person else {
+            return Ok((None, BTreeSet::new()));
+        };
+        let rows = {
+            let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
+            store::care_of_subject(&mut conn, person).await?
+        };
+        let episodes = care_of(&rows)
+            .iter()
+            .filter_map(|care| care.episode().map(|episode| episode.key))
+            .collect();
+        Ok((Some(person), episodes))
     }
 
     /// The care relationships of the subject `person` that `span` holds and

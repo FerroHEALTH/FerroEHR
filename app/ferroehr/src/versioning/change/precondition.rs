@@ -13,6 +13,7 @@ use sqlx::PgConnection;
 
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
+use crate::storage::version_repo::gate::{Gate, Target};
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 
 /// The `409 Conflict` for a content write to a deactivated EHR
@@ -69,6 +70,19 @@ pub(crate) fn tip_uid(
         &tip.creating_system_id,
         TreeId::from_columns(tip.trunk_version, tip.branch_number, tip.branch_version),
     )
+}
+
+/// Takes the last target of `gate` with the uid of its tip; `None` when the
+/// gate read found no tip, or one that belongs to another EHR than `ehr_id`.
+pub(crate) fn take_target(gate: &mut Gate, ehr_id: EhrId) -> Option<(Target, String)> {
+    let target = gate.targets.pop()?;
+    let latest = target
+        .placement
+        .tip
+        .as_ref()
+        .filter(|tip| tip.ehr_id == Some(ehr_id))
+        .map(|tip| tip_uid(target.vo_id, tip))?;
+    Some((target, latest))
 }
 
 /// The `If-Match` precondition of a single-object write, judged once against
