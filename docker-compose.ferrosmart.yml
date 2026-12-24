@@ -172,7 +172,6 @@ services:
       FERROSMART_CONSOLE__FERROSMART__OAUTH__KID: console
       FERROSMART_CONSOLE__FERROSMART__OAUTH__SCOPE: system/interaction
       FERROSMART_CONSOLE__FERROSMART__OAUTH__RESOURCE: http://localhost:8280
-      OTEL_SDK_DISABLED: "true"
     secrets:
       - ferrosmart_console_key
       # The console reads APP_KEY, the key its cookies are sealed with, from
