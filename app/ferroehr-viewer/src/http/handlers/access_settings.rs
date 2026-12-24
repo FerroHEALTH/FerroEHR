@@ -36,6 +36,7 @@ use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
+use openehr_term::codes::AuditChangeType;
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;

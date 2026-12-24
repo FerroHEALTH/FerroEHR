@@ -20,6 +20,7 @@ use openehr_base::v1_3::base_types::identification::generic_id::GenericId;
 use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
 use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
+use openehr_term::codes::AuditChangeType;
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
