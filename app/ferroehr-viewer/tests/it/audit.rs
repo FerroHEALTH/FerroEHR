@@ -24,6 +24,7 @@ const PATIENT_LIST: &str = "/ferroehr/rest/extensions/v1/admin/patient-list";
 #[derive(serde::Serialize)]
 struct Asked {
     subject_id: &'static str,
+    subject_namespace: &'static str,
 }
 
 /// The patient a trail is narrowed to, as the page posts it.
@@ -45,6 +46,26 @@ struct AskedRecord {
     ehr_id: &'static str,
 }
 
+/// The part of a patient list search by subject id the stub matches on.
+#[derive(serde::Serialize)]
+struct AskedId {
+    subject_id: &'static str,
+}
+
+/// Mounts the patients the patient list holds of the identifier in any
+/// namespace, as `list`, before every other answer.
+async fn serve_sharing(viewer: &Viewer, list: String) {
+    Mock::given(method("POST"))
+        .and(path(PATIENT_LIST))
+        .and(body_partial_json(AskedId {
+            subject_id: IDENTIFIER,
+        }))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(list, "application/json"))
+        .with_priority(2)
+        .mount(&viewer.cdr)
+        .await;
+}
+
 /// Mounts the trail of the one patient, which the CDR answers to a search by
 /// `POST` alone, `calls` times.
 async fn serve_narrowed(viewer: &Viewer, calls: u64) {
@@ -52,7 +73,7 @@ async fn serve_narrowed(viewer: &Viewer, calls: u64) {
         .and(path(format!("{AUDIT_EVENTS}/_search")))
         .and(header("content-type", "application/x-www-form-urlencoded"))
         .and(body_string_contains(format!(
-            "&patient.identifier={IDENTIFIER}&"
+            "&patient.identifier=%7C{IDENTIFIER}&"
         )))
         .and(body_string_contains("outcome=4,8,12"))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
@@ -62,6 +83,7 @@ async fn serve_narrowed(viewer: &Viewer, calls: u64) {
         .expect(calls)
         .mount(&viewer.cdr)
         .await;
+    serve_sharing(viewer, fixture("record.json").expect("a fixture")).await;
     Mock::given(method("POST"))
         .and(path(PATIENT_LIST))
         .and(body_partial_json(AskedRecord { ehr_id: EHR }))
@@ -104,6 +126,7 @@ async fn serve_trail(viewer: &Viewer) {
         .and(path(PATIENT_LIST))
         .and(body_partial_json(Asked {
             subject_id: "SYN-000-4821",
+            subject_namespace: "urn:oid:2.999.7.1",
         }))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
             fixture("record.json").expect("a fixture"),
@@ -115,6 +138,7 @@ async fn serve_trail(viewer: &Viewer) {
         .and(path(PATIENT_LIST))
         .and(body_partial_json(Asked {
             subject_id: "SYN-000-9999",
+            subject_namespace: "urn:oid:2.999.7.1",
         }))
         .respond_with(
             ResponseTemplate::new(200)
@@ -167,7 +191,8 @@ async fn the_trail_names_each_patient_by_the_patient_list() {
         .equals("trail.listing.value.rows.1.subject.state", "none")
         .equals("trail.listing.value.rows.2.principal", "casey@acme.example")
         .equals("trail.listing.value.rows.2.outcome", "4")
-        .equals("trail.listing.value.rows.2.subject.state", "unlisted");
+        .equals("trail.listing.value.rows.2.subject.state", "unlisted")
+        .equals("trail.listing.value.rows.2.subject.subjectLast", "9999");
     let answer = carried(&page);
     for identifier in ["SYN-000-4821", "SYN-000-9999"] {
         assert!(
@@ -416,7 +441,7 @@ async fn a_trail_of_one_patient_is_searched_in_the_body_with_the_other_filters()
     page.assert_inertia()
         .component("Audit/Trail")
         .equals("trail.patient.ehrId", EHR)
-        .equals("trail.patient.identified", true)
+        .equals("trail.patient.naming", "named")
         .equals("trail.patient.subject.person.name", "Jordan Sample")
         .equals("trail.filters.page", 1)
         .equals("trail.filters.failures", true);
@@ -471,7 +496,71 @@ async fn a_record_that_names_no_patient_has_no_trail_and_no_export() {
         .await;
     page.assert_ok();
     page.assert_inertia()
-        .equals("trail.patient.identified", false)
+        .equals("trail.patient.naming", "nobody")
+        .equals("trail.listing.value.total", 0);
+    viewer
+        .app
+        .post("/audit/export?failures=true")
+        .json(Narrowed { ehr_id: Some(EHR) })
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_not_found();
+}
+
+#[tokio::test]
+async fn an_identifier_of_a_namespace_that_is_a_uri_is_searched_with_it() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let status = fixture("ehr-status.json").expect("a fixture").replace(
+        r#""namespace": "example.mrn""#,
+        r#""namespace": "urn:oid:2.999.7.1""#,
+    );
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(status, "application/json"))
+        .with_priority(2)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(format!("{AUDIT_EVENTS}/_search")))
+        .and(body_string_contains(format!(
+            "&patient.identifier=urn%3Aoid%3A2.999.7.1%7C{IDENTIFIER}&"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("audit-events.json").expect("a fixture"),
+            "application/fhir+json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .post("/audit")
+        .json(Narrowed { ehr_id: Some(EHR) })
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("trail.patient.naming", "named")
+        .equals("trail.listing.state", "read");
+}
+
+#[tokio::test]
+async fn an_identifier_two_patients_have_in_namespaces_no_search_tells_apart_finds_neither() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let other = r#"{"patients":[{"ehr_id":"0b1c2d3e-4f50-4617-8293-a4b5c6d7e8f9","time_created":"2026-12-01T09:00:00Z","is_queryable":true,"is_modifiable":true,"subject_id":"****4821","subject_namespace":"example.other","compositions":0}],"total":1}"#;
+    serve_sharing(&viewer, other.to_owned()).await;
+    serve_narrowed(&viewer, 0).await;
+    viewer
+        .app
+        .post("/audit?failures=true")
+        .json(Narrowed { ehr_id: Some(EHR) })
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("trail.patient.naming", "shared")
         .equals("trail.listing.value.total", 0);
     viewer
         .app
@@ -491,6 +580,7 @@ async fn a_search_the_cdr_refuses_for_one_patient_keeps_its_status() {
         .respond_with(ResponseTemplate::new(500))
         .mount(&viewer.cdr)
         .await;
+    serve_narrowed(&viewer, 0).await;
     let page = viewer
         .app
         .post("/audit")

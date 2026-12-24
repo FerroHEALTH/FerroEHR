@@ -40,11 +40,12 @@ function auditBundle(search: URLSearchParams) {
     const outcomes = search.get('outcome')?.split(',');
     const action = search.get('action');
     const agent = search.get('agent');
+    // The invented namespace is no URI, so a record holds it in a detail and a search names no system.
     const patient = search.get('patient.identifier');
     const now = Date.now();
     const entry = AUDITED.filter(
         ([, who, , act, outcome, subject]) =>
-            (!patient || subject === patient) &&
+            (!patient || `|${subject}` === patient) &&
             (!outcomes || outcomes.includes(outcome)) &&
             (!action || act === action) &&
             (!agent || who === agent),
@@ -69,7 +70,8 @@ function auditBundle(search: URLSearchParams) {
                           {
                               type: { code: '1' },
                               role: { code: '1' },
-                              what: { identifier: { system: 'urn:oid:2.999.7.1', value: subject } },
+                              what: { identifier: { value: subject } },
+                              detail: [{ type: 'namespace', valueString: 'example.mrn' }],
                           },
                       ]
                     : []),

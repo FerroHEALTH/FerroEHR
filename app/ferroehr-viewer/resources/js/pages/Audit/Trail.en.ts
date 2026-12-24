@@ -26,8 +26,11 @@ export const audit = {
     searchPatient: 'Search the patients',
     noPatient: 'No patient matches.',
     noIdentifier: 'This record names its patient by no identifier, so no audit record can be found by it.',
+    sharedIdentifier:
+        'Another patient has the same identifier from another issuer, and the search cannot tell the two apart. Show the records of every patient instead.',
     noCard: 'No demographics',
     unlisted: 'Not in the patient list',
+    unplaced: 'The record does not say who issued this id',
     unread: 'Patient not read',
     none: 'No audit records match.',
     count: { one: '{count} record', other: '{count} records' },

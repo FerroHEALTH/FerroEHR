@@ -50,6 +50,26 @@ impl fmt::Debug for EhrRow {
     }
 }
 
+/// The subject reference a page of the list is narrowed to.
+///
+/// An id is unique only within its namespace, so an id alone keeps the EHR of
+/// every namespace that issued it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct SubjectTerms<'a> {
+    /// The subject's `external_ref.id.value`, whole.
+    pub id: &'a str,
+    /// The subject's `external_ref.namespace`; `None` for any.
+    pub namespace: Option<&'a str>,
+}
+
+impl fmt::Debug for SubjectTerms<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SubjectTerms")
+            .field("namespace", &self.namespace)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What a page of the list keeps beyond a search.
 ///
 /// EHRs whose status needs attention, EHRs committed to since an instant,
@@ -81,8 +101,8 @@ impl PatientFilter {
 /// compositions.
 ///
 /// The page skips the first `offset` EHRs, holds only those of `within` when
-/// it is given, only the one whose subject id is `subject_id` when that
-/// is, and only those `filter` keeps. The order is `idx_ehr_time_created`'s,
+/// it is given, only those whose subject is `subject` when that is, and only
+/// those `filter` keeps. The order is `idx_ehr_time_created`'s,
 /// and the compositions of each EHR are counted on `idx_vo_head_ehr_kind`.
 ///
 /// # Errors
@@ -90,7 +110,7 @@ impl PatientFilter {
 pub async fn ehr_page(
     pool: &PgPool,
     within: Option<&[EhrId]>,
-    subject_id: Option<&str>,
+    subject: Option<SubjectTerms<'_>>,
     filter: PatientFilter,
     offset: i64,
     limit: i64,
@@ -112,16 +132,18 @@ pub async fn ehr_page(
            AND (NOT $5 OR NOT (e.is_queryable AND e.is_modifiable)) \
            AND ($6::timestamptz IS NULL OR c.last_committed >= $6) \
            AND ($7::bigint IS NULL OR c.compositions > $7) \
+           AND ($8::text IS NULL OR e.subject_namespace = $8) \
          ORDER BY e.time_created DESC, e.id \
          OFFSET $3 LIMIT $4",
     )
     .bind(within.map(uuids))
-    .bind(subject_id)
+    .bind(subject.map(|subject| subject.id))
     .bind(offset)
     .bind(limit)
     .bind(needs_attention)
     .bind(committed_since)
     .bind(compositions_over)
+    .bind(subject.and_then(|subject| subject.namespace))
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
     rows.iter()
@@ -144,7 +166,7 @@ pub async fn ehr_page(
         .collect()
 }
 
-/// How many EHRs [`ehr_page`] pages through for `within`, `subject_id` and
+/// How many EHRs [`ehr_page`] pages through for `within`, `subject` and
 /// `filter`; an EHR's compositions are read only when `filter` asks for a
 /// commit time or a size.
 ///
@@ -153,7 +175,7 @@ pub async fn ehr_page(
 pub async fn ehr_count(
     pool: &PgPool,
     within: Option<&[EhrId]>,
-    subject_id: Option<&str>,
+    subject: Option<SubjectTerms<'_>>,
     filter: PatientFilter,
 ) -> Result<u64, StorageError> {
     let (needs_attention, committed_since, compositions_over) = filter.bound();
@@ -171,13 +193,15 @@ pub async fn ehr_count(
            AND ($5::bigint IS NULL OR ( \
                SELECT count(*) FROM vo_head h \
                WHERE h.ehr_id = e.id AND h.kind = 'COMPOSITION' \
-                 AND h.lifecycle_state <> '523' AND h.restricted_at IS NULL) > $5)",
+                 AND h.lifecycle_state <> '523' AND h.restricted_at IS NULL) > $5) \
+           AND ($6::text IS NULL OR e.subject_namespace = $6)",
     )
     .bind(within.map(uuids))
-    .bind(subject_id)
+    .bind(subject.map(|subject| subject.id))
     .bind(needs_attention)
     .bind(committed_since)
     .bind(compositions_over)
+    .bind(subject.and_then(|subject| subject.namespace))
     .fetch_one(&mut *acquire(pool).await?)
     .await?;
     Ok(count.unsigned_abs())

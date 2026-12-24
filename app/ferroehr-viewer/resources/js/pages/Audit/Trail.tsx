@@ -54,7 +54,7 @@ type Filters = {
 /** The page's props (`views::audit::Trail`). */
 type Trail = {
     filters: Filters;
-    patient: { ehrId: string; subject: Subject; identified: boolean } | null;
+    patient: { ehrId: string; subject: Subject; naming: 'named' | 'nobody' | 'shared' } | null;
     listing: Part<{ rows: Row[]; total: number }>;
 };
 
@@ -69,6 +69,8 @@ const actions: readonly Action[] = ['C', 'R', 'U', 'D', 'E'];
 export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
     const t = useViewerMessages().audit;
     const { number, moment, dayRange } = useFormat();
+    /** What an empty trail of one patient says, by how the record names them. */
+    const empty = { named: t.none, nobody: t.noIdentifier, shared: t.sharedIdentifier };
     const locale = useLocale();
     const { filters, patient, listing } = trail;
     const { busy, failure, save } = useDownload();
@@ -164,7 +166,7 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                     description={t.line}
                     secondary={
                         // A user the CDR lets read the trail may export it; any other read shows no button.
-                        read && patient?.identified !== false ? (
+                        read && (!patient || patient.naming === 'named') ? (
                             <Button
                                 type="button"
                                 variant="outline"
@@ -236,9 +238,7 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                     onPageChange={({ index, size }) => visit({ page: index, size })}
                     empty={
                         listing.state === 'read' ? (
-                            <p className="text-muted-foreground text-sm">
-                                {patient?.identified === false ? t.noIdentifier : t.none}
-                            </p>
+                            <p className="text-muted-foreground text-sm">{patient ? empty[patient.naming] : t.none}</p>
                         ) : (
                             <FailureNote failure={listing.failure} />
                         )

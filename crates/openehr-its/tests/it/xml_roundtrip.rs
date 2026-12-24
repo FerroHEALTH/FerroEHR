@@ -178,3 +178,36 @@ fn rm_translation_details_accreditation_round_trips() {
         "the pre-fix key accreditaton is not an RM 1.2.0 attribute"
     );
 }
+
+/// A COMPOSITION whose child elements are in another order than the schema's
+/// `xs:sequence` reads to the same record, so an older dump keeps loading.
+// NOTE: FerroEHR #7991: the reader accepts any order by decision; the writer keeps the schema order.
+#[test]
+fn a_composition_with_its_elements_in_another_order_reads_the_same() {
+    let json =
+        include_str!("../vendor/openehr_sdk/composition/canonical_json/minimal_evaluation.json");
+    let compo: Composition =
+        openehr_its::json::from_canonical_json(json).expect("the corpus composition reads");
+    let xml = to_xml(
+        &compo,
+        "composition",
+        openehr_its::xml::runtime::Namespace::V2,
+    )
+    .expect("the composition serializes");
+    let (head, rest) = xml.split_once("<language>").expect("a language");
+    let (language, rest) = rest
+        .split_once("</language><territory>")
+        .expect("the territory follows the language");
+    let (territory, tail) = rest.split_once("</territory>").expect("the territory ends");
+    let other =
+        format!("{head}<territory>{territory}</territory><language>{language}</language>{tail}");
+    assert_ne!(other, xml, "the two elements changed places");
+    let read: Composition = from_xml(&other).expect("the order is not checked");
+    let written = to_xml(
+        &read,
+        "composition",
+        openehr_its::xml::runtime::Namespace::V2,
+    )
+    .expect("the composition serializes again");
+    assert_eq!(written, xml, "the record is the same, in the schema order");
+}

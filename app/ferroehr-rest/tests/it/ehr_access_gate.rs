@@ -810,45 +810,50 @@ async fn a_manifest_export_naming_a_held_closed_ehr_is_refused() {
     );
 }
 
-/// A manifest entity named by `subject_id` passes the same gate: the EHR the
-/// subject resolves to is refused to a caller who is no gate-keeper, with
-/// `403` for the whole export, and served to the gate-keeper.
-#[tokio::test]
-async fn a_manifest_export_by_subject_id_passes_the_gate() {
-    const SUBJECT: &str = "subject-4871";
-    let (_pg, pool) = common::migrated_pool().await;
+/// The subject id the EHRs of [`subject_app`] share.
+const SUBJECT: &str = "subject-4871";
+
+/// The app over the EHRs `held`, each of the subject [`SUBJECT`] in a
+/// namespace of its own, whose settings make bob the gate-keeper of the
+/// `restricted` ones.
+async fn subject_app(held: &[(&str, &str)], restricted: &[&str]) -> (testkit::TestDb, Router) {
+    let (pg, pool) = common::migrated_pool().await;
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
-    let ehr_id: ferroehr::ids::EhrId = EHR_ID.parse().expect("valid ehr uuid");
-    let ehr_status: openehr_rm::prelude::EhrStatus =
-        openehr_its::json::from_canonical_value(&json!({
-            "_type": "EHR_STATUS",
-            "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-            "archetype_details": {
-                "_type": "ARCHETYPED",
-                "archetype_id": { "_type": "ARCHETYPE_ID",
-                                  "value": "openEHR-EHR-EHR_STATUS.generic.v1" },
-                "rm_version": "1.2.0"
-            },
-            "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-            "subject": {
-                "_type": "PARTY_SELF",
-                "external_ref": {
-                    "_type": "PARTY_REF",
-                    "id": { "_type": "HIER_OBJECT_ID", "value": SUBJECT },
-                    "namespace": "test.patients",
-                    "type": "PERSON"
-                }
-            },
-            "is_queryable": true,
-            "is_modifiable": true
-        }))
-        .expect("a canonical EHR_STATUS");
-    Box::pin(svc.create_ehr_with_id_meta(ehr_id, WriteRequest::new(Some(ehr_status))))
-        .await
-        .expect("create ehr");
+    for (id, namespace) in held {
+        let ehr_status: openehr_rm::prelude::EhrStatus =
+            openehr_its::json::from_canonical_value(&json!({
+                "_type": "EHR_STATUS",
+                "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
+                "archetype_details": {
+                    "_type": "ARCHETYPED",
+                    "archetype_id": { "_type": "ARCHETYPE_ID",
+                                      "value": "openEHR-EHR-EHR_STATUS.generic.v1" },
+                    "rm_version": "1.2.0"
+                },
+                "name": { "_type": "DV_TEXT", "value": "EHR Status" },
+                "subject": {
+                    "_type": "PARTY_SELF",
+                    "external_ref": {
+                        "_type": "PARTY_REF",
+                        "id": { "_type": "HIER_OBJECT_ID", "value": SUBJECT },
+                        "namespace": namespace,
+                        "type": "PERSON"
+                    }
+                },
+                "is_queryable": true,
+                "is_modifiable": true
+            }))
+            .expect("a canonical EHR_STATUS");
+        let ehr_id: ferroehr::ids::EhrId = id.parse().expect("valid ehr uuid");
+        Box::pin(svc.create_ehr_with_id_meta(ehr_id, WriteRequest::new(Some(ehr_status))))
+            .await
+            .expect("create ehr");
+    }
     common::grant_basic_users(&svc, &pool, USERS).await;
-    let scheme = settings_of(&pool, ("restricted", &["bob"])).await;
-    seed_scheme(&svc, ehr_id, &scheme).await;
+    for id in restricted {
+        let scheme = settings_of(&pool, ("restricted", &["bob"])).await;
+        seed_scheme(&svc, id.parse().expect("valid ehr uuid"), &scheme).await;
+    }
     let app = common::build_full(
         rest_config(true),
         Arc::new(svc),
@@ -856,22 +861,60 @@ async fn a_manifest_export_by_subject_id_passes_the_gate() {
         Observability::default(),
     )
     .await;
-    let by_subject = || {
-        vec![json!({
+    (pg, app)
+}
+
+/// A manifest whose one entity is named by [`SUBJECT`] alone, for `user`.
+fn subject_export(user: &str) -> Request<Body> {
+    manifest_of(
+        &[json!({
             "_type": "EXTRACT_ENTITY_MANIFEST", "extract_id_key": SUBJECT, "subject_id": SUBJECT
-        })]
-    };
+        })],
+        user,
+    )
+}
+
+/// A manifest entity named by `subject_id` passes the same gate: the EHR the
+/// subject resolves to is refused to a caller who is no gate-keeper, with
+/// `403` for the whole export, and served to the gate-keeper.
+#[tokio::test]
+async fn a_manifest_export_by_subject_id_passes_the_gate() {
+    let (_pg, app) = subject_app(&[(EHR_ID, "test.patients")], &[EHR_ID]).await;
 
     assert_eq!(
-        status(&app, manifest_of(&by_subject(), "carol")).await,
+        status(&app, subject_export("carol")).await,
         StatusCode::FORBIDDEN,
         "carol may not read the EHR the subject resolves to"
     );
-    let (code, extracts) = common::send_json(&app, manifest_of(&by_subject(), "bob")).await;
+    let (code, extracts) = common::send_json(&app, subject_export("bob")).await;
     assert_eq!(code, StatusCode::OK, "{extracts}");
     assert_eq!(
         common::entity_keys(&extracts).len(),
         1,
         "bob is the gate-keeper: the subject's EHR is exported"
     );
+}
+
+/// A `subject_id` two namespaces issued names two patients, so the export is
+/// refused with `400` and repeats no identifier; a caller who may not reach
+/// one of the two meets that EHR's own refusal and learns no more.
+#[tokio::test]
+async fn a_manifest_export_by_a_subject_id_of_two_ehrs_is_refused() {
+    let held = [(EHR_ID, "north.patients"), (OPEN_EHR_ID, "south.patients")];
+    let (_pg, app) = subject_app(&held, &[EHR_ID]).await;
+
+    let (code, refusal) = common::send_json(&app, subject_export("bob")).await;
+    assert_eq!(code, StatusCode::BAD_REQUEST, "{refusal}");
+    let said = refusal.to_string();
+    assert!(said.contains("ehr_id"), "the way on: {said}");
+    for identifier in [SUBJECT, EHR_ID, OPEN_EHR_ID] {
+        assert!(!said.contains(identifier), "no identifier: {said}");
+    }
+    assert_eq!(
+        status(&app, subject_export("carol")).await,
+        StatusCode::FORBIDDEN,
+        "carol may not read one of the two"
+    );
+    let (code, extracts) = common::send_json(&app, manifest_export(&[OPEN_EHR_ID], "carol")).await;
+    assert_eq!(code, StatusCode::OK, "named by its ehr_id: {extracts}");
 }

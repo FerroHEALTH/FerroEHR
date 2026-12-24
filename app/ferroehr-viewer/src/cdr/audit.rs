@@ -91,8 +91,8 @@ pub struct AuditQuery {
     pub action: Option<Action>,
     /// Only the records of this authenticated principal.
     pub principal: Option<String>,
-    /// Only the records about the patient of this identifier.
-    pub patient: Option<Secret>,
+    /// Only the records about this patient.
+    pub patient: Option<PatientId>,
     /// The records of the day before the page.
     pub offset: u32,
     /// The most records the page holds.
@@ -120,7 +120,14 @@ impl AuditQuery {
             pairs.push(format!("agent={}", searched(principal)));
         }
         if let Some(patient) = &self.patient {
-            pairs.push(format!("patient.identifier={}", searched(patient.expose())));
+            // NOTE: FHIR R4 search §3.1.1.4.10: `[system]|[code]`, and `|[code]` for an identifier
+            // that has no system.
+            let system = patient.namespace.as_deref().filter(|name| is_system(name));
+            pairs.push(format!(
+                "patient.identifier={}%7C{}",
+                system.map(searched).unwrap_or_default(),
+                searched(patient.value.expose())
+            ));
         }
         pairs.push(format!("_count={}", self.count));
         pairs.push(format!("_offset={}", self.offset));
@@ -277,6 +284,28 @@ pub struct Entity {
     pub what: Option<What>,
     /// `entity.name`.
     pub name: Option<String>,
+    /// `entity.detail`.
+    #[serde(default)]
+    pub detail: Vec<Detail>,
+}
+
+/// An entity's `detail`, a named text.
+#[derive(Deserialize)]
+pub struct Detail {
+    /// `detail.type`.
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    /// `detail.valueString`; `None` for a detail of another type.
+    #[serde(rename = "valueString")]
+    pub text: Option<String>,
+}
+
+impl fmt::Debug for Detail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Detail")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
 }
 
 /// An entity's `what` reference, its identifier alone.
@@ -289,6 +318,8 @@ pub struct What {
 /// An `Identifier`, its value held as a secret.
 #[derive(Deserialize)]
 pub struct Identifier {
+    /// `Identifier.system`, a URI.
+    pub system: Option<String>,
     /// `Identifier.value`.
     pub value: Option<Secret>,
 }
@@ -304,6 +335,35 @@ const PERSON: &str = "1";
 
 /// The `object-role` code of a patient (FHIR R4 `AuditEvent.entity.role`).
 const PATIENT: &str = "1";
+
+/// The `detail` of the patient entity that holds the namespace of the
+/// subject id when the namespace is no URI (`ihe-atna`, `PATIENT_NAMESPACE`).
+const NAMESPACE: &str = "namespace";
+
+/// Whether an audit record holds `namespace` as the `Identifier.system` of
+/// its patient, which is a URI; it keeps any other in a [`Detail`].
+#[must_use]
+pub fn is_system(namespace: &str) -> bool {
+    url::Url::parse(namespace).is_ok()
+}
+
+/// The patient a record names: a subject id and the namespace that issued it,
+/// which only together name one patient.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PatientId {
+    /// The subject id.
+    pub value: Secret,
+    /// The namespace, `None` when the record says none.
+    pub namespace: Option<String>,
+}
+
+impl fmt::Debug for PatientId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PatientId")
+            .field("namespace", &self.namespace)
+            .finish_non_exhaustive()
+    }
+}
 
 /// The code IHE BALP types the entity with that holds the request id
 /// (`BasicAuditEntityType`).
@@ -331,14 +391,22 @@ impl Entity {
 }
 
 impl AuditEvent {
-    /// The identifier of the patient entity (IHE BALP: type `1`, role `1`),
-    /// when the record names one.
+    /// The patient the record names (IHE BALP: the patient entity).
     #[must_use]
-    pub fn patient(&self) -> Option<&Secret> {
-        self.entity
-            .iter()
-            .find(|entity| entity.is_patient())
-            .and_then(Entity::value)
+    pub fn patient(&self) -> Option<PatientId> {
+        let entity = self.entity.iter().find(|entity| entity.is_patient())?;
+        let identifier = entity.what.as_ref()?.identifier.as_ref()?;
+        let detail = || {
+            entity
+                .detail
+                .iter()
+                .find(|detail| detail.kind.as_deref() == Some(NAMESPACE))
+                .and_then(|detail| detail.text.clone())
+        };
+        Some(PatientId {
+            value: identifier.value.clone()?,
+            namespace: identifier.system.clone().or_else(detail),
+        })
     }
 
     /// The requestor's name (IHE BALP: the agent with `requestor` true).
@@ -424,9 +492,10 @@ impl Cdr {
 
 #[cfg(test)]
 mod tests {
+    use ferrohealth_secret::secret::Secret;
     use jiff::Timestamp;
 
-    use super::{Action, AuditQuery};
+    use super::{Action, AuditQuery, PatientId};
 
     fn at(instant: &str) -> Timestamp {
         instant.parse().expect("an instant")
@@ -451,23 +520,32 @@ mod tests {
     }
 
     #[test]
-    fn a_patient_is_one_escaped_value_and_never_in_a_debug_text() {
-        let query = AuditQuery {
+    fn a_patient_is_searched_by_id_and_namespace_and_never_in_a_debug_text() {
+        let of = |namespace: &str| AuditQuery {
             from: at("2026-12-18T00:00:00Z"),
             to: at("2026-12-19T00:00:00Z"),
             failures: false,
             action: None,
             principal: None,
-            patient: Some(Secret::new("SYN 1,2")),
+            patient: Some(PatientId {
+                value: Secret::new("SYN 1,2"),
+                namespace: Some(namespace.to_owned()),
+            }),
             offset: 0,
             count: 25,
         };
-        assert!(
-            query
-                .query_string()
-                .contains("&patient.identifier=SYN+1%5C%2C2&"),
-        );
-        assert!(!format!("{query:?}").contains("SYN"));
+        for (namespace, token) in [
+            ("urn:oid:2.999.7.1", "urn%3Aoid%3A2.999.7.1%7CSYN+1%5C%2C2"),
+            ("example.mrn", "%7CSYN+1%5C%2C2"),
+        ] {
+            let query = of(namespace);
+            let sent = query.query_string();
+            assert!(
+                sent.contains(&format!("&patient.identifier={token}&")),
+                "{namespace}: {sent}"
+            );
+            assert!(!format!("{query:?}").contains("SYN"));
+        }
     }
 
     #[test]

@@ -29,8 +29,11 @@ export const audit: typeof en.audit = {
     noPatient: 'Geen patiënt gevonden.',
     noIdentifier:
         'Dit dossier noemt zijn patiënt met geen identificatienummer, dus er is geen auditrecord op te vinden.',
+    sharedIdentifier:
+        'Een andere patiënt heeft hetzelfde nummer van een andere uitgever, en de zoekopdracht kan de twee niet uit elkaar houden. Toon in plaats daarvan de records van elke patiënt.',
     noCard: 'Geen demografie',
     unlisted: 'Niet in de patiëntenlijst',
+    unplaced: 'Het logbericht zegt niet wie dit nummer uitgaf',
     unread: 'Patiënt niet gelezen',
     none: 'Geen auditrecords gevonden.',
     count: { one: '{count} record', other: '{count} records' },

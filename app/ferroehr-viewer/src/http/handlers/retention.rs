@@ -73,7 +73,7 @@ async fn due_list(
                 .patients
                 .into_iter()
                 .next()
-                .map_or(Subject::Unlisted, |patient| Subject::Known {
+                .map_or(Subject::Unlisted { subject_last: None }, |patient| Subject::Known {
                     person: Person::from(patient),
                 }),
             Err(error) => {

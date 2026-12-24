@@ -90,9 +90,22 @@ pub struct Chosen {
     pub ehr_id: Uuid,
     /// The patient, as the patient list answers it.
     pub subject: Subject,
-    /// Whether the record names its patient by an identifier. The trail of
-    /// one that names none cannot be narrowed to it.
-    pub identified: bool,
+    /// How the record names them, which decides whether a trail of theirs
+    /// alone can be read.
+    pub naming: Naming,
+}
+
+/// How a record names its patient to a search of the audit trail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Naming {
+    /// By an identifier that finds this patient alone.
+    Named,
+    /// By no identifier.
+    Nobody,
+    /// By an identifier another patient has too, in namespaces the search
+    /// cannot tell apart.
+    Shared,
 }
 
 /// The audit trail page.
