@@ -532,3 +532,79 @@ fn page_rows(node: &Value) -> f64 {
         .map(page_rows)
         .fold(0.0, f64::max)
 }
+
+/// The `node_hot` scans below `node` as `(within a fetch, rows, loops)`: a
+/// fetch is a subplan that reads the one row an extreme was found in, under
+/// the alias `held` (`ferroehr::aql::sql`, `extreme`).
+fn node_reads(node: &Value, fetch: bool, out: &mut Vec<(bool, f64, f64)>) {
+    fn holds(node: &Value) -> bool {
+        node.get("Alias")
+            .and_then(Value::as_str)
+            .is_some_and(|alias| alias.starts_with("held"))
+            || children(node).any(holds)
+    }
+    fn children(node: &Value) -> impl Iterator<Item = &Value> {
+        node.get("Plans")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+    }
+    let number = |key: &str| node.get(key).and_then(Value::as_f64).unwrap_or_default();
+    if node.get("Relation Name").and_then(Value::as_str) == Some("node_hot") {
+        out.push((fetch, number("Actual Rows"), number("Actual Loops")));
+    }
+    for child in children(node) {
+        let subplan = child.get("Parent Relationship").and_then(Value::as_str) == Some("SubPlan");
+        node_reads(child, fetch || (subplan && holds(child)), out);
+    }
+}
+
+/// The first and the last contact of a patient, and of the population, are
+/// found by `node.context_start` on the composition roots: the statement
+/// reads no second node per composition, and one stored text per extreme.
+#[tokio::test]
+async fn the_first_and_the_last_contact_read_one_stored_text_each() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    let ehr = Box::pin(seeded(&svc, &pool)).await;
+    for (shape, compositions) in [
+        (
+            Shape {
+                name: "first and last contact of a patient",
+                aql: "SELECT MIN(c/context/start_time/value), MAX(c/context/start_time/value) \
+                      FROM EHR e[ehr_id/value=$ehr_uid] CONTAINS COMPOSITION c",
+                fetch: None,
+                ceiling: 0,
+            },
+            COMPOSITIONS,
+        ),
+        (
+            Shape {
+                name: "first and last contact of the population",
+                aql: "SELECT MIN(c/context/start_time/value), MAX(c/context/start_time/value) \
+                      FROM EHR e CONTAINS COMPOSITION c",
+                fetch: None,
+                ceiling: 0,
+            },
+            COMPOSITIONS * EHRS,
+        ),
+    ] {
+        let plan = explained(&pool, &shape, ehr).await;
+        let mut reads = Vec::new();
+        node_reads(&plan[0]["Plan"], false, &mut reads);
+        let (fetches, found): (Vec<_>, Vec<_>) = reads.into_iter().partition(|(fetch, ..)| *fetch);
+        assert!(
+            !fetches.is_empty() && fetches.iter().all(|(_, rows, loops)| rows * loops <= 1.0),
+            "{}: each extreme reads the text of one row: {fetches:?}\n{plan:#}",
+            shape.name
+        );
+        let rows: f64 = found.iter().map(|(_, rows, loops)| rows * loops).sum();
+        let bound = f64::from(u32::try_from(compositions * 2).expect("a small store"));
+        assert!(
+            rows > 0.0 && rows < bound,
+            "{}: {rows} node rows find the extremes, not a second one per composition\n{plan:#}",
+            shape.name
+        );
+    }
+}

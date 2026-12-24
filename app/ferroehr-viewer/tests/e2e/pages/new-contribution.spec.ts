@@ -35,7 +35,7 @@ test('several changes are committed as one contribution', async ({ page }) => {
         .fill('Night shift handover: note, corrected reading, status checked.');
     await capture(page, 'record-contribution-new');
     await page.getByRole('button', { name: 'Commit 3 changes' }).click();
-    await expect(page.getByText(/Someone saved a newer version of one of these/)).toBeVisible();
+    await expect(page.getByText(/A newer version of one of these was saved/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Commit 3 changes' })).toBeVisible();
     await capture(page, 'record-contribution-stale');
     await page.getByRole('button', { name: /^Edit Vital signs/ }).click();

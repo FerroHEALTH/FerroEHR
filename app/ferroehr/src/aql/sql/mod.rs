@@ -36,6 +36,7 @@ mod contained;
 mod defer;
 mod entry;
 pub(crate) mod expr;
+mod extreme;
 mod fold;
 mod folder_refs;
 mod from;
@@ -43,6 +44,7 @@ mod gates;
 mod head;
 pub(crate) mod jsonpath;
 mod late;
+pub(crate) mod one_ehr;
 mod or_exists;
 pub mod own_records;
 mod param;
@@ -68,7 +70,7 @@ use sea_query::{Query, SelectStatement};
 use sea_query_sqlx::SqlxValues;
 
 use super::error::{AqlError, SqlError};
-use super::ir::{Bind, Coercion, ParamValue, Params, QueryDomain, QueryIr};
+use super::ir::{Coercion, Params, QueryDomain, QueryIr};
 use super::lineage::ArchetypeLineage;
 
 use expr::col;
@@ -386,6 +388,9 @@ enum ValueMode {
     Projection,
     /// A coerced scalar for comparison / ordering / aggregation.
     Value(Coercion),
+    /// A date/time's instant with its text as stored, which
+    /// [`coerce::written`] reads back.
+    Dated,
     /// A mixed-type (`Raw`) leaf's number: a JSON number, or the magnitude of
     /// a whole numeric `DV_ORDERED` ([`coerce::raw_numeric`]); NULL otherwise.
     RawNumeric,
@@ -577,66 +582,6 @@ impl<'a> Builder<'a> {
         self.sub_ctr += 1;
         n
     }
-}
-
-/// The EHR id every row of a query belongs to, or `None`.
-///
-/// Its containment tree is rooted at one `EHR` source, and that source's own
-/// predicate or a top-level conjunct of its `WHERE` clause holds
-/// `ehr_id/value` equal to a string literal or a bound string parameter.
-///
-/// The access evaluator decides care for that one EHR instead of binding the
-/// caller's whole care census into the statement (#5699). No openEHR spec
-/// governs this: our own design.
-#[must_use]
-pub fn pinned_ehr(ir: &QueryIr, params: &Params) -> Option<String> {
-    use crate::aql::ir::{self, ContainsTree, EhrField, Operand, PathTarget, Source, TypedLit};
-    use openehr_query::lexer::CompOp;
-    fn conjunct(filter: &ir::Expr, ehr: usize) -> Option<&Operand> {
-        match filter {
-            ir::Expr::And(a, b) => conjunct(a, ehr).or_else(|| conjunct(b, ehr)),
-            ir::Expr::Compare {
-                lhs:
-                    Operand::Path(PathTarget::Ehr {
-                        source,
-                        field: EhrField::EhrId | EhrField::Whole,
-                    }),
-                op: CompOp::Eq,
-                rhs,
-                ..
-            } if source.0 == ehr => Some(rhs),
-            _ => None,
-        }
-    }
-    let ContainsTree::Operand { source, .. } = &ir.contains else {
-        return None;
-    };
-    let Some(Source::Ehr(ehr)) = ir.sources.get(source.0) else {
-        return None;
-    };
-    let text = |lit: &TypedLit| match lit {
-        TypedLit::String(s) => Some(s.clone()),
-        _ => None,
-    };
-    let param = |name: &str| match params.get(name) {
-        Some(ParamValue::Str(s)) => Some(s.clone()),
-        _ => None,
-    };
-    let in_predicate = ehr
-        .predicates
-        .iter()
-        .filter(|p| p.field == EhrField::EhrId && p.op == CompOp::Eq)
-        .find_map(|p| match &p.value {
-            Bind::Literal(lit) => text(lit),
-            Bind::Param(name) => param(name),
-        });
-    in_predicate.or_else(
-        || match ir.filter.as_ref().and_then(|f| conjunct(f, source.0))? {
-            Operand::Literal(lit) => text(lit),
-            Operand::Param(name) => param(name),
-            _ => None,
-        },
-    )
 }
 
 /// Lowers a planned [`QueryIr`] to SQL.

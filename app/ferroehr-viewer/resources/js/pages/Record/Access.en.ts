@@ -113,7 +113,7 @@ export const access = {
     commit: 'Commit version {number}',
     commitNew: 'Commit',
     cancel: 'Cancel',
-    stale: 'Someone committed newer settings since this page opened. Open it again.',
+    stale: 'Newer settings were committed since this page opened. Open it again.',
     schemeError: 'The settings follow a scheme the viewer does not change.',
     directiveErrors: {
         name: 'Give every directive a name.',

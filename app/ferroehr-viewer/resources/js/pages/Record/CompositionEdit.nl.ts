@@ -22,7 +22,7 @@ export const compositionEdit: typeof en.compositionEdit = {
     cancel: 'Annuleren',
     noTemplate: 'Deze versie noemt geen template, dus geen formulier kan haar bewerken.',
     notOpened: 'Het formulier kan niet alles tonen wat deze versie bevat en bewerkt haar daarom niet.',
-    stale: 'Iemand heeft een nieuwere versie opgeslagen sinds dit formulier openging. Je invoer blijft staan: open de nieuwste versie om die te bewerken.',
+    stale: 'Er is een nieuwere versie opgeslagen sinds dit formulier openging. Je invoer blijft staan: open de nieuwste versie om die te bewerken.',
     errors: {
         changeType: 'Kies een soort wijziging.',
         reason: 'Geef aan waarom de compositie verandert.',

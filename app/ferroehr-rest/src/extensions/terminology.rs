@@ -367,7 +367,7 @@ pub(crate) async fn get_term(state: AppState, parts: RequestParts) -> Result<Res
     let ok = StatusCode::OK;
     let tid = path_get(&parts, "terminology_id")?;
     let code = path_get(&parts, "code")?;
-    let at_date = params::query_param(q, "at_date");
+    let at_date = params::query_param(q, "at_date")?;
     let attributes = attributes(q)?;
     let extract = state
         .backend()
@@ -420,7 +420,7 @@ pub(crate) async fn value_set_validate(
     let tid = path_get(&parts, "terminology_id")?;
     let value_set_id = path_get(&parts, "value_set_id")?;
     let candidate_code = require_query(q, "candidate_code")?;
-    let at_date = params::query_param(q, "at_date");
+    let at_date = params::query_param(q, "at_date")?;
     let valid = state
         .backend()
         .value_set_validate(&tid, &value_set_id, &candidate_code, at_date)
@@ -466,8 +466,8 @@ pub(crate) async fn value_sets(
     enabled(&state)?;
     let q = parts.query.as_deref();
     let tid = path_get(&parts, "terminology_id")?;
-    let title = params::query_param(q, "title");
-    let cursor = params::query_param(q, "cursor");
+    let title = params::query_param(q, "title")?;
+    let cursor = params::query_param(q, "cursor")?;
     let listed = state
         .backend()
         .value_sets(
@@ -530,7 +530,7 @@ fn attributes(query: Option<&str>) -> Result<Vec<String>, RestError> {
 
 /// Read a required, non-empty query parameter → `400` when absent/blank.
 fn require_query(query: Option<&str>, key: &str) -> Result<String, RestError> {
-    params::query_param(query, key)
+    params::query_param(query, key)?
         .filter(|v| !v.is_empty())
         .ok_or_else(|| {
             RestError::from(ApiError::BadRequest(format!(

@@ -74,7 +74,7 @@ pub(super) async fn post(
     let parameters =
         response::merge_body_and_url_parameters(body.query_parameters.unwrap_or_default(), q)?;
     let request = scope.apply(AqlQueryRequest {
-        ehr_ids: response::ehr_scope(params::query_param(q, "ehr_id"), h)?,
+        ehr_ids: response::ehr_scope(params::query_param(q, "ehr_id")?, h)?,
         offset,
         fetch,
         parameters,

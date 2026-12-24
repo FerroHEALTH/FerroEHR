@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FerroEHR: openEHR ITS-REST + extensions",
-    "description": "The complete surface this server serves, generated natively from its handlers: the standardised ITS-REST API groups (EHR / COMPOSITION / CONTRIBUTION / DIRECTORY / DEMOGRAPHIC / DEFINITION / QUERY / ADMIN), the own-design extensions (terminology, PARTY_RELATIONSHIP, event-subscription, the ITI-81 audit retrieval), and the operational endpoints (health, status, management, SMART discovery, the OpenAPI endpoints). `info.version` is this product's own SemVer; the implemented openEHR ITS-REST contract version is the document-level `x-openehr-its-rest` extension. Everything outside the standardised ITS-REST groups is OUR OWN EXTENSION — no openEHR spec governs it — and every such operation says so in its own description.\n\n**Canonical-XML lineage selection (our own extension).** openEHR publishes canonical XML in two wire lineages that differ only by the document's root namespace: `http://schemas.openehr.org/v1` (ITS-XML Release-1.0.2, the STABLE bundle) and `http://schemas.openehr.org/v2` (ITS-XML Release-2.0.0, TRIAL upstream). Every operation whose media type is `application/xml` accepts a `version` media-type parameter selecting one — `Accept: application/xml; version=1` for the response, `Content-Type: application/xml; version=1` to declare a request payload. Omitting it (or sending `version=2`) means the v2 default — the only published lineage whose schemas model the RM 1.2.0 this server serves; a non-default v1 response is labelled `Content-Type: application/xml; version=1`. No openEHR specification governs the parameter — the ITS-REST text predates the dual bundles — but its refusal branches are the released ones: an unrecognized `version` on `Accept` is `406 Not Acceptable` and on `Content-Type` is `415 Unsupported Media Type` (`Resources.md` §\"XML Format\"). Operational templates (`.../definition/template/adl1.4/...`) are always served in the v1 lineage and ignore the parameter.",
+    "description": "The complete surface this server serves, generated natively from its handlers: the standardised ITS-REST API groups (EHR / COMPOSITION / CONTRIBUTION / DIRECTORY / DEMOGRAPHIC / DEFINITION / QUERY / ADMIN), the own-design extensions (terminology, PARTY_RELATIONSHIP, event-subscription, the ITI-81 audit retrieval), and the operational endpoints (health, status, management, SMART discovery, the OpenAPI endpoints). `info.version` is this product's own SemVer; the implemented openEHR ITS-REST contract version is the document-level `x-openehr-its-rest` extension. Everything outside the standardised ITS-REST groups is OUR OWN EXTENSION — no openEHR spec governs it — and every such operation says so in its own description.\n\n**Requests that name two things at once.** A query parameter that takes one value is given once: a second pair of the same name is a `400`, also when both values agree. `If-Match` is given once and names one `version_uid`, as `W/\"…\"` or `\"…\"`: a lower-case `w/` (RFC 9110 §8.8.3 is case-sensitive) and a version number without the rest of the `version_uid` are a `400`.\n\n**Canonical-XML lineage selection (our own extension).** openEHR publishes canonical XML in two wire lineages that differ only by the document's root namespace: `http://schemas.openehr.org/v1` (ITS-XML Release-1.0.2, the STABLE bundle) and `http://schemas.openehr.org/v2` (ITS-XML Release-2.0.0, TRIAL upstream). Every operation whose media type is `application/xml` accepts a `version` media-type parameter selecting one — `Accept: application/xml; version=1` for the response, `Content-Type: application/xml; version=1` to declare a request payload. Omitting it (or sending `version=2`) means the v2 default — the only published lineage whose schemas model the RM 1.2.0 this server serves; a non-default v1 response is labelled `Content-Type: application/xml; version=1`. No openEHR specification governs the parameter — the ITS-REST text predates the dual bundles — but its refusal branches are the released ones: an unrecognized `version` on `Accept` is `406 Not Acceptable` and on `Content-Type` is `415 Unsupported Media Type` (`Resources.md` §\"XML Format\"). Operational templates (`.../definition/template/adl1.4/...`) are always served in the v1 lineage and ignore the parameter.",
     "license": {
       "name": "BUSL-1.1",
       "identifier": "BUSL-1.1"
@@ -9089,7 +9089,7 @@
           {
             "name": "offset",
             "in": "query",
-            "description": "OUR EXTENSION (no openEHR spec governs it) — row offset into the newest-first list; default 0. A negative or unparseable value is CLAMPED to the default rather than rejected, so this parameter never produces a `400`.",
+            "description": "OUR EXTENSION (no openEHR spec governs it) — row offset into the newest-first list; default 0. A value that is no non-negative integer is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -9100,7 +9100,7 @@
           {
             "name": "fetch",
             "in": "query",
-            "description": "OUR EXTENSION (no openEHR spec governs it) — maximum rows to return; default 20, hard-capped at 100. A non-positive or unparseable value falls back to the default and a larger one is capped, so this parameter never produces a `400`.",
+            "description": "OUR EXTENSION (no openEHR spec governs it) — maximum rows to return; default 20, which `0` asks for too, and a larger value than 100 is capped at 100. A value that is no non-negative integer is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -9132,7 +9132,7 @@
             }
           },
           "400": {
-            "description": "`ehr_id` is not a UUID (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\"). `offset`/`fetch` never reach this branch — they are clamped, not rejected.",
+            "description": "`ehr_id` is not a UUID, or `offset` or `fetch` is no non-negative integer (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12556,7 +12556,7 @@
           {
             "name": "offset",
             "in": "query",
-            "description": "\"The row number in result-set to start result-set from (`0`-based), default is `0`\" (ITS-REST `specifications/parameters/query/offset.yaml`). An offset past the end of the match set yields an empty list, not an error — the released text fixes no other handling. A negative value is ignored (read as absent).",
+            "description": "\"The row number in result-set to start result-set from (`0`-based), default is `0`\" (ITS-REST `specifications/parameters/query/offset.yaml`). An offset past the end of the match set yields an empty list, not an error — the released text fixes no other handling. A negative value is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -12567,7 +12567,7 @@
           {
             "name": "fetch",
             "in": "query",
-            "description": "\"Number of rows to fetch (the default depends on the implementation)\" (ITS-REST `specifications/parameters/query/fetch.yaml`); absent or `0` returns every match.",
+            "description": "\"Number of rows to fetch (the default depends on the implementation)\" (ITS-REST `specifications/parameters/query/fetch.yaml`); absent or `0` returns every match, and a negative value is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -12594,7 +12594,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Here the only reachable trigger is a syntactically invalid parameter: `offset` or `fetch` that is not an integer. The released list operation does not enumerate `400`; the trigger is the cross-cutting one.",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Here the only reachable trigger is a syntactically invalid parameter: `offset` or `fetch` that is no non-negative integer. The released list operation does not enumerate `400`; the trigger is the cross-cutting one.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12983,7 +12983,7 @@
           {
             "name": "offset",
             "in": "query",
-            "description": "\"The row number in result-set to start result-set from (`0`-based), default is `0`\" (ITS-REST `specifications/parameters/query/offset.yaml`). An offset past the end of the match set yields an empty list, not an error. A negative value is ignored (read as absent).",
+            "description": "\"The row number in result-set to start result-set from (`0`-based), default is `0`\" (ITS-REST `specifications/parameters/query/offset.yaml`). An offset past the end of the match set yields an empty list, not an error. A negative value is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -12994,7 +12994,7 @@
           {
             "name": "fetch",
             "in": "query",
-            "description": "\"Number of rows to fetch (the default depends on the implementation)\" (ITS-REST `specifications/parameters/query/fetch.yaml`); absent or `0` returns every match.",
+            "description": "\"Number of rows to fetch (the default depends on the implementation)\" (ITS-REST `specifications/parameters/query/fetch.yaml`); absent or `0` returns every match, and a negative value is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -13027,7 +13027,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Here the only reachable trigger is a syntactically invalid parameter: `offset` or `fetch` that is not an integer. The released list operation does not enumerate `400`; the trigger is the cross-cutting one.",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Here the only reachable trigger is a syntactically invalid parameter: `offset` or `fetch` that is no non-negative integer. The released list operation does not enumerate `400`; the trigger is the cross-cutting one.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14303,7 +14303,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`/body, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`, body or `If-Match`, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16188,7 +16188,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`/body, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`, body or `If-Match`, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -17636,7 +17636,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`/body, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`, body or `If-Match`, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -19084,7 +19084,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`/body, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`, body or `If-Match`, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -20532,7 +20532,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`/body, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`, body or `If-Match`, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24868,7 +24868,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "A path to a sub-folder. The released definition is one sentence — the path \"consists of slash-separated values of the name attribute of FOLDERs in the directory\" (ITS-REST `specifications/parameters/query/path.yaml`) — and only the addressed sub-FOLDER is returned. The resolution grammar beyond that sentence is OUR OWN DESIGN, adjudicated: the path is rooted at the directory root, which is implicit and is never named by a segment; a leading slash is tolerated and empty segments are skipped, so `a/b`, `/a/b` and `a//b` address the same node; each segment matches a child `FOLDER.name.value` under `folders` — the `items` OBJECT_REFs are never traversed, since they are references to other objects, not folders (RM common master05 §Overview); and where sibling names repeat, the first match wins. An empty `path` (or a bare `/`) addresses the root itself. A path that does not resolve is `404`.",
+            "description": "A path to a sub-folder. The released definition is one sentence — the path \"consists of slash-separated values of the name attribute of FOLDERs in the directory\" (ITS-REST `specifications/parameters/query/path.yaml`) — and only the addressed sub-FOLDER is returned. The resolution grammar beyond that sentence is OUR OWN DESIGN, adjudicated: the path is rooted at the directory root, which is implicit and is never named by a segment; one leading slash is accepted, so `a/b` and `/a/b` address the same node, and an empty segment (`a//b`, `a/`) is `400`; each segment matches a child `FOLDER.name.value` under `folders` — the `items` OBJECT_REFs are never traversed, since they are references to other objects, not folders (RM common master05 §Overview). An empty `path` (or a bare `/`) addresses the root itself. A path that does not resolve is `404`, and one that names more than one FOLDER, because sibling names repeat, is `400`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -24962,7 +24962,7 @@
             "description": "The addressed directory version is logically deleted, so there is no FOLDER to serve: a logical delete commits a new version whose `data` is removed and whose `lifecycle_state` is `523|deleted|` (RM common master06 §\"Logical Deletion\"). This server answers `204` for BOTH addressing forms of this route — the version extant at `version_at_time` and the implicit latest. Only the first is covered by released text (ITS-REST `specifications/responses/204_deleted_at_time.yaml`: \"`204 No Content` is returned when the resource identified by the request parameters (at specified `version_at_time`) time has been deleted\"); the implicit-latest branch has no released assignment at all, so extending the same outcome to it is OUR OWN reading, adjudicated."
           },
           "400": {
-            "description": "`ehr_id` is not a UUID, or `version_at_time` is not an extended ISO 8601 datetime (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\"). A syntactically valid but unknown id is `404`, not `400`.",
+            "description": "`ehr_id` is not a UUID, `path` has an empty segment or names more than one FOLDER, or `version_at_time` is not an extended ISO 8601 datetime (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\"). A syntactically valid but unknown id is `404`, not `400`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -25916,7 +25916,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "A path to a sub-folder. The released definition is one sentence — the path \"consists of slash-separated values of the name attribute of FOLDERs in the directory\" (ITS-REST `specifications/parameters/query/path.yaml`) — and only the addressed sub-FOLDER is returned (the operation adds: \"If `path` is supplied, retrieves from the directory only the sub-FOLDER that is associated with that path\"). The resolution grammar beyond that sentence is OUR OWN DESIGN, adjudicated: the path is rooted at the directory root, which is implicit and is never named by a segment; a leading slash is tolerated and empty segments are skipped, so `a/b`, `/a/b` and `a//b` address the same node; each segment matches a child `FOLDER.name.value` under `folders` — the `items` OBJECT_REFs are never traversed (RM common master05 §Overview); and where sibling names repeat, the first match wins. An empty `path` (or a bare `/`) addresses the root itself. A path that does not resolve is `404`.",
+            "description": "A path to a sub-folder. The released definition is one sentence — the path \"consists of slash-separated values of the name attribute of FOLDERs in the directory\" (ITS-REST `specifications/parameters/query/path.yaml`) — and only the addressed sub-FOLDER is returned (the operation adds: \"If `path` is supplied, retrieves from the directory only the sub-FOLDER that is associated with that path\"). The resolution grammar beyond that sentence is OUR OWN DESIGN, adjudicated: the path is rooted at the directory root, which is implicit and is never named by a segment; one leading slash is accepted, so `a/b` and `/a/b` address the same node, and an empty segment (`a//b`, `a/`) is `400`; each segment matches a child `FOLDER.name.value` under `folders` — the `items` OBJECT_REFs are never traversed (RM common master05 §Overview). An empty `path` (or a bare `/`) addresses the root itself. A path that does not resolve is `404`, and one that names more than one FOLDER, because sibling names repeat, is `400`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -26010,7 +26010,7 @@
             "description": "The addressed version is logically deleted, so there is no FOLDER to serve: the deleting commit removes `data` and sets `lifecycle_state` to `523|deleted|` (RM common master06 §\"Logical Deletion\"). The released text assigns no branch to an explicitly addressed deleted version — its one deleted branch (`204_deleted_at_time`) is textually scoped to \"at specified `version_at_time`\" — so answering the same `204` here is OUR OWN reading, adjudicated."
           },
           "400": {
-            "description": "`ehr_id` is not a UUID, or `version_uid` is not a well-formed OBJECT_VERSION_ID — a bare container id included, since this route defines no implicit-latest form (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\"). A syntactically valid but unknown id is `404`, not `400`.",
+            "description": "`ehr_id` is not a UUID, or `version_uid` is not a well-formed OBJECT_VERSION_ID — a bare container id included, since this route defines no implicit-latest form — or `path` has an empty segment or names more than one FOLDER (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\"). A syntactically valid but unknown id is `404`, not `400`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28789,7 +28789,7 @@
           {
             "name": "query_parameters",
             "in": "query",
-            "description": "AQL `$name` binds. The released form is one query-string entry PER PARAMETER under its own name: they are \"generically named `query_parameters` in this specification, but in the real request they will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\" (`Request.md` §Query parameters; worked example `?temperature_from=36&temperature_unit=Cel`). This server binds every un-prefixed query-string key that is not a request control, tolerates and strips a `$` prefix, and reads values as JSON first (`36` → number, `true` → boolean) falling back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET; on a name collision the named form wins. The released text never says which names are reserved — and its own `QueryParameters` example binds `ehr_id`, which collides with the request control of that name — so this server reserves `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` from binding: OUR OWN handling of that silence.",
+            "description": "AQL `$name` binds. The released form is one query-string entry PER PARAMETER under its own name: they are \"generically named `query_parameters` in this specification, but in the real request they will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\" (`Request.md` §Query parameters; worked example `?temperature_from=36&temperature_unit=Cel`). This server binds every un-prefixed query-string key that is not a request control, tolerates and strips a `$` prefix, and reads values as JSON first (`36` → number, `true` → boolean) falling back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET. A name bound twice (as `x` and `$x`, or in both forms) is a `400`. The released text never says which names are reserved — and its own `QueryParameters` example binds `ehr_id`, which collides with the request control of that name — so this server reserves `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` from binding: OUR OWN handling of that silence.",
             "required": false,
             "schema": {
               "type": "string"
@@ -29178,7 +29178,7 @@
           {
             "name": "query_parameters",
             "in": "query",
-            "description": "AQL `$name` binds for the stored definition — one query-string entry per parameter, under the name the query definition uses: they \"will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\" (`Request.md` §Query parameters — whose worked examples are exactly this stored form, `GET …/query/myQuery?uid=…` and `…/query/com.vendor::compositions?temperature_from=36&temperature_unit=Cel`). A `$` prefix is tolerated and stripped; values are read as JSON first and fall back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET, the named form winning a collision. The request controls `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` never bind (OUR OWN reservation — the released text names no reserved set, and its own `QueryParameters` example binds `ehr_id`).",
+            "description": "AQL `$name` binds for the stored definition — one query-string entry per parameter, under the name the query definition uses: they \"will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\" (`Request.md` §Query parameters — whose worked examples are exactly this stored form, `GET …/query/myQuery?uid=…` and `…/query/com.vendor::compositions?temperature_from=36&temperature_unit=Cel`). A `$` prefix is tolerated and stripped; values are read as JSON first and fall back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET. A name bound twice (as `x` and `$x`, or in both forms) is a `400`. The request controls `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` never bind (OUR OWN reservation — the released text names no reserved set, and its own `QueryParameters` example binds `ehr_id`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -29568,7 +29568,7 @@
           {
             "name": "query_parameters",
             "in": "query",
-            "description": "AQL `$name` binds for the stored definition — one query-string entry per parameter, under the name the query definition uses (`Request.md` §Query parameters: they \"will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\"). A `$` prefix is tolerated and stripped; values are read as JSON first and fall back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET, the named form winning a collision. The request controls `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` never bind (OUR OWN reservation).",
+            "description": "AQL `$name` binds for the stored definition — one query-string entry per parameter, under the name the query definition uses (`Request.md` §Query parameters: they \"will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\"). A `$` prefix is tolerated and stripped; values are read as JSON first and fall back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET. A name bound twice (as `x` and `$x`, or in both forms) is a `400`. The request controls `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` never bind (OUR OWN reservation).",
             "required": false,
             "schema": {
               "type": "string"

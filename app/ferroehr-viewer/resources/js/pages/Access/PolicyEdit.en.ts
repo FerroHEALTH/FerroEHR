@@ -116,7 +116,7 @@ export const policyEdit = {
     unchanged: 'Nothing changed, so there is nothing to commit.',
     back: 'Back to the form',
     commit: 'Commit version {number}',
-    stale: 'Someone committed another version while you were editing. Nothing was saved.',
+    stale: 'Another version was committed while you were editing. Look at it before you commit again.',
     reload: 'Load the version in force',
     refusals: {
         '403': 'Committing a policy needs a grant of write_access_policy.',

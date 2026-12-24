@@ -18,6 +18,15 @@ export function failureOf(code: string): Failure {
 }
 
 /**
+ * The words for a write that failed: a refusal, or a write the CDR did not confirm. A `5xx`, a lost connection and an
+ * answer the viewer cannot read all leave open whether the CDR committed it.
+ */
+export function writeWords({ kind, status }: Failure): string {
+    const answered = status !== null && status < 500;
+    return answered ? `${kind}Write` : 'unconfirmedWrite';
+}
+
+/**
  * A write the CDR refused, in words, with its status where the CDR answered one, and what that status
  * means for this write when `explain` names it.
  */
@@ -31,7 +40,7 @@ export function RefusalAlert({
     const meaning = failure.status === null ? undefined : explain?.[String(failure.status)];
     return (
         <Alert variant="destructive">
-            <AlertTitle>{t[`${failure.kind}Write`]}</AlertTitle>
+            <AlertTitle>{t[writeWords(failure)]}</AlertTitle>
             {failure.status === null ? null : (
                 <AlertDescription>
                     {fill(t.status ?? '', { status: failure.status })}

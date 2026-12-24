@@ -19,10 +19,9 @@ use crate::versioning::object_version_id::{
 /// A demographic write's version precondition, judged once against the tip
 /// the write's gate read found.
 ///
-/// The `If-Match` value arrives as a token: a full `OBJECT_VERSION_ID`, a
-/// bare `VERSION_TREE_ID` trunk number, or the RFC 9110 `*` wildcard. A
-/// delete also names its preceding version in the path, which stands in
-/// when no `If-Match` names one.
+/// The `If-Match` value arrives as a token: a full `OBJECT_VERSION_ID` or the
+/// RFC 9110 `*` wildcard. A delete also names its preceding version in the
+/// path, which stands in when no `If-Match` names one.
 #[derive(Debug, Clone)]
 pub struct Precondition {
     /// A full `OBJECT_VERSION_ID` the tip must be (ITS-REST overview
@@ -48,7 +47,7 @@ impl Precondition {
             });
         };
         // NOTE: a value that is not a full OBJECT_VERSION_ID is legitimately the
-        // `*` or trunk form; `expected_from_if_match` below refuses every other shape.
+        // `*`; `expected_from_if_match` below refuses every other shape.
         let full = ObjectVersionId::from_str(&entity_tag_value(raw)).ok();
         let tree = expected_from_if_match(raw).map_err(VersionIdError::into_argument)?;
         Ok(Self {
@@ -183,23 +182,23 @@ mod tests {
         assert!(precondition.check_tree(&tip(2)).is_ok());
     }
 
-    /// A non-OVID token carries no full identity to compare: the RFC 9110 `*`
-    /// wildcard passes, the lenient trunk number is the tree precondition, and
-    /// any other shape is rejected as malformed (`400`); nothing is silently
-    /// skipped.
+    /// The one token that is no `OBJECT_VERSION_ID` and passes is the RFC 9110
+    /// `*` wildcard; any other shape, a version number among them, is rejected
+    /// as malformed (`400`) and nothing is silently skipped.
     #[test]
-    fn non_ovid_tokens_are_the_tree_precondition() {
+    fn a_token_that_is_no_ovid_is_the_wildcard_or_malformed() {
         let wildcard = Precondition::parse(Some("*"), None).expect("wildcard");
         assert!(wildcard.check_full(vo(), &tip(2)).is_ok());
         assert!(wildcard.check_tree(&tip(2)).is_ok());
-        let trunk = Precondition::parse(Some("2"), None).expect("trunk number");
-        assert!(trunk.check_full(vo(), &tip(2)).is_ok());
-        assert!(trunk.check_tree(&tip(2)).is_ok());
-        assert!(matches!(
-            trunk.check_tree(&tip(3)),
-            Err(ServiceError::VersionConflict(_))
-        ));
-        assert!(Precondition::parse(Some("garbage"), None).is_err());
+        for malformed in ["garbage", "2", "\"2\""] {
+            assert!(
+                matches!(
+                    Precondition::parse(Some(malformed), None),
+                    Err(ServiceError::BadRequest(_))
+                ),
+                "{malformed:?}"
+            );
+        }
     }
 
     /// A delete's path version stands in when no `If-Match` names one, and an
@@ -212,7 +211,8 @@ mod tests {
             from_path.check_tree(&tip(2)),
             Err(ServiceError::VersionConflict(_))
         ));
-        let from_header = Precondition::parse(Some("2"), path).expect("trunk number");
+        let current = format!("{VO}::openEHRSys.example.com::2");
+        let from_header = Precondition::parse(Some(&current), path).expect("version uid");
         assert!(from_header.check_tree(&tip(2)).is_ok());
     }
 }

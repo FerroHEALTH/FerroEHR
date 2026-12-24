@@ -37,7 +37,7 @@ export const ehrStatus: typeof en.ehrStatus = {
     reason: 'Reden van de wijziging',
     save: 'Opslaan',
     cancel: 'Annuleren',
-    stale: 'Iemand heeft een nieuwere versie opgeslagen sinds dit paneel openging. Sluit het en open het opnieuw.',
+    stale: 'Er is een nieuwere versie opgeslagen sinds dit paneel openging. Sluit het en open het opnieuw.',
     subjectErrors: {
         both: 'Geef de naamruimte samen met een persoonsnummer.',
     } as Record<string, string>,
