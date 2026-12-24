@@ -42,6 +42,7 @@ pub mod admin;
 pub mod definition;
 pub mod demographic;
 pub mod ehr;
+mod example_identity;
 mod guarded;
 pub(crate) mod item_tags;
 pub mod message;

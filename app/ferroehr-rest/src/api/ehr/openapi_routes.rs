@@ -16,6 +16,7 @@
 use openehr_rm::prelude::EhrStatus;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
+use crate::api::example_identity::{object_id, stored, version_id};
 use crate::api::guarded_handler;
 use crate::api::refusals::SpecProfileConflict;
 use crate::state::AppState;
@@ -428,7 +429,7 @@ guarded_handler! {
                                  body carries no commit audit, so the instant comes \
                                  from the version metadata."),
              ),
-             example = json!(examples::stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
+             example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionUid,
             (status = 404, description = "Unknown `ehr_id`, or no EHR_STATUS version \
                                           with `version_uid`.",
@@ -487,7 +488,7 @@ guarded_handler! {
                                  body carries no commit audit, so the instant comes \
                                  from the version metadata."),
              ),
-             example = json!(examples::stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
+             example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionAtTime,
             (status = 404, description = "Unknown `ehr_id`, or no EHR_STATUS version \
                                           at the specified time.",
@@ -640,7 +641,7 @@ guarded_handler! {
              ),
              examples(
                  ("representation" = (summary = "Prefer: return=representation — the full RM EHR_STATUS",
-                  value = json!(examples::stored(examples::ehr_status(false), examples::EHR_STATUS, 2)))),
+                  value = json!(stored(examples::ehr_status(false), examples::EHR_STATUS, 2)))),
                  ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                   value = json!({ "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" })))
              )),
@@ -1115,7 +1116,7 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the committed COMPOSITION",
-                         value = json!(examples::stored(
+                         value = json!(stored(
                              examples::composition("Asthma"),
                              examples::COMPOSITION,
                              1
@@ -1287,7 +1288,7 @@ guarded_handler! {
                                     instant comes from the version metadata."),
                 ),
                 content(
-                    (serde_json::Value = "application/json", example = json!(examples::stored(
+                    (serde_json::Value = "application/json", example = json!(stored(
                         examples::composition("Asthma"),
                         examples::COMPOSITION,
                         2
@@ -1463,7 +1464,7 @@ guarded_handler! {
         ),
         request_body(
             content(
-                (serde_json::Value = "application/json", example = json!(examples::stored(
+                (serde_json::Value = "application/json", example = json!(stored(
                     examples::composition("Asthma — well controlled"),
                     examples::COMPOSITION,
                     1
@@ -1532,7 +1533,7 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the committed COMPOSITION",
-                         value = json!(examples::stored(
+                         value = json!(stored(
                              examples::composition("Asthma — well controlled"),
                              examples::COMPOSITION,
                              2
@@ -2252,7 +2253,7 @@ guarded_handler! {
                                  VERSIONED_OBJECT, or other resources that have \
                                  versioning or unique state identifiers\")."),
              ),
-             example = json!(examples::stored(examples::directory(), examples::DIRECTORY, 2))),
+             example = json!(stored(examples::directory(), examples::DIRECTORY, 2))),
             (status = 204, description = "The addressed directory version is \
                                           logically deleted, so there is no FOLDER \
                                           to serve: a logical delete commits a new \
@@ -2469,7 +2470,7 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the committed directory FOLDER",
-                         value = json!(examples::stored(examples::directory(), examples::DIRECTORY, 2)))),
+                         value = json!(stored(examples::directory(), examples::DIRECTORY, 2)))),
                         ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                          value = json!({ "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" })))
                     )),
@@ -2723,7 +2724,7 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the created directory FOLDER",
-                         value = json!(examples::stored(examples::directory(), examples::DIRECTORY, 1)))),
+                         value = json!(stored(examples::directory(), examples::DIRECTORY, 1)))),
                         ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                          value = json!({ "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" })))
                     )),
@@ -3029,7 +3030,7 @@ guarded_handler! {
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
              ),
-             example = json!(examples::stored(examples::directory(), examples::DIRECTORY, 2))),
+             example = json!(stored(examples::directory(), examples::DIRECTORY, 2))),
             (status = 204, description = "The addressed version is logically \
                                           deleted, so there is no FOLDER to serve: \
                                           the deleting commit removes `data` and \
@@ -3835,8 +3836,8 @@ guarded_handler! {
                                             for it, a released-text defect \
                                             reported upstream.",
                 content((serde_json::Value = "application/json", example = json!([
-                    examples::follow_up_tag("/context/start_time/value", &examples::object_id(examples::EHR_STATUS)),
-                    examples::item_tag("reviewed", "true", &examples::version_id(examples::CHANGED_EHR_STATUS, 2))
+                    examples::follow_up_tag("/context/start_time/value", &object_id(examples::EHR_STATUS)),
+                    examples::item_tag("reviewed", "true", &version_id(examples::CHANGED_EHR_STATUS, 2))
                 ])))
             ),
             answers::MalformedEhrId,
@@ -3918,8 +3919,8 @@ guarded_handler! {
                                             the RM, and an empty string is stored \
                                             as absent.",
                 content((serde_json::Value = "application/json", example = json!([
-                    examples::item_tag("reviewed", "true", &examples::version_id(examples::EHR_STATUS, 1)),
-                    examples::follow_up_tag("/context/start_time/value", &examples::version_id(examples::EHR_STATUS, 1))
+                    examples::item_tag("reviewed", "true", &version_id(examples::EHR_STATUS, 1)),
+                    examples::follow_up_tag("/context/start_time/value", &version_id(examples::EHR_STATUS, 1))
                 ])))
             ),
             answers::MalformedTagTarget,
@@ -4081,8 +4082,8 @@ guarded_handler! {
                                     honored\")."),
                 ),
                 content((serde_json::Value = "application/json", example = json!([
-                    examples::item_tag("reviewed", "true", &examples::version_id(examples::EHR_STATUS, 1)),
-                    examples::follow_up_tag("/context/start_time/value", &examples::version_id(examples::EHR_STATUS, 1))
+                    examples::item_tag("reviewed", "true", &version_id(examples::EHR_STATUS, 1)),
+                    examples::follow_up_tag("/context/start_time/value", &version_id(examples::EHR_STATUS, 1))
                 ])))
             ),
             answers::TagsReplaced,
@@ -4264,7 +4265,7 @@ guarded_handler! {
                                             `target_path: \"\"` is served back as \
                                             no `target_path` at all.",
                 content((serde_json::Value = "application/json", example = json!([
-                    examples::item_tag("category", "final", &examples::object_id(examples::CHANGED_EHR_STATUS))
+                    examples::item_tag("category", "final", &object_id(examples::CHANGED_EHR_STATUS))
                 ])))
             ),
             answers::MalformedTagTarget,
@@ -4426,8 +4427,8 @@ guarded_handler! {
                                     honored\")."),
                 ),
                 content((serde_json::Value = "application/json", example = json!([
-                    examples::item_tag("category", "final", &examples::object_id(examples::CHANGED_EHR_STATUS)),
-                    examples::follow_up_tag("/subject/external_ref/id/value", &examples::object_id(examples::CHANGED_EHR_STATUS))
+                    examples::item_tag("category", "final", &object_id(examples::CHANGED_EHR_STATUS)),
+                    examples::follow_up_tag("/subject/external_ref/id/value", &object_id(examples::CHANGED_EHR_STATUS))
                 ])))
             ),
             answers::TagsReplaced,

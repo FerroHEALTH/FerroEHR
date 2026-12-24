@@ -51,10 +51,15 @@
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::api::example_identity::stored;
 use crate::api::guarded_handler;
 use crate::api::refusals::SpecProfileConflict;
 use crate::state::AppState;
 use ferroehr::service::demographic::types::PartyKind;
+
+mod answers;
+mod examples;
+mod parameters;
 
 /// The standard Demographic API group as a native `utoipa-axum` router.
 pub(crate) fn routes() -> OpenApiRouter<AppState> {
@@ -155,10 +160,7 @@ macro_rules! party_kind_handlers {
                                     `Content-Type` is `415` (see that response).",
                      example = "application/json"),
                     ("Accept" = Option<String>, Header,
-                     description = "The canonical response format, `application/json` \
-                                    (default) or `application/xml` (ITS-REST \
-                                    `specifications/parameters/header/Accept_LOCATABLE.yaml`). \
-                                    A Simplified-only `Accept` is `406` (see that response).",
+                     description = parameters::PARTY_ACCEPT,
                      example = "application/json"),
                     ("openehr-version" = Option<String>, Header,
                      description = "Committal metadata for the VERSION this create commits, \
@@ -228,36 +230,7 @@ macro_rules! party_kind_handlers {
                                             `name` carries the type designation \
                                             (`Type_valid: type = name`, RM UML \
                                             `org.openehr.rm.demographic.party`)."),
-                             example = json!({
-                                 "_type": $upper,
-                                 "name": { "_type": "DV_TEXT", "value": $upper },
-                                 "archetype_node_id": concat!("openEHR-DEMOGRAPHIC-", $upper, ".", $lower, ".v1"),
-                                 "archetype_details": {
-                                     "_type": "ARCHETYPED",
-                                     "archetype_id": { "_type": "ARCHETYPE_ID", "value": concat!("openEHR-DEMOGRAPHIC-", $upper, ".", $lower, ".v1") },
-                                     "rm_version": "1.2.0"
-                                 },
-                                 "identities": [
-                                     {
-                                         "_type": "PARTY_IDENTITY",
-                                         "name": { "_type": "DV_TEXT", "value": "legal identity" },
-                                         "archetype_node_id": "at0001",
-                                         "details": {
-                                             "_type": "ITEM_TREE",
-                                             "name": { "_type": "DV_TEXT", "value": "identity details" },
-                                             "archetype_node_id": "at0002",
-                                             "items": [
-                                                 {
-                                                     "_type": "ELEMENT",
-                                                     "name": { "_type": "DV_TEXT", "value": "name" },
-                                                     "archetype_node_id": "at0003",
-                                                     "value": { "_type": "DV_TEXT", "value": $name }
-                                                 }
-                                             ]
-                                         }
-                                     }
-                                 ]
-                             })),
+                             example = json!(examples::party($upper, $lower, $name))),
                 responses(
                     (status = 201, description = concat!("The released trigger, verbatim: `201 \
                                                   Created` \"is returned when the ", $upper, " is \
@@ -315,37 +288,7 @@ macro_rules! party_kind_handlers {
                      ),
                      examples(
                          ("representation" = (summary = $create_201_representation,
-                          value = json!({
-                              "_type": $upper,
-                              "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" },
-                              "name": { "_type": "DV_TEXT", "value": $upper },
-                              "archetype_node_id": concat!("openEHR-DEMOGRAPHIC-", $upper, ".", $lower, ".v1"),
-                              "archetype_details": {
-                                  "_type": "ARCHETYPED",
-                                  "archetype_id": { "_type": "ARCHETYPE_ID", "value": concat!("openEHR-DEMOGRAPHIC-", $upper, ".", $lower, ".v1") },
-                                  "rm_version": "1.2.0"
-                              },
-                              "identities": [
-                                  {
-                                      "_type": "PARTY_IDENTITY",
-                                      "name": { "_type": "DV_TEXT", "value": "legal identity" },
-                                      "archetype_node_id": "at0001",
-                                      "details": {
-                                          "_type": "ITEM_TREE",
-                                          "name": { "_type": "DV_TEXT", "value": "identity details" },
-                                          "archetype_node_id": "at0002",
-                                          "items": [
-                                              {
-                                                  "_type": "ELEMENT",
-                                                  "name": { "_type": "DV_TEXT", "value": "name" },
-                                                  "archetype_node_id": "at0003",
-                                                  "value": { "_type": "DV_TEXT", "value": $name }
-                                              }
-                                          ]
-                                      }
-                                  }
-                              ]
-                          }))),
+                          value = json!(stored(examples::party($upper, $lower, $name), examples::PARTY, 1)))),
                          ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                           value = json!({ "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" })))
                      )),
@@ -464,10 +407,7 @@ macro_rules! party_kind_handlers {
                                     absent.",
                      example = "2015-01-20T19:30:22.765+01:00"),
                     ("Accept" = Option<String>, Header,
-                     description = "The canonical response format, `application/json` \
-                                    (default) or `application/xml` (ITS-REST \
-                                    `specifications/parameters/header/Accept_LOCATABLE.yaml`). \
-                                    A Simplified-only `Accept` is `406` (see that response).",
+                     description = parameters::PARTY_ACCEPT,
                      example = "application/json")
                 ),
                 responses(
@@ -517,37 +457,7 @@ macro_rules! party_kind_handlers {
                                          (overview §\"openehr-item-tag and \
                                          openehr-version-item-tag\").")
                      ),
-                     example = json!({
-                         "_type": $upper,
-                         "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" },
-                         "name": { "_type": "DV_TEXT", "value": $upper },
-                         "archetype_node_id": concat!("openEHR-DEMOGRAPHIC-", $upper, ".", $lower, ".v1"),
-                         "archetype_details": {
-                             "_type": "ARCHETYPED",
-                             "archetype_id": { "_type": "ARCHETYPE_ID", "value": concat!("openEHR-DEMOGRAPHIC-", $upper, ".", $lower, ".v1") },
-                             "rm_version": "1.2.0"
-                         },
-                         "identities": [
-                             {
-                                 "_type": "PARTY_IDENTITY",
-                                 "name": { "_type": "DV_TEXT", "value": "legal identity" },
-                                 "archetype_node_id": "at0001",
-                                 "details": {
-                                     "_type": "ITEM_TREE",
-                                     "name": { "_type": "DV_TEXT", "value": "identity details" },
-                                     "archetype_node_id": "at0002",
-                                     "items": [
-                                         {
-                                             "_type": "ELEMENT",
-                                             "name": { "_type": "DV_TEXT", "value": "name" },
-                                             "archetype_node_id": "at0003",
-                                             "value": { "_type": "DV_TEXT", "value": $name }
-                                         }
-                                     ]
-                                 }
-                             }
-                         ]
-                     })),
+                     example = json!(stored(examples::party($upper, $lower, $name), examples::PARTY, 1))),
                     (status = 204, description = "The released trigger, verbatim: `204 No \
                                                   Content` \"is returned when the resource \
                                                   identified by the request parameters (at \
@@ -745,36 +655,7 @@ macro_rules! party_kind_handlers {
                                             schema `schemas/demographic/", $schema, ".yaml`) as \
                                             canonical JSON or XML. A `uid` in the body \"must \
                                             match the `uid_based_id` in the URL\"."),
-                             example = json!({
-                                 "_type": $upper,
-                                 "name": { "_type": "DV_TEXT", "value": $upper },
-                                 "archetype_node_id": concat!("openEHR-DEMOGRAPHIC-", $upper, ".", $lower, ".v1"),
-                                 "archetype_details": {
-                                     "_type": "ARCHETYPED",
-                                     "archetype_id": { "_type": "ARCHETYPE_ID", "value": concat!("openEHR-DEMOGRAPHIC-", $upper, ".", $lower, ".v1") },
-                                     "rm_version": "1.2.0"
-                                 },
-                                 "identities": [
-                                     {
-                                         "_type": "PARTY_IDENTITY",
-                                         "name": { "_type": "DV_TEXT", "value": "legal identity" },
-                                         "archetype_node_id": "at0001",
-                                         "details": {
-                                             "_type": "ITEM_TREE",
-                                             "name": { "_type": "DV_TEXT", "value": "identity details" },
-                                             "archetype_node_id": "at0002",
-                                             "items": [
-                                                 {
-                                                     "_type": "ELEMENT",
-                                                     "name": { "_type": "DV_TEXT", "value": "name" },
-                                                     "archetype_node_id": "at0003",
-                                                     "value": { "_type": "DV_TEXT", "value": $renamed }
-                                                 }
-                                             ]
-                                         }
-                                     }
-                                 ]
-                             })),
+                             example = json!(examples::party($upper, $lower, $renamed))),
                 responses(
                     (status = 200, description = concat!("The released trigger, verbatim: `200 OK` \
                                                   \"is returned when the ", $upper, " is \
@@ -817,37 +698,7 @@ macro_rules! party_kind_handlers {
                      ),
                      examples(
                          ("representation" = (summary = $update_200_representation,
-                          value = json!({
-                              "_type": $upper,
-                              "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                              "name": { "_type": "DV_TEXT", "value": $upper },
-                              "archetype_node_id": concat!("openEHR-DEMOGRAPHIC-", $upper, ".", $lower, ".v1"),
-                              "archetype_details": {
-                                  "_type": "ARCHETYPED",
-                                  "archetype_id": { "_type": "ARCHETYPE_ID", "value": concat!("openEHR-DEMOGRAPHIC-", $upper, ".", $lower, ".v1") },
-                                  "rm_version": "1.2.0"
-                              },
-                              "identities": [
-                                  {
-                                      "_type": "PARTY_IDENTITY",
-                                      "name": { "_type": "DV_TEXT", "value": "legal identity" },
-                                      "archetype_node_id": "at0001",
-                                      "details": {
-                                          "_type": "ITEM_TREE",
-                                          "name": { "_type": "DV_TEXT", "value": "identity details" },
-                                          "archetype_node_id": "at0002",
-                                          "items": [
-                                              {
-                                                  "_type": "ELEMENT",
-                                                  "name": { "_type": "DV_TEXT", "value": "name" },
-                                                  "archetype_node_id": "at0003",
-                                                  "value": { "_type": "DV_TEXT", "value": $renamed }
-                                              }
-                                          ]
-                                      }
-                                  }
-                              ]
-                          }))),
+                          value = json!(stored(examples::party($upper, $lower, $renamed), examples::PARTY, 2)))),
                          ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                           value = json!({ "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" })))
                      )),
@@ -1176,13 +1027,7 @@ macro_rules! party_kind_handlers {
                                     version's — there is no implicit-latest reading here."),
                      example = "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1"),
                     ("Accept" = Option<String>, Header,
-                     description = "The canonical response format (ITS-REST \
-                                    `specifications/parameters/header/Accept_canonical.yaml`, \
-                                    enum `application/json` | `application/xml`). An \
-                                    ITEM_TAG list is served as `application/json` only — \
-                                    the canonical XML ITS defines no ITEM_TAG type, so the \
-                                    enum's `application/xml` member is stalled shape on \
-                                    this operation and asking for it is `406`.",
+                     description = parameters::TAG_LIST_ACCEPT,
                      example = "application/json")
                 ),
                 responses(
@@ -1240,41 +1085,10 @@ macro_rules! party_kind_handlers {
                                                      change-controlled and has no version \
                                                      and no uid."),
                         content((serde_json::Value = "application/json", example =
-                            json!([
-                                {
-                                    "_type": "ITEM_TAG",
-                                    "key": "flag",
-                                    "value": "follow-up",
-                                    "target": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" },
-                                    "owner_id": { "_type": "OBJECT_REF", "namespace": "local", "type": "SYSTEM", "id": { "_type": "HIER_OBJECT_ID", "value": "openEHRSys.example.com" } }
-                                },
-                                {
-                                    "_type": "ITEM_TAG",
-                                    "key": "reviewed",
-                                    "value": "true",
-                                    "target_path": "/details/items[at0001]/value",
-                                    "target": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" },
-                                    "owner_id": { "_type": "OBJECT_REF", "namespace": "local", "type": "SYSTEM", "id": { "_type": "HIER_OBJECT_ID", "value": "openEHRSys.example.com" } }
-                                }
-                            ])
+                            json!(examples::item_tags(examples::PARTY))
                         ))
                     ),
-                    (status = 400, description = "The released cross-cutting trigger, \
-                                                  verbatim: `400 Bad Request` \"is \
-                                                  returned when the request could not be \
-                                                  parsed or is invalid (e.g. malformed \
-                                                  request URL syntax, missing required \
-                                                  header or parameter, or syntactically \
-                                                  invalid header, parameter or content)\" \
-                                                  (ITS-REST \
-                                                  `specifications/responses/400.yaml`). \
-                                                  Here: a `uid_based_id` that is neither a \
-                                                  HIER_OBJECT_ID (a UUID) nor a \
-                                                  well-formed three-part \
-                                                  OBJECT_VERSION_ID. A well-formed \
-                                                  identifier that names nothing is `404`, \
-                                                  not `400`.",
-                     body = serde_json::Value),
+                    answers::MalformedTagTarget,
                     (status = 404, description = concat!("The released trigger, verbatim: `404 Not \
                                                   Found` \"is returned when the \
                                                   `uid_based_id` does not exist.\" \
@@ -1297,21 +1111,7 @@ macro_rules! party_kind_handlers {
                                                   target with no tags is `200 []`, never \
                                                   `404`."),
                      body = serde_json::Value),
-                    (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                                  an ITEM_TAG list is served as canonical \
-                                                  `application/json` only. The canonical \
-                                                  XML ITS defines no ITEM_TAG type, so an \
-                                                  `application/xml` Accept — a member of \
-                                                  the released `Accept_canonical` enum, \
-                                                  stalled shape on this operation — is \
-                                                  refused (`Resources.md` §\"XML Format\": \
-                                                  \"If the service cannot fulfill this \
-                                                  aspect of the request, it MUST respond \
-                                                  with HTTP status code `406 Not \
-                                                  Acceptable`\"). The released operation \
-                                                  does not enumerate `406`; the MUST is \
-                                                  cross-cutting.",
-                     body = serde_json::Value)
+                    answers::TagListNotAcceptable
                 )
             )]
             $tags_get => |state, parts| super::tags::get(state, PartyKind::$party, parts)
@@ -1391,13 +1191,7 @@ macro_rules! party_kind_handlers {
                                     declares nothing and is read as canonical JSON.",
                      example = "application/json"),
                     ("Accept" = Option<String>, Header,
-                     description = "The canonical response format (ITS-REST \
-                                    `specifications/parameters/header/Accept_canonical.yaml`, \
-                                    enum `application/json` | `application/xml`). An \
-                                    ITEM_TAG list is served as `application/json` only — \
-                                    the canonical XML ITS defines no ITEM_TAG type, so the \
-                                    enum's `application/xml` member is stalled shape on \
-                                    this operation and asking for it is `406`.",
+                     description = parameters::TAG_LIST_ACCEPT,
                      example = "application/json")
                 ),
                 request_body(content = serde_json::Value,
@@ -1516,23 +1310,7 @@ macro_rules! party_kind_handlers {
                                             honored\").")
                         ),
                         content((serde_json::Value = "application/json", example =
-                            json!([
-                                {
-                                    "_type": "ITEM_TAG",
-                                    "key": "flag",
-                                    "value": "follow-up",
-                                    "target": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" },
-                                    "owner_id": { "_type": "OBJECT_REF", "namespace": "local", "type": "SYSTEM", "id": { "_type": "HIER_OBJECT_ID", "value": "openEHRSys.example.com" } }
-                                },
-                                {
-                                    "_type": "ITEM_TAG",
-                                    "key": "reviewed",
-                                    "value": "true",
-                                    "target_path": "/details/items[at0001]/value",
-                                    "target": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" },
-                                    "owner_id": { "_type": "OBJECT_REF", "namespace": "local", "type": "SYSTEM", "id": { "_type": "HIER_OBJECT_ID", "value": "openEHRSys.example.com" } }
-                                }
-                            ])
+                            json!(examples::item_tags(examples::PARTY))
                         ))
                     ),
                     (status = 204, description = "The released trigger, verbatim: `204 No \
@@ -1716,22 +1494,7 @@ macro_rules! party_kind_handlers {
                                                   operation declares no `Accept` either, \
                                                   and the empty body negotiates nothing — \
                                                   so this route has no `406`."),
-                    (status = 400, description = "The released cross-cutting trigger, \
-                                                  verbatim: `400 Bad Request` \"is \
-                                                  returned when the request could not be \
-                                                  parsed or is invalid (e.g. malformed \
-                                                  request URL syntax, missing required \
-                                                  header or parameter, or syntactically \
-                                                  invalid header, parameter or content)\" \
-                                                  (ITS-REST \
-                                                  `specifications/responses/400.yaml`). \
-                                                  Here: a `uid_based_id` that is neither a \
-                                                  HIER_OBJECT_ID (a UUID) nor a \
-                                                  well-formed three-part \
-                                                  OBJECT_VERSION_ID. A well-formed \
-                                                  identifier that names nothing is `404`, \
-                                                  not `400`.",
-                     body = serde_json::Value),
+                    answers::MalformedTagTarget,
                     (status = 404, description = concat!("The released trigger, verbatim: `404 Not \
                                                   Found` \"is returned when the \
                                                   `uid_based_id` does not exist, or when \
@@ -2186,17 +1949,7 @@ guarded_handler! {
                                  exposes no `commit_audit.time_committed` to derive \
                                  it from.")
              ),
-             example = json!({
-                 "_type": "VERSIONED_PARTY",
-                 "uid": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" },
-                 "owner_id": {
-                     "_type": "OBJECT_REF",
-                     "namespace": "local",
-                     "type": "SYSTEM",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "openEHRSys.example.com" }
-                 },
-                 "time_created": { "_type": "DV_DATE_TIME", "value": "2015-01-20T19:30:22.765+01:00" }
-             })),
+             example = json!(examples::versioned_party())),
             (status = 400, description = "The released cross-cutting trigger, \
                                           verbatim: `400 Bad Request` \"is returned \
                                           when the request could not be parsed or is \
@@ -2210,14 +1963,7 @@ guarded_handler! {
                                           does not enumerate `400`; the trigger is the \
                                           cross-cutting one.",
              body = serde_json::Value),
-            (status = 404, description = "The released trigger, verbatim: `404 Not \
-                                          Found` \"is returned when, based on the \
-                                          request parameters, the server did not find \
-                                          a current representation of a target \
-                                          resource, or is not willing to disclose that \
-                                          one exists\" (ITS-REST \
-                                          `specifications/responses/404.yaml`).",
-             body = serde_json::Value),
+            answers::PartyNotFound,
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the VERSIONED_PARTY container is served as \
                                           canonical `application/json` or as \
@@ -2246,11 +1992,7 @@ guarded_handler! {
         get, path = "/demographic/versioned_party/{versioned_object_uid}/revision_history", tag = "VERSIONED_PARTY",
         params(
             ("versioned_object_uid" = String, Path,
-             description = "The released parameter, verbatim: \"VERSIONED_PARTY \
-                            identifier taken from VERSIONED_PARTY.uid.value.\" \
-                            (ITS-REST \
-                            `specifications/parameters/path/versioned_object_uid_PARTY.yaml`, \
-                            `format: uuid`).",
+             description = parameters::VERSIONED_PARTY_UID,
              example = "6cb19121-4307-4648-9da0-d62e4d51f19b"),
             ("Accept" = Option<String>, Header,
              description = "The canonical response format (ITS-REST \
@@ -2301,14 +2043,7 @@ guarded_handler! {
                                           `versioned_object_uid` that is not a \
                                           well-formed party id.",
              body = serde_json::Value),
-            (status = 404, description = "The released trigger, verbatim: `404 Not \
-                                          Found` \"is returned when, based on the \
-                                          request parameters, the server did not find \
-                                          a current representation of a target \
-                                          resource, or is not willing to disclose that \
-                                          one exists\" (ITS-REST \
-                                          `specifications/responses/404.yaml`).",
-             body = serde_json::Value),
+            answers::PartyNotFound,
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
                                           REVISION_HISTORY is served as canonical JSON \
                                           or as XML under a `revision_history` root \
@@ -2335,11 +2070,7 @@ guarded_handler! {
         get, path = "/demographic/versioned_party/{versioned_object_uid}/version", tag = "VERSIONED_PARTY",
         params(
             ("versioned_object_uid" = String, Path,
-             description = "The released parameter, verbatim: \"VERSIONED_PARTY \
-                            identifier taken from VERSIONED_PARTY.uid.value.\" \
-                            (ITS-REST \
-                            `specifications/parameters/path/versioned_object_uid_PARTY.yaml`, \
-                            `format: uuid`).",
+             description = parameters::VERSIONED_PARTY_UID,
              example = "6cb19121-4307-4648-9da0-d62e4d51f19b"),
             ("version_at_time" = Option<String>, Query,
              description = "\"A given time in the extended ISO 8601 format.\" \
@@ -2349,10 +2080,7 @@ guarded_handler! {
                             — server-local when absent.",
              example = "2015-01-20T19:30:22.765+01:00"),
             ("Accept" = Option<String>, Header,
-             description = "The canonical response format (ITS-REST \
-                            `specifications/parameters/header/Accept_canonical.yaml`). \
-                            This build serves the VERSION as `application/json` or \
-                            `application/xml`; any other `Accept` is `406`.",
+             description = parameters::PARTY_VERSION_ACCEPT,
              example = "application/json")
         ),
         responses(
@@ -2402,14 +2130,7 @@ guarded_handler! {
                                           the specified `version_at_time`\" (ITS-REST \
                                           `specifications/responses/404_not_found_or_no_version_at_time.yaml`).",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: the \
-                                          VERSION is served as canonical JSON or as \
-                                          XML under the published `version` root, so \
-                                          any other `Accept` MUST be refused \
-                                          (`Resources.md` §\"XML Format\"). The \
-                                          released operation does not enumerate `406`; \
-                                          the MUST is cross-cutting.",
-             body = serde_json::Value),
+            answers::PartyVersionNotAcceptable,
             SpecProfileConflict
         )
     )]
@@ -2427,11 +2148,7 @@ guarded_handler! {
         get, path = "/demographic/versioned_party/{versioned_object_uid}/version/{version_uid}", tag = "VERSIONED_PARTY",
         params(
             ("versioned_object_uid" = String, Path,
-             description = "The released parameter, verbatim: \"VERSIONED_PARTY \
-                            identifier taken from VERSIONED_PARTY.uid.value.\" \
-                            (ITS-REST \
-                            `specifications/parameters/path/versioned_object_uid_PARTY.yaml`, \
-                            `format: uuid`).",
+             description = parameters::VERSIONED_PARTY_UID,
              example = "6cb19121-4307-4648-9da0-d62e4d51f19b"),
             ("version_uid" = String, Path,
              description = "The released parameter, verbatim: \"VERSION identifier \
@@ -2442,10 +2159,7 @@ guarded_handler! {
                             types\").",
              example = "6cb19121-4307-4648-9da0-d62e4d51f19b::openEHRSys.example.com::2"),
             ("Accept" = Option<String>, Header,
-             description = "The canonical response format (ITS-REST \
-                            `specifications/parameters/header/Accept_canonical.yaml`). \
-                            This build serves the VERSION as `application/json` or \
-                            `application/xml`; any other `Accept` is `406`.",
+             description = parameters::PARTY_VERSION_ACCEPT,
              example = "application/json")
         ),
         responses(
@@ -2499,14 +2213,7 @@ guarded_handler! {
                                           unknown container, or a `version_uid` that \
                                           names no version of it.",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: the \
-                                          VERSION is served as canonical JSON or as \
-                                          XML under the published `version` root, so \
-                                          any other `Accept` MUST be refused \
-                                          (`Resources.md` §\"XML Format\"). The \
-                                          released operation does not enumerate `406`; \
-                                          the MUST is cross-cutting.",
-             body = serde_json::Value),
+            answers::PartyVersionNotAcceptable,
             SpecProfileConflict
         )
     )]
@@ -2578,77 +2285,7 @@ guarded_handler! {
                                     demographic CONTRIBUTION example, so the example \
                                     below is OURS, constructed from those schemas — \
                                     it is not released spec text.",
-                     example = json!({
-                         "uid": { "_type": "HIER_OBJECT_ID", "value": "0826851c-c4c2-4d61-92b9-410fb8275ff0" },
-                         "versions": [
-                             {
-                                 "_type": "ORIGINAL_VERSION",
-                                 "lifecycle_state": {
-                                     "_type": "DV_CODED_TEXT",
-                                     "value": "complete",
-                                     "defining_code": {
-                                         "terminology_id": { "value": "openehr" },
-                                         "code_string": "532"
-                                     }
-                                 },
-                                 "commit_audit": {
-                                     "_type": "UPDATE_AUDIT",
-                                     "change_type": {
-                                         "_type": "DV_CODED_TEXT",
-                                         "value": "creation",
-                                         "defining_code": {
-                                             "terminology_id": { "value": "openehr" },
-                                             "code_string": "249"
-                                         }
-                                     },
-                                     "committer": { "_type": "PARTY_IDENTIFIED", "name": "A user name" }
-                                 },
-                                 "data": {
-                                     "_type": "PERSON",
-                                     "name": { "_type": "DV_TEXT", "value": "PERSON" },
-                                     "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.person.v1",
-                                     "archetype_details": {
-                                         "_type": "ARCHETYPED",
-                                         "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-DEMOGRAPHIC-PERSON.person.v1" },
-                                         "rm_version": "1.2.0"
-                                     },
-                                     "identities": [
-                                         {
-                                             "_type": "PARTY_IDENTITY",
-                                             "name": { "_type": "DV_TEXT", "value": "legal identity" },
-                                             "archetype_node_id": "at0001",
-                                             "details": {
-                                                 "_type": "ITEM_TREE",
-                                                 "name": { "_type": "DV_TEXT", "value": "identity details" },
-                                                 "archetype_node_id": "at0002",
-                                                 "items": [
-                                                     {
-                                                         "_type": "ELEMENT",
-                                                         "name": { "_type": "DV_TEXT", "value": "name" },
-                                                         "archetype_node_id": "at0003",
-                                                         "value": { "_type": "DV_TEXT", "value": "Jane Doe" }
-                                                     }
-                                                 ]
-                                             }
-                                         }
-                                     ]
-                                 }
-                             }
-                         ],
-                         "audit": {
-                             "_type": "UPDATE_AUDIT",
-                             "change_type": {
-                                 "_type": "DV_CODED_TEXT",
-                                 "value": "creation",
-                                 "defining_code": {
-                                     "terminology_id": { "value": "openehr" },
-                                     "code_string": "249"
-                                 }
-                             },
-                             "description": { "_type": "DV_TEXT", "value": "Description text" },
-                             "committer": { "_type": "PARTY_IDENTIFIED", "name": "A user name" }
-                         }
-                     })),
+                     example = json!(examples::new_contribution())),
         responses(
             (status = 201, description = "The released trigger, verbatim: `201 \
                                           Created` \"is returned when the \
@@ -2706,33 +2343,7 @@ guarded_handler! {
                  ("identifier" = (summary = "Prefer: return=identifier — only the contribution uid",
                   value = json!({ "uid": "0826851c-c4c2-4d61-92b9-410fb8275ff0" }))),
                  ("representation" = (summary = "Prefer: return=representation — the committed CONTRIBUTION (constructed example — the release publishes none)",
-                  value = json!({
-                      "_type": "CONTRIBUTION",
-                      "uid": { "_type": "HIER_OBJECT_ID", "value": "0826851c-c4c2-4d61-92b9-410fb8275ff0" },
-                      "versions": [
-                          {
-                              "_type": "OBJECT_REF",
-                              "namespace": "local",
-                              "type": "PERSON",
-                              "id": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" }
-                          }
-                      ],
-                      "audit": {
-                          "_type": "AUDIT_DETAILS",
-                          "system_id": "openEHRSys.example.com",
-                          "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                          "change_type": {
-                              "_type": "DV_CODED_TEXT",
-                              "value": "creation",
-                              "defining_code": {
-                                  "terminology_id": { "value": "openehr" },
-                                  "code_string": "249"
-                              }
-                          },
-                          "description": { "_type": "DV_TEXT", "value": "Description text" },
-                          "committer": { "_type": "PARTY_IDENTIFIED", "name": "A user name" }
-                      }
-                  })))
+                  value = json!(examples::contribution())))
              )),
             (status = 400, description = "The released trigger, verbatim: `400 Bad \
                                           Request` \"is returned when the request \
@@ -2900,33 +2511,7 @@ guarded_handler! {
                                           CONTRIBUTION is not itself a versioned \
                                           resource.",
              body = serde_json::Value,
-             example = json!({
-                 "_type": "CONTRIBUTION",
-                 "uid": { "_type": "HIER_OBJECT_ID", "value": "0826851c-c4c2-4d61-92b9-410fb8275ff0" },
-                 "versions": [
-                     {
-                         "_type": "OBJECT_REF",
-                         "namespace": "local",
-                         "type": "PERSON",
-                         "id": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" }
-                     }
-                 ],
-                 "audit": {
-                     "_type": "AUDIT_DETAILS",
-                     "system_id": "openEHRSys.example.com",
-                     "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                     "change_type": {
-                         "_type": "DV_CODED_TEXT",
-                         "value": "creation",
-                         "defining_code": {
-                             "terminology_id": { "value": "openehr" },
-                             "code_string": "249"
-                         }
-                     },
-                     "description": { "_type": "DV_TEXT", "value": "Description text" },
-                     "committer": { "_type": "PARTY_IDENTIFIED", "name": "A user name" }
-                 }
-             })),
+             example = json!(examples::contribution())),
             (status = 400, description = "The released cross-cutting trigger, \
                                           verbatim: `400 Bad Request` \"is returned \
                                           when the request could not be parsed or is \
@@ -3045,13 +2630,7 @@ guarded_handler! {
                             reached by omitting it.",
              example = "/details/items[at0001]/value"),
             ("Accept" = Option<String>, Header,
-             description = "The canonical response format (ITS-REST \
-                            `specifications/parameters/header/Accept_canonical.yaml`, \
-                            enum `application/json` | `application/xml`). An \
-                            ITEM_TAG list is served as `application/json` only — \
-                            the canonical XML ITS defines no ITEM_TAG type, so the \
-                            enum's `application/xml` member is stalled shape on \
-                            this operation and asking for it is `406`.",
+             description = parameters::TAG_LIST_ACCEPT,
              example = "application/json")
         ),
         responses(
@@ -3107,23 +2686,7 @@ guarded_handler! {
                                              `target_path`) ordering the server \
                                              applies is OURS: no openEHR spec \
                                              governs tag ordering.",
-                content((serde_json::Value = "application/json", example = json!([
-                    {
-                        "_type": "ITEM_TAG",
-                        "key": "flag",
-                        "value": "follow-up",
-                        "target": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" },
-                        "owner_id": { "_type": "OBJECT_REF", "namespace": "local", "type": "SYSTEM", "id": { "_type": "HIER_OBJECT_ID", "value": "openEHRSys.example.com" } }
-                    },
-                    {
-                        "_type": "ITEM_TAG",
-                        "key": "reviewed",
-                        "value": "true",
-                        "target_path": "/details/items[at0001]/value",
-                        "target": { "_type": "HIER_OBJECT_ID", "value": "b1e6a0c4-6b2e-4f3a-9c1d-2f5a7e8b0c31" },
-                        "owner_id": { "_type": "OBJECT_REF", "namespace": "local", "type": "SYSTEM", "id": { "_type": "HIER_OBJECT_ID", "value": "openEHRSys.example.com" } }
-                    }
-                ])))
+                content((serde_json::Value = "application/json", example = json!(examples::item_tags("b1e6a0c4-6b2e-4f3a-9c1d-2f5a7e8b0c31"))))
             ),
             (status = 400, description = "The released cross-cutting trigger, \
                                           verbatim: `400 Bad Request` \"is \
@@ -3143,21 +2706,7 @@ guarded_handler! {
                                           nothing to fail to find, so there is no \
                                           `404` on this route.",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          an ITEM_TAG list is served as canonical \
-                                          `application/json` only. The canonical \
-                                          XML ITS defines no ITEM_TAG type, so an \
-                                          `application/xml` Accept — a member of \
-                                          the released `Accept_canonical` enum, \
-                                          stalled shape on this operation — is \
-                                          refused (`Resources.md` §\"XML Format\": \
-                                          \"If the service cannot fulfill this \
-                                          aspect of the request, it MUST respond \
-                                          with HTTP status code `406 Not \
-                                          Acceptable`\"). The released operation \
-                                          does not enumerate `406`; the MUST is \
-                                          cross-cutting.",
-             body = serde_json::Value)
+            answers::TagListNotAcceptable
         )
     )]
     demographic_tags_get => super::tags::collection
