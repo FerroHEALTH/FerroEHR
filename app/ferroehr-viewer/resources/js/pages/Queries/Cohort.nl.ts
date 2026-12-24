@@ -29,6 +29,10 @@ export const cohort: typeof en.cohort = {
     notCounted: 'Nog niet geteld',
     fewerThan: 'minder dan {n}',
     small: 'Aantallen onder de 10 staan er als "minder dan 10".',
+    withheld: 'achtergehouden',
+    withheldLine: 'Het CDR houdt een aantal achter als er te weinig dossiers voldoen.',
+    leftOut:
+        'In geen aantal en niet in het totaal: dossiers die niet doorzoekbaar zijn, beperkt zijn of een bezwaar tegen onderzoek hebben, en dossiers die u niet mag lezen.',
     problem: 'Probleem is {code}',
     problemSubtypes: 'Probleem is {code} of een subtype',
     result: '{analyte} boven {above} {unit} in de laatste {days} dagen',
