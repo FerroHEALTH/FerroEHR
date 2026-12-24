@@ -86,6 +86,9 @@ impl FerroEhrService {
     /// [`Self::sync_ehr_subject`]. A subject another EHR owns is refused first,
     /// naming both; `uq_ehr_subject` remains the backstop for a holder this check
     /// cannot see. An EHR with no current `EHR_STATUS` keeps its defaults.
+    /// A flag the current status leaves out is the one the latest version that
+    /// states it gives, as it is in force where the versions were committed
+    /// ([`SubjectColumns`]).
     ///
     /// # Errors
     /// [`ServiceError::Conflict`] when another EHR already owns the status's
@@ -98,7 +101,14 @@ impl FerroEhrService {
         let Some(status) = ehr_repo::current_status_root(tx, ehr_id).await? else {
             return Ok(());
         };
-        let promoted = SubjectColumns::of_canonical(&status);
+        let mut promoted = SubjectColumns::of_canonical(&status);
+        if promoted.is_queryable.is_none() || promoted.is_modifiable.is_none() {
+            for earlier in ehr_repo::status_roots(tx, ehr_id).await? {
+                let earlier = SubjectColumns::of_canonical(&earlier);
+                promoted.is_queryable = promoted.is_queryable.or(earlier.is_queryable);
+                promoted.is_modifiable = promoted.is_modifiable.or(earlier.is_modifiable);
+            }
+        }
         if let Some((subject_id, namespace)) = promoted.subject.as_ref()
             && let Some(owner) =
                 ehr_repo::ehr_id_by_subject(&mut *tx, subject_id, namespace).await?
@@ -122,20 +132,22 @@ impl FerroEhrService {
 /// `(id, namespace)` — only a COMPLETE `external_ref` pair identifies a subject
 /// (RM ehr master04 §EHR Status; an anonymous `PARTY_SELF` yields none) — and
 /// the two 1..1 Boolean status flags `is_queryable` (RM ehr master04 §EHR
-/// Status) and `is_modifiable` (RM ehr master04 §EHR Active Status), each
-/// defaulting to `true` (matching the column default and the default
-/// `EHR_STATUS` when a raw path omits them). Shared by the EHR-create path's
+/// Status) and `is_modifiable` (RM ehr master04 §EHR Active Status). Shared by the EHR-create path's
 /// folded INSERT and the update/contribution
 /// [`FerroEhrService::sync_ehr_subject`] hook so both promote identical values.
 /// No openEHR spec governs the promoted columns — our own storage design.
+///
+/// NOTE: RM common master06 §Incomplete Content lets a `553|incomplete|` status leave a flag
+/// out, and no text says what holds then: our own design keeps the flag in force, so a draft
+/// opens no EHR that was closed. A new EHR takes `true`, the `default` of `EhrStatus.yaml`.
 #[derive(Debug, Clone)]
 pub(crate) struct SubjectColumns {
     /// The subject's `(id, namespace)`.
     pub(crate) subject: Option<(String, String)>,
-    /// `EHR_STATUS.is_queryable`.
-    pub(crate) is_queryable: bool,
-    /// `EHR_STATUS.is_modifiable`.
-    pub(crate) is_modifiable: bool,
+    /// `EHR_STATUS.is_queryable`, when the status states it.
+    pub(crate) is_queryable: Option<bool>,
+    /// `EHR_STATUS.is_modifiable`, when the status states it.
+    pub(crate) is_modifiable: Option<bool>,
 }
 
 impl SubjectColumns {
@@ -147,8 +159,8 @@ impl SubjectColumns {
         });
         Self {
             subject,
-            is_queryable: status.is_queryable,
-            is_modifiable: status.is_modifiable,
+            is_queryable: Some(status.is_queryable),
+            is_modifiable: Some(status.is_modifiable),
         }
     }
 
@@ -165,8 +177,8 @@ impl SubjectColumns {
             subject: subject_id
                 .zip(namespace)
                 .map(|(id, ns)| (id.to_owned(), ns.to_owned())),
-            is_queryable: flag("/is_queryable").unwrap_or(true),
-            is_modifiable: flag("/is_modifiable").unwrap_or(true),
+            is_queryable: flag("/is_queryable"),
+            is_modifiable: flag("/is_modifiable"),
         }
     }
 

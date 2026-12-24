@@ -86,6 +86,10 @@ const SECURITY_SCHEME: &str = "openehr_auth";
                        values agree. `If-Match` is given once and names one `version_uid`, as \
                        `W/\"…\"` or `\"…\"`: a lower-case `w/` (RFC 9110 §8.8.3 is case-sensitive) and \
                        a version number without the rest of the `version_uid` are a `400`.\n\n\
+                       **Committal and item tag headers.** What `openehr-version`, `openehr-audit-details` and \
+                       the item tag headers give is stored or refused: an attribute they do not have, one given \
+                       twice and a rubric without its code are a `400`. The tags are stored with the version \
+                       they come with, or neither is.\n\n\
                        **Canonical-XML lineage selection (our own extension).** openEHR publishes \
                        canonical XML in two wire lineages that differ only by the document's root \
                        namespace: `http://schemas.openehr.org/v1` (ITS-XML Release-1.0.2, the \

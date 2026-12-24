@@ -208,10 +208,11 @@ pub struct StatusSync {
     pub subject_id: Option<String>,
     /// The subject's `external_ref` namespace.
     pub subject_namespace: Option<String>,
-    /// `EHR_STATUS.is_queryable`.
-    pub is_queryable: bool,
-    /// `EHR_STATUS.is_modifiable`.
-    pub is_modifiable: bool,
+    /// `EHR_STATUS.is_queryable`; `None` leaves the EHR's as it stands, and is
+    /// `true` for an EHR the write creates.
+    pub is_queryable: Option<bool>,
+    /// `EHR_STATUS.is_modifiable`, as `is_queryable`.
+    pub is_modifiable: Option<bool>,
     /// The digest of the subject reference the care projection matches.
     pub subject_digest: Option<Vec<u8>>,
 }

@@ -239,6 +239,7 @@ mod service_aql_terminology;
 mod service_aql_version_predicate;
 mod service_aql_whole_value;
 mod service_branching;
+mod service_committal_kept;
 mod service_contribution;
 mod service_definition;
 mod service_demographic;

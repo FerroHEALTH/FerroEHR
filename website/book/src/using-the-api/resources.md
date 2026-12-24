@@ -85,6 +85,10 @@ folder) is refused with **409 Conflict**, through *every* write path including a
 CONTRIBUTION commit. The EHR_STATUS itself stays writable (so you can set the
 flag back to `true` to reactivate), and reads and queries are unaffected.
 
+A status committed as `553|incomplete|` may leave either flag out. The EHR then
+keeps the flag it has, so a draft never opens an EHR that was closed; a new EHR
+starts with both `true`.
+
 ### Read the current status
 
 ```shell
@@ -397,7 +401,9 @@ These things about the payload are worth calling out:
   `audit`, or an audit that omits either one, is refused with a **400**. The
   `change_type` is a `DV_CODED_TEXT` naming a code of the openEHR *audit change
   type* group, such as `249` (creation), `251` (modification), `523` (deleted)
-  or `666` (attestation); a code outside the group is a **422**. The server
+  or `666` (attestation); a code outside the group, a code of another
+  terminology, a rubric in the place of the code and a mapped code are a
+  **422**. The version carries the rubric openEHR gives the code. The server
   fills in `time_committed`, and `system_id` when you do not supply one. A
   `system_id` that is not a string is a **400**, and an empty one a **422**.
 - **An audit is sent as `UPDATE_AUDIT`**, `AUDIT_DETAILS` or with no `_type`.
@@ -469,7 +475,7 @@ These things about the payload are worth calling out:
   string or as `{"terminology_id": …, "code_string": …}`, is a **400**, on an
   attestation entry (see below) as well, even though an attestation commits no
   new version. A code outside the openEHR *version lifecycle state* group is a
-  **422**.
+  **422**, under the same rules as a `change_type`.
 - **A version entry may carry members the schema does not declare.** The
   released `UPDATE_VERSION` schema leaves the object open, so an extra member
   that means nothing on a locally created `ORIGINAL_VERSION`, such as `item`
@@ -498,7 +504,8 @@ are part of the version the server signs, and are read back on the version
 envelope, in the revision history, and in exports. A coded `reason` must be a
 member of the openEHR *attestation reason* group, `items`, when present, must
 be non-empty, and the committer follows the same rules as an audit's. An
-attestation without `system_id` gets its version audit's.
+attestation without `system_id` gets its version audit's. Its `change_type` is
+`666`; any other is a **422**.
 
 An **attestation entry** signs or reviews a version that is already stored,
 without committing a new one. Give its `commit_audit` the change type `666`
@@ -508,6 +515,11 @@ attestation entry without any is a **400**. The entry still needs a
 `lifecycle_state`, which the server checks against the *version lifecycle
 state* group (a **422** when it is outside it) but does not store, because no
 new version carries it.
+
+What the entry's own `commit_audit` states is kept in its attestations or in the
+contribution's audit, since no version keeps it. An attestation without a
+`description` takes the entry's. A `committer`, `description` or `system_id` that
+is in neither is a **422**, and so is a `signature`.
 
 `GET /ehr/{ehr_id}/contribution/{contribution_uid}` returns **200** with the
 contribution, or **404**. Add `Prefer: resolve_refs` to get full VERSION objects
