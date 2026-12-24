@@ -158,23 +158,36 @@ pub async fn ehrs_by_subject_ids(
     .await?)
 }
 
-/// Since when the EHR is archived, whole or in part.
-///
-/// `None` for one that is not, or that does not exist. No openEHR spec governs
-/// storage tiering: our own design.
+/// What the row of an EHR says of the EHR itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EhrState {
+    /// The `EHR_STATUS.is_queryable` in force. The current status leaves it
+    /// out when it is a draft that does not state it.
+    pub is_queryable: bool,
+    /// The `EHR_STATUS.is_modifiable` in force, as [`Self::is_queryable`].
+    pub is_modifiable: bool,
+    /// Since when the EHR is archived, whole or in part. No openEHR spec
+    /// governs storage tiering: our own design.
+    pub archived_at: Option<jiff::Timestamp>,
+}
+
+/// The state of the EHR `ehr_id`; `None` for one that does not exist.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
-pub async fn archived_at(
-    pool: &PgPool,
-    ehr_id: EhrId,
-) -> Result<Option<jiff::Timestamp>, StorageError> {
-    let since: Option<Option<jiff_sqlx::Timestamp>> =
-        sqlx::query_scalar("SELECT archived_at FROM ehr WHERE id = $1")
+pub async fn ehr_state(pool: &PgPool, ehr_id: EhrId) -> Result<Option<EhrState>, StorageError> {
+    let row: Option<(bool, bool, Option<jiff_sqlx::Timestamp>)> =
+        sqlx::query_as("SELECT is_queryable, is_modifiable, archived_at FROM ehr WHERE id = $1")
             .bind(ehr_id)
             .fetch_optional(&mut *acquire(pool).await?)
             .await?;
-    Ok(since.flatten().map(jiff_sqlx::Timestamp::to_jiff))
+    Ok(
+        row.map(|(is_queryable, is_modifiable, archived_at)| EhrState {
+            is_queryable,
+            is_modifiable,
+            archived_at: archived_at.map(jiff_sqlx::Timestamp::to_jiff),
+        }),
+    )
 }
 
 /// The promoted subject `(subject_id, subject_namespace)` of an EHR.

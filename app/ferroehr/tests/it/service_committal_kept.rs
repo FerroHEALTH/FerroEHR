@@ -224,6 +224,11 @@ async fn an_incomplete_status_leaves_the_flags_it_does_not_state() {
     stated.remove("is_modifiable");
     commit_status(&svc, ehr, "553", &draft).await;
     assert_eq!(flags(&pool, ehr).await, (false, false), "still closed");
+    let about = svc.record_subject(ehr).await.expect("the subject reads");
+    assert!(
+        !about.is_queryable && !about.is_modifiable,
+        "the read of whose record it is says what is in force"
+    );
     let refused = svc
         .create_composition(ehr, uv(&composition("c"), "249", None))
         .await;
