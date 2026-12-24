@@ -3,9 +3,8 @@
 
 import { done, post, type Answer } from '../answer.ts';
 
-/** The moves of an EHR and of a party to and from the archival tier. */
+/** An EHR's return from the archival tier, and a party's moves to and from it. */
 export const answers: Answer[] = [
-    post('extensions/v1/admin/archive/ehrs', done),
     post('extensions/v1/admin/archive/ehrs/restore', done),
     post('extensions/v1/admin/archive/parties', done),
     post('extensions/v1/admin/archive/parties/restore', done),

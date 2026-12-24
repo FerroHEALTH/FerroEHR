@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A record's export as an EHR Extract, and the move of a record or a party
-//! to and from the CDR's archival tier.
+//! A record's export as an EHR Extract and its return from the CDR's archival
+//! tier, and the move of a party to and from it.
 //!
 //! The export serves the patient's right to a copy and to portability (GDPR
 //! Art. 15(3) and Art. 20; EHDS Regulation (EU) 2025/327 Art. 3).
@@ -14,7 +14,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::cdr::archive::{Move, Moved};
+use crate::cdr::archive::{Move, TierMove};
 use crate::cdr::{Cdr, Credential, Failure};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::user::Signed;
@@ -40,7 +40,7 @@ impl std::fmt::Debug for Extract {
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/patients/{ehr_id}/extract", extract);
-    route.post("/patients/{ehr_id}/archive", archive);
+    route.post("/patients/{ehr_id}/restore", restore);
     route.post("/parties/{uid}/archive", archive_party);
 }
 
@@ -67,7 +67,7 @@ pub async fn extract(
     })
 }
 
-/// Which way a record or a party moves, as its confirmation posts it.
+/// Which way a party moves, as its confirmation posts it.
 #[laravel::input]
 #[validate(anyone)]
 #[derive(Debug)]
@@ -77,25 +77,20 @@ pub struct MoveInput {
     way: Move,
 }
 
-/// `POST /patients/{ehr_id}/archive`: moves the record to the CDR's archival
-/// tier, where reads still serve it and AQL no longer finds it, or back to
-/// its primary tier, and goes back to the record.
+/// `POST /patients/{ehr_id}/restore`: brings the record back from the CDR's
+/// archival tier, so AQL finds it again, and goes back to the record.
 ///
 /// # Errors
 /// Fails validation with `cdr`, the failure's code, when the CDR refuses or
 /// fails the move.
-pub async fn archive(
+pub async fn restore(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
-    Valid(MoveInput { way }): Valid<MoveInput>,
 ) -> laravel::Result<Redirect> {
-    let notice = match way {
-        Move::Archive => "ehrArchived",
-        Move::Restore => "ehrRestored",
-    };
     let back = format!("/patients/{ehr_id}");
-    moved(&cdr, &credential, Moved::Ehr([ehr_id]), way, (back, notice)).await
+    let step = TierMove::RestoreEhr(ehr_id);
+    moved(&cdr, &credential, step, (back, "ehrRestored")).await
 }
 
 /// `POST /parties/{uid}/archive`: moves the party to the CDR's archival tier
@@ -115,18 +110,17 @@ pub async fn archive_party(
         Move::Restore => "partyRestored",
     };
     let back = format!("/parties/{uid}");
-    moved(&cdr, &credential, Moved::Party([uid]), way, (back, notice)).await
+    moved(&cdr, &credential, TierMove::Party(uid, way), (back, notice)).await
 }
 
-/// Moves `what` by `way`, then goes to the page `back` with its notice.
+/// Makes `step`, then goes to the page `back` with its notice.
 async fn moved(
     cdr: &Cdr,
     credential: &Credential,
-    what: Moved,
-    way: Move,
+    step: TierMove,
     (back, notice): (String, &'static str),
 ) -> laravel::Result<Redirect> {
-    match cdr.move_tier(credential, what, way).await {
+    match cdr.move_tier(credential, step).await {
         Ok(()) => Ok(Redirect::to(back).with(NOTICE, notice)),
         Err(error) => {
             let failure = error.failure();

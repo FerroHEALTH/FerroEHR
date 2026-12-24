@@ -122,21 +122,19 @@ export function RecordHeader({
     const [deleting, setDeleting] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [exportFailure, setExportFailure] = useState<Failure | null>(null);
-    const [moving, setMoving] = useState<'archive' | 'restore' | null>(null);
-    const move = () => {
-        if (!moving) return;
+    const [restoring, setRestoring] = useState(false);
+    const restore = () =>
         router.post(
-            recordHref(ehrId, 'archive'),
-            { way: moving },
+            recordHref(ehrId, 'restore'),
+            {},
             {
                 onStart: () => setProcessing(true),
                 onFinish: () => {
                     setProcessing(false);
-                    setMoving(null);
+                    setRestoring(false);
                 },
             },
         );
-    };
     const save = () => {
         setExportFailure(null);
         void saveExtract(ehrId).then(setExportFailure);
@@ -199,8 +197,7 @@ export function RecordHeader({
                         onSelect: () => router.post(recordHref(ehrId, 'launch'), { app: app.clientId }),
                     })),
                     { id: 'export', label: t.export, onSelect: save },
-                    { id: 'archive', label: t.archive, onSelect: () => setMoving('archive') },
-                    { id: 'restore', label: t.restore, onSelect: () => setMoving('restore') },
+                    { id: 'restore', label: t.restore, onSelect: () => setRestoring(true) },
                     { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
                 ]}
             >
@@ -230,12 +227,12 @@ export function RecordHeader({
                 <p className="text-muted-foreground text-sm">{t.deleteRole}</p>
             </ConfirmDialog>
             <ConfirmDialog
-                open={moving !== null}
-                onOpenChange={(open) => !open && setMoving(null)}
-                title={moving === 'restore' ? t.restoreTitle : t.archiveTitle}
-                description={moving === 'restore' ? t.restoreLine : t.archiveLine}
-                confirmLabel={moving === 'restore' ? t.restoreConfirm : t.archiveConfirm}
-                onConfirm={move}
+                open={restoring}
+                onOpenChange={setRestoring}
+                title={t.restoreTitle}
+                description={t.restoreLine}
+                confirmLabel={t.restoreConfirm}
+                onConfirm={restore}
                 processing={processing}
             >
                 <p className="text-muted-foreground text-sm">{t.moveRole}</p>

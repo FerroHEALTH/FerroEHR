@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A record's export as an EHR Extract, and the move of a record or a party
-//! to and from the CDR's archival tier.
+//! A record's export as an EHR Extract and its return from the CDR's archival
+//! tier, and the move of a party to and from it.
 
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use wiremock::matchers::{body_string, header, method, path};
@@ -10,7 +10,7 @@ use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer};
 
-/// The EHR every case reads.
+/// The EHR every case names.
 const EHR: &str = "7d44b88c-4199-4bad-97dc-d78268e01398";
 
 /// The invented party every case moves.
@@ -59,66 +59,59 @@ async fn an_export_the_cdr_refuses_answers_its_status() {
     answer.assert_json_path("failure.kind", "refused");
 }
 
+/// Every clinical list of an archived record would say that it holds nothing
+/// (#8224), so the viewer has no way to archive one.
 #[tokio::test]
-async fn an_archive_moves_the_ehr_and_goes_back_to_it() {
+async fn no_address_of_the_viewer_archives_a_record() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("POST"))
         .and(path("/ferroehr/rest/extensions/v1/admin/archive/ehrs"))
-        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-        .and(body_string(format!(r#"{{"ehr_ids":["{EHR}"]}}"#)))
         .respond_with(ResponseTemplate::new(204))
-        .expect(1)
+        .expect(0)
         .mount(&viewer.cdr)
         .await;
-    viewer
+    let answer = viewer
         .app
         .post(format!("/patients/{EHR}/archive"))
-        .header("referer", format!("http://localhost/patients/{EHR}"))
         .form([("way", "archive")])
         .cookie(SESSION_COOKIE, &session)
-        .await
-        .assert_redirect_to(format!("/patients/{EHR}"));
+        .await;
+    assert_eq!(answer.status(), http::StatusCode::NOT_FOUND);
 }
 
-#[tokio::test]
-async fn a_restore_brings_the_ehr_back() {
+/// Asks for the record back, which the CDR answers with `status`.
+async fn restore(status: u16) -> TestResponse {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("POST"))
         .and(path(
             "/ferroehr/rest/extensions/v1/admin/archive/ehrs/restore",
         ))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
         .and(body_string(format!(r#"{{"ehr_ids":["{EHR}"]}}"#)))
-        .respond_with(ResponseTemplate::new(204))
+        .respond_with(ResponseTemplate::new(status))
         .expect(1)
         .mount(&viewer.cdr)
         .await;
     viewer
         .app
-        .post(format!("/patients/{EHR}/archive"))
+        .post(format!("/patients/{EHR}/restore"))
         .header("referer", format!("http://localhost/patients/{EHR}"))
-        .form([("way", "restore")])
         .cookie(SESSION_COOKIE, &session)
+        .await
+}
+
+#[tokio::test]
+async fn a_restore_brings_the_ehr_back() {
+    restore(204)
         .await
         .assert_redirect_to(format!("/patients/{EHR}"));
 }
 
 #[tokio::test]
-async fn an_archive_the_cdr_refuses_comes_back_with_its_status() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/archive/ehrs"))
-        .respond_with(ResponseTemplate::new(403))
-        .mount(&viewer.cdr)
-        .await;
-    viewer
-        .app
-        .post(format!("/patients/{EHR}/archive"))
-        .header("referer", format!("http://localhost/patients/{EHR}"))
-        .form([("way", "archive")])
-        .cookie(SESSION_COOKIE, &session)
+async fn a_restore_the_cdr_refuses_comes_back_with_its_status() {
+    restore(403)
         .await
         .assert_invalid_messages(&[("cdr", "forbidden:403")]);
 }
@@ -145,8 +138,8 @@ async fn a_move_with_no_way_is_refused_before_the_cdr() {
         .await;
     viewer
         .app
-        .post(format!("/patients/{EHR}/archive"))
-        .header("referer", format!("http://localhost/patients/{EHR}"))
+        .post(format!("/parties/{PARTY}/archive"))
+        .header("referer", format!("http://localhost/parties/{PARTY}"))
         .form([("way", "elsewhere")])
         .cookie(SESSION_COOKIE, &session)
         .await

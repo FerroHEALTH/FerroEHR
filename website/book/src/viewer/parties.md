@@ -87,7 +87,8 @@ CDR's status when it refuses.
 
 - **Archive…** moves the party to the CDR's archival storage
   (`POST /admin/archive/parties`). Its page still opens, and AQL no longer
-  finds it, so it leaves the list. Its relationships stay where they are.
+  finds it, so it leaves every list and search. A patient whose person is
+  archived is no longer found by name or date of birth. Its relationships stay where they are.
 - **Restore from archive…** brings it back
   (`POST /admin/archive/parties/restore`). The CDR does not say whether a
   party is archived, so the menu offers both. To restore a party you no
