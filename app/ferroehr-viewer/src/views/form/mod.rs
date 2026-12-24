@@ -16,6 +16,7 @@ mod event;
 pub(crate) mod kinds;
 mod moment;
 pub(crate) mod number;
+pub mod precision;
 pub mod refusal;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,6 +32,7 @@ use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::preferences::Locale;
 use crate::views::form::duration::{duration_components, duration_text};
 use crate::views::form::kinds::{Shared, taken};
+use crate::views::form::precision::Precision;
 use crate::views::form::refusal::{Refusal, Unwritten};
 
 /// The numeric bounds a value keeps to, either end open.
@@ -70,6 +72,9 @@ pub struct Choice {
     /// The bounds of a magnitude in this unit, for a unit list.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bounds: Option<Bounds>,
+    /// The decimals the template takes in this unit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub precision: Option<Precision>,
 }
 
 /// One input of a field: what it writes and under which key.
@@ -88,6 +93,9 @@ pub struct Input {
     /// The bounds of a number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bounds: Option<Bounds>,
+    /// The decimals the template takes of a number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub precision: Option<Precision>,
 }
 
 /// The FLAT suffix the value of a Web Template input is written under.
@@ -121,8 +129,20 @@ impl Input {
                             .as_ref()
                             .and_then(|validation| validation.range.as_ref()),
                     ),
+                    precision: Precision::of(
+                        choice
+                            .validation
+                            .as_ref()
+                            .and_then(|validation| validation.precision.as_ref()),
+                    ),
                 })
                 .collect(),
+            precision: Precision::of(
+                input
+                    .validation
+                    .as_ref()
+                    .and_then(|validation| validation.precision.as_ref()),
+            ),
             bounds: Bounds::of(
                 input
                     .validation
@@ -369,6 +389,7 @@ fn proportion_type(field: &FormField<'_>) -> Option<Input> {
             value: code.to_string(),
             label: kind.to_owned(),
             bounds: None,
+            precision: None,
         })
         .collect();
     (field.node.rm_type == "DV_PROPORTION").then(|| Input {
@@ -377,6 +398,7 @@ fn proportion_type(field: &FormField<'_>) -> Option<Input> {
         kind: WebTemplateInputType::Integer,
         choices,
         bounds: None,
+        precision: None,
     })
 }
 
@@ -443,7 +465,7 @@ impl Field {
     /// that has mappings under `|value`.
     pub(crate) fn held(&self, input: &Input, document: &FlatDocument) -> Option<String> {
         if let Some(value) = document.get(&input.key) {
-            return Some(text_of(value));
+            return Some(self.stated_text(input, value, document));
         }
         match (self.rm_type.as_str(), input.suffix.as_deref()) {
             ("DV_ORDINAL" | "DV_SCALE", None) => {
@@ -495,7 +517,8 @@ impl Field {
     /// its `|code`, where the Web Template's input has no suffix.
     ///
     /// # Errors
-    /// Returns [`Unwritten::Value`] for a value its input refuses.
+    /// Returns [`Unwritten::Value`] for a value its input refuses, and for a
+    /// number of more decimals than the template takes.
     pub(crate) fn write(
         &self,
         values: &BTreeMap<String, Option<String>>,
@@ -538,6 +561,9 @@ impl Field {
                 self.key.clone(),
                 FlatValue::Text(duration_text(&components)),
             );
+        }
+        if let Some(precision) = self.stated(values)? {
+            document.insert(self.precision_key(), FlatValue::Integer(precision));
         }
         if let Some(status) = self.status.as_ref().filter(|_| written)
             && let Some(text) = given(values.get(&status.key))

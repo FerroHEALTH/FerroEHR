@@ -381,6 +381,11 @@ fields you change put into it:
 - A decimal number is shown and typed the way your language writes it: `38.4` in
   English, `38,4` in Dutch. A mark of thousands, or the decimal mark of the
   other language, is refused.
+- A number is stored with the decimals you type, as its precision: `5.0` states one
+  and shows as `5.0` again. A whole number states none, unless the template takes
+  whole numbers alone. More decimals than the template takes are refused. With
+  fewer than it expects the form says so and stores no precision, and it never adds
+  a zero. A new composition and a contribution do the same.
 - A value the form cannot carry is shown without a control, with the reason.
   That holds for multimedia, an interval, a duration with a fraction or below
   zero, a value outside the template's list, and an ordinal or a scale whose

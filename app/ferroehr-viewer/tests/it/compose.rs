@@ -31,6 +31,9 @@ const CREATED: &str = "8c1e5a37-2d4f-4b6a-9e0c-1f2a3b4c5d6e::example.cdr::1";
 pub(crate) const TEMPERATURE: &str =
     "vital_signs2/body_temperature/any_event:0/temperature|magnitude";
 
+/// The key the decimals of the temperature are written under.
+const PRECISION: &str = "vital_signs2/body_temperature/any_event:0/temperature|precision";
+
 /// The temperature's unit, as the form names it.
 pub(crate) const UNIT: &str = "vital_signs2/body_temperature/any_event:0/temperature|units";
 
@@ -218,6 +221,7 @@ async fn a_commit_posts_the_flat_document_with_its_template_and_opens_it() {
     serve_form(&viewer).await;
     let mut expected = context();
     expected.insert(String::from(TEMPERATURE), FlatValue::Decimal(37.5));
+    expected.insert(String::from(PRECISION), FlatValue::Integer(1));
     expected.insert(String::from(UNIT), FlatValue::Text(String::from("Cel")));
     Mock::given(method("POST"))
         .and(path(format!(
@@ -286,6 +290,7 @@ async fn a_professional_composes_as_the_person_the_cdr_knows() {
         expected.insert(key, FlatValue::Text(text.to_owned()));
     }
     expected.insert(String::from(TEMPERATURE), FlatValue::Decimal(37.5));
+    expected.insert(String::from(PRECISION), FlatValue::Integer(1));
     expected.insert(String::from(UNIT), FlatValue::Text(String::from("Cel")));
     Mock::given(method("POST"))
         .and(path(format!(
@@ -409,6 +414,7 @@ async fn a_dutch_commit_writes_a_decimal_comma_as_a_number() {
     serve_form(&viewer).await;
     let mut expected = context();
     expected.insert(String::from(TEMPERATURE), FlatValue::Decimal(37.5));
+    expected.insert(String::from(PRECISION), FlatValue::Integer(1));
     expected.insert(String::from(UNIT), FlatValue::Text(String::from("Cel")));
     Mock::given(method("POST"))
         .and(path(format!(

@@ -25,6 +25,7 @@ use anyhow::{Context as _, Result, ensure};
 use app::cdr::compose::{FlatDocument, FlatValue};
 use app::preferences::Locale;
 use app::views::edited::{EditedComposition, Unsaved};
+use app::views::form::precision::Precision;
 use app::views::form::refusal::{Refusal, Unwritten};
 use app::views::form::{Field, Form, Input, LockReason, Locked};
 use openehr_its::json::{from_canonical_value, to_canonical_value};
@@ -34,7 +35,9 @@ use openehr_sdt::flat::convert::{rm_from_flat, rm_to_flat};
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::form::form_fields;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
-use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateInputType, WebTemplateNode};
+use openehr_sdt::flat::webtemplate::model::{
+    WebTemplate, WebTemplateInputType, WebTemplateNode, WebTemplateRange,
+};
 use openehr_sdt::rm_instance::{ValidationKind, validate_composition_typed};
 use serde_json::{Value, json};
 
@@ -84,6 +87,15 @@ fn fields(edited: &EditedComposition) -> impl Iterator<Item = &Field> {
     edited.form().groups.iter().flat_map(|group| &group.fields)
 }
 
+/// Whether the template takes whole numbers alone in `field`, in one unit at
+/// least.
+fn takes_whole(field: &Field) -> bool {
+    let whole = |precision: Option<Precision>| precision.is_some_and(|taken| taken.max == Some(0));
+    field.inputs.iter().any(|input| {
+        whole(input.precision) || input.choices.iter().any(|choice| whole(choice.precision))
+    })
+}
+
 /// A text for `input` other than the one it holds, `None` when its list has
 /// no other.
 fn another(field: &Field, input: &Input, held: Option<&str>) -> Option<String> {
@@ -94,6 +106,9 @@ fn another(field: &Field, input: &Input, held: Option<&str>) -> Option<String> {
     let texts = match input.kind {
         WebTemplateInputType::Boolean => ["true", "false"],
         WebTemplateInputType::Integer | WebTemplateInputType::Count => ["7", "8"],
+        WebTemplateInputType::Decimal | WebTemplateInputType::Quantity if takes_whole(field) => {
+            ["7", "8"]
+        }
         WebTemplateInputType::Decimal | WebTemplateInputType::Quantity => ["7.5", "8.5"],
         WebTemplateInputType::Date => ["2020-02-03", "2020-02-04"],
         WebTemplateInputType::Time => ["10:11:12", "10:11:13"],
@@ -264,9 +279,14 @@ fn refill(
     if let Some(status) = &field.status {
         values.remove(&status.key);
     }
-    let next = again
-        .next(&values, wt)
-        .context("cleared, and it takes no value again")?;
+    let next = match again.next(&values, wt) {
+        // The version holds more decimals than its template takes, and nobody types those.
+        Err(Unsaved::Form(Unwritten::Value {
+            refusal: Refusal::Precision,
+            ..
+        })) => return Ok(()),
+        next => next.context("cleared, and it takes no value again")?,
+    };
     let filled = EditedComposition::open(&next, wt, NOW, Locale::En)?.filled();
     for input in &field.inputs {
         ensure!(
@@ -475,7 +495,9 @@ fn a_small_number_is_shown_whole_and_stays_with_its_precision() -> Result<()> {
         (0.0004, 4, "0.0004"),
         (0.000_000_1, 7, "0.0000001"),
         (1.234_567_89, -1, "1.23456789"),
-        (5.0, 1, "5"),
+        (5.0, 1, "5.0"),
+        (7.5, 2, "7.50"),
+        (96.0, 0, "96"),
     ] {
         let (stored, wt) = with_first_element("/quantity_open.opt", |element| {
             element["value"] = json!({
@@ -739,6 +761,96 @@ fn a_stored_status_is_an_input_and_a_changed_value_keeps_only_what_the_form_says
     values.insert(status, None);
     let element = first_element(&to_canonical_value(&edited.next(&values, &wt)?))?;
     assert!(element["value"].get("magnitude_status").is_none());
+    Ok(())
+}
+
+/// The precision of a quantity typed as `text`, over one stored with `stored`
+/// as its precision, in the unit whose template takes `taken` decimals;
+/// `None` for a typed text the field refuses for its decimals.
+fn precision_of(
+    text: &str,
+    stored: Option<i64>,
+    taken: Option<(i64, i64)>,
+) -> Result<Option<Value>> {
+    let (stored, mut wt) = with_first_element("/quantity_open.opt", |element| {
+        element["value"] = json!({"_type": "DV_QUANTITY", "magnitude": 5.0, "units": "mm[Hg]"});
+        if let Some(stored) = stored {
+            element["value"]["precision"] = json!(stored);
+        }
+    })?;
+    if let Some((min, max)) = taken {
+        take_decimals(&mut wt.tree, min, max);
+    }
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
+    let field = fields(&edited)
+        .find(|field| field.rm_type == "DV_QUANTITY")
+        .context("the quantity")?;
+    let mut values = untouched(&edited);
+    let key = format!("{}|magnitude", field.key);
+    values.insert(key.clone(), Some(text.to_owned()));
+    match edited.next(&values, &wt) {
+        Ok(next) => {
+            let element = first_element(&to_canonical_value(&next))?;
+            Ok(Some(element["value"]["precision"].clone()))
+        }
+        Err(Unsaved::Form(Unwritten::Value {
+            key: at,
+            refusal: Refusal::Precision,
+        })) => {
+            assert_eq!(at, key, "the number itself is refused");
+            Ok(None)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Makes every quantity below `node` take `min` to `max` decimals.
+fn take_decimals(node: &mut WebTemplateNode, min: i64, max: i64) {
+    for input in &mut node.inputs {
+        if input.suffix.as_deref() == Some("magnitude") {
+            let validation = input.validation.get_or_insert_default();
+            validation.precision = Some(WebTemplateRange {
+                min_op: Some(String::from(">=")),
+                min: Some(json!(min)),
+                max_op: Some(String::from("<=")),
+                max: Some(json!(max)),
+            });
+        }
+    }
+    for child in &mut node.children {
+        take_decimals(child, min, max);
+    }
+}
+
+/// RM 1.2.0 `DV_QUANTITY.precision`: the number of decimals a value is
+/// expressed in, 0 for a whole number.
+#[test]
+fn a_typed_number_is_stored_with_the_decimals_it_states() -> Result<()> {
+    let none = Some(Value::Null);
+    for (text, taken, precision) in [
+        ("6.0", None, Some(json!(1))),
+        ("7.50", None, Some(json!(2))),
+        ("6", None, none.clone()),
+        ("6", Some((0, 0)), Some(json!(0))),
+        ("6.5", Some((0, 0)), None),
+        ("6.50", Some((0, 1)), None),
+        ("6.5", Some((0, 1)), Some(json!(1))),
+        ("6", Some((0, 1)), none.clone()),
+        ("6.5", Some((6, 6)), none),
+        ("6.50", Some((-1, -1)), Some(json!(2))),
+    ] {
+        let given = precision_of(text, None, taken)?;
+        assert_eq!(given, precision, "{text} under {taken:?}");
+    }
+    Ok(())
+}
+
+/// A changed number states its own decimals, and those of the old one go.
+#[test]
+fn a_changed_number_does_not_keep_the_old_precision() -> Result<()> {
+    assert_eq!(precision_of("5.25", Some(1), None)?, Some(json!(2)));
+    assert_eq!(precision_of("5", Some(1), None)?, Some(Value::Null));
+    assert_eq!(precision_of("5.0", Some(1), None)?, Some(json!(1)));
     Ok(())
 }
 

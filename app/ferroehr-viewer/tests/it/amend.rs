@@ -82,11 +82,11 @@ fn stored_with(place: &str, change: impl Fn(&mut Value)) -> Value {
     composition
 }
 
-/// [`stored`] with the temperature corrected to 37.9 Cel, which takes the
-/// normal status of the old value with it.
+/// [`stored`] with the temperature corrected to 37.9 Cel, stated in one
+/// decimal, which takes the normal status of the old value with it.
 pub(crate) fn corrected() -> Value {
     stored_with(TEMPERATURE_VALUE, |value| {
-        *value = json!({"_type": "DV_QUANTITY", "magnitude": 37.9, "units": "Cel"});
+        *value = json!({"_type": "DV_QUANTITY", "magnitude": 37.9, "precision": 1, "units": "Cel"});
     })
 }
 

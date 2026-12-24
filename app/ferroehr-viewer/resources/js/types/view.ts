@@ -294,6 +294,9 @@ export type EditedVersion = LifecycleStates & {
 /** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */
 export type Bounds = { min: number | null; max: number | null };
 
+/** The decimals a template takes of a number, either end open (`views::form::precision::Precision`). */
+export type Precision = { min: number | null; max: number | null };
+
 /** The kind of an input's value (Simplified Formats `master04`, "Web Template Metadata"). */
 export type InputKind =
     | 'TEXT'
@@ -314,8 +317,9 @@ export type FormInput = {
     key: string;
     suffix: string | null;
     kind: InputKind;
-    choices: { value: string; label: string; bounds?: Bounds }[];
+    choices: { value: string; label: string; bounds?: Bounds; precision?: Precision }[];
     bounds?: Bounds;
+    precision?: Precision;
 };
 
 /** One field of a form (`views::form::Field`). */

@@ -20,6 +20,9 @@ pub enum Refusal {
     /// A decimal input's value that is no finite number.
     #[error("not a number")]
     Decimal,
+    /// A number of more decimals than the template takes.
+    #[error("more decimals than the template takes")]
+    Precision,
     /// A text that is no ISO 8601 date.
     #[error("not a date")]
     Date,
@@ -50,6 +53,7 @@ impl Refusal {
             Self::Boolean => "boolean",
             Self::Integer => "integer",
             Self::Decimal => "decimal",
+            Self::Precision => "precision",
             Self::Date => "date",
             Self::Time => "time",
             Self::DateTime => "dateTime",

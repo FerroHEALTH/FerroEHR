@@ -5,7 +5,7 @@ import type { CareEvent } from '@/components/EventFields';
 import type { StatusChange } from '@/components/StatusFields';
 
 import { instant } from './minute';
-import { postedValues, type Values } from './form';
+import { postedValues, statedPrecision, type Values } from './form';
 import type { EditedVersion, EhrStatusView, FormInput, LifecycleStates, Part, TemplateForm } from '@/types/view';
 
 /** A change staged in the browser until its contribution is committed; `id` holds while the list changes. */
@@ -134,10 +134,14 @@ export function flatLines(form: TemplateForm, values: Values, mark: string): Fla
                 const texts = new Map(given.map(({ input, text }) => [input.suffix, text]));
                 return [{ key: field.key, json: JSON.stringify(durationText(texts)) }];
             }
+            const precision = statedPrecision(field, posted, mark);
             const isCoded = field.rmType === 'DV_ORDINAL' || field.rmType === 'DV_SCALE';
-            return given.map(({ input, text }) => ({
-                key: isCoded && input.suffix === null ? `${field.key}|code` : input.key,
-                json: jsonOf(input, text, mark),
-            }));
+            return [
+                ...given.map(({ input, text }) => ({
+                    key: isCoded && input.suffix === null ? `${field.key}|code` : input.key,
+                    json: jsonOf(input, text, mark),
+                })),
+                ...(precision === null ? [] : [{ key: `${field.key}|precision`, json: String(precision) }]),
+            ];
         });
 }

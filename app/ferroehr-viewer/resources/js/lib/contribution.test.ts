@@ -75,7 +75,7 @@ describe('the FLAT lines of a composition', () => {
 
     it('hold a number as it is sent, in every language', () => {
         const kilos = (text: string) => ({ 't/weight|magnitude': text, 't/weight|units': 'kg' });
-        const sent = ['t/weight|magnitude: 71.5', 't/weight|units: "kg"'];
+        const sent = ['t/weight|magnitude: 71.5', 't/weight|units: "kg"', 't/weight|precision: 1'];
         expect(lines([weight], kilos('71,5'), 'nl')).toEqual(sent);
         expect(lines([weight], kilos('71.5'), 'en')).toEqual(sent);
     });

@@ -1927,6 +1927,11 @@ h_stored_state() {
     | select(.archetype_node_id == "at0004") | .value.magnitude + 0][0])"' <<<"$H_BODY" 2>/dev/null
 }
 
+# The precision of each quantity of the composition h_call read, by its unit.
+h_precisions() {
+  jq -r '[.. | objects | select(._type == "DV_QUANTITY") | "\(.units) \(.precision)"] | join(", ")' <<<"$H_BODY" 2>/dev/null
+}
+
 # The composition form of the viewer (#8234): a corrected draft stays a draft
 # until somebody completes it (RM 1.2.0 common, Version Lifecycle; ITS-REST
 # 1.1.0 overview, openehr-version). A new composition holds the care setting a
@@ -1934,8 +1939,8 @@ h_stored_state() {
 # there is not the one in their token (#8238). The viewer asks for the scopes the
 # FerroSMART overlay gives it.
 hospital_viewer_form() {
-  probe "P-HOSP-VIEWER-FORM" "$PROBE_WORKING" "server" "#8234 #8238" \
-    "a draft corrected in the viewer stays a draft until it is completed there, and a new composition names the PERSON who wrote it"
+  probe "P-HOSP-VIEWER-FORM" "$PROBE_WORKING" "server" "#8234 #8238 #8179" \
+    "a draft corrected in the viewer stays a draft until it is completed there, and a new composition names the PERSON who wrote it and the decimals they typed"
   local ehr draft uid
   ehr="$(hv ehr_objecting)"
   h_call 1 admin POST /definition/template/adl1.4 @corpus/templates/ckm/vital-signs.opt "" application/xml
@@ -1963,14 +1968,26 @@ hospital_viewer_form() {
   h_viewer_whole Record/NewComposition "the form of a new composition"
   assert_eq "Dr. Carla Smit" "$(h_viewer_prop .props.composer.value)" "the composer the form names"
   jq -nc '{template: "Vital signs", start: "2026-01-05T09:00:00Z", setting: "228", values: {
-    "vital_signs2/body_temperature/any_event:0/temperature|magnitude": "37.5",
-    "vital_signs2/body_temperature/any_event:0/temperature|units": "Cel"}}' > "$HS_JAR.form"
+    "vital_signs2/body_temperature/any_event:0/temperature|magnitude": "37.0",
+    "vital_signs2/body_temperature/any_event:0/temperature|units": "Cel",
+    "vital_signs2/pulse_heart_beat/any_event:0/rate|magnitude": "72",
+    "vital_signs2/pulse_heart_beat/any_event:0/rate|units": "/min"}}' > "$HS_JAR.form"
   h_viewer_send "/patients/$ehr/compositions/new" -H 'Content-Type: application/json' --data-binary "@$HS_JAR.form"
   uid="${H_TO##*/}"
   assert_eq "302 yes" "$H_CODE $([[ "$uid" == *::*::1 ]] && echo yes || echo no)" "the viewer commits a new composition"
   h_call 1 p:carla GET "/ehr/$ehr/composition/$uid" "" TREAT
   assert_eq "200 228 Dr. Carla Smit $(hv person_carla)" "$H_CODE $(jq -r '"\(.context.setting.defining_code.code_string) \(.composer.name) \(.composer.external_ref.id.value)"' <<<"$H_BODY" 2>/dev/null)" \
     "the composition holds the setting picked and the PERSON as its composer"
+  # RM 1.2.0 DV_QUANTITY.precision: the template takes one decimal of a
+  # temperature and none of a pulse (#8179).
+  assert_eq "Cel 1, /min 0" "$(h_precisions)" "each number is stored with the decimals typed"
+  h_viewer_amend "$ehr" "$uid" 532 38.25
+  assert_eq no "$([[ "$H_TO" == *::2 ]] && echo yes || echo no)" "the viewer refuses more decimals than the template takes"
+  h_viewer_amend "$ehr" "$uid" 532 38
+  uid="${uid%::*}::2"
+  assert_eq "302 /patients/$ehr/compositions/$uid" "$H_CODE $H_TO" "the viewer saves a number of fewer decimals"
+  h_call 1 p:carla GET "/ehr/$ehr/composition/$uid" "" TREAT
+  assert_eq "Cel null, /min 0" "$(h_precisions)" "a number of fewer decimals states no precision"
   echo "      the draft stayed 553 through a correction and is 532 once completed; the new composition names the PERSON"
   h_viewer_leave
   probe_done

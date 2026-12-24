@@ -195,12 +195,26 @@ test('a cleared value says what goes and what stays', async ({ page }) => {
     );
     // The pulse has the first of two rates on the page.
     await page.getByRole('textbox', { name: /^Rate/ }).first().fill('');
-    await expect(
-        page.getByText('Will be saved without this value. Pulse itself stays. Also goes: precision.'),
-    ).toBeVisible();
+    await expect(page.getByText('Will be saved without this value. Pulse itself stays.')).toBeVisible();
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('');
     await expect(page.getByText('This value is required, so it cannot be left empty.')).toBeVisible();
     await capture(page, 'composition-edit-cleared');
+});
+
+test('a number keeps the decimals it is typed with, as far as the template takes them', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2/edit',
+    );
+    const temperature = page.getByRole('textbox', { name: /^Temperature/ });
+    await temperature.fill('37');
+    await expect(page.getByText(/^The template expects 1 decimal/)).toBeVisible();
+    await temperature.fill('37.25');
+    await expect(page.getByText(/^The template expects 1 decimal/)).toBeHidden();
+    await page.getByRole('textbox', { name: 'Reason for the change' }).fill('Read the thermometer again');
+    await page.getByRole('button', { name: 'Save version 3' }).click();
+    await expect(page.getByText('The template takes at most 1 decimal.')).toBeVisible();
+    await expect(temperature).toHaveValue('37.25');
+    await capture(page, 'composition-edit-decimals');
 });
 
 test('a newer version keeps the edited input', async ({ page }) => {

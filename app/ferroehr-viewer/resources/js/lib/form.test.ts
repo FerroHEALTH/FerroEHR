@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import type { FormField, FormInput, TemplateForm } from '@/types/view';
 
-import { controlType, postedValues, startingSetting, startingValues } from './form';
+import { controlType, postedValues, startingSetting, startingValues, statedPrecision } from './form';
 
 const input = (key: string, suffix: string | null, choices: string[] = []): FormInput => ({
     key,
@@ -37,6 +37,32 @@ describe('the care setting of a new composition', () => {
         expect(startingSetting(form(weight))).toBe('');
         expect(startingSetting({ ...form(weight), settings: ['228'] })).toBe('228');
         expect(startingSetting({ ...form(weight), settings: [] })).toBe('');
+    });
+});
+
+describe('the decimals of a typed number', () => {
+    const taking = (min: number | null, max: number | null): FormField => ({
+        ...weight,
+        inputs: [
+            input('w|magnitude', 'magnitude'),
+            { ...input('w|units', 'units'), choices: [{ value: 'kg', label: 'kg', precision: { min, max } }] },
+        ],
+    });
+    const stated = (field: FormField, text: string, mark = '.') =>
+        statedPrecision(field, { 'w|magnitude': text, 'w|units': 'kg' }, mark);
+
+    it('are what the value is stored with', () => {
+        expect(stated(weight, '71.50')).toBe(2);
+        expect(stated(weight, '71,5', ',')).toBe(1);
+        expect(stated(weight, '71')).toBeNull();
+        expect(stated(weight, '')).toBeNull();
+    });
+
+    it('keep to the template: a whole number is one, and too few state nothing', () => {
+        expect(stated(taking(0, 0), '71')).toBe(0);
+        expect(stated(taking(6, 6), '71.5')).toBeNull();
+        expect(stated(taking(1, 2), '71.5')).toBe(1);
+        expect(stated(taking(0, 1), '71.55')).toBeNull();
     });
 });
 

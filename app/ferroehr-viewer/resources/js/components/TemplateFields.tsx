@@ -23,7 +23,17 @@ import {
 import { type ReactNode, useState } from 'react';
 
 import { useViewerMessages } from '@/lang';
-import { controlType, isEmpty, isMultiline, quantity, takenBy, type Values } from '@/lib/form';
+import { decimalMark } from '@/lib/contribution';
+import {
+    controlType,
+    isEmpty,
+    isMultiline,
+    quantity,
+    takenBy,
+    takenDecimals,
+    typedDecimals,
+    type Values,
+} from '@/lib/form';
 import { counted, fill } from '@/lib/format';
 import { magnitudeWriter } from '@/lib/magnitude';
 import type { Bounds, FormField, FormInput, TemplateForm } from '@/types/view';
@@ -42,6 +52,17 @@ function useBoundsLine(bounds: Bounds | undefined): string | undefined {
     if (bounds.min !== null) return fill(t.atLeast, { min: number(bounds.min) });
     if (bounds.max !== null) return fill(t.atMost, { max: number(bounds.max) });
     return undefined;
+}
+
+/** What the template asks of the decimals, once a number is typed with fewer. */
+function DecimalsLine({ field, values }: Readonly<{ field: FormField; values: Values }>) {
+    const t = useViewerMessages().composeForm;
+    const locale = useLocale();
+    const { number } = useFormat();
+    const least = takenDecimals(field, values)?.min ?? 0;
+    const typed = typedDecimals(field, values, decimalMark(locale));
+    if (typed === null || typed >= least) return null;
+    return <FieldDescription role="status">{counted(locale, least, t.fewerDecimals, number(least))}</FieldDescription>;
 }
 
 /** A select over `choices`, with "none" first so a value can be taken back. */
@@ -244,8 +265,13 @@ function TemplateField({
     const unitValue = pair ? (values[pair.unit.key] ?? '') : '';
     const chosenUnit = pair?.unit.choices.find((choice) => choice.value === unitValue);
     const boundsLine = useBoundsLine(pair ? (chosenUnit?.bounds ?? pair.magnitude.bounds) : field.inputs[0]?.bounds);
+    const locale = useLocale();
+    const { number } = useFormat();
+    const most = takenDecimals(field, values)?.max ?? 0;
     const errorOf = (input: FormInput) => {
         const code = errors[`values.${input.key}`];
+        if (code === 'precision')
+            return most === 0 ? t.wholeNumber : counted(locale, most, t.moreDecimals, number(most));
         return code ? (t.valueErrors[code] ?? code) : undefined;
     };
     // One run of text inside the label, whose parts would else wrap as blocks beside each other.
@@ -307,6 +333,7 @@ function TemplateField({
                     )}
                 </div>
                 {boundsLine ? <FieldDescription>{boundsLine}</FieldDescription> : null}
+                <DecimalsLine field={field} values={values} />
                 <GoesLine field={field} values={values} replaced={replaced} />
                 {error ? <FieldError>{error}</FieldError> : null}
             </Field>
@@ -342,7 +369,10 @@ function TemplateField({
                         />
                         {index === 0 && boundsLine ? <FieldDescription>{boundsLine}</FieldDescription> : null}
                         {index === field.inputs.length - 1 ? (
-                            <GoesLine field={field} values={values} replaced={replaced} />
+                            <>
+                                <DecimalsLine field={field} values={values} />
+                                <GoesLine field={field} values={values} replaced={replaced} />
+                            </>
                         ) : null}
                         {error ? <FieldError>{error}</FieldError> : null}
                     </Field>

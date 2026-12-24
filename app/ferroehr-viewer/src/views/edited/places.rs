@@ -209,6 +209,9 @@ impl<'v> Places<'v> {
         let reason = match unshown(&field.rm_type, value) {
             Ok(goes) => {
                 field.goes = goes;
+                if field.shows_precision(self.document) {
+                    field.goes.retain(|part| part != "precision");
+                }
                 field.unshown(self.document)
             }
             Err(reason) => Some(reason),
@@ -388,9 +391,11 @@ pub(super) fn status(key: &str) -> Input {
                 value: (*status).to_owned(),
                 label: (*status).to_owned(),
                 bounds: None,
+                precision: None,
             })
             .collect(),
         bounds: None,
+        precision: None,
     }
 }
 
