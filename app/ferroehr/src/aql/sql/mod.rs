@@ -57,6 +57,7 @@ mod select;
 mod served;
 pub mod shape;
 mod shared_walk;
+mod stored_time;
 mod stream;
 mod value;
 mod version_source;
@@ -592,7 +593,8 @@ impl<'a> Builder<'a> {
 /// no row (`NOT CONTAINS`), and [`SqlError`] for a planner-accepted construct
 /// the SQL generator does not render.
 pub fn build(ir: &QueryIr, params: &Params, ctx: &SqlCtx) -> Result<PreparedQuery, AqlError> {
-    let builder = Builder::new(ir, params, ctx);
+    let ir = stored_time::exact(ir, params);
+    let builder = Builder::new(&ir, params, ctx);
     Builder::lower(builder)
 }
 
@@ -608,7 +610,8 @@ pub(crate) fn build_executed(
     params: &Params,
     ctx: &SqlCtx,
 ) -> Result<PreparedQuery, AqlError> {
-    let mut builder = Builder::new(ir, params, ctx);
+    let ir = stored_time::exact(ir, params);
+    let mut builder = Builder::new(&ir, params, ctx);
     builder.references =
         cfg!(debug_assertions) && REFERENCE_CELLS.load(std::sync::atomic::Ordering::Relaxed);
     Builder::lower(builder)

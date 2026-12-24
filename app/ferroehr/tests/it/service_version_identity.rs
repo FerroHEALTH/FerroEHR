@@ -14,6 +14,7 @@ use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::types::ExportSpec;
 use ferroehr::service::ehr::object::EhrObject;
+use ferroehr::service::platform_service::PlatformService;
 use ferroehr::storage::version_repo::read;
 use openehr_its::rest::generated::common::UpdateItemTag;
 use serde_json::{Value, json};
@@ -21,7 +22,8 @@ use sqlx::PgPool;
 
 use crate::admin_fixture::{archive_dir, repository};
 use crate::fixtures::{
-    attestation_by, commit_audit, composition, create_ehr, first_version_uid, lifecycle, uv, vo_of,
+    attestation_by, commit_audit, composition, create_ehr, first_version_uid, folder, lifecycle,
+    uv, vo_of,
 };
 
 /// A system that created none of the versions below.
@@ -257,6 +259,69 @@ async fn of_two_versions_committed_at_once_the_later_in_the_tree_is_in_force() {
         .expect("the EHR_STATUS at the commit time")
         .body;
     assert_eq!(status["is_queryable"], json!(false), "{status}");
+}
+
+/// A read at a time less than a microsecond before a commit answers what was
+/// in force then, never the version committed after it: RM common
+/// `versioned_object` §Functions, `version_at_time` returns the version for
+/// the time asked for (#8305).
+#[tokio::test]
+async fn a_read_just_before_a_commit_answers_no_version_of_it() {
+    let (_db, pool, svc) = repository().await;
+    let ehr = create_ehr(&svc).await;
+    let (vo, at) = two_versions_in_one_contribution(&svc, &pool, ehr).await;
+    let committed: jiff::Timestamp = at.parse().expect("the commit time");
+    let beside = |nanos: i64| (committed + jiff::SignedDuration::from_nanos(nanos)).to_string();
+
+    let version = svc
+        .composition_version_at_time(ehr, vo, Some(beside(-400)))
+        .await
+        .expect("the version before the commit")
+        .body;
+    assert!(
+        version["uid"]["value"]
+            .as_str()
+            .is_some_and(|uid| uid.ends_with("::1")),
+        "{version}"
+    );
+    let status = svc
+        .ehr_object(ehr, EhrObject::Status, Some(beside(-400)))
+        .await
+        .expect("the EHR_STATUS before the commit")
+        .body;
+    assert_ne!(status["is_queryable"], json!(false), "{status}");
+
+    let within = async |from: Option<String>, to: Option<String>| {
+        svc.admin_list_contributions(PlatformService::Ehr, Some((from, to)))
+            .await
+            .expect("the CONTRIBUTIONs list")
+            .len()
+    };
+    assert_eq!(within(Some(at.clone()), Some(at.clone())).await, 1);
+    assert_eq!(within(Some(at.clone()), Some(beside(-400))).await, 0);
+    assert_eq!(within(Some(beside(400)), None).await, 0);
+
+    svc.create_directory(ehr, uv(&folder("root"), "249", None))
+        .await
+        .expect("the directory is created");
+    let created: jiff_sqlx::Timestamp = sqlx::query_scalar(
+        "SELECT max(committed_at) FROM version WHERE ehr_id = $1 AND kind = 'FOLDER'",
+    )
+    .bind(ehr)
+    .fetch_one(&pool)
+    .await
+    .expect("the commit time of the directory");
+    let created = created.to_jiff();
+    svc.get_directory_at_time(ehr, Some(created.to_string()), None)
+        .await
+        .expect("the directory at its commit time");
+    let before = created - jiff::SignedDuration::from_nanos(400);
+    assert!(
+        svc.get_directory_at_time(ehr, Some(before.to_string()), None)
+            .await
+            .is_err(),
+        "no directory was in force before it was committed"
+    );
 }
 
 #[tokio::test]

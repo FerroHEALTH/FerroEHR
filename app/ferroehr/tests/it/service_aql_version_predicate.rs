@@ -118,6 +118,57 @@ async fn each_operator_selects_the_versions_whose_commit_time_satisfies_it() {
     }
 }
 
+/// A time between two microseconds is after the version committed at the one
+/// and before every later version, whichever is nearer, in the `VERSION`
+/// predicate and in `WHERE`, as a parameter and as a literal (#8305).
+#[tokio::test]
+async fn a_time_finer_than_a_commit_time_compares_exactly() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let (ehr, versions) = three_versions(&svc).await;
+    let [(first, _), (second, at), (third, _)] = versions.as_slice() else {
+        panic!("three versions: {versions:?}");
+    };
+    let committed: jiff::Timestamp = at.parse().expect("a commit time");
+    let sorted = |picked: &[&String]| {
+        let mut all: Vec<String> = picked.iter().map(|s| (*s).clone()).collect();
+        all.sort();
+        all
+    };
+    for nanos in [400, 600] {
+        let finer = (committed + jiff::SignedDuration::from_nanos(nanos)).to_string();
+        for (op, expected) in [
+            (">", sorted(&[third])),
+            (">=", sorted(&[third])),
+            ("=", Vec::new()),
+            ("<", sorted(&[first, second])),
+            ("<=", sorted(&[first, second])),
+            ("!=", sorted(&[first, second, third])),
+        ] {
+            let predicate = format!(
+                "SELECT v/uid/value FROM EHR e \
+                 CONTAINS VERSION v[commit_audit/time_committed/value {op} $t] \
+                 CONTAINS COMPOSITION c"
+            );
+            let rows = run(&svc, &predicate, ehr, json!({ "t": finer })).await;
+            assert_eq!(uids(&rows), expected, "a predicate, {op} {finer}");
+            let condition = format!(
+                "SELECT v/uid/value FROM EHR e \
+                 CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c \
+                 WHERE v/commit_audit/time_committed/value {op} '{finer}'"
+            );
+            let rows = run(&svc, &condition, ehr, json!({})).await;
+            assert_eq!(uids(&rows), expected, "a condition, {op} {finer}");
+        }
+        let member = format!(
+            "SELECT v/uid/value FROM EHR e \
+             CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c \
+             WHERE v/commit_audit/time_committed/value matches {{'{finer}', '{at}'}}"
+        );
+        let rows = run(&svc, &member, ehr, json!({})).await;
+        assert_eq!(uids(&rows), sorted(&[second]), "a member, {finer}");
+    }
+}
+
 /// The whole `DV_DATE_TIME` compares like its `value` (QUERY master03 §Dates
 /// and Times compares `composition/context/start_time` with a date-time
 /// literal), here as a literal after every commit: no version is later.
