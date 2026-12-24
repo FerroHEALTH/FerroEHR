@@ -9,13 +9,21 @@ import { fill } from '@/lib/format';
 import type { Failure } from '@/types/view';
 
 /** A read of the CDR that failed, in words, with its status where the CDR answered one. */
-export function FailureNote({ failure }: Readonly<{ failure: Failure }>) {
+export function FailureNote({
+    failure,
+    explain,
+}: Readonly<{
+    failure: Failure;
+    /** What a status means on this page, by its number. */
+    explain?: Record<string, string>;
+}>) {
     const t = useViewerMessages().failure;
+    const status = failure.status === null ? undefined : fill(t.status ?? '', { status: failure.status });
     return (
         <ErrorState
             status={failure.status ?? undefined}
             title={t[failure.kind] ?? ''}
-            description={failure.status === null ? undefined : fill(t.status ?? '', { status: failure.status })}
+            description={explain?.[String(failure.status)] ?? status}
             onRetry={() => router.reload()}
         />
     );
