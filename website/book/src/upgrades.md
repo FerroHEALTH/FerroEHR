@@ -55,11 +55,15 @@ How to move a running deployment to a new release, and how long a release is sup
   long as that transaction lasts. Set `lock_timeout` on the migrator role if
   you need the wait bounded. Each migration file is one transaction, which
   keeps its locks to its end.
-- **v6.0.0-rc16 builds four indexes on the commit audits at its first start.**
-  While they build (clinical migration `0020`), every commit to an EHR waits,
-  those of replicas that still run the earlier release included; reads go on. The time grows
-  with the number of commits in the store. Upgrade a large store at a quiet
-  moment, or measure the time on a restored copy first.
+- **Plan for the index builds of v6.0.0-rc16.** Its first start builds four
+  indexes on the commit audits (clinical migration `0020`), three of them over
+  every audit in the store. Until the migration ends, every commit to an EHR
+  waits, those of replicas on the earlier release included. Reads go on, and
+  those that need the audits wait only at the end, while the old index is
+  dropped. The time grows with the number of versions and has not been
+  measured, so this page gives no figure. Restore a backup into a copy of the
+  database, start the new release against the copy, time it, and choose a
+  quiet moment by what you find.
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.
