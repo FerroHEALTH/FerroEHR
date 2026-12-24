@@ -24,7 +24,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
-use crate::cdr::lifecycle::{Stored, chosen_or_kept};
+use crate::cdr::lifecycle::{DIRECTORY_VERSION_STATE, Stored, chosen_or_kept};
 use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::http::handlers::composition::version_uid;
@@ -312,7 +312,7 @@ async fn commit(
 ) -> laravel::Result<Redirect> {
     let replaces = version_uid(attempt.replaces)?;
     let state = match cdr
-        .directory_version_state(credential, ehr_id, &replaces)
+        .queried_state(credential, ehr_id, DIRECTORY_VERSION_STATE, &replaces)
         .await
     {
         Ok(Some(state)) => state,
@@ -338,7 +338,7 @@ async fn commit(
                         version.parse().map_err(|_no_version_id| CdrError::Shape)?;
                     let (held, state) = futures::try_join!(
                         cdr.directory_version(credential, ehr_id, &uid),
-                        cdr.directory_version_state(credential, ehr_id, &uid),
+                        cdr.queried_state(credential, ehr_id, DIRECTORY_VERSION_STATE, &uid),
                     )?;
                     InState::held(Stored {
                         content: Some(held),
