@@ -1,0 +1,1 @@
+- **Breaking:** the viewer refuses a `[cdr] timeout` of 30 seconds or more, which had no effect because the viewer ends a whole request after 30 seconds. The default is 20 seconds, where it was 30, so a page can say which part of a slow CDR did not read.

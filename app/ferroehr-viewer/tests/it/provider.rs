@@ -4,19 +4,20 @@
 //! A test OpenID Provider of the suite's own.
 //!
 //! `ferrohealth-smart`'s relying party exchanges a code for the access token
-//! a test names and an ID Token this provider signs with ES256 under a key
-//! made for the run (OpenID Connect Core 1.0 §3.1.3), so the session a test
+//! a test names and an ID Token this provider signs, with ES256 or ML-DSA, under
+//! a key made for the run (OpenID Connect Core 1.0 §3.1.3), so the session a test
 //! begins holds what a real sign-in leaves. No specification governs the
 //! harness: our own design.
 
 use std::error::Error;
 
-use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::rand::{SecureRandom as _, SystemRandom};
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_session::config::oidc::OidcSection;
-use jsonwebtoken::jwk::{Jwk, JwkSet, KeyAlgorithm, PublicKeyUse};
-use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use ferrohealth_smart::jws::algorithm::Algorithm;
+use ferrohealth_smart::jws::compact::{Header, encode};
+use ferrohealth_smart::jws::key::{PrivateKey, SigningKey};
 use serde::Serialize;
 use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -52,31 +53,53 @@ struct Grant<'a> {
 /// A test OpenID Provider: its server, publishing its key set, and the key
 /// that signs its ID Tokens.
 pub(crate) struct Provider {
-    server: MockServer,
-    key: EncodingKey,
+    server: Stub,
+    key: SigningKey,
 }
 
 impl Provider {
-    /// Starts a provider on a free loopback port with a key made for the run.
+    /// Starts a provider on a free loopback port with an ES256 key made for
+    /// the run.
     pub(crate) async fn start() -> Result<Self, Box<dyn Error>> {
-        let server = MockServer::start().await;
         let pkcs8 =
             EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new())
                 .map_err(|_unspecified| "a P-256 key pair")?;
-        let key = EncodingKey::from_ec_der(pkcs8.as_ref());
-        let mut jwk = Jwk::from_encoding_key(&key, Algorithm::ES256)?;
-        jwk.common.key_id = Some(String::from("k1"));
-        jwk.common.public_key_use = Some(PublicKeyUse::Signature);
-        jwk.common.key_algorithm = Some(KeyAlgorithm::ES256);
+        let key = PrivateKey::from_pkcs8(pkcs8.as_ref())?;
+        Self::signing(SigningKey::new(key, Algorithm::Es256)?).await
+    }
+
+    /// Starts a provider that signs its ID Tokens with ML-DSA-65 (RFC 9964).
+    pub(crate) async fn post_quantum() -> Result<Self, Box<dyn Error>> {
+        let mut seed = [0; 32];
+        SystemRandom::new()
+            .fill(&mut seed)
+            .map_err(|_unspecified| "a seed")?;
+        let key = PrivateKey::from_ml_dsa_seed(Algorithm::MlDsa65, &seed)?;
+        Self::signing(SigningKey::new(key, Algorithm::MlDsa65)?).await
+    }
+
+    /// Starts a provider that publishes the public half of `key` and signs
+    /// with it.
+    async fn signing(key: SigningKey) -> Result<Self, Box<dyn Error>> {
+        let server = MockServer::start().await;
+        let jwk = key
+            .public_jwk()
+            .clone()
+            .with_kid("k1")
+            .with_signature_use()
+            .with_algorithm(key.algorithm())?;
         Mock::given(method("GET"))
             .and(path(JWKS_PATH))
             .respond_with(ResponseTemplate::new(200).set_body_raw(
-                serde_json::to_string(&JwkSet { keys: vec![jwk] })?,
+                format!(r#"{{"keys":[{}]}}"#, jwk.to_value()),
                 "application/json",
             ))
             .mount(&server)
             .await;
-        Ok(Self { server, key })
+        Ok(Self {
+            server: server.into(),
+            key,
+        })
     }
 
     /// The provider's issuer identifier, its base URL.
@@ -205,9 +228,9 @@ impl Provider {
             nonce,
             name: "Synthetic User",
         };
-        let mut header = Header::new(Algorithm::ES256);
+        let mut header = Header::new(self.key.algorithm());
         header.kid = Some(String::from("k1"));
-        let id_token = jsonwebtoken::encode(&header, &claims, &self.key)?;
+        let id_token = encode(&header, &claims, &self.key)?;
         let grant = Grant {
             access_token: access,
             token_type: "Bearer",

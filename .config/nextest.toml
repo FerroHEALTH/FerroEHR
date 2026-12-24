@@ -20,7 +20,7 @@
 # (https://nexte.st/docs/filtersets/reference/). Scoping with
 # `package(ferroehr) & binary(it)` keeps a same-named module in another crate's
 # `it` binary out of the group. Group membership is therefore exactly the tests
-# of `multimedia_s3` and `adl2_vetdf_ferroterm` (a FerroTERM container per
+# of `multimedia_s3` and of each `*_ferroterm` module (a FerroTERM container per
 # test, #3311), serialized, with one retry.
 [test-groups.containers]
 max-threads = 1
@@ -36,7 +36,7 @@ max-threads = 1
 # the container tests, so a new test in these modules is serialized by default:
 # the safe direction is a container test that waits, never one that does not.
 [[profile.default.overrides]]
-filter = 'package(ferroehr) & binary(it) & test(/^(multimedia_s3|adl2_vetdf_ferroterm)::/) - test(/^multimedia_s3::(disabled_by_default_stores_inline_verbatim|unreachable_store_refuses_expansion_instead_of_answering_silently)$/)'
+filter = 'package(ferroehr) & binary(it) & test(/^(multimedia_s3|[a-z0-9_]+_ferroterm)::/) - test(/^multimedia_s3::(disabled_by_default_stores_inline_verbatim|unreachable_store_refuses_expansion_instead_of_answering_silently)$/)'
 test-group = 'containers'
 retries = 1
 
@@ -74,22 +74,33 @@ filter = 'package(ferroehr) & binary(it) & test(=access_log_storage::under_a_ste
 threads-required = "num-test-threads"
 
 # Surface the next slow-test regression immediately instead of letting the
-# suite silently grow: nextest flags any test past 60 s as SLOW (no
-# termination — flagging only).
+# suite silently grow: nextest flags any test past 60 s as SLOW, and ends one
+# that runs for 20 periods, which then fails with its name. The slowest honest
+# test, a hot-path budget, takes ten minutes in CI, so only a test that hangs
+# meets the limit.
 [profile.default]
-slow-timeout = { period = "60s" }
+slow-timeout = { period = "60s", terminate-after = 20 }
+
+# The viewer's slowest test takes about three minutes in CI.
+[[profile.default.overrides]]
+filter = 'package(ferroehr-viewer)'
+slow-timeout = { period = "60s", terminate-after = 8 }
 
 # CI: never stop at the first failure — the full failure surface in one run.
 [profile.ci]
 fail-fast = false
-slow-timeout = { period = "60s" }
+slow-timeout = { period = "60s", terminate-after = 20 }
+
+[[profile.ci.overrides]]
+filter = 'package(ferroehr-viewer)'
+slow-timeout = { period = "60s", terminate-after = 8 }
 
 [[profile.ci.overrides]]
 filter = 'package(ferroehr) & kind(lib) & (test(=party_binding::rows::tests::a_large_write_costs_no_more_per_row_than_a_small_one) | test(=party_binding::grants::caller::store::insert::tests::a_large_insert_costs_no_more_per_fact_than_a_small_one))'
 threads-required = "num-test-threads"
 
 [[profile.ci.overrides]]
-filter = 'package(ferroehr) & binary(it) & test(/^(multimedia_s3|adl2_vetdf_ferroterm)::/)'
+filter = 'package(ferroehr) & binary(it) & test(/^(multimedia_s3|[a-z0-9_]+_ferroterm)::/)'
 test-group = 'containers'
 retries = 1
 

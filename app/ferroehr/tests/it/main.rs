@@ -106,6 +106,7 @@ mod care_bounds;
 mod care_caseload_plans;
 mod care_end;
 mod care_episodes;
+mod care_roles_ferroterm;
 mod care_roles_query;
 mod care_writer_marking;
 mod care_writer_scope;
