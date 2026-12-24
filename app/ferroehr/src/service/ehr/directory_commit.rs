@@ -28,7 +28,9 @@ use crate::validation::versioned::{item_ref_roots, judge_folder_item_refs, local
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
-use crate::versioning::change::precondition::{ensure_preceding, not_modifiable_error, tip_uid};
+use crate::versioning::change::precondition::{
+    ensure_preceding, not_modifiable_error, take_target,
+};
 use crate::versioning::change::{Change, Write};
 use crate::versioning::lifecycle::state::DELETED;
 use openehr_rm::prelude::Folder;
@@ -327,16 +329,7 @@ fn directory_ask(ehr_id: EhrId, items: &[uuid::Uuid]) -> Ask<'_> {
 /// # Errors
 /// [`ServiceError::NotFound`] when the EHR has no directory.
 fn directory_target(gate: &mut Gate, ehr_id: EhrId) -> Result<(Target, String), ServiceError> {
-    let found = gate.targets.pop().and_then(|target| {
-        let latest = target
-            .placement
-            .tip
-            .as_ref()
-            .filter(|tip| tip.ehr_id == Some(ehr_id))
-            .map(|tip| tip_uid(target.vo_id, tip))?;
-        Some((target, latest))
-    });
-    found.ok_or_else(|| {
+    take_target(gate, ehr_id).ok_or_else(|| {
         ServiceError::not_found(
             Missing::VersionedObject,
             format!("directory for EHR {ehr_id}"),

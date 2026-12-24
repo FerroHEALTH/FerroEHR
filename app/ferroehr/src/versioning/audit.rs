@@ -479,8 +479,10 @@ pub(crate) fn decode_description(fragment: &Value) -> Result<DvText, ServiceErro
 
 /// An openEHR-terminology `DV_CODED_TEXT`: the group `code` as
 /// `defining_code.code_string` under the `openehr` terminology, with `rubric`
-/// as its displayable `value`. The one shared constructor for the coded texts
-/// this module and its callers mint (`AUDIT_DETAILS.change_type`,
+/// as its `value`, "the rubric of the complete term as provided by the
+/// terminology service" (RM `data_types`
+/// `UML/classes/org.openehr.rm.data_types.dv_coded_text.adoc` §Attributes).
+/// The one shared constructor for the coded texts this module and its callers mint (`AUDIT_DETAILS.change_type`,
 /// `ORIGINAL_VERSION.lifecycle_state`), so no site rebuilds the `CODE_PHRASE`
 /// by hand.
 pub(crate) fn openehr_coded_text(code: &str, rubric: String) -> DvCodedText {

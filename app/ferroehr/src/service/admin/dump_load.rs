@@ -806,90 +806,47 @@ fn version_payload(kind: &str, xml: &str) -> Result<Value, VersionPayloadError> 
     }
 }
 
-/// Externalize every version payload of `records` as a canonical-XML
-/// `ORIGINAL_VERSION` entry, replacing the record's inline `body` with the
-/// entry reference. A logically-deleted version stores no content, so it gets
-/// no document (its `body` is already `null` and its `body_entry` stays
-/// `None`).
+/// Writes each payload of `versions` as a canonical-XML `ORIGINAL_VERSION` entry.
+///
+/// The version's inline `body` gives way to the entry reference; `audits` and
+/// `attestations` are those of the record that holds the versions. A
+/// logically-deleted version stores no content, so it gets no document (its
+/// `body` is already `null` and its `body_entry` stays `None`).
 ///
 /// # Errors
 /// [`ServiceError`] `exception` on a codec failure or a version whose commit audit
 /// the record does not carry (a self-inconsistent collection); the container's
 /// own `file_not_writable` when an entry cannot be written.
-fn externalize_version_documents(
+fn externalize_versions(
     archive: &mut ArchiveWriter,
-    records: &mut [EhrRecord],
+    audits: &[AuditRow],
+    attestations: &[AttestationRow],
+    versions: &mut [VersionRecord],
 ) -> Result<(), ServiceError> {
-    for record in records {
-        // Disjoint field borrows: the audit index reads `record.audits` while
-        // the loop below rewrites `record.versions`.
-        let audits: std::collections::HashMap<Uuid, &AuditRow> =
-            record.audits.iter().map(|a| (a.id, a)).collect();
-        let all_attestations = &record.attestations;
-        for v in &mut record.versions {
-            if v.body.is_null() {
-                continue;
-            }
-            let attestation_rows: Vec<&AttestationRow> = all_attestations
-                .iter()
-                .filter(|a| a.vo_id == v.vo_id && a.sys_version == v.sys_version)
-                .collect();
-            let audit = audits.get(&v.commit_audit_id).ok_or_else(|| {
-                tracing::error!(vo_id = %v.vo_id, sys_version = v.sys_version, "dump/load: commit audit missing");
-                ServiceError::fault("a version names a commit audit the exported record does not carry")
-            })?;
-            let envelope = original_version_envelope(v, audit, &attestation_rows)?;
-            let document = version_document(&v.kind, &envelope)?;
-            let name = version_entry_name(&object_version_id(
-                v.vo_id,
-                &v.creating_system_id,
-                TreeId::from_columns(v.trunk_version, v.branch_number, v.branch_version),
-            ))?;
-            archive.write(&name, document.as_bytes())?;
-            v.body_entry = Some(name);
-            v.body = Value::Null;
+    let audits: std::collections::HashMap<Uuid, &AuditRow> =
+        audits.iter().map(|a| (a.id, a)).collect();
+    for v in versions {
+        if v.body.is_null() {
+            continue;
         }
-    }
-    Ok(())
-}
-
-/// [`externalize_version_documents`] for the demographic wave: the same
-/// per-version `ORIGINAL_VERSION` documents, with the commit audits read from
-/// each container's own record.
-///
-/// # Errors
-/// As [`externalize_version_documents`].
-fn externalize_demographic_documents(
-    archive: &mut ArchiveWriter,
-    records: &mut [DemographicRecord],
-) -> Result<(), ServiceError> {
-    for record in records {
-        let audits: std::collections::HashMap<Uuid, &AuditRow> =
-            record.audits.iter().map(|a| (a.id, a)).collect();
-        let all_attestations = &record.attestations;
-        for v in &mut record.versions {
-            if v.body.is_null() {
-                continue;
-            }
-            let attestation_rows: Vec<&AttestationRow> = all_attestations
-                .iter()
-                .filter(|a| a.vo_id == v.vo_id && a.sys_version == v.sys_version)
-                .collect();
-            let audit = audits.get(&v.commit_audit_id).ok_or_else(|| {
-                tracing::error!(vo_id = %v.vo_id, sys_version = v.sys_version, "dump/load: commit audit missing");
-                ServiceError::fault("a version names a commit audit the exported record does not carry")
-            })?;
-            let envelope = original_version_envelope(v, audit, &attestation_rows)?;
-            let document = version_document(&v.kind, &envelope)?;
-            let name = version_entry_name(&object_version_id(
-                v.vo_id,
-                &v.creating_system_id,
-                TreeId::from_columns(v.trunk_version, v.branch_number, v.branch_version),
-            ))?;
-            archive.write(&name, document.as_bytes())?;
-            v.body_entry = Some(name);
-            v.body = Value::Null;
-        }
+        let attestation_rows: Vec<&AttestationRow> = attestations
+            .iter()
+            .filter(|a| a.vo_id == v.vo_id && a.sys_version == v.sys_version)
+            .collect();
+        let audit = audits.get(&v.commit_audit_id).ok_or_else(|| {
+            tracing::error!(vo_id = %v.vo_id, sys_version = v.sys_version, "dump/load: commit audit missing");
+            ServiceError::fault("a version names a commit audit the exported record does not carry")
+        })?;
+        let envelope = original_version_envelope(v, audit, &attestation_rows)?;
+        let document = version_document(&v.kind, &envelope)?;
+        let name = version_entry_name(&object_version_id(
+            v.vo_id,
+            &v.creating_system_id,
+            TreeId::from_columns(v.trunk_version, v.branch_number, v.branch_version),
+        ))?;
+        archive.write(&name, document.as_bytes())?;
+        v.body_entry = Some(name);
+        v.body = Value::Null;
     }
     Ok(())
 }
@@ -1021,8 +978,12 @@ impl FerroEhrService {
         };
 
         if format == ExportFormat::OpenehrCanonicalXml {
-            externalize_version_documents(&mut archive, &mut records)?;
-            externalize_demographic_documents(&mut archive, &mut demographic_records)?;
+            for r in &mut records {
+                externalize_versions(&mut archive, &r.audits, &r.attestations, &mut r.versions)?;
+            }
+            for r in &mut demographic_records {
+                externalize_versions(&mut archive, &r.audits, &r.attestations, &mut r.versions)?;
+            }
         }
 
         // Serialize each record once; the byte length drives segmenting.

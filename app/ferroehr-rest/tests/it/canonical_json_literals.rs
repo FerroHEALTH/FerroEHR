@@ -17,6 +17,11 @@
 /// other than a synthesized canonical shape, each with the reason.
 const ALLOWLIST: &[(&str, &str)] = &[
     (
+        "api/example_identity.rs",
+        "the identifiers of the EHR and the demographic routes' example \
+         payloads — OpenAPI documentation illustrations, never served wire",
+    ),
+    (
         "api/ehr/openapi_routes/examples.rs",
         "the payloads the EHR routes' `example = json!(…)` attributes name — \
          OpenAPI documentation illustrations, never served wire",
@@ -27,9 +32,14 @@ const ALLOWLIST: &[(&str, &str)] = &[
          operation's docs — a documentation illustration, never served wire",
     ),
     (
-        "api/demographic/openapi_routes.rs",
-        "utoipa `example = json!(…)` payloads inside `#[utoipa::path]` \
-         attributes — OpenAPI documentation illustrations, never served wire",
+        "api/demographic/openapi_routes/examples.rs",
+        "the payloads the demographic routes' `example = json!(…)` attributes \
+         name — OpenAPI documentation illustrations, never served wire",
+    ),
+    (
+        "api/query/openapi_routes/examples.rs",
+        "the payloads the query routes' `example = json!(…)` attributes name — \
+         OpenAPI documentation illustrations, never served wire",
     ),
     (
         "api/query/openapi_routes.rs",

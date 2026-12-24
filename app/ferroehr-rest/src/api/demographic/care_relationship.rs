@@ -49,6 +49,7 @@ use openehr_rm::prelude::PartyRelationship;
 use uuid::Uuid;
 
 use super::care_query::CareQuery;
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
@@ -101,7 +102,7 @@ guarded_handler! {
         responses(
             (status = 200, description = "A JSON array of PARTY_RELATIONSHIPs, each with its uid.", body = serde_json::Value),
             (status = 400, description = "A parameter outside its form, or both forms.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 406, description = "The Accept header admits no JSON.", body = serde_json::Value)
         )
     )]
@@ -130,7 +131,7 @@ guarded_handler! {
         responses(
             (status = 201, description = "Created; ETag and Location name the new version.", body = serde_json::Value),
             (status = 400, description = "A malformed body or query, or a body that carries source.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The writer's authority does not cover the provider or the target kind.", body = serde_json::Value),
             (status = 415, description = "A body in any form but canonical JSON.", body = serde_json::Value),
             (status = 422, description = "No care relationship of this subject, or a target, provider or bound it breaks.", body = serde_json::Value)
@@ -152,7 +153,7 @@ guarded_handler! {
             (status = 200, description = "The PARTY_RELATIONSHIP, with its ETag.", body = serde_json::Value),
             (status = 204, description = "The version read is a deletion marker."),
             (status = 400, description = "A malformed uid.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 404, description = "No care relationship the caller may read has this uid.", body = serde_json::Value)
         )
     )]
@@ -178,7 +179,7 @@ guarded_handler! {
             (status = 200, description = "Updated, with the representation or identifier asked for.", body = serde_json::Value),
             (status = 204, description = "Updated."),
             (status = 400, description = "A malformed body or uid, or no If-Match.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The writer's authority does not cover the change.", body = serde_json::Value),
             (status = 404, description = "No care relationship has this uid.", body = serde_json::Value),
             (status = 412, description = "If-Match names no current version; ETag names the current one.", body = serde_json::Value),
@@ -203,7 +204,7 @@ guarded_handler! {
         responses(
             (status = 204, description = "Deleted; ETag names the deletion's version."),
             (status = 400, description = "A malformed uid, no If-Match, or an already deleted relationship.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The writer's authority does not cover it.", body = serde_json::Value),
             (status = 404, description = "No care relationship has this uid.", body = serde_json::Value),
             (status = 412, description = "If-Match names no current version; ETag names the current one.", body = serde_json::Value)
@@ -228,7 +229,7 @@ guarded_handler! {
         responses(
             (status = 200, description = "A JSON array of PARTY_RELATIONSHIPs, each with its uid.", body = serde_json::Value),
             (status = 400, description = "A malformed uid or parameter.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 404, description = "No PERSON has this id.", body = serde_json::Value)
         )
     )]
@@ -252,7 +253,7 @@ guarded_handler! {
         responses(
             (status = 201, description = "Created; ETag and Location name the new version.", body = serde_json::Value),
             (status = 400, description = "A malformed body or uid, or a body that carries source.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The writer's authority does not cover the provider or the target kind.", body = serde_json::Value),
             (status = 404, description = "No PERSON has this id.", body = serde_json::Value),
             (status = 415, description = "A body in any form but canonical JSON.", body = serde_json::Value),

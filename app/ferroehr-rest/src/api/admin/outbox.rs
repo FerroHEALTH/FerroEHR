@@ -39,6 +39,7 @@ use utoipa_axum::routes;
 use ferroehr::extensions::outbox::{FeedEvent, Horizon, OutboxDomain, Replay};
 use openehr_its::rest::runtime::ApiError;
 
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
 use crate::overview::problem::{Detail, Refused};
@@ -124,7 +125,7 @@ guarded_handler! {
                                           `after` is not a non-negative integer, or \
                                           `domain` is neither `clinical` nor `party`.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The token lacks the `__ferroehr.outbox` \
                                           scope, or the caller's own \
                                           `read_change_feed` grant does not name \
@@ -165,7 +166,7 @@ guarded_handler! {
             (status = 400, description = "The body is not `{ \"last_seq\": <integer> }`, \
                                           or `domain` is neither `clinical` nor `party`.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The token lacks the `__ferroehr.outbox` \
                                           scope, or the caller's own \
                                           `read_change_feed` grant does not name \

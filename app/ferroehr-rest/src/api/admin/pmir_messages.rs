@@ -98,11 +98,10 @@ guarded_handler! {
                                           and the applier applies it next under the \
                                           configuration and grants in force.",
              body = serde_json::Value),
-            (status = 404, description = "No such message.", body = serde_json::Value),
+            (status = 404, description = "No such message."),
             (status = 409, description = "The message is not refused, or a message \
                                           received after it that names one of its \
-                                          identities has applied: settle it instead.",
-             body = serde_json::Value),
+                                          identities has applied: settle it instead."),
             AdminRefusal
         )
     )]
@@ -134,14 +133,11 @@ guarded_handler! {
              body = serde_json::Value),
             (status = 400, description = "The decision is neither `discard` nor \
                                           `lift-splits`, or the reason is missing, empty \
-                                          or longer than 1000 characters.",
-             body = serde_json::Value),
-            (status = 404, description = "No such message.", body = serde_json::Value),
+                                          or longer than 1000 characters."),
+            (status = 404, description = "No such message."),
             (status = 409, description = "The message is not refused, and is not a \
-                                          discarded one whose splits are being lifted.",
-             body = serde_json::Value),
-            (status = 415, description = "The body is not `application/json`.",
-             body = serde_json::Value),
+                                          discarded one whose splits are being lifted."),
+            (status = 415, description = "The body is not `application/json`."),
             AdminRefusal
         )
     )]

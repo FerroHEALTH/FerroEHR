@@ -56,6 +56,7 @@ use serde_json::Value;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::api::refusals::NoCredential;
 use crate::extensions::access::authn::Authenticator;
 use crate::overview::error::RestError;
 use crate::overview::status::FullStatus;
@@ -401,8 +402,8 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     get, path = "/management/info", tag = "management",
     responses(
         (status = 200, description = "Build + spec provenance and the manufacturer of this release.", body = serde_json::Value),
-        (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
-        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value)
+        NoCredential,
+        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).")
     )
 )]
 async fn info_view(State(s): State<ManagementState>) -> Json<BuildInfo> {
@@ -422,9 +423,9 @@ async fn info_view(State(s): State<ManagementState>) -> Json<BuildInfo> {
     get, path = "/management/prometheus", tag = "management",
     responses(
         (status = 200, description = "Prometheus exposition text.", content_type = "text/plain"),
-        (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
-        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value),
-        (status = 503, description = "Metrics recorder not installed (defensive; the live router mounts this route only when the recorder is present).", body = serde_json::Value)
+        NoCredential,
+        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly)."),
+        (status = 503, description = "Metrics recorder not installed (defensive; the live router mounts this route only when the recorder is present).")
     )
 )]
 async fn prometheus_text(State(s): State<ManagementState>) -> Response {
@@ -447,9 +448,9 @@ async fn prometheus_text(State(s): State<ManagementState>) -> Response {
     get, path = "/management/metrics", tag = "management",
     responses(
         (status = 200, description = "Known metric names.", body = serde_json::Value),
-        (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
-        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value),
-        (status = 503, description = "Metrics recorder not installed (defensive; the live router mounts this route only when the recorder is present).", body = serde_json::Value)
+        NoCredential,
+        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly)."),
+        (status = 503, description = "Metrics recorder not installed (defensive; the live router mounts this route only when the recorder is present).")
     )
 )]
 async fn metrics_list(State(s): State<ManagementState>) -> Response {
@@ -473,10 +474,10 @@ async fn metrics_list(State(s): State<ManagementState>) -> Response {
     params(("name" = String, Path, description = "The metric name to inspect.")),
     responses(
         (status = 200, description = "The metric's current value(s).", body = serde_json::Value),
-        (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
-        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value),
-        (status = 404, description = "No metric with that name is registered.", body = serde_json::Value),
-        (status = 503, description = "Metrics recorder not installed (defensive; the live router mounts this route only when the recorder is present).", body = serde_json::Value)
+        NoCredential,
+        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly)."),
+        (status = 404, description = "No metric with that name is registered."),
+        (status = 503, description = "Metrics recorder not installed (defensive; the live router mounts this route only when the recorder is present).")
     )
 )]
 async fn metrics_detail(State(s): State<ManagementState>, path: Path<String>) -> Response {
@@ -498,8 +499,8 @@ async fn metrics_detail(State(s): State<ManagementState>, path: Path<String>) ->
     get, path = "/management/env", tag = "management",
     responses(
         (status = 200, description = "Redacted effective configuration.", body = serde_json::Value),
-        (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
-        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value)
+        NoCredential,
+        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).")
     )
 )]
 async fn env_view(State(s): State<ManagementState>) -> Json<Value> {
@@ -519,9 +520,9 @@ async fn env_view(State(s): State<ManagementState>) -> Json<Value> {
     get, path = "/management/loggers", tag = "management",
     responses(
         (status = 200, description = "Effective + boot log filter.", body = serde_json::Value),
-        (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
-        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value),
-        (status = 503, description = "No reloadable filter installed (defensive; the live router mounts this route only when a reloadable filter is present).", body = serde_json::Value)
+        NoCredential,
+        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly)."),
+        (status = 503, description = "No reloadable filter installed (defensive; the live router mounts this route only when a reloadable filter is present).")
     )
 )]
 async fn loggers_get(State(s): State<ManagementState>) -> Response {
@@ -546,10 +547,10 @@ async fn loggers_get(State(s): State<ManagementState>) -> Response {
     request_body(content = serde_json::Value, description = "`{\"filter\": \"<env-filter directives>\"}`"),
     responses(
         (status = 200, description = "Filter applied; the new effective filter is returned.", body = serde_json::Value),
-        (status = 400, description = "Malformed `env-filter` directives (parse error).", body = serde_json::Value),
-        (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
-        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value),
-        (status = 503, description = "No reloadable filter installed (defensive; the live router mounts this route only when a reloadable filter is present).", body = serde_json::Value)
+        (status = 400, description = "Malformed `env-filter` directives (parse error)."),
+        NoCredential,
+        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly)."),
+        (status = 503, description = "No reloadable filter installed (defensive; the live router mounts this route only when a reloadable filter is present).")
     )
 )]
 async fn loggers_post(
@@ -575,9 +576,9 @@ async fn loggers_post(
     delete, path = "/management/loggers", tag = "management",
     responses(
         (status = 200, description = "Filter reset to the boot value; the restored filter is returned.", body = serde_json::Value),
-        (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
-        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value),
-        (status = 503, description = "No reloadable filter installed (defensive; the live router mounts this route only when a reloadable filter is present).", body = serde_json::Value)
+        NoCredential,
+        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly)."),
+        (status = 503, description = "No reloadable filter installed (defensive; the live router mounts this route only when a reloadable filter is present).")
     )
 )]
 async fn loggers_reset(State(s): State<ManagementState>) -> Response {
@@ -609,11 +610,11 @@ async fn loggers_reset(State(s): State<ManagementState>) -> Response {
     ),
     responses(
         (status = 200, description = "The rendered CPU flamegraph.", content_type = "image/svg+xml"),
-        (status = 400, description = "A parameter is outside the configured management.profiling caps or the window does not fit the request timeout.", body = serde_json::Value),
-        (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
-        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value),
-        (status = 409, description = "A profiling sample window is already running.", body = serde_json::Value),
-        (status = 500, description = "The profiler failed to start, sample, or render.", body = serde_json::Value)
+        (status = 400, description = "A parameter is outside the configured management.profiling caps or the window does not fit the request timeout."),
+        NoCredential,
+        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly)."),
+        (status = 409, description = "A profiling sample window is already running."),
+        (status = 500, description = "The profiler failed to start, sample, or render.")
     )
 )]
 async fn flamegraph_view(
@@ -641,9 +642,9 @@ async fn flamegraph_view(
     get, path = "/management/health", tag = "management",
     responses(
         (status = 200, description = "Ready (state `up` or `degraded`); `{state, phase, indicators: [{name, state, detail?}]}`.", body = serde_json::Value),
-        (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
-        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value),
-        (status = 503, description = "Not ready (not serving, or an indicator is `down`); the same body, naming it and why.", body = serde_json::Value)
+        NoCredential,
+        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly)."),
+        (status = 503, description = "Not ready (not serving, or an indicator is `down`); the same body, naming it and why.")
     )
 )]
 async fn health_view(State(s): State<ManagementState>) -> Response {
@@ -674,8 +675,8 @@ pub(crate) fn readiness_status(document: &Readiness) -> StatusCode {
     get, path = "/management/status", tag = "management",
     responses(
         (status = 200, description = "A JSON `{status, server_version, openehr_rest_api_version, timestamp, licence: {state, use?, licensee?, not_after?, configured_token}, deployment: {profile, gaps, accepted}, support: {release_date, support_ends, status}}` object.", body = serde_json::Value),
-        (status = 401, description = "Authentication required (access level Private/AdminOnly with auth enabled).", body = serde_json::Value),
-        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).", body = serde_json::Value)
+        NoCredential,
+        (status = 403, description = "Caller lacks the configured admin scope (access level AdminOnly).")
     )
 )]
 async fn status_view(State(s): State<ManagementState>) -> Json<FullStatus> {

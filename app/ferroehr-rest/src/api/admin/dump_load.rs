@@ -48,7 +48,7 @@ use ferroehr::service::admin::types::{
     CompressionFormat, DumpLoadFailReport, ExportFormat, ExportSpec,
 };
 
-use super::body::{AdminDisabled, NotAdminClass};
+use super::body::AdminRefusal;
 use crate::api::refusals::JsonBodyRequired;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
@@ -112,13 +112,7 @@ guarded_handler! {
                                           encoding), or `segment_split_size` is \
                                           not a positive integer.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design \
-                                          — the released admin operations carry \
-                                          `security: []`.",
-             body = serde_json::Value),
-            NotAdminClass,
-            AdminDisabled,
+            AdminRefusal,
             (status = 409, description = "The location holds an archive already. \
                                           It is left as it is; name another \
                                           location.",
@@ -180,13 +174,7 @@ guarded_handler! {
                                           `archive` member names the entry or the \
                                           declared format.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated. Our own authorization \
-                                          design.",
-             body = serde_json::Value),
-            (status = 403, description = "Authenticated but not in the Admin class. \
-                                          Our own authorization design.",
-             body = serde_json::Value),
-            AdminDisabled,
+            AdminRefusal,
             JsonBodyRequired,
             (status = 500, description = "The location holds no archive \
                                           container, or the server's filesystem \

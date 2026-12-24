@@ -30,13 +30,14 @@ use openehr_base::prelude::{
 use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
 use openehr_its::rest::generated::common::UpdateItemTag;
 use openehr_rm::prelude::ItemTag;
+use sqlx::PgPool;
 
 use crate::db::acquire::acquire;
 use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::storage::tag_repo::NewTag;
+use crate::storage::tag_repo::{NewTag, TagRow};
 use crate::versioning::object_version_id::{UidAddress, VersionIdError, components, version_id};
 
 impl FerroEhrService {
@@ -149,39 +150,55 @@ impl FerroEhrService {
             (target_vo_id, target_version),
             &ehr_owner_ref(ehr_id),
         )?;
-        let mut conn = self.recorded_conn(&self.pool).await?;
+        self.replace_collection(
+            &self.pool,
+            Some(ehr_id),
+            (target_vo_id, tag_target_tail(target_version)),
+            &new_tags,
+            if_match,
+            |row| Self::stored_item_tag(ehr_id, row),
+        )
+        .await
+    }
+
+    /// Replaces the tags of `target`, a container or one of its versions, with
+    /// `new_tags` in one recorded transaction on `pool`.
+    ///
+    /// Both domains replace a collection so: `scope` is the EHR, `None` for a
+    /// party, and `item` reads a stored row as its `ITEM_TAG`.
+    ///
+    /// # Errors
+    /// [`ServiceError::VersionConflict`] when `if_match` names another state of
+    /// the collection than [`tags_state`] gives it, and a storage failure.
+    pub(in crate::service) async fn replace_collection(
+        &self,
+        pool: &PgPool,
+        scope: Option<EhrId>,
+        (target, version): (VoId, Option<&str>),
+        new_tags: &[NewTag<'_>],
+        if_match: Option<&str>,
+        item: impl Fn(&TagRow) -> Result<ItemTag, ServiceError> + Send,
+    ) -> Result<Vec<ItemTag>, ServiceError> {
+        let mut conn = self.recorded_conn(pool).await?;
         let mut tx = conn.begin().await?;
-        let version = tag_target_tail(target_version);
         if let Some(expected) = if_match {
             let standing =
-                crate::storage::tag_repo::locked_tags(&mut tx, Some(ehr_id), target_vo_id, version)
-                    .await?;
-            let standing = standing
-                .iter()
-                .map(|r| Self::stored_item_tag(ehr_id, r))
-                .collect::<Result<Vec<_>, _>>()?;
+                crate::storage::tag_repo::locked_tags(&mut tx, scope, target, version).await?;
+            let standing = standing.iter().map(&item).collect::<Result<Vec<_>, _>>()?;
             ensure_state(expected, &standing)?;
         }
         // The replace RETURNS the stored collection (list order), so the
         // response never re-reads the rows the transaction just wrote.
-        let stored = crate::storage::tag_repo::replace_tags(
-            &mut tx,
-            Some(ehr_id),
-            target_vo_id,
-            version,
-            &new_tags,
-        )
-        .await?;
+        let stored =
+            crate::storage::tag_repo::replace_tags(&mut tx, scope, target, version, new_tags)
+                .await?;
         self.commit_recorded(
             tx,
             &crate::system_log::recorder::WriteFacts::default(),
             Vec::new(),
         )
         .await?;
-        stored
-            .iter()
-            .map(|r| Self::stored_item_tag(ehr_id, r))
-            .collect::<Result<Vec<_>, _>>()
+        stored.iter().map(&item).collect()
     }
 
     /// The tag-target guard: the addressed versioned object must exist in
@@ -307,10 +324,7 @@ impl FerroEhrService {
     /// `ItemTag.yaml` discriminator names it, and `target` is the RM's bare
     /// `UID_BASED_ID`, not the OAS's `OBJECT_REF` wrapper: where the wire
     /// projection and the released model disagree, the model decides.
-    fn stored_item_tag(
-        ehr_id: EhrId,
-        row: &crate::storage::tag_repo::TagRow,
-    ) -> Result<ItemTag, ServiceError> {
+    fn stored_item_tag(ehr_id: EhrId, row: &TagRow) -> Result<ItemTag, ServiceError> {
         // A stored row that does not construct is storage corruption, not a
         // client fault.
         ItemTag::new(
@@ -348,10 +362,7 @@ pub fn tags_state(tags: &[ItemTag]) -> String {
 ///
 /// # Errors
 /// [`ServiceError::VersionConflict`] for another state.
-pub(in crate::service) fn ensure_state(
-    expected: &str,
-    standing: &[ItemTag],
-) -> Result<(), ServiceError> {
+fn ensure_state(expected: &str, standing: &[ItemTag]) -> Result<(), ServiceError> {
     if expected == "*" || expected == tags_state(standing) {
         return Ok(());
     }
@@ -373,9 +384,7 @@ pub(in crate::service) fn ensure_state(
 /// with the target key into a well-formed `OBJECT_VERSION_ID` (BASE
 /// `master05-identification_package.adoc` §Syntaxes) — the identifier is
 /// refused rather than served malformed.
-pub(in crate::service) fn tag_target(
-    row: &crate::storage::tag_repo::TagRow,
-) -> Result<UidBasedId, VersionIdError> {
+pub(in crate::service) fn tag_target(row: &TagRow) -> Result<UidBasedId, VersionIdError> {
     let target_vo_id = row.target_vo_id;
     Ok(match &row.target_version {
         Some(tail) => {
@@ -497,7 +506,7 @@ pub fn refuse_repeated_tag(tags: &[UpdateItemTag]) -> Result<(), ServiceError> {
 /// created by another system than the one named;
 /// [`ServiceError::Database`] on a storage failure.
 pub(in crate::service) async fn tagged_version(
-    pool: &sqlx::PgPool,
+    pool: &PgPool,
     vo_id: VoId,
     addressed: &ObjectVersionId,
 ) -> Result<ObjectVersionId, ServiceError> {

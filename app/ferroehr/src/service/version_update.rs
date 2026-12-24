@@ -33,44 +33,20 @@
 //!   wire-only: `UpdateVersion.yaml` carries it, and it is fed to the version
 //!   signer.
 
-use openehr_base::prelude::{ObjectVersionId, TerminologyId};
+use openehr_base::prelude::ObjectVersionId;
 use openehr_its::rest::generated::common::{UpdateAttestation, UpdateAudit};
 use openehr_rm::prelude::{DvCodedText, DvText};
-use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
 use openehr_rm::v1_2::data_types::text::dv_text::DvTextData;
 
-use crate::versioning::audit::OPENEHR;
+use crate::versioning::audit::{change_type_rubric, openehr_coded_text};
 use crate::versioning::lifecycle;
-
-/// A `DV_CODED_TEXT` over an openEHR-terminology code, carrying `rubric` as
-/// its `value` — "the rubric of the complete term as provided by the
-/// terminology service" (RM `data_types`
-/// `UML/classes/org.openehr.rm.data_types.dv_coded_text.adoc`
-/// §Attributes).
-fn openehr_coded(rubric: String, code: &str) -> DvCodedText {
-    DvCodedText {
-        value: rubric,
-        hyperlink: None,
-        formatting: None,
-        mappings: None,
-        language: None,
-        encoding: None,
-        defining_code: CodePhrase {
-            terminology_id: TerminologyId {
-                value: OPENEHR.to_owned(),
-            },
-            code_string: code.to_owned(),
-            preferred_term: None,
-        },
-    }
-}
 
 /// The `UPDATE_VERSION.lifecycle_state` value for a `version_lifecycle_state`
 /// group code, with the bundle's rubric (RM common master06 §Version
 /// Lifecycle).
 #[must_use]
 pub fn lifecycle_state_coded(code: &str) -> DvCodedText {
-    openehr_coded(lifecycle::lifecycle_rubric(code), code)
+    openehr_coded_text(code, lifecycle::lifecycle_rubric(code))
 }
 
 /// The `UPDATE_AUDIT.change_type` value for an `audit_change_type` group code,
@@ -78,7 +54,7 @@ pub fn lifecycle_state_coded(code: &str) -> DvCodedText {
 /// `AUDIT_DETAILS.Change_type_valid`).
 #[must_use]
 pub fn change_type_coded(code: &str) -> DvCodedText {
-    openehr_coded(crate::versioning::audit::change_type_rubric(code), code)
+    openehr_coded_text(code, change_type_rubric(code))
 }
 
 /// The "the client stated no code" placeholder a **header-derived** envelope
@@ -93,7 +69,7 @@ pub fn change_type_coded(code: &str) -> DvCodedText {
 /// before the commit.
 #[must_use]
 pub fn unstated_code() -> DvCodedText {
-    openehr_coded(String::new(), "")
+    openehr_coded_text("", String::new())
 }
 
 /// A plain (uncoded) `DV_TEXT` — the only `AUDIT_DETAILS.description` form a

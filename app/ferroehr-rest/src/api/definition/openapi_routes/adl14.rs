@@ -7,6 +7,17 @@
 use crate::api::definition::template_adl14;
 use crate::api::guarded_handler;
 
+/// A `template_id` that names no template.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 404,
+    description = "The released trigger, verbatim: `404 Not Found` \"is \
+                   returned when a template with the specified `template_id` \
+                   does not exist\" (ITS-REST \
+                   `specifications/responses/404_unknown_template_id.yaml`)."
+)]
+struct UnknownTemplate;
+
 guarded_handler! {
     /// List the stored ADL 1.4 operational templates
     /// (`GET /definition/template/adl1.4`).
@@ -109,8 +120,7 @@ guarded_handler! {
                                           with HTTP status code `406 Not \
                                           Acceptable`\"). The released operation does \
                                           not enumerate `406`; the MUST is \
-                                          cross-cutting.",
-             body = serde_json::Value)
+                                          cross-cutting.")
         )
     )]
     definition_template_adl1_4_list as "definition_template_adl1.4_list"
@@ -261,14 +271,12 @@ guarded_handler! {
                                           `409`, so every refusal of an invalid \
                                           template is this `400`; a request with \
                                           `Prefer: return=representation` receives \
-                                          each violation in the problem's `errors`.",
-             body = serde_json::Value),
+                                          each violation in the problem's `errors`."),
             (status = 409, description = "The released trigger, verbatim: `409 \
                                           Conflict` \"is returned when a template \
                                           with same `template_id` already exists\" \
                                           (ITS-REST \
-                                          `specifications/responses/409_template_already_exists.yaml`).",
-             body = serde_json::Value),
+                                          `specifications/responses/409_template_already_exists.yaml`)."),
             (status = 406, description = "`Prefer: return=representation` with an \
                                           `Accept` outside \
                                           `parameters/header/Accept_Template.yaml`: \
@@ -276,8 +284,7 @@ guarded_handler! {
                                           of the request, it MUST respond with HTTP \
                                           status code `406 Not Acceptable`\" \
                                           (`Resources.md` §Simplified Formats). \
-                                          Nothing is stored.",
-             body = serde_json::Value),
+                                          Nothing is stored."),
             (status = 415, description = "The request DECLARES a payload media type \
                                           the service cannot process as this \
                                           operation's XML body: \"A client MAY use \
@@ -292,8 +299,7 @@ guarded_handler! {
                                           The released operation does not enumerate \
                                           `415`; the MUST is cross-cutting \
                                           (`Requests_and_responses.md` §\"HTTP status \
-                                          codes\", the `415` row).",
-             body = serde_json::Value)
+                                          codes\", the `415` row).")
         )
     )]
     definition_template_adl1_4_upload as "definition_template_adl1.4_upload"
@@ -400,12 +406,7 @@ guarded_handler! {
                     (serde_json::Value = "application/json")
                 )
             ),
-            (status = 404, description = "The released trigger, verbatim: `404 Not \
-                                          Found` \"is returned when a template with \
-                                          the specified `template_id` does not \
-                                          exist\" (ITS-REST \
-                                          `specifications/responses/404_unknown_template_id.yaml`).",
-             body = serde_json::Value),
+            UnknownTemplate,
             (status = 406, description = "The released trigger, verbatim: `406 Not \
                                           Acceptable` \"is returned when the service \
                                           cannot produce a response matching `Accept` \
@@ -416,8 +417,7 @@ guarded_handler! {
                                           `application/openehr.wt+json` and \
                                           `application/json`. Resolved BEFORE storage \
                                           is touched, so an unacceptable `Accept` on \
-                                          an unknown template is still this `406`.",
-             body = serde_json::Value)
+                                          an unknown template is still this `406`.")
         )
     )]
     definition_template_adl1_4_get as "definition_template_adl1.4_get"
@@ -511,14 +511,8 @@ guarded_handler! {
                                           versioned-object classes, none of which such a template \
                                           admits, and a party template that constrains no \
                                           `PARTY_IDENTITY` (RM demographic §PARTY \
-                                          `Identities_valid`).",
-             body = serde_json::Value),
-            (status = 404, description = "The released trigger, verbatim: `404 Not \
-                                          Found` \"is returned when a template with \
-                                          the specified `template_id` does not \
-                                          exist\" (ITS-REST \
-                                          `specifications/responses/404_unknown_template_id.yaml`).",
-             body = serde_json::Value),
+                                          `Identities_valid`)."),
+            UnknownTemplate,
             (status = 406, description = "The released trigger, verbatim: `406 Not \
                                           Acceptable` \"is returned when the service \
                                           cannot produce a response matching `Accept` \
@@ -531,8 +525,7 @@ guarded_handler! {
                                           template's example party (the Simplified \
                                           Formats RM mapping, \
                                           `simplified_formats/master05-rm_mapping.adoc`, \
-                                          maps no demographic party class).",
-             body = serde_json::Value)
+                                          maps no demographic party class).")
         )
     )]
     definition_template_adl1_4_example_get as "definition_template_adl1.4_example_get"

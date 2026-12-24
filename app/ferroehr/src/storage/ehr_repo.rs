@@ -29,7 +29,7 @@ use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
-use crate::storage::version_repo::meta::CurrentMeta;
+use crate::storage::version_repo::meta::{CurrentMeta, current_meta_row};
 
 /// The current `EHR_STATUS` root node fragment of an EHR, or `None`, read on
 /// the caller's connection so a transaction sees what it has just written.
@@ -316,7 +316,7 @@ pub async fn directory_current_meta(
     pool: &PgPool,
     ehr_id: EhrId,
 ) -> Result<Option<CurrentMeta>, StorageError> {
-    let Some(row) = sqlx::query(
+    let row = sqlx::query(
         "SELECT v.vo_id, v.trunk_version, v.branch_number, v.branch_version, \
          v.creating_system_id, a.time_committed \
          FROM ehr_folder f \
@@ -329,21 +329,8 @@ pub async fn directory_current_meta(
     )
     .bind(ehr_id)
     .fetch_optional(&mut *acquire(pool).await?)
-    .await?
-    else {
-        return Ok(None);
-    };
-    let meta = CurrentMeta {
-        vo_id: row.try_get("vo_id")?,
-        trunk_version: row.try_get("trunk_version")?,
-        branch_number: row.try_get("branch_number")?,
-        branch_version: row.try_get("branch_version")?,
-        creating_system_id: row.try_get("creating_system_id")?,
-        time_committed: row
-            .try_get::<jiff_sqlx::Timestamp, _>("time_committed")?
-            .to_jiff(),
-    };
-    Ok(Some(meta))
+    .await?;
+    row.as_ref().map(current_meta_row).transpose()
 }
 
 /// The in-transaction, row-locked read of the promoted `ehr.is_modifiable`

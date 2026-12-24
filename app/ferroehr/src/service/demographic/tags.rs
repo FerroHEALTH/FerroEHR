@@ -22,7 +22,7 @@ use crate::error::refusal::Missing;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
 use crate::service::demographic::types::PartyKind;
-use crate::service::ehr::tags::{accepted_tags, ensure_state, tag_target_tail, tagged_version};
+use crate::service::ehr::tags::{accepted_tags, tag_target_tail, tagged_version};
 use crate::storage::tag_repo;
 use crate::versioning::object_version_id::{VersionIdError, hier_object_id};
 
@@ -145,31 +145,16 @@ impl FerroEhrService {
             (vo_id, target_version),
             &party_owner_ref(&self.effective_system_id())?,
         )?;
-        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
-        let mut tx = conn.begin().await?;
-        let version = tag_target_tail(target_version);
         let sid = self.effective_system_id();
-        if let Some(expected) = if_match {
-            let standing = tag_repo::locked_tags(&mut tx, None, vo_id, version).await?;
-            let standing = standing
-                .iter()
-                .map(|r| party_item_tag(&sid, r))
-                .collect::<Result<Vec<_>, _>>()?;
-            ensure_state(expected, &standing)?;
-        }
-        // The replace RETURNS the stored collection (list order), so the
-        // response never re-reads the rows the transaction just wrote.
-        let stored = tag_repo::replace_tags(&mut tx, None, vo_id, version, &new_tags).await?;
-        self.commit_recorded(
-            tx,
-            &crate::system_log::recorder::WriteFacts::default(),
-            Vec::new(),
+        self.replace_collection(
+            &self.demographic_pool,
+            None,
+            (vo_id, tag_target_tail(target_version)),
+            &new_tags,
+            if_match,
+            |row| party_item_tag(&sid, row),
         )
-        .await?;
-        stored
-            .iter()
-            .map(|r| party_item_tag(&sid, r))
-            .collect::<Result<Vec<_>, _>>()
+        .await
     }
 
     /// Delete a target's tags by key (a SET delete over the `(key,
