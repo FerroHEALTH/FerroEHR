@@ -10,6 +10,8 @@ test('the access settings of a record', async ({ page }) => {
     await page.getByRole('link', { name: 'Access', exact: true }).click();
     await expect(page.getByRole('cell', { name: 'Mental health notes hidden' })).toBeVisible();
     await expect(page.getByRole('cell', { name: 'Restriction on mental health notes' })).toBeVisible();
+    await expect(page.getByText('The record is marked restricted since', { exact: false })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'A relative on the staff' })).toBeVisible();
     await capture(page, 'record-access');
 });
 
