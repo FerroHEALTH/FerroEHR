@@ -15,7 +15,7 @@ export const results = {
     normal: 'Reference range',
     upper: 'Upper reference limit',
     lower: 'Lower reference limit',
-    summary: '{count} results of {name} from {first} to {last}, the latest {value} {units}.',
+    summary: '{count} results of {name} from {first} to {last}, the last of them {value}.',
     undrawn: {
         one: '{count} result with a sum over an interval such as a mean, another unit, no number or a time without its minutes is in the table only.',
         other: '{count} results with a sum over an interval such as a mean, another unit, no number or a time without its minutes are in the table only.',
