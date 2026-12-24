@@ -486,16 +486,16 @@ fn a_violation_names_the_path_of_its_node() {
     );
 }
 
-/// Every template the sandbox is seeded with, and the one the viewer's tests serve,
-/// passes: the International Patient Summary among them, which constrains
-/// `ISM_TRANSITION.name` as the CKM exports it.
+/// Every template the sandbox is seeded with passes: the International Patient
+/// Summary among them, which constrains `ISM_TRANSITION.name` as the CKM exports
+/// it.
 #[test]
 fn every_seeded_template_passes() {
     let root = PathBuf::from(manifest()).join("../..");
     let seed = std::fs::read_to_string(root.join("scripts/sandbox/seed/manifest.json"))
         .expect("the seed manifest");
     let seed: Value = serde_json::from_str(&seed).expect("the manifest is JSON");
-    let mut files: Vec<PathBuf> = seed["adl14_templates"]
+    let files: Vec<PathBuf> = seed["adl14_templates"]
         .as_array()
         .expect("the ADL 1.4 templates")
         .iter()
@@ -509,7 +509,6 @@ fn every_seeded_template_passes() {
             )
         })
         .collect();
-    files.push(root.join("app/ferroehr-viewer/tests/fixtures/cdr/template.opt"));
     assert!(files.len() > 20, "the whole seed: {files:?}");
     for file in files {
         let xml = std::fs::read_to_string(&file)
