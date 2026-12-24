@@ -1452,7 +1452,7 @@ terminology:
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:86ec54cbc201222ef0e2ec9524049b89a56aac00c67e9f197c272b86d9ed3572
+    digest: sha256:25f7f489e78a98acae5065c7b26b1a0c0b432873f2c0dadc6eae8112e921a6ae
   service:
     # -- Service type. ClusterIP deliberately: the CDR is the only caller.
     type: ClusterIP
@@ -1844,10 +1844,10 @@ ferropix:
   image:
     # -- The FerroPIX release the pinned `digest` belongs to. The dependency
     # chart deploys the digest, and the Artifact Hub entry names this tag.
-    tag: "0.0.67"
+    tag: "0.0.68"
     # -- FerroPIX image digest of release `tag`. Pinned here so
     # the image this chart deploys is stated by this chart.
-    digest: "sha256:8044e2ef98e0d1aef7f5bff8c038c4ab166aca930fad7a87d6a0b6dee5ca94f9"
+    digest: "sha256:bd72c9ce64af986aa4d0b866f895c88e59c54d9328c60bace96d663b3c0b2b0d"
   config:
     server:
       # -- FerroPIX's `[server] base_path`, read here to build the FHIR base the

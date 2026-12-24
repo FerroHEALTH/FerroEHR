@@ -50,7 +50,7 @@ appVersion: "6.0.0-rc15"
 # fetches it into charts/ before any render (deploy/helm/validate.sh does).
 dependencies:
   - name: ferropix
-    version: 0.6.5
+    version: 0.6.6
     repository: oci://ghcr.io/ferrohealth/charts
     condition: ferropix.enabled
 
@@ -213,7 +213,7 @@ annotations:
     # the digest to `terminology.image.digest` in values.yaml. Bumping FerroTERM
     # is those two edits; this line is then checked, not maintained.
     - name: ferroterm
-      image: ghcr.io/ferrohealth/ferroterm:0.7.8@sha256:86ec54cbc201222ef0e2ec9524049b89a56aac00c67e9f197c272b86d9ed3572  # party: third
+      image: ghcr.io/ferrohealth/ferroterm:0.7.10@sha256:25f7f489e78a98acae5065c7b26b1a0c0b432873f2c0dadc6eae8112e921a6ae  # party: third
       platforms:
         - linux/amd64
         - linux/arm64
@@ -233,7 +233,7 @@ annotations:
     # release line, so third party on the FerroTERM reasoning; tag and digest
     # are the ones `ferropix.image.digest` in values.yaml pins.
     - name: ferropix
-      image: ghcr.io/ferrohealth/ferropix:0.0.67@sha256:8044e2ef98e0d1aef7f5bff8c038c4ab166aca930fad7a87d6a0b6dee5ca94f9  # party: third
+      image: ghcr.io/ferrohealth/ferropix:0.0.68@sha256:bd72c9ce64af986aa4d0b866f895c88e59c54d9328c60bace96d663b3c0b2b0d  # party: third
       platforms:
         - linux/amd64
         - linux/arm64
