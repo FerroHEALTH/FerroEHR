@@ -72,8 +72,7 @@ guarded_handler! {
                                           code `406 Not Acceptable`\"). Neither this \
                                           extension nor its released sibling \
                                           enumerates `406`; the MUST is \
-                                          cross-cutting.",
-             body = serde_json::Value)
+                                          cross-cutting.")
         )
     )]
     definition_query_list_all
@@ -187,8 +186,7 @@ guarded_handler! {
                                           nothing is the empty `200` above. The \
                                           released list operation does not enumerate \
                                           `400`; the trigger is the cross-cutting \
-                                          one.",
-             body = serde_json::Value),
+                                          one."),
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the stored-query list has the single \
                                           `application/json` representation the \
@@ -202,8 +200,7 @@ guarded_handler! {
                                           with HTTP status code `406 Not \
                                           Acceptable`\"). The released operation does \
                                           not enumerate `406`; the MUST is \
-                                          cross-cutting.",
-             body = serde_json::Value)
+                                          cross-cutting.")
         )
     )]
     definition_query_list
@@ -329,8 +326,7 @@ guarded_handler! {
                                           and QUERY 1.1.0 states no store-time \
                                           validity requirement); an unsupported \
                                           non-AQL `query_type`; or a body that is not \
-                                          UTF-8 text.",
-             body = serde_json::Value),
+                                          UTF-8 text."),
             (status = 415, description = "The request DECLARES a payload media type \
                                           the service cannot process as this \
                                           operation's `text/plain` AQL body: a \
@@ -344,8 +340,7 @@ guarded_handler! {
                                           and is accepted. The released operation \
                                           does not enumerate `415`; the MUST is \
                                           cross-cutting (`Requests_and_responses.md` \
-                                          §\"HTTP status codes\", the `415` row).",
-             body = serde_json::Value)
+                                          §\"HTTP status codes\", the `415` row).")
         )
     )]
     definition_query_store_yaml as "definition_query_store.yaml"
@@ -447,16 +442,14 @@ guarded_handler! {
                                           `version` that is no SEMVER version or \
                                           `{major}[.{minor}]` prefix. The released \
                                           operation does not enumerate `400`; the \
-                                          trigger is the cross-cutting one.",
-             body = serde_json::Value),
+                                          trigger is the cross-cutting one."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a stored query \
                                           with `qualified_query_name` and `version` \
                                           does not exist\" (ITS-REST \
                                           `specifications/responses/404_Query_version.yaml`) \
                                           — the name is unknown, or no stored version \
-                                          matches the exact value or the prefix.",
-             body = serde_json::Value),
+                                          matches the exact value or the prefix."),
             (status = 406, description = "The `Accept` header cannot be satisfied: a \
                                           stored query has the single \
                                           `application/json` representation the \
@@ -470,8 +463,7 @@ guarded_handler! {
                                           with HTTP status code `406 Not \
                                           Acceptable`\"). The released operation does \
                                           not enumerate `406`; the MUST is \
-                                          cross-cutting.",
-             body = serde_json::Value)
+                                          cross-cutting.")
         )
     )]
     definition_query_version_get
@@ -611,8 +603,7 @@ guarded_handler! {
                                           syntactically — the only branch the \
                                           released status set grounds); an \
                                           unsupported non-AQL `query_type`; or a body \
-                                          that is not UTF-8 text.",
-             body = serde_json::Value),
+                                          that is not UTF-8 text."),
             (status = 409, description = "The released trigger, verbatim: `409 \
                                           Conflict` \"is returned when a query with \
                                           the given `qualified_query_name` and \
@@ -625,8 +616,7 @@ guarded_handler! {
                                           §Composite Identifiers and Case) and the \
                                           insert is race-safe, so two concurrent \
                                           stores of the same pair yield one `200` and \
-                                          one `409`.",
-             body = serde_json::Value),
+                                          one `409`."),
             (status = 415, description = "The request DECLARES a payload media type \
                                           the service cannot process as this \
                                           operation's `text/plain` AQL body: a \
@@ -640,8 +630,7 @@ guarded_handler! {
                                           and is accepted. The released operation \
                                           does not enumerate `415`; the MUST is \
                                           cross-cutting (`Requests_and_responses.md` \
-                                          §\"HTTP status codes\", the `415` row).",
-             body = serde_json::Value)
+                                          §\"HTTP status codes\", the `415` row).")
         )
     )]
     definition_query_version_store_yaml as "definition_query_version_store.yaml"

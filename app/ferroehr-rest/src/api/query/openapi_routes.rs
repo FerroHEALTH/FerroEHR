@@ -327,8 +327,7 @@ guarded_handler! {
                                           (the one released prohibition); or the \
                                           `ehr_id` query parameter and the \
                                           `openehr-ehr-id` header name different \
-                                          EHRs.",
-             body = serde_json::Value),
+                                          EHRs."),
             (status = 404, description = "A well-formed `ehr_id` scope names no \
                                           existing EHR. This branch is OUR OWN \
                                           assignment: the released ad-hoc \
@@ -338,8 +337,7 @@ guarded_handler! {
                                           reading an empty result as \"no matching \
                                           data\". A malformed (non-UUID) `ehr_id` \
                                           is a `400`, and an EXISTING EHR with no \
-                                          matching data is `200` with `rows: []`.",
-             body = serde_json::Value),
+                                          matching data is `200` with `rows: []`."),
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           a RESULT_SET is served as canonical \
                                           `application/json` only \
@@ -352,8 +350,7 @@ guarded_handler! {
                                           the request, it MUST respond with HTTP \
                                           status code `406 Not Acceptable`\"). The \
                                           released operation does not enumerate \
-                                          `406`; the MUST is cross-cutting.",
-             body = serde_json::Value),
+                                          `406`; the MUST is cross-cutting."),
             (status = 408, description = "The released trigger, verbatim: `408 \
                                           Request Timeout` \"is returned when there \
                                           is a query execution timeout (i.e. \
@@ -365,8 +362,7 @@ guarded_handler! {
                                           per-query execution budget \
                                           (`FERROEHR__RECORD__QUERY__TIMEOUT`); with no \
                                           budget configured only the global request \
-                                          timeout applies.",
-             body = serde_json::Value),
+                                          timeout applies."),
             refusals::SpecProfileConflict
         )
     )]
@@ -582,16 +578,14 @@ guarded_handler! {
                                           carry CONFLICTING values for the same \
                                           `offset`/`fetch`/named parameter (OUR OWN \
                                           handling of the unassigned precedence — \
-                                          equal values are accepted).",
-             body = serde_json::Value),
+                                          equal values are accepted)."),
             (status = 404, description = "A well-formed `ehr_id` scope names no \
                                           existing EHR. OUR OWN assignment: the \
                                           released ad-hoc operations declare no \
                                           `404`. A malformed \
                                           `ehr_id` is a `400`; an EXISTING EHR with \
                                           no matching data is `200` with \
-                                          `rows: []`.",
-             body = serde_json::Value),
+                                          `rows: []`."),
             refusals::ResultSetNotAcceptable,
             refusals::QueryTimeout,
             (status = 415, description = "The request `Content-Type` is not one \
@@ -607,8 +601,7 @@ guarded_handler! {
                                           with HTTP status code `415 Unsupported \
                                           Media Type`\"). The released operation \
                                           does not enumerate `415`; the MUST is \
-                                          cross-cutting.",
-             body = serde_json::Value),
+                                          cross-cutting."),
             refusals::SpecProfileConflict
         )
     )]
@@ -784,8 +777,7 @@ guarded_handler! {
                                           combined with the deprecated AQL `TOP`; \
                                           or the `ehr_id` query parameter and the \
                                           `openehr-ehr-id` header name different \
-                                          EHRs.",
-             body = serde_json::Value),
+                                          EHRs."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a stored query \
                                           with `qualified_query_name` does not \
@@ -802,8 +794,7 @@ guarded_handler! {
                                           assignment (no released query operation \
                                           declares a `404`); a malformed `ehr_id` is a \
                                           `400`, and an existing EHR with no \
-                                          matching data is `200` with `rows: []`.",
-             body = serde_json::Value),
+                                          matching data is `200` with `rows: []`."),
             refusals::ResultSetNotAcceptable,
             refusals::QueryTimeout,
             refusals::SpecProfileConflict
@@ -996,8 +987,7 @@ guarded_handler! {
                                           `offset`/`fetch`/named parameter (OUR OWN \
                                           handling of the unassigned precedence — \
                                           equal values are accepted). An EMPTY body \
-                                          `{}` is NOT an error.",
-             body = serde_json::Value),
+                                          `{}` is NOT an error."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a stored query \
                                           with `qualified_query_name` does not \
@@ -1012,8 +1002,7 @@ guarded_handler! {
                                           assignment (no released query operation \
                                           declares a `404`); a malformed `ehr_id` is a \
                                           `400`, and an existing EHR with no \
-                                          matching data is `200` with `rows: []`.",
-             body = serde_json::Value),
+                                          matching data is `200` with `rows: []`."),
             refusals::ResultSetNotAcceptable,
             refusals::QueryTimeout,
             refusals::QueryMediaTypeUnsupported,
@@ -1189,8 +1178,7 @@ guarded_handler! {
                                           the `ehr_id` query parameter and the \
                                           `openehr-ehr-id` header name different \
                                           EHRs; or `{version}` is no SEMVER \
-                                          version or `{major}[.{minor}]` prefix.",
-             body = serde_json::Value),
+                                          version or `{major}[.{minor}]` prefix."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a stored query \
                                           with `qualified_query_name` and `version` \
@@ -1209,8 +1197,7 @@ guarded_handler! {
                                           released query operation declares a \
                                           `404`); a malformed `ehr_id` is a \
                                           `400`, and an existing EHR with no \
-                                          matching data is `200` with `rows: []`.",
-             body = serde_json::Value),
+                                          matching data is `200` with `rows: []`."),
             refusals::ResultSetNotAcceptable,
             refusals::QueryTimeout,
             refusals::SpecProfileConflict
@@ -1411,8 +1398,7 @@ guarded_handler! {
                                           equal values are accepted); or `{version}` \
                                           is no SEMVER version or \
                                           `{major}[.{minor}]` prefix. An EMPTY body \
-                                          `{}` is NOT an error.",
-             body = serde_json::Value),
+                                          `{}` is NOT an error."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a stored query \
                                           with `qualified_query_name` and `version` \
@@ -1431,8 +1417,7 @@ guarded_handler! {
                                           OUR OWN assignment (no released query \
                                           operation declares a `404`); a malformed `ehr_id` is a \
                                           `400`, and an existing EHR with no \
-                                          matching data is `200` with `rows: []`.",
-             body = serde_json::Value),
+                                          matching data is `200` with `rows: []`."),
             refusals::ResultSetNotAcceptable,
             refusals::QueryTimeout,
             refusals::QueryMediaTypeUnsupported,
@@ -1513,8 +1498,7 @@ guarded_handler! {
                                           age band that is not `<min>-<max>`), \
                                           pre-scopes the query with `ehr_ids`, or \
                                           carries AQL that does not parse or \
-                                          type-check.",
-             body = serde_json::Value),
+                                          type-check."),
             (status = 404, description = "The deployment binds no cohort predicate \
                                           (`[privacy.cohort.predicates]` is empty) and \
                                           leaves `[privacy.cohort] subjects` off, so the \
@@ -1522,29 +1506,24 @@ guarded_handler! {
                                           authentication enabled, an \
                                           unauthenticated request is answered `401` \
                                           first — the gate sits behind \
-                                          authentication.",
-             body = serde_json::Value),
+                                          authentication."),
             (status = 406, description = "The `RESULT_SET` has no canonical-XML \
                                           shape, so an exclusively-XML `Accept` \
                                           negotiates to `406` (`Resources.md` \
-                                          §\"JSON Format\").",
-             body = serde_json::Value),
+                                          §\"JSON Format\")."),
             (status = 408, description = "The inner AQL execution overran the \
                                           configured per-query execution budget \
-                                          (`FERROEHR__RECORD__QUERY__TIMEOUT`).",
-             body = serde_json::Value),
+                                          (`FERROEHR__RECORD__QUERY__TIMEOUT`)."),
             (status = 415, description = "The body is JSON only; any other request \
                                           `Content-Type` is refused \
-                                          (`Resources.md` §\"JSON Format\").",
-             body = serde_json::Value),
+                                          (`Resources.md` §\"JSON Format\")."),
             (status = 422, description = "The predicate matched, or the request \
                                           named, more parties than \
                                           `FERROEHR__PRIVACY__COHORT__MAX_COHORT_SIZE` \
                                           allows. Refused rather than truncated: a \
                                           silently shortened cohort is a wrong \
                                           denominator with nothing on the wire to \
-                                          say so.",
-             body = serde_json::Value)
+                                          say so.")
         )
     )]
     query_execute_cohort => |state, parts| {

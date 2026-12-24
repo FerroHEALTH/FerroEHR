@@ -302,8 +302,7 @@ macro_rules! party_kind_handlers {
                                                   `specifications/responses/400.yaml`). Here: \
                                                   a body that is not well-formed canonical \
                                                   JSON/XML. Content that parses but is not a \
-                                                  valid ", $upper, " is the `422` below."),
-                     body = serde_json::Value),
+                                                  valid ", $upper, " is the `422` below.")),
                     (status = 404, description = "The released trigger, verbatim: `404 Not \
                                                   Found` \"is returned when, based on the \
                                                   request parameters, the server did not find \
@@ -313,8 +312,7 @@ macro_rules! party_kind_handlers {
                                                   `specifications/responses/404.yaml`). On a \
                                                   create the reachable trigger is a referenced \
                                                   resource the commit resolves and does not \
-                                                  find.",
-                     body = serde_json::Value),
+                                                  find."),
                     (status = 406, description = "The `Accept` header cannot be satisfied. A \
                                                   PARTY is untemplated, so this server serves \
                                                   it in the canonical formats only and refuses \
@@ -325,8 +323,7 @@ macro_rules! party_kind_handlers {
                                                   §\"Simplified Formats\"; the same MUST is \
                                                   stated for XML and JSON). The released \
                                                   operation does not enumerate `406`; the MUST \
-                                                  is cross-cutting.",
-                     body = serde_json::Value),
+                                                  is cross-cutting."),
                     (status = 415, description = "The request DECLARES a Simplified \
                                                   `Content-Type`. A PARTY is not templated and \
                                                   `openehr-template-id` — the only header that \
@@ -340,8 +337,7 @@ macro_rules! party_kind_handlers {
                                                   respond with HTTP status code `415 \
                                                   Unsupported Media Type`\" (`Resources.md` \
                                                   §\"Simplified Formats\"). An absent \
-                                                  `Content-Type` declares nothing to refuse.",
-                     body = serde_json::Value),
+                                                  `Content-Type` declares nothing to refuse."),
                     (status = 409, description = concat!("OUR OWN EXTENSION — no openEHR spec \
                                                   governs these triggers. The submitted ", $upper, " \
                                                   carries a binding key, a `userName`, an \
@@ -353,8 +349,7 @@ macro_rules! party_kind_handlers {
                                                   not be processed because it might generate a \
                                                   duplicate or a conflict\" \
                                                   (`Requests_and_responses.md` §HTTP status \
-                                                  codes)."),
-                     body = serde_json::Value),
+                                                  codes).")),
                     (status = 422, description = concat!("The released trigger, verbatim: `422 \
                                                   Unprocessable Entity` \"is returned when the \
                                                   content type and syntax is correct, could be \
@@ -366,8 +361,7 @@ macro_rules! party_kind_handlers {
                                                   not the type designation), or a body whose \
                                                   `_type` is a different PARTY subtype than \
                                                   the route's — the routed kind's codec is the \
-                                                  one that decodes it."),
-                     body = serde_json::Value)
+                                                  one that decodes it."))
                 )
             )]
             $create => |state, parts| super::party::create(state, PartyKind::$party, parts)
@@ -481,8 +475,7 @@ macro_rules! party_kind_handlers {
                                                   `version_at_time` that is not an extended \
                                                   ISO 8601 instant. The released get does not \
                                                   enumerate `400`; the trigger is the \
-                                                  cross-cutting one.",
-                     body = serde_json::Value),
+                                                  cross-cutting one."),
                     (status = 404, description = "The released trigger, verbatim: `404 Not \
                                                   Found` \"is returned when either the URL \
                                                   configured doesn't exist at all, or the \
@@ -494,8 +487,7 @@ macro_rules! party_kind_handlers {
                                                   different PARTY kind is this `404` too — the \
                                                   route is kind-checked, and a VERSIONED_OBJECT \
                                                   has one type (RM `common/master06` §Change \
-                                                  Control).",
-                     body = serde_json::Value),
+                                                  Control)."),
                     (status = 406, description = "The `Accept` header cannot be satisfied: a \
                                                   PARTY is untemplated, so it is served in the \
                                                   canonical formats only and a Simplified-only \
@@ -504,8 +496,7 @@ macro_rules! party_kind_handlers {
                                                   respond with HTTP status code `406 Not \
                                                   Acceptable`\" (`Resources.md` §\"Simplified \
                                                   Formats\"). The released operation does not \
-                                                  enumerate `406`; the MUST is cross-cutting.",
-                     body = serde_json::Value),
+                                                  enumerate `406`; the MUST is cross-cutting."),
                     (status = 415, description = "The request DECLARES a Simplified \
                                                   `Content-Type`. A `GET` carries no payload, \
                                                   but the released operation still admits a \
@@ -518,8 +509,7 @@ macro_rules! party_kind_handlers {
                                                   respond with HTTP status code `415 \
                                                   Unsupported Media Type`\" (`Resources.md` \
                                                   §\"Simplified Formats\"). An absent \
-                                                  `Content-Type` declares nothing to refuse.",
-                     body = serde_json::Value),
+                                                  `Content-Type` declares nothing to refuse."),
                     SpecProfileConflict
                 )
             )]
@@ -748,8 +738,7 @@ macro_rules! party_kind_handlers {
                                                   does not provide it, the service SHOULD \
                                                   respond with `400 Bad Request`\" \
                                                   (`Requests_and_responses.md` §\"If-Match and \
-                                                  accidental overwrites\").",
-                     body = serde_json::Value),
+                                                  accidental overwrites\")."),
                     (status = 404, description = "The released trigger, verbatim: `404 Not \
                                                   Found` \"is returned when, based on the \
                                                   request parameters, the server did not find \
@@ -761,16 +750,14 @@ macro_rules! party_kind_handlers {
                                                   container is a different PARTY kind is this \
                                                   `404` as well — the route is kind-checked \
                                                   (a VERSIONED_OBJECT has one type, RM \
-                                                  `common/master06` §Change Control).",
-                     body = serde_json::Value),
+                                                  `common/master06` §Change Control)."),
                     (status = 406, description = "The `Accept` header cannot be satisfied: a \
                                                   PARTY is untemplated and served in the \
                                                   canonical formats only, so a \
                                                   Simplified-only `Accept` MUST be refused \
                                                   (`Resources.md` §\"Simplified Formats\"). \
                                                   The released operation does not enumerate \
-                                                  `406`; the MUST is cross-cutting.",
-                     body = serde_json::Value),
+                                                  `406`; the MUST is cross-cutting."),
                     (status = 412, description = concat!("The released trigger, verbatim: `412 \
                                                   Precondition Failed` \"is returned when \
                                                   `If-Match` request header doesn't match the \
@@ -782,7 +769,6 @@ macro_rules! party_kind_handlers {
                                                   \"it MUST NOT perform the requested method. \
                                                   Instead, it MUST respond with HTTP status \
                                                   code `412 Precondition Failed`\")."),
-                     body = serde_json::Value,
                      headers(
                          ("ETag" = String,
                           description = $update_412_etag),
@@ -801,8 +787,7 @@ macro_rules! party_kind_handlers {
                                                   HTTP status code `415 Unsupported Media \
                                                   Type`\" (`Resources.md` §\"Simplified \
                                                   Formats\"). An absent `Content-Type` declares \
-                                                  nothing to refuse.",
-                     body = serde_json::Value),
+                                                  nothing to refuse."),
                     (status = 409, description = concat!("OUR OWN EXTENSION — no openEHR spec \
                                                   governs these triggers. The submitted ", $upper, " \
                                                   carries a binding key, a `userName`, an \
@@ -814,8 +799,7 @@ macro_rules! party_kind_handlers {
                                                   not be processed because it might generate a \
                                                   duplicate or a conflict\" \
                                                   (`Requests_and_responses.md` §HTTP status \
-                                                  codes)."),
-                     body = serde_json::Value),
+                                                  codes).")),
                     (status = 422, description = concat!("The released trigger, verbatim: `422 \
                                                   Unprocessable Entity` \"is returned when the \
                                                   content type and syntax is correct, could be \
@@ -824,8 +808,7 @@ macro_rules! party_kind_handlers {
                                                   `specifications/responses/422.yaml`). Here: \
                                                   an RM invariant violation on the submitted \
                                                   ", $upper, ", or a body typed as a different PARTY \
-                                                  subtype than the route's."),
-                     body = serde_json::Value)
+                                                  subtype than the route's."))
                 )
             )]
             $update => |state, parts| super::party::update(state, PartyKind::$party, parts)
@@ -929,8 +912,7 @@ macro_rules! party_kind_handlers {
                                                   (ITS-REST \
                                                   `specifications/responses/400_already_deleted.yaml`) \
                                                   — so a second delete of the same party is \
-                                                  this `400`, not a `404`.",
-                     body = serde_json::Value),
+                                                  this `400`, not a `404`."),
                     (status = 404, description = "The released trigger, verbatim: `404 Not \
                                                   Found` \"is returned when, based on the \
                                                   request parameters, the server did not find \
@@ -939,23 +921,20 @@ macro_rules! party_kind_handlers {
                                                   one exists\" (ITS-REST \
                                                   `specifications/responses/404.yaml`) — an \
                                                   unknown container, or one holding a \
-                                                  different PARTY kind than this route.",
-                     body = serde_json::Value),
+                                                  different PARTY kind than this route."),
                     (status = 406, description = "The `Accept` header cannot be satisfied \
                                                   (a Simplified-only `Accept` on an \
                                                   untemplated resource): \"it MUST respond \
                                                   with HTTP status code `406 Not \
                                                   Acceptable`\" (`Resources.md` §\"Simplified \
                                                   Formats\"). The released operation does not \
-                                                  enumerate `406`; the MUST is cross-cutting.",
-                     body = serde_json::Value),
+                                                  enumerate `406`; the MUST is cross-cutting."),
                     (status = 409, description = concat!("The released trigger, verbatim: `409 \
                                                   Conflict` \"is returned when supplied \
                                                   `uid_based_id` doesn't match the latest \
                                                   version. Returns also latest `version_uid` \
                                                   in the `ETag` header.\" (ITS-REST \
                                                   `specifications/responses/409_", $upper, "_with_uid_based_id.yaml`)."),
-                     body = serde_json::Value,
                      headers(
                          ("ETag" = String,
                           description = "The CURRENT latest `version_uid`, weak form \
@@ -980,8 +959,7 @@ macro_rules! party_kind_handlers {
                                                   §openehr-template-id; `Resources.md` \
                                                   §\"Simplified Formats\" `415` MUST). An \
                                                   absent `Content-Type` declares nothing to \
-                                                  refuse.",
-                     body = serde_json::Value)
+                                                  refuse.")
                 )
             )]
             $delete => |state, parts| super::party::delete(state, PartyKind::$party, parts)
@@ -1109,8 +1087,7 @@ macro_rules! party_kind_handlers {
                                                   `common/master06` §Change Control); it \
                                                   is adjudicated. An EXISTING \
                                                   target with no tags is `200 []`, never \
-                                                  `404`."),
-                     body = serde_json::Value),
+                                                  `404`.")),
                     answers::TagListNotAcceptable
                 )
             )]
@@ -1340,8 +1317,7 @@ macro_rules! party_kind_handlers {
                                                   OBJECT_VERSION_ID, or a body that is not \
                                                   parseable JSON / not a JSON ARRAY. A \
                                                   well-formed array whose entries break an \
-                                                  ITEM_TAG rule is `422`, not `400`.",
-                     body = serde_json::Value),
+                                                  ITEM_TAG rule is `422`, not `400`."),
                     (status = 404, description = concat!("The released trigger, verbatim: `404 Not \
                                                   Found` \"is returned when the \
                                                   `uid_based_id` does not exist.\" \
@@ -1354,8 +1330,7 @@ macro_rules! party_kind_handlers {
                                                   (another PARTY kind, or a uid from the \
                                                   EHR space) are all this `404` — the \
                                                   kind-checked reading being OURS, \
-                                                  adjudicated."),
-                     body = serde_json::Value),
+                                                  adjudicated.")),
                     (status = 406, description = "A `return=representation` request whose \
                                                   `Accept` cannot be satisfied: the \
                                                   ITEM_TAG list is served as canonical \
@@ -1371,8 +1346,7 @@ macro_rules! party_kind_handlers {
                                                   branch returns no body and negotiates \
                                                   nothing. The released operation does not \
                                                   enumerate `406`; the MUST is \
-                                                  cross-cutting.",
-                     body = serde_json::Value),
+                                                  cross-cutting."),
                     (status = 415, description = "The request `Content-Type` is not \
                                                   canonical JSON. The tag list has no XML \
                                                   and no Simplified-Format shape, so any \
@@ -1385,8 +1359,7 @@ macro_rules! party_kind_handlers {
                                                   ABSENT `Content-Type` declares nothing \
                                                   and is accepted as JSON. The released \
                                                   operation does not enumerate `415`; the \
-                                                  MUST is cross-cutting.",
-                     body = serde_json::Value),
+                                                  MUST is cross-cutting."),
                     (status = 422, description = "The body is well-formed but an entry \
                                                   breaks an ITEM_TAG rule: a missing or \
                                                   empty `key`, a `key` with leading or \
@@ -1405,8 +1378,7 @@ macro_rules! party_kind_handlers {
                                                   status codes\", the `422` row (\"The \
                                                   request was well-formed but was unable \
                                                   to be followed due to semantic errors\") \
-                                                  and is OURS, adjudicated.",
-                     body = serde_json::Value)
+                                                  and is OURS, adjudicated.")
                 )
             )]
             $tags_update => |state, parts| super::tags::update(state, PartyKind::$party, parts)
@@ -1517,8 +1489,7 @@ macro_rules! party_kind_handlers {
                                                   is NOT ", $article, " ", $upper, " (another PARTY kind, or \
                                                   a uid from the EHR space) — the \
                                                   kind-checked reading being OURS, \
-                                                  adjudicated."),
-                     body = serde_json::Value)
+                                                  adjudicated."))
                 )
             )]
             $tags_delete => |state, parts| super::tags::delete(state, PartyKind::$party, parts)
@@ -1961,8 +1932,7 @@ guarded_handler! {
                                           a `versioned_object_uid` that is not a \
                                           well-formed party id. The released operation \
                                           does not enumerate `400`; the trigger is the \
-                                          cross-cutting one.",
-             body = serde_json::Value),
+                                          cross-cutting one."),
             answers::PartyNotFound,
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the VERSIONED_PARTY container is served as \
@@ -1974,8 +1944,7 @@ guarded_handler! {
                                           with HTTP status code `406 Not Acceptable`\" \
                                           (`Resources.md` §\"XML Format\"/§\"JSON \
                                           Format\"). The released operation does not \
-                                          enumerate `406`; the MUST is cross-cutting.",
-             body = serde_json::Value)
+                                          enumerate `406`; the MUST is cross-cutting.")
         )
     )]
     versioned_party_get => super::versioned_party::get
@@ -2041,8 +2010,7 @@ guarded_handler! {
                                           content)\" (ITS-REST \
                                           `specifications/responses/400.yaml`) — here a \
                                           `versioned_object_uid` that is not a \
-                                          well-formed party id.",
-             body = serde_json::Value),
+                                          well-formed party id."),
             answers::PartyNotFound,
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
                                           REVISION_HISTORY is served as canonical JSON \
@@ -2050,8 +2018,7 @@ guarded_handler! {
                                           (#4652), so any other `Accept` MUST be \
                                           refused (`Resources.md` §\"XML Format\"). The \
                                           released operation does not enumerate `406`; \
-                                          the MUST is cross-cutting.",
-             body = serde_json::Value)
+                                          the MUST is cross-cutting.")
         )
     )]
     versioned_party_revision_history => super::versioned_party::revision_history
@@ -2120,16 +2087,14 @@ guarded_handler! {
                                           `specifications/responses/400.yaml`) — here a \
                                           malformed `versioned_object_uid` or a \
                                           `version_at_time` that is not an extended ISO \
-                                          8601 instant.",
-             body = serde_json::Value),
+                                          8601 instant."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when either the URL \
                                           configured doesn't exist at all, or the \
                                           targeted resource doesn't exist, or when a \
                                           VERSION of the resource does not exist at \
                                           the specified `version_at_time`\" (ITS-REST \
-                                          `specifications/responses/404_not_found_or_no_version_at_time.yaml`).",
-             body = serde_json::Value),
+                                          `specifications/responses/404_not_found_or_no_version_at_time.yaml`)."),
             answers::PartyVersionNotAcceptable,
             SpecProfileConflict
         )
@@ -2201,8 +2166,7 @@ guarded_handler! {
                                           content)\" (ITS-REST \
                                           `specifications/responses/400.yaml`) — here a \
                                           `versioned_object_uid` or `version_uid` that \
-                                          is not well-formed.",
-             body = serde_json::Value),
+                                          is not well-formed."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when, based on the \
                                           request parameters, the server did not find \
@@ -2211,8 +2175,7 @@ guarded_handler! {
                                           one exists\" (ITS-REST \
                                           `specifications/responses/404.yaml`) — an \
                                           unknown container, or a `version_uid` that \
-                                          names no version of it.",
-             body = serde_json::Value),
+                                          names no version of it."),
             answers::PartyVersionNotAcceptable,
             SpecProfileConflict
         )
@@ -2378,15 +2341,13 @@ guarded_handler! {
                                           or a `_type` other than `UPDATE_VERSION` \
                                           or `ORIGINAL_VERSION`; or a member names a \
                                           `preceding_version_uid` whose \
-                                          VERSIONED_OBJECT does not exist.",
-             body = serde_json::Value),
+                                          VERSIONED_OBJECT does not exist."),
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
                                           `201` body is the CONTRIBUTION in canonical \
                                           JSON or in XML under a `contribution` root \
                                           (#4652), so any other `Accept` MUST be \
                                           refused (`Resources.md` §\"XML Format\"). The released operation does not \
-                                          enumerate `406`; the MUST is cross-cutting.",
-             body = serde_json::Value),
+                                          enumerate `406`; the MUST is cross-cutting."),
             (status = 409, description = "The released trigger, verbatim: `409 \
                                           Conflict` \"is returned when a resource with \
                                           same identifier(s) already exists\" (ITS-REST \
@@ -2394,8 +2355,7 @@ guarded_handler! {
                                           client-supplied `uid` that is already in \
                                           use, the operation's \"accepted in case is \
                                           not in-use, otherwise error will be \
-                                          returned\".",
-             body = serde_json::Value),
+                                          returned\"."),
             (status = 415, description = "The request DECLARES a payload media type \
                                           this envelope cannot be processed as: the \
                                           demographic CONTRIBUTION commit is canonical \
@@ -2408,8 +2368,7 @@ guarded_handler! {
                                           MUST for the other formats). An absent \
                                           `Content-Type` declares nothing to refuse. \
                                           The released operation does not enumerate \
-                                          `415`; the MUST is cross-cutting.",
-             body = serde_json::Value),
+                                          `415`; the MUST is cross-cutting."),
             (status = 422, description = "The CONTRIBUTION was well-formed but \
                                           cannot be followed \
                                           (`Requests_and_responses.md` §\"HTTP \
@@ -2451,8 +2410,7 @@ guarded_handler! {
                                           `is_pending`, `items`); and any member \
                                           failing RM-invariant or archetype \
                                           validation, exactly as the direct party \
-                                          routes would validate it.",
-             body = serde_json::Value)
+                                          routes would validate it.")
         )
     )]
     contribution_create => super::contribution::create
@@ -2524,8 +2482,7 @@ guarded_handler! {
                                           `format: uuid` the released path parameter \
                                           declares. The released operation does not \
                                           enumerate `400`; the trigger is the \
-                                          cross-cutting one.",
-             body = serde_json::Value),
+                                          cross-cutting one."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a CONTRIBUTION \
                                           with `contribution_uid` does not exist\" \
@@ -2534,8 +2491,7 @@ guarded_handler! {
                                           An EHR-scoped CONTRIBUTION is this `404` \
                                           too — the demographic surface addresses only \
                                           the ehr-less ones, and the EHR API has its \
-                                          own contribution endpoints.",
-             body = serde_json::Value),
+                                          own contribution endpoints."),
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
                                           CONTRIBUTION is served as canonical JSON or \
                                           as XML under a `contribution` root (#4652), \
@@ -2547,8 +2503,7 @@ guarded_handler! {
                                           Acceptable`\" (`Resources.md` §\"JSON \
                                           Format\"/§\"Simplified Formats\"). The \
                                           released operation does not enumerate `406`; \
-                                          the MUST is cross-cutting.",
-             body = serde_json::Value),
+                                          the MUST is cross-cutting."),
             SpecProfileConflict
         )
     )]
@@ -2704,8 +2659,7 @@ guarded_handler! {
                                           operation declares `200` and `400` ONLY \
                                           — with no scoping parameter there is \
                                           nothing to fail to find, so there is no \
-                                          `404` on this route.",
-             body = serde_json::Value),
+                                          `404` on this route."),
             answers::TagListNotAcceptable
         )
     )]

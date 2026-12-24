@@ -56,13 +56,11 @@ guarded_handler! {
             (status = 204, description = "Every hold of the composition still in force \
                                           carries a release instant, and the person \
                                           reads it. Releasing nothing succeeds."),
-            (status = 400, description = "An id is not a UUID.", body = serde_json::Value),
-            (status = 401, description = "No valid credential.", body = serde_json::Value),
+            (status = 400, description = "An id is not a UUID."),
+            (status = 401, description = "No valid credential."),
             (status = 403, description = "The caller may not write this EHR, or acts \
-                                          for the person.",
-             body = serde_json::Value),
-            (status = 404, description = "No such EHR, or no such object in it.",
-             body = serde_json::Value)
+                                          for the person."),
+            (status = 404, description = "No such EHR, or no such object in it.")
         )
     )]
     composition_access_delay_update as RELEASE => |state, parts| async move {

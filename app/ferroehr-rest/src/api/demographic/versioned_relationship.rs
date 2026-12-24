@@ -85,28 +85,23 @@ guarded_handler! {
                                           well-formed id — the overview table's `400` \
                                           row, \"syntactically invalid content\" \
                                           (`Requests_and_responses.md` §\"HTTP status \
-                                          codes\").",
-             body = serde_json::Value),
+                                          codes\")."),
             (status = 401, description = "Unauthenticated (auth enabled, no valid \
                                           principal) — refused before the request \
-                                          reaches the resource.",
-             body = serde_json::Value),
+                                          reaches the resource."),
             (status = 404, description = "No such relationship container, or a care \
                                           relationship the caller may not read — the \
-                                          overview table's `404` row.",
-             body = serde_json::Value),
+                                          overview table's `404` row."),
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
                                           container is served as canonical JSON only, \
                                           so an `Accept` excluding `application/json` \
                                           is refused (`Resources.md` §\"JSON \
-                                          Format\").",
-             body = serde_json::Value),
+                                          Format\")."),
             (status = 415, description = "The request DECLARES a Simplified \
                                           `Content-Type`, refused before the read \
                                           because an untemplated resource has no \
                                           template to expand one against \
-                                          (`Resources.md` §\"Simplified Formats\").",
-             body = serde_json::Value)
+                                          (`Resources.md` §\"Simplified Formats\").")
         )
     )]
     versioned_party_relationship_get => get
@@ -154,24 +149,19 @@ guarded_handler! {
             (status = 400, description = "The `versioned_object_uid` is not a \
                                           well-formed id — the overview table's `400` \
                                           row (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\").",
-             body = serde_json::Value),
+                                          status codes\")."),
             (status = 401, description = "Unauthenticated (auth enabled, no valid \
                                           principal) — refused before the request \
-                                          reaches the resource.",
-             body = serde_json::Value),
+                                          reaches the resource."),
             (status = 404, description = "No such relationship container, or a care \
                                           relationship the caller may not read — the \
-                                          overview table's `404` row.",
-             body = serde_json::Value),
+                                          overview table's `404` row."),
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
                                           history is served as canonical JSON only \
-                                          (`Resources.md` §\"JSON Format\").",
-             body = serde_json::Value),
+                                          (`Resources.md` §\"JSON Format\")."),
             (status = 415, description = "The request DECLARES a Simplified \
                                           `Content-Type`, refused before the read \
-                                          (`Resources.md` §\"Simplified Formats\").",
-             body = serde_json::Value)
+                                          (`Resources.md` §\"Simplified Formats\").")
         )
     )]
     party_relationship_revision_history => revision_history
@@ -222,25 +212,20 @@ guarded_handler! {
                                           `version_at_time` is not an extended ISO \
                                           8601 instant — the overview table's `400` \
                                           row (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\").",
-             body = serde_json::Value),
+                                          status codes\")."),
             (status = 401, description = "Unauthenticated (auth enabled, no valid \
                                           principal) — refused before the request \
-                                          reaches the resource.",
-             body = serde_json::Value),
+                                          reaches the resource."),
             (status = 404, description = "No such relationship container, no version \
                                           at the requested `version_at_time`, or a \
                                           care relationship the caller may not read — \
-                                          the overview table's `404` row.",
-             body = serde_json::Value),
+                                          the overview table's `404` row."),
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
                                           VERSION is served as canonical JSON only \
-                                          (`Resources.md` §\"JSON Format\").",
-             body = serde_json::Value),
+                                          (`Resources.md` §\"JSON Format\")."),
             (status = 415, description = "The request DECLARES a Simplified \
                                           `Content-Type`, refused before the read \
-                                          (`Resources.md` §\"Simplified Formats\").",
-             body = serde_json::Value)
+                                          (`Resources.md` §\"Simplified Formats\").")
         )
     )]
     party_relationship_version_get_at_time => version_get_at_time
@@ -290,25 +275,20 @@ guarded_handler! {
             (status = 400, description = "The `versioned_object_uid` or `version_uid` \
                                           is not well-formed — the overview table's \
                                           `400` row (`Requests_and_responses.md` \
-                                          §\"HTTP status codes\").",
-             body = serde_json::Value),
+                                          §\"HTTP status codes\")."),
             (status = 401, description = "Unauthenticated (auth enabled, no valid \
                                           principal) — refused before the request \
-                                          reaches the resource.",
-             body = serde_json::Value),
+                                          reaches the resource."),
             (status = 404, description = "No such relationship container, a \
                                           `version_uid` that names no version of it, or \
                                           a care relationship the caller may not read — \
-                                          the overview table's `404` row.",
-             body = serde_json::Value),
+                                          the overview table's `404` row."),
             (status = 406, description = "The `Accept` header cannot be satisfied: the \
                                           VERSION is served as canonical JSON only \
-                                          (`Resources.md` §\"JSON Format\").",
-             body = serde_json::Value),
+                                          (`Resources.md` §\"JSON Format\")."),
             (status = 415, description = "The request DECLARES a Simplified \
                                           `Content-Type`, refused before the read \
-                                          (`Resources.md` §\"Simplified Formats\").",
-             body = serde_json::Value)
+                                          (`Resources.md` §\"Simplified Formats\").")
         )
     )]
     party_relationship_version_get_by_id => version_get_by_id

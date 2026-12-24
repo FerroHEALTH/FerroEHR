@@ -76,18 +76,15 @@ guarded_handler! {
                                           or an id is not a well-formed UUID. \
                                           The whole \
                                           request is rejected before anything is \
-                                          archived.",
-             body = serde_json::Value),
+                                          archived."),
             (status = 401, description = "Unauthenticated (auth enabled, no valid \
                                           principal). Our own authorization design \
                                           — the released admin operations carry \
-                                          `security: []`.",
-             body = serde_json::Value),
+                                          `security: []`."),
             NotAdminClass,
             (status = 404, description = "An id in the list names no EHR. \
                                           Nothing is \
-                                          archived (all-or-nothing).",
-             body = serde_json::Value),
+                                          archived (all-or-nothing)."),
             AdminDisabled,
             JsonBodyRequired
         )
@@ -118,20 +115,16 @@ guarded_handler! {
                                           or an id is not a well-formed UUID. \
                                           The whole \
                                           request is rejected before anything is \
-                                          archived.",
-             body = serde_json::Value),
+                                          archived."),
             (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design.",
-             body = serde_json::Value),
+                                          principal). Our own authorization design."),
             (status = 403, description = "Authenticated but not in the Admin class. \
-                                          Our own authorization design.",
-             body = serde_json::Value),
+                                          Our own authorization design."),
             (status = 404, description = "An id in the list names no demographic \
                                           PARTY root \
                                           (a `PARTY_RELATIONSHIP` id is not a party \
                                           root and is refused the same way). Nothing \
-                                          is archived.",
-             body = serde_json::Value),
+                                          is archived."),
             AdminDisabled,
             JsonBodyRequired
         )
@@ -176,18 +169,15 @@ guarded_handler! {
             (status = 400, description = "The body is not `{ \"ehr_ids\": [ … ] }`, \
                                           or an id is not a well-formed UUID. The \
                                           whole request is rejected before anything \
-                                          is restored.",
-             body = serde_json::Value),
+                                          is restored."),
             (status = 401, description = "Unauthenticated (auth enabled, no valid \
                                           principal). Our own authorization design \
                                           — the released admin operations carry \
-                                          `security: []`.",
-             body = serde_json::Value),
+                                          `security: []`."),
             NotAdminClass,
             (status = 404, description = "An id in the list names no EHR. Nothing is \
                                           restored (all-or-nothing) — the same \
-                                          existence check the archive half applies.",
-             body = serde_json::Value),
+                                          existence check the archive half applies."),
             AdminDisabled,
             JsonBodyRequired
         )
@@ -223,22 +213,18 @@ guarded_handler! {
             (status = 400, description = "The body is not `{ \"party_ids\": [ … ] }`, \
                                           or an id is not a well-formed UUID. The \
                                           whole request is rejected before anything \
-                                          is restored.",
-             body = serde_json::Value),
+                                          is restored."),
             (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design.",
-             body = serde_json::Value),
+                                          principal). Our own authorization design."),
             (status = 403, description = "Authenticated but not in the Admin class. \
-                                          Our own authorization design.",
-             body = serde_json::Value),
+                                          Our own authorization design."),
             (status = 404, description = "An id in the list names no demographic \
                                           PARTY root (a `PARTY_RELATIONSHIP` id is \
                                           not a party root and is refused the same \
                                           way). The check spans BOTH storage tiers, \
                                           so an archived party is found and \
                                           restored, never reported missing. Nothing \
-                                          is restored.",
-             body = serde_json::Value),
+                                          is restored."),
             AdminDisabled,
             JsonBodyRequired
         )

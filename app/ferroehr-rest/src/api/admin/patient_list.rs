@@ -171,8 +171,7 @@ guarded_handler! {
             (status = 400, description = "The body is not the object above, `birth_date` \
                                           is not a date, `ehr_id` is not a UUID, \
                                           `limit` is outside 1 to 100, or the search \
-                                          matches more than 1,000 patients.",
-             body = serde_json::Value),
+                                          matches more than 1,000 patients."),
             AdminRefusal,
             JsonBodyRequired
         )

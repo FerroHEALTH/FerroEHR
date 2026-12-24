@@ -65,13 +65,10 @@ guarded_handler! {
             (status = 400, description = "The body is not the object above, \
                                           `access_delay` is not enabled, `until` is \
                                           not in the future or past the limit, or \
-                                          the object is not a COMPOSITION.",
-             body = serde_json::Value),
+                                          the object is not a COMPOSITION."),
             (status = 404, description = "No such EHR, or no such object in it; \
-                                          nothing is held.",
-             body = serde_json::Value),
-            (status = 415, description = "The body is not `application/json`.",
-             body = serde_json::Value),
+                                          nothing is held."),
+            (status = 415, description = "The body is not `application/json`."),
             AdminRefusal
         )
     )]
@@ -119,12 +116,9 @@ guarded_handler! {
             (status = 204, description = "Every hold still in force carries a \
                                           release instant, and the person reads the \
                                           composition. Releasing nothing succeeds."),
-            (status = 400, description = "The body does not name both ids.",
-             body = serde_json::Value),
-            (status = 404, description = "No such EHR, or no such object in it.",
-             body = serde_json::Value),
-            (status = 415, description = "The body is not `application/json`.",
-             body = serde_json::Value),
+            (status = 400, description = "The body does not name both ids."),
+            (status = 404, description = "No such EHR, or no such object in it."),
+            (status = 415, description = "The body is not `application/json`."),
             AdminRefusal
         )
     )]
