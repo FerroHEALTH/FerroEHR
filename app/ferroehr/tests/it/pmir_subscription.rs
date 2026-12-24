@@ -19,7 +19,7 @@ use wiremock::{Mock, ResponseTemplate};
 /// The consumer's feed route.
 const FEED: &str = "https://cdr.example/pmir/feed";
 
-fn subscription(registry: &MockServer) -> Subscription {
+pub(crate) fn subscription(registry: &MockServer) -> Subscription {
     let config = PixConfig {
         endpoint: EndpointSection {
             url: ferrohealth_secret::secret_url::SecretUrl::new(format!("{}/fhir", registry.uri())),
@@ -44,7 +44,7 @@ fn held(status: &str) -> ResponseTemplate {
         }))
 }
 
-fn created(registry: &MockServer) -> ResponseTemplate {
+pub(crate) fn created(registry: &MockServer) -> ResponseTemplate {
     ResponseTemplate::new(201)
         .insert_header(
             "location",

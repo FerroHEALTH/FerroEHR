@@ -3,7 +3,8 @@
 
 //! The PMIR Patient Identity Consumer on the server, and `ferroehr pmir …`.
 //!
-//! The background tasks are the ITI-94 subscription kept at the Registry and
+//! The background tasks are the ITI-94 subscription kept at the Registry, the
+//! reading back of the tied patients after it stood still (ITI-78, #8342) and
 //! this replica's applier of the stored ITI-93 messages (PMIR 1.6.0 §2:3.93,
 //! §2:3.94), with the `pmir_refused_messages` indicator. `ferroehr pmir …`
 //! is the operator's list, retry and settlement of the refused messages
@@ -20,8 +21,9 @@ use anyhow::Context as _;
 use clap::Subcommand;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::config::FEED_PATH;
-use ferroehr::service::demographic::identity_feed::health::RefusedMessagesHealth;
+use ferroehr::service::demographic::identity_feed::health::{FeedHealth, RefusedMessagesHealth};
 use ferroehr::service::demographic::identity_feed::operator::Decision;
+use ferroehr::service::demographic::identity_feed::read_back::ReadBack;
 use ferroehr::service::demographic::identity_feed::subscribe::Subscription;
 use ferroehr::versioning::committer::{CommitterIdentity, with_committer};
 use ferrohealth_health::registry::HealthIndicator;
@@ -71,13 +73,20 @@ pub enum PmirCmd {
 }
 
 /// How often the subscription is checked once it is held.
-const CHECK_EVERY: Duration = Duration::from_secs(600);
+const CHECK_EVERY: Duration = Duration::from_secs(60);
 
 /// How long a failed check waits before the next.
 const RETRY: Duration = Duration::from_secs(30);
 
-/// Starts the subscription check and the applier, and registers the
-/// `pmir_refused_messages` indicator in `indicators`, when `[pix]` is set.
+/// The pause between two patients read back, so the Registry and the store have
+/// time for their other work.
+const PACE: Duration = Duration::from_millis(50);
+
+/// How long the reading back waits before it looks again whether one is due.
+const IDLE: Duration = Duration::from_secs(10);
+
+/// Starts the subscription check, the reading back and the applier, and registers
+/// the `pmir_feed` and `pmir_refused_messages` indicators in `indicators`, when `[pix]` is set.
 ///
 /// # Errors
 /// When the `[pix.endpoint]` table does not build the ITI-94 client.
@@ -95,7 +104,9 @@ pub(crate) fn start(
         .context("[pix] needs [server] public_base_url")?;
     let subscription = Subscription::new(pix, &root.at(FEED_PATH))
         .context("building the ITI-94 subscriber of [pix.endpoint]")?;
+    tokio::spawn(read_back(Arc::clone(service), subscription.clone()));
     tokio::spawn(keep_subscribed(Arc::clone(service), subscription));
+    indicators.push(Arc::new(FeedHealth::new(Arc::clone(service))));
     service.spawn_pmir_applier(uuid::Uuid::now_v7());
     indicators.push(Arc::new(RefusedMessagesHealth::new(
         Arc::clone(service),
@@ -243,6 +254,31 @@ async fn keep_subscribed(service: Arc<FerroEhrService>, subscription: Subscripti
                 tracing::warn!(
                     error = %ferroehr::error::ErrorChain::new(&error),
                     "the PMIR subscription could not be checked; it is checked again"
+                );
+                RETRY
+            }
+        };
+        tokio::time::sleep(wait).await;
+    }
+}
+
+/// Reads the tied patients back whenever the feed was stopped, one every
+/// [`PACE`], looking every [`IDLE`] whether it is due and waiting [`RETRY`] while
+/// the Registry does not answer.
+#[expect(
+    clippy::infinite_loop,
+    reason = "a detached background task with no shutdown channel; it ends when the runtime \
+              drops it, and `-> !` cannot be spawned on stable"
+)]
+async fn read_back(service: Arc<FerroEhrService>, registry: Subscription) {
+    loop {
+        let wait = match Box::pin(service.pmir_read_back_next(&registry)).await {
+            Ok(ReadBack::Read) => PACE,
+            Ok(ReadBack::Idle | ReadBack::Busy) => IDLE,
+            Err(error) => {
+                tracing::warn!(
+                    error = %ferroehr::error::ErrorChain::new(&error),
+                    "a tied patient could not be read back; it is read again"
                 );
                 RETRY
             }

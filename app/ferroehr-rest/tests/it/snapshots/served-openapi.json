@@ -3593,7 +3593,7 @@
         "operationId": "admin_pmir_messages_list",
         "responses": {
           "200": {
-            "description": "`{ \"messages\": [...] }`, oldest first: each refused message with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s whose identifiers or record subjects it keeps split, as counts. No identifier value is answered. Each message listed is one access record.",
+            "description": "`{ \"messages\": [...] }`, oldest first: each refused message with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s whose identifiers or record subjects it keeps split, as counts. No identifier value is answered. Each message listed is one access record. `feed` says whether the patient identity feed is whole: since when it is stopped, how many tied patients are read back, and the last period it may have missed changes in.",
             "content": {
               "application/json": {
                 "schema": {},

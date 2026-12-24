@@ -10,21 +10,34 @@
 //! records none or the Registry no longer holds it (§2:3.94.4.1). The criteria are every `Patient` (§2:3.94.4.1.2.1.1):
 //! a Registry matches criteria against the `Patient` after the change, so a
 //! criterion on an identifier system would not report the unlink that
-//! removes the identifier it matches. A subscription the Registry set to
-//! `error` or `off` is logged, since its messages wait until it is enabled
-//! there. No specification governs when the subscriber checks: our own
-//! design.
+//! removes the identifier it matches.
+//!
+//! A subscription in `error` is switched on again (§2:3.94.4.4) when the
+//! Registry states that it goes on with the first message it could not deliver
+//! ([`RESUMES`]); PMIR leaves that open, and an enable that skips one would hide
+//! it. One in `off` was switched off by somebody, so it is only reported. What a
+//! check finds is kept ([`super::standing`]). No specification governs when the
+//! subscriber checks: our own design.
 
 use std::time::Duration;
 
 use ferrohealth_smart::client::outbound::OutboundClient;
 use ferrohealth_smart::config::ServerTls;
+use ihe_atna::user::OnBehalfOf;
+use ihe_iti::pdqm::PdqmClient;
+use ihe_iti::pdqm::error::PdqmError;
 use ihe_iti::pmir::PmirSubscriber;
-use ihe_iti::pmir::subscription::{Criteria, Subscribed, SubscriptionRequest, SubscriptionStatus};
+use ihe_iti::pmir::feed::PatientIdentity;
+use ihe_iti::pmir::subscription::{
+    Criteria, Current, Subscribed, SubscriptionRequest, SubscriptionStatus, Switch,
+};
+use secrecy::SecretString;
 use sqlx::Connection as _;
 use url::Url;
 
+use super::FeedSender;
 use super::config::PixConfig;
+use super::standing::{self, Checked};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
@@ -33,11 +46,21 @@ use crate::storage::error::StorageError;
 /// The advisory lock key the subscribing replica holds ("pmir" in ASCII).
 const LOCK: i64 = 0x706d_6972;
 
+/// The extension of a `Subscription` in which a Registry states that a feed goes
+/// on with the first message its subscriber did not take, a boolean.
+pub const RESUMES: &str = "https://ferropix.eu/fhir/StructureDefinition/subscription-resumes";
+
+/// How long after the check before a check cannot tell any more what happened
+/// between them: the feed may have stopped and gone on.
+const LAPSE_SECONDS: f64 = 300.0;
+
 /// What a check of the subscription found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubscribeOutcome {
     /// A subscription for the feed route exists with this status.
     Held(SubscriptionStatus),
+    /// The subscription was in `error`, and this check switched it on.
+    Resumed,
     /// This check created the subscription.
     Created,
     /// Another replica is checking.
@@ -50,6 +73,9 @@ pub enum SubscribeError {
     /// The `[pix.endpoint]` table does not build a client.
     #[error("the [pix.endpoint] table does not build a client")]
     Endpoint(#[from] ferrohealth_smart::client::outbound::OutboundError),
+    /// The Registry's base is no address a patient can be read at (ITI-78).
+    #[error("the Registry's endpoint is not valid ITI-78 input")]
+    Patients(#[from] ihe_iti::pdqm::error::InvalidInput),
     /// The subscription request is not valid ITI-94 input.
     #[error("the subscription request is not valid ITI-94 input")]
     Input(#[from] ihe_iti::pmir::error::InvalidInput),
@@ -78,7 +104,9 @@ impl From<sqlx::Error> for SubscribeError {
 #[derive(Debug, Clone)]
 pub struct Subscription {
     subscriber: PmirSubscriber,
+    patients: PdqmClient,
     request: SubscriptionRequest,
+    sender: FeedSender,
     timeout: Duration,
 }
 
@@ -94,7 +122,12 @@ impl Subscription {
             SubscribeError::Input(ihe_iti::pmir::error::InvalidInput::Endpoint)
         })?;
         Ok(Self {
+            patients: PdqmClient::new(client.clone())?,
             subscriber: PmirSubscriber::new(client)?,
+            sender: FeedSender {
+                issuer: config.feed_issuer.trim().to_owned(),
+                client_id: config.feed_client_id.trim().to_owned(),
+            },
             request: SubscriptionRequest::new(Criteria::AllPatients, endpoint)?,
             timeout: config.endpoint.timeout.get(),
         })
@@ -102,20 +135,35 @@ impl Subscription {
 }
 
 impl Subscription {
-    /// The status of the subscription at the stored `location`, and the
+    /// The client whose messages the feed applies, under whose grants a state
+    /// read back is applied too.
+    pub(super) const fn sender(&self) -> &FeedSender {
+        &self.sender
+    }
+
+    /// What the Registry states of the patient `id` (ITI-78, PDQm 3.2.0
+    /// §2:3.78.4.3); `None` when it has no such patient to show.
+    pub(super) async fn patient(&self, id: &str) -> Result<Option<PatientIdentity>, PdqmError> {
+        self.patients
+            .retrieve(
+                &SecretString::from(id.to_owned()),
+                &OnBehalfOf::System,
+                self.timeout,
+            )
+            .await
+    }
+
+    /// The subscription at the stored `location` as the Registry holds it, and the
     /// location; `None` when the Registry no longer holds it (`404`, `410`,
     /// FHIR R4 http.html, read) or the location lies outside its base, so
     /// a new one is created.
-    async fn held(
-        &self,
-        location: &str,
-    ) -> Result<Option<(String, SubscriptionStatus)>, SubscribeError> {
+    async fn held(&self, location: &str) -> Result<Option<(Subscribed, Current)>, SubscribeError> {
         // NOTE: a stored location outside the Registry's base names no subscription of it.
         let Ok(subscribed) = Subscribed::at(self.subscriber.endpoint(), location) else {
             return Ok(None);
         };
-        match self.subscriber.status(&subscribed, self.timeout).await {
-            Ok(status) => Ok(Some((subscribed.location().to_string(), status))),
+        match self.subscriber.current(&subscribed, self.timeout).await {
+            Ok(current) => Ok(Some((subscribed, current))),
             Err(ihe_iti::pmir::error::SubscribeError::Rejected { status, .. })
                 if status == http::StatusCode::NOT_FOUND || status == http::StatusCode::GONE =>
             {
@@ -148,27 +196,40 @@ impl FerroEhrService {
             return Ok(SubscribeOutcome::Busy);
         }
         let endpoint = subscription.request.endpoint().as_str();
-        let recorded: Option<String> =
-            sqlx::query_scalar("SELECT location FROM pmir_subscription WHERE endpoint = $1")
-                .bind(endpoint)
-                .fetch_optional(&mut *tx)
-                .await?;
-        let held = match recorded {
-            Some(location) => subscription.held(&location).await?,
-            None => None,
+        let recorded: Option<(String, String, jiff_sqlx::Timestamp, bool)> = sqlx::query_as(
+            "SELECT location, endpoint, checked_at, \
+                    checked_at < now() - make_interval(secs => $1) FROM pmir_subscription",
+        )
+        .bind(LAPSE_SECONDS)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let held = match &recorded {
+            Some((location, for_endpoint, ..)) if for_endpoint == endpoint => {
+                subscription.held(location).await?
+            }
+            _ => None,
         };
-        let (location, status, outcome) = if let Some((location, status)) = held {
-            (location, status, SubscribeOutcome::Held(status))
+        let mut checked = Checked {
+            status: SubscriptionStatus::Requested,
+            resumes: false,
+            gap: held.is_none() || recorded.as_ref().is_some_and(|(.., lapsed)| *lapsed),
+            before: recorded.map(|(_, _, at, _)| at),
+        };
+        let mut switch = None;
+        let (location, outcome) = if let Some((subscribed, current)) = held {
+            checked.status = current.status;
+            checked.resumes = current.states(RESUMES) == Some(true);
+            let location = subscribed.location().to_string();
+            if checked.status == SubscriptionStatus::Error && checked.resumes {
+                switch = Some(subscribed);
+            }
+            (location, SubscribeOutcome::Held(checked.status))
         } else {
             let created = subscription
                 .subscriber
                 .subscribe(&subscription.request, subscription.timeout)
                 .await?;
-            (
-                created.location().to_string(),
-                SubscriptionStatus::Requested,
-                SubscribeOutcome::Created,
-            )
+            (created.location().to_string(), SubscribeOutcome::Created)
         };
         sqlx::query(
             "INSERT INTO pmir_subscription (location, endpoint, status) VALUES ($1, $2, $3) \
@@ -177,18 +238,50 @@ impl FerroEhrService {
         )
         .bind(&location)
         .bind(endpoint)
-        .bind(status.as_str())
+        .bind(checked.status.as_str())
         .execute(&mut *tx)
         .await?;
-        // NOTE: our own design (#5762), the PMIR subscription, which runs in the background.
-        tx.commit().await?;
-        if matches!(status, SubscriptionStatus::Error | SubscriptionStatus::Off) {
+        standing::record(&mut tx, checked).await?;
+        let outcome = if let Some(subscribed) = switch {
+            Self::pmir_resume(subscription, &subscribed, tx).await?
+        } else {
+            // NOTE: our own design (#5762), the PMIR subscription, which runs in the background.
+            tx.commit().await?;
+            outcome
+        };
+        if matches!(
+            outcome,
+            SubscribeOutcome::Held(SubscriptionStatus::Error | SubscriptionStatus::Off)
+        ) {
             tracing::error!(
-                status = status.as_str(),
+                status = checked.status.as_str(),
                 "the PMIR subscription is not active at the Registry: its ITI-93 messages wait \
-                 until it is enabled there"
+                 until it is switched on there"
             );
         }
         Ok(outcome)
+    }
+
+    /// Switches `subscribed` on at the Registry and commits `tx`, which holds the
+    /// check's lock until then, so one replica asks; what the check found is kept
+    /// whether the Registry takes the update or not.
+    async fn pmir_resume(
+        subscription: &Subscription,
+        subscribed: &Subscribed,
+        tx: sqlx::Transaction<'_, sqlx::Postgres>,
+    ) -> Result<SubscribeOutcome, SubscribeError> {
+        let switched = subscription
+            .subscriber
+            .switch(
+                subscribed,
+                &subscription.request,
+                Switch::On,
+                subscription.timeout,
+            )
+            .await;
+        tx.commit().await?;
+        switched?;
+        tracing::warn!("the PMIR subscription was in error and is switched on again");
+        Ok(SubscribeOutcome::Resumed)
     }
 }

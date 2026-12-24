@@ -56,7 +56,7 @@ async fn list(svc: &FerroEhrService) -> Vec<RefusedMessage> {
         .messages
 }
 
-async fn retry(svc: &FerroEhrService, id: &str) -> Result<(), ServiceError> {
+pub(crate) async fn retry(svc: &FerroEhrService, id: &str) -> Result<(), ServiceError> {
     with_committer(Some(operator()), svc.pmir_retry(id))
         .await
         .map(|retried| assert_eq!(retried.state, "received", "a retry queues the message"))

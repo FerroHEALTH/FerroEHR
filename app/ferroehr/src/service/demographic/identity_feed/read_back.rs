@@ -1,0 +1,348 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The reading back of the tied patients after the feed was stopped (#8342).
+//!
+//! The Registry is asked for the state of each patient the feed tied to a
+//! `PERSON` or merged, one at a time and in id order (ITI-78, PDQm 3.2.0
+//! §2:3.78.4.3). A state that differs from the store is stored as a message and
+//! applied by the one apply path, so no second rule decides what a merge, its
+//! undoing or a moved identifier does. The place reached is kept after each
+//! patient, so a restart goes on there, and one replica reads at a time. Nothing
+//! is written at the Registry.
+//!
+//! No answer for a patient proves nothing: a Supplier may leave a merged patient
+//! out (§2:3.78.4.1.3, Case 6). It changes nothing here, and at the end one
+//! refused message names every such patient for an operator, whose retry has them
+//! all read again. No specification governs the reading back: our own design.
+
+use std::collections::BTreeSet;
+
+use ihe_iti::pdqm::error::PdqmError;
+use sqlx::{Connection as _, PgConnection};
+use uuid::Uuid;
+
+use super::receive::{Origin, identities, state};
+use super::subscribe::Subscription;
+use super::{ChangeKind, FeedEvent, plan};
+use crate::error::ServiceError;
+use crate::service::FerroEhrService;
+use crate::storage::error::StorageError;
+
+/// The advisory lock key the reading replica holds ("pmib" in ASCII).
+const LOCK: i64 = 0x706d_6962;
+
+/// The advisory lock a receipt shares and the storing of a state read back
+/// holds alone, so no message is received unseen between the two ("pmir" in
+/// reverse).
+pub(super) const RECEIPT_LOCK: i64 = 0x7269_6d70;
+
+/// The longest line of survivors followed at the Registry.
+const LINE: usize = 16;
+
+/// What one step of the reading back did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadBack {
+    /// None is under way, or it ended.
+    Idle,
+    /// Another replica holds it.
+    Busy,
+    /// One patient was read.
+    Read,
+}
+
+/// Why a step of the reading back failed; it goes on at the same patient.
+#[derive(Debug, thiserror::Error)]
+pub enum ReadBackError {
+    /// The Registry did not answer the retrieve.
+    #[error("the Patient Identity Registry did not answer the read of a patient")]
+    Registry(#[from] PdqmError),
+    /// The store did not answer.
+    #[error(transparent)]
+    Service(#[from] ServiceError),
+}
+
+impl From<StorageError> for ReadBackError {
+    fn from(error: StorageError) -> Self {
+        Self::Service(error.into())
+    }
+}
+
+impl From<sqlx::Error> for ReadBackError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Service(ServiceError::from(StorageError::from(error)))
+    }
+}
+
+/// What the Registry states of a patient, held against the store.
+#[derive(Debug, PartialEq, Eq)]
+enum Stated {
+    /// What the store holds.
+    Same,
+    /// Something else: the changes that make up for it, in order.
+    Differs(Vec<FeedEvent>),
+    /// Nothing that can be read, for the patient or for one it leads to.
+    Unanswered,
+}
+
+impl FerroEhrService {
+    /// Reads the next tied patient back from the Registry of `registry`.
+    ///
+    /// # Errors
+    /// A [`ReadBackError`] when the Registry or the store does not answer; the
+    /// next step reads the same patient.
+    pub async fn pmir_read_back_next(
+        &self,
+        registry: &Subscription,
+    ) -> Result<ReadBack, ReadBackError> {
+        let mut conn = self
+            .recorded_conn(&self.demographic_pool)
+            .await
+            .map_err(ServiceError::from)?;
+        let mut tx = conn.begin().await?;
+        let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
+            .bind(LOCK)
+            .fetch_one(&mut *tx)
+            .await?;
+        if !locked {
+            return Ok(ReadBack::Busy);
+        }
+        let row: Option<(Option<String>, Vec<String>)> = sqlx::query_as(
+            "SELECT read_through, unanswered FROM pmir_feed WHERE reading_since IS NOT NULL \
+             FOR UPDATE",
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((through, unanswered)) = row else {
+            return Ok(ReadBack::Idle);
+        };
+        let next: Option<String> = sqlx::query_scalar(
+            "SELECT pix_id FROM pmir_identity \
+             WHERE (person_id IS NOT NULL OR merged_into IS NOT NULL) \
+               AND ($1::text IS NULL OR pix_id > $1) ORDER BY pix_id LIMIT 1",
+        )
+        .bind(through)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(patient) = next else {
+            self.finish_reading(&mut tx, registry, unanswered).await?;
+            self.commit_act_recorded(tx, Vec::new()).await?;
+            return Ok(ReadBack::Idle);
+        };
+        let answered = match self.stated(&mut tx, registry, &patient).await? {
+            Stated::Same => true,
+            Stated::Unanswered => false,
+            Stated::Differs(_) => match self.make_up(&mut tx, registry, &patient).await? {
+                Some(answered) => answered,
+                // NOTE: our own design, a message about the patient came in meanwhile, so the state
+                // read may be the older one: the step is dropped and the patient is read again.
+                None => return Ok(ReadBack::Read),
+            },
+        };
+        sqlx::query(
+            "UPDATE pmir_feed SET read_through = $1, patients_read = patients_read + 1, \
+               unanswered = CASE WHEN $2 THEN unanswered ELSE array_append(unanswered, $1) END",
+        )
+        .bind(&patient)
+        .bind(answered)
+        .execute(&mut *tx)
+        .await?;
+        self.commit_act_recorded(tx, Vec::new()).await?;
+        Ok(ReadBack::Read)
+    }
+
+    /// Reads `patient` once more and stores what still differs as a message;
+    /// whether the Registry answered, or `None` when a message about one of the
+    /// patients concerned was received since the read began.
+    async fn make_up(
+        &self,
+        tx: &mut PgConnection,
+        registry: &Subscription,
+        patient: &str,
+    ) -> Result<Option<bool>, ReadBackError> {
+        // NOTE: PostgreSQL 19, Explicit Locking: a lock acquired after a savepoint is released when
+        // the savepoint is rolled back, so no receipt waits while the Registry is asked.
+        let mut held = tx.begin().await?;
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(RECEIPT_LOCK)
+            .execute(&mut *held)
+            .await?;
+        let newest: Option<i64> = sqlx::query_scalar("SELECT max(sequence) FROM pmir_message")
+            .fetch_one(&mut *held)
+            .await?;
+        held.rollback().await?;
+        let events = match self.stated(&mut *tx, registry, patient).await? {
+            Stated::Same => return Ok(Some(true)),
+            Stated::Unanswered => return Ok(Some(false)),
+            Stated::Differs(events) => events,
+        };
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(RECEIPT_LOCK)
+            .execute(&mut *tx)
+            .await?;
+        let overtaken: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pmir_message \
+             WHERE sequence > COALESCE($1, 0) AND identities && $2)",
+        )
+        .bind(newest)
+        .bind(identities(&events))
+        .fetch_one(&mut *tx)
+        .await?;
+        if overtaken {
+            return Ok(None);
+        }
+        self.store_read(tx, registry, &events).await?;
+        Ok(Some(true))
+    }
+
+    /// Stores `events` as a message found by reading back, unless an operator
+    /// has the same one before them already.
+    async fn store_read(
+        &self,
+        tx: &mut PgConnection,
+        registry: &Subscription,
+        events: &[FeedEvent],
+    ) -> Result<(), ReadBackError> {
+        let waiting: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pmir_message WHERE state = 'refused' AND events = $1)",
+        )
+        .bind(sqlx::types::Json(events))
+        .fetch_one(&mut *tx)
+        .await?;
+        if waiting {
+            return Ok(());
+        }
+        let message_id = format!("read-back-{}", Uuid::now_v7());
+        Self::store_message(
+            tx,
+            registry.sender(),
+            (&message_id, Origin::ReadBack),
+            events,
+        )
+        .await?;
+        tracing::warn!(
+            message_id,
+            changes = events.len(),
+            "a tied patient differs from the Patient Identity Registry: the change is worked in"
+        );
+        Ok(())
+    }
+
+    /// Ends the reading back: the feed is whole again, and one message names the
+    /// patients `unanswered`, for an operator.
+    async fn finish_reading(
+        &self,
+        tx: &mut PgConnection,
+        registry: &Subscription,
+        unanswered: Vec<String>,
+    ) -> Result<(), ReadBackError> {
+        if !unanswered.is_empty() {
+            let named: Vec<FeedEvent> = unanswered.into_iter().map(FeedEvent::unanswered).collect();
+            sqlx::query("SELECT pg_advisory_xact_lock($1)")
+                .bind(RECEIPT_LOCK)
+                .execute(&mut *tx)
+                .await?;
+            self.store_read(tx, registry, &named).await?;
+        }
+        let read: i64 = sqlx::query_scalar(
+            "UPDATE pmir_feed SET reading_since = NULL, read_through = NULL, unanswered = '{}', \
+               behind_until = now() RETURNING patients_read",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        tracing::info!(
+            patients = read,
+            "every tied patient has been read back from the Patient Identity Registry"
+        );
+        Ok(())
+    }
+
+    /// What the Registry states of `patient`, held against the store.
+    async fn stated(
+        &self,
+        tx: &mut PgConnection,
+        registry: &Subscription,
+        patient: &str,
+    ) -> Result<Stated, ReadBackError> {
+        let Some(own) = self.read_patient(registry, patient).await? else {
+            return Ok(Stated::Unanswered);
+        };
+        let known = plan::identity(tx, patient).await?.unwrap_or_default();
+        if !plan::differs(tx, &known, &own).await? {
+            return Ok(Stated::Same);
+        }
+        // The survivor a merge leaves is stated before the patient, and who has an
+        // identifier of theirs in the store after them, as a message of the feed does.
+        let mut events = Vec::new();
+        let mut after: BTreeSet<String> = own.replaced_by.iter().cloned().collect();
+        if own.kind != ChangeKind::Merge {
+            if let Some(survivor) = known.merged_into
+                && !self.follow(registry, survivor, &mut events).await?
+            {
+                return Ok(Stated::Unanswered);
+            }
+            after.extend(plan::carriers(tx, &known, &own.identifiers).await?);
+        }
+        if !events.contains(&own) {
+            events.push(own);
+        }
+        for other in after {
+            if !self.follow(registry, other, &mut events).await? {
+                return Ok(Stated::Unanswered);
+            }
+        }
+        Ok(Stated::Differs(events))
+    }
+
+    /// Adds to `events` what the Registry states of `patient` and of each
+    /// survivor it leads to; `false` when it states nothing of one of them, or
+    /// the line does not end.
+    async fn follow(
+        &self,
+        registry: &Subscription,
+        patient: String,
+        events: &mut Vec<FeedEvent>,
+    ) -> Result<bool, ReadBackError> {
+        let mut next = patient;
+        for _ in 0..LINE {
+            if events.iter().any(|event| event.id == next) {
+                return Ok(true);
+            }
+            let Some(event) = self.read_patient(registry, &next).await? else {
+                return Ok(false);
+            };
+            let survivor = event
+                .replaced_by
+                .clone()
+                .filter(|_| event.kind == ChangeKind::Merge);
+            events.push(event);
+            let Some(survivor) = survivor else {
+                return Ok(true);
+            };
+            next = survivor;
+        }
+        Ok(false)
+    }
+
+    /// The state of `patient` at the Registry as a change of the feed; `None`
+    /// when it has no answer for them, or one that is not of them or does not
+    /// say whether the record is in use.
+    async fn read_patient(
+        &self,
+        registry: &Subscription,
+        patient: &str,
+    ) -> Result<Option<FeedEvent>, ReadBackError> {
+        match registry.patient(patient).await {
+            Ok(found) => Ok(found
+                .and_then(|identity| state(&identity, self.ehr_index.pseudonym_domain()))
+                .filter(|event| event.id == patient)),
+            // NOTE: our own design, an answer that is no Patient will not become one by asking
+            // again, so an operator hears of it and the reading goes on.
+            Err(PdqmError::Malformed(error)) => {
+                tracing::warn!(%error, "the Registry's answer for a tied patient does not read");
+                Ok(None)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+}

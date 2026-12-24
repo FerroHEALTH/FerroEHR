@@ -23,8 +23,10 @@
 use serde::Serialize;
 use uuid::Uuid;
 
+use super::Refusal;
 use super::apply::APPLY_LOCK;
 use super::receive::CHANNEL;
+use super::standing::Standing;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
@@ -103,6 +105,9 @@ impl Decision {
 pub struct RefusedList {
     /// The refused messages still to settle, oldest first.
     pub messages: Vec<RefusedMessage>,
+    /// Whether the feed is whole, and the last period it was not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub feed: Option<Standing>,
 }
 
 /// What a retry did: the message is back in the queue.
@@ -189,7 +194,11 @@ impl FerroEhrService {
                 splits,
             });
         }
-        Ok(RefusedList { messages: listed })
+        drop(conn);
+        Ok(RefusedList {
+            messages: listed,
+            feed: self.pmir_standing().await?,
+        })
     }
 
     /// The number of refused messages still to settle.
@@ -248,10 +257,15 @@ impl FerroEhrService {
         }
         let superseding: Option<String> = sqlx::query_scalar(
             "SELECT message_id FROM pmir_message WHERE state = 'applied' AND sequence > $1 \
-               AND identities && $2 ORDER BY sequence LIMIT 1",
+               AND identities && $2 \
+               AND NOT EXISTS (SELECT 1 FROM pmir_message own WHERE own.message_id = $3 \
+                 AND own.reason = $4) \
+             ORDER BY sequence LIMIT 1",
         )
         .bind(sequence)
         .bind(&identities)
+        .bind(message_id)
+        .bind(Refusal::Unanswered.code())
         .fetch_optional(&mut *tx)
         .await
         .map_err(StorageError::from)?;

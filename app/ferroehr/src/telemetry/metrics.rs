@@ -86,6 +86,9 @@ pub const ATNA_AUDIT_PARKED: &str = "atna_audit_parked";
 pub const ATNA_AUDIT_REFUSALS_UNWRITTEN: &str = "atna_audit_refusals_unwritten";
 /// Refused ITI-93 messages still to retry or settle, sampled as a gauge.
 pub const PMIR_MESSAGES_REFUSED: &str = "pmir_messages_refused";
+/// For how long the PMIR feed may have missed changes, 0 while it is whole,
+/// sampled as a gauge.
+pub const PMIR_FEED_BEHIND_SECONDS: &str = "pmir_feed_behind_seconds";
 /// Process start time, unix seconds.
 pub const PROCESS_START_TIME: &str = "process_start_time";
 /// Build identity, always `1`, carrying `version`/`git_sha`/`rm_version`.
@@ -200,6 +203,8 @@ pub struct Metrics {
     pub atna_audit_refusals_unwritten: Counter<u64>,
     /// Refused ITI-93 messages still to retry or settle.
     pub pmir_messages_refused: Gauge<u64>,
+    /// For how long the PMIR feed may have missed changes, 0 while it is whole.
+    pub pmir_feed_behind_seconds: Gauge<u64>,
 }
 
 impl Metrics {
@@ -332,6 +337,12 @@ impl Metrics {
                 .u64_gauge(PMIR_MESSAGES_REFUSED)
                 .with_description("Refused ITI-93 messages still to retry or settle")
                 .build(),
+            pmir_feed_behind_seconds: meter
+                .u64_gauge(PMIR_FEED_BEHIND_SECONDS)
+                .with_description(
+                    "Seconds since when the patient identity feed may miss changes, 0 while whole",
+                )
+                .build(),
         }
     }
 }
@@ -424,6 +435,7 @@ mod tests {
             ATNA_AUDIT_SENT,
             ATNA_AUDIT_REFUSALS_UNWRITTEN,
             PMIR_MESSAGES_REFUSED,
+            PMIR_FEED_BEHIND_SECONDS,
             PROCESS_START_TIME,
             TOKIO_WORKERS,
             TOKIO_GLOBAL_QUEUE_DEPTH,
