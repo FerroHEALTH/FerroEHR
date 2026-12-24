@@ -161,15 +161,17 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
                 pending_tags,
             )
             .await?;
-            let repr =
+            let written =
                 if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-                    super::written_object(&state, ehr_id, EhrObject::Status, &meta).await?
+                    Some(super::written_object(&state, ehr_id, EhrObject::Status, &meta).await)
                 } else {
-                    Value::Null
+                    None
                 };
+            let (h, repr) = negotiate::prefer::stored(h, written);
+            let repr = repr.unwrap_or_default();
             let resp = ServiceResponse::new(repr, meta);
             let mut resp = negotiate::resource::write_rm::<EhrStatus>(
-                h,
+                &h,
                 &base,
                 no_content,
                 ok,

@@ -289,7 +289,7 @@ guarded_handler! {
         ),
         responses(
             (status = 200, description = "A page of value sets: `total` when the server states it, `value_sets`, each with its `value_set_id` and, when it has them, its `title`, `version` and `status`, and the `cursor` of the next page, absent on the last.", body = serde_json::Value),
-            (status = 400, description = "`fetch` is no number in its range, or `cursor` is not one a page of this list gave, or no longer valid at the server.", body = serde_json::Value),
+            (status = 400, description = "`fetch` is no number in its range, `offset` is given, which this list does not take, or `cursor` is not one a page of this list gave, or no longer valid at the server.", body = serde_json::Value),
             (status = 404, description = "Unknown terminology, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).", body = serde_json::Value)
         )
     )]
@@ -468,6 +468,12 @@ pub(crate) async fn value_sets(
     let tid = path_get(&parts, "terminology_id")?;
     let title = params::query_param(q, "title")?;
     let cursor = params::query_param(q, "cursor")?;
+    if params::query_param(q, "offset")?.is_some() {
+        return Err(RestError::from(ApiError::BadRequest(String::from(
+            "the list of value sets takes no `offset`: ask for the next page with the `cursor` \
+             of the page before",
+        ))));
+    }
     let listed = state
         .backend()
         .value_sets(

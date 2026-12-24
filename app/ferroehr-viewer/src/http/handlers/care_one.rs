@@ -19,7 +19,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use uuid::Uuid;
 
@@ -146,9 +146,9 @@ pub struct ChangeInput {
     /// The terminology of the care role's code.
     role_terminology: Option<String>,
     /// The first day, open when empty.
-    from: Option<Date>,
+    from: Sometimes<Option<Date>>,
     /// The last day, open when empty.
-    until: Option<Date>,
+    until: Sometimes<Option<Date>>,
 }
 
 impl std::fmt::Debug for ChangeInput {
@@ -248,15 +248,21 @@ pub async fn update(
     Path(at): Path<(Uuid, Uuid)>,
     Valid(input): Valid<ChangeInput>,
 ) -> laravel::Result<Redirect> {
-    if let (Some(from), Some(until)) = (input.from, input.until)
+    let Sometimes::Present(from) = input.from else {
+        invalid!(from => "missing");
+    };
+    let Sometimes::Present(until) = input.until else {
+        invalid!(until => "missing");
+    };
+    if let (Some(from), Some(until)) = (from, until)
         && until < from
     {
         invalid!(until => "until");
     }
     let written = Written {
         role: input.role(),
-        from: input.from,
-        until: input.until,
+        from,
+        until,
     };
     let Ok(relationship) = edited(stored(&cdr, &credential, at, CHANGE).await?, &written) else {
         invalid!(role => "roleMissing");
@@ -269,7 +275,7 @@ pub async fn update(
     match saved {
         Ok(()) => Ok(back(at, "careChanged")),
         Err(error) => {
-            period_accepted(&error, input.until)?;
+            period_accepted(&error, until)?;
             version_refused(&error, CHANGE)
         }
     }

@@ -71,8 +71,11 @@ pub(crate) async fn create(
 /// stable-profile `reverse_relationships` to its representation and renders
 /// the write response with the minimal and representation `statuses`.
 ///
+/// The party is stored, so a representation whose relationships cannot be read
+/// is left out ([`negotiate::prefer::stored`]).
+///
 /// # Errors
-/// The tag write and the index read failures.
+/// The tag write failures.
 async fn respond_written(
     state: &AppState,
     kind: PartyKind,
@@ -83,9 +86,15 @@ async fn respond_written(
     mut resp: ServiceResponse,
 ) -> Result<Response, RestError> {
     persist_request_tags(state, kind, pending_tags, &mut resp).await?;
-    let served = written_reverse_relationships(state, h, &mut resp).await?;
-    let held = written_relationships(state, h, &mut resp).await?;
-    let mut out = write_party(state, kind, h, base, statuses, &resp);
+    let disclosed = async {
+        let served = written_reverse_relationships(state, h, &mut resp).await?;
+        let held = written_relationships(state, h, &mut resp).await?;
+        Ok::<_, RestError>((served, held))
+    }
+    .await;
+    let (h, disclosed) = negotiate::prefer::stored(h, Some(disclosed));
+    let (served, held) = disclosed.unwrap_or_default();
+    let mut out = write_party(state, kind, &h, base, statuses, &resp);
     super::set_item_tag_headers(&mut out, &resp);
     super::source::audit(&mut out, served, held);
     Ok(out)

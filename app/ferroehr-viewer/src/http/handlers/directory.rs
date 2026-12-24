@@ -161,8 +161,8 @@ pub struct DirectoryInput {
     /// The version the editor opened, the one the save replaces.
     #[validate(required.message("version"))]
     version: String,
-    /// The folders below the root, in document order.
-    #[serde(default)]
+    /// The folders below the root, in document order. They are always posted,
+    /// since an edit without one removes them all.
     folders: Vec<EditedFolder>,
     /// Why the directory changes, the version's audit description.
     // NOTE: ITS-REST 1.1.0 overview, "openehr-audit-details": the reason travels as a quoted

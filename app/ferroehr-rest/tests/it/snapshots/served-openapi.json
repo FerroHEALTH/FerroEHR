@@ -11216,7 +11216,7 @@
             }
           },
           "400": {
-            "description": "`fetch` is no number in its range, or `cursor` is not one a page of this list gave, or no longer valid at the server.",
+            "description": "`fetch` is no number in its range, `offset` is given, which this list does not take, or `cursor` is not one a page of this list gave, or no longer valid at the server.",
             "content": {
               "application/problem+json": {
                 "schema": {
