@@ -115,7 +115,7 @@ export function PolicyMembers({ policy: value }: Readonly<{ policy: Policy }>) {
             id: 'purpose',
             label: t.purpose,
             value: value.purposeRequired ? t.required : t.notRequired,
-            line: t.purposeLine,
+            line: value.purposeRequired ? t.purposeLine : t.purposeOpenLine,
         },
     ];
     const bounds = (rows: Bound[]) =>

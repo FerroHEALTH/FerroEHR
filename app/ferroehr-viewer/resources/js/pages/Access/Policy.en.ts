@@ -18,6 +18,7 @@ export const accessPolicy = {
     noGrace: 'Ends when the relationship ends',
     purpose: 'Purpose of use',
     purposeLine: 'Declared with every clinical access',
+    purposeOpenLine: 'A clinical access may leave it out',
     groundsTitle: 'Grounds for access',
     groundsLine: 'The care relationship, and the grounds that admit a caller outside it with a stated reason.',
     ground: 'Ground',

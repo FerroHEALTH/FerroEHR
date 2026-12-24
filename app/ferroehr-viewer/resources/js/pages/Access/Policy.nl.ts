@@ -20,6 +20,7 @@ export const accessPolicy: typeof en.accessPolicy = {
     noGrace: 'Eindigt met de relatie',
     purpose: 'Doel van gebruik',
     purposeLine: 'Opgegeven bij elke klinische toegang',
+    purposeOpenLine: 'Een klinische toegang mag het weglaten',
     groundsTitle: 'Gronden voor toegang',
     groundsLine: 'De behandelrelatie, en de gronden die een aanvrager daarbuiten toelaten met een opgegeven reden.',
     ground: 'Grond',
