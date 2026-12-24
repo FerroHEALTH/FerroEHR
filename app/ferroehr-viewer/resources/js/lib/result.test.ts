@@ -71,35 +71,33 @@ describe('chartOf', () => {
 
     it('leaves out a value with a bound, and a column in more than one unit', () => {
         const columns = ['time', 'crp', 'crp_bound', 'weight', 'weight_unit'];
-        const chart = chartOf(
-            ran(columns, [
-                ['2026-12-16T19:40:00Z', 5, '<', 70, 'kg'],
-                ['2026-12-18T10:42:00Z', 104, null, 154, '[lb_av]'],
-            ]),
-        );
+        const rows = [
+            ['2026-12-16T19:40:00Z', 5, '<', 70, 'kg'],
+            ['2026-12-17T10:42:00Z', 98, '=', 71, 'kg'],
+            ['2026-12-18T10:42:00Z', 104, null, 154, '[lb_av]'],
+        ];
+        const chart = chartOf(ran(columns, rows));
         expect(chart?.series).toEqual(['crp']);
-        expect(chart?.points).toEqual([
-            { time: '2026-12-16T19:40:00.000Z' },
-            { time: '2026-12-18T10:42:00.000Z', crp: 104 },
-        ]);
+        expect(chart?.points.map(({ crp }) => crp)).toEqual([98, 104]);
         expect(chart?.bounded).toBe(1);
+        expect(chartOf(ran(columns, rows.slice(0, 2)))?.series).toEqual(['crp', 'weight']);
     });
 
-    it('leaves out a mean and a value that is absent, and keeps the readings of the column', () => {
+    it('joins a reading between a mean and an absent value to the next one, so none is unseen', () => {
         const chart = chartOf(
             ran(
                 ['time', 'pulse', 'pulse_unit', 'pulse_function'],
                 [
+                    ['2026-12-15T10:42:00Z', 90, '/min', 'mean'],
                     ['2026-12-16T19:40:00Z', 71, '/min', null],
                     ['2026-12-17T19:40:00Z', null, null, null],
-                    ['2026-12-18T10:42:00Z', 90, '/min', 'mean'],
+                    ['2026-12-18T10:42:00Z', 74, '/min', 'actual'],
                 ],
             ),
         );
         expect(chart?.points).toEqual([
             { time: '2026-12-16T19:40:00.000Z', pulse: 71 },
-            { time: '2026-12-17T19:40:00.000Z' },
-            { time: '2026-12-18T10:42:00.000Z' },
+            { time: '2026-12-18T10:42:00.000Z', pulse: 74 },
         ]);
         expect(chart?.bounded).toBe(1);
     });

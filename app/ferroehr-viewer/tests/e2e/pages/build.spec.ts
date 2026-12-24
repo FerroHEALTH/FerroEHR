@@ -31,7 +31,7 @@ test('a query is built from a template and runs', async ({ page }) => {
     await expect(page.getByText('the query carries its own LIMIT')).toBeVisible();
     await capture(page, 'query-build');
     await page.getByRole('radio', { name: 'Chart', exact: true }).click();
-    await expect(page.getByText(/^6 rows over time/)).toBeVisible();
+    await expect(page.getByText(/^4 rows over time\. 2 values/)).toBeVisible();
     await capture(page, 'query-chart');
 });
 

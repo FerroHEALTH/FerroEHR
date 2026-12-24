@@ -75,7 +75,7 @@ export function chartOf(ran: StoredRan): ResultChart | null {
     placed.sort((a, b) => a.place - b.place);
     const recorded = new Map<string, string>();
     let bounded = 0;
-    const points = placed.map(({ place, text, row }) => {
+    const drawn = placed.map(({ place, text, row }) => {
         const when = new Date(place).toISOString();
         recorded.set(when, text);
         const point: ChartPoint = { [x]: when };
@@ -86,5 +86,8 @@ export function chartOf(ran: StoredRan): ResultChart | null {
         }
         return point;
     });
+    // A row without a value to draw would break the line, and leave a value between two of them unseen.
+    const points = drawn.filter((point) => Object.keys(point).length > 1);
+    if (points.length < 2) return null;
     return { x, series: [...keys.values()], points, recorded, unplaced: ran.rows.length - placed.length, bounded };
 }

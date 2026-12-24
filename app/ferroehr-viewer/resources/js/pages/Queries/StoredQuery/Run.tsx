@@ -147,40 +147,40 @@ export default function StoredQueryRun({ query, run, picked }: Readonly<Props>) 
                                                 {refused ? <FieldError>{t.errors[refused]}</FieldError> : null}
                                             </Field>
                                         )}
-                                        <FieldSet>
-                                            <FieldLegend variant="label">{t.parameters}</FieldLegend>
-                                            {!shown || shown.parameters.length === 0 ? (
-                                                <FieldDescription>
-                                                    {shown ? t.noParameters : t.whichFirst}
-                                                </FieldDescription>
-                                            ) : (
-                                                <div className="grid gap-4 sm:grid-cols-2">
-                                                    {shown.parameters.map((name) => (
-                                                        <Field key={name}>
-                                                            <FieldLabel
-                                                                htmlFor={`parameter-${name}`}
-                                                                className="font-mono"
-                                                            >
-                                                                ${name}
-                                                            </FieldLabel>
-                                                            <Input
-                                                                id={`parameter-${name}`}
-                                                                className="font-mono"
-                                                                autoComplete="off"
-                                                                aria-label={fill(t.parameter, { name })}
-                                                                value={form.data.parameters[name] ?? ''}
-                                                                onChange={(event) =>
-                                                                    form.setData('parameters', {
-                                                                        ...form.data.parameters,
-                                                                        [name]: event.target.value,
-                                                                    })
-                                                                }
-                                                            />
-                                                        </Field>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </FieldSet>
+                                        {shown ? (
+                                            <FieldSet>
+                                                <FieldLegend variant="label">{t.parameters}</FieldLegend>
+                                                {shown.parameters.length === 0 ? (
+                                                    <FieldDescription>{t.noParameters}</FieldDescription>
+                                                ) : (
+                                                    <div className="grid gap-4 sm:grid-cols-2">
+                                                        {shown.parameters.map((name) => (
+                                                            <Field key={name}>
+                                                                <FieldLabel
+                                                                    htmlFor={`parameter-${name}`}
+                                                                    className="font-mono"
+                                                                >
+                                                                    ${name}
+                                                                </FieldLabel>
+                                                                <Input
+                                                                    id={`parameter-${name}`}
+                                                                    className="font-mono"
+                                                                    autoComplete="off"
+                                                                    aria-label={fill(t.parameter, { name })}
+                                                                    value={form.data.parameters[name] ?? ''}
+                                                                    onChange={(event) =>
+                                                                        form.setData('parameters', {
+                                                                            ...form.data.parameters,
+                                                                            [name]: event.target.value,
+                                                                        })
+                                                                    }
+                                                                />
+                                                            </Field>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </FieldSet>
+                                        ) : null}
                                         <LoggedNote>{t.logged}</LoggedNote>
                                     </FieldGroup>
                                 </form>

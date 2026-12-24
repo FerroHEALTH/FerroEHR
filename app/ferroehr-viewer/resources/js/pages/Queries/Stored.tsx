@@ -68,6 +68,15 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
 
     const columns: DataTableColumn<StoredListed>[] = [
         {
+            id: 'name',
+            header: t.name,
+            cell: ({ row }) => (
+                <Link href={storedHref(row.original.qualified)} className="font-medium hover:underline">
+                    {row.original.name}
+                </Link>
+            ),
+        },
+        {
             id: 'namespace',
             header: t.namespace,
             meta: { phone: 'under' },
@@ -75,15 +84,6 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
                 <span className="font-mono text-sm">
                     <Codes codes={row.original.namespace ? [row.original.namespace] : []} />
                 </span>
-            ),
-        },
-        {
-            id: 'name',
-            header: t.name,
-            cell: ({ row }) => (
-                <Link href={storedHref(row.original.qualified)} className="font-medium hover:underline">
-                    {row.original.name}
-                </Link>
             ),
         },
         {

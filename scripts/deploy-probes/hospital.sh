@@ -845,6 +845,19 @@ hospital_setup() {
       || h_fail_call "the admission of $marked to Psychiatry"
     h_ehr "$marked" "$(hv "person_$marked")" || h_fail_call "the EHR $marked"
   done
+  # Three more for the queries the viewer writes (#8233): one of 30 and one of
+  # 80 years for its cohort, and one for its builder.
+  local patient years
+  for patient in young:30 old:80 built:50; do
+    years="${patient#*:}"
+    patient="${patient%:*}"
+    h_template_person "person_$patient" "Synthetic $patient" "$(jq -nc --arg b "$(h_day "-$((years * 366))")" \
+      '{_type:"ELEMENT",archetype_node_id:"id4",name:{_type:"DV_TEXT",value:"Date of birth"},
+        value:{_type:"DV_DATE",value:$b}}')" || h_fail_call "the PERSON $patient"
+    h_care "care_${patient}_psychiatry" 1 admin "$(j_care_of "$(hv "person_$patient")" GROUP "$(hv psychiatry)" "$admitted")" \
+      || h_fail_call "the admission of $patient to Psychiatry"
+    h_ehr "$patient" "$(hv "person_$patient")" || h_fail_call "the EHR $patient"
+  done
 
   local file
   for file in "$H_T_ENCOUNTER" "$H_T_VITALS" "$H_T_MENTAL" "$H_T_HIV" "$H_T_LAB" "$H_T_DIAGNOSIS"; do
@@ -2079,17 +2092,7 @@ h_viewer_counts() {
 hospital_viewer_cohort() {
   probe "P-HOSP-VIEWER-COHORT" "$PROBE_WORKING" "server" "#8233" \
     "the viewer counts a cohort by every age it names, and says when the CDR withholds a count"
-  local patient years lab result
-  for patient in young:30 old:80; do
-    years="${patient#*:}"
-    patient="${patient%:*}"
-    h_template_person "person_$patient" "Synthetic $patient" "$(jq -nc --arg b "$(h_day "-$((years * 366))")" \
-      '{_type:"ELEMENT",archetype_node_id:"id4",name:{_type:"DV_TEXT",value:"Date of birth"},
-        value:{_type:"DV_DATE",value:$b}}')" || h_fail_call "the PERSON $patient"
-    h_care "care_${patient}_psychiatry" 1 admin "$(j_care_of "$(hv "person_$patient")" GROUP "$(hv psychiatry)" \
-      "$(j_dates "$(h_day -10)" "$(h_day 30)")")" || h_fail_call "the admission of $patient to Psychiatry"
-    h_ehr "$patient" "$(hv "person_$patient")" || h_fail_call "the EHR $patient"
-  done
+  local lab result
   h_call 1 admin POST /definition/template/adl1.4 @crates/openehr-its/tests/fixtures/sdk/laborbefund.opt "" application/xml
   [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the laboratory template"
   lab="$(h_example Laborbefund | jq -c '.content[].data.events[] |= (.time.value = (now - 3600 | todate)
@@ -2102,6 +2105,11 @@ hospital_viewer_cohort() {
   # The older one's record holds the result of a donor whom only a reference names.
   h_commit_values c_cohort_donor "$(hv ehr_old)" "$(jq -c --argjson p "$(j_party PERSON "$(hv person_piet)")" \
     '.content[].subject = {_type:"PARTY_IDENTIFIED",external_ref:$p}' <<<"$lab")"
+  # The reads below say nothing over a record that is not there.
+  if [[ "$PROBE_FAILED" -eq 1 ]]; then
+    probe_done
+    return 0
+  fi
 
   if ! h_viewer_sign_in carla; then
     probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
@@ -2141,10 +2149,6 @@ hospital_viewer_build() {
   probe "P-HOSP-VIEWER-BUILD" "$PROBE_WORKING" "server" "#8233 #8196" \
     "the viewer's builder reads two entries of one archetype apart, counts a document once and leaves a donor out"
   local example ehr fixtures=app/ferroehr-viewer/tests/fixtures
-  h_party person_built person "$(j_named_party PERSON "Synthetic built")" || h_fail_call "the PERSON"
-  h_care care_built_psychiatry 1 admin "$(j_care_of "$(hv person_built)" GROUP "$(hv psychiatry)" \
-    "$(j_dates "$(h_day -10)" "$(h_day 30)")")" || h_fail_call "the admission to Psychiatry"
-  h_ehr built "$(hv person_built)" || h_fail_call "the EHR"
   ehr="$(hv ehr_built)"
   h_call 1 admin POST /definition/template/adl1.4 "@$fixtures/two-observations.opt" "" application/xml
   [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template with two observations"
@@ -2164,6 +2168,11 @@ hospital_viewer_build() {
   h_built c_built_twice '[["Synthetic at rest","low"],["Synthetic at rest","low"]]'
   h_built c_built_donor '[["Synthetic at rest","low"]]' "$(jq -nc --argjson p "$(j_party PERSON "$(hv person_piet)")" \
     '{_type:"PARTY_IDENTIFIED",external_ref:$p}')"
+  # The reads below say nothing over a record that is not there.
+  if [[ "$PROBE_FAILED" -eq 1 ]]; then
+    probe_done
+    return 0
+  fi
 
   if ! h_viewer_sign_in carla; then
     probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
@@ -2171,6 +2180,7 @@ hospital_viewer_build() {
     return 0
   fi
   h_viewer_page "/queries/build?template=ferroehr_two_observations.v1"
+  h_viewer_whole Queries/Build "the builder over the template"
   assert_eq "$(jq -c '[.points[] | [.root.predicate, .path]]' "$fixtures/two-observations.json")" \
     "$(h_viewer_prop '[.props.built.value.points[] | [.root.predicate, .path]] | tojson')" "the points the builder offers"
   assert_eq "low, low, low" "$(h_viewer_built "probe: one of two entries" '{}' '[.[1]]')" \

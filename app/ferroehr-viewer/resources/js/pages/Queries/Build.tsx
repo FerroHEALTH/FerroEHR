@@ -161,7 +161,7 @@ function ConditionRow({
     const missing = lacks(condition, point);
     return (
         <div className="flex flex-wrap items-center gap-2">
-            <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+            <div className="w-full min-w-0">
                 <PointSelect
                     id={`${id}-point`}
                     label={t.point}

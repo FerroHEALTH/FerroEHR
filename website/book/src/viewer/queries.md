@@ -161,8 +161,8 @@ as AQL.
 ## Stored queries
 
 **Stored queries** under Queries in the sidebar, at `/queries/stored`, lists
-every stored query the CDR holds, one row per qualified name: its namespace,
-its name, its latest version, how many versions it has, the `$` parameters of
+every stored query the CDR holds, one row per qualified name: its name,
+its namespace, its latest version, how many versions it has, the `$` parameters of
 its latest version and when that version was saved. The filter box narrows
 the list by any part of the qualified name, **Namespace** narrows it to
 one or more namespaces, and **Parameters** to the queries that take one of
