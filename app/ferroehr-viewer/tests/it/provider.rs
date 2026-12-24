@@ -22,6 +22,8 @@ use serde::Serialize;
 use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+use crate::stub::Stub;
+
 /// The viewer's client id at the test provider.
 pub(crate) const CLIENT_ID: &str = "ferroehr-viewer";
 
