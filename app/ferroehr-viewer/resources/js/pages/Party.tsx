@@ -27,7 +27,7 @@ import {
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { PencilIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
