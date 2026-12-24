@@ -677,11 +677,10 @@ async fn a_streamed_dump_and_load_outlive_the_request_timeout() {
     let dir = archive_dir();
     let post = |path: &str, dir: &str, accept: &str| {
         let mut request = post_json(path, &format!(r#"{{"file_sys_loc":{dir:?}}}"#));
-        request.headers_mut().insert(
-            http::header::ACCEPT,
-            accept.parse().expect("a header value"),
-        );
-        tower::ServiceExt::oneshot(bounded.clone(), request)
+        request
+            .headers_mut()
+            .insert(header::ACCEPT, accept.parse().expect("a header value"));
+        bounded.clone().oneshot(request)
     };
 
     let answered = post("/admin/dump", &archive_dir(), "application/json").await;
