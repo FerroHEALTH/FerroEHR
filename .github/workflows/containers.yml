@@ -284,17 +284,11 @@ jobs:
             exit 1
           fi
 
-      # This lane publishes images, so a restored cache is release input — kept
-      # only because no untrusted run can write these keys: the workflow has no
-      # `pull_request` trigger at all, and a cache created on a child branch is
-      # unreadable from the default branch anyway
-      # (docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
-      # — "Workflow runs cannot restore caches created for child branches or
-      # sibling branches"). The tag/publish lanes that lack that property
-      # (release.yml, publish-crates.yml) build cold instead.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: # zizmor: ignore[cache-poisoning]
-          shared-key: containers-${{ matrix.platform }}
+      # A publishing lane restores no cache: SLSA v1.2 asks that no build can put
+      # an entry into a cache another build uses
+      # (https://slsa.dev/spec/v1.2/build-requirements). The compiled crates of
+      # these builds took 4 GB of the 10 GB cache for four to six minutes each
+      # (#7827).
 
       # `cargo auditable` embeds the compressed dependency list in the binary's
       # own `.dep-v0` section, which survives the strip below, so a scan of the
@@ -415,10 +409,7 @@ jobs:
             exit 1
           fi
 
-      # Same publishing-lane reasoning as the app binary job above.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: # zizmor: ignore[cache-poisoning]
-          shared-key: containers-viewer-${{ matrix.platform }}
+      # No cache, as in the app binary job above.
 
       # The viewer binary carries its dependency list too (#3675): the same
       # pinned `cargo auditable` as the app binary job above.

@@ -159,7 +159,10 @@ prefix `ferroehr/`. A pull request reads with the read-only token and
 `SCCACHE_S3_RW_MODE=READ_ONLY`, so it never writes an entry `main` or the
 merge queue reads; the merge queue, `main` and the nightly write. With the
 bucket set, rust-cache keeps only the registry and the tools of those jobs.
-The release lanes call no cache.
+The lanes that publish restore no build cache: the image builds of `containers.yml`
+and `release.yml`, the archives, the chart and the crates each compile and
+package what they publish from the checked-out commit, the lockfile and the
+registry (SLSA v1.2, Build track, isolated builds).
 
 ## The CI PostgreSQL image
 
