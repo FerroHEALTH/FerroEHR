@@ -245,6 +245,8 @@ impl Provider {
                 ResponseTemplate::new(200)
                     .set_body_raw(serde_json::to_string(&grant)?, "application/json"),
             )
+            // A code is redeemed once (RFC 6749 §4.1.2), so a second sign-in takes its own grant.
+            .up_to_n_times(1)
             .mount(&self.server)
             .await;
         Ok(())

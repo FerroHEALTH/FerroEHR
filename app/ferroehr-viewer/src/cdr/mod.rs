@@ -50,6 +50,7 @@ pub mod registers;
 pub mod repository;
 pub mod retention;
 pub mod server;
+pub mod standing;
 pub mod status;
 pub mod stored;
 pub mod subject;
@@ -90,6 +91,8 @@ enum SignedAs {
 #[derive(Debug, Clone)]
 pub struct Credential {
     signed_as: SignedAs,
+    /// When the session that carries it began, in seconds since the Unix epoch.
+    since: Option<i64>,
     /// The purpose of use the user chose for all they do.
     purpose: Option<String>,
     /// Why they open one record the CDR refused them.
@@ -118,6 +121,7 @@ impl Credential {
     pub const fn bearer(token: Secret) -> Self {
         Self {
             signed_as: SignedAs::Bearer(token),
+            since: None,
             purpose: None,
             stated: None,
         }
@@ -128,8 +132,19 @@ impl Credential {
     pub const fn basic(username: String, password: Secret) -> Self {
         Self {
             signed_as: SignedAs::Basic { username, password },
+            since: None,
             purpose: None,
             stated: None,
+        }
+    }
+
+    /// The same user in the session that began at `since`, in seconds since the
+    /// Unix epoch.
+    #[must_use]
+    pub fn in_session(self, since: i64) -> Self {
+        Self {
+            since: Some(since),
+            ..self
         }
     }
 
@@ -443,6 +458,7 @@ pub struct Cdr {
     fhir: Url,
     management: Url,
     purposes: purpose::Purposes,
+    standing: standing::Standing,
 }
 
 impl Cdr {
@@ -482,6 +498,7 @@ impl Cdr {
             fhir,
             management: settings.management.clone(),
             purposes: purpose::Purposes::new(settings.purpose_of_use.clone()),
+            standing: standing::Standing::default(),
         })
     }
 
@@ -563,8 +580,12 @@ impl Cdr {
         let answer = client
             .execute(request)
             .await
-            .map_err(|source| CdrError::Call { source })?;
-        answered(answer, expected)
+            .map_err(|source| CdrError::Call { source })
+            .and_then(|answer| answered(answer, expected));
+        if let Err(error) = &answer {
+            self.standing.doubt(error);
+        }
+        answer
     }
 }
 

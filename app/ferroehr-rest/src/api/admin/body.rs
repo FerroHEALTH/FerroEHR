@@ -51,7 +51,7 @@ pub(super) fn optional_str<'a>(
 
 /// A required query parameter of the request; a missing one is a `400`.
 pub(super) fn required_query(parts: &RequestParts, name: &str) -> Result<String, RestError> {
-    crate::params::query_param(parts.query.as_deref(), name).ok_or_else(|| {
+    crate::params::query_param(parts.query.as_deref(), name)?.ok_or_else(|| {
         RestError::from(ApiError::BadRequest(format!(
             "the `{name}` query parameter is required"
         )))

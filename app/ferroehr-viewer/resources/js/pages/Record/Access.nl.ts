@@ -113,7 +113,7 @@ export const access: typeof en.access = {
     commit: 'Versie {number} vastleggen',
     commitNew: 'Vastleggen',
     cancel: 'Annuleren',
-    stale: 'Iemand heeft nieuwere instellingen vastgelegd sinds deze pagina openging. Open haar opnieuw.',
+    stale: 'Er zijn nieuwere instellingen vastgelegd sinds deze pagina openging. Open haar opnieuw.',
     schemeError: 'De instellingen volgen een schema dat de viewer niet wijzigt.',
     directiveErrors: {
         name: 'Geef elke richtlijn een naam.',

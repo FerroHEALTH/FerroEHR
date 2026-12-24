@@ -18,6 +18,7 @@
 )]
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use http::{HeaderMap, HeaderValue};
 use serde_json::Value;
@@ -37,44 +38,90 @@ pub(crate) const QUERY_RESERVED_KEYS: &[&str] =
 /// Octets that do not decode to UTF-8 are replaced, never dropped, so a pair
 /// keeps its place.
 pub(crate) fn query_pairs(query: &str) -> Vec<(String, String)> {
-    let decode = |text: &str| String::from_utf8_lossy(&query_component_octets(text)).into_owned();
     query
         .split('&')
         .filter(|pair| !pair.is_empty())
         .map(|pair| {
             let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-            (decode(name), decode(value))
+            (component_text(name), component_text(value))
         })
         .collect()
 }
 
+/// The text one name or value of a query string decodes to.
+fn component_text(raw: &str) -> String {
+    String::from_utf8_lossy(&query_component_octets(raw)).into_owned()
+}
+
 /// Looks up a single percent-decoded query-string parameter by key.
-pub(crate) fn query_param(query: Option<&str>, key: &str) -> Option<String> {
-    query_pairs(query?)
-        .into_iter()
-        .find(|(k, _)| k == key)
-        .map(|(_, v)| v)
+///
+/// NOTE: ITS-REST declares each scalar parameter `style: form`, one `name=value`
+/// pair, so a second pair has no meaning and neither value is chosen.
+///
+/// # Errors
+/// [`ApiError::BadRequest`] naming the parameter when it is given more than
+/// once.
+pub(crate) fn query_param(query: Option<&str>, key: &str) -> Result<Option<String>, ApiError> {
+    let mut found = None;
+    for pair in query.unwrap_or_default().split('&') {
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let named =
+            name == key || (name.contains('%') && query_component_octets(name) == key.as_bytes());
+        if named && found.replace(value).is_some() {
+            return Err(repeated(key));
+        }
+    }
+    Ok(found.map(component_text))
+}
+
+/// The refusal of the query parameter `name` given more than once.
+fn repeated(name: &str) -> ApiError {
+    ApiError::BadRequest(format!(
+        "the query parameter `{name}` is given more than once"
+    ))
 }
 
 /// The members of the query string's named binds, outside `reserved`, each
 /// read as the generated `query_parameters` decoding reads a member: JSON text
 /// other than a JSON string is that value, anything else the text itself.
-pub(crate) fn url_members(query: Option<&str>, reserved: &[&str]) -> BTreeMap<String, Value> {
-    let Some(query) = query else {
-        return BTreeMap::new();
-    };
-    query_pairs(query)
-        .into_iter()
-        .filter(|(key, _)| !reserved.contains(&key.as_str()))
-        .map(|(key, raw)| {
-            let value = if raw.starts_with('"') {
-                Value::String(raw)
-            } else {
-                serde_json::from_str::<Value>(&raw).unwrap_or(Value::String(raw))
-            };
-            (key, value)
-        })
-        .collect()
+///
+/// # Errors
+/// [`ApiError::BadRequest`] naming the first member given more than once.
+pub(crate) fn url_members(
+    query: Option<&str>,
+    reserved: &[&str],
+) -> Result<BTreeMap<String, Value>, ApiError> {
+    let mut members = BTreeMap::new();
+    for (key, raw) in query.map_or_default(query_pairs) {
+        if reserved.contains(&key.as_str()) {
+            continue;
+        }
+        let value = if raw.starts_with('"') {
+            Value::String(raw)
+        } else {
+            serde_json::from_str::<Value>(&raw).unwrap_or(Value::String(raw))
+        };
+        insert_once(&mut members, key, value)?;
+    }
+    Ok(members)
+}
+
+/// Inserts `value` as `name`, which `entries` does not hold yet.
+///
+/// # Errors
+/// [`ApiError::BadRequest`] naming the parameter when it does.
+fn insert_once(
+    entries: &mut BTreeMap<String, Value>,
+    name: String,
+    value: Value,
+) -> Result<(), ApiError> {
+    match entries.entry(name) {
+        Entry::Vacant(slot) => {
+            slot.insert(value);
+            Ok(())
+        }
+        Entry::Occupied(held) => Err(repeated(held.key())),
+    }
 }
 
 /// The AQL binds of a query execution's `query_parameters` members (ITS-REST
@@ -82,13 +129,14 @@ pub(crate) fn url_members(query: Option<&str>, reserved: &[&str]) -> BTreeMap<St
 ///
 /// A `$` prefix is stripped: members "SHOULD NOT be prefixed with `$` sign" and
 /// the server adds it. A member named `query_parameters` holding a JSON object
-/// contributes its entries, and a named member wins a collision with one. An
-/// array or object value binds as its JSON text, because an AQL parameter
-/// substitutes a criteria value (QUERY master03 §Parameters).
+/// contributes its entries. An array or object value binds as its JSON text,
+/// because an AQL parameter substitutes a criteria value (QUERY master03
+/// §Parameters).
 ///
 /// # Errors
 /// Returns [`ApiError::BadRequest`] when a `query_parameters` member is not a
-/// JSON object.
+/// JSON object, and naming a parameter given more than once: as `x` and `$x`,
+/// or both beside and inside `query_parameters`.
 pub(crate) fn aql_binds(
     members: Option<BTreeMap<String, Value>>,
 ) -> Result<BTreeMap<String, Value>, ApiError> {
@@ -103,26 +151,33 @@ pub(crate) fn aql_binds(
             ));
         };
         for (key, value) in entries {
-            insert_bind(&mut binds, &key, value);
+            insert_bind(&mut binds, &key, value)?;
         }
     }
     for (key, value) in members {
-        insert_bind(&mut binds, &key, value);
+        insert_bind(&mut binds, &key, value)?;
     }
     Ok(binds)
 }
 
 /// Binds `value` as `key`, the `$` stripped and a structured value as its text.
-fn insert_bind(binds: &mut BTreeMap<String, Value>, key: &str, value: Value) {
+///
+/// # Errors
+/// [`ApiError::BadRequest`] when the parameter is bound already.
+fn insert_bind(
+    binds: &mut BTreeMap<String, Value>,
+    key: &str,
+    value: Value,
+) -> Result<(), ApiError> {
     let name = key.strip_prefix('$').unwrap_or(key);
     if name.is_empty() {
-        return;
+        return Ok(());
     }
     let value = match value {
         Value::Array(_) | Value::Object(_) => Value::String(value.to_string()),
         scalar => scalar,
     };
-    binds.insert(name.to_owned(), value);
+    insert_once(binds, name.to_owned(), value)
 }
 
 // The `openehr-item-tag` / `openehr-version-item-tag` wrappers over the
@@ -389,7 +444,7 @@ mod tests {
 
     /// The documented GET form: named members become AQL binds (worked example
     /// `?temperature_from=36&temperature_unit=Cel`), JSON-typed, `$` stripped,
-    /// a `query_parameters` object merged with named-wins collisions.
+    /// a `query_parameters` object merged.
     #[test]
     fn aql_binds_follow_the_docs_text() {
         let members = url_members(
@@ -397,15 +452,13 @@ mod tests {
                 "temperature_from=36&temperature_unit=Cel&$flagged=true\
                  &uid=90910cf0-66a0-4382-b1f8-c0f27e81b42d::openEHRSys.example.com::1\
                  &offset=10&fetch=5&ehr_id=abc&q=SELECT\
-                 &shared=named-form&name=a+b&plus=a%2Bb&space=a%20b",
+                 &name=a+b&plus=a%2Bb&space=a%20b",
             ),
             &["ehr_id", "offset", "fetch", "q"],
-        );
+        )
+        .expect("members");
         let mut members = members;
-        members.insert(
-            "query_parameters".to_owned(),
-            json!({"from_object": "x", "shared": "object-form"}),
-        );
+        members.insert("query_parameters".to_owned(), json!({"from_object": "x"}));
         let got = aql_binds(Some(members)).expect("binds");
         assert_eq!(got["temperature_from"], json!(36));
         assert_eq!(got["temperature_unit"], json!("Cel"));
@@ -416,11 +469,6 @@ mod tests {
             "a version uid stays text"
         );
         assert_eq!(got["from_object"], json!("x"), "object-form binds survive");
-        assert_eq!(
-            got["shared"],
-            json!("named-form"),
-            "named form wins a collision"
-        );
         // RFC 3986 §2.1, §3.4: `+` and `%2B` are both a plus, `%20` a space.
         assert_eq!(got["name"], json!("a+b"), "a plus is a plus");
         assert_eq!(got["plus"], json!("a+b"), "an encoded plus is a plus");
@@ -438,7 +486,8 @@ mod tests {
     /// nothing.
     #[test]
     fn aql_binds_edges() {
-        let got = aql_binds(Some(url_members(Some("list=%5B1%2C2%5D"), &[]))).expect("binds");
+        let members = url_members(Some("list=%5B1%2C2%5D"), &[]).expect("members");
+        let got = aql_binds(Some(members)).expect("binds");
         assert_eq!(got["list"], json!("[1,2]"), "structured literals stay text");
         let refused = aql_binds(Some(
             [("query_parameters".to_owned(), json!(7))]
@@ -450,6 +499,56 @@ mod tests {
             "{refused:?}"
         );
         assert!(aql_binds(None).expect("binds").is_empty());
+    }
+
+    /// Asserts that `outcome` is the `400` that names `name` as repeated.
+    fn assert_repeated<T: std::fmt::Debug>(outcome: Result<T, ApiError>, name: &str) {
+        match outcome {
+            Err(ApiError::BadRequest(message)) => assert_eq!(
+                message,
+                format!("the query parameter `{name}` is given more than once")
+            ),
+            other => panic!("`{name}` must be refused as repeated, got {other:?}"),
+        }
+    }
+
+    /// A scalar parameter is one `name=value` pair (`style: form`): absent, read
+    /// once whatever its spelling, and refused when given twice, even when both
+    /// values agree.
+    #[test]
+    fn a_scalar_parameter_is_read_once() {
+        assert_eq!(query_param(None, "at").expect("absent"), None);
+        assert_eq!(query_param(Some("other=1&&"), "at").expect("absent"), None);
+        assert_eq!(
+            query_param(Some("other=1&%61t=a%20b&other=2"), "at").expect("once"),
+            Some("a b".to_owned())
+        );
+        assert_eq!(
+            query_param(Some("at"), "at").expect("no value"),
+            Some(String::new())
+        );
+        for query in ["at=1&at=2", "at=1&at=1", "at=1&%61t=2", "at&at"] {
+            assert_repeated(query_param(Some(query), "at"), "at");
+        }
+    }
+
+    /// A bind given twice in the URL is refused, and a repeated reserved name is
+    /// left to the reader of that name.
+    #[test]
+    fn a_repeated_url_member_is_refused() {
+        assert_repeated(url_members(Some("uid=a&uid=b"), &[]), "uid");
+        assert!(url_members(Some("q=a&q=b&uid=a"), &["q"]).is_ok());
+    }
+
+    /// `x` and `$x` name one AQL parameter (`Request.md` §Query parameters: the
+    /// server adds the `$`), and so do a named member and the same name inside a
+    /// `query_parameters` object.
+    #[test]
+    fn a_parameter_bound_twice_is_refused() {
+        let bound = |query: &str| aql_binds(Some(url_members(Some(query), &[])?));
+        assert_repeated(bound("uid=a&$uid=b"), "uid");
+        assert_repeated(bound("query_parameters=%7B%22uid%22%3A1%7D&uid=2"), "uid");
+        assert_eq!(bound("$uid=a").expect("one bind")["uid"], json!("a"));
     }
 
     /// RFC 3986 §2.1, §3.4: `%20` is a space, and a `+` stays a literal plus

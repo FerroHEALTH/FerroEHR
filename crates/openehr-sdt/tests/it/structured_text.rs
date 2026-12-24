@@ -475,6 +475,18 @@ const CORNER_CASES: &[(&str, &str)] = &[
     ),
     ("a refusal beside bad JSON", r#"{"a": {"b/c": [1]}, "#),
     ("bad JSON", r#"{"a": [1, }"#),
+    (
+        "a raw part holding a number out of range",
+        r#"{"a": {"b": [{"|raw": {"magnitude": 1e400}}]}}"#,
+    ),
+    (
+        "a raw property inside a datum",
+        r#"{"a": {"b": [{"|value": {"|raw": {"y": [1, null]}, "a": "z"}}]}}"#,
+    ),
+    (
+        "keys out of order, one of them three times",
+        r#"{"z": [1], "b": {"y": [1], "c": [2], "y": [3], "a": [4], "y": [5]}, "a": [6]}"#,
+    ),
     ("trailing text", r#"{"a": 1} x"#),
     ("an empty text", ""),
 ];
@@ -485,4 +497,15 @@ fn the_corner_cases_parse_alike() {
     for (label, text) in CORNER_CASES {
         agree(text.as_bytes(), label);
     }
+}
+
+/// An object of many properties, one of its first keys repeated among the
+/// last and one of the last repeated beside it.
+#[test]
+fn a_large_object_with_repeated_keys_parses_alike() {
+    let mut properties: Vec<String> = (0..80).rev().map(|n| format!(r#""k{n}": [{n}]"#)).collect();
+    properties.push(r#""k79": ["the first again"]"#.to_owned());
+    properties.push(r#""k1": ["a late one again"]"#.to_owned());
+    let text = format!(r#"{{"a": {{{}}}}}"#, properties.join(", "));
+    agree(text.as_bytes(), "a large object");
 }

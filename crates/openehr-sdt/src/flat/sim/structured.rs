@@ -18,12 +18,11 @@
 
 use std::borrow::Cow;
 
-use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
 use crate::flat::error::FlatError;
 use crate::flat::path::FlatKey;
-use crate::flat::sim::doc::{Checked, Doc, map_sorts};
+use crate::flat::sim::doc::{Doc, Tree, map_sorts};
 use crate::flat::sim::{RawDatum, SimDocument, SimNode};
 
 /// The `ctx` grouping property (`master04 §Structured format` rule 4).
@@ -32,8 +31,8 @@ const CTX: &str = "ctx";
 /// Parse STRUCTURED JSON text straight into the simplified tree, as
 /// [`parse_structured`] parses the document the text holds.
 ///
-/// No JSON document is built: each object and array is read from its slice
-/// of the text, and a `|raw` part is kept as its text. The inner error is the
+/// The text is read once, into a [`Tree`] that borrows it, and a `|raw` part
+/// is kept as its text. The inner error is the
 /// document's STRUCTURED refusal.
 ///
 /// # Errors
@@ -41,16 +40,12 @@ const CTX: &str = "ctx";
 pub fn parse_structured_text(
     text: &[u8],
 ) -> Result<Result<SimDocument, FlatError>, serde_json::Error> {
-    // The slices below leave numbers and strings undecoded, so the text is first read as a
-    // JSON value reads it and refused where a value parse refuses it.
-    serde_json::from_slice::<Checked>(text)?;
-    let doc: &RawValue = serde_json::from_slice(text)?;
-    Ok(parse_structured(doc))
+    Ok(parse_structured(&Tree::read(text)?))
 }
 
 /// Parse a STRUCTURED document into the simplified tree.
 ///
-/// The document is a JSON value or the slice of text it was written as. An
+/// The document is a JSON value or the [`Tree`] read from its text. An
 /// explicit `:i` (`master04 §Structured format` rule 2) folds into array
 /// position, and a single occurrence may omit its array.
 ///

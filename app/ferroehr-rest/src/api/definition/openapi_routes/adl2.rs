@@ -43,13 +43,13 @@ guarded_handler! {
                             (`0`-based), default is `0`\" (ITS-REST \
                             `specifications/parameters/query/offset.yaml`). An offset \
                             past the end of the match set yields an empty list, not \
-                            an error. A negative value is ignored (read as absent).",
+                            an error. A negative value is a `400`.",
              example = 0),
             ("fetch" = Option<i64>, Query,
              description = "\"Number of rows to fetch (the default depends on the \
                             implementation)\" (ITS-REST \
                             `specifications/parameters/query/fetch.yaml`); absent or \
-                            `0` returns every match.",
+                            `0` returns every match, and a negative value is a `400`.",
              example = 10)
         ),
         responses(
@@ -101,10 +101,10 @@ guarded_handler! {
                                           `specifications/responses/400.yaml`). Here \
                                           the only reachable trigger is a \
                                           syntactically invalid parameter: `offset` \
-                                          or `fetch` that is not an integer. The \
-                                          released list operation does not enumerate \
-                                          `400`; the trigger is the cross-cutting \
-                                          one.",
+                                          or `fetch` that is no non-negative integer. \
+                                          The released list operation does not \
+                                          enumerate `400`; the trigger is the \
+                                          cross-cutting one.",
              body = serde_json::Value),
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the template list has the single \

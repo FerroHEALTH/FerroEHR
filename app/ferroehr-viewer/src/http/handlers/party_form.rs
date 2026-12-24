@@ -11,18 +11,21 @@
 
 use std::collections::BTreeSet;
 
+use axum::Extension;
 use axum::extract::Path;
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
+use openehr_rm::v1_2::demographic::party::Party;
 use uuid::Uuid;
 
 use crate::cdr::parties::{PartyKind, parts};
 use crate::cdr::party_edit::edited;
 use crate::cdr::party_write::{Field, PartOf, Referred, Unwritable, Written, new_party};
 use crate::cdr::{Cdr, CdrError, Credential};
+use crate::http::handlers::lost_answer::{Attempt, Writer, committer};
 use crate::http::handlers::party::read;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
@@ -166,7 +169,7 @@ pub async fn edit(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<
 /// CDR.
 pub async fn create(
     cdr: Inject<Cdr>,
-    Signed(credential): Signed,
+    (Signed(credential), Extension(held), provider): Writer,
     Valid(input): Valid<PartyInput>,
 ) -> laravel::Result<Redirect> {
     let Some(kind) = input.kind.as_deref().and_then(PartyKind::of_class) else {
@@ -200,10 +203,11 @@ pub async fn create(
             Ok(related) => related,
             Err(error) => return unwritable(error),
         };
-        if let Err(error) = cdr
-            .update_party(&credential, kind, &uid.to_string(), &version, &related)
-            .await
-        {
+        let attempt = Attempt {
+            by: committer(&held, &provider),
+            replaces: &version,
+        };
+        if let Err(error) = replace(&cdr, &credential, (kind, uid), &attempt, &related).await {
             let failure = error.failure();
             tracing::warn!(write = "add a party's part of", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
             return Ok(Redirect::to(format!("/parties/{uid}/edit")).with(NOTICE, "partOfRefused"));
@@ -221,7 +225,7 @@ pub async fn create(
 /// `cdr` for any other refusal or failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
-    Signed(credential): Signed,
+    (Signed(credential), Extension(held), provider): Writer,
     Path(uid): Path<Uuid>,
     Valid(input): Valid<PartyInput>,
 ) -> laravel::Result<Redirect> {
@@ -242,13 +246,49 @@ pub async fn update(
         Ok(party) => party,
         Err(error) => return unwritable(error),
     };
-    match cdr
-        .update_party(&credential, kind, &uid.to_string(), &version, &party)
-        .await
-    {
-        Ok(_) => Ok(Redirect::to(format!("/parties/{uid}")).with(NOTICE, "partySaved")),
+    let attempt = Attempt {
+        by: committer(&held, &provider),
+        replaces: &version,
+    };
+    match replace(&cdr, &credential, (kind, uid), &attempt, &party).await {
+        Ok(()) => Ok(Redirect::to(format!("/parties/{uid}")).with(NOTICE, "partySaved")),
         Err(error) => refused(&error, "save a party"),
     }
+}
+
+/// Commits `party` as the version of the party `uid` after the one `attempt`
+/// replaces.
+///
+/// # Errors
+/// Returns the errors of [`Cdr::update_party`], but for a refusal of a write
+/// the CDR holds already.
+async fn replace(
+    cdr: &Cdr,
+    credential: &Credential,
+    (kind, uid): (PartyKind, Uuid),
+    attempt: &Attempt<'_>,
+    party: &Party,
+) -> Result<(), CdrError> {
+    let sent = cdr
+        .update_party(credential, kind, &uid.to_string(), attempt.replaces, party)
+        .await;
+    if let Err(error) = sent
+        && attempt
+            .landed(
+                &error,
+                party,
+                cdr.party_history(credential, uid),
+                |_| async {
+                    let held = cdr.party_of_any_kind(credential, uid).await?;
+                    held.ok_or(CdrError::Shape)
+                },
+            )
+            .await
+            .is_none()
+    {
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// The form error for parts the form cannot write.
