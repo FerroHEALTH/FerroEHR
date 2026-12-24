@@ -6,6 +6,11 @@ import type { Messages, ShellWords } from './en';
 
 /** The words of the shell and the shared components in Dutch. */
 const shell: ShellWords = {
+    recordedTime: {
+        hour: '{date}, {hour} uur',
+        hourAlone: '{hour} uur',
+        unreadable: '{text} (geen leesbare datum)',
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'Het klinische dossiersysteem van uw organisatie. Toegang wordt vastgelegd.',
@@ -45,7 +50,6 @@ const shell: ShellWords = {
     },
     notices: {
         bindingKeyChanged: 'De koppelsleutel is gewijzigd.',
-        ehrArchived: 'Het CDR heeft het EHR gearchiveerd.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
         ehrRestored: 'Het CDR heeft het EHR uit het archief teruggezet.',
         partyArchived: 'Het CDR heeft de partij gearchiveerd.',
@@ -116,12 +120,7 @@ const shell: ShellWords = {
         deleteType: 'Typ de eerste 8 tekens van het EHR-id:',
         deleteRole: 'Vraagt de admin-API en de ADMIN-rol van het CDR. De verwijdering staat in het auditspoor.',
         export: 'Exporteren als EHR Extract',
-        archive: 'Archiveren…',
         restore: 'Terugzetten uit archief…',
-        archiveTitle: 'Dit EHR archiveren?',
-        archiveLine:
-            'Het CDR verplaatst het EHR naar zijn archiefopslag. Lezen blijft werken; zoekvragen vinden het niet meer.',
-        archiveConfirm: 'EHR archiveren',
         restoreTitle: 'Dit EHR terugzetten?',
         restoreLine: 'Het CDR haalt het EHR terug uit zijn archiefopslag, zodat zoekvragen het weer vinden.',
         restoreConfirm: 'EHR terugzetten',

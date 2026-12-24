@@ -5,6 +5,12 @@ import { compose, type PageFile } from './compose';
 
 /** The words of the shell and the shared components in English; the library brings its own. */
 const shell = {
+    /** A recorded date or time (`lib/recorded.ts`). */
+    recordedTime: {
+        hour: '{date}, {hour} h',
+        hourAlone: '{hour} h',
+        unreadable: '{text} (not a readable date)',
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'The clinical data repository of your organisation. Access is logged.',
@@ -44,7 +50,6 @@ const shell = {
     },
     notices: {
         bindingKeyChanged: 'The binding key is changed.',
-        ehrArchived: 'The CDR archived the EHR.',
         ehrDeleted: 'The CDR deleted the EHR.',
         ehrRestored: 'The CDR restored the EHR from its archive.',
         partyArchived: 'The CDR archived the party.',
@@ -115,11 +120,7 @@ const shell = {
         deleteType: 'Type the first 8 characters of the EHR id:',
         deleteRole: "Needs the CDR's admin API and ADMIN role. The deletion is recorded in the audit trail.",
         export: 'Export as EHR Extract',
-        archive: 'Archive…',
         restore: 'Restore from archive…',
-        archiveTitle: 'Archive this EHR?',
-        archiveLine: 'The CDR moves the EHR to its archival storage. Reads still serve it; queries no longer find it.',
-        archiveConfirm: 'Archive EHR',
         restoreTitle: 'Restore this EHR?',
         restoreLine: 'The CDR brings the EHR back from its archival storage, so queries find it again.',
         restoreConfirm: 'Restore EHR',

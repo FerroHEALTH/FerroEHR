@@ -292,11 +292,18 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ),
     ("GET", "/terminology"),
     ("GET", "/terminology/{terminology_id}"),
+    ("GET", "/terminology/{terminology_id}/concept"),
+    ("GET", "/terminology/{terminology_id}/concept/{code}"),
     ("GET", "/terminology/{terminology_id}/subsumes"),
     ("GET", "/terminology/{terminology_id}/term/{code}"),
+    ("GET", "/terminology/{terminology_id}/value_set"),
     (
         "GET",
         "/terminology/{terminology_id}/value_set/{value_set_id}",
+    ),
+    (
+        "GET",
+        "/terminology/{terminology_id}/value_set/{value_set_id}/count",
     ),
     (
         "GET",
@@ -569,6 +576,7 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
 const HANDLER_ADMIN_READ: &[(&str, &str)] = &[
     ("GET", "/fhir/r4/AuditEvent"),
     ("GET", "/fhir/r4/AuditEvent/{id}"),
+    ("POST", "/fhir/r4/AuditEvent/_search"),
 ];
 
 /// The reads any authenticated caller makes, a roleless one included: the

@@ -13,8 +13,16 @@ export const party: typeof en.party = {
     identifierLabel: 'de identificatie van {name}',
     revealRefused: 'Het CDR gaf de identificatie niet vrij.',
     relationships: 'Relaties',
-    relationshipsCount: '{count}, waarvan {live} lopend',
-    noRelationships: 'Deze partij neemt aan geen relatie deel.',
+    noRelationships: 'Deze partij neemt aan geen relatie deel die u mag lezen.',
+    noMoreRelationships: 'Geen relaties meer.',
+    // De soorten relatie die de toegangsterminologie noemt.
+    relationshipCodes: {
+        acts_for: 'Handelt voor',
+        member_of: 'Lid van',
+        related_to: 'Verwant aan',
+        represents: 'Vertegenwoordigt',
+        under_care_of: 'Onder zorg van',
+    } as Record<string, string>,
     otherParty: 'Andere partij',
     relationship: 'Relatie',
     direction: 'Richting',
@@ -42,7 +50,7 @@ export const party: typeof en.party = {
     restore: 'Terughalen uit archief…',
     archiveTitle: 'Deze partij archiveren?',
     archiveLine:
-        'Het CDR verplaatst de partij naar zijn archiefopslag. Lezen blijft werken; query’s vinden haar niet meer.',
+        'Het CDR verplaatst de partij naar zijn archiefopslag. De eigen pagina gaat nog open, maar lijsten en keuzelijsten bieden haar niet meer aan.',
     archiveConfirm: 'Partij archiveren',
     restoreTitle: 'Deze partij terughalen?',
     restoreLine: 'Het CDR haalt de partij terug uit zijn archiefopslag, zodat query’s haar weer vinden.',

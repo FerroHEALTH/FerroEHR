@@ -56,8 +56,8 @@ export function RekeyPerson({
                 <RefusalAlert code={errors.cdr} explain={t.rekeyRefusals} />
                 {field('issuer', t.rekeyIssuer, t.rekeyIssuerLine, t.rekeyIssuerError)}
                 {field('key', t.rekeyKey, t.rekeyKeyLine, t.rekeyKeyError)}
+                <p className="text-muted-foreground text-sm">{t.adminRole}</p>
             </FieldGroup>
-            <p className="text-muted-foreground text-sm">{t.adminRole}</p>
         </ConfirmDialog>
     );
 }

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vite-plus/test';
 
-import { counted, fill, initials } from './format';
+import { counted, fill, initials, period } from './format';
 
 describe('fill', () => {
     it('replaces each named value and leaves an unknown name as written', () => {
@@ -37,5 +37,27 @@ describe('initials', () => {
     it('draws nothing without a name', () => {
         expect(initials(null)).toBeUndefined();
         expect(initials('   ')).toBeUndefined();
+    });
+});
+
+describe('period', () => {
+    it('writes a duration of days in words', () => {
+        expect(period('en', 'P14D')).toBe('14 days');
+    });
+
+    it('writes each unit of a duration and joins them', () => {
+        expect(period('en', 'P1Y6M')).toBe('1 year and 6 months');
+    });
+
+    it('writes the minutes of a time part', () => {
+        expect(period('en', 'PT15M')).toBe('15 minutes');
+    });
+
+    it('writes the words of the locale', () => {
+        expect(period('nl', 'P5Y')).toBe('5 jaar');
+    });
+
+    it('leaves a value that is no ISO 8601 duration as given', () => {
+        expect(period('en', 'five years')).toBe('five years');
     });
 });

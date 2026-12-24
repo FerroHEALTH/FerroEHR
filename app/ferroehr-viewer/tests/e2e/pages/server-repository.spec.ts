@@ -19,7 +19,7 @@ test('the repository dumps to a location on the CDR after a confirmation', async
     await page.getByLabel('Location on the CDR').fill('/srv/ferroehr/dump-2026-12-23');
     await capture(page, 'repository-dump', { fullPage: false });
     await page.getByRole('button', { name: 'Dump repository', exact: true }).click();
-    await expect(page.getByText('The CDR dumped every EHR to /srv/ferroehr/dump-2026-12-23.')).toBeVisible();
+    await expect(page.getByText('The CDR dumped every EHR and party to /srv/ferroehr/dump-2026-12-23.')).toBeVisible();
 });
 
 test('a dump says how far it is until the CDR is done', async ({ page, request }, info) => {

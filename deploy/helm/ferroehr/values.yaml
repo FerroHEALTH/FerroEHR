@@ -1385,9 +1385,10 @@ viewer:
 # FerroTERM — the FHIR terminology server, beside the CDR (#3305).
 #
 # The Helm equivalent of docker-compose.terminology.yml: one Deployment, one
-# ClusterIP Service, the licence-free shaped seed as a ConfigMap, and the CDR's
-# [terminology.server] wired at the Service. Off by default — a CDR resolves
-# bindings against its built-in terminology without it.
+# ClusterIP Service, the licence-free shaped seed and HL7's value set of the
+# care roles as a ConfigMap, and the CDR's [terminology.server] wired at the
+# Service. Off by default — a CDR resolves bindings against its built-in
+# terminology without it.
 #
 # NO INGRESS is rendered, and no value renders one. The CDR is the only caller,
 # which is what the SNOMED CT Affiliate Licence asks of a public deployment:
@@ -1399,8 +1400,9 @@ viewer:
 # limit of its own.
 #
 # No licensed terminology is distributed with FerroEHR or FerroTERM. The seed is
-# synthetic content under the reserved example.test domain; a real release is
-# built into an index OFF-CLUSTER and mounted through `index` below.
+# synthetic content under the reserved example.test domain, and HL7's files are
+# CC0 1.0; a real release is built into an index OFF-CLUSTER and mounted
+# through `index` below.
 # ─────────────────────────────────────────────────────────────────────────────
 terminology:
   # -- Deploy FerroTERM alongside the CDR.
@@ -1458,7 +1460,8 @@ terminology:
     port: 8080
   codeSystems:
     # -- Serve code systems from an existing ConfigMap of FHIR JSON instead of
-    # the chart's shaped seed. Empty means the chart renders its own. The pod's
+    # the chart's own (the shaped seed and HL7's value set of the care roles).
+    # Empty means the chart renders its own. The pod's
     # rollout annotation hashes the NAME you give here, not the ConfigMap's
     # contents — the chart cannot read an object it does not own — so editing
     # that ConfigMap propagates into the volume while every running pod keeps

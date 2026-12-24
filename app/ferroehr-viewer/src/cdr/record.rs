@@ -16,6 +16,7 @@ use std::fmt;
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{ClientError, Request};
 use openehr_its::rest::generated::query::ResultSet;
+use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use uuid::Uuid;
 
 use crate::cdr::patients::{Patient, PatientQuery};
@@ -49,6 +50,7 @@ pub const RECENT: &str = "SELECT c/uid/value, c/name/value, c/composer/name, \
 /// (`openEHR-EHR-EVALUATION.problem_diagnosis.v1`: `at0002`, `at0077`,
 /// `at0005` and `at0030`).
 pub const PROBLEMS: &str = "SELECT c/uid/value, \
+     p/subject, \
      p/data[at0001]/items[at0002]/value/value, \
      p/data[at0001]/items[at0002]/value/defining_code/terminology_id/value, \
      p/data[at0001]/items[at0002]/value/defining_code/code_string, \
@@ -65,14 +67,20 @@ pub const PROBLEMS: &str = "SELECT c/uid/value, \
 ///
 /// Each comes with its directions, route, start and stop and the composer
 /// who ordered it (`openEHR-EHR-INSTRUCTION.medication_order.v3`: `at0070`, `at0009`,
-/// `at0091`, and `at0012` and `at0013` of the order details `at0113`).
+/// `at0091`, and `at0012` and `at0013` of the order details `at0113`). Its
+/// name, its `INSTRUCTION.expiry_time` and its `INSTRUCTION.narrative` close
+/// the row (RM 1.2.0 `ehr`, Entry package).
 pub const MEDICATION: &str = "SELECT c/uid/value, \
+     i/subject, \
      i/activities[at0001]/description[at0002]/items[at0070]/value/value, \
      i/activities[at0001]/description[at0002]/items[at0009]/value/value, \
      i/activities[at0001]/description[at0002]/items[at0091]/value/value, \
      i/activities[at0001]/description[at0002]/items[at0113]/items[at0012]/value/value, \
      i/activities[at0001]/description[at0002]/items[at0113]/items[at0013]/value/value, \
-     c/composer/name \
+     c/composer/name, \
+     i/name/value, \
+     i/expiry_time/value, \
+     i/narrative/value \
      FROM EHR e CONTAINS COMPOSITION c \
      CONTAINS INSTRUCTION i[openEHR-EHR-INSTRUCTION.medication_order.v3] \
      WHERE e/ehr_id/value = $ehr_id \
@@ -82,6 +90,7 @@ pub const MEDICATION: &str = "SELECT c/uid/value, \
 /// reaction (`openEHR-EHR-EVALUATION.adverse_reaction_risk.v1`, `at0002` and
 /// `at0011`).
 pub const ALLERGIES: &str = "SELECT c/uid/value, \
+     a/subject, \
      a/data[at0001]/items[at0002]/value/value, \
      a/data[at0001]/items[at0009]/items[at0011]/value/value \
      FROM EHR e CONTAINS COMPOSITION c \
@@ -98,8 +107,11 @@ pub const ALLERGIES: &str = "SELECT c/uid/value, \
 /// (`openEHR-EHR-OBSERVATION.laboratory_test_result.v1`: `at0005`, the
 /// protocol's `openEHR-EHR-CLUSTER.organisation.v1`;
 /// `openEHR-EHR-CLUSTER.laboratory_test_analyte.v1`: `at0024`, `at0001`,
-/// `at0004`).
+/// `at0004`). A result that is no quantity comes as its text, its ordinal's
+/// symbol, its proportion or the null flavour and reason of its absence, and a
+/// magnitude with its `DV_QUANTIFIED.magnitude_status` and its precision.
 pub const RESULTS: &str = "SELECT c/uid/value, \
+     o/subject, \
      o/data[at0001]/events[at0002]/data[at0003]/items[at0005]/value/value, \
      a/items[at0024]/value/value, \
      a/items[at0001]/value/magnitude, \
@@ -109,12 +121,66 @@ pub const RESULTS: &str = "SELECT c/uid/value, \
      a/items[at0001]/value/normal_range/upper/magnitude, \
      a/items[at0004]/value/value, \
      o/data[at0001]/events[at0002]/time/value, \
-     o/protocol[at0004]/items[openEHR-EHR-CLUSTER.organisation.v1]/items[at0001]/value/value \
+     o/protocol[at0004]/items[openEHR-EHR-CLUSTER.organisation.v1]/items[at0001]/value/value, \
+     a/items[at0001]/value/magnitude_status, \
+     a/items[at0001]/value/value, \
+     a/items[at0001]/value/symbol/value, \
+     a/items[at0001]/value/numerator, \
+     a/items[at0001]/value/denominator, \
+     a/items[at0001]/value/type, \
+     a/items[at0001]/null_flavour/value, \
+     a/items[at0001]/value/precision, \
+     a/items[at0001]/value/normal_range/lower/precision, \
+     a/items[at0001]/value/normal_range/upper/precision, \
+     a/items[at0001]/value/normal_range/lower_included, \
+     a/items[at0001]/value/normal_range/upper_included, \
+     a/items[at0001]/value/accuracy, \
+     a/items[at0001]/value/accuracy_is_percent, \
+     a/items[at0001]/null_reason/value, \
+     o/data[at0001]/events[at0002]/math_function/defining_code/code_string, \
+     o/data[at0001]/events[at0002]/math_function/value, \
+     o/data[at0001]/events[at0002]/width/value \
      FROM EHR e CONTAINS COMPOSITION c \
      CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] \
      CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] \
      WHERE e/ehr_id/value = $ehr_id \
      ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 501";
+
+/// The most steps of orders the viewer reads, one more of which [`STEPS`] asks
+/// for.
+pub const MOST_STEPS: usize = 1000;
+
+/// The steps that ended or halted an instruction of the record, or set a
+/// halted one going again, the latest first.
+///
+/// An `ACTION` names the instruction it carries out in
+/// `instruction_details.instruction_id` and the state it leaves it in in
+/// `ism_transition.current_state` (RM 1.2.0 `ehr`, The Standard Instruction
+/// State Machine). The states are `528|cancelled|`, `531|aborted|`,
+/// `532|completed|` and `533|expired|`, which end it, and `527|postponed|` and
+/// `530|suspended|`, which halt it; the transitions `538|restore|`,
+/// `546|resume|` and `540|start|` set it going, and a step without a transition
+/// (0..1) is read for `245|active|`, `526|planned|` or `529|scheduled|`. An
+/// administration (`543|active step|`) changes no state. A step on a medication
+/// that names no instruction comes without an id.
+pub const STEPS: &str = "SELECT a/instruction_details/instruction_id/id/value, \
+     a/instruction_details/instruction_id/path, \
+     a/time/value, \
+     a/ism_transition/current_state/defining_code/code_string, \
+     a/ism_transition/current_state/value, \
+     a/ism_transition/careflow_step/value \
+     FROM EHR e CONTAINS COMPOSITION c CONTAINS ACTION a \
+     WHERE e/ehr_id/value = $ehr_id \
+     AND (a/ism_transition/current_state/defining_code/code_string \
+     matches {'527', '528', '530', '531', '532', '533'} \
+     OR a/ism_transition/transition/defining_code/code_string \
+     matches {'538', '540', '546'} \
+     OR (NOT EXISTS a/ism_transition/transition/defining_code/code_string \
+     AND a/ism_transition/current_state/defining_code/code_string \
+     matches {'245', '526', '529'})) \
+     AND (EXISTS a/instruction_details/instruction_id/id/value \
+     OR a/archetype_details/archetype_id/value = 'openEHR-EHR-ACTION.medication.v1') \
+     ORDER BY a/time/value DESC LIMIT 1001";
 
 /// A vital sign the summary's strip shows, each read as its latest reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -136,91 +202,178 @@ pub enum Vital {
     News2,
 }
 
-/// The query of each vital sign: its latest reading, with the event's time,
-/// the value, the normal status it carries (RM 1.2.0 `DV_ORDERED`), its
-/// units and, for a blood pressure, the diastolic value.
+/// How many of the latest readings of a vital sign [`VITALS`] reads.
+pub const READINGS: usize = 10;
+
+/// The query of each vital sign, for its latest readings of the patient.
+///
+/// An entry can be about another subject than the record's (RM 1.2.0
+/// `ENTRY.subject`: a foetus, a donor, a family member); it is no vital sign
+/// of the patient. A `PARTY_RELATED` of relationship `0|self|` is the patient.
+///
+/// Each selects the event's time, the value, the normal status it carries
+/// (RM 1.2.0 `DV_ORDERED`), its units, for a blood pressure the diastolic
+/// value, and the `DV_QUANTIFIED.magnitude_status` and precision of
+/// each magnitude. The event's `math_function` and `width` close the row.
 pub const VITALS: [(Vital, &str); 7] = [
     (
         Vital::BloodPressure,
-        "SELECT c/uid/value, o/data[at0001]/events[at0006]/time/value, \
+        "SELECT c/uid/value, o/subject, \
+         o/data[at0001]/events[at0006]/time/value, \
          o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude, \
          o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/normal_status/code_string, \
          o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units, \
-         o/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value/magnitude \
+         o/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value/magnitude, \
+         o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude_status, \
+         o/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value/magnitude_status, \
+         o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/precision, \
+         o/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value/precision, \
+         o/data[at0001]/events[at0006]/math_function/defining_code/code_string, \
+         o/data[at0001]/events[at0006]/math_function/value, \
+         o/data[at0001]/events[at0006]/width/value \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] \
          WHERE e/ehr_id/value = $ehr_id \
-         ORDER BY o/data[at0001]/events[at0006]/time/value DESC LIMIT 1",
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
+         OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
+         AND NOT EXISTS o/subject/name \
+         AND NOT EXISTS o/subject/identifiers)) \
+         ORDER BY o/data[at0001]/events[at0006]/time/value DESC LIMIT 10",
     ),
     (
         Vital::Pulse,
-        "SELECT c/uid/value, o/data[at0002]/events[at0003]/time/value, \
+        "SELECT c/uid/value, o/subject, \
+         o/data[at0002]/events[at0003]/time/value, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/normal_status/code_string, \
-         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/units \
+         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/units, \
+         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude_status, \
+         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/precision, \
+         o/data[at0002]/events[at0003]/math_function/defining_code/code_string, \
+         o/data[at0002]/events[at0003]/math_function/value, \
+         o/data[at0002]/events[at0003]/width/value \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse.v2] \
          WHERE e/ehr_id/value = $ehr_id \
-         ORDER BY o/data[at0002]/events[at0003]/time/value DESC LIMIT 1",
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
+         OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
+         AND NOT EXISTS o/subject/name \
+         AND NOT EXISTS o/subject/identifiers)) \
+         ORDER BY o/data[at0002]/events[at0003]/time/value DESC LIMIT 10",
     ),
     (
         Vital::Temperature,
-        "SELECT c/uid/value, o/data[at0002]/events[at0003]/time/value, \
+        "SELECT c/uid/value, o/subject, \
+         o/data[at0002]/events[at0003]/time/value, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/normal_status/code_string, \
-         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/units \
+         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/units, \
+         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude_status, \
+         o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/precision, \
+         o/data[at0002]/events[at0003]/math_function/defining_code/code_string, \
+         o/data[at0002]/events[at0003]/math_function/value, \
+         o/data[at0002]/events[at0003]/width/value \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] \
          WHERE e/ehr_id/value = $ehr_id \
-         ORDER BY o/data[at0002]/events[at0003]/time/value DESC LIMIT 1",
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
+         OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
+         AND NOT EXISTS o/subject/name \
+         AND NOT EXISTS o/subject/identifiers)) \
+         ORDER BY o/data[at0002]/events[at0003]/time/value DESC LIMIT 10",
     ),
     (
         Vital::Respiration,
-        "SELECT c/uid/value, o/data[at0001]/events[at0002]/time/value, \
+        "SELECT c/uid/value, o/subject, \
+         o/data[at0001]/events[at0002]/time/value, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/normal_status/code_string, \
-         o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/units \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/units, \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude_status, \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/precision, \
+         o/data[at0001]/events[at0002]/math_function/defining_code/code_string, \
+         o/data[at0001]/events[at0002]/math_function/value, \
+         o/data[at0001]/events[at0002]/width/value \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.respiration.v2] \
          WHERE e/ehr_id/value = $ehr_id \
-         ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 1",
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
+         OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
+         AND NOT EXISTS o/subject/name \
+         AND NOT EXISTS o/subject/identifiers)) \
+         ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 10",
     ),
     (
         Vital::Spo2,
-        "SELECT c/uid/value, o/data[at0001]/events[at0002]/time/value, \
+        "SELECT c/uid/value, o/subject, \
+         o/data[at0001]/events[at0002]/time/value, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/numerator, \
-         o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/normal_status/code_string \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/normal_status/code_string, \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/magnitude_status, \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/precision, \
+         o/data[at0001]/events[at0002]/math_function/defining_code/code_string, \
+         o/data[at0001]/events[at0002]/math_function/value, \
+         o/data[at0001]/events[at0002]/width/value \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse_oximetry.v1] \
          WHERE e/ehr_id/value = $ehr_id \
-         ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 1",
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
+         OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
+         AND NOT EXISTS o/subject/name \
+         AND NOT EXISTS o/subject/identifiers)) \
+         ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 10",
     ),
     (
         Vital::Consciousness,
-        "SELECT c/uid/value, o/data[at0001]/events[at0002]/time/value, \
-         o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/value \
+        "SELECT c/uid/value, o/subject, \
+         o/data[at0001]/events[at0002]/time/value, \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/value, \
+         o/data[at0001]/events[at0002]/math_function/defining_code/code_string, \
+         o/data[at0001]/events[at0002]/math_function/value, \
+         o/data[at0001]/events[at0002]/width/value \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.acvpu.v1] \
          WHERE e/ehr_id/value = $ehr_id \
-         ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 1",
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
+         OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
+         AND NOT EXISTS o/subject/name \
+         AND NOT EXISTS o/subject/identifiers)) \
+         ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 10",
     ),
     (
         Vital::News2,
-        "SELECT c/uid/value, o/data[at0001]/events[at0002]/time/value, \
-         o/data[at0001]/events[at0002]/data[at0003]/items[at0028]/value/magnitude \
+        "SELECT c/uid/value, o/subject, \
+         o/data[at0001]/events[at0002]/time/value, \
+         o/data[at0001]/events[at0002]/data[at0003]/items[at0028]/value/magnitude, \
+         o/data[at0001]/events[at0002]/math_function/defining_code/code_string, \
+         o/data[at0001]/events[at0002]/math_function/value, \
+         o/data[at0001]/events[at0002]/width/value \
          FROM EHR e CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.news2.v1] \
          WHERE e/ehr_id/value = $ehr_id \
-         ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 1",
+         AND ((o/subject/relationship/defining_code/code_string = '0' \
+         AND o/subject/relationship/defining_code/terminology_id/value = 'openehr') \
+         OR (NOT EXISTS o/subject/relationship/defining_code/code_string \
+         AND NOT EXISTS o/subject/name \
+         AND NOT EXISTS o/subject/identifiers)) \
+         ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 10",
     ),
 ];
 
 /// One row of a summary's list: the composition that holds it and its text
 /// cells in the order the query selects them.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub struct Entry {
     /// The composition's version id.
     pub composition: Option<String>,
+    /// Whom the entry is about, `None` for a row that is no entry.
+    pub subject: Option<PartyProxy>,
     /// The text of each further cell, `None` where it is empty or no text.
     pub cells: Vec<Option<String>>,
 }
@@ -234,7 +387,7 @@ impl fmt::Debug for Entry {
 }
 
 /// The entries a query of a record answered, at most as many as were asked for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Entries {
     /// The entries, in the order of the query.
     pub rows: Vec<Entry>,
@@ -252,19 +405,21 @@ impl Entry {
             .into_iter()
             .map(|row| {
                 let mut cells = row.into_iter().map(|cell| {
-                    // NOTE: no specification governs this: our own design; a number is kept as its
-                    // JSON text, and a cell that holds neither (an absent node is `null`) is empty.
+                    // NOTE: no specification governs this: our own design; a number and a
+                    // boolean are kept as their JSON text, and a cell that holds neither (an absent node is `null`) is empty.
                     match cell {
                         serde_json::Value::String(text) => {
                             Some(text).filter(|text| !text.is_empty())
                         }
                         serde_json::Value::Number(number) => Some(number.to_string()),
+                        serde_json::Value::Bool(flag) => Some(flag.to_string()),
                         _ => None,
                     }
                 });
                 let composition = cells.next().ok_or(CdrError::Shape)?;
                 Ok(Self {
                     composition,
+                    subject: None,
                     cells: cells.collect(),
                 })
             })
@@ -344,9 +499,46 @@ impl Cdr {
         Ok(Entries { rows, more })
     }
 
-    /// Reads the latest reading of each vital sign of the EHR `ehr_id`, in
-    /// the order of [`VITALS`]; a vital sign the record holds no reading of
-    /// is left out.
+    /// Runs the query `aql` over the entries of the EHR `ehr_id`, whose second
+    /// column is each entry's subject, as [`Cdr::entries`].
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] when a row holds no subject the reference
+    /// model knows (RM 1.2.0 `ENTRY.subject` is mandatory), since an entry
+    /// that does not say whom it is about is never drawn as the patient's,
+    /// and the errors of [`Cdr::query`].
+    pub async fn clinical(
+        &self,
+        credential: &Credential,
+        aql: &str,
+        ehr_id: Uuid,
+        most: usize,
+    ) -> Result<Entries, CdrError> {
+        let none = BTreeMap::<&str, String>::new();
+        let mut set = self
+            .query(credential, Scope::Record(ehr_id), aql, &none)
+            .await?;
+        let mut subjects = Vec::with_capacity(set.rows.len());
+        for row in &mut set.rows {
+            if row.len() < 2 {
+                return Err(CdrError::Shape);
+            }
+            let subject: PartyProxy =
+                serde_json::from_value(row.remove(1)).map_err(|_unread| CdrError::Shape)?;
+            subjects.push(subject);
+        }
+        let mut rows = Entry::of(set)?;
+        for (row, subject) in rows.iter_mut().zip(subjects) {
+            row.subject = Some(subject);
+        }
+        let more = rows.len() > most;
+        rows.truncate(most);
+        Ok(Entries { rows, more })
+    }
+
+    /// Reads the latest readings of each vital sign of the patient of the EHR
+    /// `ehr_id`, newest first, in the order of [`VITALS`]; a vital sign the
+    /// record holds no reading of is left out.
     ///
     /// # Errors
     /// Returns the first error of [`Cdr::entries`] among the reads.
@@ -354,10 +546,10 @@ impl Cdr {
         &self,
         credential: &Credential,
         ehr_id: Uuid,
-    ) -> Result<Vec<(Vital, Entry)>, CdrError> {
+    ) -> Result<Vec<(Vital, Vec<Entry>)>, CdrError> {
         let reads = futures::future::join_all(VITALS.map(|(vital, aql)| async move {
-            let entries = self.entries(credential, aql, ehr_id, 1).await?;
-            Ok::<_, CdrError>(entries.rows.into_iter().next().map(|entry| (vital, entry)))
+            let read = self.clinical(credential, aql, ehr_id, READINGS).await?;
+            Ok::<_, CdrError>((!read.rows.is_empty()).then_some((vital, read.rows)))
         }))
         .await;
         reads.into_iter().filter_map(Result::transpose).collect()
@@ -381,11 +573,11 @@ impl Cdr {
 mod tests {
     use openehr_query::parser::parse_str;
 
-    use super::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, VITALS};
+    use super::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, STEPS, VITALS};
 
     #[test]
     fn every_record_query_parses() {
-        for aql in [RECENT, PROBLEMS, MEDICATION, ALLERGIES, RESULTS]
+        for aql in [RECENT, PROBLEMS, MEDICATION, ALLERGIES, RESULTS, STEPS]
             .into_iter()
             .chain(VITALS.map(|(_, aql)| aql))
         {

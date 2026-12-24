@@ -1,1 +1,1 @@
-- The viewer exports a record as an EHR Extract file, moves a record or a party to the CDR's archive and back, dumps and loads the repository, and changes a person's binding key.
+- The viewer exports a record as an EHR Extract file, brings an archived record back, moves an organisation, a group or an agent to the CDR's archive and any party back, dumps and loads the repository, and changes a person's binding key.

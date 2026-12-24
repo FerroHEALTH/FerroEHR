@@ -19,6 +19,7 @@ import {
     ContactIcon,
     FileClockIcon,
     LayersIcon,
+    KeyRoundIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
     LockIcon,
@@ -35,6 +36,7 @@ import { SandboxBand } from '@/components/SandboxBand';
 import { languages, useViewerMessages } from '@/lang';
 import { product, siblings } from '@/lib/brand';
 import { fill } from '@/lib/format';
+import { keepPage, pageFor, see } from '@/lib/return';
 import { changeLanguage, isSignedIn, signOut } from '@/lib/session';
 import { generalShortcuts, goToKeys } from '@/lib/shortcuts';
 import type { FrameCrumb } from '@/types/global';
@@ -177,6 +179,11 @@ function useNav(url: string): NavGroup[] {
                     defaultOpen: within(url, '/access-policy'),
                     items: [
                         {
+                            title: t.policy,
+                            href: '/access-policy',
+                            isActive: url.split('?')[0] === '/access-policy',
+                        },
+                        {
                             title: t.grants,
                             href: '/access-policy/grants',
                             isActive: within(url, '/access-policy/grants'),
@@ -234,6 +241,12 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
                     icon: <SlidersHorizontalIcon aria-hidden="true" />,
                 },
                 {
+                    id: '/your-access',
+                    title: t.yourAccess,
+                    href: '/your-access',
+                    icon: <KeyRoundIcon aria-hidden="true" />,
+                },
+                {
                     id: '/help',
                     title: t.help,
                     href: '/help',
@@ -254,10 +267,20 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
         const words = notice ? t.notices[notice] : undefined;
         if (words) toast(words);
     }, [notice, t.notices]);
+    const key = user?.key ?? null;
+    useEffect(() => {
+        // The entry is taken on whatever page the user lands, so it never outlives one sign-in.
+        const back = key === null ? null : pageFor(key);
+        see(page.url, key);
+        if (back !== null && page.url === '/') router.visit(back, { replace: true });
+    }, [page.url, key]);
     useSessionWatch({
         session: session ?? null,
         isSignedIn,
-        onEnded: () => window.location.assign('/session-expired'),
+        onEnded: () => {
+            keepPage();
+            window.location.assign('/session-expired');
+        },
     });
     return (
         <LinkProvider link={InertiaLink}>

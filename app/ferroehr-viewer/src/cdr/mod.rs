@@ -11,11 +11,13 @@
 //! its body never reaches a log or the browser.
 
 pub mod access_log;
+pub mod access_policy;
 pub mod access_review;
 pub mod access_settings;
 pub mod archetypes;
 pub mod archive;
 pub mod audit;
+pub mod audit_record;
 pub mod care;
 pub mod care_change;
 pub mod care_edit;
@@ -223,6 +225,22 @@ pub enum FailureKind {
     Unreachable,
     /// The CDR answered a body the viewer cannot read.
     Unreadable,
+}
+
+impl Failure {
+    /// The status a request that only passes this failure on is answered
+    /// with: `403` for a refused user, the CDR's own when it gave one, else
+    /// `502`.
+    #[must_use]
+    pub fn answered(self) -> StatusCode {
+        match self.kind {
+            FailureKind::Forbidden => StatusCode::FORBIDDEN,
+            _ => self
+                .status
+                .and_then(|status| StatusCode::from_u16(status).ok())
+                .unwrap_or(StatusCode::BAD_GATEWAY),
+        }
+    }
 }
 
 impl std::fmt::Display for Failure {

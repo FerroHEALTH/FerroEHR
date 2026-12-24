@@ -47,23 +47,7 @@ party is the latest version of its id
 (`GET /demographic/versioned_party/{uid}/version`), so a party of any kind
 opens at one address, an archived one included.
 
-![A group's relationships: the party on the other end, the relationship, its direction and its period](img/party.png)
-
-[The same page in the dark theme](img/party-dark.png)
-
-**Relationships** lists the relationships the party holds itself
-(`PARTY.relationships`), *Outgoing*, and those other parties hold with it as
-their target, *Incoming*, read with
-`SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party`.
-Each row names the party on the other end, which opens that party, the
-relationship's name and its period (`time_validity`), *open* while it has no
-last day.
-
-![A person: the identifier masked behind Reveal, and the relationships the person holds](img/person.png)
-
-[The same page in the dark theme](img/person-dark.png)
-
-**Details** shows the values the party's details hold, its contacts and its
+**Details**, the first tab, shows the values the party's details hold, its contacts and its
 languages; its identifiers with their type and issuer, a person's masked;
 and its versions with when and by whom each was saved
 (`GET /demographic/versioned_party/{uid}/revision_history`).
@@ -72,16 +56,44 @@ and its versions with when and by whom each was saved
 
 [The same page in the dark theme](img/party-details-dark.png)
 
+![A group's relationships: the party on the other end, the relationship, its direction and its period](img/party.png)
+
+[The same page in the dark theme](img/party-dark.png)
+
+**Relationships** (`/parties/{uid}/relationships`) lists, a page at a time, the
+relationships the party holds itself
+(`PARTY.relationships`), *Outgoing*, and those other parties hold with it as
+their target, *Incoming*, read with
+`SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party`.
+The CDR stores a coded relationship on its own: a membership of a care team,
+a care relationship, a representation and a kinship, and any written at
+`/demographic/party_relationship`. The page reads those from either end with
+`SELECT r FROM PARTY_RELATIONSHIP r WHERE r/source/id/value = $party OR
+r/target/id/value = $party`, and the CDR leaves out a care relationship you
+may not read. It writes an access-log entry for the patient of each one it
+answers, so a party opens on **Details**, the tab reads only the rows it shows,
+and no other tab reads any. The CDR counts no care relationship, so the list has no total.
+Each row names the party on the other end, which opens that party, the
+relationship's name and its period (`time_validity`), *open* while it has no
+last day.
+
+![A person: the identifier masked behind Reveal, and the relationships the person holds](img/person.png)
+
+[The same page in the dark theme](img/person-dark.png)
+
 The header's More menu holds the operator's actions. Each asks for a
 confirmation, needs the CDR's admin API and its admin role, and shows the
 CDR's status when it refuses.
 
-- **Archive…** moves the party to the CDR's archival storage
-  (`POST /admin/archive/parties`). Its page still opens, and AQL no longer
-  finds it, so it leaves the list. Its relationships stay where they are.
+- **Archive…**, on an organisation, a group or an agent, moves the party to
+  the CDR's archival storage (`POST /admin/archive/parties`). Its page still
+  opens, and its relationships stay where they are. AQL no longer finds it, so
+  lists and pickers no longer offer it. **The viewer does not archive a
+  person**: a patient whose person is archived is not found by name or date of
+  birth.
 - **Restore from archive…** brings it back
   (`POST /admin/archive/parties/restore`). The CDR does not say whether a
-  party is archived, so the menu offers both. To restore a party you no
+  party is archived, so the menu offers it on every party. To restore a party you no
   longer see in the list, open it by its address.
 - **Change binding key…**, on a person, replaces the id by which a login is
   taken for that person (`POST /admin/party/binding-key`): name the issuer

@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! An EHR's export as an EHR Extract, and the move of an EHR or a party to
-//! and from the CDR's archival tier.
+//! and from the CDR's archival tier. An EHR moves back alone.
 //!
 //! The calls are FerroEHR's extensions `GET message/export/{ehr_id}` and
-//! `POST admin/archive/ehrs` and `POST admin/archive/parties`, each with its
+//! `POST admin/archive/ehrs/restore` and `POST admin/archive/parties` with its
 //! `restore`. No ITS-REST operation
 //! governs either: FerroEHR's own extensions, which the CDR's served OpenAPI
 //! document describes.
@@ -16,25 +16,50 @@ use openehr_its::rest::client::{ClientError, Request};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::cdr::parties::PartyKind;
 use crate::cdr::{Cdr, CdrError, Credential};
 
-/// Which way an archive call moves what it names.
+/// Which way a party moves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
 pub enum Move {
-    /// Into the archival tier (`POST admin/archive/{ehrs|parties}`).
+    /// Into the archival tier (`POST admin/archive/parties`).
     Archive,
     /// Back to the primary tier (its `restore`).
     Restore,
 }
 
-/// What an archive call moves, as the body names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub enum Moved {
+/// Whether the viewer archives a party of `kind`.
+///
+/// A patient whose `PERSON` is archived is not found by name or date of birth
+/// (#8224), so nobody would know that the record exists.
+#[must_use]
+pub fn may_archive(kind: PartyKind) -> bool {
+    matches!(
+        kind,
+        PartyKind::Organisation | PartyKind::Group | PartyKind::Agent
+    )
+}
+
+/// One move between the CDR's tiers that the viewer asks for.
+///
+/// None archives an EHR: AQL reads the hot tier alone, so every clinical list
+/// of an archived record would say that it holds nothing (#8224).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TierMove {
+    /// The content of an EHR back to the primary tier.
+    RestoreEhr(Uuid),
+    /// A party of the demographic store, by the way it moves.
+    Party(Uuid, Move),
+}
+
+/// The body of an archive call, which names what it moves.
+#[derive(Serialize)]
+enum Moved {
     /// An EHR.
     #[serde(rename = "ehr_ids")]
     Ehr([Uuid; 1]),
-    /// A party of the demographic store.
+    /// A party.
     #[serde(rename = "party_ids")]
     Party([Uuid; 1]),
 }
@@ -65,24 +90,19 @@ impl Cdr {
             .ok_or(CdrError::Shape)
     }
 
-    /// Moves `moved` into the archival tier or back, by `way`; both are
-    /// idempotent at the CDR.
+    /// Makes `step`, which is idempotent at the CDR.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `204`, among them the
     /// `403` of a user outside the CDR's admin class and the `404` of an id it
     /// does not hold, and the errors of the call.
-    pub async fn move_tier(
-        &self,
-        credential: &Credential,
-        moved: Moved,
-        way: Move,
-    ) -> Result<(), CdrError> {
-        let path = match (moved, way) {
-            (Moved::Ehr(_), Move::Archive) => "/admin/archive/ehrs",
-            (Moved::Ehr(_), Move::Restore) => "/admin/archive/ehrs/restore",
-            (Moved::Party(_), Move::Archive) => "/admin/archive/parties",
-            (Moved::Party(_), Move::Restore) => "/admin/archive/parties/restore",
+    pub async fn move_tier(&self, credential: &Credential, step: TierMove) -> Result<(), CdrError> {
+        let (path, moved) = match step {
+            TierMove::RestoreEhr(ehr) => ("/admin/archive/ehrs/restore", Moved::Ehr([ehr])),
+            TierMove::Party(uid, Move::Archive) => ("/admin/archive/parties", Moved::Party([uid])),
+            TierMove::Party(uid, Move::Restore) => {
+                ("/admin/archive/parties/restore", Moved::Party([uid]))
+            }
         };
         let mut request = Request::new(Method::POST, String::from(path));
         request

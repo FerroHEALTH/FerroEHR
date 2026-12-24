@@ -55,7 +55,7 @@ function Entities({ entities, caption }: Readonly<{ entities: readonly LeftOut[]
             <TableBody>
                 {entities.map((entity) => (
                     <TableRow key={`${entity.kind}-${entity.id}`}>
-                        <TableCell>
+                        <TableCell className="sm:whitespace-nowrap">
                             {entity.kind} <code className="font-mono text-xs">{entity.id}</code>
                         </TableCell>
                         <TableCell>{entity.error ?? r.noReason}</TableCell>
@@ -230,14 +230,16 @@ export function RepositoryArchive() {
                             )}
                         </>
                     )}
+                    <div className="flex flex-col gap-2 text-sm">
+                        <p>{r.archiveStays}</p>
+                        <p className="text-muted-foreground">{r.archiveRole}</p>
+                    </div>
                 </FieldGroup>
                 {running ? (
                     <div role="status">
                         <AtWork progress={progress} />
                     </div>
                 ) : null}
-                <p className="text-sm">{r.archiveStays}</p>
-                <p className="text-muted-foreground text-sm">{r.archiveRole}</p>
             </ConfirmDialog>
         </Card>
     );

@@ -13,11 +13,23 @@ test('a composition read by template path', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 2, name: 'Vital signs' })).toBeVisible();
     await expect(page.getByText('Rate', { exact: true })).toBeVisible();
     await expect(page.getByText('96 /min')).toBeVisible();
+    await expect(page.getByText('37.2 °C')).toBeVisible();
     await capture(page, 'composition');
     await page.getByRole('tab', { name: 'Document' }).click();
     await page.getByRole('radio', { name: 'XML' }).click();
     await expect(page.getByText('archetype_node_id="openEHR-EHR-COMPOSITION.encounter.v1"')).toBeVisible();
     await capture(page, 'composition-document');
+});
+
+test('an entry says whose it is, what its value sums up and whether it was done', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/5b6c7d8e-4f5a-4b6c-9d0e-2f3a4b5c6d7e::example.cdr::1',
+    );
+    await expect(page.getByText('About foetus (Foetus 1), not the patient').first()).toBeVisible();
+    await expect(page.getByText('Mean over 24 hours', { exact: true })).toBeVisible();
+    await expect(page.getByText('Cancelled', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Medication course cancelled')).toBeVisible();
+    await capture(page, 'composition-entries');
 });
 
 test('the versions of a composition', async ({ page }) => {

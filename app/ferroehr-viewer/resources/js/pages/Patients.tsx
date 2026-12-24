@@ -10,13 +10,11 @@ import {
     StatusBadge,
     type DataTableColumn,
     type PageSize,
-    dateWriter,
     toast,
     useFormat,
     useLocale,
-    utcDay,
 } from '@ferrohealth/ui';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { PlusIcon, UploadIcon } from 'lucide-react';
 import { useState } from 'react';
 
@@ -24,6 +22,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { IdentifierCell } from '@/components/IdentifierCell';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
+import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
 import { copyEhrId, recordHref } from '@/lib/ehr';
 import { revealSubject } from '@/lib/subject';
@@ -49,9 +48,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
     const t = useViewerMessages().patients;
     const { number, recent } = useFormat();
     const locale = useLocale();
-    const { preferences } = usePage().props;
-    // A date of birth is a calendar day, so it is written in no time zone of its own.
-    const day = dateWriter(locale, 'UTC', preferences.dateFormat);
+    const { day } = useRecorded();
     const [term, setTerm] = useState(patients.search);
     const { listing, search, narrowing } = patients;
     const read = listing.state === 'read' ? listing.value : null;
@@ -92,7 +89,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
             header: t.born,
             meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
-            cell: ({ row }) => (row.original.birthDate ? day.date(utcDay(row.original.birthDate)) : ''),
+            cell: ({ row }) => (row.original.birthDate ? day(row.original.birthDate) : ''),
         },
         {
             id: 'sex',
