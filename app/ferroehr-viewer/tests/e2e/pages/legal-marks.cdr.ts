@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { aql, done, fixture, get, post, type Answer } from '../answer.ts';
+import { aql, done, fixture, get, json, post, type Answer } from '../answer.ts';
+import { isArchived } from '../archived.ts';
 
 /** A record's legal marks: the registers it reads, the marks it writes and the compositions to hold. */
 export const answers: Answer[] = [
@@ -20,6 +21,7 @@ export const answers: Answer[] = [
         (q) =>
             q.startsWith('SELECT c/uid/value, c/name/value, c/context/start_time/value FROM') &&
             q.endsWith(' LIMIT 200'),
-        fixture('marks-compositions.json'),
+        ({ aql: asked }) =>
+            isArchived(asked?.parameters.ehr_id) ? json({ q: '', rows: [] }) : fixture('marks-compositions.json'),
     ),
 ];

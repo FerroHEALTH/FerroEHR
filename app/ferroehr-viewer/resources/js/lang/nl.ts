@@ -178,6 +178,7 @@ const shell: ShellWords = {
         archivedLine: 'De gearchiveerde inhoud staat in geen enkele lijst, dus een lijst kan leeg of onvolledig zijn.',
         archivedAsk: 'Een beheerder van het CDR kan het terugzetten.',
         archivedEmpty: 'Dit dossier is gearchiveerd. De inhoud wordt niet getoond.',
+        archivedName: 'Geen naam, want dit dossier is gearchiveerd',
         restoreTitle: 'Dit EHR terugzetten?',
         restoreLine: 'Het CDR haalt het EHR terug uit zijn archiefopslag, zodat zoekvragen het weer vinden.',
         restoreConfirm: 'EHR terugzetten',

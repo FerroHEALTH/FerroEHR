@@ -33,7 +33,7 @@ import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { useCommitter } from '@/lib/committer';
 import { keyAt, pathOf } from '@/lib/directory';
-import { compositionHref, recordHref } from '@/lib/ehr';
+import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { DirectoryView, Failure, FolderRow, Part, PatientRow, Revision } from '@/types/view';
@@ -126,8 +126,9 @@ function References({
     ehrId,
     folder,
     unnamed,
-}: Readonly<{ ehrId: string; folder: FolderRow; unnamed: Failure | null }>) {
-    const t = useViewerMessages().directory;
+    archived,
+}: Readonly<{ ehrId: string; folder: FolderRow; unnamed: Failure | null; archived: boolean }>) {
+    const { directory: t, record: words } = useViewerMessages();
     const locale = useLocale();
     const { moment, number } = useFormat();
     const count = folder.references.length;
@@ -175,7 +176,7 @@ function References({
                                             </Link>
                                         ) : (
                                             <span className="text-muted-foreground font-normal">
-                                                {unnamed ? null : `${t.unknown} `}
+                                                {unnamed ? null : `${archived ? words.archivedName : t.unknown} `}
                                                 <code className="font-mono">{reference.object}</code>
                                             </span>
                                         )}
@@ -377,7 +378,14 @@ export default function RecordDirectory(props: Readonly<Props>) {
                         )}
                     </section>
                     <section className="flex min-w-0 flex-col gap-6">
-                        {selected ? <References ehrId={ehrId} folder={selected} unnamed={unnamed} /> : null}
+                        {selected ? (
+                            <References
+                                ehrId={ehrId}
+                                folder={selected}
+                                unnamed={unnamed}
+                                archived={archivedSince(record) !== null}
+                            />
+                        ) : null}
                         {revisions.state === 'failed' ? (
                             <FailureNote failure={revisions.failure} />
                         ) : revisions.value.length > 0 ? (

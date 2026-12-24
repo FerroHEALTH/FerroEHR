@@ -20,7 +20,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { RecordedTime } from '@/components/RecordedTime';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
-import { compositionHref, recordHref } from '@/lib/ehr';
+import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { CompositionRow, Part, PatientRow } from '@/types/view';
@@ -219,7 +219,7 @@ export default function RecordCompositions({
                     }
                 />
                 {options.state === 'failed' ? <FailureNote failure={options.failure} /> : null}
-                {read ? (
+                {read && archivedSince(record) === null ? (
                     <p className="text-muted-foreground text-sm">
                         {counted(locale, read.total, t.count, number(read.total))}
                     </p>

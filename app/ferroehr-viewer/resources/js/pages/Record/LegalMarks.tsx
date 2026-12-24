@@ -29,7 +29,7 @@ import { HoldComposition } from '@/components/HoldComposition';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
-import { compositionHref, recordHref } from '@/lib/ehr';
+import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
 import { useReach } from '@/lib/reach';
@@ -280,7 +280,7 @@ export default function RecordLegalMarks({
     compositions,
     now,
 }: Readonly<Props>) {
-    const t = useViewerMessages().legalMarks;
+    const { legalMarks: t, record: words } = useViewerMessages();
     const { date, number } = useFormat();
     const [open, setOpen] = useState<Open>({ dialog: 'none' });
     const [restrictionPage, setRestrictionPage] = useState<{ index: number; size: PageSize }>({
@@ -294,7 +294,8 @@ export default function RecordLegalMarks({
     const base = recordHref(ehrId, 'legal-marks');
     const { day: startDay } = useRecorded();
     const choice = (item: MarkChoice) => (item.start ? `${item.name} · ${startDay(item.start)}` : item.name);
-    const coverage = (covers: MarkCovers) => (covers.kind === 'whole' ? t.whole : (covers.name ?? t.unnamed));
+    const unnamed = record !== null && archivedSince(record) !== null ? words.archivedName : t.unnamed;
+    const coverage = (covers: MarkCovers) => (covers.kind === 'whole' ? t.whole : (covers.name ?? unnamed));
     const grain = (covers: MarkCovers) => (covers.kind === 'whole' ? '' : covers.voId);
     const restrictionColumns: DataTableColumn<RestrictionRow>[] = [
         {
