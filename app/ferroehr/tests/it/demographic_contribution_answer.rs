@@ -191,3 +191,56 @@ async fn an_attestation_answers_what_its_read_serves() {
     )
     .await;
 }
+
+/// The revision history of a party lists, after the commit audit of a
+/// version, the attestations it was given (RM common master04 §Revision
+/// History: "there may also be further attestations").
+#[tokio::test]
+async fn the_revision_history_of_a_party_lists_its_attestations() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let attested = answered(
+        &svc,
+        json!({
+            "versions": [created(&person("Attested"))],
+            "audit": commit_audit("249", "creation", "author")
+        }),
+    )
+    .await;
+    let uid = member(&attested, 0);
+    answered(
+        &svc,
+        json!({
+            "versions": [{
+                "preceding_version_uid": { "value": uid },
+                "lifecycle_state": lifecycle("532"),
+                "commit_audit": commit_audit("666", "attestation", "reviewer"),
+                "attestations": [{
+                    "_type": "UPDATE_ATTESTATION",
+                    "change_type": change_type("666", "attestation"),
+                    "committer": committer("reviewer"),
+                    "reason": { "_type": "DV_TEXT", "value": "authorised" },
+                    "is_pending": false,
+                    "proof": "proof-bytes"
+                }]
+            }],
+            "audit": commit_audit("666", "attestation", "reviewer")
+        }),
+    )
+    .await;
+    let history = svc
+        .versioned_party_revision_history(crate::fixtures::object(&uid))
+        .await
+        .expect("the revision history");
+    assert_eq!(
+        history.body["items"].as_array().map(Vec::len),
+        Some(1),
+        "an attestation makes no version: {}",
+        history.body
+    );
+    let audits = history.body["items"][0]["audits"]
+        .as_array()
+        .expect("the audits");
+    assert_eq!(audits.len(), 2, "{audits:?}");
+    assert_eq!(audits[1]["_type"], "ATTESTATION");
+    assert_eq!(audits[1]["reason"]["value"], "authorised");
+}

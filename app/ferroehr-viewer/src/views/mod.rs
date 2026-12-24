@@ -11,6 +11,7 @@ pub mod access;
 pub mod access_log;
 pub mod access_policy;
 pub mod access_review;
+pub mod access_rules;
 pub mod access_settings;
 pub mod activity;
 pub mod aql;

@@ -45,6 +45,7 @@ export const stored = {
     exactLine: 'Only this one',
     prefixHint: '1 or 1.1',
     exactHint: '1.1.0',
+    whichFirst: 'Type a version to see its AQL.',
     parameter: 'Value of ${name}',
     aql: 'AQL',
     notRun: 'Run the query to see its rows.',
@@ -67,6 +68,7 @@ export const stored = {
     errors: {
         prefix: 'A prefix is a major number, or a major and a minor number, such as 1 or 1.1.',
         exact: 'An exact version is major.minor.patch, such as 1.1.0.',
+        none: 'The CDR holds no version of this query that matches.',
     } as Record<string, string>,
 };
 

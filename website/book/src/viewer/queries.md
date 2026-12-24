@@ -7,19 +7,51 @@ stored queries.
 
 **Build**, at `/queries/build`, writes an AQL query from one operational
 template. Pick the template, then what the query returns: data points (one
-row per value), compositions, a count, or the EHRs that match. The data
+row per value), compositions, a count of documents, or the EHRs that match. The data
 points come from the Web Template the viewer builds from the operational
 template (`GET /definition/template/adl1.4/{template_id}` as
 `application/xml`, ITS-REST 1.1.0 Definition API), the one the composition
-form is built from, each under its archetype root. Add the data points to
+form is built from, each named with its entry. Two entries of one archetype,
+such as "Pulse at rest" and "Pulse after exercise", are read apart by their
+name (AQL 1.1, "Node predicate"), and one in two sections by its section. The
+page says which data types it does not offer, such as `DV_PROPORTION`; read
+those in AQL. Add the data points to
 read and the conditions on them, match all or any of the conditions, and
-set the order and the limit.
+set the order and the limit. **Add a group** adds conditions that count as
+one beside the others, each group matching all or any of its own, so you can
+ask for a systolic pressure of 140 or more and either of two other values.
+
+The query asks for what a value means beside the value, and the table writes
+them together, as "< 5 mg/L" or "72 /min (mean)". In the AQL these are columns
+of their own: `systolic_bound` for `systolic` (`magnitude_status`),
+`systolic_unit` (`units`) and `systolic_function`, what an interval's value is
+(`INTERVAL_EVENT.math_function`), empty for a reading at one moment. The chart
+leaves out a value with a bound or of an interval, and says how many.
+
+A condition needs its value before the query runs, and a unit where the
+template allows more than one. It compares the magnitude alone, so "< 5" is
+compared as 5. Where the template lists the codes of a coded text, you pick one
+and the query compares the code, since its text is in the language of each
+record.
+
+A record can hold an entry about a foetus, a donor or a relative
+(`ENTRY.subject`). **Entries about** keeps the query to the patient's own unless
+you choose **Everyone**; the rows then say in `about_patient` and
+`relationship` whose an entry is. With two entries listed side by side, an
+entry counts as the patient's when its subject is a `PARTY_SELF`; everywhere
+else one with the relationship `0`, "self", counts too.
+
+A document that lacks one of the entries still counts when the match does not
+need it: "match any", or a second data point to list. The AQL reads such an
+entry by its path from the composition, and names an entry every match needs
+in `CONTAINS`.
 
 The AQL beside the form is what **Run** sends with `POST /query/aql`. It
 keeps to the template with `$template`, and every value a condition compares
 is a parameter (`$v1`, `$v2` and on), never text in the AQL. The CDR's own
 parser checks it as it changes, and **Save to the CDR** saves it as a stored
-query, as on the AQL page.
+query, as on the AQL page. **Open in AQL** takes the query and its values to
+the AQL page.
 
 ![The query builder with a template, a condition, the AQL it writes and one page of its rows](img/query-build.png)
 
@@ -34,6 +66,11 @@ grammar by line and column. **New query** on the stored queries list opens
 it empty, and **Open in Query** on a stored query opens it with that query's
 latest AQL.
 
+**Open in Build** goes back to the builder's form with a query that came from
+**Build**. The button is off for any other AQL, and once you change the text,
+because the builder reads back only what it wrote; the page says which.
+The query stays in the browser tab's memory on the way, never in an address.
+
 The **Parameters** card has a field for each `$` parameter, bound as on a
 stored query's **Run** tab. **Run** sends `POST /query/aql` with the AQL
 and the values in the body, under your own credential, and the CDR logs
@@ -44,6 +81,11 @@ A column whose path ends in `ehr_id/value` shows each patient's name, date
 of birth and sex from the CDR's patient list. When a column holds times
 and others hold numbers, **Chart** draws the numbers over time, on
 the same periods as the Results tab.
+
+The arrows turn the pages of the query that ran, whatever you write meanwhile;
+the page says when the rows on it are of an earlier text. A query without
+`ORDER BY` has no fixed order, so a page can repeat rows of another or miss
+some, and the page says that too. An absent value reads *no value*.
 
 ![The AQL editor with a valid query, its parameter and one page of its rows](img/query-aql.png)
 
@@ -85,15 +127,26 @@ SNOMED CT concept, with or without its subtypes, a laboratory result above
 a value within a number of days, or an age of at least a number of years.
 The page counts the EHRs after each criterion, so you see how far each one
 narrows the cohort, against every EHR the CDR holds. The value a result is above
-is typed the way your language writes it: `7.5` in English, `7,5` in Dutch. A count below 10
-shows as "fewer than 10", and so does a count the CDR withholds under its
-own small-cell threshold.
+is typed the way your language writes it: `7.5` in English, `7,5` in Dutch. Two ages count
+as both, so the higher one decides. A count below 10 shows as "fewer than 10".
+A count the CDR withholds under its own small-cell threshold shows as
+"withheld", since its answer does not say what the threshold is. The page says
+at what time it counted.
+
+No count, and not the total either, holds a record that is not queryable
+(`EHR_STATUS.is_queryable`), one under a restriction of processing, one with an
+objection to research, or one you may not read. The page says so under the
+counts.
 
 A problem or a result counts only when it is the patient's: an entry about a
 foetus, a donor or a family member is left out (RM 1.2.0 `ENTRY.subject`).
 
 A result stored with a bound counts only when the bound puts it above the
 value: "< 150" does not count as above 100, and "> 100" does.
+
+A problem shows its name beside its code, as the CDR's terminology server
+answers it (`GET /terminology/{terminology_id}/term/{code}`). Without a
+terminology server, or for a concept it does not know, the code stands alone.
 
 A problem and a result are counted with one AQL count over the EHRs, which
 **Show the AQL** shows and **Save as stored query** saves. An EHR holds no
@@ -109,18 +162,20 @@ as AQL.
 ## Stored queries
 
 **Stored queries** under Queries in the sidebar, at `/queries/stored`, lists
-every stored query the CDR holds, one row per qualified name: its namespace,
-its name, its latest version, how many versions it has, the `$` parameters of
+every stored query the CDR holds, one row per qualified name: its name,
+its namespace, its latest version, how many versions it has, the `$` parameters of
 its latest version and when that version was saved. The filter box narrows
-the list by any part of the qualified name, and **Namespace** narrows it to
-one or more namespaces. The list is the CDR's `GET /definition/query`, read
+the list by any part of the qualified name, **Namespace** narrows it to
+one or more namespaces, and **Parameters** to the queries that take one of
+the parameters you pick. The list is the CDR's `GET /definition/query`, read
 with your own credential.
 
 ![The stored queries: each query's namespace, name, latest version, versions, parameters and when it was saved](img/stored-queries.png)
 
 [The same page in the dark theme](img/stored-queries-dark.png)
 
-Each row's menu opens the query's run or its versions, copies its qualified
+Each row's menu opens the query's run, its AQL in the editor (**Open in
+Query**) or its versions, copies its qualified
 name, or deletes its latest version.
 
 ### One stored query
@@ -143,7 +198,9 @@ page keeps only the versions of the name itself.
   double quotes as the text inside them, and any other value as text; an
   empty field is left out. The result shows 25 rows a page,
   each page its own run with `offset` and `fetch`, and names the request it
-  sent. The CDR logs every run.
+  sent. A query with `TOP` is sent without them and shows the rows it answered.
+  A version the CDR does not hold shows no AQL and does not run. The CDR logs
+  every run.
 - **Versions:** every version, highest first, with when it was saved and a
   run of it, a line comparison of two versions' AQL, and **Delete a
   version**.

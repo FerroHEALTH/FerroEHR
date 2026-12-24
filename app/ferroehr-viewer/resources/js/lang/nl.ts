@@ -86,8 +86,8 @@ const shell: ShellWords = {
         status: 'Status {status}',
         forbiddenWrite: 'Het CDR weigerde uw account voor deze wijziging.',
         refusedWrite: 'Het CDR weigerde deze wijziging.',
-        unreachableWrite: 'Het CDR was niet bereikbaar, dus er is niets gewijzigd.',
-        unreadableWrite: 'Het CDR gaf een antwoord dat de viewer niet kan lezen.',
+        unconfirmedWrite:
+            'Het CDR heeft deze wijziging niet bevestigd. Ze is misschien opgeslagen: kijk voordat u ze opnieuw verstuurt.',
     } as Record<string, string>,
     upload: {
         limit: 'hoogstens {size} MB',

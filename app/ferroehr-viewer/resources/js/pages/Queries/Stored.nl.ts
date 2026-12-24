@@ -47,6 +47,7 @@ export const stored: typeof en.stored = {
     exactLine: 'Alleen deze',
     prefixHint: '1 of 1.1',
     exactHint: '1.1.0',
+    whichFirst: 'Typ een versie om de AQL ervan te zien.',
     parameter: 'Waarde van ${name}',
     aql: 'AQL',
     notRun: 'Voer de query uit om de rijen te zien.',
@@ -69,6 +70,7 @@ export const stored: typeof en.stored = {
     errors: {
         prefix: 'Een prefix is een hoofdnummer, of een hoofd- en subnummer, zoals 1 of 1.1.',
         exact: 'Een exacte versie is major.minor.patch, zoals 1.1.0.',
+        none: 'Het CDR heeft geen versie van deze query die daarbij past.',
     } as Record<string, string>,
 };
 

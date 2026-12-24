@@ -296,6 +296,10 @@ lost updates:
   If-Match: "8849182c-82ad-4088-a07f-48ead4180515::your.system::2"
   ```
 
+  The value is one whole version id. A version number alone (`"2"`), a
+  lower-case `w/` and a header sent twice are a **400**, and the write does not
+  run.
+
 - If the object has moved on since you read it, the write fails with **412
   Precondition Failed** and the *current* version id in the response `ETag`.
   Re-read, reconcile, and retry against the new version.

@@ -87,8 +87,7 @@ const shell = {
         status: 'Status {status}',
         forbiddenWrite: 'The CDR refused your account for this change.',
         refusedWrite: 'The CDR refused this change.',
-        unreachableWrite: 'The CDR could not be reached, so nothing changed.',
-        unreadableWrite: 'The CDR answered something the viewer cannot read.',
+        unconfirmedWrite: 'The CDR did not confirm this change. It may be saved: look before you send it again.',
     } as Record<string, string>,
     upload: {
         limit: 'at most {size} MB',

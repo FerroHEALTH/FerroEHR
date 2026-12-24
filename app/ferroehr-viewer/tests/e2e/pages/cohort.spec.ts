@@ -20,10 +20,15 @@ test('a cohort is counted criterion by criterion', async ({ page }) => {
     await page.getByRole('textbox', { name: 'Unit' }).fill('mg/L');
     await add('Age');
     await page.getByRole('button', { name: 'Count', exact: true }).click();
+    await expect(page.getByText('Problem is 233604007 Pneumonia or a subtype')).toBeVisible();
+    await expect(page.getByText(/counted \d{2}:\d{2}/)).toBeVisible();
     await expect(page.getByText('CRP above 100 mg/L in the last 30 days', { exact: false })).toBeVisible();
     await expect(page.getByText('412', { exact: true })).toBeVisible();
     await expect(page.getByText('38', { exact: true })).toBeVisible();
-    await expect(page.getByText('fewer than 10').first()).toBeVisible();
+    // The number of the whole cohort and the one of its last step.
+    await expect(page.getByText('withheld', { exact: true })).toHaveCount(2);
+    await expect(page.getByText('The CDR withholds a count when too few records match.')).toBeVisible();
+    await expect(page.getByText(/^Not in any count or in the total: records that are not queryable/)).toBeVisible();
     await page.getByRole('button', { name: 'Show the AQL' }).click();
     await expect(page.getByRole('region', { name: 'AQL' })).toContainText('COUNT(DISTINCT e/ehr_id/value)');
     await capture(page, 'cohort');

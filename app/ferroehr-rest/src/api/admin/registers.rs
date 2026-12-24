@@ -205,7 +205,7 @@ async fn read(state: AppState, parts: RequestParts) -> Result<Response, RestErro
 /// The `admin_policy_register_write` operation.
 async fn write(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
     let register = register(&parts)?;
-    let replaces = crate::overview::version_id::if_match(&parts.headers)
+    let replaces = crate::overview::version_id::if_match(&parts.headers)?
         .ok_or_else(|| {
             RestError::from(ApiError::BadRequest(
                 "If-Match is required: name the register version this write replaces".to_owned(),
