@@ -39,6 +39,15 @@ pub struct Span {
     pub max: Option<String>,
 }
 
+/// One unit a quantity takes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Unit {
+    /// The unit, as the template writes it.
+    pub code: String,
+    /// The range its magnitudes have, `None` for any.
+    pub range: Option<Span>,
+}
+
 /// One node of the template, in tree order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,11 +68,11 @@ pub struct Node {
     pub archetype: bool,
     /// Whether it is a leaf a composition fills, one that has inputs.
     pub leaf: bool,
-    /// The units a quantity takes.
-    pub units: Vec<String>,
+    /// The units a quantity takes, each with the range of its magnitudes.
+    pub units: Vec<Unit>,
     /// The labels of the codes a coded value takes.
     pub codes: Vec<String>,
-    /// The range of its value, or of its first unit's magnitude.
+    /// The range of its value, `None` for a quantity, whose units have theirs.
     pub range: Option<Span>,
 }
 
@@ -172,16 +181,31 @@ fn walk(node: &WebNode, depth: usize, parent: &str, into: &mut Vec<Node>) {
         .inputs
         .iter()
         .find(|input| input.kind == "CODED_TEXT" && input.suffix.as_deref() != Some("unit"));
-    let range = unit
-        .and_then(|unit| unit.list.first())
-        .and_then(|first| first.validation.as_ref())
-        .or_else(|| {
-            node.inputs
-                .iter()
-                .find_map(|input| input.validation.as_ref())
-        })
+    let whole = node
+        .inputs
+        .iter()
+        .find_map(|input| input.validation.as_ref())
         .and_then(|validation| validation.range.as_ref())
         .map(span);
+    let mut units: Vec<Unit> = unit.map_or_else(Vec::new, |unit| {
+        unit.list
+            .iter()
+            .map(|code| Unit {
+                code: code.value.clone(),
+                range: code
+                    .validation
+                    .as_ref()
+                    .and_then(|validation| validation.range.as_ref())
+                    .map(span),
+            })
+            .collect()
+    });
+    // The range of the magnitude holds for the units only where none states its own.
+    if units.iter().all(|unit| unit.range.is_none()) {
+        for unit in &mut units {
+            unit.range.clone_from(&whole);
+        }
+    }
     into.push(Node {
         depth,
         name: node
@@ -201,9 +225,8 @@ fn walk(node: &WebNode, depth: usize, parent: &str, into: &mut Vec<Node>) {
             .as_deref()
             .is_some_and(|id| !id.starts_with("at") && !id.starts_with("id")),
         leaf: !node.inputs.is_empty(),
-        units: unit.map_or_else(Vec::new, |unit| {
-            unit.list.iter().map(|code| code.value.clone()).collect()
-        }),
+        range: whole.filter(|_| units.is_empty()),
+        units,
         codes: coded.map_or_else(Vec::new, |coded| {
             coded
                 .list
@@ -212,7 +235,6 @@ fn walk(node: &WebNode, depth: usize, parent: &str, into: &mut Vec<Node>) {
                 .collect()
         }),
         flat_path: flat_path.clone(),
-        range,
     });
     for child in &node.children {
         walk(child, depth.saturating_add(1), &flat_path, into);
@@ -281,14 +303,17 @@ mod tests {
         assert!(systolic.leaf);
         assert!(!systolic.archetype);
         assert_eq!(systolic.occurrences, "0..1");
-        assert_eq!(systolic.units, ["mm[Hg]"]);
         assert_eq!(
-            systolic.range,
-            Some(Span {
-                min: Some(String::from("0")),
-                max: Some(String::from("1000")),
-            })
+            systolic.units,
+            [Unit {
+                code: String::from("mm[Hg]"),
+                range: Some(Span {
+                    min: Some(String::from("0")),
+                    max: Some(String::from("1000")),
+                }),
+            }]
         );
+        assert_eq!(systolic.range, None);
         assert!(found.get(1).is_some_and(|pressure| pressure.archetype));
         let position = found.get(4).expect("a position node");
         assert_eq!(

@@ -162,7 +162,7 @@ export default function TemplatesPage({ templates }: Readonly<{ templates: Templ
                 />
                 {read ? (
                     <p className="text-muted-foreground text-sm">
-                        {counted(locale, read.total, t.count, number(read.total))}
+                        {counted(locale, read.total, t.count, number(read.total))}. {t.reads}
                     </p>
                 ) : null}
             </div>

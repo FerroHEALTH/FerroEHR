@@ -22,13 +22,15 @@ import {
     TableHeader,
     TableRow,
     useFormat,
+    useLocale,
+    type Tone,
 } from '@ferrohealth/ui';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
-import { fill } from '@/lib/format';
+import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 
 /** What the CDR's dry run of the import found (`views::import::Check`). */
@@ -37,10 +39,14 @@ type Check = {
     refusal: 'malformed' | 'held' | 'refused' | null;
     missingTemplates: string[];
     invalid: number;
+    unvalidated: number;
 };
 
-/** One row of the check table: what was checked and, when it failed, what the CDR found. */
-type Row = { id: string; check: string; failed: string | null };
+/** One row of the check table: what was checked, how it ended, and what the page says of it. */
+type Row = { id: string; check: string; end: 'passed' | 'failed' | 'unchecked'; said: string };
+
+/** The tone each end of a check takes. */
+const tones: Record<Row['end'], Tone> = { passed: 'ok', failed: 'bad', unchecked: 'neutral' };
 
 /**
  * An EHR Extract import: one file, JSON or XML, which the CDR first checks without writing and
@@ -49,12 +55,59 @@ type Row = { id: string; check: string; failed: string | null };
 export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
     const t = useViewerMessages().importExtract;
     const { number } = useFormat();
+    const locale = useLocale();
     const form = useForm<{ extract: File | null }>({ extract: null });
     // The file the shown check is for; a different file needs its own check before the import.
     const [checkedFile, setCheckedFile] = useState<File | null>(null);
     const errors: Partial<Record<string, string>> = form.errors;
     const chosen = form.data.extract !== null;
     const current = check !== undefined && checkedFile !== null && checkedFile === form.data.extract;
+
+    const checked = (found: Check): Row[] => {
+        const { refusal, missingTemplates, invalid, unvalidated } = found;
+        const pass = { end: 'passed', said: t.checked.pass } as const;
+        const unchecked = { end: 'unchecked', said: t.checked.unchecked } as const;
+        const fail = (said: string) => ({ end: 'failed', said }) as const;
+        // The CDR looks the subject up last, so any other refusal came before it; a file it could not
+        // read answers no composition, so neither its templates nor their validation were looked at.
+        const unread = refusal !== null && refusal !== 'held' && found.compositions === 0;
+        return [
+            {
+                id: 'parses',
+                check: t.checked.parses,
+                ...(refusal === 'malformed'
+                    ? fail(t.checked.fail)
+                    : refusal === 'refused'
+                      ? fail(t.checked.refused)
+                      : pass),
+            },
+            {
+                id: 'held',
+                check: t.checked.notHeld,
+                ...(refusal === 'held' ? fail(t.checked.fail) : refusal === null ? pass : unchecked),
+            },
+            {
+                id: 'templates',
+                check: t.checked.templates,
+                ...(missingTemplates.length > 0
+                    ? fail(missingTemplates.map((template) => fill(t.checked.missing, { template })).join(', '))
+                    : unread
+                      ? unchecked
+                      : pass),
+            },
+            {
+                id: 'valid',
+                check: t.checked.valid,
+                ...(invalid > 0
+                    ? fail(fill(t.checked.invalid, { count: number(invalid) }))
+                    : unvalidated > 0
+                      ? { ...unchecked, said: fill(t.checked.unvalidated, { count: number(unvalidated) }) }
+                      : unread
+                        ? unchecked
+                        : pass),
+            },
+        ];
+    };
 
     const runCheck = (event: FormEvent) => {
         event.preventDefault();
@@ -68,35 +121,8 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
     };
     const runImport = () => form.post('/patients/import', { forceFormData: true });
 
-    const rows: Row[] = check
-        ? [
-              {
-                  id: 'parses',
-                  check: t.checked.parses,
-                  failed:
-                      check.refusal === 'malformed'
-                          ? t.checked.fail
-                          : check.refusal === 'refused'
-                            ? t.checked.refused
-                            : null,
-              },
-              { id: 'held', check: t.checked.notHeld, failed: check.refusal === 'held' ? t.checked.fail : null },
-              {
-                  id: 'templates',
-                  check: t.checked.templates,
-                  failed:
-                      check.missingTemplates.length > 0
-                          ? check.missingTemplates.map((template) => fill(t.checked.missing, { template })).join(', ')
-                          : null,
-              },
-              {
-                  id: 'valid',
-                  check: t.checked.valid,
-                  failed: check.invalid > 0 ? fill(t.checked.invalid, { count: number(check.invalid) }) : null,
-              },
-          ]
-        : [];
-    const passed = rows.filter((row) => row.failed === null).length;
+    const rows = check ? checked(check) : [];
+    const passed = rows.filter((row) => row.end === 'passed').length;
     const importable = current && passed === rows.length;
     const fileError = errors.extract ? t.extractErrors[errors.extract] : errors.subject ? t.held : undefined;
 
@@ -133,7 +159,12 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                                                 onClick={runImport}
                                                 disabled={!importable || form.processing}
                                             >
-                                                {fill(t.importCompositions, { count: number(check.compositions) })}
+                                                {counted(
+                                                    locale,
+                                                    check.compositions,
+                                                    t.importCompositions,
+                                                    number(check.compositions),
+                                                )}
                                             </Button>
                                         ) : (
                                             <Button type="submit" disabled={!chosen || form.processing}>
@@ -149,7 +180,12 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                                 <CardHeader>
                                     <CardTitle>{t.checked.title}</CardTitle>
                                     <CardDescription>
-                                        {fill(t.checked.compositions, { count: number(check.compositions) })}
+                                        {counted(
+                                            locale,
+                                            check.compositions,
+                                            t.checked.compositions,
+                                            number(check.compositions),
+                                        )}
                                     </CardDescription>
                                     <CardAction>
                                         <StatusBadge tone={passed === rows.length ? 'ok' : 'warn'}>
@@ -174,9 +210,7 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                                                 <TableRow key={row.id}>
                                                     <TableCell>{row.check}</TableCell>
                                                     <TableCell>
-                                                        <StatusBadge tone={row.failed === null ? 'ok' : 'bad'}>
-                                                            {row.failed ?? t.checked.pass}
-                                                        </StatusBadge>
+                                                        <StatusBadge tone={tones[row.end]}>{row.said}</StatusBadge>
                                                     </TableCell>
                                                 </TableRow>
                                             ))}

@@ -23,6 +23,7 @@ export const newContribution = {
     description: 'Description',
     changeType: 'Change type for the audit',
     commit: { one: 'Commit {count} change', other: 'Commit {count} changes' },
+    unstaged: 'A change is open and not staged. Stage it or cancel it before the commit.',
     cancel: 'Cancel',
     composition: 'Composition',
     pickComposition: 'Pick a composition',
