@@ -2242,7 +2242,7 @@ guarded_handler! {
                                           An EHR that never had a directory falls \
                                           under the middle clause — there is no \
                                           directory to serve at any time."),
-            answers::ReadDirectoryNotAcceptable,
+            answers::DirectoryNotAcceptable,
             SpecProfileConflict,
             answers::RestrictedRead
         )
@@ -2483,7 +2483,7 @@ guarded_handler! {
                                           so answering `404` (the addressed resource \
                                           does not exist) is OUR OWN DESIGN, \
                                           adjudicated."),
-            answers::WrittenDirectoryNotAcceptable,
+            answers::DirectoryNotAcceptable,
             (status = 409, description = "The EHR is not modifiable \
                                           (`EHR_STATUS.is_modifiable = false`), so \
                                           its contents — the directory included — \
@@ -2689,7 +2689,7 @@ guarded_handler! {
                                           content\")."),
             (status = 404, description = "Unknown `ehr_id` (ITS-REST \
                                           `specifications/responses/404_unknown_ehr_id.yaml`)."),
-            answers::WrittenDirectoryNotAcceptable,
+            answers::DirectoryNotAcceptable,
             (status = 409, description = "The creation conflicts with the EHR's \
                                           current state (`Requests_and_responses.md` \
                                           §\"HTTP status codes\", the `409` row: the \
@@ -3003,7 +3003,7 @@ guarded_handler! {
                                           (`Resources.md` §\"Identifier types\"), \
                                           and neither does one whose `object_id` \
                                           belongs to another EHR's directory."),
-            answers::ReadDirectoryNotAcceptable,
+            answers::DirectoryNotAcceptable,
             SpecProfileConflict,
             answers::RestrictedRead
         )

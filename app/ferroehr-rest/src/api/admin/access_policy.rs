@@ -35,9 +35,10 @@ use ferroehr::party_binding::grants::capabilities::Capabilities;
 use ferroehr::party_binding::grants::operation::Operation;
 use ferroehr::service::admin::access_policy::{PolicyPrecondition, PolicyVersion};
 
-use super::body::AdminRefusal;
+use super::body::{AdminDisabled, AdminRefusal};
 use crate::api::RequestParts;
 use crate::api::guarded_handler;
+use crate::api::refusals::NoCredential;
 use crate::negotiate;
 use crate::overview::error::RestError;
 use crate::state::AppState;
@@ -108,6 +109,7 @@ guarded_handler! {
                                           body that is no canonical-JSON `ACCESS_POLICY`. \
                                           The version in force stays.",
              body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "Not in the Admin class, or holding no policy grant \
                                           of `write_access_policy`.",
              body = serde_json::Value),
@@ -126,7 +128,7 @@ guarded_handler! {
                                           names, or a value set it binds. The version in \
                                           force stays.",
              body = serde_json::Value),
-            AdminRefusal
+            AdminDisabled
         )
     )]
     admin_access_policy_write as WRITE => |state, parts| super::body::gated(state, parts, write)

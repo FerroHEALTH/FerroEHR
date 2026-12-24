@@ -39,7 +39,7 @@ use ferroehr::service::admin::integrity::rebuild::{NodeRebuildOutcome, NodeRebui
 use ferroehr::service::admin::integrity::{StorageParityEvent, StorageParityReport};
 use ferroehr::storage::integrity::StorageParityScope;
 
-use super::body::{AdminDisabled, AdminUnauthenticated, NotAdminClass};
+use super::body::AdminRefusal;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
 use crate::state::AppState;
@@ -133,9 +133,7 @@ guarded_handler! {
                        \"versions_without_body\":2,\"mismatch_count\":1,\"elapsed_ms\":431}\n"
                  )),
              )),
-            AdminUnauthenticated,
-            NotAdminClass,
-            AdminDisabled
+            AdminRefusal
         )
     )]
     admin_verify_storage_parity
@@ -212,11 +210,7 @@ guarded_handler! {
             (status = 400, description = "`sys_version` without `vo_id`, or a \
                                           malformed identifier or instant.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design.",
-             body = serde_json::Value),
-            NotAdminClass,
-            AdminDisabled
+            AdminRefusal
         )
     )]
     admin_rebuild_version_nodes

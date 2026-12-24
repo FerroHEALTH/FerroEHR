@@ -32,6 +32,7 @@ use openehr_its::rest::runtime::ApiError;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
@@ -120,7 +121,7 @@ guarded_handler! {
              ] })),
             (status = 400, description = "No `ehr_id`, more than 100, or one that is not \
                                           an EHR id."),
-            (status = 401, description = "Unauthenticated."),
+            NoCredential,
             (status = 403, description = "The token lacks the `__ferroehr.ehr_existence` \
                                           scope, or the admin role under `[authz.rbac]`.")
         )

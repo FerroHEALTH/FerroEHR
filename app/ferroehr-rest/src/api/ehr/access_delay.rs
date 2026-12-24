@@ -20,6 +20,7 @@ use openehr_its::rest::runtime::ApiError;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::extensions::access::authn::current_principal;
 use crate::extensions::access::delay;
@@ -57,7 +58,7 @@ guarded_handler! {
                                           carries a release instant, and the person \
                                           reads it. Releasing nothing succeeds."),
             (status = 400, description = "An id is not a UUID."),
-            (status = 401, description = "No valid credential."),
+            NoCredential,
             (status = 403, description = "The caller may not write this EHR, or acts \
                                           for the person."),
             (status = 404, description = "No such EHR, or no such object in it.")

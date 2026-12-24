@@ -21,6 +21,7 @@ use utoipa_axum::routes;
 
 use openehr_adl::adl14::opt::{ConvertedRoot, FillEdge, OptConversion};
 
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
@@ -150,8 +151,7 @@ guarded_handler! {
                                           `structure`. No openEHR specification \
                                           governs this conversion: our own design.",
              body = Conversion),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal)."),
+            NoCredential,
             (status = 404, description = "No archetype with that id."),
             (status = 406, description = "The conversion is served as \
                                           `application/json` only."),
@@ -192,8 +192,7 @@ guarded_handler! {
                                           openEHR specification governs this \
                                           conversion: our own design.",
              body = Conversion),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal)."),
+            NoCredential,
             (status = 404, description = "No operational template with that id."),
             (status = 406, description = "The conversion is served as \
                                           `application/json` only."),

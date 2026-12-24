@@ -191,13 +191,13 @@ macro_rules! party_kind_handlers {
                                     and openehr-audit-details\", which scopes the rule to \
                                     \"all change-controlled resources\" — parties are \
                                     version-controlled, RM `common/master06` §Change \
-                                    Control).",
-                     example = "lifecycle_state.code_string=\"532\"\
+                                    Control). \
                                     A `lifecycle_state` of `523|deleted|` is REFUSED here \
                                     (`422`): logical deletion removes the version's data and \
                                     sets that state in one act (RM common master06 \
                                     §\"Logical Deletion\"), so a commit that carries content \
-                                    cannot claim it."),
+                                    cannot claim it.",
+                     example = "lifecycle_state.code_string=\"532\""),
                     ("openehr-audit-details" = Option<String>, Header,
                      description = "Committal AUDIT_DETAILS for the CONTRIBUTION this create \
                                     commits, as an attribute-path list; the header MAY \
@@ -594,13 +594,13 @@ macro_rules! party_kind_handlers {
                                     `openehr-audit-details` custom request headers\", merged \
                                     with the server defaults \"on commit runtime\" \
                                     (`Requests_and_responses.md` §\"openehr-version and \
-                                    openehr-audit-details\").",
-                     example = "lifecycle_state.code_string=\"532\"\
+                                    openehr-audit-details\"). \
                                     A `lifecycle_state` of `523|deleted|` is REFUSED here \
                                     (`422`): logical deletion removes the version's data and \
                                     sets that state in one act (RM common master06 \
                                     §\"Logical Deletion\"), so a commit that carries content \
-                                    cannot claim it."),
+                                    cannot claim it.",
+                     example = "lifecycle_state.code_string=\"532\""),
                     ("openehr-audit-details" = Option<String>, Header,
                      description = "Committal AUDIT_DETAILS for the CONTRIBUTION this update \
                                     commits, as an attribute-path list; the header MAY \

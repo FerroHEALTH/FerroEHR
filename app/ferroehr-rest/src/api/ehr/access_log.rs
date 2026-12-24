@@ -29,6 +29,7 @@ use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecor
 use crate::api::access_log_query::{
     EHR_PARAMETERS, log_query, page, record_view, recorded, standing,
 };
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::extensions::access::authn::current_principal;
 use crate::extensions::access::delay;
@@ -91,7 +92,7 @@ guarded_handler! {
              body = serde_json::Value),
             (status = 400, description = "A parameter the route does not take, or a value \
                                           outside its form."),
-            (status = 401, description = "No valid credential."),
+            NoCredential,
             (status = 403, description = "The caller is neither the subject, their \
                                           representative nor a reviewer."),
             (status = 404, description = "No such EHR, or one the caller may not see."),
@@ -121,7 +122,7 @@ guarded_handler! {
                       Our own extension.")),
              body = serde_json::Value),
             (status = 400, description = "The EHR id is not a UUID."),
-            (status = 401, description = "No valid credential."),
+            NoCredential,
             (status = 403, description = "The caller is neither the subject, their \
                                           representative nor a reviewer."),
             (status = 404, description = "No such EHR, one the caller may not see, or no \

@@ -90,17 +90,10 @@ guarded_handler! {
             (status = 400, description = "The body is not the object above, or the \
                                           ground is outside the closed list.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated. Our own authorization \
-                                          design — the released admin operations \
-                                          carry `security: []`.",
-             body = serde_json::Value),
-            (status = 403, description = "Authenticated but not in the Admin class.",
-             body = serde_json::Value),
+            AdminRefusal,
             (status = 404, description = "The EHR is unknown, or the named \
                                           versioned object is not in it. Nothing is \
                                           recorded.",
-             body = serde_json::Value),
-            (status = 405, description = "The admin API is disabled on this server.",
              body = serde_json::Value),
             JsonBodyRequired
         )
@@ -125,11 +118,8 @@ guarded_handler! {
              body = serde_json::Value),
             (status = 400, description = "`ehr_id` is missing or not a UUID.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
-            (status = 403, description = "Not in the Admin class.", body = serde_json::Value),
-            (status = 404, description = "The EHR is unknown.", body = serde_json::Value),
-            (status = 405, description = "The admin API is disabled on this server.",
-             body = serde_json::Value)
+            AdminRefusal,
+            (status = 404, description = "The EHR is unknown.", body = serde_json::Value)
         )
     )]
     admin_restriction_register
@@ -157,12 +147,9 @@ guarded_handler! {
                                           (GDPR Art. 18(3))."),
             (status = 400, description = "The body is not the object above.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
-            (status = 403, description = "Not in the Admin class.", body = serde_json::Value),
+            AdminRefusal,
             (status = 404, description = "The EHR is unknown, or the named object is \
                                           not in it.",
-             body = serde_json::Value),
-            (status = 405, description = "The admin API is disabled on this server.",
              body = serde_json::Value),
             JsonBodyRequired
         )
@@ -203,11 +190,8 @@ guarded_handler! {
             (status = 400, description = "The body is not the object above, or a \
                                           ground was given with a withdrawal.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
-            (status = 403, description = "Not in the Admin class.", body = serde_json::Value),
+            AdminRefusal,
             (status = 404, description = "The EHR is unknown.", body = serde_json::Value),
-            (status = 405, description = "The admin API is disabled on this server.",
-             body = serde_json::Value),
             JsonBodyRequired
         )
     )]
@@ -233,10 +217,7 @@ guarded_handler! {
                                           Art. 25 Abs. 2 lit. d and EHDS Annex II \
                                           3.4 are answered from.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
-            (status = 403, description = "Not in the Admin class.", body = serde_json::Value),
-            (status = 405, description = "The admin API is disabled on this server.",
-             body = serde_json::Value)
+            AdminRefusal
         )
     )]
     admin_retention_policies => |state, parts| {
@@ -291,10 +272,7 @@ guarded_handler! {
                                           an unregistered origin, the anchor rule \
                                           or a non-positive period.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
-            (status = 403, description = "Not in the Admin class.", body = serde_json::Value),
-            (status = 405, description = "The admin API is disabled on this server.",
-             body = serde_json::Value),
+            AdminRefusal,
             JsonBodyRequired
         )
     )]
@@ -329,11 +307,8 @@ guarded_handler! {
                                           register refused a hold instant with no \
                                           ground.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
-            (status = 403, description = "Not in the Admin class.", body = serde_json::Value),
+            AdminRefusal,
             (status = 404, description = "The EHR is unknown.", body = serde_json::Value),
-            (status = 405, description = "The admin API is disabled on this server.",
-             body = serde_json::Value),
             JsonBodyRequired
         )
     )]
@@ -364,11 +339,8 @@ guarded_handler! {
                                           disposal would cover."),
             (status = 400, description = "The body is not the object above.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
-            (status = 403, description = "Not in the Admin class.", body = serde_json::Value),
+            AdminRefusal,
             (status = 404, description = "No versioned object with that id.",
-             body = serde_json::Value),
-            (status = 405, description = "The admin API is disabled on this server.",
              body = serde_json::Value),
             JsonBodyRequired
         )
@@ -404,10 +376,7 @@ guarded_handler! {
              body = serde_json::Value),
             (status = 400, description = "`limit` is not a positive number.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
-            (status = 403, description = "Not in the Admin class.", body = serde_json::Value),
-            (status = 405, description = "The admin API is disabled on this server.",
-             body = serde_json::Value)
+            AdminRefusal
         )
     )]
     admin_retention_due => |state, parts| {

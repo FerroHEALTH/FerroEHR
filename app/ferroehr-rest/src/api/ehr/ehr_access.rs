@@ -42,7 +42,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::api::RequestParts;
 use crate::api::guarded_handler;
-use crate::api::refusals::{ResponseMap, SpecProfileConflict, json_responses};
+use crate::api::refusals::{NO_CREDENTIAL, ResponseMap, SpecProfileConflict, json_responses};
 use crate::negotiate;
 use crate::overview::error::RestError;
 use crate::overview::negotiate::resource::Tree;
@@ -73,7 +73,7 @@ impl utoipa::IntoResponses for EhrAccessRefusal {
                 "`ehr_id` is not a UUID, `version_uid` is not an OBJECT_VERSION_ID, or \
                  `version_at_time` is not an extended ISO 8601 date-time.",
             ),
-            (401, "No valid credential."),
+            (401, NO_CREDENTIAL),
             (
                 403,
                 "The access evaluator refuses the caller this EHR, naming its \
@@ -264,7 +264,7 @@ impl utoipa::IntoResponses for EhrAccessWriteRefusal {
                 "`ehr_id` is not a UUID, `If-Match` is absent or not a version uid, or \
                  the body is not an EHR_ACCESS.",
             ),
-            (401, "No valid credential."),
+            (401, NO_CREDENTIAL),
             (
                 403,
                 "The caller is neither an administrator nor a gate-keeper of the \

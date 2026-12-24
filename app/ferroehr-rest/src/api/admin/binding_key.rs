@@ -23,10 +23,10 @@ use utoipa_axum::routes;
 
 use ferroehr::service::demographic::rekey::BindingKey;
 
-use super::body::required_str;
+use super::body::{AdminDisabled, required_str};
 use crate::api::RequestParts;
 use crate::api::guarded_handler;
-use crate::api::refusals::JsonBodyRequired;
+use crate::api::refusals::{JsonBodyRequired, NoCredential};
 use crate::negotiate;
 use crate::overview::error::RestError;
 use crate::overview::version_id::parse_vo_id;
@@ -57,11 +57,11 @@ guarded_handler! {
                                           version, the old key no longer binds, and one \
                                           access record carries both."),
             (status = 400, description = "The body is not the object above."),
-            (status = 401, description = "Unauthenticated."),
+            NoCredential,
             (status = 403, description = "Not in the Admin class, or the new key is the \
                                           administrator's own login."),
             (status = 404, description = "No live `PERSON` has that container."),
-            (status = 405, description = "The admin API is disabled on this server."),
+            AdminDisabled,
             (status = 409, description = "The `PERSON` is of no mapped template, carries \
                                           no key of that issuer, or the new key is \
                                           already bound to another party."),

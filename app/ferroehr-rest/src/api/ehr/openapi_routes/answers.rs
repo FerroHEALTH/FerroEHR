@@ -264,7 +264,7 @@ pub(super) struct CompositionNotAcceptable;
 )]
 pub(super) struct CompositionVersionNotAcceptable;
 
-/// An `Accept` the read of a directory cannot satisfy.
+/// An `Accept` a directory cannot satisfy.
 #[derive(utoipa::IntoResponses)]
 #[response(
     status = 406,
@@ -277,20 +277,7 @@ pub(super) struct CompositionVersionNotAcceptable;
                    defined for templated COMPOSITION content, and a FOLDER is \
                    not templated)."
 )]
-pub(super) struct ReadDirectoryNotAcceptable;
-
-/// An `Accept` the answer to a directory write cannot satisfy.
-#[derive(utoipa::IntoResponses)]
-#[response(
-    status = 406,
-    description = "The `Accept` header cannot be satisfied: the DIRECTORY \
-                   resource has only the canonical `application/json` / \
-                   `application/xml` representations (`Resources.md` §\"XML \
-                   Format\"/§\"JSON Format\": an unfulfillable `Accept` MUST be \
-                   `406`; the Simplified Formats are defined for templated \
-                   COMPOSITION content, and a FOLDER is not templated)."
-)]
-pub(super) struct WrittenDirectoryNotAcceptable;
+pub(super) struct DirectoryNotAcceptable;
 
 /// A `FOLDER` body in a format the operation does not read.
 #[derive(utoipa::IntoResponses)]

@@ -22,6 +22,7 @@ use openehr_its::rest::generated::demographic::{
 };
 
 use super::care_relationship::audit_care;
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
 use crate::state::AppState;
@@ -86,9 +87,7 @@ guarded_handler! {
                                           row, \"syntactically invalid content\" \
                                           (`Requests_and_responses.md` §\"HTTP status \
                                           codes\")."),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal) — refused before the request \
-                                          reaches the resource."),
+            NoCredential,
             (status = 404, description = "No such relationship container, or a care \
                                           relationship the caller may not read — the \
                                           overview table's `404` row."),
@@ -150,9 +149,7 @@ guarded_handler! {
                                           well-formed id — the overview table's `400` \
                                           row (`Requests_and_responses.md` §\"HTTP \
                                           status codes\")."),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal) — refused before the request \
-                                          reaches the resource."),
+            NoCredential,
             (status = 404, description = "No such relationship container, or a care \
                                           relationship the caller may not read — the \
                                           overview table's `404` row."),
@@ -213,9 +210,7 @@ guarded_handler! {
                                           8601 instant — the overview table's `400` \
                                           row (`Requests_and_responses.md` §\"HTTP \
                                           status codes\")."),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal) — refused before the request \
-                                          reaches the resource."),
+            NoCredential,
             (status = 404, description = "No such relationship container, no version \
                                           at the requested `version_at_time`, or a \
                                           care relationship the caller may not read — \
@@ -276,9 +271,7 @@ guarded_handler! {
                                           is not well-formed — the overview table's \
                                           `400` row (`Requests_and_responses.md` \
                                           §\"HTTP status codes\")."),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal) — refused before the request \
-                                          reaches the resource."),
+            NoCredential,
             (status = 404, description = "No such relationship container, a \
                                           `version_uid` that names no version of it, or \
                                           a care relationship the caller may not read — \

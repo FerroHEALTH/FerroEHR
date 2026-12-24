@@ -39,6 +39,7 @@ use openehr_rm::v1_2::ehr_extract::common::extract_spec::ExtractSpec;
 use ferroehr::ids::EhrId;
 use ferroehr::service::message::import_check::CompositionOutcome;
 
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::extensions::access::ehr_access;
 use crate::negotiate;
@@ -82,10 +83,7 @@ guarded_handler! {
                                           any lookup: a malformed identifier is \
                                           never resolved against the store.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Refused before the path \
-                                          parameter is even parsed.",
-             body = serde_json::Value),
+            NoCredential,
             (status = 404, description = "No EHR with this id.",
              body = serde_json::Value),
             (status = 406, description = "No representation satisfies `Accept` \
@@ -160,7 +158,7 @@ guarded_handler! {
                                           (`criteria`, an unsupported \
                                           `commit_time_interval`).",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The `EHR_ACCESS` settings of an EHR the \
                                           manifest names refuse the caller. Every \
                                           named EHR passes the gate a read of it \
@@ -220,7 +218,7 @@ guarded_handler! {
                                           `ehr_id` is absent, or a content item / \
                                           `ORIGINAL_VERSION` is malformed.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The authenticated principal carries the \
                                           configured read-only role: an import \
                                           writes, so it is refused before the body \
@@ -266,7 +264,7 @@ guarded_handler! {
                                           content item / `ORIGINAL_VERSION` is \
                                           malformed.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The authenticated principal carries the \
                                           configured read-only role: an import \
                                           writes, so it is refused before the body \
@@ -334,7 +332,7 @@ guarded_handler! {
                                           the body does not decode as an \
                                           `EXTRACT`.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The caller may not import, so the check \
                                           tells it nothing.",
              body = serde_json::Value),

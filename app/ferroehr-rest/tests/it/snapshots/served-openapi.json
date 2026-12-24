@@ -162,7 +162,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -172,7 +172,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -193,6 +193,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -239,7 +247,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -249,7 +257,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -270,6 +278,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -327,7 +343,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -337,7 +353,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -358,6 +374,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -527,7 +551,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -537,7 +561,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -548,6 +572,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -608,7 +640,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -618,7 +650,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -639,6 +671,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -665,7 +705,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -675,7 +715,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -696,6 +736,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -754,7 +802,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -764,7 +812,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -785,6 +833,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -854,7 +910,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -864,7 +920,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -885,6 +941,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -955,7 +1019,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -965,7 +1029,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -976,6 +1040,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1038,7 +1110,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1048,7 +1120,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1059,6 +1131,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1088,7 +1168,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1098,7 +1178,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1119,6 +1199,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1199,7 +1287,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1209,7 +1297,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "Not in the Admin class, or holding no policy grant of `write_access_policy`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1220,6 +1308,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1279,7 +1375,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1289,7 +1385,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1300,6 +1396,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1329,7 +1433,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1339,7 +1443,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1360,6 +1464,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1408,7 +1520,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design — the released admin operations carry `security: []`.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1418,7 +1530,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class (`OperationClass::Admin`, keyed off the `/admin/` path). Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1438,7 +1550,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1497,7 +1617,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design — the released admin operations carry `security: []`.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1507,7 +1627,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class (`OperationClass::Admin`, keyed off the `/admin/` path). Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1527,7 +1647,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1586,7 +1714,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1596,7 +1724,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class. Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1616,7 +1744,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1675,7 +1811,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1685,7 +1821,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class. Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1705,7 +1841,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1744,7 +1888,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1754,7 +1898,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1765,6 +1909,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1822,7 +1974,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1832,7 +1984,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1853,6 +2005,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1913,7 +2073,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1923,7 +2083,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1934,6 +2094,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1999,7 +2167,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2009,7 +2177,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2030,6 +2198,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2097,7 +2273,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design — the released admin operations carry `security: []` and declare no such branch (see the module docs).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2107,7 +2283,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class (`OperationClass::Admin`, keyed off the `/admin/` path). Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2117,13 +2293,13 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false). This route has no released file, so its ground is the cross-cutting overview rule — \"If a method is recognized but not allowed for the target resource, the response SHOULD be `405 Method Not Allowed` status code\" (`Requests_and_responses.md` §\"HTTP Methods\") — not the bulk-delete NOTE, which governs only that one operation.",
+            "description": "The admin API is disabled on this server.",
             "headers": {
               "Allow": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "EMPTY. RFC 9110 §15.5.6 makes `Allow` mandatory on every `405`, and this one comes from a MATCHED handler, so axum's method-fallback machinery never supplies it. The empty field value is exactly what RFC 9110 §10.2.1 defines for this case: \"An empty Allow field value indicates that the resource allows no methods, which might occur in a 405 response if the resource has been temporarily disabled by configuration.\""
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
               }
             },
             "content": {
@@ -2184,7 +2360,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design — the released admin operations carry `security: []`.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2194,7 +2370,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class (`OperationClass::Admin`, keyed off the `/admin/` path). Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2204,7 +2380,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2275,7 +2459,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2285,7 +2469,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2306,6 +2490,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2352,7 +2544,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2362,7 +2554,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2383,6 +2575,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2461,7 +2661,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2471,7 +2671,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2492,6 +2692,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2593,7 +2801,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2708,7 +2916,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2718,7 +2926,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class (`OperationClass::Admin`, keyed off the `/admin/` path). Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2728,7 +2936,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2812,7 +3028,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design — the released admin operations carry `security: []` and declare no such branch.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2822,7 +3038,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class (`OperationClass::Admin`, keyed off the `/admin/` path). Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2832,7 +3048,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2895,7 +3119,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated. Our own authorization design.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2905,7 +3129,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class. Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2915,7 +3139,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3036,7 +3268,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3133,7 +3365,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3222,7 +3454,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3253,6 +3485,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3329,7 +3569,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3339,7 +3579,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class. Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3359,7 +3599,7 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false). This route has no released file, so its ground is the cross-cutting overview rule — \"If a method is recognized but not allowed for the target resource, the response SHOULD be `405 Method Not Allowed` status code\" (`Requests_and_responses.md` §\"HTTP Methods\").",
+            "description": "The admin API is disabled on this server.",
             "headers": {
               "Allow": {
                 "schema": {
@@ -3439,7 +3679,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3449,7 +3689,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3460,6 +3700,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3520,7 +3768,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3530,7 +3778,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3541,6 +3789,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3581,7 +3837,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3591,7 +3847,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3612,6 +3868,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3685,7 +3949,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3695,7 +3959,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3716,6 +3980,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3792,7 +4064,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3802,7 +4074,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class. Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3822,7 +4094,7 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false). This route has no released file, so its ground is the cross-cutting overview rule — \"If a method is recognized but not allowed for the target resource, the response SHOULD be `405 Method Not Allowed` status code\" (`Requests_and_responses.md` §\"HTTP Methods\") — not the bulk-delete NOTE, which governs only that one operation.",
+            "description": "The admin API is disabled on this server.",
             "headers": {
               "Allow": {
                 "schema": {
@@ -3884,7 +4156,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3894,7 +4166,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3915,6 +4187,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3988,7 +4268,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3998,7 +4278,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4019,6 +4299,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4079,7 +4367,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4089,7 +4377,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4110,6 +4398,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4175,7 +4471,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design — the released admin operations carry `security: []` and declare no such branch.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4185,7 +4481,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class (`OperationClass::Admin`, keyed off the `/admin/` path). Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4195,7 +4491,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4265,7 +4569,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design — the released admin operations carry `security: []` and declare no such branch.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4275,7 +4579,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class (`OperationClass::Admin`, keyed off the `/admin/` path). Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4285,7 +4589,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4351,7 +4663,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design — the released admin operations carry `security: []` and declare no such branch.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4361,7 +4673,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class (`OperationClass::Admin`, keyed off the `/admin/` path). Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4371,7 +4683,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4437,7 +4757,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design — the released admin operations carry `security: []` and declare no such branch.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4447,7 +4767,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class (`OperationClass::Admin`, keyed off the `/admin/` path). Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4457,7 +4777,15 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4508,7 +4836,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4518,7 +4846,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4539,6 +4867,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4584,7 +4920,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4594,7 +4930,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4615,6 +4951,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4675,7 +5019,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4685,7 +5029,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4706,6 +5050,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4752,7 +5104,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated. Our own authorization design — the released admin operations carry `security: []`.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4762,7 +5114,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4783,6 +5135,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4839,7 +5199,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4849,7 +5209,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4870,6 +5230,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4930,7 +5298,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4940,7 +5308,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4961,6 +5329,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5007,7 +5383,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5017,7 +5393,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5038,6 +5414,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5099,7 +5483,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5109,7 +5493,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5120,6 +5504,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5170,7 +5562,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5180,7 +5572,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5201,6 +5593,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5246,7 +5646,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5256,7 +5656,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5277,6 +5677,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5316,7 +5724,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5326,7 +5734,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5337,6 +5745,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5385,7 +5801,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5395,7 +5811,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5406,6 +5822,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5452,7 +5876,7 @@
             "description": "Deleted (bodyless). Extension route — no released response file governs this; the status mirrors the released hard-delete `204` (`responses/204_deleted_hard.yaml`). No response header: a deleted template has nothing to tag, and §\"Deprecated headers\" deprecates `Location` on `DELETE`."
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5462,7 +5886,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class. Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5482,7 +5906,7 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false). This route has no released file, so its ground is the cross-cutting overview rule — \"If a method is recognized but not allowed for the target resource, the response SHOULD be `405 Method Not Allowed` status code\" (`Requests_and_responses.md` §\"HTTP Methods\") — not the bulk-delete NOTE, which governs only that one operation.",
+            "description": "The admin API is disabled on this server.",
             "headers": {
               "Allow": {
                 "schema": {
@@ -5627,7 +6051,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5740,7 +6164,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5824,7 +6248,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5916,7 +6340,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6009,7 +6433,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6113,7 +6537,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Refused before the store is read.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6188,7 +6612,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Refused before the body is read.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6287,7 +6711,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6341,7 +6765,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6386,7 +6810,7 @@
             "description": "Removed. No body — the definition store holds no version history for source archetypes, so nothing survives to return."
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6450,7 +6874,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6554,7 +6978,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6639,7 +7063,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Refused before the body is read.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6713,7 +7137,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6792,7 +7216,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6846,7 +7270,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6930,7 +7354,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6974,7 +7398,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7021,7 +7445,7 @@
             "description": "Removed. No body — the definition store keeps no version history for AOM2 artefacts."
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7095,7 +7519,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7203,7 +7627,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7440,7 +7864,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal): refused before the request reaches the resource.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7602,7 +8026,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal): refused before the request reaches the resource.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7847,7 +8271,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal): refused before the request reaches the resource.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8026,7 +8450,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal): refused before the request reaches the resource.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8145,7 +8569,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8225,7 +8649,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8338,7 +8762,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal) — refused before the request reaches the resource.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8447,7 +8871,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal) — refused before the request reaches the resource.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8566,7 +8990,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal) — refused before the request reaches the resource.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8685,7 +9109,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal) — refused before the request reaches the resource.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10097,7 +10521,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10188,7 +10612,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Refused before the path parameter is even parsed.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10274,7 +10698,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10379,7 +10803,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10457,7 +10881,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11270,7 +11694,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11331,7 +11755,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11401,7 +11825,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11724,7 +12148,7 @@
           "EHR"
         ],
         "summary": "Delete multiple EHRs (`DELETE /admin/ehr/all`).",
-        "description": "The released operation text (`operations/admin_ehr_delete_all.yaml`,\nsummary \"Delete multiple EHRs\"): \"Deletes all or multiple EHRs, or a\nspecified subset of EHRs identified using the `ehr_id` query parameter.\"\n\n> NOTE: This functionality is intended primarily for **development** or\n> **testing** purposes and may be disabled in **production** environments,\n> in which case server may respond with `405 Method Not Allowed`.\n\n\"All resources associated with or owned by the targeted EHRs (such as\n`COMPOSITION`, `EHR_STATUS`, `ITEM_TAG`, `CONTRIBUTION`, and their historical\nversions) will also be **permanently** and physically deleted, in compliance\nwith applicable data protection regulations (e.g., the GDPR in the European\nUnion).\"\n\nThis server is SYNCHRONOUS: `204` is the only success, and the released\nasynchronous `202 Accepted` branch is never produced. The generic `404`\n(`responses/404.yaml`) is UNREACHABLE: an id that names no EHR deletes\nnothing, and a malformed id is a `400` before any deletion runs.",
+        "description": "The released operation text (`operations/admin_ehr_delete_all.yaml`,\nsummary \"Delete multiple EHRs\"): \"Deletes all or multiple EHRs, or a\nspecified subset of EHRs identified using the `ehr_id` query parameter.\"\n\n> NOTE: This functionality is intended primarily for **development** or\n> **testing** purposes and may be disabled in **production** environments,\n> in which case server may respond with `405 Method Not Allowed`.\n\n\"All resources associated with or owned by the targeted EHRs (such as\n`COMPOSITION`, `EHR_STATUS`, `ITEM_TAG`, `CONTRIBUTION`, and their historical\nversions) will also be **permanently** and physically deleted, in compliance\nwith applicable data protection regulations (e.g., the GDPR in the European\nUnion).\"\n\nThis server is SYNCHRONOUS: `204` is the only success, and the released\nasynchronous `202 Accepted` branch is never produced. The generic `404`\n(`responses/404.yaml`) is UNREACHABLE: an id that names no EHR deletes\nnothing, and a malformed id is a `400` before any deletion runs.\n\nThe `405` is the one the NOTE names (`responses/405.yaml`). The `401` and\nthe `403` are our own authorization design: the released operation carries\n`security: []` and declares neither.",
         "operationId": "admin_ehr_delete_all",
         "parameters": [
           {
@@ -11759,7 +12183,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design — the released operation carries `security: []` and declares no such branch (see the module docs).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11769,7 +12193,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class. Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11779,7 +12203,7 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false). This is the ONE route in the group with its own released provenance: the operation's NOTE — \"may be disabled in **production** environments, in which case server may respond with `405 Method Not Allowed`\" — with `responses/405.yaml` enumerated: \"`405 Method Not Allowed` is returned when the service knows the request method, but the target resource doesn't support this method (e.g. due to security concerns).\"",
+            "description": "The admin API is disabled on this server.",
             "headers": {
               "Allow": {
                 "schema": {
@@ -11805,7 +12229,7 @@
           "EHR"
         ],
         "summary": "Delete EHR by id (`DELETE /admin/ehr/{ehr_id}`).",
-        "description": "The released operation text (`operations/admin_ehr_delete.yaml`, summary\n\"Delete EHR by id\"): \"Deletes the EHR identified by `ehr_id`.\"\n\n\"All resources associated with or owned by the specified EHR (such as\n`COMPOSITION`, `EHR_STATUS`, `ITEM_TAG`, `CONTRIBUTION`, and their historical\nversions) will also be **permanently** and physically deleted, in compliance\nwith applicable data protection regulations (e.g., the GDPR in the European\nUnion).\"\n\nThis server is SYNCHRONOUS: `204` is the only success, and the released\nasynchronous `202 Accepted` branch is never produced. An unknown EHR is\n`ehr_id_does_not_exist`.",
+        "description": "The released operation text (`operations/admin_ehr_delete.yaml`, summary\n\"Delete EHR by id\"): \"Deletes the EHR identified by `ehr_id`.\"\n\n\"All resources associated with or owned by the specified EHR (such as\n`COMPOSITION`, `EHR_STATUS`, `ITEM_TAG`, `CONTRIBUTION`, and their historical\nversions) will also be **permanently** and physically deleted, in compliance\nwith applicable data protection regulations (e.g., the GDPR in the European\nUnion).\"\n\nThis server is SYNCHRONOUS: `204` is the only success, and the released\nasynchronous `202 Accepted` branch is never produced. An unknown EHR is\n`ehr_id_does_not_exist`.\n\nThe released operation enumerates no `405` and carries no NOTE of its own,\nso the `405` follows `Requests_and_responses.md` §\"HTTP Methods\": \"If a\nmethod is recognized but not allowed for the target resource, the response\nSHOULD be `405 Method Not Allowed` status code\". The `401` and the `403`\nare our own authorization design: the released operation carries\n`security: []` and declares neither.",
         "operationId": "admin_ehr_delete",
         "parameters": [
           {
@@ -11834,7 +12258,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated (auth enabled, no valid principal). Our own authorization design — the released operation carries `security: []` and declares no such branch (see the module docs).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11844,7 +12268,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not in the Admin class. Our own authorization design.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11864,7 +12288,7 @@
             }
           },
           "405": {
-            "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false). The released operation enumerates no `405` and carries no disable-in-production NOTE — that NOTE belongs to `admin_ehr_delete_all` alone — so the ground here is the cross-cutting overview rule: \"If a method is recognized but not allowed for the target resource, the response SHOULD be `405 Method Not Allowed` status code\" (`Requests_and_responses.md` §\"HTTP Methods\").",
+            "description": "The admin API is disabled on this server.",
             "headers": {
               "Allow": {
                 "schema": {
@@ -13294,7 +13718,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the VERSION this create commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", and \"whatever is provided it MUST be merged with the default VERSION and VERSION.audit_details attributes on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\", which scopes the rule to \"all change-controlled resources\" — parties are version-controlled, RM `common/master06` §Change Control).",
+            "description": "Committal metadata for the VERSION this create commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", and \"whatever is provided it MUST be merged with the default VERSION and VERSION.audit_details attributes on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\", which scopes the rule to \"all change-controlled resources\" — parties are version-controlled, RM `common/master06` §Change Control). A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -13302,7 +13726,7 @@
                 "null"
               ]
             },
-            "example": "lifecycle_state.code_string=\"532\"A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it."
+            "example": "lifecycle_state.code_string=\"532\""
           },
           {
             "name": "openehr-audit-details",
@@ -13829,7 +14253,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the VERSION this update commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", merged with the server defaults \"on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\").",
+            "description": "Committal metadata for the VERSION this update commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", merged with the server defaults \"on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -13837,7 +14261,7 @@
                 "null"
               ]
             },
-            "example": "lifecycle_state.code_string=\"532\"A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it."
+            "example": "lifecycle_state.code_string=\"532\""
           },
           {
             "name": "openehr-audit-details",
@@ -15179,7 +15603,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the VERSION this create commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", and \"whatever is provided it MUST be merged with the default VERSION and VERSION.audit_details attributes on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\", which scopes the rule to \"all change-controlled resources\" — parties are version-controlled, RM `common/master06` §Change Control).",
+            "description": "Committal metadata for the VERSION this create commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", and \"whatever is provided it MUST be merged with the default VERSION and VERSION.audit_details attributes on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\", which scopes the rule to \"all change-controlled resources\" — parties are version-controlled, RM `common/master06` §Change Control). A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -15187,7 +15611,7 @@
                 "null"
               ]
             },
-            "example": "lifecycle_state.code_string=\"532\"A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it."
+            "example": "lifecycle_state.code_string=\"532\""
           },
           {
             "name": "openehr-audit-details",
@@ -15714,7 +16138,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the VERSION this update commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", merged with the server defaults \"on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\").",
+            "description": "Committal metadata for the VERSION this update commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", merged with the server defaults \"on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -15722,7 +16146,7 @@
                 "null"
               ]
             },
-            "example": "lifecycle_state.code_string=\"532\"A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it."
+            "example": "lifecycle_state.code_string=\"532\""
           },
           {
             "name": "openehr-audit-details",
@@ -16627,7 +17051,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the VERSION this create commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", and \"whatever is provided it MUST be merged with the default VERSION and VERSION.audit_details attributes on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\", which scopes the rule to \"all change-controlled resources\" — parties are version-controlled, RM `common/master06` §Change Control).",
+            "description": "Committal metadata for the VERSION this create commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", and \"whatever is provided it MUST be merged with the default VERSION and VERSION.audit_details attributes on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\", which scopes the rule to \"all change-controlled resources\" — parties are version-controlled, RM `common/master06` §Change Control). A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -16635,7 +17059,7 @@
                 "null"
               ]
             },
-            "example": "lifecycle_state.code_string=\"532\"A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it."
+            "example": "lifecycle_state.code_string=\"532\""
           },
           {
             "name": "openehr-audit-details",
@@ -17162,7 +17586,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the VERSION this update commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", merged with the server defaults \"on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\").",
+            "description": "Committal metadata for the VERSION this update commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", merged with the server defaults \"on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -17170,7 +17594,7 @@
                 "null"
               ]
             },
-            "example": "lifecycle_state.code_string=\"532\"A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it."
+            "example": "lifecycle_state.code_string=\"532\""
           },
           {
             "name": "openehr-audit-details",
@@ -18075,7 +18499,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the VERSION this create commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", and \"whatever is provided it MUST be merged with the default VERSION and VERSION.audit_details attributes on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\", which scopes the rule to \"all change-controlled resources\" — parties are version-controlled, RM `common/master06` §Change Control).",
+            "description": "Committal metadata for the VERSION this create commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", and \"whatever is provided it MUST be merged with the default VERSION and VERSION.audit_details attributes on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\", which scopes the rule to \"all change-controlled resources\" — parties are version-controlled, RM `common/master06` §Change Control). A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -18083,7 +18507,7 @@
                 "null"
               ]
             },
-            "example": "lifecycle_state.code_string=\"532\"A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it."
+            "example": "lifecycle_state.code_string=\"532\""
           },
           {
             "name": "openehr-audit-details",
@@ -18610,7 +19034,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the VERSION this update commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", merged with the server defaults \"on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\").",
+            "description": "Committal metadata for the VERSION this update commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", merged with the server defaults \"on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -18618,7 +19042,7 @@
                 "null"
               ]
             },
-            "example": "lifecycle_state.code_string=\"532\"A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it."
+            "example": "lifecycle_state.code_string=\"532\""
           },
           {
             "name": "openehr-audit-details",
@@ -19523,7 +19947,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the VERSION this create commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", and \"whatever is provided it MUST be merged with the default VERSION and VERSION.audit_details attributes on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\", which scopes the rule to \"all change-controlled resources\" — parties are version-controlled, RM `common/master06` §Change Control).",
+            "description": "Committal metadata for the VERSION this create commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", and \"whatever is provided it MUST be merged with the default VERSION and VERSION.audit_details attributes on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\", which scopes the rule to \"all change-controlled resources\" — parties are version-controlled, RM `common/master06` §Change Control). A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -19531,7 +19955,7 @@
                 "null"
               ]
             },
-            "example": "lifecycle_state.code_string=\"532\"A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it."
+            "example": "lifecycle_state.code_string=\"532\""
           },
           {
             "name": "openehr-audit-details",
@@ -20058,7 +20482,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the VERSION this update commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", merged with the server defaults \"on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\").",
+            "description": "Committal metadata for the VERSION this update commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. No released parameter file declares this header; the requirement is prose: \"services MUST accept `openehr-version` and `openehr-audit-details` custom request headers\", merged with the server defaults \"on commit runtime\" (`Requests_and_responses.md` §\"openehr-version and openehr-audit-details\"). A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -20066,7 +20490,7 @@
                 "null"
               ]
             },
-            "example": "lifecycle_state.code_string=\"532\"A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it."
+            "example": "lifecycle_state.code_string=\"532\""
           },
           {
             "name": "openehr-audit-details",
@@ -21590,7 +22014,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the EHR_STATUS VERSION the creation commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. Merged with the server defaults.A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
+            "description": "Committal metadata for the EHR_STATUS VERSION the creation commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. Merged with the server defaults. A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -21919,7 +22343,7 @@
           {
             "name": "openehr-version",
             "in": "header",
-            "description": "Committal metadata for the EHR_STATUS VERSION the creation commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. Merged with the server defaults.A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
+            "description": "Committal metadata for the EHR_STATUS VERSION the creation commits, as an attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. Merged with the server defaults. A `lifecycle_state` of `523|deleted|` is REFUSED here (`422`): logical deletion removes the version's data and sets that state in one act (RM common master06 §\"Logical Deletion\"), so a commit that carries content cannot claim it.",
             "required": false,
             "schema": {
               "type": [
@@ -25127,7 +25551,7 @@
             }
           },
           "406": {
-            "description": "The `Accept` header cannot be satisfied: the DIRECTORY resource has only the canonical `application/json` / `application/xml` representations (`Resources.md` §\"XML Format\"/§\"JSON Format\": an unfulfillable `Accept` MUST be `406`; the Simplified Formats are defined for templated COMPOSITION content, and a FOLDER is not templated).",
+            "description": "The `Accept` header cannot be satisfied: the DIRECTORY resource has only the canonical `application/json` / `application/xml` representations (`Resources.md` §\"XML Format\"/§\"JSON Format\": \"If the service cannot fulfill this aspect of the request, it MUST respond with HTTP status code `406 Not Acceptable`\"; the Simplified Formats are defined for templated COMPOSITION content, and a FOLDER is not templated).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -25470,7 +25894,7 @@
             }
           },
           "406": {
-            "description": "The `Accept` header cannot be satisfied: the DIRECTORY resource has only the canonical `application/json` / `application/xml` representations (`Resources.md` §\"XML Format\"/§\"JSON Format\": an unfulfillable `Accept` MUST be `406`; the Simplified Formats are defined for templated COMPOSITION content, and a FOLDER is not templated).",
+            "description": "The `Accept` header cannot be satisfied: the DIRECTORY resource has only the canonical `application/json` / `application/xml` representations (`Resources.md` §\"XML Format\"/§\"JSON Format\": \"If the service cannot fulfill this aspect of the request, it MUST respond with HTTP status code `406 Not Acceptable`\"; the Simplified Formats are defined for templated COMPOSITION content, and a FOLDER is not templated).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29805,7 +30229,7 @@
             }
           },
           "401": {
-            "description": "Authentication required (access level Private/AdminOnly with auth enabled).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29876,7 +30300,7 @@
             }
           },
           "401": {
-            "description": "Authentication required (access level Private/AdminOnly with auth enabled).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29936,7 +30360,7 @@
             }
           },
           "401": {
-            "description": "Authentication required (access level Private/AdminOnly with auth enabled).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29986,7 +30410,7 @@
             }
           },
           "401": {
-            "description": "Authentication required (access level Private/AdminOnly with auth enabled).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30026,7 +30450,7 @@
             }
           },
           "401": {
-            "description": "Authentication required (access level Private/AdminOnly with auth enabled).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30093,7 +30517,7 @@
             }
           },
           "401": {
-            "description": "Authentication required (access level Private/AdminOnly with auth enabled).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30141,7 +30565,7 @@
             }
           },
           "401": {
-            "description": "Authentication required (access level Private/AdminOnly with auth enabled).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30191,7 +30615,7 @@
             }
           },
           "401": {
-            "description": "Authentication required (access level Private/AdminOnly with auth enabled).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30252,7 +30676,7 @@
             }
           },
           "401": {
-            "description": "Authentication required (access level Private/AdminOnly with auth enabled).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30310,7 +30734,7 @@
             }
           },
           "401": {
-            "description": "Authentication required (access level Private/AdminOnly with auth enabled).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30360,7 +30784,7 @@
             }
           },
           "401": {
-            "description": "Authentication required (access level Private/AdminOnly with auth enabled).",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {

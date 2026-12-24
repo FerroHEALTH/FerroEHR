@@ -37,6 +37,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::api::RequestParts;
 use crate::api::guarded_handler;
 use crate::api::item_tags;
+use crate::api::refusals::NoCredential;
 use crate::negotiate;
 use crate::overview::error::RestError;
 use crate::overview::negotiate::resource::Tree;
@@ -351,7 +352,7 @@ guarded_handler! {
                                           its history, the deletion its last item.",
              body = serde_json::Value),
             (status = 400, description = "`ehr_id` is not a UUID.", body = serde_json::Value),
-            (status = 401, description = "No valid credential.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The access evaluator, the role, scope or ABAC \
                                           layer refuses the caller this EHR.",
              body = serde_json::Value),

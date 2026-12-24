@@ -32,7 +32,7 @@ use utoipa_axum::routes;
 use ferroehr::ids::{EhrId, VoId};
 use openehr_its::rest::runtime::ApiError;
 
-use super::body::{AdminDisabled, NotAdminClass};
+use super::body::AdminRefusal;
 use crate::api::refusals::JsonBodyRequired;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
@@ -77,15 +77,10 @@ guarded_handler! {
                                           The whole \
                                           request is rejected before anything is \
                                           archived."),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design \
-                                          — the released admin operations carry \
-                                          `security: []`."),
-            NotAdminClass,
+            AdminRefusal,
             (status = 404, description = "An id in the list names no EHR. \
                                           Nothing is \
                                           archived (all-or-nothing)."),
-            AdminDisabled,
             JsonBodyRequired
         )
     )]
@@ -116,16 +111,12 @@ guarded_handler! {
                                           The whole \
                                           request is rejected before anything is \
                                           archived."),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design."),
-            (status = 403, description = "Authenticated but not in the Admin class. \
-                                          Our own authorization design."),
+            AdminRefusal,
             (status = 404, description = "An id in the list names no demographic \
                                           PARTY root \
                                           (a `PARTY_RELATIONSHIP` id is not a party \
                                           root and is refused the same way). Nothing \
                                           is archived."),
-            AdminDisabled,
             JsonBodyRequired
         )
     )]
@@ -170,15 +161,10 @@ guarded_handler! {
                                           or an id is not a well-formed UUID. The \
                                           whole request is rejected before anything \
                                           is restored."),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design \
-                                          — the released admin operations carry \
-                                          `security: []`."),
-            NotAdminClass,
+            AdminRefusal,
             (status = 404, description = "An id in the list names no EHR. Nothing is \
                                           restored (all-or-nothing) — the same \
                                           existence check the archive half applies."),
-            AdminDisabled,
             JsonBodyRequired
         )
     )]
@@ -214,10 +200,7 @@ guarded_handler! {
                                           or an id is not a well-formed UUID. The \
                                           whole request is rejected before anything \
                                           is restored."),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design."),
-            (status = 403, description = "Authenticated but not in the Admin class. \
-                                          Our own authorization design."),
+            AdminRefusal,
             (status = 404, description = "An id in the list names no demographic \
                                           PARTY root (a `PARTY_RELATIONSHIP` id is \
                                           not a party root and is refused the same \
@@ -225,7 +208,6 @@ guarded_handler! {
                                           so an archived party is found and \
                                           restored, never reported missing. Nothing \
                                           is restored."),
-            AdminDisabled,
             JsonBodyRequired
         )
     )]

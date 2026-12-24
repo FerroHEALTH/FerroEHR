@@ -33,6 +33,7 @@ use openehr_its::rest::runtime::ApiError;
 
 use ferroehr::service::list::Page;
 
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
 use crate::state::AppState;
@@ -107,9 +108,7 @@ guarded_handler! {
              example = json!(["openEHR-EHR-COMPOSITION.prescription.v1"])),
             (status = 400, description = "`offset`/`fetch` is not a non-negative \
                                           integer.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Refused before the store is \
-                                          read.", body = serde_json::Value),
+            NoCredential,
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           an id list has no canonical-XML or \
                                           Simplified representation, so it is \
@@ -158,9 +157,7 @@ guarded_handler! {
                                  overview's §Location rule, not inherited from it.")
              ),
              example = json!("openEHR-EHR-COMPOSITION.prescription.v1")),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Refused before the body is \
-                                          read.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The authenticated principal carries the \
                                           configured read-only role: this route \
                                           writes the definition store, so it is \
@@ -203,8 +200,7 @@ guarded_handler! {
                                           as uploaded, as `text/plain`.",
              body = String,
              content_type = "text/plain"),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal).", body = serde_json::Value),
+            NoCredential,
             (status = 404, description = "No archetype with that id. This is also \
                                           the answer for a syntactically malformed \
                                           `ARCHETYPE_ID`: the store key is an \
@@ -239,8 +235,7 @@ guarded_handler! {
                                           holds no version history for source \
                                           archetypes, so nothing survives to \
                                           return."),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal).", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The authenticated principal carries the \
                                           configured read-only role: this route \
                                           writes the definition store, so it is \
@@ -281,8 +276,7 @@ guarded_handler! {
              example = json!(["openEHR-EHR-OBSERVATION.cnf_count.v1.0.0"])),
             (status = 400, description = "`offset`/`fetch` is not a non-negative \
                                           integer.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal).", body = serde_json::Value),
+            NoCredential,
             (status = 406, description = "An id list is served as \
                                           `application/json` only.",
              body = serde_json::Value)
@@ -305,8 +299,7 @@ guarded_handler! {
                                           `AUTHORED_ARCHETYPE`s, as a bare JSON \
                                           number.",
              body = i64, example = json!(0)),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal).", body = serde_json::Value),
+            NoCredential,
             (status = 406, description = "The count is served as \
                                           `application/json` only.",
              body = serde_json::Value)
@@ -348,9 +341,7 @@ guarded_handler! {
              example = json!("openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0")),
             (status = 400, description = "The source does not parse as ADL 2.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Refused before the body is \
-                                          read.", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The authenticated principal carries the \
                                           configured read-only role: this route \
                                           writes the definition store.",
@@ -393,8 +384,7 @@ guarded_handler! {
                                           as uploaded, as `text/plain`.",
              body = String,
              content_type = "text/plain"),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal).", body = serde_json::Value),
+            NoCredential,
             (status = 404, description = "No archetype with that HRID; a template's \
                                           HRID is no archetype's either.",
              body = serde_json::Value)
@@ -428,8 +418,7 @@ guarded_handler! {
              example = json!(["openEHR-EHR-COMPOSITION.cnf_minimal.v1.0.0"])),
             (status = 400, description = "`offset`/`fetch` is not a non-negative \
                                           integer.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal).", body = serde_json::Value),
+            NoCredential,
             (status = 406, description = "An id list is served as \
                                           `application/json` only.",
              body = serde_json::Value)
@@ -450,8 +439,7 @@ guarded_handler! {
             (status = 200, description = "The total number of stored AOM2 \
                                           artefacts, as a bare JSON number.",
              body = i64, example = json!(0)),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal).", body = serde_json::Value),
+            NoCredential,
             (status = 406, description = "The count is served as \
                                           `application/json` only.",
              body = serde_json::Value)
@@ -480,8 +468,7 @@ guarded_handler! {
             (status = 204, description = "Removed. No body — the definition store \
                                           keeps no version history for AOM2 \
                                           artefacts."),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal).", body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The authenticated principal carries the \
                                           configured read-only role: this route \
                                           writes the definition store, so it is \
