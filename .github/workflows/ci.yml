@@ -725,6 +725,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/checks/compose-image-tags.sh
 
+      # ---- yaml-keys ---------------------------------------------------
+      # Two changes that each add a line merge without a conflict, so a doubled
+      # key first exists in the merge group (#8272).
+      - name: yaml-keys / doubled-key guard self-test
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/yaml-keys.sh --self-test
+      - name: yaml-keys / no compose file and no probe names a key twice
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/yaml-keys.sh
+
       # ---- ferropix-pins -----------------------------------------------
       # FerroPIX pin guard (#4392): the quickstart, the Helm chart and the hosted
       # sandbox pin one FerroPIX release by digest, and the sandbox's
