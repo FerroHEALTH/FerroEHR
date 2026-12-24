@@ -110,7 +110,7 @@ pub async fn store(
     let (shown, chosen) =
         futures::future::join(read(&cdr, &credential, uid), read(&cdr, &credential, other)).await;
     let (shown, chosen) = match (shown, chosen) {
-        (Ok((shown, _)), Ok((chosen, _))) => (parts(&shown).class, parts(&chosen).class),
+        (Ok(shown), Ok(chosen)) => (parts(&shown).class, parts(&chosen).class),
         (Err(failure), _) | (_, Err(failure)) => invalid!(cdr => failure.to_string()),
     };
     let (member, team, kind) = match (shown, chosen) {

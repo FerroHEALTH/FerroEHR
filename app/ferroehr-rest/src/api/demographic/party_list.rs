@@ -97,6 +97,8 @@ impl From<PartyKind> for Class {
 struct Body {
     /// A part of a name, any case, or a whole identifier.
     search: Option<String>,
+    /// One party, by its versioned object id.
+    uid: Option<uuid::Uuid>,
     /// One kind of party.
     kind: Option<Class>,
     /// How many parties of the list come before the page.
@@ -185,9 +187,10 @@ guarded_handler! {
     #[utoipa::path(
         post, path = "/demographic/party-list", tag = "demographic-party",
         request_body(content = serde_json::Value,
-                     description = "`{ \"search\": …, \"kind\": …, \"offset\": …, \
-                                    \"limit\": … }`, every member optional: a part of a \
-                                    name in any case or a whole identifier, one kind of \
+                     description = "`{ \"search\": …, \"uid\": …, \"kind\": …, \
+                                    \"offset\": …, \"limit\": … }`, every member optional: \
+                                    a part of a name in any case or a whole identifier, \
+                                    the versioned object id of one party, one kind of \
                                     party (`PERSON`, `ORGANISATION`, `GROUP`, `AGENT` or \
                                     `ROLE`), how many parties of the list come before the \
                                     page, 0 when absent, and the most parties the page \
@@ -261,6 +264,7 @@ async fn list(state: AppState, parts: RequestParts) -> Result<Response, RestErro
                 .search
                 .map(|search| search.trim().to_owned())
                 .filter(|search| !search.is_empty()),
+            uid: body.uid,
             kind: body.kind.map(PartyKind::from),
             offset: body.offset.unwrap_or(0),
             limit,

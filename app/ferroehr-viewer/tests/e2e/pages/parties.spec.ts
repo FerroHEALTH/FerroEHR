@@ -105,6 +105,24 @@ test('a person', async ({ page }) => {
     await capture(page, 'person');
 });
 
+test('a login person without a name on its own page', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000021');
+    await expect(page.getByRole('heading', { level: 1, name: 'No name of its own' })).toBeVisible();
+    await expect(page.getByText('Healthcare professional', { exact: true })).toBeVisible();
+    await expect(page.getByText('ada', { exact: true }).first()).toBeVisible();
+    await capture(page, 'person-login');
+});
+
+test('a grant on its own page names its holder', async ({ page }) => {
+    await page.goto('/parties/2a00bb00-0000-4000-8000-000000000033');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign-in rights' })).toBeVisible();
+    await expect(
+        page.getByRole('link', { name: 'Cleopatra-Wilhelmina van den Bergh-Oosterhuis Example' }),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'What it allows' })).toBeVisible();
+    await capture(page, 'party-grant');
+});
+
 test('a name in several parts is locked on the edit form', async ({ page }) => {
     await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003/edit');
     await expect(page.getByRole('heading', { level: 1, name: 'Edit Dr Pat Example' })).toBeVisible();

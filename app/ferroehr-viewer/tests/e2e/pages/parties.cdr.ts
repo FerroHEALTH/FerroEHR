@@ -18,14 +18,23 @@ function windowed<T>(aql: string, rows: T[]): T[] {
 }
 
 /** What the viewer asks the party list for. */
-type ListQuery = { search?: string; kind?: string; offset: number; limit: number };
+type ListQuery = { search?: string; uid?: string; kind?: string; offset: number; limit: number };
 
 /** One row of the party list, as much of it as the stub reads. */
-type Row = { kind: string; name?: string; name_parts?: string[]; identifiers?: { id: string }[] };
+type Row = { uid: string; kind: string; name?: string; name_parts?: string[]; identifiers?: { id: string }[] };
 
 /** The page of the invented party list `query` finds, as the CDR answers it. */
-function listed({ search = '', kind, offset, limit }: ListQuery) {
+function listed({ search = '', uid, kind, offset, limit }: ListQuery) {
     const held = read<{ parties: Row[]; total: number }>('party-list.json');
+    if (uid !== undefined) {
+        // A party outside the list, such as a carer, is told by its name alone.
+        const party = storedParty(uid) as Party | undefined;
+        const words = (party?.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');
+        const found =
+            held.parties.find((row) => row.uid === uid) ??
+            (party && { uid, kind: party._type, name: words, relationships: 0 });
+        return { parties: found ? [found] : [], total: found ? 1 : 0 };
+    }
     if (search === '' && kind === undefined) return { ...held, parties: held.parties.slice(offset, offset + limit) };
     const found = held.parties.filter((row) => {
         const words = row.name ?? (row.name_parts ?? []).join(' ');
@@ -81,6 +90,8 @@ type Apart = { source: { id: { value: string } }; target: { id: { value: string 
 
 /** The invented party `uid` of `kind`: a role, a party of the list or a carer, or none. */
 function demographicParty(kind: string, uid: string): unknown {
+    const login = read<Record<string, unknown>>('login-parties.json')[uid];
+    if (login) return login;
     if (kind === 'role') return read<Record<string, unknown>>('roles.json')[uid];
     const party = read<{ rows: [Party][] }>('parties.json')
         .rows.map(([row]) => row)

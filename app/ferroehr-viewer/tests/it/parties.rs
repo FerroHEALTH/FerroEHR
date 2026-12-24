@@ -93,6 +93,7 @@ async fn a_search_and_a_kind_travel_in_the_body() {
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     let query = PartyQuery {
         search: Some(String::from("pat")),
+        uid: None,
         kind: Some(PartyKind::Person),
         offset: 0,
         limit: 25,

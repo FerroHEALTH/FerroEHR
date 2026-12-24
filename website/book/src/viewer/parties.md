@@ -45,14 +45,17 @@ read and writes every party a page names to its access log.
 ## A party
 
 A party's name in the list, or **Open party** in its row's menu, opens the
-party at `/parties/{uid}`. Its header shows the name, the kind, the first
-identifier (a person's masked with **Reveal**) and the version you see. The
+party at `/parties/{uid}`. Its header says what the list says of it: its
+name or that it has none, its type or whose role it is, what identifies it
+(a person's number masked with **Reveal**, a login name whole), its kind and the
+version you see. A grant links to what it allows. The
 party is the latest version of its id
 (`GET /demographic/versioned_party/{uid}/version`), so a party of any kind
 opens at one address, an archived one included.
 
 **Details**, the first tab, shows the values the party's details hold, its contacts and its
-languages; its identifiers with their type and issuer, a person's masked;
+languages; its identifiers with their type and issuer, a person's masked but for a login
+name;
 and its versions with when and by whom each was saved
 (`GET /demographic/versioned_party/{uid}/revision_history`).
 

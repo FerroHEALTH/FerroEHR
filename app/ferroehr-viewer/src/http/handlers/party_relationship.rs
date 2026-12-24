@@ -109,7 +109,7 @@ pub async fn add(
     )
     .await;
     let (source, target) = match (source, target) {
-        (Ok((source, _)), Ok((target, _))) => (source, target),
+        (Ok(source), Ok(target)) => (source, target),
         (Err(failure), _) | (_, Err(failure)) => invalid!(cdr => failure.to_string()),
     };
     let kind = parts(&source).class;
