@@ -39,3 +39,24 @@ test('an AQL query is saved to the CDR as a stored query', async ({ page }) => {
     await dialog.getByRole('button', { name: 'Save query' }).click();
     await expect(page).toHaveURL(/\/queries\/stored\/org\.example\.vitals::latest_blood_pressure$/);
 });
+
+test('the pages of a result stay pages of the query that ran', async ({ page }) => {
+    await page.goto('/queries/aql');
+    const editor = page.getByRole('textbox', { name: 'AQL', exact: true });
+    const first = 'SELECT c/name/value AS name, c/name/value AS name FROM EHR e CONTAINS COMPOSITION c';
+    await editor.fill(first);
+    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'first query 1', exact: true })).toBeVisible();
+    // An absent value is not the text "-", and each column of one name keeps its own values.
+    await expect(page.getByRole('cell', { name: 'no value', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('cell', { name: '-', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('cell', { name: 'other 3', exact: true })).toBeVisible();
+    await expect(page.getByText('The query has no ORDER BY', { exact: false })).toBeVisible();
+    await editor.fill(`${first} WHERE c/name/value = $name`);
+    await expect(page.getByText('These rows are of the query as you last ran it.', { exact: false })).toBeVisible();
+    await capture(page, 'query-aql-changed');
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await expect(page.getByRole('cell', { name: 'first query 26', exact: true })).toBeVisible();
+    await expect(page.getByText('second query', { exact: false })).toHaveCount(0);
+});

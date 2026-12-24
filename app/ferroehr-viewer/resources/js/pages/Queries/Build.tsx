@@ -50,6 +50,7 @@ import {
     needsUnit,
     taken,
     unfinished,
+    type Composed,
     type Condition,
     type Group,
     type Operator,
@@ -58,6 +59,7 @@ import {
     type Spec,
 } from '@/lib/build';
 import { counted, fill } from '@/lib/format';
+import { useRan } from '@/lib/use-ran';
 import type { FrameProps } from '@/types/global';
 import type { AqlChecked, BuildPoint, Built, NamedPatient, Part, StoredRan } from '@/types/view';
 
@@ -551,14 +553,20 @@ export default function Build({ templates, template, built, run, patients }: Rea
     }, [aql]);
     const open = read !== null && unfinished(read, spec);
     const valid = composed !== null && !open && checked !== null && checked.diagnostics.length === 0;
-    const send = (page: number) => {
-        if (!composed || !template || open) return;
-        form.transform(() => ({ template, aql: composed.aql, parameters: composed.parameters, page }));
-        form.post('/queries/build', { preserveState: true, preserveScroll: true });
+    const ran = useRan<Composed | null>(composed);
+    const asked = ran.of;
+    const send = (asked: Composed, page: number) => {
+        if (!template) return;
+        form.transform(() => ({ template, aql: asked.aql, parameters: asked.parameters, page }));
+        form.post('/queries/build', {
+            preserveState: true,
+            preserveScroll: true,
+            onSuccess: () => ran.keep(asked),
+        });
     };
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        send(0);
+        if (composed && !open) send(composed, 0);
     };
     const list = templates.state === 'read' ? templates.value : [];
     return (
@@ -657,10 +665,10 @@ export default function Build({ templates, template, built, run, patients }: Rea
                     run={run}
                     patients={patients}
                     notRun={t.notRun}
-                    note={run?.state === 'read' && checked?.windowed ? q.ownWindow : undefined}
                     built
+                    changed={ran.changed}
                     busy={form.processing}
-                    onPage={send}
+                    onPage={asked && ((page) => send(asked, page))}
                 />
             </form>
             {composed ? <SaveQueryDialog aql={composed.aql} open={saving} onOpenChange={setSaving} /> : null}

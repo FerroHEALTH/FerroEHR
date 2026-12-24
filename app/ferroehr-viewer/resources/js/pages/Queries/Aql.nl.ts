@@ -37,6 +37,10 @@ export const query: typeof en.query = {
     rows: { one: '{count} rij', other: '{count} rijen' },
     ownWindow: 'de query heeft een eigen LIMIT',
     noRows: 'De query gaf geen rijen.',
+    noValue: 'geen waarde',
+    changed:
+        'Deze rijen horen bij de query zoals u die het laatst uitvoerde. U hebt die daarna gewijzigd. Voer hem uit om de eigen rijen te zien.',
+    unordered: 'De query heeft geen ORDER BY, dus een pagina kan rijen van een andere pagina herhalen of rijen missen.',
     notRun: 'Voer de query uit om de rijen te zien.',
     previous: 'Vorige pagina',
     next: 'Volgende pagina',

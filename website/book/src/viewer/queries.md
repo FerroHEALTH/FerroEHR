@@ -79,6 +79,11 @@ A column whose path ends in `ehr_id/value` shows each patient's name, date
 of birth and sex from the CDR's patient list. When a column holds times
 and others hold numbers, **Chart** draws the numbers over time.
 
+The arrows turn the pages of the query that ran, whatever you write meanwhile;
+the page says when the rows on it are of an earlier text. A query without
+`ORDER BY` has no fixed order, so a page can repeat rows of another or miss
+some, and the page says that too. An absent value reads *no value*.
+
 ![The AQL editor with a valid query, its parameter and one page of its rows](img/query-aql.png)
 
 [The same page in the dark theme](img/query-aql-dark.png)
@@ -169,7 +174,9 @@ page keeps only the versions of the name itself.
   double quotes as the text inside them, and any other value as text; an
   empty field is left out. The result shows 25 rows a page,
   each page its own run with `offset` and `fetch`, and names the request it
-  sent. The CDR logs every run.
+  sent. A query with `TOP` is sent without them and shows the rows it answered.
+  A version the CDR does not hold shows no AQL and does not run. The CDR logs
+  every run.
 - **Versions:** every version, highest first, with when it was saved and a
   run of it, a line comparison of two versions' AQL, and **Delete a
   version**.

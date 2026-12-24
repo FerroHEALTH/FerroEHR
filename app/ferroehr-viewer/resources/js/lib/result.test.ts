@@ -5,7 +5,16 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import { chartOf } from './result';
 
-const ran = (columns: string[], rows: unknown[][]) => ({ columns, rows, page: 0, size: 25, more: false, request: '' });
+const ran = (columns: string[], rows: unknown[][]) => ({
+    columns,
+    rows,
+    page: 0,
+    size: 25,
+    more: false,
+    request: '',
+    windowed: false,
+    unordered: false,
+});
 
 describe('chartOf', () => {
     it('charts the numeric columns over the column of instants, oldest first', () => {
@@ -53,6 +62,20 @@ describe('chartOf', () => {
             { time: '2026-12-18T10:42:00Z' },
         ]);
         expect(chart?.bounded).toBe(1);
+    });
+
+    it('keeps two columns of one name apart', () => {
+        const chart = chartOf(
+            ran(
+                ['time', 'n', 'n'],
+                [
+                    ['2026-12-18', 1, 10],
+                    ['2026-12-19', 2, 20],
+                ],
+            ),
+        );
+        expect(chart?.series).toEqual(['n', 'n (2)']);
+        expect(chart?.points[0]).toEqual({ time: '2026-12-18', n: 1, 'n (2)': 10 });
     });
 
     it('draws no chart without a column of instants', () => {

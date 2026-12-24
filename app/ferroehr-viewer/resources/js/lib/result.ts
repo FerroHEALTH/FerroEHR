@@ -43,6 +43,14 @@ export function chartOf(ran: StoredRan): ResultChart | null {
         .slice(0, 5);
     if (numeric.length === 0) return null;
     const x = ran.columns[at] ?? '';
+    // Two columns can have one name, and each is a series of its own.
+    const keys = new Map<number, string>();
+    for (const { name, column } of numeric) {
+        const taken = new Set([x, ...keys.values()]);
+        let key = name;
+        for (let index = 2; taken.has(key); index++) key = `${name} (${String(index)})`;
+        keys.set(column, key);
+    }
     const measured = (row: readonly unknown[], name: string) =>
         (row[ran.columns.indexOf(name + BOUND)] ?? '=') === '=' &&
         (row[ran.columns.indexOf(name + FUNCTION)] ?? 'actual') === 'actual';
@@ -52,11 +60,11 @@ export function chartOf(ran: StoredRan): ResultChart | null {
             const point: ChartPoint = { [x]: String(row[at]) };
             for (const { name, column } of numeric) {
                 if (row[column] === null) continue;
-                if (measured(row, name)) point[name] = row[column] as number;
+                if (measured(row, name)) point[keys.get(column) ?? name] = row[column] as number;
                 else bounded += 1;
             }
             return point;
         })
         .sort((a, b) => Date.parse(String(a[x])) - Date.parse(String(b[x])));
-    return { x, series: numeric.map(({ name }) => name), points, bounded };
+    return { x, series: [...keys.values()], points, bounded };
 }

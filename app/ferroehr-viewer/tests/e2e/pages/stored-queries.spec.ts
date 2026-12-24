@@ -65,3 +65,17 @@ test('the stored queries that take one parameter, and one opened in Query', asyn
     await expect(page).toHaveURL(/\/queries\/aql\?from=/);
     await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
 });
+
+test('a version the CDR does not hold shows no AQL and does not run', async ({ page }) => {
+    await page.goto('/queries/stored/org.example.vitals::latest_blood_pressure/run');
+    await expect(page.getByText('AQL, version 1.1.0')).toBeVisible();
+    await page.getByRole('radio', { name: /Exact version/ }).click();
+    await expect(page.getByText('Type a version to see its AQL.').first()).toBeVisible();
+    await page.getByRole('textbox', { name: 'Version' }).fill('1.2.0');
+    await expect(page.getByText('The CDR holds no version of this query that matches.').first()).toBeVisible();
+    await expect(page.getByText('AQL, version 1.1.0')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
+    await capture(page, 'stored-query-no-version');
+    await page.getByRole('textbox', { name: 'Version' }).fill('1.0.0');
+    await expect(page.getByText('AQL, version 1.0.0')).toBeVisible();
+});

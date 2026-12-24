@@ -22,8 +22,9 @@ use openehr_its::rest::stored_query::{QualifiedQueryName, QueryVersion, VersionP
 
 use crate::cdr::Cdr;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::views::aql::check;
 use crate::views::part::Part;
-use crate::views::result::Ran;
+use crate::views::result::{Paging, Ran};
 use crate::views::stored::{Detail, listed};
 use crate::views::user::Signed;
 
@@ -36,9 +37,6 @@ pub fn routes(route: &mut Router) {
     route.get("/queries/stored/{name}/versions", versions);
     route.delete("/queries/stored/{name}/versions/{version}", delete);
 }
-
-/// The rows a page of a run holds.
-const PAGE_ROWS: u16 = 25;
 
 /// Which version a run asks for, as the form posts it.
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize, Enum)]
@@ -199,7 +197,7 @@ pub async fn run_form(
 /// # Errors
 /// Fails with a `404` for a name outside the grammar or a query the CDR
 /// does not hold, and validation with `version` for a version or prefix
-/// outside the grammar its mode takes.
+/// outside the grammar its mode takes or that no version matches.
 pub async fn run(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
@@ -228,13 +226,25 @@ pub async fn run(
             Some(VersionPattern::Exact(version))
         }
     };
+    let query = query(&cdr, &credential, &name).await?;
+    let checked = match &query {
+        Part::Read { value } => match value.reached(version) {
+            Some(revision) => Some(check(&revision.aql)),
+            None => invalid!(version => "none"),
+        },
+        Part::Failed { .. } => None,
+    };
+    // NOTE: ITS-REST 1.1.0 query/Request.md: `fetch` "cannot be combined with AQL-top"; the text is
+    // silent on `LIMIT`, whose rows the CDR pages.
+    let paging = if checked.as_ref().is_some_and(|checked| checked.topped) {
+        Paging::whole()
+    } else {
+        Paging::page(input.page)
+    };
     let parameters = crate::cdr::query::parameters(&input.parameters);
-    let size = i64::from(PAGE_ROWS);
-    let offset = i64::from(input.page).saturating_mul(size);
-    let (query, ran) = futures::join!(
-        query(&cdr, &credential, &name),
-        cdr.run_stored(&credential, &name, version, parameters, offset, size + 1),
-    );
+    let ran = cdr
+        .run_stored(&credential, &name, version, parameters, paging.window)
+        .await;
     let request = match version {
         Some(version) => format!(
             "POST /query/{}/{}",
@@ -244,11 +254,11 @@ pub async fn run(
         None => format!("POST /query/{}", path_segment(&name)),
     };
     let run = Part::of("stored query run", ran, |set| {
-        Ran::of(set, input.page, PAGE_ROWS, request)
+        Ran::of(set, paging, request, checked.as_ref())
     });
     Ok(inertia::render(
         "Queries/StoredQuery/Run",
-        props! { query => query?, run => Some(run), picked => Option::<String>::None },
+        props! { query => query, run => Some(run), picked => Option::<String>::None },
     ))
 }
 

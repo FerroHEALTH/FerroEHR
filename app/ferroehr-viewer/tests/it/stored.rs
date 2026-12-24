@@ -216,10 +216,93 @@ async fn a_run_posts_its_parameters_with_a_number_as_a_number() {
         .has_count("run.value.rows", 6)
         .equals("run.value.page", 1)
         .equals("run.value.more", false)
+        .equals("run.value.unordered", false)
         .equals(
             "run.value.request",
             format!("POST /query/{NAME}/1.1").as_str(),
         );
+}
+
+/// The body of a run without a window or parameters.
+#[derive(Serialize)]
+struct Bare {}
+
+/// `fetch` "cannot be combined with AQL-top" (ITS-REST 1.1.0 `query/Request.md`).
+#[tokio::test]
+async fn a_stored_query_with_top_is_sent_without_a_window() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/definition/query/{NAME}"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            format!(
+                r#"[{{"name":"{NAME}","type":"AQL","version":"1.0.0","saved":"2026-11-02T10:00:00Z",
+                    "q":"SELECT TOP 5 c/uid/value FROM EHR e CONTAINS COMPOSITION c"}}]"#
+            ),
+            "application/json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(format!("/ferroehr/rest/openehr/v1/query/{NAME}")))
+        .and(body_json(Bare {}))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("stored-query-run.json").expect("a fixture"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .post(format!("/queries/stored/{NAME}/run"))
+        .json(Run {
+            mode: "latest",
+            version: None,
+            parameters: BTreeMap::new(),
+            page: 2,
+        })
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("run.state", "read")
+        .equals("run.value.page", 0)
+        .equals("run.value.windowed", true)
+        .equals("run.value.unordered", true);
+}
+
+#[tokio::test]
+async fn a_version_that_matches_none_is_refused_and_does_not_run() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_query(&viewer).await;
+    Mock::given(method("POST"))
+        .and(path_regex("/openehr/v1/query/"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    for (mode, version) in [("prefix", "2"), ("prefix", "1.2"), ("exact", "1.1.1")] {
+        viewer
+            .app
+            .post(format!("/queries/stored/{NAME}/run"))
+            .header(
+                "referer",
+                format!("http://localhost/queries/stored/{NAME}/run"),
+            )
+            .json(Run {
+                mode,
+                version: Some(version),
+                parameters: BTreeMap::new(),
+                page: 0,
+            })
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_invalid_messages(&[("version", "none")]);
+    }
 }
 
 #[tokio::test]

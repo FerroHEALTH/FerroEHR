@@ -28,6 +28,7 @@ import { useViewerMessages } from '@/lang';
 import { checkAql } from '@/lib/aql';
 import { handedOver, handOver, taken, type Handed } from '@/lib/build';
 import { fill } from '@/lib/format';
+import { useRan } from '@/lib/use-ran';
 import type { FrameProps } from '@/types/global';
 import type { AqlChecked, NamedPatient, Part, StoredRan } from '@/types/view';
 
@@ -111,14 +112,21 @@ export default function Aql({ aql, checked, run, patients }: Readonly<Props>) {
         };
     }, [text]);
     const valid = text.trim() !== '' && live.diagnostics.length === 0;
-    const send = (page: number) => {
-        form.transform((data) => ({ ...data, page }));
-        form.post('/queries/aql', { preserveState: true, preserveScroll: true });
+    const now = { aql: text, parameters: form.data.parameters };
+    const ran = useRan(now);
+    const send = (asked: typeof now, page: number) => {
+        form.transform(() => ({ ...asked, page }));
+        form.post('/queries/aql', {
+            preserveState: true,
+            preserveScroll: true,
+            onSuccess: () => ran.keep(asked),
+        });
     };
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        send(0);
+        send(now, 0);
     };
+    const asked = ran.of;
     const notBuilt = origin === null ? t.notBuilt : text === origin.aql ? null : t.changedByHand;
     const errors: Partial<Record<string, string>> = form.errors;
     return (
@@ -213,9 +221,9 @@ export default function Aql({ aql, checked, run, patients }: Readonly<Props>) {
                     run={run}
                     patients={patients}
                     notRun={t.notRun}
-                    note={live.windowed && run?.state === 'read' ? t.ownWindow : undefined}
+                    changed={ran.changed}
                     busy={form.processing}
-                    onPage={send}
+                    onPage={asked && ((page) => send(asked, page))}
                 />
             </form>
             <SaveQueryDialog aql={text} open={saving} onOpenChange={setSaving} />
