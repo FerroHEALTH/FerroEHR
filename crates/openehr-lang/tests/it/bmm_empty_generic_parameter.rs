@@ -6,7 +6,7 @@
 //! both `BMM_MODEL` readers refuse a schema that defines a class under one, and
 //! in both models it conforms to nothing.
 //!
-//! No openEHR spec governs such a name (our own design): BMM_DEFINITIONS
+//! No openEHR spec governs such a name (our own design): `BMM_DEFINITIONS`
 //! (`org.openehr.lang.bmm3.bmm_definitions.adoc` §Constants) states the
 //! delimiters `<`, `,` and `>` only, and `LANG/docs/bmm3/master06-core-types.adoc`
 //! §Type Conformance leaves `create_type_name_from_string` undefined.

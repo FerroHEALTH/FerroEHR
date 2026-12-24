@@ -329,7 +329,7 @@ pub enum PBmmReadError {
     /// A class's type name has an empty generic parameter, such as
     /// `Interval<,Time>`.
     ///
-    /// No openEHR spec governs such a name (our own design): BMM_DEFINITIONS
+    /// No openEHR spec governs such a name (our own design): `BMM_DEFINITIONS`
     /// (`org.openehr.lang.bmm3.bmm_definitions.adoc` §Constants) states the
     /// delimiters only.
     #[error("class `{class}`: type name `{type_name}` has an empty generic parameter")]
