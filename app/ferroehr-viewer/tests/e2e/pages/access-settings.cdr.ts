@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { done, fixture, get, json, put, read, type Answer } from '../answer.ts';
+import { aql, done, fixture, get, json, put, read, type Answer } from '../answer.ts';
 
-/** An EHR's access settings, below the root. */
-const EHR_ACCESS = /extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access/;
+/** An EHR's access settings, or one version of them, below the root. */
+const EHR_ACCESS = /extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access(?:\/[^/]+)?/;
 
 /** A coded text of an invented terminology. */
 const term = (value: string, code: string) => ({
@@ -58,6 +58,10 @@ const controllers = {
 export const answers: Answer[] = [
     get(EHR_ACCESS, json(controllers)),
     get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/revision_history/, fixture('ehr-access-history.json')),
-    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/version\/.+/, fixture('ehr-access-version.json')),
+    aql(
+        'of the state of a version of the access settings',
+        (q) => q.includes('v/lifecycle_state') && q.includes('CONTAINS EHR_ACCESS a'),
+        json({ q: '', rows: [['5b1e7c40-3d2a-4f68-9e15-7a2c8d4b6f90::example.cdr::2', '532']] }),
+    ),
     put(EHR_ACCESS, done),
 ];

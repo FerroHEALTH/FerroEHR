@@ -41,7 +41,7 @@ use crate::cdr::caller::{composer, composer_keys};
 use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::cdr::composition::VersionUid;
 use crate::cdr::dashboard::Adl;
-use crate::cdr::lifecycle::{next_state, state_of};
+use crate::cdr::lifecycle::{Stored, next_state, state_of};
 use crate::cdr::status::audit_details;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
@@ -520,7 +520,8 @@ pub async fn update(
     else {
         invalid!(changeType => "changeType");
     };
-    let Ok(audit) = audit_details(change.code(), input.reason.trim()) else {
+    let reason = input.reason.trim();
+    let Ok(audit) = audit_details(change.code(), reason) else {
         invalid!(reason => "reasonText");
     };
     let version = cdr
@@ -557,6 +558,8 @@ pub async fn update(
             let attempt = Attempt {
                 by: committer(&held, &provider),
                 replaces: &uid.to_string(),
+                change,
+                reason: Some(reason),
             };
             let landed = attempt
                 .landed(
@@ -598,5 +601,8 @@ async fn committed(
     let uid: VersionUid = version.parse().map_err(|_no_version_id| CdrError::Shape)?;
     let version = cdr.composition_version(credential, ehr_id, &uid).await?;
     let state = state_of(&version);
-    InState::held(version.data.ok_or(CdrError::Shape)?, state)
+    InState::held(Stored {
+        content: version.data,
+        state,
+    })
 }

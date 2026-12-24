@@ -7,9 +7,13 @@
 //! connection (RFC 9110 §9.2.2). When the first one committed and only its
 //! answer was lost, the repeat names a version that is no longer the latest
 //! and is refused. The revision history then shows one commit of the user
-//! right after the version they replaced, and that version holds what they
-//! sent, in the state they sent it in. No specification governs this: our own
-//! design. Anything less than that is answered as the refusal it is.
+//! right after the version they replaced, of the change type and with the
+//! reason they gave, and that version holds what they sent, in the state they
+//! sent it in. No specification governs this: our own design. Anything less
+//! than that is answered as the refusal it is.
+//!
+//! What was sent is built from the version the page names and never from the
+//! latest one, which would make another save look like this one.
 
 use axum::Extension;
 use ferrohealth_session::record::Held;
@@ -28,6 +32,8 @@ use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 
 use crate::cdr::CdrError;
 use crate::cdr::contribute::{Committer, Provider};
+use crate::cdr::lifecycle::Stored;
+use crate::cdr::parties::text_of;
 use crate::views::user::Signed;
 
 /// What a handler that names the version it replaces takes of the request:
@@ -113,13 +119,16 @@ impl<T: Content> InState<T> {
         self.state
     }
 
-    /// `content` as a version in `state` holds it.
+    /// What a version holds.
     ///
     /// # Errors
-    /// Returns [`CdrError::Shape`] for a version in no known state.
-    pub(super) fn held(content: T, state: Option<VersionLifecycleState>) -> Result<Self, CdrError> {
-        let state = state.ok_or(CdrError::Shape)?;
-        Ok(Self { content, state })
+    /// Returns [`CdrError::Shape`] for a version without content or in no
+    /// known state.
+    pub(super) fn held(version: Stored<T>) -> Result<Self, CdrError> {
+        match (version.content, version.state) {
+            (Some(content), Some(state)) => Ok(Self { content, state }),
+            _ => Err(CdrError::Shape),
+        }
     }
 }
 
@@ -135,6 +144,11 @@ pub(super) struct Attempt<'a> {
     pub(super) by: Option<Committer>,
     /// The id of the version it replaces.
     pub(super) replaces: &'a str,
+    /// The change type of its audit.
+    pub(super) change: AuditChangeType,
+    /// The reason its audit gives; `None` for a write that sends none, whose
+    /// audit the CDR words itself.
+    pub(super) reason: Option<&'a str>,
 }
 
 impl Attempt<'_> {
@@ -165,7 +179,7 @@ impl Attempt<'_> {
             return None;
         }
         let history = answered(history.await)?;
-        let (version, _) = self.next(&history)?;
+        let version = self.next(&history)?;
         let mut held = answered(read(version.to_owned()).await)?;
         let mut sent = sent.clone();
         sent.take_uid();
@@ -187,33 +201,41 @@ impl Attempt<'_> {
         ) {
             return false;
         }
-        let Some(history) = answered(history.await) else {
-            return false;
-        };
-        self.next(&history)
-            .is_some_and(|(_, change)| change == AuditChangeType::Deleted.code())
+        self.recorded(history).await
     }
 
-    /// The newest version of `history` with its change type, when the user
-    /// committed it right after the version the write replaces.
-    fn next<'h>(&self, history: &'h RevisionHistory) -> Option<(&'h str, &'h str)> {
+    /// Whether `history` ends in this write.
+    pub(super) async fn recorded(
+        &self,
+        history: impl Future<Output = Result<RevisionHistory, CdrError>>,
+    ) -> bool {
+        answered(history.await).is_some_and(|history| self.next(&history).is_some())
+    }
+
+    /// The newest version of `history`, when the user committed it right
+    /// after the version the write replaces, of its change type and with its
+    /// reason.
+    fn next<'h>(&self, history: &'h RevisionHistory) -> Option<&'h str> {
         // NOTE: RM 1.2.0 common, REVISION_HISTORY.items: in most-recent-last order.
         let mut newest_first = history.items.iter().rev();
         let newest = newest_first.next()?;
         let before = newest_first.next()?;
         // NOTE: RM 1.2.0 common, REVISION_HISTORY_ITEM.audits: the commit audit, then attestations.
-        let (by, change) = match newest.audits.first()? {
-            AuditDetails::AuditDetails(audit) => (&audit.committer, &audit.change_type),
-            AuditDetails::Attestation(audit) => (&audit.committer, &audit.change_type),
+        let (by, change, description) = match newest.audits.first()? {
+            AuditDetails::AuditDetails(audit) => {
+                (&audit.committer, &audit.change_type, &audit.description)
+            }
+            AuditDetails::Attestation(audit) => {
+                (&audit.committer, &audit.change_type, &audit.description)
+            }
         };
         let own = before.version_id.value() == self.replaces
-            && self.by.as_ref().is_some_and(|user| user.is(by));
-        own.then(|| {
-            (
-                newest.version_id.value(),
-                change.defining_code.code_string.as_str(),
-            )
-        })
+            && self.by.as_ref().is_some_and(|user| user.is(by))
+            && change.defining_code.code_string == self.change.code()
+            && self
+                .reason
+                .is_none_or(|reason| description.as_deref().map(text_of) == Some(reason));
+        own.then(|| newest.version_id.value())
     }
 }
 

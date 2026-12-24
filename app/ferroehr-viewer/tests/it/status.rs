@@ -39,7 +39,7 @@ async fn serve_status(viewer: &Viewer) {
 async fn serve_status_in(viewer: &Viewer, state: VersionLifecycleState) {
     let version =
         format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/versioned_ehr_status/version/{VERSION}");
-    viewer.serve_state(&version, state).await;
+    viewer.serve_version(&version, state, &stored()).await;
     viewer.serve_record().await.expect("the record's reads");
     for (at, name) in [
         (status_path(), "ehr-status.json"),

@@ -88,6 +88,8 @@ mod log;
 #[cfg(test)]
 mod lost_answer;
 #[cfg(test)]
+mod lost_answer_pages;
+#[cfg(test)]
 mod marks;
 #[cfg(test)]
 mod membership;

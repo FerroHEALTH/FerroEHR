@@ -465,7 +465,7 @@ punctuation, and no double quote. When a newer version was saved since
 the form opened, the form keeps your input and says so; any other refusal
 shows the CDR's status. When the CDR committed your save and only its answer was
 lost, the viewer sends it again, finds your own version in the revision
-history, compares it with what you sent and says that it is saved. The status,
+history, compares its content, change type and reason with what you sent, and says that it is saved. The status,
 the directory, the access settings, a party and a care relationship do the
 same.
 

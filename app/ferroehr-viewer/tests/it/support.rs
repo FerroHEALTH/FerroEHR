@@ -29,7 +29,9 @@ use serde::Serialize;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
 use url::Url;
-use wiremock::matchers::{body_partial_json, header, method, path, path_regex};
+use wiremock::matchers::{
+    body_partial_json, body_string_contains, header, method, path, path_regex,
+};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::provider::Provider;
@@ -457,6 +459,45 @@ impl Viewer {
         Mock::given(method("GET"))
             .and(path(at))
             .respond_with(ResponseTemplate::new(200).set_body_raw(version, "application/json"))
+            .mount(&self.cdr)
+            .await;
+    }
+
+    /// Mounts the answer to the query for the state of the version `uid`, which
+    /// is in `state` (QUERY AQL 1.1).
+    pub(crate) async fn serve_queried_state(&self, uid: &str, state: VersionLifecycleState) {
+        let set = format!(r#"{{"q":"","rows":[["{uid}","{}"]]}}"#, state.code());
+        Mock::given(method("POST"))
+            .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+            .and(body_string_contains("v/lifecycle_state"))
+            .and(body_string_contains(uid))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(set, "application/json"))
+            .with_priority(1)
+            .mount(&self.cdr)
+            .await;
+    }
+
+    /// Mounts the version at `at` as an `ORIGINAL_VERSION` of `data` in the
+    /// lifecycle state `state`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the version is built from a canonical JSON fixture, whatever class it holds"
+    )]
+    pub(crate) async fn serve_version(
+        &self,
+        at: &str,
+        state: VersionLifecycleState,
+        data: &impl Serialize,
+    ) {
+        let version = fixture("party-version.json").expect("a fixture");
+        let mut version: serde_json::Value = serde_json::from_str(&version).expect("a version");
+        version["uid"]["value"] = at.rsplit('/').next().unwrap_or_default().into();
+        version["lifecycle_state"]["value"] = state.rubric().into();
+        version["lifecycle_state"]["defining_code"]["code_string"] = state.code().into();
+        version["data"] = serde_json::to_value(data).expect("the content as JSON");
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(version))
             .mount(&self.cdr)
             .await;
     }
