@@ -17,7 +17,9 @@ pub mod roles;
 
 use crate::api::operation::{Operation, operation};
 use crate::extensions::access::authz::classify::OperationClass;
-use crate::extensions::access::authz::roles::{RbacDecision, authorize, authorize_readonly};
+use crate::extensions::access::authz::roles::{
+    RbacDecision, admits, authorize, authorize_readonly,
+};
 use ferroehr::config::authz::{AuthzConfig, EhrAccessDefault, RbacConfig};
 
 use std::collections::HashMap;
@@ -106,6 +108,7 @@ pub(crate) struct RbacGate {
 ///
 /// Matched by method and path suffix, so the base path is irrelevant:
 ///
+/// - `POST /ehr/{ehr_id}/ehr_access/coverage`: a count of what data scopes cover.
 /// - `POST /message/export`: a query by an `EXTRACT_SPEC` (RM `ehr_extract`).
 /// - `POST /message/import-check`: the dry run of an import, which commits nothing.
 /// - `POST /admin/integrity/verify`: the storage-parity sweep.
@@ -116,6 +119,7 @@ pub(crate) struct RbacGate {
 ///
 /// No openEHR spec governs role semantics: our own design.
 const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
+    ("POST", "/ehr_access/coverage"),
     ("POST", "/message/export"),
     ("POST", "/message/import-check"),
     ("POST", "/admin/integrity/verify"),
@@ -130,9 +134,11 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
 /// principal included, because they disclose no personal data.
 ///
 /// The accepted purposes of use are what a caller must declare to reach any
-/// record (#6105). Our own design: no openEHR spec governs role semantics.
+/// record (#6105), and the categories of data in force are what a person names
+/// to restrict their own (#8158). Our own design: no openEHR spec governs role semantics.
 /// Matched by method + path SUFFIX so the configured base path is irrelevant.
-const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] = &[("GET", "/access/purposes")];
+const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] =
+    &[("GET", "/access/categories"), ("GET", "/access/purposes")];
 
 /// Extension routes that are [`OperationClass::Admin`] despite not sitting under
 /// `/admin/` — the destructive half of the shared-definition surface.
@@ -250,6 +256,11 @@ impl RbacGate {
         }
     }
 
+    /// Whether the caller's roles admit an operation of `class`.
+    pub(crate) fn admits(&self, class: OperationClass, principal_roles: &[String]) -> bool {
+        admits(class, principal_roles, &self.rules)
+    }
+
     /// Apply the RBAC decision for a class + the caller's roles.
     pub(crate) fn decide(&self, class: OperationClass, principal_roles: &[String]) -> RbacDecision {
         authorize(class, principal_roles, &self.rules)
@@ -269,6 +280,7 @@ impl RbacGate {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::extensions::access::authz::roles::Denial;
 
     const BASE: &str = "/ferroehr/rest/openehr/v1";
 
@@ -368,7 +380,10 @@ mod tests {
         let g = gate();
         assert_eq!(
             g.decide(OperationClass::Admin, &["USER".to_owned()]),
-            RbacDecision::Deny("operation requires the 'ADMIN' role".to_owned())
+            RbacDecision::Deny(Denial {
+                reason: "operation requires the 'ADMIN' role".to_owned(),
+                required_role: Some("ADMIN".to_owned()),
+            })
         );
         assert_eq!(
             g.decide(OperationClass::Clinical, &["USER".to_owned()]),

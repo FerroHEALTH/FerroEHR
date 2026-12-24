@@ -14,13 +14,14 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use ferroehr::config::authz::RbacConfig;
 use ferroehr::config::management::AccessLevel;
+use ferroehr::party_binding::grants::live::LiveGrants;
 use http::{StatusCode, header};
 use openehr_its::rest::runtime::ApiError;
 
 use crate::extensions::access::authn::refusal::refusal_of;
 use crate::extensions::access::authn::{AuthError, Authenticator};
 use crate::extensions::access::authz::classify::OperationClass;
-use crate::extensions::access::authz::roles::RbacDecision;
+use crate::extensions::access::authz::roles::{Denial, RbacDecision};
 use crate::overview::error::RestError;
 
 /// The per-endpoint access guard: the shared authenticator plus the required
@@ -30,6 +31,8 @@ pub(crate) struct AccessGuard {
     pub(crate) authenticator: Arc<Authenticator>,
     pub(crate) rbac: RbacConfig,
     pub(crate) level: AccessLevel,
+    /// The policy grants, which name the roles of a refused caller.
+    pub(crate) grants: Arc<LiveGrants>,
 }
 
 /// The access-level middleware: enforce the guard's level, then run the route
@@ -87,14 +90,20 @@ impl AccessGuard {
                     Err(_) => return Err(Box::new(unauthorized(&self.authenticator))),
                 };
                 if self.level == AccessLevel::AdminOnly
-                    && let RbacDecision::Deny(reason) =
+                    && let RbacDecision::Deny(denial) =
                         crate::extensions::access::authz::roles::authorize(
                             OperationClass::Admin,
                             &authenticated.principal.roles,
                             &self.rbac,
                         )
                 {
-                    return Err(Box::new(forbidden(&reason)));
+                    // NOTE: our own design (#8124), no grant gives a privileged role, so the decision
+                    // needs none; the refusal names what the caller holds, granted roles included.
+                    let held = self
+                        .authenticator
+                        .roles_held(&self.grants, &authenticated.principal)
+                        .await;
+                    return Err(Box::new(forbidden(denial, held.as_deref())));
                 }
                 Ok(Some(authenticated.principal))
             }
@@ -113,9 +122,16 @@ fn unauthorized(authenticator: &Authenticator) -> Response {
     resp
 }
 
-fn forbidden(reason: &str) -> Response {
-    RestError::from(ApiError::Forbidden(format!(
-        "management endpoint: {reason}"
-    )))
+/// The `403` of `denial` for a caller holding `roles`, which names no role
+/// when they could not be read.
+fn forbidden(denial: Denial, roles: Option<&[String]>) -> Response {
+    let denial = Denial {
+        reason: format!("management endpoint: {}", denial.reason),
+        ..denial
+    };
+    match roles {
+        Some(roles) => denial.into_error(roles),
+        None => RestError::from(ApiError::Forbidden(denial.reason)),
+    }
     .into_response()
 }

@@ -322,14 +322,7 @@ impl RequestAccess {
         settings: Option<&EhrAccessSettings>,
         care: &Cared,
     ) -> Verdict {
-        let labels = match settings {
-            Some(EhrAccessSettings::Directives(settings)) => {
-                settings.labels.as_deref().unwrap_or_default()
-            }
-            _ => &[],
-        };
-        let scopes = Scopes::new(self.categories.clone(), labels, self.classifications())
-            .marked(settings.map_or(Confidentiality::Normal, EhrAccessSettings::marking));
+        let scopes = Scopes::of_settings(self.categories.clone(), settings, self.classifications());
         self.decide(settings, care, held, &scopes)
     }
 
