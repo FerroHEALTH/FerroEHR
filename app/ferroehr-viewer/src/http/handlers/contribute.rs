@@ -155,10 +155,10 @@ async fn draft(
     }
     if query.status {
         let status = cdr.ehr_status(credential, ehr_id).await;
-        let states = status_states(cdr, credential, ehr_id, status.as_ref().ok()).await;
+        let lifecycle = status_states(cdr, credential, ehr_id, status.as_ref().ok()).await;
         return Ok(Some(Draft::Status {
             status: Part::of("EHR status", status, |status| Status::from(&status)),
-            states,
+            states: lifecycle,
         }));
     }
     Ok(None)

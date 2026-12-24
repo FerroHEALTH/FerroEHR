@@ -219,7 +219,7 @@ impl Cdr {
 #[cfg(test)]
 mod tests {
     use openehr_term::codes::VersionLifecycleState::{
-        Abandoned, Complete, Deleted, Inactive, Incomplete,
+        self, Abandoned, Complete, Deleted, Inactive, Incomplete,
     };
 
     use super::{chosen_or_kept, states_after, version_header};
@@ -255,7 +255,8 @@ mod tests {
 
     #[test]
     fn a_deleted_version_has_no_next_one_to_edit() {
-        assert!(states_after(Deleted).is_empty());
+        let none: &[VersionLifecycleState] = &[];
+        assert_eq!(states_after(Deleted), none);
     }
 
     #[test]

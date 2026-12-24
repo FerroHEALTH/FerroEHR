@@ -114,14 +114,14 @@ pub async fn show(
         cdr.ehr(&credential, ehr_id),
     );
     let record = header(head)?;
-    let states = status_states(&cdr, &credential, ehr_id, status.as_ref().ok()).await;
+    let lifecycle = status_states(&cdr, &credential, ehr_id, status.as_ref().ok()).await;
     Ok(inertia::render(
         "Record/Status",
         props! {
             ehrId => ehr_id,
             record => record,
             status => Part::of("EHR status", status, |status| Status::from(&status)),
-            states => states,
+            states => lifecycle,
             ehr => Part::of("EHR", ehr, |ehr| EhrFacts::from(&ehr)),
             revisions => Part::of("EHR status history", history, |history| revisions(&history)),
             now => jiff::Timestamp::now().to_string(),

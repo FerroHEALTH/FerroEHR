@@ -54,6 +54,8 @@ struct Caller {
 }
 
 fn run(parts: &RequestParts) -> Response {
-    let party = ferroehr::versioning::committer::known_caller();
-    negotiate::body::respond(&parts.headers, StatusCode::OK, &Caller { party })
+    let caller = Caller {
+        party: ferroehr::versioning::committer::known_caller(),
+    };
+    negotiate::body::respond(&parts.headers, StatusCode::OK, &caller)
 }

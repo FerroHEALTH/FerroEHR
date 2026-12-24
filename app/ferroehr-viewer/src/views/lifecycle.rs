@@ -21,7 +21,7 @@ pub struct States {
 
 impl From<Option<VersionLifecycleState>> for States {
     fn from(state: Option<VersionLifecycleState>) -> Self {
-        let next = state.map(states_after).unwrap_or_default();
+        let next = state.map_or_default(states_after);
         Self {
             lifecycle: state.map(VersionLifecycleState::code),
             next_states: next.iter().map(|state| state.code()).collect(),

@@ -15,6 +15,11 @@
 //! with `If-Match` the version it replaces, from a body in canonical JSON:
 //! FLAT carries less than a composition holds (`crate::views::edited`).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a `|raw` value of a FLAT document is canonical JSON of any RM class (#1694)"
+)]
+
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -37,10 +42,6 @@ use crate::cdr::{Cdr, CdrError, Credential};
 /// One value of a FLAT document: a JSON string, number or boolean
 /// (Simplified Formats `master04`, "FLAT format"), or canonical JSON under a
 /// `|raw` key ("Raw canonical JSON").
-#[expect(
-    clippy::disallowed_types,
-    reason = "a `|raw` value is canonical JSON of any RM class"
-)]
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum FlatValue {

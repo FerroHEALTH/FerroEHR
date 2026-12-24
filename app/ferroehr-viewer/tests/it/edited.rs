@@ -528,11 +528,10 @@ fn a_small_number_is_shown_whole_and_stays_with_its_precision() -> Result<()> {
 }
 
 /// Puts beside every value of `tree` what the form does not draw: another
-/// participation of each entry, a renamed element with a link and a feeder audit, and of its value a mapping, a
+/// participation of each entry, a link and a feeder audit of each element, and of its value a mapping, a
 /// hyperlink, a status and the ranges and statuses its class has.
 fn with_hidden_parts(tree: &mut Value) {
     if tree.get("_type").and_then(Value::as_str) == Some("ELEMENT") {
-        tree["name"] = json!({"_type": "DV_TEXT", "value": "A name of its own"});
         tree["links"] = json!([{
             "_type": "LINK",
             "meaning": {"_type": "DV_TEXT", "value": "follows"},
@@ -569,6 +568,19 @@ fn with_hidden_parts(tree: &mut Value) {
     match tree {
         Value::Object(members) => members.values_mut().for_each(with_hidden_parts),
         Value::Array(entries) => entries.iter_mut().for_each(with_hidden_parts),
+        _ => {}
+    }
+}
+
+/// Renames every element of `tree`. It is for a template that tells no two
+/// elements apart by their name alone: a renamed one of those is any of them.
+fn with_other_names(tree: &mut Value) {
+    if tree.get("_type").and_then(Value::as_str) == Some("ELEMENT") {
+        tree["name"] = json!({"_type": "DV_TEXT", "value": "A name of its own"});
+    }
+    match tree {
+        Value::Object(members) => members.values_mut().for_each(with_other_names),
+        Value::Array(entries) => entries.iter_mut().for_each(with_other_names),
         _ => {}
     }
 }
@@ -632,6 +644,7 @@ fn each_data_type_keeps_the_parts_the_form_does_not_draw() -> Result<()> {
         };
         let mut stored = to_canonical_value(&composition(&example)?);
         with_hidden_parts(&mut stored);
+        with_other_names(&mut stored);
         let stored = to_canonical_value(&composition(&stored)?);
         hold(&name, &stored, &wt, Scope::Every)?;
         let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
@@ -752,21 +765,78 @@ fn with_surroundings(tree: &mut Value) {
     }
 }
 
-/// An entry about a foetus stays about the foetus, and where and by whom it was
-/// recorded stays, whatever field beside them changes.
-#[test]
-fn what_stands_around_the_fields_stays() -> Result<()> {
-    for path in corpus("ckm", ".opt")? {
-        let name = path.to_string_lossy().into_owned();
-        let wt = web_template(&path)?;
-        let example = example_composition(&wt, DetailLevel::Complete)?;
-        let mut stored = to_canonical_value(&composition(&example)?);
-        with_surroundings(&mut stored);
-        with_hidden_parts(&mut stored);
-        let stored = to_canonical_value(&composition(&stored)?);
-        hold(&name, &stored, &wt, Scope::OnePerType)?;
-    }
-    Ok(())
+/// Holds a composition of the CKM template `file`, with surroundings and hidden
+/// parts in every entry, to one field of each data type: an entry about a foetus
+/// stays about the foetus, and where and by whom it was recorded stays.
+fn keeps_surroundings(file: &str) -> Result<()> {
+    let path = corpus("ckm", file)?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let example = to_canonical_value(&composition(&example_composition(
+        &wt,
+        DetailLevel::Complete,
+    )?)?);
+    let with = |changes: &[fn(&mut Value)]| -> Result<Value> {
+        let mut stored = example.clone();
+        for change in changes {
+            change(&mut stored);
+        }
+        Ok(to_canonical_value(&composition(&stored)?))
+    };
+    let stored = with(&[with_surroundings, with_hidden_parts])?;
+    hold(file, &stored, &wt, Scope::OnePerType).with_context(|| {
+        let opens = |change: fn(&mut Value)| {
+            let changed = with(&[change]).and_then(|stored| composition(&stored));
+            changed.is_ok_and(|changed| {
+                EditedComposition::open(&changed, &wt, NOW, Locale::En).is_ok()
+            })
+        };
+        format!(
+            "it opens with the surroundings alone: {}, with the hidden parts alone: {}",
+            opens(with_surroundings),
+            opens(with_hidden_parts)
+        )
+    })
+}
+
+/// A case for each CKM template, so they run side by side and each names itself.
+macro_rules! surroundings_stay {
+    ($($case:ident => $file:literal),+ $(,)?) => {
+        $(
+            #[test]
+            fn $case() -> Result<()> {
+                keeps_surroundings($file)
+            }
+        )+
+
+        #[test]
+        fn every_ckm_template_has_a_case_for_its_surroundings() -> Result<()> {
+            let named = [$($file),+];
+            for path in corpus("ckm", ".opt")? {
+                let path = path.to_string_lossy();
+                ensure!(named.iter().any(|file| path.ends_with(file)), "{path} has no case");
+            }
+            Ok(())
+        }
+    };
+}
+
+surroundings_stay! {
+    surroundings_stay_in_a_breast_cancer_report => "/bc-breast-cancer-report.opt",
+    surroundings_stay_in_a_ccta_report => "/ccta-report.opt",
+    surroundings_stay_in_a_congenital_syphilis_case => "/congenital-syphilis-case-investigation.opt",
+    surroundings_stay_in_a_covid19_report => "/covid19-infection-report.opt",
+    surroundings_stay_in_a_diphtheria_case => "/diphtheria-case-investigation.opt",
+    surroundings_stay_in_an_eprescription => "/eprescription-fhir.opt",
+    surroundings_stay_in_an_ereferral => "/ereferral.opt",
+    surroundings_stay_in_a_lab_result => "/generic-lab-test-result.opt",
+    surroundings_stay_in_a_gp_data_set => "/gp-data-set.opt",
+    surroundings_stay_in_a_patient_summary => "/international-patient-summary.opt",
+    surroundings_stay_in_a_medicines_list => "/medicines-list.opt",
+    surroundings_stay_in_a_poisoning_case => "/poisoning-case-investigation.opt",
+    surroundings_stay_in_a_problem_list => "/problem-list.opt",
+    surroundings_stay_in_a_sars_notification => "/sars-event-notification.opt",
+    surroundings_stay_in_a_treat_registry_report => "/treat-registry-report.opt",
+    surroundings_stay_in_vital_signs => "/vital-signs.opt",
 }
 
 /// RM 1.2.0 common, "Incomplete Content": a draft may lack what the template
@@ -984,6 +1054,39 @@ fn a_changed_number_does_not_keep_the_old_precision() -> Result<()> {
     assert_eq!(precision_of("5.25", Some(1), None)?, Some(json!(2)));
     assert_eq!(precision_of("5", Some(1), None)?, Some(Value::Null));
     assert_eq!(precision_of("5.0", Some(1), None)?, Some(json!(1)));
+    Ok(())
+}
+
+/// RM 1.2.0 `DV_PROPORTION.precision` is of the numerator and the denominator
+/// both, so 12.5 to 400 states none: `400.0` would be a measurement nobody made.
+#[test]
+fn a_proportion_states_a_precision_both_its_numbers_have() -> Result<()> {
+    let path = corpus("", "/proportion_ratio_range.opt")?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let form = Form::of(&wt);
+    let field = form
+        .groups
+        .iter()
+        .flat_map(|group| &group.fields)
+        .find(|field| field.rm_type == "DV_PROPORTION")
+        .context("the proportion")?;
+    for (numerator, denominator, precision) in [
+        ("12.5", "400", None),
+        ("12.5", "400.0", Some(FlatValue::Integer(1))),
+        ("12", "400", None),
+    ] {
+        let values = [
+            ("numerator", numerator),
+            ("denominator", denominator),
+            ("type", "0"),
+        ]
+        .map(|(part, text)| (format!("{}|{part}", field.key), Some(text.to_owned())));
+        let document = form
+            .document(&Values::from(values), new_context(), Locale::En)
+            .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+        let stated = document.get(&format!("{}|precision", field.key));
+        assert_eq!(stated, precision.as_ref(), "{numerator} to {denominator}");
+    }
     Ok(())
 }
 
@@ -1281,6 +1384,7 @@ fn an_entry_stays_when_its_only_value_is_cleared() -> Result<()> {
     )?)?;
     let mut stored = version.get("data").context("a composition")?.clone();
     with_hidden_parts(&mut stored);
+    with_other_names(&mut stored);
     let stored = to_canonical_value(&composition(&stored)?);
     let path = corpus("ckm", "/vital-signs.opt")?;
     let wt = web_template(path.first().context("the template")?)?;

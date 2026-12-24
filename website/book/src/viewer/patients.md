@@ -430,7 +430,9 @@ fields you change put into it:
   and shows as `5.0` again. A whole number states none, unless the template takes
   whole numbers alone. More decimals than the template takes are refused. With
   fewer than it expects the form says so and stores no precision, and it never adds
-  a zero. A new composition and a contribution do the same.
+  a zero. A proportion states a precision when both its numbers have the same
+  decimals; the 100 of a percentage does not count. A new composition and a
+  contribution do the same.
 - A value the form cannot carry is shown without a control, with the reason.
   That holds for multimedia, an interval, a duration with a fraction or below
   zero, a value outside the template's list, and an ordinal or a scale whose

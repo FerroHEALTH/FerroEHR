@@ -66,6 +66,27 @@ describe('the decimals of a typed number', () => {
     });
 });
 
+describe('the precision of a proportion', () => {
+    const share: FormField = {
+        key: 'p',
+        label: 'Share',
+        required: false,
+        rmType: 'DV_PROPORTION',
+        inputs: [input('p|numerator', 'numerator'), input('p|denominator', 'denominator'), input('p|type', 'type')],
+    };
+    const stated = (numerator: string, denominator: string, type: string) =>
+        statedPrecision(share, { 'p|numerator': numerator, 'p|denominator': denominator, 'p|type': type }, '.');
+
+    it('is the one both its numbers have', () => {
+        expect(stated('12.5', '400', '0')).toBeNull();
+        expect(stated('12.5', '400.0', '0')).toBe(1);
+    });
+
+    it('is the numerator alone in a percentage', () => {
+        expect(stated('7.50', '100', '2')).toBe(2);
+    });
+});
+
 describe('the values of a form', () => {
     it('post what was stored when nobody touched them', () => {
         expect(postedValues(form(weight), startingValues(form(weight), stored))).toEqual(stored);

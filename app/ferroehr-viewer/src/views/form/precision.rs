@@ -9,8 +9,12 @@
 //! precision, unless the template takes whole numbers alone. More decimals
 //! than the template takes are refused. Fewer than it asks write no
 //! precision, since zeros nobody typed would state a measurement nobody made;
-//! an absent one violates no constraint (RM 0..1). No specification says what
-//! a constraint on the precision asks of a typed text: our own design.
+//! an absent one violates no constraint (RM 0..1). A proportion has one
+//! precision for its two numbers, so it states one where both have the same
+//! decimals; the denominator of a percentage and of a unitary proportion is
+//! fixed and states nothing (RM `DV_PROPORTION`, `Percent_validity` and
+//! `Unitary_validity`). No specification says what a constraint on the
+//! precision asks of a typed text: our own design.
 
 use std::collections::BTreeMap;
 
@@ -73,18 +77,26 @@ fn padded(number: &str, precision: i64) -> String {
     format!("{number}{mark}{}", "0".repeat(zeros))
 }
 
-/// Whether `input` takes a number whose decimals the value's precision counts.
-fn is_stated(input: &Input) -> bool {
-    matches!(
-        input.suffix.as_deref(),
-        Some("magnitude" | "numerator" | "denominator")
-    )
+/// Whether `input` takes a number whose decimals the value's precision counts,
+/// in a value whose `|type` is `kind`: 1 is a unitary proportion and 2 a
+/// percentage (RM `PROPORTION_KIND`).
+fn is_stated(input: &Input, kind: Option<&str>) -> bool {
+    match input.suffix.as_deref() {
+        Some("magnitude" | "numerator") => true,
+        Some("denominator") => !matches!(kind, Some("1" | "2")),
+        _ => false,
+    }
 }
 
 impl Field {
     /// Whether the value has a `precision`.
     fn has_precision(&self) -> bool {
         matches!(self.rm_type.as_str(), "DV_QUANTITY" | "DV_PROPORTION")
+    }
+
+    /// The key of the kind of a proportion.
+    fn kind_key(&self) -> String {
+        format!("{}|type", self.key)
     }
 
     /// The key its precision is written under (Simplified Formats `master05`).
@@ -101,8 +113,11 @@ impl Field {
         document: &FlatDocument,
     ) -> String {
         let text = text_of(value);
+        let kind = document.get(&self.kind_key()).map(text_of);
         match document.get(&self.precision_key()) {
-            Some(FlatValue::Integer(precision)) if self.has_precision() && is_stated(input) => {
+            Some(FlatValue::Integer(precision))
+                if self.has_precision() && is_stated(input, kind.as_deref()) =>
+            {
                 padded(&text, *precision)
             }
             _ => text,
@@ -119,12 +134,17 @@ impl Field {
         &self,
         values: &BTreeMap<String, Option<String>>,
     ) -> Result<Option<i64>, Unwritten> {
-        let numbers = self.inputs.iter().filter(|input| is_stated(input));
-        let widest = numbers
+        if !self.has_precision() {
+            return Ok(None);
+        }
+        let kind = given(values.get(&self.kind_key()));
+        let numbers: Vec<(&Input, i64)> = self
+            .inputs
+            .iter()
+            .filter(|input| is_stated(input, kind))
             .filter_map(|input| Some((input, decimals(given(values.get(&input.key))?))))
-            .max_by_key(|(_, decimals)| *decimals)
-            .filter(|_| self.has_precision());
-        let Some((input, stated)) = widest else {
+            .collect();
+        let Some((input, stated)) = numbers.iter().copied().max_by_key(|(_, typed)| *typed) else {
             return Ok(None);
         };
         let taken = self.taken_decimals(values);
@@ -136,6 +156,9 @@ impl Field {
                 key: input.key.clone(),
                 refusal: Refusal::Precision,
             });
+        }
+        if numbers.iter().any(|(_, typed)| *typed != stated) {
+            return Ok(None);
         }
         let is_whole = taken.is_some_and(|taken| taken.max == Some(0));
         let is_short = taken

@@ -115,7 +115,7 @@ pub async fn new(
         .template
         .map(|template| template.trim().to_owned())
         .filter(|template| !template.is_empty());
-    let (head, caller, templates, form) = futures::join!(
+    let (found, caller, templates, form) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.caller(&credential),
         cdr.templates(&credential, Adl::Adl14),
@@ -126,7 +126,7 @@ pub async fn new(
             }
         },
     );
-    let record = header(head)?;
+    let record = header(found)?;
     Ok(inertia::render(
         "Record/NewComposition",
         props! {
