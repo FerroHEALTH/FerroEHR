@@ -155,7 +155,7 @@ pub async fn ehr_ids_after(
     )
     .bind(after)
     .bind(limit)
-    .fetch_all(&mut *conn)
+    .fetch_all(&mut *acquire(pool).await?)
     .await?)
 }
 
@@ -420,7 +420,7 @@ pub async fn notices(
          WHERE v.ehr_id = $1 ORDER BY n.vo_id, n.sys_version",
     )
     .bind(ehr_id)
-    .fetch_all(&mut *acquire(pool).await?)
+    .fetch_all(&mut *conn)
     .await?;
     rows.iter()
         .map(|r| {
