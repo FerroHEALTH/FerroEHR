@@ -29,6 +29,7 @@ import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
+import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { MarkChoice, Part, PatientRow } from '@/types/view';
@@ -289,7 +290,8 @@ export default function RecordLegalMarks({
         if (!isOpen) setOpen({ dialog: 'none' });
     };
     const base = recordHref(ehrId, 'legal-marks');
-    const choice = (item: MarkChoice) => (item.start ? `${item.name} · ${date(item.start)}` : item.name);
+    const { day: startDay } = useRecorded();
+    const choice = (item: MarkChoice) => (item.start ? `${item.name} · ${startDay(item.start)}` : item.name);
     const coverage = (covers: MarkCovers) => (covers.kind === 'whole' ? t.whole : (covers.name ?? t.unnamed));
     const grain = (covers: MarkCovers) => (covers.kind === 'whole' ? '' : covers.voId);
     const restrictionColumns: DataTableColumn<RestrictionRow>[] = [

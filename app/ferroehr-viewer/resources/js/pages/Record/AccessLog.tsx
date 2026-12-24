@@ -3,6 +3,7 @@
 
 import {
     Badge,
+    Button,
     DataTable,
     DataTableFacet,
     KeyText,
@@ -14,8 +15,10 @@ import {
     type PageSize,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
+import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { ExportFailure, useDownload } from '@/components/ExportResult';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -49,6 +52,7 @@ export function logEntryHref(ehrId: string, uid: string): string {
 export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Props>) {
     const t = useViewerMessages().accessLog;
     const words = useLogWords();
+    const { busy, failure, save } = useDownload();
     const { number, moment } = useFormat();
     const locale = useLocale();
     const [actions, setActions] = useState<string[]>([]);
@@ -167,7 +171,22 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <RecordHeader ehrId={ehrId} record={record} active="accessLog" now={now} />
-                <p className="text-muted-foreground max-w-prose text-sm">{t.line}</p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <p className="text-muted-foreground max-w-prose text-sm">{t.line}</p>
+                    {log.state === 'read' ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => save({ action: '/access-log/export', run: { ehrId } })}
+                        >
+                            <DownloadIcon aria-hidden="true" />
+                            {t.export}
+                        </Button>
+                    ) : null}
+                </div>
+                <ExportFailure failure={failure} />
                 {log.state === 'failed' ? (
                     <FailureNote failure={log.failure} />
                 ) : (

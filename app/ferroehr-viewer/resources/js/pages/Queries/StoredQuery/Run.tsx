@@ -22,12 +22,13 @@ import {
 } from '@ferrohealth/ui';
 import { Head, useForm } from '@inertiajs/react';
 import { PlayIcon } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import { AqlText } from '@/components/AqlText';
 import { QueryResult } from '@/components/QueryResult';
 import { StoredQueryHeader, storedCrumbs } from '@/components/StoredQueryHeader';
 import { useViewerMessages } from '@/lang';
+import type { Exported } from '@/lib/export';
 import { fill } from '@/lib/format';
 import { storedHref } from '@/lib/stored';
 import type { FrameProps } from '@/types/global';
@@ -61,11 +62,19 @@ export default function StoredQueryRun({ query, run, picked }: Readonly<Props>) 
         parameters: {},
         page: 0,
     });
+    const [exported, setExported] = useState<Exported | null>(null);
     const errors: Partial<Record<string, string>> = form.errors;
     const shown = reached(versions, form.data.mode, form.data.version) ?? versions[0];
     const send = (page: number) => {
         form.transform((data) => ({ ...data, page }));
-        form.post(storedHref(qualified, 'run'), { preserveState: true, preserveScroll: true });
+        // An export is of what ran, whatever the form holds by then.
+        const { mode, version, parameters } = form.data;
+        form.post(storedHref(qualified, 'run'), {
+            preserveState: true,
+            preserveScroll: true,
+            onSuccess: () =>
+                setExported({ action: storedHref(qualified, 'export'), run: { mode, version, parameters } }),
+        });
     };
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -187,7 +196,7 @@ export default function StoredQueryRun({ query, run, picked }: Readonly<Props>) 
                         </Card>
                     </div>
                 ) : null}
-                <QueryResult run={run} notRun={t.notRun} busy={form.processing} onPage={send} />
+                <QueryResult run={run} notRun={t.notRun} busy={form.processing} exported={exported} onPage={send} />
             </div>
         </>
     );
