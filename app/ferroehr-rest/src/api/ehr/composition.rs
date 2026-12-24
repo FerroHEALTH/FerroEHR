@@ -699,12 +699,12 @@ fn commit_meta(ehr_id: EhrId, uid: String, committed: &Committed) -> ResourceMet
         .with_content(committed.content_ids().into_iter().collect())
 }
 
-/// The typed value of a read COMPOSITION body; the stored text is our own jsonb
+/// The typed value of a read body; the stored text is our own jsonb
 /// rendering, so a body that does not parse is an internal fault.
-fn stored_body(body: ReadBody) -> Result<Value, RestError> {
+pub(super) fn stored_body(body: ReadBody) -> Result<Value, RestError> {
     body.into_value().map_err(|e| {
         RestError::from(crate::overview::error::internal_fault(
-            "re-parse the stored composition body",
+            "re-parse the stored body",
             &e,
         ))
     })

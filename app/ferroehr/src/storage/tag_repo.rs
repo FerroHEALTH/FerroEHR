@@ -190,7 +190,7 @@ async fn write_lock(tx: &mut PgConnection, target_vo_id: VoId) -> Result<(), Sto
 
 /// Replaces the whole tag collection of one target in one scope (`PUT`
 /// semantics; an empty set clears all), and returns the stored collection in
-/// the `list_tags` order.
+/// the `list_tags` order. `tags` holds each identity once.
 ///
 /// A tag whose identity, the (`key`, `target_path`) pair (ITS-REST overview
 /// `Requests_and_responses.md` §item-tag headers), is in both the stored and
@@ -248,25 +248,15 @@ pub async fn replace_tags(
         return Ok(Vec::new());
     }
     // One multi-row insert for the whole set (never a per-tag round trip).
-    // The ITEM_TAG identity within one target is the (key, target_path) PAIR
-    // (ITS-REST overview Requests_and_responses.md §item-tag headers), so the
-    // in-set last-wins dedupe keys on the pair — same-key tags on different
-    // paths coexist. A single INSERT cannot upsert over its own rows ("ON
-    // CONFLICT DO UPDATE command cannot affect row a second time").
-    let mut last_by_identity: indexmap::IndexMap<(&str, Option<&str>), &NewTag<'_>> =
-        indexmap::IndexMap::new();
-    for tag in tags {
-        last_by_identity.insert((tag.key, tag.target_path), tag);
-    }
     let now = jiff::Timestamp::now();
     let (mut types, mut keys, mut values, mut paths, mut created) = (
-        Vec::with_capacity(last_by_identity.len()),
-        Vec::with_capacity(last_by_identity.len()),
-        Vec::with_capacity(last_by_identity.len()),
-        Vec::with_capacity(last_by_identity.len()),
-        Vec::with_capacity(last_by_identity.len()),
+        Vec::with_capacity(tags.len()),
+        Vec::with_capacity(tags.len()),
+        Vec::with_capacity(tags.len()),
+        Vec::with_capacity(tags.len()),
+        Vec::with_capacity(tags.len()),
     );
-    for tag in last_by_identity.values() {
+    for tag in tags {
         types.push(tag.target_type);
         keys.push(tag.key);
         values.push(tag.value);

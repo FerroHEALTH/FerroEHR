@@ -37,6 +37,7 @@ use crate::versioning::audit::{
     AuditInput, change_type, change_type_code, plain_audit, validate_commit_audit,
 };
 use crate::versioning::change::Change;
+use crate::versioning::change::precondition::Expected;
 use crate::versioning::envelope::{Member, MemberData};
 use crate::versioning::lifecycle::{
     lifecycle_rubric, lifecycle_state_code, resolve_lifecycle, state,
@@ -258,7 +259,7 @@ pub(crate) struct PlannedVersion {
     pub(crate) index: usize,
     pub(crate) action: Action,
     /// The parsed `preceding_version_uid` target (modify/delete/attest).
-    pub(crate) target: Option<(VoId, TreeId)>,
+    pub(crate) target: Option<(VoId, Expected)>,
     /// `data` (`null` ≙ absent — the deleted-version shape), with its root
     /// read.
     pub(crate) data: Option<Member>,
@@ -490,7 +491,7 @@ pub(crate) fn plan_version<D: Into<MemberData>>(
     let target = if action == Action::Create {
         None
     } else {
-        Some(parse_preceding(preceding_version_uid.as_ref()).map_err(|e| e.for_member(index))?)
+        Some(parse_preceding(preceding_version_uid).map_err(|e| e.for_member(index))?)
     };
     let audit = AuditInput::from_commit_audit(member_audit, code, contrib_system_id);
     let lifecycle_state = lifecycle_state.defining_code.code_string;
@@ -610,7 +611,7 @@ pub(crate) fn plan_attestation(
         .map(|partial| PendingAttest {
             vo_id,
             kind,
-            expected,
+            expected: expected.clone(),
             system_id: system_id.clone(),
             partial,
         })
@@ -627,10 +628,10 @@ pub(crate) fn plan_attestation(
 /// would leave the EHR violating its own invariant.
 pub(crate) fn delete_change(
     kinds: &std::collections::HashMap<VoId, Kind>,
-    v: &PlannedVersion,
+    v: &mut PlannedVersion,
     party_only: bool,
 ) -> Result<Change, ServiceError> {
-    let Some((vo_id, expected)) = v.target else {
+    let Some((vo_id, expected)) = v.target.take() else {
         return Err(ServiceError::exception(
             "delete plan entry lost its parsed preceding target".to_owned(),
         ));
@@ -648,8 +649,9 @@ pub(crate) fn delete_change(
         vo_id,
         kind,
         expected: Some(expected),
-        signature: v.signature.clone(),
-        other_input_version_uids: v.other_input_version_uids.clone(),
+        signature: v.signature.take(),
+        attestations: std::mem::take(&mut v.attestations),
+        other_input_version_uids: std::mem::take(&mut v.other_input_version_uids),
     })
 }
 
@@ -800,19 +802,19 @@ pub(crate) fn data_kind(rm_type: &str) -> Result<Kind, ServiceError> {
     })
 }
 
-/// Parse a VERSION's `preceding_version_uid` into the object id and the
-/// version it must currently be at, through the strict BASE three-part parse.
+/// Reads a VERSION's `preceding_version_uid` into the object id and the
+/// version it must currently be at, by all three of its parts.
 ///
 /// # Errors
 /// [`ServiceError::Unprocessable`] when absent on a modify/delete/attest item,
 /// or when the value is not a valid `OBJECT_VERSION_ID`.
-fn parse_preceding(preceding: Option<&ObjectVersionId>) -> Result<(VoId, TreeId), ServiceError> {
-    let raw = preceding.map(ObjectVersionId::value).ok_or_else(|| {
+fn parse_preceding(preceding: Option<ObjectVersionId>) -> Result<(VoId, Expected), ServiceError> {
+    let uid = preceding.ok_or_else(|| {
         ServiceError::content_invalid(
             Violation::new("required for modify/delete").with_path("preceding_version_uid"),
         )
     })?;
-    Ok(object_version_id::parse_version_uid(raw)?)
+    Ok(Expected::named(uid)?)
 }
 
 /// Retrieve a CONTRIBUTION by id (scoped to the EHR), with its audit and the

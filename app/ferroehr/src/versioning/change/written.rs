@@ -9,6 +9,7 @@ use crate::error::ServiceError;
 use crate::storage::compact::RootIdentity;
 use crate::storage::render::Decomposed;
 use crate::storage::render::index::Rendered;
+use crate::telemetry::stage::{self, Stage};
 use crate::versioning::body::Body;
 use crate::versioning::restriction;
 
@@ -56,6 +57,7 @@ pub(super) fn nodes(
     let Some(rendered) = rendered.filter(|_| !shares) else {
         return Ok(Decomposed::default());
     };
+    let _stage = stage::enter(Stage::Nodes);
     crate::telemetry::conversion::record("text_to_nodes");
     Ok(crate::storage::render::decomposed(rendered, root)?)
 }

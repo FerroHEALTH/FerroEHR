@@ -708,6 +708,48 @@ async fn the_lists_of_a_record_follow_the_access_decision() {
     assert_eq!(uids, before, "all after a lift");
 }
 
+/// The versions an AQL query names no class for follow the access decision
+/// too: those of a composition the caller may not read are left out, and
+/// neither the row nor a count tells of them.
+#[tokio::test]
+async fn versions_of_no_named_class_follow_the_access_decision() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let kept = commit(&app, &ehr).await;
+    let hidden = commit(&app, &ehr).await;
+    let answered = |aql: &'static str| {
+        let app = app.clone();
+        async move {
+            let (status, body) = send(
+                &app,
+                "POST",
+                &format!("{BASE}/query/aql"),
+                "clinician",
+                None,
+                Some(("application/json", json!({ "q": aql }).to_string())),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{aql}: {body}");
+            let result: Value = serde_json::from_str(&body).expect("RESULT_SET JSON");
+            result["rows"].as_array().expect("rows").clone()
+        }
+    };
+    let versions = "SELECT v/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]";
+    let count = "SELECT COUNT(*) FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]";
+    let of = |rows: &[Value], vo: &str| {
+        rows.iter()
+            .filter(|row| row[0].as_str().is_some_and(|uid| uid.starts_with(vo)))
+            .count()
+    };
+    let before = answered(versions).await;
+    assert_eq!((of(&before, &kept), of(&before, &hidden)), (1, 1), "before");
+
+    mark(&app, &ehr, Some(&hidden), false).await;
+    let after = answered(versions).await;
+    assert_eq!((of(&after, &kept), of(&after, &hidden)), (1, 0), "after");
+    assert_eq!(answered(count).await, [json!([after.len()])], "the count");
+}
+
 /// The answer to `method` on the tags of the composition `vo` as the
 /// clinician, a `PUT` naming a state of the list in `If-Match`: the status,
 /// whether it carries an `ETag`, and the kind of the error.

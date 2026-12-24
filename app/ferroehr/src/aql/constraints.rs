@@ -39,7 +39,8 @@ const NO_CATEGORY_TYPES: [(&str, ResourceKind); 3] = [
 #[must_use]
 pub fn positive_constraints(ir: &QueryIr, params: &Params) -> QueryConstraints {
     let mut positive = BTreeSet::new();
-    collect_positive(&ir.contains, &mut positive);
+    let mut lowest = BTreeSet::new();
+    collect_positive(&ir.contains, &ir.sources, &mut positive, &mut lowest);
     let mut walk = Walk {
         params,
         positive: &positive,
@@ -81,6 +82,12 @@ pub fn positive_constraints(ir: &QueryIr, params: &Params) -> QueryConstraints {
                     walk.bound.insert(*id);
                 }
             }
+            // NOTE: QUERY master03 §Containment, a VERSION that contains nothing stands for the
+            // versions of every class, compositions included, and no id binds it.
+            Some(Source::Version(_)) if lowest.contains(id) => {
+                walk.out.reaches_content = true;
+                content.insert(*id);
+            }
             Some(Source::Version(_)) | None => {}
         }
     }
@@ -104,20 +111,30 @@ pub fn positive_constraints(ir: &QueryIr, params: &Params) -> QueryConstraints {
     walk.out
 }
 
-/// Collects the operands reachable through positive containment.
-fn collect_positive(tree: &ContainsTree, out: &mut BTreeSet<usize>) {
+/// Collects into `out` the operands reachable through positive containment,
+/// and into `lowest` each `VERSION` among them that contains nothing.
+fn collect_positive(
+    tree: &ContainsTree,
+    sources: &[Source],
+    out: &mut BTreeSet<usize>,
+    lowest: &mut BTreeSet<usize>,
+) {
     match tree {
         ContainsTree::Operand { source, contained } => {
             out.insert(source.0);
-            if let Some(contained) = contained
-                && contained.link == Link::Contains
-            {
-                collect_positive(&contained.tree, out);
+            match contained {
+                Some(contained) if contained.link == Link::Contains => {
+                    collect_positive(&contained.tree, sources, out, lowest);
+                }
+                None if matches!(sources.get(source.0), Some(Source::Version(_))) => {
+                    lowest.insert(source.0);
+                }
+                Some(_) | None => {}
             }
         }
         ContainsTree::And(a, b) | ContainsTree::Or(a, b) => {
-            collect_positive(a, out);
-            collect_positive(b, out);
+            collect_positive(a, sources, out, lowest);
+            collect_positive(b, sources, out, lowest);
         }
     }
 }
@@ -360,6 +377,22 @@ mod tests {
         let c = constraints("SELECT e/ehr_id/value FROM EHR e", &Params::default());
         assert!(!c.reaches_content);
         assert_eq!(c.resource_kinds, BTreeSet::from([ResourceKind::Ehr]));
+    }
+
+    #[test]
+    fn a_version_with_no_class_below_it_reaches_content_no_id_binds() {
+        let c = constraints(
+            "SELECT v/uid/value FROM EHR e CONTAINS VERSION v",
+            &Params::default(),
+        );
+        assert!(c.reaches_content);
+        assert!(!c.every_root_bound, "the versions are bound to no id");
+        let named = constraints(
+            "SELECT v/uid/value FROM EHR e \
+             CONTAINS VERSION v CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.report.v1]",
+            &Params::default(),
+        );
+        assert!(named.every_root_bound, "the composition alone is content");
     }
 
     #[test]

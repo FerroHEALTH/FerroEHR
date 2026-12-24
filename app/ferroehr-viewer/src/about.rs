@@ -33,12 +33,54 @@ pub struct Component {
     pub version: &'static str,
 }
 
+impl About {
+    /// What `ferroehr-viewer --version` prints: the release, then the commit
+    /// and the date this build names, `unknown` for one it does not.
+    #[must_use]
+    pub fn version_text(&self) -> String {
+        let named = |fact: &'static str| if fact.is_empty() { "unknown" } else { fact };
+        format!(
+            "ferroehr-viewer {}\ncommit: {}\nbuilt: {}",
+            env!("CARGO_PKG_VERSION"),
+            named(self.commit),
+            named(self.built)
+        )
+    }
+}
+
 /// This build, as `build.rs` read it.
 pub const BUILD: About = ABOUT;
 
 #[cfg(test)]
 mod tests {
-    use super::BUILD;
+    use super::{About, BUILD};
+
+    #[test]
+    fn the_version_text_names_the_commit_and_the_date_or_says_unknown() {
+        let named = About {
+            commit: "0f1e2d3",
+            built: "2026-12-23",
+            ..BUILD
+        };
+        assert_eq!(
+            named.version_text(),
+            concat!(
+                "ferroehr-viewer ",
+                env!("CARGO_PKG_VERSION"),
+                "\ncommit: 0f1e2d3\nbuilt: 2026-12-23"
+            )
+        );
+        let unnamed = About {
+            commit: "",
+            built: "",
+            ..BUILD
+        };
+        assert!(
+            unnamed
+                .version_text()
+                .ends_with("commit: unknown\nbuilt: unknown")
+        );
+    }
 
     #[test]
     fn the_build_names_the_components_it_is_built_on() {

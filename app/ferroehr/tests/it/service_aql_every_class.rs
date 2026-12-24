@@ -1,0 +1,134 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A `VERSION` with no class below it, executed against a real `PostgreSQL` 19
+//! (shared testkit harness, #8126).
+//!
+//! AQL's grammar leaves the containment of a class expression optional
+//! (QUERY master03 §Containment), so `EHR e CONTAINS VERSION v` answers the
+//! versions of every versioned object the EHR holds.
+
+use serde_json::{Value, json};
+
+use ferroehr::ids::EhrId;
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::ehr::scope::Unscoped;
+use ferroehr::service::query::request::AqlQueryRequest;
+use openehr_base::prelude::ObjectVersionId;
+
+use crate::fixtures::{composition, create_ehr, deleting, uv, vo_of};
+
+/// The rows `aql` answers, over the EHR `ehr` or over every one.
+async fn rows(svc: &FerroEhrService, aql: &str, ehr: Option<EhrId>, params: Value) -> Vec<Value> {
+    let request = AqlQueryRequest {
+        ehr_ids: ehr.into_iter().collect(),
+        parameters: serde_json::from_value(params).expect("query parameters"),
+        ..AqlQueryRequest::default()
+    };
+    svc.execute_aql(aql, None, &request)
+        .await
+        .unwrap_or_else(|e| panic!("query {aql:?}: {e:?}"))
+        .result_set
+        .to_value()
+        .expect("a result set")["rows"]
+        .as_array()
+        .expect("rows array")
+        .clone()
+}
+
+/// The first cell of every row of `aql`, sorted.
+async fn uids(svc: &FerroEhrService, aql: &str, ehr: Option<EhrId>) -> Vec<String> {
+    let mut cells: Vec<String> = rows(svc, aql, ehr, json!({}))
+        .await
+        .iter()
+        .map(|row| row[0].as_str().expect("a version uid").to_owned())
+        .collect();
+    cells.sort();
+    cells
+}
+
+/// The version uids `VERSION v<scope>` answers with each class of versioned
+/// object named below it in turn, sorted.
+async fn by_class(svc: &FerroEhrService, scope: &str, ehr: Option<EhrId>) -> Vec<String> {
+    let mut found = Vec::new();
+    for class in ["COMPOSITION", "EHR_STATUS", "EHR_ACCESS"] {
+        let aql =
+            format!("SELECT v/uid/value FROM EHR e CONTAINS VERSION v{scope} CONTAINS {class} o");
+        found.extend(uids(svc, &aql, ehr).await);
+    }
+    found.sort();
+    found
+}
+
+/// With no class named, the latest version of every object of the EHR is
+/// answered, those the classes answer one by one, over one EHR and over all.
+#[tokio::test]
+async fn a_version_without_a_class_answers_every_class_of_object() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let first = create_ehr(&svc).await;
+    let second = create_ehr(&svc).await;
+    let mut committed = Vec::new();
+    for ehr in [first, second] {
+        let created = svc
+            .create_composition(ehr, uv(&composition("every class"), "249", None))
+            .await
+            .expect("a composition commits");
+        committed.push(created.version_uid());
+    }
+    for ehr in [Some(first), None] {
+        let every = uids(
+            &svc,
+            "SELECT v/uid/value FROM EHR e CONTAINS VERSION v",
+            ehr,
+        )
+        .await;
+        assert!(every.contains(&committed[0]), "{ehr:?}: {every:?}");
+        assert_eq!(every, by_class(&svc, "", ehr).await, "{ehr:?}");
+        let expected = u64::try_from(every.len()).expect("a count");
+        let counted = "SELECT COUNT(*) FROM EHR e CONTAINS VERSION v";
+        assert_eq!(
+            rows(&svc, counted, ehr, json!({})).await,
+            [json!([expected])],
+            "{ehr:?}"
+        );
+    }
+}
+
+/// `ALL_VERSIONS`, a standard predicate and every other `VERSION` path hold
+/// without a class too, and so does the version that deletes an object.
+///
+/// That one has no content, so naming its class leaves it out.
+#[tokio::test]
+async fn the_scopes_hold_and_a_deleting_version_is_answered() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let ehr = create_ehr(&svc).await;
+    let v1 = svc
+        .create_composition(ehr, uv(&composition("deleted later"), "249", None))
+        .await
+        .expect("a composition commits")
+        .version_uid();
+    let current: ObjectVersionId = v1.parse().expect("a version uid");
+    Box::pin(svc.delete_composition(ehr, &current, deleting(Some(current.clone())), &Unscoped))
+        .await
+        .expect("the composition deletes");
+
+    let history = "SELECT v/uid/value, v/lifecycle_state/defining_code/code_string, \
+                          v/commit_audit/change_type/value \
+                   FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+                   ORDER BY v/commit_audit/time_committed/value DESC LIMIT 2";
+    let latest = rows(&svc, history, Some(ehr), json!({})).await;
+    assert_eq!(latest[0][1], "523", "{latest:?}");
+    assert_eq!(latest[0][2], "deleted", "{latest:?}");
+    assert_eq!(latest[1], json!([v1, "532", "creation"]));
+
+    let one = "SELECT v/uid/value FROM EHR e CONTAINS VERSION v[uid/value = $uid]";
+    assert_eq!(
+        rows(&svc, one, Some(ehr), json!({ "uid": v1 })).await,
+        [json!([v1])]
+    );
+    let of_object = "SELECT vo/uid/value, v/uid/value FROM EHR e \
+         CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS] \
+         WHERE vo/uid/value = $vo";
+    let versions = rows(&svc, of_object, Some(ehr), json!({ "vo": vo_of(&v1) })).await;
+    assert_eq!(versions.len(), 2, "both versions: {versions:?}");
+}
