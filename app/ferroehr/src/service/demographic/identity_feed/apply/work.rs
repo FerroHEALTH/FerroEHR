@@ -27,8 +27,8 @@ use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
+use crate::service::demographic::held::Held;
 use crate::service::demographic::types::PartyKind;
-use crate::service::demographic::validate::Container;
 use crate::versioning::Kind;
 use crate::versioning::body::decoded;
 use crate::versioning::change::{Change, WriteEnvelope};
@@ -427,7 +427,7 @@ impl Work<'_> {
     }
 
     /// The versions the apply commits, the `PERSON`s that give something up
-    /// first, each checked as a direct write is.
+    /// first, each checked on what the message changes.
     pub(super) async fn changes(self) -> Result<Vec<Change>, ApplyError> {
         let mut edited: Vec<(Uuid, Person)> = self
             .persons
@@ -439,13 +439,9 @@ impl Work<'_> {
         for (id, person) in edited {
             let incomplete = matches!(person.lifecycle.as_str(), state::INCOMPLETE);
             let body = decoded(Kind::Person, person.body, incomplete)?;
+            let held = Held::new(&person.original, &person.lifecycle);
             self.service
-                .demographic_body_check(
-                    Kind::Person,
-                    &body,
-                    incomplete,
-                    Some(Container::Existing(VoId(id))),
-                )
+                .demographic_change_check(Kind::Person, (VoId(id), &body), held, incomplete)
                 .await?;
             let envelope = WriteEnvelope {
                 lifecycle_state: Some(person.lifecycle),

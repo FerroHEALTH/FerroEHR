@@ -5,6 +5,7 @@
 //! ([`crate::plan::overrides::FIELD_DEFAULTS`]), bound before the struct
 //! literal moves the bound.
 
+use crate::plan::overrides::sender_states;
 use crate::plan::{JsonField, XmlField};
 
 /// The local that holds whether field `name` was read.
@@ -21,7 +22,11 @@ fn locals<'a>(
     let named: Vec<&str> = fields
         .clone()
         .filter_map(|(_, default)| default)
-        .map(|default| default.trim_start_matches('!'))
+        .map(|default| {
+            sender_states(default)
+                .unwrap_or(default)
+                .trim_start_matches('!')
+        })
         .collect();
     let mut out = String::new();
     for (index, (name, _)) in fields.enumerate() {

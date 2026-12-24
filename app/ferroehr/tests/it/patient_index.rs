@@ -105,7 +105,7 @@ async fn pixm_replica(db: &testkit::TestDb, pix: &MockServer) -> FerroEhrService
 
 /// Commits `body` as the next version of the `PERSON` `vo` after `uid`, as an
 /// administrator.
-async fn revise(svc: &FerroEhrService, vo: VoId, uid: &str, body: &Value) {
+pub(crate) async fn revise(svc: &FerroEhrService, vo: VoId, uid: &str, body: &Value) {
     let mut write = WriteRequest::new(crate::typed_body::typed(body));
     write.lifecycle_state = Some("532".to_owned());
     write.preceding = Some(uid.parse().expect("an OBJECT_VERSION_ID"));

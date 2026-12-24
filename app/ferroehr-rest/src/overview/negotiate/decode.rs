@@ -156,6 +156,7 @@ where
     T: FromXml + DeserializeOwned,
 {
     let _stage = super::off_the_pool(Stage::Decode);
+    let _sender = openehr_base::omission::from_sender();
     match content_type_format(headers) {
         Some(WireFormat::CanonicalJson) => {
             let json = std::str::from_utf8(body)
