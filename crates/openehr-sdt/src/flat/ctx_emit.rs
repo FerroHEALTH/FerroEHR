@@ -98,16 +98,6 @@ fn emit_external_ref<'a, I: Instance<'a>>(party: I, out: &mut SimNode) {
     }
 }
 
-/// Removes the composer's keys from `out`, for a composer written on its path.
-pub(crate) fn take_composer_back(out: &mut SimNode) {
-    out.children.retain(|key, _| {
-        !matches!(
-            key.as_str(),
-            "composer_name" | "composer_self" | "composer_id" | "id_namespace" | "id_scheme"
-        )
-    });
-}
-
 fn set_bare(out: &mut SimNode, name: &str, value: Value) {
     out.occurrence_mut(name, None)
         .attrs

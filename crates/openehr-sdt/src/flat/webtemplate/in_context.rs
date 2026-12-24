@@ -24,10 +24,6 @@ fn is_event_family(rm_type: &str) -> bool {
 /// `time`; OBSERVATION `history_origin`; EVENT `time`. An existing
 /// child at the same `aqlPath` wins.
 ///
-/// The statements only a sender can make follow as ordinary children: INSTRUCTION
-/// `narrative`, ACTION `current_state`, INTERVAL_EVENT `width` and
-/// `math_function` ([`offer_child`]).
-///
 /// NOTE: the master04 example is the shape oracle; its unmarked `context`
 /// wrapper is reproduced.
 pub(super) fn synthesize_in_context(node: &mut WebTemplateNode) {
@@ -39,20 +35,13 @@ pub(super) fn synthesize_in_context(node: &mut WebTemplateNode) {
         synth_composition(node);
     } else if is_entry_family(&node.rm_type) {
         match node.rm_type.as_str() {
-            "ACTION" => {
-                synth_action(node);
-                offer_state(node);
-            }
-            "INSTRUCTION" => offer_narrative(node),
+            "ACTION" => synth_action(node),
             "OBSERVATION" => synth_history_origin(node),
             _ => {}
         }
         synth_entry(node);
     } else if is_event_family(&node.rm_type) {
         synth_event(node);
-        if node.rm_type == "INTERVAL_EVENT" {
-            offer_interval(node);
-        }
     }
 }
 
@@ -210,7 +199,8 @@ fn synth_history_origin(node: &mut WebTemplateNode) {
 }
 
 /// The EVENT-level in-context `time`.
-// NOTE: master04 §"Web Template Metadata" renders an EVENT with one inContext child.
+// NOTE: master04 §"Web Template Metadata" renders an EVENT with one inContext
+// child; `width` and the rest stay master05 datum paths.
 fn synth_event(node: &mut WebTemplateNode) {
     let base = node.aql_path.clone();
     ensure_child(
@@ -242,100 +232,6 @@ fn synth_collapsed_event(node: &mut WebTemplateNode) {
             false,
         );
     }
-}
-
-/// The INSTRUCTION's `narrative` (RM `instruction.adoc`, 1..1; master05
-/// §INSTRUCTION, `Required: yes`).
-fn offer_narrative(node: &mut WebTemplateNode) {
-    let path = format!("{}/narrative", node.aql_path);
-    let inputs = vec![WebTemplateInput::new(WebTemplateInputType::Text, None)];
-    offer_child(node, &path, "DV_TEXT", "Narrative", inputs);
-}
-
-/// The `current_state` of the ACTION's ISM transition (RM `ism_transition.adoc`,
-/// 1..1; master05 §ISM_TRANSITION, `Required: yes`), under the transition the
-/// template constrains, or one of its own.
-fn offer_state(node: &mut WebTemplateNode) {
-    let has_transition = node.children.iter().any(|c| c.rm_type == "ISM_TRANSITION");
-    if !has_transition {
-        let path = format!("{}/ism_transition", node.aql_path);
-        offer_child(node, &path, "ISM_TRANSITION", "Ism_transition", vec![]);
-    }
-    for transition in &mut node.children {
-        if transition.rm_type == "ISM_TRANSITION" {
-            let path = format!("{}/current_state", transition.aql_path);
-            let inputs = openehr_coded_inputs("instruction_states", None);
-            offer_child(transition, &path, "DV_CODED_TEXT", "Current_state", inputs);
-        }
-    }
-}
-
-/// The INTERVAL_EVENT's `math_function` and `width` (RM `interval_event.adoc`,
-/// both 1..1; master05 §INTERVAL_EVENT, `Required: yes`).
-fn offer_interval(node: &mut WebTemplateNode) {
-    let base = node.aql_path.clone();
-    // RM `interval_event.adoc`, math_function: "Default value 640|actual|".
-    let functions = openehr_coded_inputs("event_math_function", Some("640"));
-    offer_child(
-        node,
-        &format!("{base}/math_function"),
-        "DV_CODED_TEXT",
-        "Math_function",
-        functions,
-    );
-    offer_child(
-        node,
-        &format!("{base}/width"),
-        "DV_DURATION",
-        "Width",
-        super::inputs::open_duration_inputs(),
-    );
-}
-
-/// The single `code` input over the codes of the openEHR terminology's `group`.
-fn openehr_coded_inputs(group: &str, default: Option<&str>) -> Vec<WebTemplateInput> {
-    let mut input = WebTemplateInput::new(WebTemplateInputType::CodedText, Some("code"));
-    input.list = openehr_term::bundle::openehr()
-        .concepts_in_group(group)
-        .iter()
-        .map(|concept| {
-            let mut value = super::model::WebTemplateCodedValue::new(
-                concept.id.as_str(),
-                Some(concept.rubric.clone()),
-            );
-            value
-                .localized_labels
-                .insert("en".to_owned(), concept.rubric.clone());
-            value
-        })
-        .collect();
-    input.terminology = Some("openehr".to_owned());
-    input.default_value = default.map(serde_json::Value::from);
-    vec![input]
-}
-
-/// Puts a child the RM makes mandatory and only the sender can state before the
-/// others, unless a child already occupies `aql_path`.
-///
-/// NOTE: it is no `inContext` child, because a form has to ask for it: our own design. The
-/// `ctx/` forms of master06 stay a default for it.
-fn offer_child(
-    parent: &mut WebTemplateNode,
-    aql_path: &str,
-    rm_type: &str,
-    name: &str,
-    inputs: Vec<WebTemplateInput>,
-) {
-    if parent.children.iter().any(|c| c.aql_path == aql_path) {
-        return;
-    }
-    let mut child = WebTemplateNode::new(rm_type.to_owned(), aql_path.to_owned());
-    child.min = Some(1);
-    child.max = 1;
-    child.name = Some(name.to_owned());
-    child.localized_name = Some(name.to_owned());
-    child.inputs = inputs;
-    parent.children.insert(0, child);
 }
 
 /// Append an in-context leaf child at `aql_path` (min 1 / max 1, `inContext:

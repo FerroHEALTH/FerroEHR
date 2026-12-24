@@ -824,39 +824,9 @@ fn new_context() -> FlatDocument {
     ])
 }
 
-/// What an entry with a value has to say, by the end of its FLAT key
-/// (Simplified Formats `master05`, `Required: yes`).
-const STATEMENTS: [&str; 3] = ["/narrative", "/ism_transition/current_state", "/width"];
-
-/// `values`, with a text in each statement of the entries and events they
-/// stand in.
-fn with_statements(form: &Form, values: &Values) -> Values {
-    let mut next = values.clone();
-    for field in form.groups.iter().flat_map(|group| &group.fields) {
-        let Some(holder) = STATEMENTS
-            .iter()
-            .find_map(|statement| field.key.strip_suffix(statement))
-        else {
-            continue;
-        };
-        let holds_a_value = values.iter().any(|(key, text)| {
-            text.is_some()
-                && key
-                    .strip_prefix(holder)
-                    .is_some_and(|rest| rest.starts_with('/'))
-        });
-        if holds_a_value && let Some(stated) = filled(field, &next) {
-            next = stated;
-        }
-    }
-    next
-}
-
 /// The composition the posted `values` of the form of `wt` make.
 fn new_composition(values: &Values, wt: &WebTemplate) -> Result<Value> {
-    let form = Form::of(wt);
-    let values = with_statements(&form, values);
-    let document = match form.document(&values, new_context(), Locale::En) {
+    let document = match Form::of(wt).document(values, new_context(), Locale::En) {
         Ok(document) => serde_json::to_value(document)?,
         Err(error) => anyhow::bail!("{error:?}"),
     };
@@ -886,7 +856,6 @@ fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
                     values.insert(input.key.clone(), another(field, input, None));
                 }
             }
-            let values = with_statements(&form, &values);
             let document = match form.document(&values, new_context(), Locale::En) {
                 Ok(document) => document,
                 Err(Unwritten::Value {
@@ -912,61 +881,6 @@ fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
                 field.key
             );
         }
-    }
-    Ok(())
-}
-
-/// The template `name` of the CNF set, the openEHR conformance data.
-fn cnf_template(name: &str) -> Result<WebTemplate> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../../docs/specs/openehr/CNF/tests/platform/robot/_resources/test_data_sets/valid_templates/minimal",
-    );
-    web_template(&folder.join(name))
-}
-
-/// The form of a template with one INSTRUCTION or one ACTION asks for what the
-/// entry has to say, though the template constrains neither, and saves once it
-/// is filled in. Without it the reader names the key the form offers.
-#[test]
-fn a_form_asks_for_what_an_instruction_or_an_action_has_to_say() -> Result<()> {
-    for (template, statement) in [
-        ("minimal_instruction.opt", "/narrative"),
-        ("minimal_action_2.opt", "/ism_transition/current_state"),
-    ] {
-        let wt = cnf_template(template)?;
-        let form = Form::of(&wt);
-        let all: Vec<&Field> = form.groups.iter().flat_map(|group| &group.fields).collect();
-        let asked = all
-            .iter()
-            .find(|field| field.key.ends_with(statement))
-            .with_context(|| format!("{template} asks for no {statement}"))?;
-        assert!(asked.required, "{template} {}", asked.key);
-
-        let other = all
-            .iter()
-            .find(|field| field.key != asked.key && field.locked.is_none())
-            .with_context(|| format!("{template} has another field"))?;
-        let values = text_of_each(other);
-        let stored = composition(&new_composition(&values, &wt)?)?;
-        let missing: Vec<_> = validate_composition_typed(&stored, &wt)
-            .into_iter()
-            .filter(|found| {
-                found.path.contains("narrative") || found.path.contains("current_state")
-            })
-            .collect();
-        assert!(missing.is_empty(), "{template}: {missing:?}");
-
-        let Ok(unsaid) = form.document(&values, new_context(), Locale::En) else {
-            anyhow::bail!("{template}: the other field is written");
-        };
-        let Value::Object(unsaid) = serde_json::to_value(unsaid)? else {
-            anyhow::bail!("a FLAT document is an object");
-        };
-        let refused = match rm_from_flat(&unsaid, &wt, NOW) {
-            Ok(_) => anyhow::bail!("{template} was read without its {statement}"),
-            Err(refused) => refused.to_string(),
-        };
-        assert!(refused.contains(&asked.key), "{template}: {refused}");
     }
     Ok(())
 }
