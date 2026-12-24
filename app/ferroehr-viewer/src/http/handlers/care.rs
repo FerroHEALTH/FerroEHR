@@ -111,7 +111,7 @@ pub async fn index(
     Query(query): Query<CareQuery>,
 ) -> laravel::Result<Response> {
     let (head, status) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.record_apart(&credential, ehr_id),
         cdr.ehr_status(&credential, ehr_id),
     );
     if let Some(page) = turned_from(&cdr, &credential, ehr_id, &status).await? {

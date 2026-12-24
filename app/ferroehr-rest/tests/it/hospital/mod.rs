@@ -32,4 +32,5 @@ mod own_record;
 mod reach;
 pub(crate) mod replicas;
 mod served_parties;
+mod subject;
 pub(crate) mod world;

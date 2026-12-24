@@ -8,16 +8,13 @@
 
 use std::collections::BTreeMap;
 
-use app::cdr::patients::PatientQuery;
 use app::cdr::record::{PROBLEMS, VITALS};
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
-use wiremock::matchers::{
-    body_json, body_partial_json, header, method, path, path_regex, query_param,
-};
+use wiremock::matchers::{body_partial_json, header, method, path, path_regex, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, SUBJECT, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -44,16 +41,13 @@ async fn a_record_is_behind_the_sign_in() {
 async fn the_summary_reads_the_header_and_each_list_of_the_ehr() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/extensions/v1/ehr/{EHR}/subject"
+        )))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-        .and(body_json(PatientQuery {
-            ehr_id: Some(EHR.parse().expect("a uuid")),
-            limit: 1,
-            ..PatientQuery::default()
-        }))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
-            fixture("record.json").expect("a fixture"),
+            fixture("record-subject.json").expect("a fixture"),
             "application/json",
         ))
         .expect(1)
@@ -121,12 +115,10 @@ async fn the_summary_reads_the_header_and_each_list_of_the_ehr() {
 async fn a_record_the_cdr_does_not_hold_is_not_found() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
-        )
+    Mock::given(method("GET"))
+        .and(path_regex(SUBJECT))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
         .mount(&viewer.cdr)
         .await;
     Mock::given(method("POST"))
@@ -277,12 +269,10 @@ async fn a_list_the_cdr_refuses_is_drawn_as_its_failure() {
 async fn a_list_of_an_ehr_the_cdr_does_not_hold_is_not_found() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
-        )
+    Mock::given(method("GET"))
+        .and(path_regex(SUBJECT))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
         .mount(&viewer.cdr)
         .await;
     viewer.serve_record().await.expect("the record's reads");
@@ -429,4 +419,98 @@ async fn a_unit_the_terminology_cannot_answer_keeps_its_code() {
     page.assert_inertia()
         .equals("results.value.0.units", "mg/L")
         .has_count("units", 0);
+}
+
+/// Refuses the patient list, as the CDR does to a user without the ADMIN role.
+async fn refuse_the_list(viewer: &Viewer) {
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// A clinician is no administrator: every page of a record they may read names
+/// its patient, the ones an administrator opens too (#8277).
+#[tokio::test]
+async fn a_clinician_sees_whose_record_is_open() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    refuse_the_list(&viewer).await;
+    viewer.serve_record().await.expect("the record's reads");
+    for page in [
+        "",
+        "/problems",
+        "/results",
+        "/compositions",
+        "/compositions/new",
+        "/contributions",
+        "/directory",
+        "/tags",
+        "/access",
+        "/care",
+        "/status",
+    ] {
+        let answer = viewer
+            .app
+            .get(format!("/patients/{EHR}{page}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        answer.assert_ok();
+        answer
+            .assert_inertia()
+            .equals("record.state", "read")
+            .equals("record.value.name", "Jordan Sample")
+            .equals("record.value.birthDate", "1980-01-01")
+            .equals("record.value.namespace", "example.mrn")
+            .equals("record.value.subjectLast", "4821");
+    }
+}
+
+/// The page draws the words for a subject without a name; the reference its
+/// status holds goes with them.
+#[tokio::test]
+async fn a_subject_without_a_name_keeps_its_reference() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let subject = format!(
+        r#"{{"ehr_id":"{EHR}","is_queryable":true,"is_modifiable":true,
+        "subject_id":"****3368","subject_namespace":"example.pseudonym"}}"#
+    );
+    Mock::given(method("GET"))
+        .and(path_regex(SUBJECT))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(subject, "application/json"))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("record.value.name", Option::<String>::None)
+        .equals("record.value.namespace", "example.pseudonym")
+        .equals("record.value.subjectLast", "3368");
+}
+
+#[tokio::test]
+async fn the_size_of_a_record_is_told_to_an_administrator_alone() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_record().await.expect("the record's reads");
+    let size = || {
+        viewer
+            .app
+            .post(format!("/patients/{EHR}/size"))
+            .cookie(SESSION_COOKIE, &session)
+    };
+    size().await.assert_json_path("compositions", 214);
+    refuse_the_list(&viewer).await;
+    size()
+        .await
+        .assert_json_path("compositions", Option::<u64>::None);
 }

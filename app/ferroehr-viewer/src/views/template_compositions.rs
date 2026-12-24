@@ -12,7 +12,7 @@ use std::fmt;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::cdr::patients::Patient;
+use crate::cdr::record_subject::RecordSubject;
 use crate::cdr::template_compositions::Committed;
 use crate::views::compositions::version_of;
 use crate::views::part::Part;
@@ -79,8 +79,8 @@ impl fmt::Debug for Person {
     }
 }
 
-impl From<Patient> for Person {
-    fn from(patient: Patient) -> Self {
+impl From<RecordSubject> for Person {
+    fn from(patient: RecordSubject) -> Self {
         Self {
             ehr_id: patient.ehr_id,
             name: patient.name,

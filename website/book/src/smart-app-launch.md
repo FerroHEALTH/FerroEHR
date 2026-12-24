@@ -148,7 +148,7 @@ route.
 | Routes | Requirement |
 |---|---|
 | COMPOSITION and versioned-composition operations | `composition-<template>` with the operation's permission, the template read from the body or the stored version |
-| EHR, `EHR_STATUS`, `DIRECTORY`, `CONTRIBUTION`, the item tags, the EHR extract (`/message`) | `composition-` with the operation's permission over every template: they are the EHR's data, and the draft names no family of their own |
+| EHR, `EHR_STATUS`, whom the EHR is about, `DIRECTORY`, `CONTRIBUTION`, the item tags, the EHR extract (`/message`) | `composition-` with the operation's permission over every template: they are the EHR's data, and the draft names no family of their own |
 | operational templates, archetypes and artefacts | `template-<template>` with the operation's permission, the template from the `{template_id}` path parameter |
 | query execution | `aql-<query>` with `s`, the query from the `{qualified_query_name}` path parameter |
 | stored-query definitions | `aql-<query>` with the operation's permission |

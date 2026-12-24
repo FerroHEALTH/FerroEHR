@@ -8,6 +8,7 @@ export const summary = {
     all: 'All {count}',
     allPlain: 'All',
     allLabel: 'All {count} compositions of this record',
+    allOpen: 'All compositions of this record',
     composition: 'Composition',
     composer: 'Composer',
     time: 'Time',

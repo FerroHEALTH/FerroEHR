@@ -45,6 +45,7 @@ type Item = { about: About | null; composition: string | null; title: string | n
 
 /** The summary's lists (`views::record::Summary`). */
 type Summary = {
+    total: Part<number>;
     recent: Part<Recent[]>;
     problems: Part<Problem[]>;
     medication: Part<Order[]>;
@@ -148,6 +149,7 @@ export default function RecordSummary({
     const locale = useLocale();
     const title = record.state === 'read' ? (record.value.name ?? t.unnamedRecord) : t.unnamedRecord;
     const { recent } = summary;
+    const held = summary.total.state === 'read' ? summary.total.value : null;
     const problemRows = summary.problems.state === 'read' ? summary.problems.value : [];
     const orderRows = summary.medication.state === 'read' ? summary.medication.value : [];
     const activeProblems = problemRows.filter(isActiveProblem).length;
@@ -223,17 +225,17 @@ export default function RecordSummary({
                         <Card className="min-w-0">
                             <CardHeader>
                                 <CardTitle>{t.recent}</CardTitle>
-                                {record.state === 'read' ? (
-                                    <CardAction>
-                                        <Link
-                                            href={recordHref(ehrId, 'compositions')}
-                                            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
-                                            aria-label={fill(t.allLabel, { count: number(record.value.compositions) })}
-                                        >
-                                            {fill(t.all, { count: number(record.value.compositions) })}
-                                        </Link>
-                                    </CardAction>
-                                ) : null}
+                                <CardAction>
+                                    <Link
+                                        href={recordHref(ehrId, 'compositions')}
+                                        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                                        aria-label={
+                                            held === null ? t.allOpen : fill(t.allLabel, { count: number(held) })
+                                        }
+                                    >
+                                        {held === null ? t.allPlain : fill(t.all, { count: number(held) })}
+                                    </Link>
+                                </CardAction>
                             </CardHeader>
                             <CardContent>
                                 {recent.state === 'failed' ? (

@@ -14,6 +14,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::cdr::patients::{Patient, PatientList, PatientQuery};
+use crate::cdr::record_subject::RecordSubject;
 use crate::views::part::Part;
 
 /// The page sizes the list offers, the first the default.
@@ -23,6 +24,37 @@ pub const PAGE_SIZES: [u16; 3] = [25, 50, 100];
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
+    /// Whom the record is about.
+    #[serde(flatten)]
+    pub head: Head,
+    /// The compositions the EHR holds.
+    pub compositions: u64,
+    /// The last commit to one of them.
+    pub last_committed: Option<String>,
+}
+
+impl fmt::Debug for Row {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Row")
+            .field("head", &self.head)
+            .finish_non_exhaustive()
+    }
+}
+
+impl From<Patient> for Row {
+    fn from(patient: Patient) -> Self {
+        Self {
+            compositions: patient.compositions,
+            last_committed: patient.last_committed.clone(),
+            head: Head::from(RecordSubject::from(patient)),
+        }
+    }
+}
+
+/// Whom a record is about, as the head of its pages draws it.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Head {
     /// The EHR id.
     pub ehr_id: Uuid,
     /// The subject's name.
@@ -35,39 +67,33 @@ pub struct Row {
     pub subject_last: Option<String>,
     /// The subject's namespace.
     pub namespace: Option<String>,
-    /// The compositions the EHR holds.
-    pub compositions: u64,
-    /// The last commit to one of them.
-    pub last_committed: Option<String>,
     /// The current `EHR_STATUS.is_queryable`.
     pub queryable: bool,
     /// The current `EHR_STATUS.is_modifiable`.
     pub modifiable: bool,
 }
 
-impl fmt::Debug for Row {
+impl fmt::Debug for Head {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Row")
+        f.debug_struct("Head")
             .field("ehr_id", &self.ehr_id)
             .finish_non_exhaustive()
     }
 }
 
-impl From<Patient> for Row {
-    fn from(patient: Patient) -> Self {
+impl From<RecordSubject> for Head {
+    fn from(about: RecordSubject) -> Self {
         Self {
-            ehr_id: patient.ehr_id,
-            name: patient.name,
-            birth_date: patient.birth_date,
-            sex: patient.sex,
-            subject_last: patient
+            ehr_id: about.ehr_id,
+            name: about.name,
+            birth_date: about.birth_date,
+            sex: about.sex,
+            subject_last: about
                 .subject_id
                 .map(|masked| masked.trim_start_matches('*').to_owned()),
-            namespace: patient.subject_namespace,
-            compositions: patient.compositions,
-            last_committed: patient.last_committed,
-            queryable: patient.is_queryable,
-            modifiable: patient.is_modifiable,
+            namespace: about.subject_namespace,
+            queryable: about.is_queryable,
+            modifiable: about.is_modifiable,
         }
     }
 }

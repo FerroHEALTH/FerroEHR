@@ -145,7 +145,7 @@ pub async fn show(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
     let (head, access, history) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.record_apart(&credential, ehr_id),
         cdr.ehr_access(&credential, ehr_id),
         cdr.ehr_access_history(&credential, ehr_id),
     );
@@ -173,7 +173,7 @@ pub async fn edit(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
     let (head, access) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.record_apart(&credential, ehr_id),
         cdr.ehr_access(&credential, ehr_id),
     );
     let record = header(head)?;

@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! Whom a record is about, to the staff of the hospital (#8277): the caller
+//! who may read Eva's record reads her name beside it, without the ADMIN role,
+//! and nobody else does. A restriction
+//! answers as an EHR that is not there (EHDS Art. 8). The route is our own
+//! design; which caller gets which answer is the matrix's table.
+
+use std::time::{Duration, Instant};
+
+use http::StatusCode;
+use serde_json::{Value, json};
+
+use crate::common::{BASE, EXT};
+use crate::hospital::build::world;
+use crate::hospital::world::{Answer, World, call};
+
+/// The subject of Eva's record, or its `EHR_STATUS`, as `caller` reads it.
+async fn read(world: &World, caller: &str, route: &str) -> Answer {
+    let purpose = Some("TREAT");
+    call(&world.app, caller, "GET", route, purpose, None).await
+}
+
+/// The parties the request `request_id` recorded as disclosed, once one has
+/// landed or ten seconds have passed.
+async fn disclosed(world: &World, request_id: &str) -> Vec<String> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let parties: Vec<String> = sqlx::query_scalar(
+            "SELECT resource_id FROM audit.audit_event \
+             WHERE request_id = $1 AND resource_class = 'demographic' \
+               AND resource_id IS NOT NULL",
+        )
+        .bind(request_id)
+        .fetch_all(&world.pool)
+        .await
+        .expect("read the audit store");
+        if !parties.is_empty() || Instant::now() >= deadline {
+            return parties;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// Dr. Jansen holds the role of a clinician alone: she reads Eva's name with
+/// the flags of her record, the id masked, and the log names Eva's `PERSON`.
+/// The patient list stays closed to her.
+#[tokio::test]
+async fn a_clinician_reads_whose_record_she_opens() {
+    let world = Box::pin(world()).await;
+    let about = read(
+        &world,
+        "jansen",
+        &format!("{EXT}/ehr/{}/subject", world.ehr),
+    )
+    .await;
+    assert_eq!(about.status, StatusCode::OK, "{}", about.body);
+    let shown = about.json();
+    assert_eq!(shown["ehr_id"], json!(world.ehr), "{shown}");
+    assert_eq!(shown["name"], "Eva Visser", "{shown}");
+    assert_eq!(shown["is_queryable"], true, "{shown}");
+    assert_eq!(shown["is_modifiable"], true, "{shown}");
+    assert_eq!(shown["subject_namespace"], "demographic", "{shown}");
+    assert!(
+        !about.body.contains(&world.eva),
+        "the subject id is masked: {shown}"
+    );
+    assert_eq!(
+        disclosed(&world, &about.request_id()).await,
+        vec![world.eva.clone()],
+        "the read names the PERSON it disclosed"
+    );
+    let list = format!("{EXT}/admin/patient-list");
+    let listed = call(&world.app, "jansen", "POST", &list, None, Some(&json!({}))).await;
+    assert_eq!(listed.status, StatusCode::FORBIDDEN, "{}", listed.body);
+}
+
+/// Dr. Bakker has no care relationship with Eva and Gina is kept out by Eva's
+/// restriction: each gets the answer of the record's `EHR_STATUS`, which
+/// names nobody.
+#[tokio::test]
+async fn who_may_not_read_the_record_learns_no_name() {
+    let world = Box::pin(world()).await;
+    for caller in ["bakker", "gina"] {
+        let about = read(&world, caller, &format!("{EXT}/ehr/{}/subject", world.ehr)).await;
+        let status = read(
+            &world,
+            caller,
+            &format!("{BASE}/ehr/{}/ehr_status", world.ehr),
+        )
+        .await;
+        assert_eq!(about.status, status.status, "{caller}: {}", about.body);
+        assert_ne!(about.status, StatusCode::OK, "{caller}: {}", about.body);
+        assert_eq!(about.refusal(), status.refusal(), "{caller}");
+        assert!(!about.body.contains("Visser"), "{caller}: {}", about.body);
+        assert_eq!(about.json().get("name"), None::<&Value>, "{caller}");
+    }
+}
