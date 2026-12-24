@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 use super::care_teams::{ADT, group, id_of, read_person, relationships};
 use super::deprovision::{hospital, nurse, set_active};
-use super::{CLIENT, OTHER, call, patch_op};
+use super::{CLIENT, OTHER, call, create_body, patch_op};
 use crate::policy_fixture::capability;
 
 /// Commits `body` as the next version of the party `id` of `kind` after `version`,
@@ -140,7 +140,8 @@ async fn a_role_outside_the_grant_does_not_keep_a_user_active() {
     assert!(body.get("roles").is_none(), "nothing is given: {body}");
 }
 
-/// A leaver renamed in the request that deactivates it gives its `userName` free.
+/// A leaver renamed in the request that deactivates it gives its `userName` free. Its
+/// `externalId` stays its own: the client's name of that User (RFC 7643 §3.1).
 #[tokio::test]
 async fn a_leaver_renamed_in_the_same_request_frees_its_name() {
     let (_db, _service, app) = hospital().await;
@@ -153,7 +154,9 @@ async fn a_leaver_renamed_in_the_same_request_frees_its_name() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["active"], json!(false), "{body}");
     assert_eq!(body["userName"], json!("left.noa"), "{body}");
-    nurse(&app, CLIENT, "noa", "other-noa-login").await;
+    let successor = create_body("noa", "ext-other-noa", "other-noa-login");
+    let (status, _, body) = call(&app, "POST", "/Users", CLIENT, Some(&successor), &[]).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
 }
 
 /// Has the `ROLE`s of `user` each grant an operation, which makes them policy

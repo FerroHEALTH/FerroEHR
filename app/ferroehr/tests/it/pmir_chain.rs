@@ -24,6 +24,10 @@ use ferroehr::service::demographic::types::PartyKind;
 /// The national identifiers of the patients [`announced`] stores, in order.
 const NATS: [&str; 4] = ["NAT-A", "NAT-B", "NAT-C", "NAT-D"];
 
+/// A pseudonym, and the same one written in upper case.
+const PSEUDONYM: &str = "0b9c3a52-7d1e-4f60-8a2b-3c4d5e6f7a8b";
+const PSEUDONYM_UPPER: &str = "0B9C3A52-7D1E-4F60-8A2B-3C4D5E6F7A8B";
+
 /// The Registry stating that `patient` carries `values`.
 fn states(patient: &Known, values: &[&str]) -> Notice {
     Notice::Updated(Box::new(national(&patient.pix, values)))
@@ -309,10 +313,7 @@ async fn a_reference_both_patients_declared_stays_with_both() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db, true).await;
     let mut both = Vec::new();
-    for (name, nat, subject) in [
-        ("A", "NAT-A", "invented-subject"),
-        ("B", "NAT-B", "INVENTED-SUBJECT"),
-    ] {
+    for (name, nat, subject) in [("A", "NAT-A", PSEUDONYM), ("B", "NAT-B", PSEUDONYM_UPPER)] {
         let body = patient(
             name,
             &[identifier(NATIONAL, nat, "NI")],
@@ -340,6 +341,6 @@ async fn a_reference_both_patients_declared_stays_with_both() {
     applied(&svc).await;
     receive(&svc, "revert", &apart).await;
     applied(&svc).await;
-    assert_eq!(declared(&db, uid_a).await, ["invented-subject"]);
-    assert_eq!(declared(&db, uid_b).await, ["INVENTED-SUBJECT"]);
+    assert_eq!(declared(&db, uid_a).await, [PSEUDONYM]);
+    assert_eq!(declared(&db, uid_b).await, [PSEUDONYM_UPPER]);
 }

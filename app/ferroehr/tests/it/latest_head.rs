@@ -18,9 +18,7 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 use crate::fixtures::{composition, create_ehr, service, uv};
-use crate::policy_fixtures::{
-    as_admin, capability, create, delete, granted, granting, of_client, role,
-};
+use crate::policy_fixtures::{as_admin, capability, delete, granted, granting, of_client, role};
 use crate::service_ehr_access::{access_contribution, administrator, as_caller, kept, setup};
 
 /// The system the copies come from.
@@ -30,11 +28,16 @@ const RENAMED: &str = "renamed.example.org";
 /// The client whose grants the cases read.
 const CLIENT: &str = "ward-relay";
 
-/// Whether `svc` lets [`CLIENT`] export.
-async fn exports(svc: &FerroEhrService) -> bool {
+/// The capability of the right the cases withdraw.
+fn right() -> Value {
+    capability("access_demographic", &[])
+}
+
+/// Whether [`CLIENT`] holds [`right`].
+async fn holds(svc: &FerroEhrService) -> bool {
     of_client(svc, CLIENT)
         .await
-        .holds(Operation::ExportEhrExtract)
+        .holds(Operation::AccessDemographic)
 }
 
 /// The container of the version `uid`.
@@ -83,31 +86,25 @@ async fn head_on_trunk(pool: &PgPool, schema: &str, object: VoId) {
 async fn a_role_ended_on_a_branch_grants_nothing() {
     let (db, svc) = service().await;
     let svc = granting(svc).await;
-    let (_, uid) = granted(&svc, CLIENT, &[capability("export_ehr_extract", &[])]).await;
+    let (_, uid) = granted(&svc, CLIENT, &[right()]).await;
     let uid = copied(&db.pool(), "party", &uid).await;
-    assert!(exports(&svc).await);
+    assert!(holds(&svc).await);
 
     delete(&svc, PartyKind::Role, &uid).await;
-    assert!(!exports(&svc).await, "the ended role grants nothing");
+    assert!(!holds(&svc).await, "the ended role grants nothing");
     svc.refill_binding_table().await.expect("the refill");
-    assert!(!exports(&svc).await, "nor after a refill");
+    assert!(!holds(&svc).await, "nor after a refill");
 }
 
 #[tokio::test]
 async fn a_role_changed_on_a_branch_goes_on_from_that_change() {
     let (db, svc) = service().await;
     let svc = granting(svc).await;
-    let (agent, _) = granted(&svc, CLIENT, &[]).await;
-    let (container, uid) = create(
-        &svc,
-        PartyKind::Role,
-        &role(agent, &[capability("export_ehr_extract", &[])]),
-    )
-    .await
-    .expect("the ROLE commits");
+    let (agent, uid) = granted(&svc, CLIENT, &[right()]).await;
+    let container = container(&uid);
     let uid = copied(&db.pool(), "party", &uid).await;
     let local = ferroehr::service::DEFAULT_SYSTEM_ID;
-    let narrowed = role(agent, &[]);
+    let narrowed = role(agent, &[capability("query_system_wide", &[])]);
     let write = |uid: String, body: Value| {
         let svc = svc.clone();
         async move {
@@ -134,34 +131,30 @@ async fn a_role_changed_on_a_branch_goes_on_from_that_change() {
     };
     let branch = write(uid, narrowed.clone()).await;
     assert_eq!(branch, format!("{container}::{local}::1.1.1"));
-    assert!(!exports(&svc).await, "the capability is withdrawn");
-    let next = write(
-        branch,
-        role(agent, &[capability("export_ehr_extract", &[])]),
-    )
-    .await;
+    assert!(!holds(&svc).await, "the capability is withdrawn");
+    let next = write(branch, role(agent, &[right()])).await;
     assert_eq!(
         next,
         format!("{container}::{local}::1.1.2"),
         "the change follows the one before it"
     );
-    assert!(exports(&svc).await);
+    assert!(holds(&svc).await);
 }
 
 #[tokio::test]
 async fn a_start_brings_a_stored_role_to_its_latest_version() {
     let (db, svc) = service().await;
     let svc = granting(svc).await;
-    let (_, uid) = granted(&svc, CLIENT, &[capability("export_ehr_extract", &[])]).await;
+    let (_, uid) = granted(&svc, CLIENT, &[right()]).await;
     let uid = copied(&db.pool(), "party", &uid).await;
     delete(&svc, PartyKind::Role, &uid).await;
     head_on_trunk(&db.pool(), "party", container(&uid)).await;
     svc.refill_binding_table().await.expect("the refill");
-    assert!(exports(&svc).await, "the grant of the trunk version");
+    assert!(holds(&svc).await, "the grant of the trunk version");
 
     let moved = svc.point_heads_at_latest().await.expect("the step");
     assert_eq!(moved, 1);
-    assert!(!exports(&svc).await);
+    assert!(!holds(&svc).await);
     let again = svc.point_heads_at_latest().await.expect("the step");
     assert_eq!(again, 0, "a head at the latest version stays");
 }
@@ -313,7 +306,7 @@ async fn a_system_under_another_id_goes_on_with_its_own_data() {
         .version_uid();
     assert_eq!(second, format!("{}::{RENAMED}::2", container(&first)));
 
-    let (_, role) = granted(&svc, CLIENT, &[capability("export_ehr_extract", &[])]).await;
+    let (_, role) = granted(&svc, CLIENT, &[right()]).await;
     delete(&renamed, PartyKind::Role, &role).await;
-    assert!(!exports(&renamed).await, "the ended role grants nothing");
+    assert!(!holds(&renamed).await, "the ended role grants nothing");
 }
