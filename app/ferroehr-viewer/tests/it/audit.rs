@@ -22,6 +22,7 @@ const PATIENT_LIST: &str = "/ferroehr/rest/extensions/v1/admin/patient-list";
 #[derive(serde::Serialize)]
 struct Asked {
     subject_id: &'static str,
+    subject_namespace: &'static str,
 }
 
 /// Mounts the search and the patient list: one subject listed, the other not.
@@ -41,6 +42,7 @@ async fn serve_trail(viewer: &Viewer) {
         .and(path(PATIENT_LIST))
         .and(body_partial_json(Asked {
             subject_id: "SYN-000-4821",
+            subject_namespace: "urn:oid:2.999.7.1",
         }))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
             fixture("record.json").expect("a fixture"),
@@ -52,6 +54,7 @@ async fn serve_trail(viewer: &Viewer) {
         .and(path(PATIENT_LIST))
         .and(body_partial_json(Asked {
             subject_id: "SYN-000-9999",
+            subject_namespace: "urn:oid:2.999.7.1",
         }))
         .respond_with(
             ResponseTemplate::new(200)
@@ -104,7 +107,8 @@ async fn the_trail_names_each_patient_by_the_patient_list() {
         .equals("trail.listing.value.rows.1.subject.state", "none")
         .equals("trail.listing.value.rows.2.principal", "casey@acme.example")
         .equals("trail.listing.value.rows.2.outcome", "4")
-        .equals("trail.listing.value.rows.2.subject.state", "unlisted");
+        .equals("trail.listing.value.rows.2.subject.state", "unlisted")
+        .equals("trail.listing.value.rows.2.subject.subjectLast", "9999");
     let answer = carried(&page);
     for identifier in ["SYN-000-4821", "SYN-000-9999"] {
         assert!(

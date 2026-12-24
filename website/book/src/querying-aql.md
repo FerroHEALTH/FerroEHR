@@ -182,6 +182,35 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   month/day, a partial time assumes zero). A comparison value that is not an
   ISO 8601 date/time at all is refused with a 400.
 
+### Entries about someone else
+
+An EHR also holds entries about a donor, a foetus or a relative. The RM says
+whose an entry is by the class of its `subject`: a `PARTY_SELF` is the patient.
+`subject_is_self`, a function of the RM's `ENTRY`, tells you in a path:
+
+```sql
+SELECT COUNT(DISTINCT e/ehr_id/value)
+FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]
+WHERE o/subject_is_self = true
+```
+
+Without the condition the count includes the donor's results. The function
+reads the class alone, so it is `false` for a `PARTY_RELATED` whose
+relationship is coded `0`, "self". To count those as the patient's too:
+
+```sql
+WHERE o/subject_is_self = true
+   OR (o/subject/relationship/defining_code/terminology_id/value = 'openehr'
+       AND o/subject/relationship/defining_code/code_string = '0')
+```
+
+It works in every clause, and in a predicate:
+`CONTAINS OBSERVATION o[subject_is_self = true]`. The openEHR texts do not
+agree on functions in a path: the BASE Architecture Overview says paths follow
+"attribute and function names" (§Paths within Top-level Structures), while AQL
+speaks of attributes only. FerroEHR follows the first for this one function
+and refuses every other by name, so another server may refuse this path.
+
 ## Running a query over HTTP
 
 The query API lives under the base path at `/query/aql`. The simplest form is a
@@ -782,6 +811,25 @@ versions their comparison admits. The bound is an ISO 8601 date, time or
 date-time; a number, boolean or `NULL` literal there, or a string no ISO 8601
 form reads, is refused with **400**. The `VERSION` variable also exposes commit
 metadata: the audit, the committed time, and the version uid.
+
+A `VERSION` needs no class below it. `EHR e CONTAINS VERSION v` answers the
+versions of every object the EHR holds: its compositions, its `EHR_STATUS`,
+its directory and its `EHR_ACCESS`, as far as you may read each. That
+includes the version that logically deletes an object, whose
+`lifecycle_state/value` is `deleted`; a class named below the `VERSION` leaves
+that version out, since it has no content.
+
+```text
+SELECT v/commit_audit/time_committed/value, v/commit_audit/change_type/value,
+       v/contribution/id/value
+FROM EHR e
+    CONTAINS VERSION v[ALL_VERSIONS]
+ORDER BY v/commit_audit/time_committed/value DESC
+```
+
+A `VERSION` with no class below it stands directly under the EHR or a
+`VERSIONED_OBJECT`. Inside a class, under `OR` and under `NOT CONTAINS` it is
+refused with a typed error.
 
 A `VERSIONED_OBJECT` operand between the EHR and the version names the
 versioned object itself. Its variable answers `uid/value`, the object id every

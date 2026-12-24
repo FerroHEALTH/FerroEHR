@@ -32,6 +32,7 @@ use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::storage::version_repo::gate::Persistent;
+use crate::telemetry::stage::{self, Stage};
 use crate::validation::category::code;
 use crate::versioning::body::Body;
 use crate::versioning::{Kind, lifecycle};
@@ -77,7 +78,7 @@ fn exceeds_object_count(root: &Composition, limit: usize) -> bool {
     false
 }
 
-/// Runs one CPU-bound validation pass, relieving this worker of its other
+/// Runs one CPU-bound validation pass as `stage`, relieving this worker of its other
 /// tasks first when `hand_off` says the instance is large enough to hold it
 /// past tokio's budget.
 ///
@@ -85,7 +86,8 @@ fn exceeds_object_count(root: &Composition, limit: usize) -> bool {
 /// boundary; it panics on a current-thread runtime, which runs the pass inline.
 ///
 /// No openEHR spec governs runtime scheduling — our own design.
-fn run_validation_pass<T>(hand_off: bool, pass: impl FnOnce() -> T) -> T {
+fn run_validation_pass<T>(stage: Stage, hand_off: bool, pass: impl FnOnce() -> T) -> T {
+    let _stage = stage::enter(stage);
     if hand_off
         && matches!(
             tokio::runtime::Handle::try_current().map(|h| h.runtime_flavor()),
@@ -193,7 +195,7 @@ impl FerroEhrService {
         // NOTE: a `553|incomplete|` commit keeps the canonical-JSON passes by
         // decision (#6002): its body need not read as strict typed RM.
         let mut parties = Vec::new();
-        let mut messages = run_validation_pass(hand_off, || match composition {
+        let mut messages = run_validation_pass(Stage::Rules, hand_off, || match composition {
             Submitted::Typed(typed) if party_rule => {
                 rm_instance::validate_rm_and_terminology_typed_visiting(typed, &mut |path, node| {
                     crate::privacy::PrivacyPolicy::check_typed_node(
@@ -228,17 +230,21 @@ impl FerroEhrService {
         };
         if let Some(template_id) = template_id {
             let wt = self.commit_web_template(template_id).await?;
-            messages.extend(run_validation_pass(hand_off, || match composition {
-                Submitted::Typed(typed) => {
-                    validation::validate_archetype_conformance_typed(typed, &wt)
-                }
-                Submitted::Canonical(value) if incomplete => {
-                    validation::validate_archetype_conformance_incomplete(value, &wt)
-                }
-                Submitted::Canonical(value) => {
-                    validation::validate_archetype_conformance(value, &wt)
-                }
-            }));
+            messages.extend(run_validation_pass(
+                Stage::Template,
+                hand_off,
+                || match composition {
+                    Submitted::Typed(typed) => {
+                        validation::validate_archetype_conformance_typed(typed, &wt)
+                    }
+                    Submitted::Canonical(value) if incomplete => {
+                        validation::validate_archetype_conformance_incomplete(value, &wt)
+                    }
+                    Submitted::Canonical(value) => {
+                        validation::validate_archetype_conformance(value, &wt)
+                    }
+                },
+            ));
             template_failures = messages.len() - rm_terminology_failures;
             // Archetype constraint bindings resolve against the routed
             // terminology servers (BASE `master12-terminology.adoc` §"Binding
@@ -398,6 +404,7 @@ mod tests {
     use crate::service::ehr::kind_rules::{
         validate_ehr_access, validate_ehr_status, validate_folder,
     };
+    use crate::telemetry::stage::Stage;
 
     /// The default `EHR_STATUS`, as the canonical value these validators read.
     fn initial_ehr_status() -> Value {
@@ -1014,11 +1021,11 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_large_instance_hands_the_worker_off_and_still_returns_the_pass_answer() {
-        assert_eq!(run_validation_pass(true, || 7_u8), 7);
+        assert_eq!(run_validation_pass(Stage::Rules, true, || 7_u8), 7);
     }
 
     #[tokio::test]
     async fn a_current_thread_runtime_runs_the_pass_inline_instead_of_panicking() {
-        assert_eq!(run_validation_pass(true, || 7_u8), 7);
+        assert_eq!(run_validation_pass(Stage::Rules, true, || 7_u8), 7);
     }
 }

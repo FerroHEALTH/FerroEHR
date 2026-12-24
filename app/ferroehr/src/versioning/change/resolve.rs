@@ -13,6 +13,7 @@
 use serde_json::Value;
 use sqlx::PgConnection;
 
+use super::precondition::Expected;
 use super::{
     ResolvedWrite, next_version, reject_deleted_with_data, resolve_lifecycle, validate_transition,
     version_uid,
@@ -20,6 +21,7 @@ use super::{
 use crate::error::ServiceError;
 use crate::ids::{AllocatedVoId, EhrId, VoId};
 use crate::storage::render::index::Rendered;
+use crate::telemetry::stage::{self, Stage};
 use crate::versioning::body::Body;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::{
@@ -38,8 +40,9 @@ pub(super) async fn resolve_delete(
     at: Placing,
     vo_id: VoId,
     kind: Kind,
-    expected: Option<TreeId>,
+    expected: Option<Expected>,
     signature: Option<String>,
+    attestations: Vec<attestation::AttestationInput>,
     other_input_version_uids: Vec<String>,
 ) -> Result<ResolvedWrite, ServiceError> {
     let next = next_version(
@@ -47,7 +50,7 @@ pub(super) async fn resolve_delete(
         at.ehr_id,
         vo_id,
         kind,
-        expected,
+        expected.as_ref(),
         &ctx.system_id,
         at.preplaced,
     )
@@ -83,7 +86,7 @@ pub(super) async fn resolve_delete(
         stable_compatible: true,
         origins: Vec::new(),
         episodes: Vec::new(),
-        attestations: Vec::new(),
+        attestations,
         is_first_folder: false,
         time_committed: at.known_now.unwrap_or(next.now),
     })
@@ -247,14 +250,20 @@ fn prepare_body(
         &ctx.system_id,
         tree,
     ))?);
-    let stable_compatible = match &body {
-        Body::Canonical(canonical) => profile::stable_compatible(ctx.spec_profile, kind, canonical),
-        typed => {
-            ctx.spec_profile == crate::config::profile::SpecProfile::Stable
-                || typed.expressible_in_released().unwrap_or(false)
+    let stable_compatible = {
+        let _stage = stage::enter(Stage::Facts);
+        match &body {
+            Body::Canonical(canonical) => {
+                profile::stable_compatible(ctx.spec_profile, kind, canonical)
+            }
+            typed => {
+                ctx.spec_profile == crate::config::profile::SpecProfile::Stable
+                    || typed.expressible_in_released().unwrap_or(false)
+            }
         }
     };
     let rendered = body.render()?;
+    let _stage = stage::enter(Stage::Facts);
     let origins = ctx
         .direct_origin
         .stamp_fed(crate::storage::render::fed_origins(&rendered))?;
@@ -342,7 +351,7 @@ pub(super) async fn resolve_modify(
     ctx: &SigningCtx<'_>,
     at: Placing,
     vo_id: VoId,
-    expected: Option<TreeId>,
+    expected: Option<Expected>,
     mut content: Content,
 ) -> Result<ResolvedWrite, ServiceError> {
     let kind = content.kind;
@@ -352,7 +361,7 @@ pub(super) async fn resolve_modify(
         at.ehr_id,
         vo_id,
         kind,
-        expected,
+        expected.as_ref(),
         &ctx.system_id,
         at.preplaced,
     )

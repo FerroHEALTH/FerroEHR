@@ -33,6 +33,7 @@ use serde_json::Value;
 use super::Kind;
 use crate::error::ServiceError;
 use crate::storage::render::index::Rendered;
+use crate::telemetry::stage::{self, Stage};
 
 /// The content of a create or a modify. It has no `Debug`: it is clinical
 /// content (`reliability.md`).
@@ -341,6 +342,7 @@ impl Body {
         match self {
             Body::Canonical(view) => Self::render_canonical(view),
             typed => {
+                let _stage = stage::enter(Stage::Render);
                 crate::telemetry::conversion::record("rm_to_text");
                 crate::storage::render::index::render(typed)
                     .map_err(|e| ServiceError::internal("serialize the canonical body", e))
@@ -353,6 +355,7 @@ impl Body {
     /// # Errors
     /// As [`Self::render`].
     pub(crate) fn render_canonical(canonical: &Value) -> Result<Rendered, ServiceError> {
+        let _stage = stage::enter(Stage::Render);
         crate::telemetry::conversion::record("value_to_text");
         crate::storage::render::index::render(canonical)
             .map_err(|e| ServiceError::internal("serialize the canonical body", e))

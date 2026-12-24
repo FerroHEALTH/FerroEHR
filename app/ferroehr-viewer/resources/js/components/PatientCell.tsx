@@ -14,7 +14,9 @@ export type Subject =
           state: 'known';
           person: { name: string | null; birthDate: string | null; sex: string | null; subjectLast: string | null };
       }
-    | { state: 'unlisted' }
+    | { state: 'unlisted'; subjectLast: string | null }
+    /** The record names the id and not the namespace that issued it, so it could be another's. */
+    | { state: 'unplaced'; subjectLast: string | null }
     | { state: 'unread' };
 
 /**
@@ -28,7 +30,13 @@ export function PatientCell({ subject, ehrId }: Readonly<{ subject: Subject; ehr
         case 'none':
             return null;
         case 'unlisted':
-            return <span className="text-muted-foreground">{t.unlisted}</span>;
+        case 'unplaced':
+            return (
+                <span className="text-muted-foreground flex flex-col">
+                    <span>{t[subject.state]}</span>
+                    {subject.subjectLast ? <span className="text-xs">{`•••• ${subject.subjectLast}`}</span> : null}
+                </span>
+            );
         case 'unread':
             return <span className="text-muted-foreground">{t.unread}</span>;
         case 'known': {

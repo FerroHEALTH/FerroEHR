@@ -271,6 +271,28 @@ pub struct Entity {
     pub what: Option<What>,
     /// `entity.name`.
     pub name: Option<String>,
+    /// `entity.detail`.
+    #[serde(default)]
+    pub detail: Vec<Detail>,
+}
+
+/// An entity's `detail`, a named text.
+#[derive(Deserialize)]
+pub struct Detail {
+    /// `detail.type`.
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    /// `detail.valueString`; `None` for a detail of another type.
+    #[serde(rename = "valueString")]
+    pub text: Option<String>,
+}
+
+impl fmt::Debug for Detail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Detail")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
 }
 
 /// An entity's `what` reference, its identifier alone.
@@ -283,6 +305,8 @@ pub struct What {
 /// An `Identifier`, its value held as a secret.
 #[derive(Deserialize)]
 pub struct Identifier {
+    /// `Identifier.system`, a URI.
+    pub system: Option<String>,
     /// `Identifier.value`.
     pub value: Option<Secret>,
 }
@@ -298,6 +322,28 @@ const PERSON: &str = "1";
 
 /// The `object-role` code of a patient (FHIR R4 `AuditEvent.entity.role`).
 const PATIENT: &str = "1";
+
+/// The `detail` of the patient entity that holds the namespace of the
+/// subject id when the namespace is no URI (`ihe-atna`, `PATIENT_NAMESPACE`).
+const NAMESPACE: &str = "namespace";
+
+/// The patient a record names: a subject id and the namespace that issued it,
+/// which only together name one patient.
+#[derive(Clone)]
+pub struct PatientId {
+    /// The subject id.
+    pub value: Secret,
+    /// The namespace, `None` when the record says none.
+    pub namespace: Option<String>,
+}
+
+impl fmt::Debug for PatientId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PatientId")
+            .field("namespace", &self.namespace)
+            .finish_non_exhaustive()
+    }
+}
 
 /// The code IHE BALP types the entity with that holds the request id
 /// (`BasicAuditEntityType`).
@@ -325,14 +371,22 @@ impl Entity {
 }
 
 impl AuditEvent {
-    /// The identifier of the patient entity (IHE BALP: type `1`, role `1`),
-    /// when the record names one.
+    /// The patient the record names (IHE BALP: the patient entity).
     #[must_use]
-    pub fn patient(&self) -> Option<&Secret> {
-        self.entity
-            .iter()
-            .find(|entity| entity.is_patient())
-            .and_then(Entity::value)
+    pub fn patient(&self) -> Option<PatientId> {
+        let entity = self.entity.iter().find(|entity| entity.is_patient())?;
+        let identifier = entity.what.as_ref()?.identifier.as_ref()?;
+        let detail = || {
+            entity
+                .detail
+                .iter()
+                .find(|detail| detail.kind.as_deref() == Some(NAMESPACE))
+                .and_then(|detail| detail.text.clone())
+        };
+        Some(PatientId {
+            value: identifier.value.clone()?,
+            namespace: identifier.system.clone().or_else(detail),
+        })
     }
 
     /// The requestor's name (IHE BALP: the agent with `requestor` true).

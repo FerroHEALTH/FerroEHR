@@ -144,8 +144,8 @@ impl Builder<'_> {
     /// that opened it.
     pub(super) fn node_key_of(&self, voa: &str) -> Expr {
         let scope = self.scope_of(voa);
-        // NOTE: every version alias is opened by an RM source (`vo_alias`); the content-key
-        // join is the right answer under every scope, so an alias without one keeps it.
+        // NOTE: every version alias is opened by an RM source (`vo_alias`) or a VERSION
+        // (`version_vo`); the content-key join is right under every scope, so any other keeps it.
         scope.map_or_else(
             || col(voa, VersionRow::ContentKey),
             |scope| node_key(voa, scope),
@@ -160,12 +160,14 @@ impl Builder<'_> {
 
     /// The scope of the source that opened the version row `voa`.
     fn scope_of(&self, voa: &str) -> Option<&VersionScope> {
-        self.vo_alias.iter().find_map(|(sid, alias)| {
-            match (alias == voa, self.ir.sources.get(*sid)) {
-                (true, Some(Source::Rm(r))) => Some(&r.scope),
+        let opened = self.vo_alias.iter().chain(&self.version_vo);
+        opened
+            .filter(|(_, alias)| *alias == voa)
+            .find_map(|(sid, _)| match self.ir.sources.get(*sid) {
+                Some(Source::Rm(r)) => Some(&r.scope),
+                Some(Source::Version(v)) => Some(&v.scope),
                 _ => None,
-            }
-        })
+            })
     }
 
     /// Binds the head row of the version row `voa` and the predicates its

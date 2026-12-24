@@ -333,7 +333,8 @@ so a table is the honest form:
 | Artifact | Level | Why |
 |---|---|---|
 | release binaries + their SBOM | **Build L3** | built and attested inside a *reusable* workflow (`release-build.yml`), so the signing material is out of reach of any caller-defined step |
-| container images | **Build L3** | built, pushed and attested inside a reusable workflow (`build-image.yml`); the calling jobs pass names and label text, never steps |
+| container images: assembly and signature | **Build L3** | assembled, pushed and attested inside a reusable workflow (`build-image.yml`); the calling jobs pass names, label text and the two compiled binaries, never steps |
+| container images: the server and viewer binaries inside them | outside that level | compiled before, by ordinary jobs of `release.yml` in the same run, and copied in; the provenance of the image names the lane that assembled it |
 | the Helm chart | **Build L3** | packaged, pushed, signed and attested inside a reusable workflow (`build-chart.yml`); the caller carries only triggers |
 
 Older releases have their own book at `/docs/<tag>/`, which says how their
@@ -347,6 +348,18 @@ builds and signs inside a reusable workflow: it runs on its own VM, and a caller
 passes declared inputs; it cannot add steps. The calling job has no steps at
 all, which is what makes the property hard to lose by accident, and it is why
 `--signer-workflow` is worth passing.
+
+No build that publishes restores a cache. SLSA asks that it "MUST NOT be possible
+for one build to inject false entries into a build cache used by another build",
+and the server and viewer binaries, the images, the archives, the chart and the
+crates are each made from the tagged commit, its lockfile and the registries it
+names.
+
+For the images, Build L3 covers the assembly and the signature. The compile of
+the server and viewer binaries is outside it: those jobs share no machine with
+the signing material, but they are ordinary jobs, and `build-image.yml` takes
+their output as it is given. The binaries of the release archives are compiled
+in the lane that signs them.
 
 **What is still not claimed**, in either lane: the isolation is GitHub's rather
 than this project's, and nothing here asserts a reproducible or hermetic build;
