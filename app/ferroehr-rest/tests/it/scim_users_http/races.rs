@@ -43,6 +43,10 @@ async fn queued(db: &testkit::TestDb, sessions: i64) {
 /// The answer to `method` with the body `request` builds of the active User, whose
 /// read comes before a deactivation and whose commit comes after it; and the User
 /// as it then stands.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test holds a transaction on a raw pool connection, outside any request"
+)]
 async fn overtaken(
     user_name: &str,
     key: &str,
@@ -128,6 +132,10 @@ async fn an_overtaken_deactivation_is_applied_again() {
 /// A Group that another change of it overtakes: a rename is applied again, and an
 /// added member is not, since the other change may have taken it out.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test holds a transaction on a raw pool connection, outside any request"
+)]
 async fn an_overtaken_group_change_adds_no_member() {
     let (db, app) = app().await;
     let (user, _) = created(
@@ -163,8 +171,8 @@ async fn an_overtaken_group_change_adds_no_member() {
         let sent = |operations: Value| {
             let (app, path) = (app.clone(), path.clone());
             tokio::spawn(async move {
-                let patch = patch_op(operations);
-                call(&app, "PATCH", &path, CLIENT, Some(&patch), &[]).await
+                let change = patch_op(operations);
+                call(&app, "PATCH", &path, CLIENT, Some(&change), &[]).await
             })
         };
         let other = sent(json!([renamed(first)]));

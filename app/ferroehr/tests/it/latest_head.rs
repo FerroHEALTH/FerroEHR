@@ -247,6 +247,10 @@ async fn settings_written_on_a_branch_stay_in_force_after_a_refill_and_an_import
 }
 
 /// Runs the statement by which the migration moves the heads.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test holds a transaction on a raw pool connection, outside any request"
+)]
 async fn move_heads(pool: &PgPool) {
     let migration = include_str!("../../migrations/clinical/0023_ehr_access_latest_head.sql");
     let statement = migration

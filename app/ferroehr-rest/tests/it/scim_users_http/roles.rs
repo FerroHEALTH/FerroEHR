@@ -246,8 +246,8 @@ async fn an_inactive_user_loses_a_role() {
         json!({ "op": "replace", "path": "active", "value": false }),
         json!({ "op": "remove", "path": "roles[value eq \"NURSE\"]" }),
     ] {
-        let patch = patch_op(json!([operation]));
-        let (status, _, body) = call(&app, "PATCH", &path, CLIENT, Some(&patch), &[]).await;
+        let change = patch_op(json!([operation]));
+        let (status, _, body) = call(&app, "PATCH", &path, CLIENT, Some(&change), &[]).await;
         assert_eq!(status, StatusCode::OK, "{operation}: {body}");
         assert_eq!(body["active"], json!(false), "{operation}: {body}");
     }

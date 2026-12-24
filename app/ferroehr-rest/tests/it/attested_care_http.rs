@@ -925,6 +925,10 @@ async fn a_policy_this_replica_has_not_read_decides_an_attested_caller_whole() {
 /// the request undecided, whatever either would say: the caller asks again, and the
 /// new policy decides.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test holds a transaction on a raw pool connection, outside any request"
+)]
 async fn a_request_two_policy_versions_would_judge_is_asked_again() {
     let server = answering(verdict(true, None)).await;
     let terminology = terminology_at(&server.uri(), OnError::Accept);
@@ -1031,8 +1035,8 @@ async fn committed_by_an_attending(answer: ResponseTemplate) -> ([StatusCode; 2]
         "versions": [{ "data": summary, "commit_audit": audit,
             "lifecycle_state": coded("openehr", "532") }] });
     let mut told = [StatusCode::IM_A_TEAPOT; 2];
-    let writes = [("composition", &summary), ("contribution", &contribution)];
-    for (slot, (resource, body)) in told.iter_mut().zip(writes) {
+    let bodies = [("composition", &summary), ("contribution", &contribution)];
+    for (slot, (resource, body)) in told.iter_mut().zip(bodies) {
         let request = common::req("POST", format!("{BASE}/ehr/{target}/{resource}"))
             .auth(&credential)
             .json(body.to_string())
