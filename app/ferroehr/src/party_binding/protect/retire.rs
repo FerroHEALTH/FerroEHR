@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use crate::party_binding::derive::container;
 use crate::storage::error::StorageError;
-use crate::storage::version_repo::gate::Prior;
+use crate::storage::version_repo::gate::{Prior, party_statement::body_before};
 use crate::versioning::Kind;
 use crate::versioning::change::Committed;
 
@@ -55,20 +55,7 @@ pub(crate) async fn retired(
     if committed.kind != Kind::PartyRelationship {
         return Ok(false);
     }
-    let body: Option<String> = match prior.and_then(|prior| prior.last_body.as_ref()) {
-        Some((_, _, body)) => Some(body.clone()),
-        None => {
-            sqlx::query_scalar(
-                "SELECT v.body FROM version v WHERE v.vo_id = $1 AND v.sys_version < $2 \
-             AND v.body IS NOT NULL ORDER BY v.sys_version DESC LIMIT 1",
-            )
-            .bind(committed.vo_id)
-            .bind(committed.sys_version)
-            .fetch_optional(&mut *tx)
-            .await?
-        }
-    };
-    let Some(body) = body else {
+    let Some(body) = body_before(tx, (committed.vo_id, committed.sys_version), prior).await? else {
         return Ok(false);
     };
     let sourced: Sourced = serde_json::from_str(&body).map_err(StorageError::BodyDecode)?;

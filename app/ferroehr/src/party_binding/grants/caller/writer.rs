@@ -25,6 +25,7 @@ use crate::party_binding::grants::derive::GrantFacts;
 use crate::party_binding::grants::operation::{Operation, PROVIDER, TARGET_KIND};
 use crate::party_binding::policy_mark::TERMINOLOGY;
 use crate::storage::error::StorageError;
+use crate::storage::version_repo::gate::party_statement::body_before;
 use crate::versioning::Kind;
 use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
 
@@ -64,21 +65,7 @@ pub(crate) async fn check_care(
         None if standalone => &GrantFacts::default(),
         None => return Ok(false),
     };
-    // The gate read's last body is the newest before the commit, every version it
-    // saw being older than the one the commit wrote.
-    let before: Option<String> = match prior {
-        Some(prior) => prior.last_body.as_ref().map(|(_, _, body)| body.clone()),
-        None => sqlx::query_scalar(
-            "SELECT v.body FROM version v WHERE v.vo_id = $1 AND v.sys_version < $2 \
-             AND v.body IS NOT NULL ORDER BY v.sys_version DESC LIMIT 1",
-        )
-        .bind(committed.vo_id)
-        .bind(committed.sys_version)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(StorageError::from)?,
-    };
-    let before = match before {
+    let before = match body_before(tx, (committed.vo_id, committed.sys_version), prior).await? {
         Some(body) => {
             let body: Value = serde_json::from_str(&body).map_err(StorageError::BodyDecode)?;
             GrantFacts::of(committed.kind, &body)
