@@ -359,8 +359,7 @@ async fn a_patient_merged_into_nobody_named_is_named_and_a_request_astray_is_rep
     shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
     let _active = fed.stopped_and_active().await;
     // Nothing answers for A yet, so the step fails and stays where it is.
-    let first = if fed.a.pix < fed.b.pix { 0 } else { 1 };
-    for _ in 0..first {
+    if fed.b.pix < fed.a.pix {
         assert_eq!(step(&fed.svc, &fed.subscription).await, ReadBack::Read);
     }
     Box::pin(fed.svc.pmir_read_back_next(&fed.subscription))
