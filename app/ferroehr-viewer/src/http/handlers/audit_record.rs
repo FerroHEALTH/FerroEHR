@@ -5,9 +5,9 @@
 //! `read` of its `AuditEvent` (`GET {root}fhir/r4/AuditEvent/{id}`).
 //!
 //! The path holds the id the CDR gave the record and nothing else. The
-//! patient is read from the patient list by the subject id, sent in that
-//! search's body, as on the trail. The CDR writes both reads to its access
-//! log. No openEHR specification governs the page: our own design.
+//! patient is read from the patient list by the subject id and its namespace,
+//! sent in that search's body, as on the trail. The CDR writes both reads to
+//! its access log. No openEHR specification governs the page: our own design.
 
 use axum::extract::Path;
 use http::StatusCode;
@@ -15,9 +15,8 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::cdr::audit_record::AuditId;
-use crate::cdr::patients::PatientQuery;
 use crate::cdr::{Cdr, CdrError, FailureKind};
-use crate::http::handlers::audit::person;
+use crate::http::handlers::audit::named;
 use crate::views::audit_record::Shown;
 use crate::views::part::Part;
 use crate::views::patients::Subject;
@@ -44,14 +43,7 @@ pub async fn show(
     let shown = match cdr.audit_event(&credential, &id).await {
         Ok(record) => {
             let (subject, ehr_id) = match &record.subject {
-                Some(subject) => {
-                    let query = PatientQuery {
-                        subject_id: Some(subject.expose().to_owned()),
-                        limit: 1,
-                        ..PatientQuery::default()
-                    };
-                    person(&cdr, &credential, &query).await
-                }
+                Some(patient) => named(&cdr, &credential, patient).await,
                 None => (Subject::None, None),
             };
             Ok(Shown::of(record, subject, ehr_id))

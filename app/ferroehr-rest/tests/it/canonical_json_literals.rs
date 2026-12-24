@@ -17,9 +17,9 @@
 /// other than a synthesized canonical shape, each with the reason.
 const ALLOWLIST: &[(&str, &str)] = &[
     (
-        "api/ehr/openapi_routes.rs",
-        "utoipa `example = json!(…)` payloads inside `#[utoipa::path]` \
-         attributes — OpenAPI documentation illustrations, never served wire",
+        "api/ehr/openapi_routes/examples.rs",
+        "the payloads the EHR routes' `example = json!(…)` attributes name — \
+         OpenAPI documentation illustrations, never served wire",
     ),
     (
         "api/demographic/openapi_routes.rs",
