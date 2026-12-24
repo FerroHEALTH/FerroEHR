@@ -22,7 +22,7 @@ changes no threshold, corpus or test.
 | Tier | Runs on | What | Blocks a merge |
 |---|---|---|---|
 | Gate | `pull_request` | change detection, fmt, lint and guards, clippy, the test build and its shards, rustdoc, codegen drift, cargo-deny, the exact budgets, conformance, the deployment harness, chart boot | yes, through `conclusion` |
-| Queue | `merge_group` | change detection, fmt, lint and guards, cargo-deny, clippy and the slim server feature combos, the bin link, the test archive and its smoke set (every library and bin test target and the server's wiring tests), and, when the viewer changed, its lint, format, types and unit tests, its Rust tests and its screens in Playwright with axe | yes, through `conclusion` |
+| Queue | `merge_group` | change detection, fmt, lint and guards, cargo-deny, clippy and the slim server feature combos, the bin link, the smoke set (every library and bin test target and the server's wiring tests), and, when the viewer changed, its lint, format, types and unit tests, its Rust tests and its screens in Playwright with axe | yes, through `conclusion` |
 | Pull request | `pull_request` | the guards that read pull-request context (changelog, crate and chart versions, migrations, screenshots, privacy boundary), the browser lanes when the viewer changed, the documentation site build with its lint and internal link check when a site input changed (`docs-build.yml`), CodeQL when Rust or workflow paths changed | yes for the guards, the browser lanes and the site build; CodeQL is advisory |
 | Main | `push` to `main` | the caches pull requests read, the docs build and deploy (`docs.yml`), the images, coverage with SonarQube Cloud | no |
 | Nightly | `schedule` on `main`, `workflow_dispatch`, the `ci:perf` and `ci:heavy` labels | every `ci.yml` lane with the browser lanes in full, perf A/B, the CPU budget, the feature-combination and MSRV sweeps, fuzzing, CodeQL's baseline | no |
@@ -159,7 +159,10 @@ prefix `ferroehr/`. A pull request reads with the read-only token and
 `SCCACHE_S3_RW_MODE=READ_ONLY`, so it never writes an entry `main` or the
 merge queue reads; the merge queue, `main` and the nightly write. With the
 bucket set, rust-cache keeps only the registry and the tools of those jobs.
-The release lanes call no cache.
+The lanes that publish restore no build cache: the image builds of `containers.yml`
+and `release.yml`, the archives, the chart and the crates each compile and
+package what they publish from the checked-out commit, the lockfile and the
+registry (SLSA v1.2, Build track, isolated builds).
 
 ## The CI PostgreSQL image
 
@@ -186,4 +189,8 @@ design, as no specification governs it: on 18 the functional suite gates
 fully, and the budget cases (the statement, round-trip and WAL budgets, every
 count read from `pg_stat_statements`, and the buffer ceilings measured on 19)
 run after it in a step that writes their figures to the job summary and never
-fails the job.
+fails the job. The step names each path that got worse on 18: 18 has figures of its own
+where it runs more statements than 19, each with its cause
+(`app/ferroehr-rest/tests/it/statement_budget/on_18.rs`), and the limits
+measured on 19 hold for everything else. One case is red on every run: the
+audit store's token statement is planned on every call on 18 (#8080).
