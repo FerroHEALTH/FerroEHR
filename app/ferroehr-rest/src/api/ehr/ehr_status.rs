@@ -163,11 +163,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
             .await?;
             let repr =
                 if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-                    state
-                        .backend()
-                        .ehr_object(ehr_id, EhrObject::Status, None)
-                        .await?
-                        .body
+                    super::written_object(&state, ehr_id, EhrObject::Status, &meta).await?
                 } else {
                     Value::Null
                 };

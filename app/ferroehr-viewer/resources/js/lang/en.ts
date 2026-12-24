@@ -148,6 +148,11 @@ const shell = {
         untilLine: 'The last day of the hold. Empty holds it as long as the CDR allows.',
         untilError: "This day has no start in the site's time zone.",
     },
+    codeSystem: {
+        label: 'Code system',
+        other: 'Another one',
+        url: 'URL of the code system',
+    },
     partyPicker: {
         unnamed: 'No name',
         clear: 'Clear {label}',

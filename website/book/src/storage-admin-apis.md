@@ -349,7 +349,9 @@ Unlike the admin extensions above, these are **not** admin-gated; see
   manifest entity, in manifest order, and one demographics chapter for the
   parties the content references. The manifest must name at least one entity, and each entity must
   name its record by `ehr_id` or `subject_id`, otherwise **400**; an
-  identifier that names nothing is **404**. `extract_type` must be one of the
+  identifier that names nothing is **404**. A `subject_id` carries no
+  namespace, so one that two namespaces issued names two patients: that is
+  **400**, and the entity has to name its `ehr_id`. `extract_type` must be one of the
   extract-content-type codes the openEHR Reference Model names
   (`openehr-ehr`, `openehr-demographic`, `openehr-synchronisation`,
   `openehr-generic`, `generic-emr`) or the catch-all `other`; anything else

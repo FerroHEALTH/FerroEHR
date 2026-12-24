@@ -23,6 +23,7 @@ export const audit: typeof en.audit = {
     outcomes: { '0': 'Gelukt', '4': 'Kleine fout', '8': 'Ernstige fout', '12': 'Grote fout' },
     noCard: 'Geen demografie',
     unlisted: 'Niet in de patiëntenlijst',
+    unplaced: 'Het logbericht zegt niet wie dit nummer uitgaf',
     unread: 'Patiënt niet gelezen',
     none: 'Geen auditrecords gevonden.',
     count: { one: '{count} record', other: '{count} records' },

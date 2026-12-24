@@ -33,7 +33,7 @@ use crate::ids::{EhrId, VoId};
 use crate::party_binding::card::PatientCard;
 use crate::service::FerroEhrService;
 use crate::storage::access_projection::EhrSubject;
-use crate::storage::patient_list::{self, EhrRow, PatientFilter, SearchTerms};
+use crate::storage::patient_list::{self, EhrRow, PatientFilter, SearchTerms, SubjectTerms};
 
 /// The most patients one search matches.
 pub const SEARCH_CAP: usize = 1000;
@@ -47,6 +47,9 @@ pub struct PatientListRequest {
     pub birth_date: Option<jiff::civil::Date>,
     /// The subject id the EHR's `EHR_STATUS` names, whole.
     pub subject_id: Option<String>,
+    /// The namespace that issued the subject id; `None` for any. It narrows
+    /// nothing without a `subject_id`.
+    pub subject_namespace: Option<String>,
     /// One EHR, by its id.
     pub ehr_id: Option<EhrId>,
     /// What the page keeps beyond a search.
@@ -63,6 +66,7 @@ impl fmt::Debug for PatientListRequest {
             .field("name", &self.name.is_some())
             .field("birth_date", &self.birth_date.is_some())
             .field("subject_id", &self.subject_id.is_some())
+            .field("subject_namespace", &self.subject_namespace)
             .field("ehr_id", &self.ehr_id)
             .field("filter", &self.filter)
             .field("offset", &self.offset)
@@ -124,19 +128,22 @@ impl FerroEhrService {
             request.ehr_id.map(|ehr_id| vec![ehr_id])
         };
         let within = within.as_deref();
-        let subject_id = request.subject_id.as_deref();
+        let subject = request.subject_id.as_deref().map(|id| SubjectTerms {
+            id,
+            namespace: request.subject_namespace.as_deref(),
+        });
         // NOTE: FerroEHR #5879; a request holds one connection of a pool at a time,
         // so the page and its count run one after the other.
         let rows = patient_list::ehr_page(
             &self.pool,
             within,
-            subject_id,
+            subject,
             request.filter,
             i64::from(request.offset),
             i64::from(request.limit),
         )
         .await?;
-        let total = patient_list::ehr_count(&self.pool, within, subject_id, request.filter).await?;
+        let total = patient_list::ehr_count(&self.pool, within, subject, request.filter).await?;
         let mut persons = self.subject_persons(&rows).await?;
         let entries = rows
             .into_iter()

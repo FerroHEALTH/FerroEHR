@@ -140,6 +140,15 @@ async fn modifying_an_imported_foreign_version_forks_a_branch() {
     let (extract, vo) = foreign_extract(&source_svc).await;
     let (target, vo_id) = import_foreign(&svc, extract, &vo).await;
 
+    // The imported version is not one this system created, so its place in the
+    // tree under the LOCAL system id names no version.
+    svc.create_ehr_contribution(
+        target,
+        modify_contribution(&composition("misnamed"), &format!("{vo_id}::{LOCAL}::2")),
+    )
+    .await
+    .expect_err("the imported version is named by the system that created it");
+
     // (1) Modify the imported trunk tip (created by FOREIGN) → the commit must
     // fork branch 2.1.1 with the LOCAL creating_system_id (master06: "branching
     // version identifiers [are required] when local modifications are made to

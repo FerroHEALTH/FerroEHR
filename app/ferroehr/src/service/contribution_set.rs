@@ -49,10 +49,12 @@ pub(crate) enum Outcome {
     PerMember(Vec<(AuditInput, Change)>),
 }
 
-/// Whether `changes` is a set the one statement can cover by its shape alone:
-/// at most [`SET_LIMIT`] COMPOSITION members, none with an attestation, every
-/// modify and delete naming the version it continues.
-pub(crate) fn covers(changes: &[(AuditInput, Change)]) -> bool {
+/// Whether `changes` is a set the one statement can cover by its shape alone.
+///
+/// It is at most [`SET_LIMIT`] COMPOSITION members, none with an attestation,
+/// every modify and delete naming the version it continues as one `system_id`
+/// created, the only versions the statement continues.
+pub(crate) fn covers(changes: &[(AuditInput, Change)], system_id: &str) -> bool {
     changes.len() <= SET_LIMIT
         && changes.iter().all(|(_, change)| match change {
             Change::Create {
@@ -63,9 +65,18 @@ pub(crate) fn covers(changes: &[(AuditInput, Change)]) -> bool {
                 attestations,
                 expected,
                 ..
-            } => *kind == Kind::Composition && attestations.is_empty() && expected.is_some(),
-            Change::Delete { kind, expected, .. } => {
-                *kind == Kind::Composition && expected.is_some()
+            }
+            | Change::Delete {
+                kind,
+                attestations,
+                expected,
+                ..
+            } => {
+                *kind == Kind::Composition
+                    && attestations.is_empty()
+                    && expected
+                        .as_ref()
+                        .is_some_and(|expected| expected.is_of(system_id))
             }
         })
 }
@@ -79,7 +90,7 @@ fn target(change: &Change) -> Option<(VoId, Option<TreeId>)> {
         }
         | Change::Delete {
             vo_id, expected, ..
-        } => Some((*vo_id, *expected)),
+        } => Some((*vo_id, expected.as_ref().map(|expected| expected.tree))),
     }
 }
 

@@ -83,6 +83,7 @@ pub(crate) fn request(
         name: name.map(str::to_owned),
         birth_date: birth_date.map(|date| date.parse().expect("a date")),
         subject_id: None,
+        subject_namespace: None,
         ehr_id: None,
         filter: PatientFilter::default(),
         offset: 0,
@@ -242,6 +243,35 @@ async fn a_subject_id_finds_its_ehr() {
         page(&svc, &by_subject).await.entries.is_empty(),
         "the id is matched whole"
     );
+}
+
+/// Two namespaces may issue one id: with its namespace the id finds that EHR
+/// alone, on a page of one row too, and without it both.
+#[tokio::test]
+async fn a_subject_id_with_its_namespace_finds_the_ehr_of_that_namespace() {
+    let (_db, svc) = service().await;
+    let mut held = Vec::new();
+    for namespace in ["urn:example:north", "urn:example:south"] {
+        let subject = SubjectRef::person("SYN-12345".to_owned(), namespace.to_owned());
+        held.push((namespace, create_ehr_subject(&svc, &subject).await));
+    }
+
+    let mut asked = request(None, None, 1);
+    asked.subject_id = Some("SYN-12345".to_owned());
+    assert_eq!(
+        page(&svc, &asked).await.total,
+        2,
+        "the id alone names the EHR of either namespace"
+    );
+    for (namespace, ehr) in held {
+        asked.subject_namespace = Some(namespace.to_owned());
+        let found = page(&svc, &asked).await;
+        assert_eq!(ehrs(&found), vec![ehr], "{namespace}");
+        assert_eq!(found.total, 1, "{namespace}");
+    }
+    asked.subject_namespace = Some("urn:example:west".to_owned());
+    let none = page(&svc, &asked).await;
+    assert!(none.entries.is_empty() && none.total == 0);
 }
 
 /// The EHR ids of `page`, in its order.

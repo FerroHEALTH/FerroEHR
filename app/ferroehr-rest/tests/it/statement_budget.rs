@@ -35,6 +35,7 @@ use tracing_subscriber::registry::LookupSpan;
 use crate::access_evaluator_http::{app, app_over, ehr_with_composition, send};
 use crate::common::BASE;
 use ferroehr::db::pool::SESSION_SETUP_SPAN;
+use ferroehr::policy_register::listen::Listened;
 
 mod care;
 mod care_query;
@@ -43,11 +44,21 @@ mod cpu;
 mod entry;
 mod hold;
 mod intake;
+mod on_18;
 mod paths;
 mod planning;
 mod settings;
 mod wal;
 mod wire;
+
+/// Whether `pool`'s server is `PostgreSQL` 19 or newer.
+async fn on_19(pool: &PgPool) -> bool {
+    sqlx::query_scalar::<_, i32>("SELECT current_setting('server_version_num')::int")
+        .fetch_one(pool)
+        .await
+        .expect("the server version reads")
+        >= 190_000
+}
 
 /// The assembled router of [`app`] as a server runs it: with the `LISTEN`
 /// session of every copy this replica holds connected
@@ -97,14 +108,58 @@ async fn kept_pools(url: &str) -> ferroehr::db::domain::DomainPools {
         .expect("the domain pools connect")
 }
 
+/// The channel of the copy [`listening_at`] adds to the server's `LISTEN` session.
+const BARRIER: &str = "statement_budget_barrier";
+
+/// What brings a server to rest between two measured requests
+/// ([`BackgroundWork::settle`]).
+struct BackgroundWork {
+    /// The domain pools, of one kept connection each.
+    pools: ferroehr::db::domain::DomainPools,
+    /// The service whose caches the requests fill.
+    svc: Arc<ferroehr::service::FerroEhrService>,
+    /// A pool that reaches the database directly.
+    pool: PgPool,
+    /// The copy on [`BARRIER`], which holds nothing.
+    barrier: Arc<Listened>,
+}
+
+impl BackgroundWork {
+    /// Waits until nothing the previous request started is left: the access log
+    /// is drained, every change it announced has reached the copies, and the
+    /// caches' upkeep has applied its reads and writes.
+    ///
+    /// The server's one `LISTEN` session hears the notifications of a database in
+    /// commit order and drops what each names before it hears the next, so the
+    /// barrier is heard after every announcement committed before it.
+    async fn settle(&self) {
+        drained(&self.pool).await;
+        // NOTE: PostgreSQL 18 NOTIFY (sql-notify): "messages from different transactions are
+        // delivered in the order in which the transactions committed".
+        let heard = self.barrier.notifications();
+        sqlx::query("SELECT /* statement_budget_own */ pg_notify($1, '')")
+            .bind(BARRIER)
+            .execute(&self.pool)
+            .await
+            .expect("the barrier is announced");
+        assert!(
+            self.barrier
+                .notified_after(heard, std::time::Duration::from_secs(10))
+                .await,
+            "the server's listener hears the barrier"
+        );
+        self.svc.upkeep().await;
+    }
+}
+
 /// [`served`] over domain pools of one kept connection each ([`kept_pools`]),
-/// which it returns.
+/// with the [`BackgroundWork`] that settles it.
 async fn steady() -> (
     testkit::TestDb,
     PgPool,
     Arc<ferroehr::service::FerroEhrService>,
     Router,
-    ferroehr::db::domain::DomainPools,
+    BackgroundWork,
 ) {
     let (db, pool) = crate::common::migrated_pool().await;
     let pools = kept_pools(db.url()).await;
@@ -115,8 +170,13 @@ async fn steady() -> (
         &pools,
     ))
     .await;
-    listening(&db, &svc).await;
-    (db, pool, svc, app, pools)
+    let work = BackgroundWork {
+        pools,
+        svc: Arc::clone(&svc),
+        pool: pool.clone(),
+        barrier: listening_at(db.url(), &svc).await,
+    };
+    (db, pool, svc, app, work)
 }
 
 /// [`steady`] with every connection of the server, its `LISTEN` sessions
@@ -128,7 +188,7 @@ async fn wired() -> (
     PgPool,
     Arc<ferroehr::service::FerroEhrService>,
     Router,
-    ferroehr::db::domain::DomainPools,
+    BackgroundWork,
     wire::Wire,
 ) {
     let (db, direct) = crate::common::migrated_pool().await;
@@ -147,24 +207,35 @@ async fn wired() -> (
         &pools,
     ))
     .await;
-    listening_at(&relayed_url, &svc).await;
-    (db, direct, svc, app, pools, wire)
+    let work = BackgroundWork {
+        pools,
+        svc: Arc::clone(&svc),
+        pool: direct.clone(),
+        barrier: listening_at(&relayed_url, &svc).await,
+    };
+    (db, direct, svc, app, work, wire)
 }
 
 /// Connects the `LISTEN` session of every copy `svc` holds over the database
 /// of `db`, as `ferroehr-server` `policy::listen` does, waits until each
 /// one listens, and starts the caches' upkeep as the server does.
 async fn listening(db: &testkit::TestDb, svc: &Arc<ferroehr::service::FerroEhrService>) {
-    listening_at(db.url(), svc).await;
+    drop(listening_at(db.url(), svc).await);
 }
 
-/// [`listening`] over the database URL `url`.
-async fn listening_at(url: &str, svc: &Arc<ferroehr::service::FerroEhrService>) {
+/// [`listening`] over the database URL `url`, with a copy on [`BARRIER`] on the
+/// same session, which it returns.
+async fn listening_at(url: &str, svc: &Arc<ferroehr::service::FerroEhrService>) -> Arc<Listened> {
     drop(svc.spawn_upkeep());
+    let barrier = Arc::new(Listened::new(
+        BARRIER,
+        ferroehr::db::domain::Domain::Clinical,
+    ));
     let listened: Vec<_> = svc
         .policy_listeners()
         .into_iter()
         .map(|(_, listened)| listened)
+        .chain([Arc::clone(&barrier)])
         .collect();
     ferroehr::policy_register::listen::Listeners::new(&ferroehr::db::DbConfig::new(url), &listened)
         .expect("the test DSN parses")
@@ -177,6 +248,7 @@ async fn listening_at(url: &str, svc: &Arc<ferroehr::service::FerroEhrService>) 
         );
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
+    barrier
 }
 
 /// The EHRs the population query serves, each with one composition.
