@@ -157,12 +157,9 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
         text != null && Number.isFinite(Number(text)) ? Number(text) : null;
     const low = limit(latest?.low);
     const high = limit(latest?.high);
-    // A limit is written with the precision it was stated in, and a tick of the axis with its own digits.
-    const limitText = (value: number) =>
-        write(
-            value,
-            value === high ? (latest?.highPrecision ?? null) : value === low ? (latest?.lowPrecision ?? null) : null,
-        );
+    // The axis and its limits are written alike, with as many decimals as the limits were stated in at least.
+    const stated = Math.max(0, latest?.lowPrecision ?? 0, latest?.highPrecision ?? 0);
+    const limitText = (value: number, decimals = 0) => write(value, Math.max(decimals, stated));
     // Both limits are a band; one alone is a line at it.
     const normal =
         low !== null && high !== null
