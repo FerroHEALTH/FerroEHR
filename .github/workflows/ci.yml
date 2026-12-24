@@ -1536,13 +1536,17 @@ jobs:
       # (FerroUI 0.6), so the workspace lane covers it. `--locked`: CI must
       # fail on new commits only, never on registry drift
       # (https://doc.rust-lang.org/cargo/faq.html#why-have-cargolock-in-version-control).
+      # `-D warnings` makes a finding a compile error, which leaves every crate
+      # above it unchecked. Cargo denies the warnings itself at the end, so one
+      # run names them all (#8274, https://doc.rust-lang.org/cargo/reference/config.html#buildwarnings).
       - name: clippy over the reached packages
         env:
+          CARGO_BUILD_WARNINGS: deny
           PACKAGES: ${{ needs.changes.outputs.all_args }}
         run: |
           set -euo pipefail
           read -r -a packages <<<"$PACKAGES"
-          cargo clippy --locked "${packages[@]}" --all-targets --all-features -- -D warnings
+          cargo clippy --locked "${packages[@]}" --all-targets --all-features --keep-going
 
   # ── The slim server: the optional-integration features, subtracted ──────────
   # The clippy job compiles with --all-features, so this job builds the server
