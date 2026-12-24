@@ -479,15 +479,25 @@ fn an_untagged_attestation_text_is_refused() {
     decode(&with_attestation(&attestation(tagged.clone(), tagged))).expect("tagged texts decode");
 }
 
+/// [`classify`] of the change type `code`.
+fn classified(
+    code: &str,
+    has_preceding: bool,
+    has_data: bool,
+) -> Result<(Action, String), ServiceError> {
+    let stated = crate::versioning::audit::openehr_coded_text(code, String::from("a rubric"));
+    classify(&stated, has_preceding, has_data)
+}
+
 fn classify_err(token: &str, has_preceding: bool, has_data: bool) -> Violation {
-    match classify(token, has_preceding, has_data) {
+    match classified(token, has_preceding, has_data) {
         Err(ServiceError::Unprocessable { violation: v, .. }) => v,
         other => panic!("expected Unprocessable, got {other:?}"),
     }
 }
 
 fn classify_bad_request(token: &str, has_preceding: bool, has_data: bool) -> String {
-    match classify(token, has_preceding, has_data) {
+    match classified(token, has_preceding, has_data) {
         Err(ServiceError::BadRequest(e)) => e.message,
         other => panic!("expected BadRequest, got {other:?}"),
     }
@@ -496,16 +506,17 @@ fn classify_bad_request(token: &str, has_preceding: bool, has_data: bool) -> Str
 #[test]
 fn classify_preserves_the_full_change_type_set() {
     for code in ["250", "251", "252", "253", "816", "817"] {
-        let (action, kept) = classify(code, true, true).expect(code);
+        let (action, kept) = classified(code, true, true).expect(code);
         assert_eq!(action, Action::Modify);
         assert_eq!(kept, code);
     }
-    let (action, kept) = classify("amendment", true, true).unwrap();
-    assert_eq!((action, kept.as_str()), (Action::Modify, "250"));
-    let (action, kept) = classify("creation", false, true).unwrap();
+    let (action, kept) = classified("249", false, true).unwrap();
     assert_eq!((action, kept.as_str()), (Action::Create, "249"));
-    let (action, kept) = classify("523", true, false).unwrap();
+    let (action, kept) = classified("523", true, false).unwrap();
     assert_eq!((action, kept.as_str()), (Action::Delete, "523"));
+    // The rubric names no code (`AUDIT_DETAILS.Change_type_valid`).
+    let refused = classify_err("amendment", true, true);
+    assert_eq!(refused.invariant(), Some("AUDIT_DETAILS.Change_type_valid"));
 }
 
 #[test]
@@ -539,9 +550,9 @@ fn classify_rejects_spec_invalid_combinations() {
 
 #[test]
 fn classify_attestation_of_existing_version() {
-    let (action, kept) = classify("666", true, false).unwrap();
+    let (action, kept) = classified("666", true, false).unwrap();
     assert_eq!((action, kept.as_str()), (Action::Attest, "666"));
-    let (action, kept) = classify("attestation", true, false).unwrap();
+    let (action, kept) = classified("attestation", true, false).unwrap();
     assert_eq!((action, kept.as_str()), (Action::Attest, "666"));
     assert!(classify_bad_request("666", false, false).contains("preceding_version_uid"));
     let attest_with_data = classify_err("666", true, true);

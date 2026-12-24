@@ -24,22 +24,15 @@
 //! server MUST set it to its own configured system identifier" — asserted at the
 //! versioning seam, not in this layer.
 //!
-//! NOTE: the per-attribute value grammar is given only by example, with no ABNF,
-//! so the tolerant `path="value"` reader here treating a quoted value as opaque
-//! is our own reading; a header that yields no attribute is ignored rather than
-//! refused, since the spec says only "merge whatever is provided".
-
-#![allow(
-    clippy::disallowed_types,
-    reason = "test fixtures and wire assertions are raw JSON by the testing rule \
-              (.claude/rules/testing.md §Test-fixture construction); the carriers here are \
-              cfg(test)-only, so #[expect] would be unfulfilled in the non-test build"
-)]
+//! NOTE: the attributes of each header are named by the section's prose and its
+//! worked example. "Whatever is provided it MUST be merged", so an attribute this
+//! server cannot merge (a misspelt one, half of one, one given twice) is refused
+//! and never left out: our own design.
 
 use http::HeaderMap;
 use indexmap::IndexMap;
 
-use super::params::key_value_pairs;
+use super::pair_list::{key_value_pairs, repeated, unknown};
 
 use openehr_base::prelude::{HierObjectId, ObjectId, ObjectVersionId, PartyRef};
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateAuditData};
@@ -67,12 +60,24 @@ const H_DEP_DESCRIPTION: &str = "openEHR-AUDIT_DETAILS.description";
 const H_DEP_COMMITTER: &str = "openEHR-AUDIT_DETAILS.committer";
 const H_DEP_SYSTEM_ID: &str = "openEHR-AUDIT_DETAILS.system_id";
 
-/// The five attribute targets the committal headers may set.
-const T_LIFECYCLE: &str = "lifecycle_state";
-const T_CHANGE_TYPE: &str = "change_type";
-const T_DESCRIPTION: &str = "description";
-const T_COMMITTER: &str = "committer";
-const T_SYSTEM_ID: &str = "system_id";
+/// The attributes `openehr-version` takes.
+const VERSION_TAKES: &[&str] = &["lifecycle_state.code_string", "lifecycle_state.value"];
+
+/// The attributes `openehr-audit-details` takes. `time_committed` is none of
+/// them: it "is always set by the server".
+const AUDIT_TAKES: &[&str] = &[
+    "change_type.code_string",
+    "change_type.value",
+    "description.value",
+    "committer.name",
+    "committer.external_ref.id",
+    "committer.external_ref.namespace",
+    "committer.external_ref.type",
+    "system_id",
+];
+
+/// The stated attributes, each by its path.
+type Attributes = IndexMap<String, String>;
 
 /// Returns the [`WriteRequest`] of a direct write of `data`: the merged
 /// committal headers, and `preceding` as the version the caller names as
@@ -84,8 +89,7 @@ const T_SYSTEM_ID: &str = "system_id";
 /// new form wins over the deprecated form on conflict.
 ///
 /// # Errors
-/// [`ApiError::BadRequest`] when a header carries a malformed identifier (see
-/// [`build_committer`]).
+/// The refusals of [`merged_committal`].
 pub(crate) fn write_request<T>(
     headers: &HeaderMap,
     committer: PartyProxy,
@@ -103,37 +107,76 @@ pub(crate) fn write_request<T>(
 
 /// Overlays already-collected committal attributes onto the two halves of a
 /// commit envelope.
+///
+/// # Errors
+/// The refusals of [`code`], [`description`] and [`build_committer`].
 fn apply_attrs(
     lifecycle_state: &mut DvCodedText,
     commit_audit: &mut UpdateAudit,
-    attrs: &IndexMap<String, Vec<(String, String)>>,
+    attrs: &Attributes,
 ) -> Result<(), ApiError> {
     let audit = audit_base_mut(commit_audit);
-    if let Some(code) = attrs.get(T_LIFECYCLE).and_then(|p| pair(p, "code_string")) {
-        *lifecycle_state = lifecycle_state_coded(&code);
+    if let Some(code) = code(attrs, H_VERSION, "lifecycle_state")? {
+        *lifecycle_state = lifecycle_state_coded(code);
     }
-    if let Some(code) = attrs
-        .get(T_CHANGE_TYPE)
-        .and_then(|p| pair(p, "code_string"))
-    {
-        *audit.change_type = change_type_coded(&code);
+    if let Some(code) = code(attrs, H_AUDIT_DETAILS, "change_type")? {
+        *audit.change_type = change_type_coded(code);
     }
-    if let Some(desc) = attrs.get(T_DESCRIPTION).and_then(|p| scalar(p)) {
+    if let Some(text) = description(attrs)? {
         // The grammar carries the attribute pre-flattened as the
         // `description.value` subkey, so a header-borne description is always a
         // plain `DV_TEXT`: `DV_CODED_TEXT.defining_code` has no subkey to travel
         // in (overview §"openehr-version and openehr-audit-details").
-        *audit.description = Some(plain_text(&desc));
+        *audit.description = Some(plain_text(text));
     }
-    if let Some(pairs) = attrs.get(T_COMMITTER)
-        && let Some(committer) = build_committer(pairs)?
-    {
+    if let Some(committer) = build_committer(attrs)? {
         *audit.committer = committer;
     }
-    if let Some(system_id) = attrs.get(T_SYSTEM_ID).and_then(|p| scalar(p)) {
-        *audit.system_id = Some(system_id);
+    if let Some(system_id) = attrs.get("system_id") {
+        *audit.system_id = Some(system_id.clone());
     }
     Ok(())
+}
+
+/// The stated code of the coded attribute `attribute`.
+///
+/// Its `value` is the rubric of that code, and the version carries the openEHR
+/// terminology's own (RM `data_types` `DV_CODED_TEXT`: "value must be the
+/// rubric"), so `value` beside the code changes nothing and alone names no code.
+///
+/// # Errors
+/// [`ApiError::BadRequest`] for a rubric without its code, and an empty code.
+fn code<'a>(
+    attrs: &'a Attributes,
+    header: &str,
+    attribute: &str,
+) -> Result<Option<&'a str>, ApiError> {
+    let stated = |member: &str| attrs.get(&format!("{attribute}.{member}"));
+    match stated("code_string").map(String::as_str) {
+        Some("") => Err(ApiError::BadRequest(format!(
+            "the header {header} gives {attribute}.code_string no code"
+        ))),
+        None if stated("value").is_some() => Err(ApiError::BadRequest(format!(
+            "the header {header} gives {attribute}.value without its {attribute}.code_string, \
+             which names the state or change"
+        ))),
+        code => Ok(code),
+    }
+}
+
+/// The stated description.
+///
+/// # Errors
+/// [`ApiError::Unprocessable`] for an empty one (RM `data_types` `DV_TEXT`
+/// `Valid_value`).
+fn description(attrs: &Attributes) -> Result<Option<&str>, ApiError> {
+    match attrs.get("description.value").map(String::as_str) {
+        Some("") => Err(ApiError::Unprocessable(format!(
+            "the header {H_AUDIT_DETAILS} gives an empty description.value, which breaks \
+             DV_TEXT.Valid_value; leave it out for the server's own description"
+        ))),
+        text => Ok(text),
+    }
 }
 
 /// [`write_request`] for a DELETE wire, which additionally refuses a committal
@@ -150,7 +193,7 @@ fn apply_attrs(
 /// `523|deleted|` the operation already commits, is unaffected.
 ///
 /// # Errors
-/// [`ApiError::BadRequest`] when a header carries a malformed identifier, or a
+/// The refusals of [`merged_committal`], and [`ApiError::BadRequest`] for a
 /// lifecycle state other than `523|deleted|`.
 pub(crate) fn delete_request(
     headers: &HeaderMap,
@@ -184,7 +227,9 @@ const DELETED_LIFECYCLE: &str = "523";
 /// carried no committal header at all.
 ///
 /// # Errors
-/// [`ApiError::BadRequest`] when a header carries a malformed identifier.
+/// [`ApiError::BadRequest`] for an attribute the header does not take, one given
+/// twice, a list [`key_value_pairs`] cannot read, half of an attribute and a
+/// malformed identifier; [`ApiError::Unprocessable`] for an empty description.
 fn merged_committal(
     headers: &HeaderMap,
     committer: PartyProxy,
@@ -212,69 +257,74 @@ fn merged_committal(
     )))
 }
 
-/// Collects all committal-header attributes into `target` to `[(subkey, value)]`
-/// entries, deprecated forms first and the current forms last, so the new form
-/// wins on conflict.
+/// Collects the attributes of all committal headers.
+///
+/// The forms merge attribute by attribute, the dotted 1.0.3 names first, then
+/// the bare deprecated name, then the current ones, so the current form wins
+/// where two forms give one attribute. Within one form an attribute is given
+/// once.
+///
+/// `openEHR-VERSION` needs no line of its own: it lowercases onto the current
+/// name and is read there.
 ///
 /// # Errors
-/// [`ApiError::BadRequest`] when a committal header carries an undecodable
-/// value ([`header_values`]).
-fn collect_attrs(headers: &HeaderMap) -> Result<IndexMap<String, Vec<(String, String)>>, ApiError> {
-    // Deprecated forms: the attribute target is the header name suffix and the
-    // value a bare `key="value"` list, whose subkeys carry no `target.` prefix.
-    let mut attrs: IndexMap<String, Vec<(String, String)>> = IndexMap::new();
-    for (name, target) in [
-        (H_DEP_LIFECYCLE, T_LIFECYCLE),
-        (H_DEP_CHANGE_TYPE, T_CHANGE_TYPE),
-        (H_DEP_DESCRIPTION, T_DESCRIPTION),
-        (H_DEP_COMMITTER, T_COMMITTER),
-        (H_DEP_SYSTEM_ID, T_SYSTEM_ID),
-    ] {
-        for raw in header_values(headers, name)? {
-            attrs.insert(target.to_owned(), key_value_pairs(&raw));
+/// The refusals of [`header_values`] and [`read_line`].
+fn collect_attrs(headers: &HeaderMap) -> Result<Attributes, ApiError> {
+    let mut attrs = Attributes::new();
+    let forms: [&[(&str, Option<&str>, &[&str])]; 3] = [
+        &[
+            (H_DEP_LIFECYCLE, Some("lifecycle_state"), VERSION_TAKES),
+            (H_DEP_CHANGE_TYPE, Some("change_type"), AUDIT_TAKES),
+            (H_DEP_DESCRIPTION, Some("description"), AUDIT_TAKES),
+            (H_DEP_COMMITTER, Some("committer"), AUDIT_TAKES),
+            (H_DEP_SYSTEM_ID, Some("system_id"), AUDIT_TAKES),
+        ],
+        &[(H_DEP_AUDIT_DETAILS_BARE, None, AUDIT_TAKES)],
+        &[
+            (H_VERSION, None, VERSION_TAKES),
+            (H_AUDIT_DETAILS, None, AUDIT_TAKES),
+        ],
+    ];
+    for form in forms {
+        let mut stated = Attributes::new();
+        for (header, target, takes) in form {
+            for raw in header_values(headers, header)? {
+                read_line(&raw, (header, *target, takes), &mut stated)?;
+            }
         }
+        attrs.extend(stated);
     }
-
-    // The bare deprecated `openEHR-AUDIT_DETAILS` lowercases to a different name
-    // than `openehr-audit-details` and carries the new attribute-path-in-value
-    // grammar. Parsed between the dotted-suffix forms and the new form, so
-    // precedence runs dotted, bare-deprecated, new. `openEHR-VERSION` needs no
-    // entry: it lowercases onto the new name and is read there.
-    let mut bare_dep: IndexMap<String, Vec<(String, String)>> = IndexMap::new();
-    for raw in header_values(headers, H_DEP_AUDIT_DETAILS_BARE)? {
-        collect_path_pairs(&raw, &mut bare_dep);
-    }
-    for (target, pairs) in bare_dep {
-        attrs.insert(target, pairs);
-    }
-
-    // Current forms: the attribute path is the leading segment of each pair's
-    // key, inside the value. Collected into a separate map so a current-form
-    // target replaces the deprecated one entirely rather than appending to it.
-    let mut dev: IndexMap<String, Vec<(String, String)>> = IndexMap::new();
-    for name in [H_VERSION, H_AUDIT_DETAILS] {
-        for raw in header_values(headers, name)? {
-            collect_path_pairs(&raw, &mut dev);
-        }
-    }
-    for (target, pairs) in dev {
-        attrs.insert(target, pairs);
-    }
-
     Ok(attrs)
 }
 
-/// Parses an attribute-path-in-value header (`change_type.code_string="251"`)
-/// into `target` to `[(subkey, value)]` entries of `map`.
-fn collect_path_pairs(raw: &str, map: &mut IndexMap<String, Vec<(String, String)>>) {
-    for (full_key, value) in key_value_pairs(raw) {
-        let (target, subkey) = match full_key.split_once('.') {
-            Some((t, k)) => (t.to_owned(), k.to_owned()),
-            // No dot means the whole key is a scalar target, like `system_id`.
-            None => (full_key.clone(), String::new()),
+/// Reads one line `raw` of `header` into `stated`, each attribute by its path:
+/// the pair's own name (`change_type.code_string="251"`), or, for a header whose
+/// name carries the attribute, the name after `target`.
+///
+/// # Errors
+/// [`ApiError::BadRequest`] for a list [`key_value_pairs`] cannot read, an
+/// attribute that is none of `takes`, and one `stated` holds already.
+fn read_line(
+    raw: &str,
+    (header, target, takes): (&str, Option<&str>, &[&str]),
+    stated: &mut Attributes,
+) -> Result<(), ApiError> {
+    for (name, value) in key_value_pairs(raw, header)? {
+        let path = target.map_or_else(|| name.clone(), |target| format!("{target}.{name}"));
+        // The two attributes with one value are written with and without `value`.
+        let path = match path.as_str() {
+            "description" => "description.value".to_owned(),
+            "system_id.value" => "system_id".to_owned(),
+            _ => path,
         };
-        map.entry(target).or_default().push((subkey, value));
+        if !takes.contains(&path.as_str()) {
+            return Err(unknown(header, &name, &takes.join(", ")));
+        }
+        if stated.insert(path, value).is_some() {
+            return Err(repeated(header, &name));
+        }
     }
+    Ok(())
 }
 
 /// Returns every value of a possibly repeated request header.
@@ -301,16 +351,29 @@ fn header_values(headers: &HeaderMap, name: &str) -> Result<Vec<String>, ApiErro
         .collect()
 }
 
-/// Builds a `PARTY_IDENTIFIED` committer from the parsed `committer` header
-/// pairs, or `None` when the value carries nothing usable, which keeps the
-/// server default.
+/// Builds a `PARTY_IDENTIFIED` committer from the stated `committer` attributes,
+/// or `None` when there are none, which keeps the server default.
+///
+/// A reference that names no namespace or type is one to a `PERSON` in
+/// `demographic`, as the section's worked example writes it: our own design.
 ///
 /// # Errors
 /// [`ApiError::BadRequest`] when `external_ref.id` is not a well-formed
-/// `HIER_OBJECT_ID` (BASE `master05-identification_package.adoc` §Syntaxes).
-fn build_committer(pairs: &[(String, String)]) -> Result<Option<PartyProxy>, ApiError> {
-    let name = pair(pairs, "name");
-    let ext_id = pair(pairs, "external_ref.id");
+/// `HIER_OBJECT_ID` (BASE `master05-identification_package.adoc` §Syntaxes), and
+/// for the namespace or type of a reference with no `external_ref.id`.
+fn build_committer(attrs: &Attributes) -> Result<Option<PartyProxy>, ApiError> {
+    let stated = |member: &str| attrs.get(&format!("committer.{member}")).cloned();
+    let (namespace, r#type) = (
+        stated("external_ref.namespace"),
+        stated("external_ref.type"),
+    );
+    let (name, ext_id) = (stated("name"), stated("external_ref.id"));
+    if ext_id.is_none() && (namespace.is_some() || r#type.is_some()) {
+        return Err(ApiError::BadRequest(format!(
+            "the header {H_AUDIT_DETAILS} gives a committer.external_ref without its \
+             committer.external_ref.id"
+        )));
+    }
     if name.is_none() && ext_id.is_none() {
         return Ok(None);
     }
@@ -320,9 +383,8 @@ fn build_committer(pairs: &[(String, String)]) -> Result<Option<PartyProxy>, Api
     // malformed value is refused rather than stamped into an AUDIT_DETAILS.
     let external_ref = match ext_id {
         Some(id) => Some(PartyRef {
-            namespace: pair(pairs, "external_ref.namespace")
-                .unwrap_or_else(|| "demographic".to_owned()),
-            r#type: pair(pairs, "external_ref.type").unwrap_or_else(|| "PERSON".to_owned()),
+            namespace: namespace.unwrap_or_else(|| "demographic".to_owned()),
+            r#type: r#type.unwrap_or_else(|| "PERSON".to_owned()),
             id: ObjectId::HierObjectId(HierObjectId::new(&id).map_err(|e| {
                 ApiError::BadRequest(format!(
                     "openehr-audit-details committer external_ref.id {id:?} is not a \
@@ -341,360 +403,5 @@ fn build_committer(pairs: &[(String, String)]) -> Result<Option<PartyProxy>, Api
     )))
 }
 
-/// Returns the value of the first `key` in a parsed pair list.
-fn pair(pairs: &[(String, String)], key: &str) -> Option<String> {
-    pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
-}
-
-/// Returns the scalar value of a single-valued attribute: the `value` subkey,
-/// or failing that a bare scalar subkey.
-fn scalar(pairs: &[(String, String)]) -> Option<String> {
-    pair(pairs, "value").or_else(|| pair(pairs, ""))
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ferroehr::versioning::audit::{AuditBase, audit_base, text_value};
-    use http::{HeaderValue, header};
-    use openehr_its::rest::generated::common::UpdateAudit;
-
-    /// The request a header set merges into, seeded with the `default`
-    /// committer.
-    fn merged(h: &HeaderMap) -> WriteRequest<serde_json::Value> {
-        write_request(
-            h,
-            party("default"),
-            serde_json::json!({ "_type": "COMPOSITION" }),
-            None,
-        )
-        .expect("well-formed committal headers")
-    }
-
-    /// The merged `UPDATE_AUDIT` attributes of a request that carried
-    /// committal headers.
-    fn audit_of(request: &WriteRequest<serde_json::Value>) -> AuditBase<'_> {
-        audit_base(request.audit.as_ref().expect("headers present"))
-    }
-
-    /// The audit half of the one merge ([`write_request`]), the shape the
-    /// audit-only assertions below are about.
-    fn committal_audit_half(
-        headers: &HeaderMap,
-        committer: PartyProxy,
-    ) -> Result<Option<UpdateAudit>, ApiError> {
-        Ok(write_request(headers, committer, (), None)?.audit)
-    }
-
-    fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
-        let mut h = HeaderMap::new();
-        for (k, v) in pairs {
-            h.append(
-                header::HeaderName::from_bytes(k.as_bytes()).unwrap(),
-                HeaderValue::from_str(v).unwrap(),
-            );
-        }
-        h
-    }
-
-    #[test]
-    fn parses_single_code_string_pair() {
-        let pairs = key_value_pairs("code_string=\"532\"");
-        assert_eq!(pairs, vec![("code_string".to_owned(), "532".to_owned())]);
-    }
-
-    #[test]
-    fn parses_bare_value() {
-        let pairs = key_value_pairs("code_string=532");
-        assert_eq!(pair(&pairs, "code_string").as_deref(), Some("532"));
-    }
-
-    #[test]
-    fn quoted_value_may_contain_commas() {
-        let pairs = key_value_pairs("value=\"an updated, comma-bearing description\"");
-        assert_eq!(
-            pair(&pairs, "value").as_deref(),
-            Some("an updated, comma-bearing description")
-        );
-    }
-
-    // ── the BARE deprecated name (§"Deprecated headers" table) ──────────────
-
-    /// The table row `openEHR-AUDIT_DETAILS` "remain[s] available for
-    /// backward compatibility": the bare deprecated spelling carries the same
-    /// attribute-path-in-value grammar and merges like the new name.
-    #[test]
-    fn bare_deprecated_audit_details_name_is_accepted() {
-        let h = headers(&[(
-            H_DEP_AUDIT_DETAILS_BARE,
-            "change_type.code_string=\"250\",description.value=\"legacy client\"",
-        )]);
-        let uv = merged(&h);
-        assert_eq!(audit_of(&uv).change_type.defining_code.code_string, "250");
-        assert_eq!(
-            audit_of(&uv).description.map(text_value),
-            Some("legacy client")
-        );
-    }
-
-    /// Precedence: dotted 1.0.3 forms < bare deprecated name < the
-    /// Release-1.1.0 name (the new form wins on conflict).
-    #[test]
-    fn new_form_wins_over_bare_deprecated() {
-        let h = headers(&[
-            (H_DEP_AUDIT_DETAILS_BARE, "description.value=\"old\""),
-            (H_AUDIT_DETAILS, "description.value=\"new\""),
-        ]);
-        let uv = merged(&h);
-        assert_eq!(audit_of(&uv).description.map(text_value), Some("new"));
-
-        let h = headers(&[
-            (H_DEP_CHANGE_TYPE, "value=\"252\""),
-            (H_DEP_AUDIT_DETAILS_BARE, "change_type.code_string=\"250\""),
-        ]);
-        let uv = merged(&h);
-        assert_eq!(
-            audit_of(&uv).change_type.defining_code.code_string,
-            "250",
-            "bare deprecated wins over the dotted 1.0.3 form"
-        );
-    }
-
-    /// The merged audit must not leak the `direct()` placeholder change type
-    /// (`249|creation|`) as a client-supplied value: a header set without a
-    /// `change_type` yields an EMPTY code, which the service resolves to the
-    /// operation's default (`versioning::audit::merged_change_type`).
-    #[test]
-    fn merged_audit_blanks_the_placeholder_change_type() {
-        let h = headers(&[(H_AUDIT_DETAILS, "description.value=\"why\"")]);
-        let audit = committal_audit_half(
-            &h,
-            openehr_its::json::from_canonical_value(
-                &serde_json::json!({ "_type": "PARTY_IDENTIFIED", "name": "principal" }),
-            )
-            .expect("committer"),
-        )
-        .expect("well-formed committal headers")
-        .expect("headers present");
-        assert_eq!(audit_base(&audit).change_type.defining_code.code_string, "");
-        assert_eq!(audit_base(&audit).description.map(text_value), Some("why"));
-
-        let h = headers(&[(H_AUDIT_DETAILS, "change_type.code_string=\"250\"")]);
-        let audit = committal_audit_half(
-            &h,
-            openehr_its::json::from_canonical_value(
-                &serde_json::json!({ "_type": "PARTY_IDENTIFIED", "name": "principal" }),
-            )
-            .expect("committer"),
-        )
-        .expect("well-formed committal headers")
-        .expect("headers present");
-        assert_eq!(
-            audit_base(&audit).change_type.defining_code.code_string,
-            "250"
-        );
-
-        assert!(
-            committal_audit_half(
-                &HeaderMap::new(),
-                openehr_its::json::from_canonical_value(
-                    &serde_json::json!({ "_type": "PARTY_IDENTIFIED", "name": "principal" })
-                )
-                .expect("committer")
-            )
-            .expect("well-formed committal headers")
-            .is_none()
-        );
-    }
-
-    // ── development-edition form (the worked example, lines 85–91) ───────────
-
-    #[test]
-    fn merges_dev_edition_form() {
-        let h = headers(&[
-            (H_VERSION, "lifecycle_state.code_string=\"523\""),
-            (H_AUDIT_DETAILS, "change_type.code_string=\"251\""),
-            (
-                H_AUDIT_DETAILS,
-                "description.value=\"An updated composition contribution description\"",
-            ),
-            (
-                H_AUDIT_DETAILS,
-                "committer.name=\"John Doe\",committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\",committer.external_ref.namespace=\"demographic\",committer.external_ref.type=\"PERSON\"",
-            ),
-            (H_AUDIT_DETAILS, "system_id=\"example.openehr.systemid\""),
-        ]);
-        let uv = merged(&h);
-        assert_eq!(uv.lifecycle_state.as_deref(), Some("523"));
-        assert_eq!(audit_of(&uv).change_type.defining_code.code_string, "251");
-        assert_eq!(
-            audit_of(&uv).description.map(text_value),
-            Some("An updated composition contribution description")
-        );
-        assert_eq!(audit_of(&uv).system_id, Some("example.openehr.systemid"));
-        let committer = openehr_its::json::to_canonical_value(&audit_of(&uv).committer);
-        assert_eq!(committer["_type"], "PARTY_IDENTIFIED");
-        assert_eq!(committer["name"], "John Doe");
-        assert_eq!(committer["external_ref"]["namespace"], "demographic");
-        assert_eq!(committer["external_ref"]["type"], "PERSON");
-        assert_eq!(
-            committer["external_ref"]["id"]["value"],
-            "BC8132EA-8F4A-11E7-BB31-BE2E44B06B34"
-        );
-    }
-
-    #[test]
-    fn dev_edition_committer_is_party_identified() {
-        let h = headers(&[(
-            H_AUDIT_DETAILS,
-            "committer.name=\"Jane\",committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\"",
-        )]);
-        let uv = merged(&h);
-        assert!(
-            matches!(audit_of(&uv).committer, PartyProxy::PartyIdentified(_)),
-            "expected PARTY_IDENTIFIED, got {:?}",
-            audit_of(&uv).committer
-        );
-    }
-
-    // ── deprecated Release-1.0.3 form still accepted (§Deprecated headers) ───
-
-    #[test]
-    fn merges_deprecated_dotted_name_form() {
-        let h = headers(&[
-            (H_DEP_LIFECYCLE, "code_string=\"523\""),
-            (H_DEP_CHANGE_TYPE, "code_string=\"251\""),
-            (H_DEP_DESCRIPTION, "value=\"An updated composition\""),
-            (H_DEP_SYSTEM_ID, "value=\"legacy.systemid\""),
-        ]);
-        let uv = merged(&h);
-        assert_eq!(uv.lifecycle_state.as_deref(), Some("523"));
-        assert_eq!(audit_of(&uv).change_type.defining_code.code_string, "251");
-        assert_eq!(
-            audit_of(&uv).description.map(text_value),
-            Some("An updated composition")
-        );
-        assert_eq!(audit_of(&uv).system_id, Some("legacy.systemid"));
-    }
-
-    #[test]
-    fn new_form_wins_on_conflict() {
-        let h = headers(&[
-            // Deprecated says 249, new form says 251 → new form wins.
-            (H_DEP_CHANGE_TYPE, "code_string=\"249\""),
-            (H_AUDIT_DETAILS, "change_type.code_string=\"251\""),
-        ]);
-        let uv = merged(&h);
-        assert_eq!(audit_of(&uv).change_type.defining_code.code_string, "251");
-    }
-
-    /// A header set supplying only `description` keeps the SEEDED principal
-    /// as committer — the merge replaces "whatever is provided", never the
-    /// default (overview §"openehr-version and openehr-audit-details").
-    #[test]
-    fn merged_audit_keeps_the_seeded_principal_committer() {
-        let seed = openehr_its::json::from_canonical_value(&serde_json::json!({
-            "_type": "PARTY_IDENTIFIED", "name": "dr-alice"
-        }))
-        .expect("committer");
-        let h = headers(&[(H_AUDIT_DETAILS, "description.value=\"why\"")]);
-        let audit = committal_audit_half(&h, seed)
-            .expect("well-formed committal headers")
-            .expect("headers present");
-        let committer = openehr_its::json::to_canonical_value(audit_base(&audit).committer);
-        assert_eq!(
-            committer["name"], "dr-alice",
-            "principal survives a partial header set"
-        );
-
-        // A header-supplied committer still wins over the seed.
-        let seed = openehr_its::json::from_canonical_value(&serde_json::json!({
-            "_type": "PARTY_IDENTIFIED", "name": "dr-alice"
-        }))
-        .expect("committer");
-        let h = headers(&[(H_AUDIT_DETAILS, "committer.name=\"Locum\"")]);
-        let audit = committal_audit_half(&h, seed)
-            .expect("well-formed committal headers")
-            .expect("headers present");
-        let committer = openehr_its::json::to_canonical_value(audit_base(&audit).committer);
-        assert_eq!(committer["name"], "Locum");
-    }
-
-    /// `write_request` carries BOTH halves of the merge from ONE parse: the
-    /// `UPDATE_AUDIT` attributes and the VERSION `lifecycle_state` the
-    /// `openehr-version` header supplied (the worked example's
-    /// `lifecycle_state.code_string` line).
-    #[test]
-    fn write_request_carries_audit_and_lifecycle() {
-        let h = headers(&[
-            (H_VERSION, "lifecycle_state.code_string=\"553\""),
-            (H_AUDIT_DETAILS, "description.value=\"why\""),
-        ]);
-        let committal =
-            write_request(&h, party("principal"), (), None).expect("well-formed committal headers");
-        assert_eq!(committal.lifecycle_state.as_deref(), Some("553"));
-        assert_eq!(
-            audit_base(committal.audit.as_ref().expect("headers present"))
-                .description
-                .map(text_value),
-            Some("why")
-        );
-        // No client `change_type` ⇒ empty, so the service applies the
-        // operation's default.
-        assert_eq!(
-            audit_base(committal.audit.as_ref().expect("headers present"))
-                .change_type
-                .defining_code
-                .code_string,
-            ""
-        );
-    }
-
-    /// An unsupplied attribute keeps the SERVER default: the seeded committer
-    /// survives a header set that names no `committer`, and an absent
-    /// `openehr-version` leaves `lifecycle_state` unset (the service default
-    /// `532|complete|` stands). "Whatever is provided it MUST be merged" —
-    /// nothing more.
-    #[test]
-    fn write_request_keeps_unsupplied_defaults() {
-        let h = headers(&[(H_AUDIT_DETAILS, "description.value=\"why\"")]);
-        let committal =
-            write_request(&h, party("principal"), (), None).expect("well-formed committal headers");
-        assert_eq!(committal.lifecycle_state, None);
-        let committer = openehr_its::json::to_canonical_value(
-            audit_base(committal.audit.as_ref().expect("headers present")).committer,
-        );
-        assert_eq!(committer["name"], "principal");
-
-        // A supplied committer overrides the seed.
-        let h = headers(&[(H_AUDIT_DETAILS, "committer.name=\"Dr Chart\"")]);
-        let committal =
-            write_request(&h, party("principal"), (), None).expect("well-formed committal headers");
-        let committer = openehr_its::json::to_canonical_value(
-            audit_base(committal.audit.as_ref().expect("headers present")).committer,
-        );
-        assert_eq!(committer["name"], "Dr Chart");
-
-        let none = write_request(&HeaderMap::new(), party("principal"), (), None)
-            .expect("well-formed committal headers");
-        assert!(none.audit.is_none() && none.lifecycle_state.is_none());
-    }
-
-    fn party(name: &str) -> PartyProxy {
-        openehr_its::json::from_canonical_value(
-            &serde_json::json!({ "_type": "PARTY_IDENTIFIED", "name": name }),
-        )
-        .unwrap()
-    }
-
-    /// No committal header leaves every attribute at the server default:
-    /// no audit and no lifecycle state reach the service, which then commits
-    /// `532|complete|` under its own audit.
-    #[test]
-    fn absent_headers_leave_defaults() {
-        let request = merged(&HeaderMap::new());
-        assert!(request.audit.is_none());
-        assert_eq!(request.lifecycle_state, None);
-        assert!(request.signature.is_none() && request.attestations.is_empty());
-    }
-}
+mod tests;

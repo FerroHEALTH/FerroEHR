@@ -112,7 +112,12 @@ pub(crate) async fn commit_version_set(
         // `666|attestation|` member's included.
         validate_commit_audit(&mut v.audit).map_err(|e| e.for_member(v.index))?;
         if v.action == Action::Attest {
-            attests.extend(plan_attestation(&target_kinds, v, party_only)?);
+            attests.extend(plan_attestation(
+                &target_kinds,
+                v,
+                &contribution_audit,
+                party_only,
+            )?);
             continue;
         }
         let index = v.index;

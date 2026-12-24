@@ -25,7 +25,7 @@ use ferroehr::versioning::object_version_id::parse_uid_based_id;
 
 use crate::api::RequestParts;
 use crate::overview::error::RestError;
-use crate::overview::params::{
+use crate::overview::item_tag_header::{
     H_ITEM_TAG, H_VERSION_ITEM_TAG, ItemTagHeaderEntry, emit_item_tag_header,
     item_tag_to_header_entry, parse_item_tag_header, validate_item_tag_entries,
 };
@@ -125,7 +125,7 @@ pub(crate) fn pending(headers: &HeaderMap) -> Result<PendingItemTags, RestError>
 
 /// Turns one header's parsed entries into the write DTOs, refusing any entry the
 /// RM `ITEM_TAG` invariants reject
-/// ([`crate::overview::params::validate_item_tag_entries`] — the one judgement
+/// ([`crate::overview::item_tag_header::validate_item_tag_entries`] — the one judgement
 /// every tag family shares), and a list that holds one tag twice.
 fn validated_entries(
     entries: Option<Vec<ItemTagHeaderEntry>>,
