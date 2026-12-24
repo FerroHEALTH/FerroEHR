@@ -636,13 +636,10 @@ impl FerroEhrService {
     }
 
     /// Up to `limit` events of `domain`'s outbox from where `after` says, in
-    /// `seq` order, leaving out every clinical event of an EHR that carries a
-    /// legal mark, and every one the access evaluator
-    /// would not let the running request's caller read: a directive that
-    /// binds it and denies the data, the access policy it does not meet, or
-    /// the default of an EHR with no settings. Each event is judged on the
-    /// objects its contribution wrote; an erasure is served to every reader.
-    /// Outside a request the marks alone withhold. A read moves no cursor.
+    /// `seq` order. A clinical event is left out when its EHR carries a legal
+    /// mark, or when the access evaluator would not let the running request's
+    /// caller read the objects its contribution wrote; an erasure is served to
+    /// every reader. A read moves no cursor.
     ///
     /// What is left out is recorded for the reader. A read from the cursor
     /// that reaches the tail writes again, for this reader, what it was not
