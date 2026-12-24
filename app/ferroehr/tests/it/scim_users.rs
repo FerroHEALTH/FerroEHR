@@ -511,12 +511,13 @@ async fn store_a_fault(svc: &FerroEhrService, id: VoId, fault: fn(&mut Value)) {
     let mut write = WriteRequest::new(crate::typed_body::typed(&body));
     write.lifecycle_state = Some(user.row.lifecycle_state);
     write.preceding = Some(user.version_uid.parse().expect("an OBJECT_VERSION_ID"));
-    as_client(Box::pin(unchecked.party_update(
+    // Outside a request the write is the server's own, which the party binding lets write a login.
+    Box::pin(unchecked.party_update(
         PartyKind::Person,
         id,
         crate::fixtures::if_match(&user.version_uid),
         write,
-    )))
+    ))
     .await
     .expect("a server without the template stores it");
 }
