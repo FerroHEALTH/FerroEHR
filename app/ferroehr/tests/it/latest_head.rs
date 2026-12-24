@@ -9,7 +9,7 @@
 //! copy. One to a version committed here is the next of its line, whatever id
 //! this system had then. No openEHR spec governs the head row: our own design.
 
-use ferroehr::ids::VoId;
+use ferroehr::ids::{EhrId, VoId};
 use ferroehr::party_binding::grants::operation::Operation;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
@@ -166,9 +166,22 @@ async fn a_start_brings_a_stored_role_to_its_latest_version() {
     assert_eq!(again, 0, "a head at the latest version stays");
 }
 
-#[tokio::test]
-async fn settings_written_on_a_branch_stay_in_force_after_a_refill_and_an_import() {
-    let (db, svc, ehr, guardian) = setup().await;
+/// Whether `ehr` has settings in force.
+async fn in_force(svc: &FerroEhrService, ehr: EhrId) -> bool {
+    svc.current_ehr_access_settings(ehr)
+        .await
+        .expect("the settings read")
+        .is_some()
+}
+
+/// Has the administrator write settings that keep `guardian` over the copy
+/// `ehr` holds, which is a branch; the id of the `EHR_ACCESS`.
+async fn settings_on_a_branch(
+    pool: &PgPool,
+    svc: &FerroEhrService,
+    ehr: EhrId,
+    guardian: uuid::Uuid,
+) -> String {
     let access = openehr_its::json::to_canonical_value(
         &svc.ehr_read(ehr).await.expect("the EHR reads").body,
     );
@@ -176,23 +189,24 @@ async fn settings_written_on_a_branch_stay_in_force_after_a_refill_and_an_import
         .as_str()
         .expect("the EHR_ACCESS")
         .to_owned();
-    let copy = copied(&db.pool(), "clinical", &access).await;
-    let mut change = access_contribution(&svc, ehr, &administrator(), 1, &kept(guardian)).await;
+    let copy = copied(pool, "clinical", &access).await;
+    let mut change = access_contribution(svc, ehr, &administrator(), 1, &kept(guardian)).await;
     change["versions"][0]["preceding_version_uid"]["value"] = Value::String(copy);
     as_caller(&administrator(), svc.create_ehr_contribution(ehr, change))
         .await
         .expect("the administrator writes the settings");
-    let in_force = async || {
-        svc.current_ehr_access_settings(ehr)
-            .await
-            .expect("the settings read")
-            .is_some()
-    };
-    assert!(in_force().await);
+    access
+}
+
+#[tokio::test]
+async fn settings_written_on_a_branch_stay_in_force_after_a_refill_and_an_import() {
+    let (db, svc, ehr, guardian) = setup().await;
+    settings_on_a_branch(&db.pool(), &svc, ehr, guardian).await;
+    assert!(in_force(&svc, ehr).await);
     svc.rebuild_ehr_access_projection(Rebuild::Refill)
         .await
         .expect("the refill");
-    assert!(in_force().await, "after a refill");
+    assert!(in_force(&svc, ehr).await, "after a refill");
 
     let (_other_db, other) = service().await;
     let source = create_ehr(&other).await;
@@ -229,7 +243,48 @@ async fn settings_written_on_a_branch_stay_in_force_after_a_refill_and_an_import
     )
     .await
     .expect("the import lands");
-    assert!(in_force().await, "after an import");
+    assert!(in_force(&svc, ehr).await, "after an import");
+}
+
+/// Runs the statement by which the migration moves the heads.
+async fn move_heads(pool: &PgPool) {
+    let migration = include_str!("../../migrations/clinical/0023_ehr_access_latest_head.sql");
+    let statement = migration
+        .find("WITH latest AS")
+        .and_then(|at| migration.get(at..))
+        .and_then(|rest| rest.split_once(';'))
+        .map(|(statement, _)| statement.to_owned())
+        .expect("the migration moves the heads");
+    let mut tx = pool.begin().await.expect("a transaction");
+    sqlx::query("SET LOCAL search_path = clinical, ext, public")
+        .execute(&mut *tx)
+        .await
+        .expect("the search path");
+    sqlx::query(sqlx::AssertSqlSafe(statement))
+        .execute(&mut *tx)
+        .await
+        .expect("the statement runs");
+    tx.commit().await.expect("the heads are moved");
+}
+
+#[tokio::test]
+async fn the_migration_brings_stored_settings_to_their_latest_version() {
+    let (db, svc, ehr, guardian) = setup().await;
+    let access = settings_on_a_branch(&db.pool(), &svc, ehr, guardian).await;
+    head_on_trunk(&db.pool(), "clinical", container(&access)).await;
+    svc.rebuild_ehr_access_projection(Rebuild::Refill)
+        .await
+        .expect("the refill");
+    assert!(
+        !in_force(&svc, ehr).await,
+        "the settings of the trunk version"
+    );
+
+    move_heads(&db.pool()).await;
+    svc.rebuild_ehr_access_projection(Rebuild::Fill)
+        .await
+        .expect("the fill of the next start");
+    assert!(in_force(&svc, ehr).await, "the settings written last");
 }
 
 #[tokio::test]

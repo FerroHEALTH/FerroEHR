@@ -118,12 +118,8 @@ impl FerroEhrService {
             .map(|party| (party.vo_id, party.kind.as_str().to_owned()))
             .collect();
         for container in containers.iter().filter(|c| c.kind == Kind::EhrAccess) {
-            // NOTE: the import replays a container's versions in this order, so the last is its head.
-            let head = container
-                .versions
-                .iter()
-                .max_by_key(|v| (v.lineage(), v.tree.columns()));
-            if let Some(settings) = head
+            if let Some(settings) = container
+                .head()
                 .and_then(|v| v.data.get("settings"))
                 .filter(|s| !s.is_null())
             {
@@ -161,11 +157,7 @@ impl FerroEhrService {
         let imported = containers
             .iter()
             .filter(|c| c.kind == Kind::EhrStatus)
-            .filter_map(|c| {
-                c.versions
-                    .iter()
-                    .max_by_key(|v| (v.lineage(), v.tree.columns()))
-            })
+            .filter_map(ImportContainer::head)
             .find_map(|head| {
                 let at = |pointer: &str| {
                     head.data
@@ -209,11 +201,7 @@ impl FerroEhrService {
                     .filter_map(|care| care.episode().map(|episode| episode.key)),
             );
             for party in parties.iter().filter(|p| p.kind == Kind::PartyRelationship) {
-                let Some(head) = party
-                    .versions
-                    .iter()
-                    .max_by_key(|v| (v.lineage(), v.tree.columns()))
-                else {
+                let Some(head) = party.head() else {
                     continue;
                 };
                 let facts = GrantFacts::of(Kind::PartyRelationship, &head.data);

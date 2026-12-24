@@ -29,7 +29,8 @@ impl FerroEhrService {
     /// start tries it again; every other one is moved.
     ///
     /// # Errors
-    /// The party store or the access policy does not answer.
+    /// The party store or the access policy does not answer ([`store_failed`]), at
+    /// any party: no replica serves while one may stand at an earlier version.
     pub async fn point_heads_at_latest(&self) -> Result<usize, ServiceError> {
         let behind: Vec<(Uuid, String)> = {
             let mut conn = acquire(&self.demographic_pool).await?;
@@ -54,6 +55,7 @@ impl FerroEhrService {
             match self.point_head(VoId(party), kind).await {
                 Ok(true) => moved += 1,
                 Ok(false) => {}
+                Err(error) if store_failed(&error) => return Err(error),
                 Err(error) => tracing::error!(
                     %party,
                     error = %crate::error::ErrorChain::new(&error),
@@ -101,5 +103,31 @@ impl FerroEhrService {
         .await?;
         self.commit_act_recorded(tx, Vec::new()).await?;
         Ok(true)
+    }
+}
+
+/// Whether `error` says the store did not answer or run a statement, and nothing
+/// of one party: a row a constraint refuses, or a body that does not read, is that
+/// party's own.
+fn store_failed(error: &ServiceError) -> bool {
+    match error {
+        ServiceError::Overloaded(_) | ServiceError::Storage(StorageError::Acquire(_)) => true,
+        ServiceError::Storage(StorageError::Database(cause)) => cause
+            .as_database_error()
+            .is_none_or(|refused| refused.constraint().is_none()),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_store_that_does_not_answer_is_no_fault_of_a_party() {
+        let failed = |error: StorageError| store_failed(&ServiceError::Storage(error));
+        assert!(failed(StorageError::Database(sqlx::Error::PoolTimedOut)));
+        assert!(!failed(StorageError::InvalidRows("a party".to_owned())));
+        assert!(!store_failed(&ServiceError::exception("a party")));
     }
 }
