@@ -43,53 +43,74 @@ impl<'a> Reached<'a> {
         self.0.get(&rm.identity()?).copied()
     }
 
-    /// The RM path of the first content below `rm` the walk never reached, by
-    /// attribute name.
-    pub(crate) fn left_out<I: Instance<'a>>(&self, rm: I) -> Option<String> {
-        let mut names = rm.keys();
-        names.sort_unstable();
-        names.into_iter().find_map(|name| {
-            let many = rm.members(name).is_some();
-            rm.objects(name)
-                .into_iter()
-                .enumerate()
-                .find_map(|(index, object)| {
-                    let below = self.missing(object)?;
-                    let place = if many {
-                        format!("/{name}[{}]", index + 1)
-                    } else {
-                        format!("/{name}")
-                    };
-                    Some(place + &below)
-                })
-        })
+    /// The RM path of each content below `rm` the walk never reached, by
+    /// attribute name; an archetype no part of which was reached is one.
+    pub(crate) fn left_out<I: Instance<'a>>(&self, rm: I) -> Vec<String> {
+        let mut out = Vec::new();
+        self.below(rm, &mut String::new(), &mut out);
+        out
     }
 
-    /// Where `object` or what it holds was not reached: an empty path for the
-    /// object itself.
-    fn missing<I: Instance<'a>>(&self, object: I) -> Option<String> {
+    /// Adds what is missing below `rm`, which stands at `path`, to `out`, and
+    /// returns whether the walk reached anything there.
+    fn below<I: Instance<'a>>(&self, rm: I, path: &mut String, out: &mut Vec<String>) -> bool {
+        let mut names = rm.keys();
+        names.sort_unstable();
+        let (mut any, own) = (false, path.len());
+        for name in names {
+            let many = rm.members(name).is_some();
+            for (index, object) in rm.objects(name).into_iter().enumerate() {
+                path.push('/');
+                path.push_str(name);
+                if many {
+                    path.push('[');
+                    path.push_str(&(index + 1).to_string());
+                    path.push(']');
+                }
+                any |= self.object(object, path, out);
+                path.truncate(own);
+            }
+        }
+        any
+    }
+
+    /// Adds `object` at `path`, or what is missing below it, to `out`, and
+    /// returns whether the walk reached any of it.
+    fn object<I: Instance<'a>>(&self, object: I, path: &mut String, out: &mut Vec<String>) -> bool {
         // A canonical-JSON object may leave its class to the attribute's type.
         let Some(class) = object.rm_type() else {
-            return self.left_out(object);
+            return self.below(object, path, out);
         };
         let extent = self.extent(object);
         if extent == Some(Extent::Whole) {
-            return None;
+            return true;
         }
         if class == "ELEMENT" {
             // A value answers for its ELEMENT; without one, the ELEMENT does.
-            return match object.attr("value") {
-                Some(value) => self.extent(value).is_none().then(|| "/value".to_owned()),
-                None => extent.is_none().then(String::new),
+            let reached = match object.attr("value") {
+                Some(value) => self.extent(value).is_some(),
+                None => extent.is_some(),
             };
+            if !reached {
+                out.push(path.clone());
+            }
+            return reached;
         }
         if extent.is_none() && (class == "ACTIVITY" || is_a(class, "ENTRY")) {
-            return Some(String::new());
+            out.push(path.clone());
+            return false;
         }
         // A `FEEDER_AUDIT` tells where the record came from and is none of its
         // content; its other details have no row in master05 §FEEDER_AUDIT.
-        is_a(class, "PATHABLE")
-            .then(|| self.left_out(object))
-            .flatten()
+        if !is_a(class, "PATHABLE") {
+            return extent.is_some();
+        }
+        let before = out.len();
+        let any = self.below(object, path, out) || extent.is_some();
+        if !any && out.len() > before && object.is_present("archetype_details") {
+            out.truncate(before);
+            out.push(path.clone());
+        }
+        any
     }
 }

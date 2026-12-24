@@ -550,10 +550,13 @@ mod tests {
     #[test]
     fn content_without_a_path_maps_to_406() {
         let e = openehr_sdt::flat::error::FlatError::ContentWithoutPath {
-            path: "/context/other_context/items[3]".to_owned(),
+            paths: vec!["/context/other_context/items[3]".to_owned()],
             template_id: "Report".to_owned(),
         };
-        assert!(e.to_string().contains("/context/other_context/items[3]"));
+        let said = e.to_string();
+        for part in ["/context/other_context/items[3]", "application/json"] {
+            assert!(said.contains(part), "{said}");
+        }
         let status = flat_output_err(&e).into_response().status();
         assert_eq!(status, StatusCode::NOT_ACCEPTABLE);
     }

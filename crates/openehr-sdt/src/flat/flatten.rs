@@ -69,22 +69,22 @@ pub fn flatten_typed(
     whole(flatten_instance(view(as_rm_object(composition)), wt), wt)
 }
 
-/// What a walk made of a composition: the document, and the RM path of the
-/// first content it has no place for.
-pub(crate) type Flattened = (SimDocument, Option<String>);
+/// What a walk made of a composition: the document, and the RM path of each
+/// content it has no place for.
+pub(crate) type Flattened = (SimDocument, Vec<String>);
 
 /// The document of a walk that left nothing out.
 ///
 /// # Errors
 /// [`FlatError::ContentWithoutPath`] naming what it left out.
 fn whole((doc, left_out): Flattened, wt: &WebTemplate) -> Result<SimDocument, FlatError> {
-    match left_out {
-        None => Ok(doc),
-        Some(path) => Err(FlatError::ContentWithoutPath {
-            path,
-            template_id: wt.template_id.clone(),
-        }),
+    if left_out.is_empty() {
+        return Ok(doc);
     }
+    Err(FlatError::ContentWithoutPath {
+        paths: left_out,
+        template_id: wt.template_id.clone(),
+    })
 }
 
 /// The walk both flatteners share.

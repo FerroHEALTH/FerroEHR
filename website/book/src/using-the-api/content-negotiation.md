@@ -187,15 +187,21 @@ Clinical content is never left out. A composition can hold an element, an entry
 or a value that its Web Template has no path for: the cluster someone put in an
 open archetype slot is the usual one, and the workflow details of an action are
 another. A FLAT or STRUCTURED read of such a composition is answered with
-**406 Not Acceptable**, and the problem names the RM path of the first such
-content. Read it as canonical JSON or XML.
+**406 Not Acceptable**, and the problem names the RM path of each such content.
+Canonical JSON and XML hold the whole composition. [Upgrades](../upgrades.md#find-the-compositions-a-flat-read-will-refuse)
+says how to find such compositions beforehand.
 
 A write is held to the same: two values for one place are refused with **422**
 and both paths are named. That is the case for two alternatives of one choice
 element, for a second occurrence of a node that occurs once, and for a value
-beside the `|raw` of the node that holds it. One pair is
-still read without a refusal: `ctx/language` and `ctx/territory` win
-over the path of the same attribute.
+beside the `|raw` of the node that holds it.
+
+The `ctx/` keys are defaults: they fill in what the document leaves out, and a
+value stated at its own path stands. That holds for a list too: a document that
+states participations gets none from `ctx/participation_…`. The specification
+does not say whether such a default would add to a stated list, so this is
+FerroEHR's own reading. A stated composer takes a name or an id it lacks from the
+`ctx/composer_…` keys, unless these name somebody else.
 
 Two rules to know when committing a composition in a simplified format:
 

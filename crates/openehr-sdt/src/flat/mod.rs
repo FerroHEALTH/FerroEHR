@@ -40,6 +40,7 @@ mod places;
 mod refs;
 pub(crate) mod rmpath;
 pub mod sim;
+mod stated;
 mod stubbed;
 pub(crate) mod typed;
 mod uid;

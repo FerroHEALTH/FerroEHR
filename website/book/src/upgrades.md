@@ -160,6 +160,46 @@ facility and the participations given on the first were not stored. They stand i
 no version and no query finds them; only the system that sent the document can
 have them.
 
+### Find the compositions a FLAT read will refuse
+
+From 6.0.0-rc17 on, a FLAT or STRUCTURED read is answered with **406** when the
+composition holds content its Web Template has no path for. A client that reads
+these formats has to handle that answer, and can read canonical JSON or XML
+instead. The usual such content is an archetype in an open slot.
+
+To find it, ask which archetypes stand in the compositions of a template, on the
+release you run now. Run this once for each class a slot of the template takes, so
+for `CLUSTER`, and where a section or the composition itself has a slot also for
+`OBSERVATION`, `EVALUATION`, `INSTRUCTION`, `ACTION`, `ADMIN_ENTRY` and `SECTION`.
+Save each answer as `held-<class>.json`:
+
+```sql
+SELECT DISTINCT k/archetype_node_id
+FROM EHR e CONTAINS COMPOSITION c CONTAINS CLUSTER k
+WHERE c/archetype_details/template_id/value = 'your template id'
+```
+
+Save the Web Template of that template as `web-template.json`: read the template
+with `Accept: application/openehr.wt+json`. This then prints the archetypes that
+stand in compositions and have no node in the Web Template:
+
+```bash
+jq -rn --slurpfile template web-template.json --slurpfile held <(cat held-*.json) '
+  def major: sub("(?<v>[.]v[0-9]+)[.].*$"; "\(.v)");
+  [$template[] | .. | .nodeId? | strings | major] as $known
+  | [$held[].rows[][0] | strings | select(contains("openEHR-")) | major] | unique[]
+  | select(IN($known[]) | not)'
+```
+
+A composition with one of them will be refused. To list them, put the archetype in
+the query, as `CONTAINS CLUSTER k[openEHR-EHR-CLUSTER.example.v1]`, and select
+`c/uid/value`.
+
+This finds the archetypes in slots. It does not find a value of a type the template
+does not offer, a node under a name of its own, or the workflow details of an
+action. After the upgrade, a FLAT read of the composition itself gives the answer
+for all of them.
+
 ## Coming from a 5.x release
 
 v6 is the first stable release, and no 5.x installation is upgraded to it: a

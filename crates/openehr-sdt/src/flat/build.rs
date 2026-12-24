@@ -40,6 +40,7 @@ use crate::flat::places::{self, Taken};
 use crate::flat::refs::RefDefaults;
 use crate::flat::rmpath;
 use crate::flat::sim::{SimDocument, SimNode};
+use crate::flat::stated::Stated;
 use crate::flat::typed::{self, Build, Obj, o, s};
 use crate::flat::webtemplate::constraint::WebTemplateStructuralStub;
 use crate::flat::webtemplate::model::{CodedName, WebTemplate, WebTemplateNode};
@@ -154,13 +155,13 @@ pub(crate) fn composition_tree(
     let empty = SimNode::default();
     let data_root = data_root.unwrap_or(&empty);
     // Root-level path spellings of the context attributes (`master05
-    // §COMPOSITION`); an explicit `ctx/…` key wins.
+    // §COMPOSITION`) are the default of what a `ctx/…` key leaves open.
     let merged_ctx = merge_root_ctx_spellings(ctx_node, data_root);
     let explicit_event_context = has_explicit_event_context(merged_ctx.as_ref());
     let mut defaults = ctx::resolve(merged_ctx.as_ref(), now)?;
     apply_root_raw(&mut defaults, data_root, root_id)?;
     let refs = RefDefaults::of(ctx_node);
-    apply_root_composer(&mut defaults, ctx_node, data_root, refs)?;
+    let stated = Stated::of(data_root, root_id, ctx_node, refs)?;
 
     // The template's narrowings of the folded wrappers, so a re-materialised
     // node takes its constrained type (master04 §Level Removal).
@@ -181,6 +182,7 @@ pub(crate) fn composition_tree(
     // Category first: a persistent composition may omit the context (RM ehr
     // master05 §"Persistent Compositions may optionally have an Event context").
     ensure_category(&mut *comp, &wt.tree)?;
+    stated.write(&mut *comp)?;
     defaults::apply_composition_ctx(&mut *comp, &defaults, explicit_event_context)?;
     defaults::apply_root_links(&mut *comp, &defaults)?;
     complete_tree(&mut *comp, Some(&defaults))?;
@@ -313,7 +315,8 @@ pub(crate) fn check_party_decodes(value: &Value, class: &str) -> Result<(), Flat
 
 /// Merges the root-level path spellings of the context attributes
 /// (`master05 §COMPOSITION`, `§EVENT_CONTEXT`) into the `ctx` tree, filling
-/// gaps only; an explicit `ctx/…` key wins.
+/// gaps only: they are the default of the nodes a `ctx/…` key would fill, and
+/// [`Stated`] holds the COMPOSITION's own.
 fn merge_root_ctx_spellings(ctx_node: Option<&SimNode>, data_root: &SimNode) -> Option<SimNode> {
     let mut merged = ctx_node.cloned().unwrap_or_default();
     let mut fill = |key: &str, value: Option<&Value>| {
@@ -353,8 +356,9 @@ fn merge_root_ctx_spellings(ctx_node: Option<&SimNode>, data_root: &SimNode) -> 
     }
 }
 
-/// Takes the `language`, `territory` and `composer` sent as `|raw` (master04
-/// §Raw canonical JSON) into the context where nothing has set them.
+/// Takes the `language` and `territory` sent as `|raw` (master04 §Raw canonical
+/// JSON) into the context where nothing has set them, as the default of the
+/// entries.
 ///
 /// # Errors
 /// [`FlatError::RawWithoutType`] for a `|raw` value without `_type`;
@@ -380,45 +384,6 @@ fn apply_root_raw(
         && defaults.territory.is_none()
     {
         defaults.territory_phrase = Some(phrase);
-    }
-    if let Some(composer) = raw("composer", map::PARTY_PROXY_CLASSES)?
-        && defaults.composer.is_none()
-    {
-        defaults.composer = Some(composer);
-    }
-    Ok(())
-}
-
-/// Takes the composer whole from its master05 path, `<template>/composer`,
-/// when that node carries what the `ctx/composer_*` keys cannot: its
-/// identifiers (`/_identifier:i`, master05 §PARTY_IDENTIFIED) or its
-/// relationship (master05 §PARTY_RELATED). An explicit `ctx/composer_*` key
-/// wins, as for the other root-level spellings.
-///
-/// Its reference type is `PERSON`, as for the `ctx/composer_*` keys (master06
-/// §Composer).
-///
-/// # Errors
-/// As [`map::parties::build_party`].
-fn apply_root_composer(
-    defaults: &mut ctx::CtxDefaults,
-    ctx_node: Option<&SimNode>,
-    data_root: &SimNode,
-    refs: RefDefaults<'_>,
-) -> Result<(), FlatError> {
-    let explicit = ctx_node.is_some_and(|ctx| {
-        ["composer_name", "composer_id", "composer_self"]
-            .iter()
-            .any(|key| ctx.children.contains_key(*key))
-    });
-    let Some(node) = data_root.child("composer") else {
-        return Ok(());
-    };
-    if node.raw.is_none() && map::parties::exceeds_ctx(node) && !explicit {
-        defaults.composer = Some(
-            map::parties::build_party(&refs.party(node), "PERSON")
-                .map_err(|e| e.under(|| "composer".to_owned()))?,
-        );
     }
     Ok(())
 }

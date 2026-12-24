@@ -1094,6 +1094,13 @@ async fn latest_versus_all_versions() {
     }
     found.sort();
     assert_eq!(found, uids, "each version is with or without the content");
+
+    // The query the book gives to find the archetypes that stand in compositions.
+    let aql = "SELECT DISTINCT o/archetype_node_id FROM EHR e CONTAINS COMPOSITION c \
+               CONTAINS OBSERVATION o";
+    let r = run_aql(&svc, aql, ehr_scope(&ehr_id)).await;
+    assert_eq!(rows(&r).len(), 1);
+    assert_eq!(rows(&r)[0][0], json!(OBS_ARCHETYPE));
 }
 
 /// The query-population gate, for both `execute_stored_query` and

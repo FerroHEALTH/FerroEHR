@@ -338,11 +338,24 @@ fn report_with_a_filled_slot(wt: &WebTemplate) -> Value {
 }
 
 /// The filler of an open slot has no node in the Web Template, so a simplified
-/// read of its record is refused and names it.
+/// read of its record is refused and names it once, beside every other content
+/// without a path.
 #[test]
 fn a_filled_open_slot_refuses_the_simplified_read() {
     let wt = converted(REPORT);
-    let record = report_with_a_filled_slot(&wt);
+    let mut record = report_with_a_filled_slot(&wt);
+    if let Some(Value::Array(items)) = record.pointer_mut("/context/other_context/items") {
+        items.push(json!({
+            "_type": "ELEMENT",
+            "name": {"_type": "DV_TEXT", "value": "Synthetic stray"},
+            "archetype_node_id": "at0099",
+            "value": {"_type": "DV_TEXT", "value": "kept too"}
+        }));
+    }
+    let expected = [
+        "/context/other_context/items[3]",
+        "/context/other_context/items[4]",
+    ];
     let typed: Composition =
         from_canonical_value(&record).unwrap_or_else(|e| panic!("the record is canonical: {e}"));
     let refusals = [
@@ -354,12 +367,98 @@ fn a_filled_open_slot_refuses_the_simplified_read() {
     ];
     for refusal in refusals {
         match refusal {
-            Err(FlatError::ContentWithoutPath { path, .. }) => {
-                assert_eq!(path, "/context/other_context/items[3]/items[1]/value");
+            Err(FlatError::ContentWithoutPath { paths, .. }) => {
+                assert_eq!(paths, expected);
             }
             other => panic!("the read is refused, got {other:?}"),
         }
     }
+}
+
+/// The report with a composer stated at its path, beside `ctx`.
+fn composer_beside(stated: &[(&str, &str)], ctx: &[(&str, Value)]) -> Value {
+    let mut doc = report_flat();
+    doc.remove("ctx/composer_name");
+    doc.insert("ctx/id_namespace".to_owned(), json!("staff"));
+    doc.insert("ctx/id_scheme".to_owned(), json!("local"));
+    for (suffix, value) in stated {
+        doc.insert(format!("report/composer|{suffix}"), json!(value));
+    }
+    for (key, value) in ctx {
+        doc.insert(format!("ctx/{key}"), value.clone());
+    }
+    let record = composition_from_flat(&doc, &converted(REPORT), NOW)
+        .unwrap_or_else(|e| panic!("the document builds: {e}"));
+    json!([
+        record.pointer("/composer/_type"),
+        record.pointer("/composer/name"),
+        record.pointer("/composer/external_ref/id/value"),
+    ])
+}
+
+/// The `ctx/` keys "set default values in the rm-tree" (master06): they complete
+/// the stated composer and never replace it, nor give one person another's id.
+#[test]
+fn a_ctx_composer_completes_the_stated_one_and_never_replaces_it() {
+    let (name, id, me) = ("composer_name", "composer_id", "composer_self");
+    let (ada, bea) = (json!("Ada"), json!("Bea"));
+    assert_eq!(
+        composer_beside(
+            &[("name", "Ada")],
+            &[(name, bea.clone()), (id, json!("b-1"))]
+        ),
+        json!(["PARTY_IDENTIFIED", "Ada", null]),
+        "another person's id is not taken"
+    );
+    assert_eq!(
+        composer_beside(&[("name", "Ada")], &[(name, ada), (id, json!("a-1"))]),
+        json!(["PARTY_IDENTIFIED", "Ada", "a-1"])
+    );
+    assert_eq!(
+        composer_beside(&[("id", "a-1")], &[(name, bea.clone())]),
+        json!(["PARTY_IDENTIFIED", "Bea", "a-1"])
+    );
+    assert_eq!(
+        composer_beside(&[("id", "a-1")], &[(name, bea), (id, json!("b-1"))]),
+        json!(["PARTY_IDENTIFIED", null, "a-1"])
+    );
+    assert_eq!(
+        composer_beside(&[("name", "Ada")], &[(me, json!(true)), (id, json!("s-1"))]),
+        json!(["PARTY_IDENTIFIED", "Ada", null])
+    );
+}
+
+/// Every other attribute a `ctx/` key fills keeps the value the document states;
+/// a stated list takes no entry of the default one, for a default holds for the
+/// attribute (master06 §Participation says "the default for
+/// `EVENT_CONTEXT.participations`" and nothing on adding).
+#[test]
+fn what_the_context_states_stands_beside_its_ctx_keys() {
+    let wt = converted(REPORT);
+    let mut doc = report_flat();
+    doc.insert(
+        "report/context/_end_time".to_owned(),
+        json!("2026-12-01T10:00:00Z"),
+    );
+    doc.insert("report/context/_location".to_owned(), json!("Room 1"));
+    doc.insert("report/territory|code".to_owned(), json!("BE"));
+    let stated = composition_from_flat(&doc, &wt, NOW)
+        .unwrap_or_else(|e| panic!("the document builds: {e}"));
+    for (key, value) in [
+        ("time", "2020-01-01T00:00:00Z"),
+        ("end_time", "2020-01-01T01:00:00Z"),
+        ("location", "Room 2"),
+        ("setting", "225"),
+        ("health_care_facility|name", "Another Clinic"),
+        ("participation_name:0", "Another Nurse"),
+        ("participation_function:0", "performer"),
+    ] {
+        doc.insert(format!("ctx/{key}"), json!(value));
+    }
+    let beside = composition_from_flat(&doc, &wt, NOW)
+        .unwrap_or_else(|e| panic!("the document builds: {e}"));
+    assert_eq!(beside["context"], stated["context"]);
+    assert_eq!(beside["territory"]["code_string"], "BE");
 }
 
 /// A canonical value of `rm_type`, for the types a pair of alternatives needs.

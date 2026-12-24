@@ -147,12 +147,14 @@ pub enum FlatError {
     /// The composition holds content its Web Template has no path for, which a
     /// simplified document could only leave out.
     #[error(
-        "the content at {path} has no path in the web template of {template_id}, so a simplified \
-         format would leave it out; read the composition as canonical JSON or XML"
+        "the web template of {template_id} has no path for the content at {}, so FLAT and \
+         STRUCTURED would leave it out; canonical JSON (application/json) and canonical XML \
+         (application/xml) hold the whole composition",
+        paths.join(", ")
     )]
     ContentWithoutPath {
-        /// The RM path of the first such content.
-        path: String,
+        /// The RM path of each such content.
+        paths: Vec<String>,
         /// The template the composition was committed under.
         template_id: String,
     },

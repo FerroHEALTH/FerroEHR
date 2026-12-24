@@ -144,10 +144,11 @@ fn the_composition_language_territory_and_composer_are_taken_whole() {
     }
 }
 
-/// An explicit `ctx/` key wins over a path spelling of the same attribute,
-/// the rule `|code` already follows.
+/// The `ctx/` keys "set default values in the rm-tree" (master06), so a language
+/// the document states stands, and `ctx/language` is the default of an entry
+/// that states none.
 #[test]
-fn a_ctx_language_wins_over_a_raw_language() {
+fn a_stated_language_stands_beside_a_ctx_language() {
     let wt = web_template();
     let mut flat = action_flat();
     flat.insert("ctx/language".to_owned(), json!("en"));
@@ -158,7 +159,11 @@ fn a_ctx_language_wins_over_a_raw_language() {
         code_phrase("ISO_639-1", "nl"),
     );
     let rm = composition_from_flat(&flat, &wt, NOW).unwrap_or_else(|e| panic!("builds: {e}"));
-    assert_eq!(rm["language"], code_phrase("ISO_639-1", "en"));
+    assert_eq!(rm["language"], code_phrase("ISO_639-1", "nl"));
+    assert_eq!(
+        rm.pointer("/content/0/language"),
+        Some(&code_phrase("ISO_639-1", "en"))
+    );
 }
 
 #[test]

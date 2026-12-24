@@ -1405,10 +1405,10 @@ fn the_context_end_time_location_and_setting_paths_feed_the_defaults() {
     );
 }
 
-/// With both spellings present, `ctx/time` wins for the defaults, as it does
-/// for the language and composer spellings.
+/// With both present, the stated start time stands and `ctx/time` is the default
+/// of the times nobody stated (master06 §time).
 #[test]
-fn an_explicit_ctx_time_wins_over_the_context_start_time_path() {
+fn a_ctx_time_is_the_default_beside_a_stated_start_time() {
     let wt = named_event_wt();
     let ctx_time = "2023-03-04T05:06:07Z";
     let flat = named_event_flat(&[
@@ -1416,10 +1416,9 @@ fn an_explicit_ctx_time_wins_over_the_context_start_time_path() {
         ("ctx/time", ctx_time),
     ]);
     let rm = composition_from_flat(&flat, &wt, NOW).expect("from_flat");
-    let (_, origin, event) = observation_times(&rm);
     assert_eq!(
-        (origin, event),
-        (Some(ctx_time), Some(ctx_time)),
+        observation_times(&rm),
+        (Some(START_TIME), Some(ctx_time), Some(ctx_time)),
         "the history origin and event time follow ctx/time"
     );
 }

@@ -140,7 +140,8 @@ fn compare_composition(label: &str, value: &Value, wt: &WebTemplate, tally: &mut
         let canonical = to_canonical_value(&typed);
         let (from_canonical, canonical_left_out) = flatten_instance(&canonical, wt);
         let (new, typed_left_out) = flatten_instance(view(as_rm_object(&typed)), wt);
-        if canonical_left_out != typed_left_out || left_out.is_some() != typed_left_out.is_some() {
+        if canonical_left_out != typed_left_out || left_out.is_empty() != typed_left_out.is_empty()
+        {
             tally.failures.push(format!(
                 "{label}: the walks differ on what they leave out: {left_out:?}, \
                  {canonical_left_out:?}, typed {typed_left_out:?}"
