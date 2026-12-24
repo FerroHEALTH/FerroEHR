@@ -77,13 +77,17 @@ const FOETUS = {
 /** The composition of the order the stub's step cancelled. */
 const CANCELLED = '3a4b5c6d-2e3f-4a4b-8c8d-0e1f2a3b4c5d::example.cdr::1';
 
-/** The medication orders: the fixture's, and one a step cancelled. */
+/** The composition of the order the stub's steps suspended and set going again. */
+const RESUMED = '4b5c6d7e-3f4a-4b5c-8d9e-1f2a3b4c5d6e::example.cdr::1';
+
+/** The medication orders: the fixture's, and one a step cancelled and one that was suspended and goes on. */
 function orders(): Rows {
     const list = read<Rows>('record-medication.json');
     const at = '2026-12-16T09:00:00Z';
     const self = { _type: 'PARTY_SELF' };
     const naproxen = [CANCELLED, self, 'Naproxen 250 mg', '250 mg, twice a day', 'Oral', at, null, 'Dr Kim Example'];
-    return { ...list, rows: [...list.rows, naproxen] };
+    const ibuprofen = [RESUMED, self, 'Ibuprofen 400 mg', '400 mg as needed', 'Oral', at, null, 'Dr Kim Example'];
+    return { ...list, rows: [...list.rows, naproxen, ibuprofen] };
 }
 
 /** The steps on the record's orders: the cancelled one, and one that names no order. */
@@ -93,6 +97,8 @@ function steps(): Rows {
     return {
         ...list,
         rows: [
+            [RESUMED, path, '2026-12-18T09:00:00Z', '245', 'active', 'Medication recommenced'],
+            [RESUMED, path, '2026-12-17T12:00:00Z', '530', 'suspended', 'Administrations suspended'],
             [CANCELLED, path, '2026-12-17T10:00:00Z', '528', 'cancelled', 'Medication course cancelled'],
             [null, null, '2026-12-16T10:00:00Z', '532', 'completed', 'Medication course completed'],
         ],

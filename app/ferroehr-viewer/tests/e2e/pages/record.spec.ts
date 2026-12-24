@@ -12,12 +12,13 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByText('Community-acquired pneumonia')).toBeVisible();
     await expect(page.getByText('Amoxicillin 500 mg')).toBeVisible();
     await expect(page.getByText('3 active, 5 resolved')).toBeVisible();
-    await expect(page.getByText(/^4 active/)).toBeVisible();
+    await expect(page.getByText(/^5 active/)).toBeVisible();
     await expect(page.getByText('NEWS2 score 5', { exact: false })).toBeVisible();
     await expect(page.getByText('38.6', { exact: true })).toBeVisible();
     await expect(page.getByText('Your view is logged')).toBeVisible();
     await expect(page.getByText('About foetus (Foetus 1), not the patient')).toBeVisible();
     await expect(page.getByText('Naproxen 250 mg')).toBeHidden();
+    await expect(page.getByText('Ibuprofen 400 mg')).toBeVisible();
     await capture(page, 'record-summary');
 });
 

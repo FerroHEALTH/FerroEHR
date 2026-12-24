@@ -281,7 +281,8 @@ route, period and prescriber, and where it stands. That is what the latest
 `ACTION` on it says (RM 1.2.0 `ISM_TRANSITION.current_state`): cancelled,
 aborted, completed, expired, postponed or suspended, with its careflow step and
 date. Without one it is stopped once its stop has passed, expired once
-`INSTRUCTION.expiry_time` has, and active else. An action names its order by
+`INSTRUCTION.expiry_time` has, and active else. A stop or an expiry that is no whole
+moment reads "State not known". An action names its order by
 `instruction_details`; where it names a composition with several orders and not
 which, those read "State not known", and actions that name no order at all are
 counted above the list. An order that ended keeps its row. Each name opens the composition that holds it. On the

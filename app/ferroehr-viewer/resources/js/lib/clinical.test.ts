@@ -102,6 +102,14 @@ describe('where an order stands', () => {
         expect(orderStatus(left(null), now)).toBe('unknown');
     });
 
+    it('is unknown while its stop or its expiry is no moment that can be read', () => {
+        for (const moment of ['2026-12', '2026-12-18T10Z', 'when better']) {
+            expect(orderStatus({ ...order, stop: moment }, now)).toBe('unknown');
+            expect(orderStatus({ ...order, expiry: moment }, now)).toBe('unknown');
+            expect(orderStatus({ ...left('528'), stop: moment }, now)).toBe('cancelled');
+        }
+    });
+
     it('keeps a halted order and one of unknown state open, and counts neither as active', () => {
         for (const code of ['527', '530', null]) {
             expect(isOpenOrder(left(code), now)).toBe(true);

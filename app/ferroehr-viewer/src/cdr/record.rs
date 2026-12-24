@@ -159,9 +159,10 @@ pub const MOST_STEPS: usize = 1000;
 /// State Machine). The states are `528|cancelled|`, `531|aborted|`,
 /// `532|completed|` and `533|expired|`, which end it, and `527|postponed|` and
 /// `530|suspended|`, which halt it; the transitions `538|restore|`,
-/// `546|resume|` and `540|start|` set it going. An administration under way
-/// (`543|active step|`) changes no state, so it is not read. A step that
-/// names no instruction is read when it is one on a medication, without an id.
+/// `546|resume|` and `540|start|` set it going, and a step without a transition
+/// (0..1) is read for `245|active|`, `526|planned|` or `529|scheduled|`. An
+/// administration (`543|active step|`) changes no state. A step on a medication
+/// that names no instruction comes without an id.
 pub const STEPS: &str = "SELECT a/instruction_details/instruction_id/id/value, \
      a/instruction_details/instruction_id/path, \
      a/time/value, \
@@ -173,7 +174,10 @@ pub const STEPS: &str = "SELECT a/instruction_details/instruction_id/id/value, \
      AND (a/ism_transition/current_state/defining_code/code_string \
      matches {'527', '528', '530', '531', '532', '533'} \
      OR a/ism_transition/transition/defining_code/code_string \
-     matches {'538', '540', '546'}) \
+     matches {'538', '540', '546'} \
+     OR (NOT EXISTS a/ism_transition/transition/defining_code/code_string \
+     AND a/ism_transition/current_state/defining_code/code_string \
+     matches {'245', '526', '529'})) \
      AND (EXISTS a/instruction_details/instruction_id/id/value \
      OR a/archetype_details/archetype_id/value = 'openEHR-EHR-ACTION.medication.v1') \
      ORDER BY a/time/value DESC LIMIT 1001";

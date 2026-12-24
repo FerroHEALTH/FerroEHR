@@ -459,6 +459,28 @@ describe('what an entry says around its values', () => {
         ]);
     });
 
+    // BASE 1.3.0 `Iso8601_date_time`: partial values, the compact form, a decimal comma.
+    it('keeps a time that is no whole moment as it is stored', () => {
+        const strict = { ...how, when: (at: string) => new Intl.DateTimeFormat('en').format(new Date(at)) };
+        for (const value of [
+            '2026-05',
+            '2026-12-18T10Z',
+            '2026-12-18T10+01:00',
+            '2026-12-18T10:42:00,5Z',
+            '20261218T104200Z',
+            'last summer',
+        ]) {
+            const event = { name: { value: 'Any event' }, time: when(value), data: { items: [rate] } };
+            const document = {
+                content: [{ _type: 'OBSERVATION', data: { events: [event] } }],
+                context: { end_time: when(value) },
+            };
+            const reading = readComposition(JSON.stringify(document), strict);
+            expect(reading.entries[0]?.lines[0]?.value).toBe(value);
+            expect(reading.context).toEqual([{ label: 'End time', value, notes: [] }]);
+        }
+    });
+
     it('shows a change of the subject, of the state and of the end between two versions', () => {
         const action = (code: string, subject: object, end: string) =>
             read(

@@ -34,6 +34,9 @@ impl fmt::Debug for State {
 /// Instruction State Machine): cancelled, aborted, completed and expired.
 const ENDED: [&str; 4] = ["528", "531", "532", "533"];
 
+/// The states that halt one for a while: postponed and suspended.
+const HALTED: [&str; 2] = ["527", "530"];
+
 /// A step of an instruction (`STEPS`).
 struct Step {
     /// The path of the instruction in its composition.
@@ -78,7 +81,9 @@ impl From<Entries> for Steps {
         };
         for entry in read.rows {
             let Some(instruction) = entry.composition else {
-                steps.unnamed = steps.unnamed.saturating_add(1);
+                let code = entry.cells.get(2).and_then(Option::as_deref);
+                let ends = code.is_some_and(|code| ENDED.contains(&code) || HALTED.contains(&code));
+                steps.unnamed = steps.unnamed.saturating_add(usize::from(ends));
                 continue;
             };
             let mut cells = entry.cells.into_iter();
@@ -311,9 +316,9 @@ mod tests {
             "a list of steps cut off tells no order it is current"
         );
         let nameless = Steps::from(Entries {
-            rows: vec![step("", "", "2", "528")],
+            rows: vec![step("", "", "2", "528"), step("", "", "3", "245")],
             more: false,
         });
-        assert_eq!(1, nameless.unnamed);
+        assert_eq!(1, nameless.unnamed, "an administration ends no order");
     }
 }

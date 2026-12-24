@@ -7,6 +7,7 @@
 
 import { fill } from '@/lib/format';
 import { plainMagnitude, type WriteMagnitude } from '@/lib/magnitude';
+import { isMoment } from '@/lib/moment';
 
 /** A node of a canonical JSON document. */
 type Node = { readonly [key: string]: unknown };
@@ -366,8 +367,7 @@ function moment(value: unknown, how: ReadingWords): string {
     const data = node(value);
     const text = at(data, 'value');
     if (!data || text === null) return '';
-    const whole = /T\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/.test(text);
-    return accurate(data, bounded(data, whole ? how.when(text) : text), how.by.magnitude);
+    return accurate(data, bounded(data, isMoment(text) ? how.when(text) : text), how.by.magnitude);
 }
 
 /** A party as "foetus (Foetus 1)": the relationship to the patient, and the name behind it. */

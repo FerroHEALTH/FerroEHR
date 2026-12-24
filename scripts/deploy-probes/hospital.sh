@@ -1822,7 +1822,7 @@ h_viewer_result() {
 hospital_viewer_entries() {
   probe "P-HOSP-VIEWER-ENTRIES" "$PROBE_WORKING" "server" "#8192" \
     "the viewer tells an entry about a foetus, a mean over a day and a cancelled order from the patient's own"
-  local ehr pulse order action named
+  local ehr pulse order action named code state ago
   ehr="$(hv ehr_objecting)"
   h_call 1 admin POST /definition/template/adl1.4 @corpus/templates/ckm/vital-signs.opt "" application/xml
   [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the vital signs template"
@@ -1832,7 +1832,7 @@ hospital_viewer_entries() {
   sed -e 's/INSTRUCTION\.minimal\.v1/INSTRUCTION.medication_order.v3/' -e 's/minimal_instruction\.en\.v1/ferroehr_probe_medication_order.v1/' \
     -e 's/DV_DURATION/DV_TEXT/; s/>DURATION</>STRING</; s/C_DURATION/C_STRING/; s/>PTM</>.*</; s/at0003/at0070/' \
     corpus/fixtures/opt/valid/minimal_instruction.opt > "$PROBE_TMP/order.opt"
-  sed -e 's/minimal_action\.en\.v1/ferroehr_probe_cancelled_action.v1/' -e 's/<code_list>526</<code_list>528</' \
+  sed -e 's/minimal_action\.en\.v1/ferroehr_probe_cancelled_action.v1/' -e 's#<code_list>526</code_list>#<code_list>528</code_list><code_list>530</code_list><code_list>245</code_list>#' \
     corpus/templates/minimal_action.opt > "$PROBE_TMP/action.opt"
   for named in order action; do
     h_call 1 admin POST /definition/template/adl1.4 "@$PROBE_TMP/$named.opt" "" application/xml
@@ -1861,23 +1861,32 @@ hospital_viewer_entries() {
 
   # A required example leaves out what the template makes optional.
   order="$(h_example "ferroehr_probe_medication_order.v1" medium)"
-  for named in kept cancelled; do
+  for named in kept cancelled resumed; do
     h_commit_values "c_order_$named" "$ehr" "$(jq -c --arg n "Synthetic $named" \
       '(.. | objects | select(.archetype_node_id? == "at0002") | .items) = [{_type:"ELEMENT",
         archetype_node_id:"at0070",name:{_type:"DV_TEXT",value:"Medication item"},value:{_type:"DV_TEXT",value:$n}}]' <<<"$order")"
   done
-  action="$(h_example ferroehr_probe_cancelled_action.v1 medium | jq -c --arg id "$(hv c_order_cancelled)" '
-    .content |= .[0:1] | del(.content[0].description.items) | .content[0].time.value = (now - 30 | todate)
+  action="$(h_example ferroehr_probe_cancelled_action.v1 medium)"
+  # The resumed order was suspended, and the step that sets it going again
+  # names its state and no transition (RM 1.2.0 ISM_TRANSITION.transition, 0..1).
+  while read -r named order code state ago <&3; do
+    h_commit_values "c_action_$named" "$ehr" "$(jq -c --arg id "$(hv "c_order_$order")" --arg code "$code" \
+      --arg state "$state" --argjson ago "$ago" '
+    .content |= .[0:1] | del(.content[0].description.items) | .content[0].time.value = (now - $ago | todate)
     | .content[0].ism_transition = {_type:"ISM_TRANSITION",
-        current_state:{_type:"DV_CODED_TEXT",value:"cancelled",
-          defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:"528"}},
+        current_state:{_type:"DV_CODED_TEXT",value:$state,
+          defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:$code}},
         careflow_step:{_type:"DV_CODED_TEXT",value:"Planned",
           defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"local"},code_string:"at0003"}}}
     | .content[0].instruction_details = {_type:"INSTRUCTION_DETAILS",activity_id:"activities[at0001]",
         instruction_id:{_type:"LOCATABLE_REF",namespace:"local",type:"INSTRUCTION",
           id:{_type:"OBJECT_VERSION_ID",value:$id},
-          path:"/content[openEHR-EHR-INSTRUCTION.medication_order.v3]"}}')"
-  h_commit_values c_action_cancelled "$ehr" "$action"
+          path:"/content[openEHR-EHR-INSTRUCTION.medication_order.v3]"}}' <<<"$action")"
+  done 3<<'STEPS'
+suspended resumed 530 suspended 50
+active resumed 245 active 40
+cancelled cancelled 528 cancelled 30
+STEPS
 
   if ! h_viewer_sign_in carla; then
     probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
@@ -1894,6 +1903,8 @@ hospital_viewer_entries() {
     "the state of the cancelled order"
   assert_eq "none" "$(h_viewer_prop '.props.orders.value[] | select(.medication == "Synthetic kept") | .state // "none"')" \
     "the state of the order no action ended"
+  assert_eq "245" "$(h_viewer_prop '.props.orders.value[] | select(.medication == "Synthetic resumed") | .state.code')" \
+    "the state of the order that was suspended and goes on"
   h_viewer_page "/patients/$ehr/compositions/$(hv c_entry_foetus)"
   assert_eq "foetus" "$(h_viewer_prop '.props.composition.value.document | fromjson | .content[0].subject.relationship.value')" \
     "the subject the reading view reads"

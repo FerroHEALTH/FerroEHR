@@ -7,6 +7,7 @@ import { usePage } from '@inertiajs/react';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import type { WriteMagnitude } from '@/lib/magnitude';
+import { isMoment } from '@/lib/moment';
 import { whoText, type EntryWords } from '@/lib/rm';
 import type { About, Order, Problem } from '@/types/view';
 
@@ -48,7 +49,10 @@ export function isActiveProblem(problem: Problem): boolean {
     return problem.about === null && problem.resolved === null;
 }
 
-/** Where an order stands: `unknown` when the record does not say which of its orders a step ended. */
+/**
+ * Where an order stands: `unknown` when the record does not say which of its orders a step ended, or
+ * when its stop or its expiry is no moment that can be read.
+ */
 export type OrderStatus =
     | 'active'
     | 'stopped'
@@ -80,9 +84,12 @@ export function orderStatus(order: Order, now: string): OrderStatus {
         const halted = HALTED[order.state.code];
         if (halted) return halted;
     }
-    const past = (moment: string | null) => moment !== null && Date.parse(moment) <= Date.parse(now);
+    const past = (moment: string | null) =>
+        moment !== null && isMoment(moment) && Date.parse(moment) <= Date.parse(now);
     if (past(order.stop)) return 'stopped';
-    return past(order.expiry) ? 'expired' : 'active';
+    if (past(order.expiry)) return 'expired';
+    const unread = [order.stop, order.expiry].some((moment) => moment !== null && !isMoment(moment));
+    return unread ? 'unknown' : 'active';
 }
 
 /** Whether an order is an active one of the patient at `now`. */

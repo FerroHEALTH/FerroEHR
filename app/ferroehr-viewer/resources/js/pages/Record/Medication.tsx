@@ -13,6 +13,7 @@ import { useViewerMessages } from '@/lang';
 import { orderStatus } from '@/lib/clinical';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
+import { isMoment } from '@/lib/moment';
 import type { FrameProps } from '@/types/global';
 import type { Order, Part, PatientRow } from '@/types/view';
 
@@ -38,10 +39,13 @@ export default function RecordMedication({ ehrId, record, cut, orders, unnamed, 
     const locale = useLocale();
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const rows = orders.state === 'read' ? orders.value : [];
+    // A partial or an unusual time stands as it is stored.
+    const written = (moment: string) => (isMoment(moment) ? date(moment) : moment);
     const period = (order: Order): string => {
-        if (order.start && order.stop) return fill(t.between, { start: date(order.start), stop: date(order.stop) });
-        if (order.start) return fill(t.from, { start: date(order.start) });
-        if (order.stop) return fill(t.until, { stop: date(order.stop) });
+        if (order.start && order.stop)
+            return fill(t.between, { start: written(order.start), stop: written(order.stop) });
+        if (order.start) return fill(t.from, { start: written(order.start) });
+        if (order.stop) return fill(t.until, { stop: written(order.stop) });
         return '';
     };
     const columns: DataTableColumn<Order>[] = [
@@ -95,7 +99,7 @@ export default function RecordMedication({ ehrId, record, cut, orders, unnamed, 
             cell: ({ row }) => {
                 const status = orderStatus(row.original, now);
                 const { state } = row.original;
-                const step = [state?.step, state?.at ? date(state.at) : null].filter(Boolean).join(' · ');
+                const step = [state?.step, state?.at ? written(state.at) : null].filter(Boolean).join(' · ');
                 return (
                     <span className="flex flex-col items-start gap-0.5">
                         <StatusBadge tone={status === 'active' ? 'ok' : status === 'unknown' ? 'warn' : 'neutral'}>
