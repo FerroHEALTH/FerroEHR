@@ -33,7 +33,7 @@
 //! reader is published. An erasure tombstone is served to every reader,
 //! since each recipient is told of an erasure (GDPR Art. 19). What a read left
 //! out is recorded for the reader, and once the mark is lifted or the denial
-//! ends the event is served, also when the cursor has passed it ([`withheld`]).
+//! ends the event is served, also when the cursor has passed it (`withheld`).
 //!
 //! Commits can end in another order than the one they drew their `seq` in. A
 //! commit therefore holds a shared advisory lock on its domain's outbox from
@@ -250,8 +250,7 @@ async fn active_cursor(
 pub struct Page {
     /// The rows in `seq` order.
     pub events: Vec<FeedEvent>,
-    /// Whether the outbox holds events the reader was not served before
-    /// ([`withheld`]).
+    /// Whether the outbox holds events the reader was not served before.
     pub withheld: bool,
 }
 
