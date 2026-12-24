@@ -99,7 +99,14 @@ async fn the_summary_reads_the_header_and_each_list_of_the_ehr() {
         .equals("summary.medication.value.0.route", "Oral")
         .equals("summary.medication.value.3.route", Option::<String>::None)
         .equals("summary.medication.value.4.stop", "2026-12-17T09:00:00Z")
-        .has_count("summary.allergies.value", 2)
+        .has_count("summary.allergies.value", 3)
+        .equals("summary.allergies.value.0.certainty", "confirmed")
+        .equals("summary.allergies.value.1.title", "Amoxicillin")
+        .equals("summary.allergies.value.1.certainty", "refuted")
+        .equals(
+            "summary.allergies.value.2.certainty",
+            Option::<String>::None,
+        )
         .has_count("summary.vitals.value", 7)
         .equals("summary.vitals.value.0.vital", "bloodPressure")
         .equals("summary.vitals.value.0.value", "128")

@@ -23,6 +23,7 @@ export const summary: typeof en.summary = {
     noActiveMedication: 'Geen actieve medicatieopdracht.',
     allergies: 'Allergieën en intoleranties',
     noAllergies: 'Het CDR gaf geen allergie of intolerantie terug.',
+    noActiveAllergies: 'Geen actieve allergie of intolerantie.',
     unnamed: 'Zonder naam',
     unnamedRecord: 'Dossier',
     since: 'Sinds {date}',
@@ -32,10 +33,8 @@ export const summary: typeof en.summary = {
     certainties: {
         suspected: 'Vermoed',
         likely: 'Waarschijnlijk',
-        confirmed: 'Bevestigd',
-        resolved: 'Opgelost',
-        refuted: 'Weerlegd',
     },
+    pastAllergy: { resolved: 'Niet meer actief: {substance}', refuted: 'Uitgesloten: {substance}' },
     medicationLine: '{active} actief',
     others: {
         one: '{count} vermelding gaat over een ander dan de patiënt.',

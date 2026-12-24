@@ -21,6 +21,7 @@ export const summary = {
     noActiveMedication: 'No active medication order.',
     allergies: 'Allergies and intolerances',
     noAllergies: 'The CDR returned no allergy or intolerance.',
+    noActiveAllergies: 'No active allergy or intolerance.',
     unnamed: 'Unnamed',
     unnamedRecord: 'Record',
     since: 'Since {date}',
@@ -30,10 +31,8 @@ export const summary = {
     certainties: {
         suspected: 'Suspected',
         likely: 'Likely',
-        confirmed: 'Confirmed',
-        resolved: 'Resolved',
-        refuted: 'Refuted',
     },
+    pastAllergy: { resolved: 'No longer active: {substance}', refuted: 'Ruled out: {substance}' },
     medicationLine: '{active} active',
     others: {
         one: '{count} entry is about another person than the patient.',
