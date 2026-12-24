@@ -68,9 +68,19 @@ keep console.env || printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" > 
 if ! keep console_client.json; then
   b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
   # RFC 7518 §6.2.1: the P-256 point is the last 64 octets of the key's
-  # SubjectPublicKeyInfo, x then y.
-  point() { openssl pkey -in "$dir/console_key.pem" -pubout -outform DER | tail -c 64; }
-  jq -n --arg x "$(point | dd bs=32 count=1 2> /dev/null | b64url)" --arg y "$(point | tail -c 32 | b64url)" '{
+  # SubjectPublicKeyInfo, x then y, each 32 octets, which are 43 characters. They
+  # are cut from a file: a program may write a pipe in pieces, and a reader that
+  # takes one of them gets a short x (#8293).
+  point="$(mktemp)"
+  openssl pkey -in "$dir/console_key.pem" -pubout -outform DER | tail -c 64 > "$point"
+  x="$(head -c 32 "$point" | b64url)"
+  y="$(tail -c 32 "$point" | b64url)"
+  unlink "$point"
+  if [[ ${#x} != 43 || ${#y} != 43 ]]; then
+    echo "secrets.sh: the console's public key could not be read from $dir/console_key.pem" >&2
+    exit 1
+  fi
+  jq -n --arg x "$x" --arg y "$y" '{
     client_id: "ferrosmart-console",
     client_name: "FerroSMART console",
     token_endpoint_auth_method: "private_key_jwt",
