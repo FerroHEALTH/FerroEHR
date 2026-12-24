@@ -31,8 +31,9 @@ const DOMAINS: [&str; 2] = ["clinical", "party"];
 
 /// The rows of `schema` that name a row it does not hold: versions without
 /// their CONTRIBUTION, versions without their commit audit, and
-/// CONTRIBUTIONs without their commit audit.
-async fn dangling(pool: &PgPool, schema: &str) -> (i64, i64, i64) {
+/// CONTRIBUTIONs without their commit audit; and the versions whose own commit
+/// time is not their audit's, which an AQL read of the time would miss.
+async fn dangling(pool: &PgPool, schema: &str) -> (i64, i64, i64, i64) {
     sqlx::query_as(AssertSqlSafe(format!(
         "SELECT \
            (SELECT count(*) FROM {schema}.version v WHERE NOT EXISTS \
@@ -40,7 +41,10 @@ async fn dangling(pool: &PgPool, schema: &str) -> (i64, i64, i64) {
            (SELECT count(*) FROM {schema}.version v WHERE NOT EXISTS \
               (SELECT 1 FROM {schema}.commit_audit_facts a WHERE a.id = v.commit_audit_id)), \
            (SELECT count(*) FROM {schema}.contribution c WHERE NOT EXISTS \
-              (SELECT 1 FROM {schema}.commit_audit_facts a WHERE a.id = c.commit_audit_id))"
+              (SELECT 1 FROM {schema}.commit_audit_facts a WHERE a.id = c.commit_audit_id)), \
+           (SELECT count(*) FROM {schema}.version v \
+              JOIN {schema}.commit_audit_facts a ON a.id = v.commit_audit_id \
+             WHERE v.committed_at <> a.time_committed)"
     )))
     .fetch_one(pool)
     .await
@@ -52,9 +56,10 @@ async fn holds(pool: &PgPool, step: &str) {
     for schema in DOMAINS {
         assert_eq!(
             dangling(pool, schema).await,
-            (0, 0, 0),
+            (0, 0, 0, 0),
             "{step}: {schema}: (versions without their CONTRIBUTION, versions without \
-             their audit, CONTRIBUTIONs without their audit)"
+             their audit, CONTRIBUTIONs without their audit, versions with another time than \
+             their audit)"
         );
     }
 }
@@ -245,7 +250,6 @@ async fn an_imported_version_naming_rows_not_stored_is_refused() {
             commit_audit_id: Uuid::now_v7(),
             signature: None,
             wrapped_original: &wrapped,
-            committed_at: jiff::Timestamp::now(),
             body: None,
         },
     )
@@ -286,7 +290,6 @@ async fn an_archive_load_naming_rows_not_stored_writes_nothing() {
         branch_version: 0,
         preceding_version_uid: None,
         other_input_version_uids: None,
-        committed_at: None,
         lifecycle_state: "532",
         contribution_id,
         commit_audit_id,

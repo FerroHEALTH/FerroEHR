@@ -79,8 +79,8 @@ async fn migrations_apply_cleanly_and_idempotently() {
     // numbered per domain with no gaps, so `_sqlx_migrations` reads as the
     // set's table of contents.
     assert_eq!(applied("ext").await, 5);
-    assert_eq!(applied("clinical").await, 20);
-    assert_eq!(applied("party").await, 24);
+    assert_eq!(applied("clinical").await, 21);
+    assert_eq!(applied("party").await, 25);
     assert_eq!(applied("audit").await, 20);
 
     let tables = |schema: &'static str| {
@@ -749,7 +749,6 @@ async fn a_trunk_position_is_unique_across_creating_systems_but_a_branch_id_is_n
             branch_version,
             preceding_version_uid: None,
             other_input_version_uids: None,
-            committed_at: Some("2026-01-01T00:00:00Z"),
             lifecycle_state: "532",
             contribution_id,
             commit_audit_id,
@@ -856,7 +855,6 @@ async fn an_as_of_read_resolves_along_the_trunk() {
         branch_version: 1,
         preceding_version_uid: None,
         other_input_version_uids: None,
-        committed_at: Some("2020-01-01T00:00:00Z"),
         lifecycle_state: "532",
         contribution_id,
         commit_audit_id,
