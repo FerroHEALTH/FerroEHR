@@ -112,8 +112,14 @@ the record at `/patients/{ehr_id}`. Its header repeats the patient's name
 beside its initials,
 sex, date of birth with the age, masked subject id with **Reveal**, and the EHR id, with
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
-line that your view is logged. The header is the EHR's row of the patient
-list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
+line that your view is logged. You see it on every record you may read, with no
+administrator's role
+([whom the record is about](../using-the-api/resources.md#whom-the-record-is-about)).
+Where the CDR holds no name for the subject, the header says *Name not known
+here* and why, and keeps the namespace and the last characters of the subject
+id. On a record you may not read it names the EHR id and nobody. An
+administrator who opens the *Access*, *Access log*, *Care*, *Legal marks* or
+*Status* tab of such a record sees its row of the patient list. Its tabs open the record's views: **Summary**,
 **Compositions**, **Problems**, **Medication**, **Results**, **Directory**,
 **Status**, **Contributions**, **Tags**, **Care**, **Access**, **Legal marks** and
 **Access log**. On a phone the
