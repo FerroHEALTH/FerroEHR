@@ -4,9 +4,9 @@
 -- clinical: the head of an EHR_ACCESS is its latest version.
 --
 -- The settings in force are those of the version added last, on the trunk or a
--- branch (RM common, VERSIONED_OBJECT.latest_version). The head row named the
--- latest of the trunk, so this moves it where a branch is newer; versions one
--- import added are told apart by the time each was made where it came from.
+-- branch (RM common, VERSIONED_OBJECT.latest_version), and the head row names it.
+-- Versions one import added are told apart by the time each was made where it
+-- came from.
 -- Where the projection does not hold that version, it is filled again at the
 -- next boot.
 --

@@ -62,8 +62,7 @@ async fn copied(pool: &PgPool, schema: &str, uid: &str) -> String {
     format!("{}::{FOREIGN}::1", container(uid))
 }
 
-/// Puts the head of `object` in `schema` back to the latest of its trunk, where an
-/// earlier release left it.
+/// Puts the head of `object` in `schema` at the latest of its trunk.
 async fn head_on_trunk(pool: &PgPool, schema: &str, object: VoId) {
     let moved = sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE {schema}.vo_head h SET trunk_head_sys_version = v.sys_version, \
@@ -158,7 +157,7 @@ async fn a_start_brings_a_stored_role_to_its_latest_version() {
     delete(&svc, PartyKind::Role, &uid).await;
     head_on_trunk(&db.pool(), "party", container(&uid)).await;
     svc.refill_binding_table().await.expect("the refill");
-    assert!(exports(&svc).await, "as an earlier release left it");
+    assert!(exports(&svc).await, "the grant of the trunk version");
 
     let moved = svc.point_heads_at_latest().await.expect("the step");
     assert_eq!(moved, 1);

@@ -5,9 +5,9 @@
 //! the party that was added last.
 //!
 //! The head of a party is its latest version, on the trunk or a branch (RM common
-//! `VERSIONED_OBJECT.latest_version`; [`crate::versioning::latest`]). An earlier
-//! release left it at the latest of the trunk, and a replica of one still running
-//! does. So every start, and `ferroehr party-binding refill`, looks for a party
+//! `VERSIONED_OBJECT.latest_version`; [`crate::versioning::latest`]). A
+//! replica of a release that names the latest of the trunk can leave another head.
+//! So every start, and `ferroehr party-binding refill`, looks for a party
 //! with a later version than its head and moves it. No openEHR spec governs an
 //! upgrade: our own design.
 

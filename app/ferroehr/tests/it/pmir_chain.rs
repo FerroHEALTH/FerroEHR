@@ -253,8 +253,8 @@ async fn a_revert_that_arrives_twice_changes_nothing_the_second_time() {
     assert_eq!(reach(&svc, ["NAT-A", "NAT-C"]).await, apart);
 }
 
-/// A server before this rule left the first patient's record subject on the
-/// last survivor. Once a steward moved it, the second merge still names it.
+/// A record subject a steward moved by hand back to its own `PERSON` stays named
+/// by the second merge.
 #[tokio::test]
 async fn a_merge_that_names_a_record_moved_by_hand_is_reverted() {
     let db = testkit::db().await.expect("testkit database");
