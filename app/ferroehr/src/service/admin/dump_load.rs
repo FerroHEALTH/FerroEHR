@@ -85,7 +85,7 @@ use crate::service::admin::types::{
 use crate::storage::dump_repo::write::StoredAudit;
 use crate::storage::dump_repo::{
     self, ArchiveRow, AttestationRow, AuditRow, ContributionRow, EhrRow, FolderRankRow, ItemTagRow,
-    Scope, VersionRecord,
+    NoticeRow, Scope, VersionRecord,
 };
 use crate::storage::error::StorageError;
 use crate::storage::{node_write, version_repo};
@@ -190,6 +190,10 @@ struct EhrRecord {
     /// dumped before attestations were carried.
     #[serde(default)]
     attestations: Vec<AttestationRow>,
+    /// What the commits accepted without anyone checking it (#8189). `default`
+    /// tolerates archives dumped before notices were kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    notices: Vec<NoticeRow>,
 }
 
 /// Plan the segmenting of records with the given serialized byte `sizes` into
@@ -1356,6 +1360,7 @@ impl FerroEhrService {
             item_tags: dump_repo::read::item_tags(pool, scope).await?,
             archives: dump_repo::read::archives(pool, scope).await?,
             attestations: dump_repo::read::attestations(pool, scope).await?,
+            notices: dump_repo::read::notices(pool, ehr_id).await?,
         })
     }
 
@@ -1408,6 +1413,15 @@ impl FerroEhrService {
         // form (RM common master06 §Digital Signature), so a restore without
         // them would break `verify_on_read` on the restored version.
         dump_repo::write::insert_attestations(&mut tx, &record.attestations).await?;
+        for row in &record.notices {
+            crate::storage::version_notice::record(
+                &mut tx,
+                row.vo_id,
+                row.sys_version,
+                &row.notices,
+            )
+            .await?;
+        }
 
         // The EHR_STATUS content is the truth and the promoted `ehr` columns
         // only its cached projection, so they are re-derived from the loaded

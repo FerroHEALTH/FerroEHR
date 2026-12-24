@@ -165,6 +165,17 @@ pub struct AttestationRow {
     pub data: Value,
 }
 
+/// One archived `version_notice` row (#8189).
+#[derive(Debug, Serialize, Deserialize)]
+pub struct NoticeRow {
+    /// The versioned object.
+    pub vo_id: VoId,
+    /// The version the notices are of.
+    pub sys_version: i32,
+    /// The notices.
+    pub notices: Vec<crate::versioning::notice::Notice>,
+}
+
 /// One archived `ehr_folder` membership row (RM ehr §EHR Class
 /// `Directory_in_folders`; ranks are append-only).
 #[derive(Debug, Serialize, Deserialize)]

@@ -41,6 +41,7 @@ use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
 use crate::versioning::change::precondition::{ensure_preceding, tip_uid};
 use crate::versioning::change::{Change, Committed, Write};
+use crate::versioning::notice::Notice;
 use crate::versioning::object_version_id::{TreeId, VersionIdError, components, parse_tree_id};
 use crate::versioning::read::VersionRead;
 use crate::versioning::wire::{revision_history, versioned_object};
@@ -68,7 +69,7 @@ impl FerroEhrService {
     ) -> Result<Committed, ServiceError> {
         let Resolved {
             audit,
-            envelope,
+            mut envelope,
             incomplete,
         } = self.resolve_write(&request, change_type::CREATION, "COMPOSITION creation")?;
         let mut composition = Body::composition(request.data);
@@ -81,8 +82,11 @@ impl FerroEhrService {
             .accept_body(Kind::Composition, &mut composition, incomplete)
             .await?
         {
-            Ok(()) => self.placement_declared(ehr_id, &composition).await,
-            refused => refused,
+            Ok(notices) => {
+                envelope.notices = notices;
+                self.placement_declared(ehr_id, &composition).await
+            }
+            Err(refused) => Err(refused),
         };
         let persistent = persistent_template(&composition);
         let plain = validated.is_ok() && persistent.is_none() && envelope.attestations.is_empty();
@@ -223,6 +227,27 @@ impl FerroEhrService {
             super::ensure_addressed_version(&a_version_uid, &meta.uid)?;
         }
         Ok(read)
+    }
+
+    /// What the commit of the version `a_version_uid` accepted without anyone
+    /// checking it, with the version's metadata.
+    ///
+    /// The version is read first, as [`Self::composition_at_version`] reads
+    /// it, so one that does not exist here answers as it does there.
+    ///
+    /// # Errors
+    /// As [`Self::composition_at_version`].
+    pub async fn composition_notices(
+        &self,
+        ehr_id: EhrId,
+        a_version_uid: ObjectVersionId,
+    ) -> Result<(Vec<Notice>, Option<ResourceMeta>), ServiceError> {
+        let (vo_id, version) = components(&a_version_uid).map_err(VersionIdError::into_argument)?;
+        let read = self.composition_at_version(ehr_id, a_version_uid).await?;
+        let notices =
+            crate::storage::version_notice::of_version(&self.pool, vo_id, version.columns())
+                .await?;
+        Ok((notices, read.meta))
     }
 
     /// The `VERSIONED_COMPOSITION` container object with the container
@@ -406,18 +431,21 @@ impl FerroEhrService {
         // transaction — validation may consult the template store and the
         // routed terminology servers, so no pool connection or advisory lock
         // is held across it; both results surface below in pre-check order.
-        let resolved =
+        let mut resolved =
             self.resolve_write(&request, change_type::MODIFICATION, "COMPOSITION update");
         let mut composition = Body::composition(request.data);
         // A valid body's large media go to the blob store before a connection is held.
-        let validated = match &resolved {
+        let validated = match &mut resolved {
             Ok(parts) => Some(
                 match self
                     .accept_body(Kind::Composition, &mut composition, parts.incomplete)
                     .await?
                 {
-                    Ok(()) => self.placement_declared(ehr_id, &composition).await,
-                    refused => refused,
+                    Ok(notices) => {
+                        parts.envelope.notices = notices;
+                        self.placement_declared(ehr_id, &composition).await
+                    }
+                    Err(refused) => Err(refused),
                 },
             ),
             Err(_) => None,

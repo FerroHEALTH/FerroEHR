@@ -227,6 +227,7 @@ static OPERATIONS: &[Operation] = operations! {
     "composition_create" => Create, Clinical, Composition, Write;
     "composition_delete" => Delete, Clinical, Composition, Write;
     "composition_get" => Read, Clinical, Composition, Read;
+    "composition_notices" => Read, None, Composition, Read;
     "composition_tags_delete" => Delete, Clinical, Composition, None;
     "composition_tags_get" => Read, Clinical, Composition, None;
     "composition_tags_update" => Update, Clinical, Composition, None;

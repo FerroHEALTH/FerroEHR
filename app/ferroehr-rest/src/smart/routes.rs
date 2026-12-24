@@ -169,6 +169,11 @@ impl SmartRoutes {
         {
             return self.demographic();
         }
+        if is_under(relative, "/ehr") && relative.ends_with("/notices") {
+            // NOTE: our own design (#8189), the notices of a version hold codes of it, so they
+            // need the grant of its read, judged once its template is known.
+            return Need::Composition(Permission::Read);
+        }
         Need::Now(self.extension(method, relative, matched, path))
     }
 

@@ -16,6 +16,7 @@
 
 use axum::response::Response;
 use http::{HeaderValue, StatusCode, header};
+use serde::Serialize;
 use serde_json::Value;
 
 use openehr_base::prelude::UidBasedId;
@@ -36,6 +37,7 @@ use ferroehr::service::ehr::rendered::RenderSlot;
 use ferroehr::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
 use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::change::Committed;
+use ferroehr::versioning::notice::Notice;
 
 use ferroehr::versioning::object_version_id::{UidAddress, parse_uid_based_id};
 
@@ -47,7 +49,7 @@ use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::negotiate::prefer::AppliedPreference;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::Tree;
+use crate::overview::negotiate::resource::{Tree, set_notices};
 use crate::overview::version_id::{
     if_match_field, object_id_uuid, parse_ehr_id, parse_version_uid, require_if_match,
 };
@@ -210,8 +212,10 @@ pub(crate) async fn create(
     )
     .await?;
     let meta = commit_meta(ehr_id, uid, &committed);
+    let notices = meta.clone();
     let mut resp =
         composition_write_response(&state, h, &base, ehr_id, meta, created, created).await?;
+    set_notices(&mut resp, &state.config().api.extensions_path(), &notices);
     stored_tags.echo(&mut resp);
     Ok(resp)
 }
@@ -505,8 +509,10 @@ pub(crate) async fn update(
             // The minimal-preference update is 204: "If no response body is
             // returned, the service SHOULD use `204 No Content`" (§"Prefer
             // minimal…"); create stays 201-only (composition_create.yaml).
+            let notices = meta.clone();
             let mut resp =
                 composition_write_response(&state, h, &base, ehr_id, meta, no_content, ok).await?;
+            set_notices(&mut resp, &state.config().api.extensions_path(), &notices);
             stored_tags.echo(&mut resp);
             Ok(resp)
         }
@@ -687,6 +693,47 @@ pub(crate) async fn tags_delete(
     Ok(negotiate::body::empty(no_content))
 }
 
+/// What a commit accepted without anyone checking it, for one version.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub(crate) struct Notices {
+    /// The version the notices are of.
+    version_uid: String,
+    /// The notices, empty for a version without any.
+    #[schema(value_type = Vec<Object>)]
+    notices: Vec<Notice>,
+}
+
+/// `composition_notices` — what the commit of one version accepted without
+/// anyone checking it. Our own extension.
+///
+/// # Errors
+/// The parameter rejections, and those of the read of the version itself.
+pub(crate) async fn notices(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
+    let named = |name: &str| {
+        parts.path.get(name).ok_or_else(|| {
+            RestError::from(ApiError::BadRequest(format!(
+                "missing path parameter '{name}'"
+            )))
+        })
+    };
+    let ehr_id = parse_ehr_id(named("ehr_id")?)?;
+    let version_uid = parse_version_uid(named("uid_based_id")?)?;
+    let served = Notices {
+        version_uid: version_uid.value().to_owned(),
+        notices: Vec::new(),
+    };
+    let (notices, meta) = state
+        .backend()
+        .composition_notices(ehr_id, version_uid)
+        .await?;
+    let out = negotiate::body::respond(
+        &parts.headers,
+        StatusCode::OK,
+        &Notices { notices, ..served },
+    );
+    Ok(versioned(out, meta.as_ref()))
+}
+
 /// Returns the committed version's [`ResourceMeta`]: its `OBJECT_VERSION_ID`
 /// and the commit instant ITS-REST derives `Last-Modified` from
 /// (`Requests_and_responses.md` §"`ETag` and Last-Modified").
@@ -694,6 +741,7 @@ fn commit_meta(ehr_id: EhrId, uid: String, committed: &Committed) -> ResourceMet
     ResourceMeta::new(ehr_id.to_string(), uid)
         .with_last_modified(committed.time_committed)
         .with_content(committed.content_ids().into_iter().collect())
+        .with_unchecked([committed])
 }
 
 /// The typed value of a read body; the stored text is our own jsonb

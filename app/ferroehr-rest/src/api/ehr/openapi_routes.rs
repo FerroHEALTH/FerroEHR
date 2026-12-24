@@ -62,10 +62,13 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(ehr_status_tags_delete))
 }
 
-/// The EHR routes ITS-REST does not define: the paged CONTRIBUTION list,
-/// mounted beside the openEHR base path ([`crate::api::extension_openapi_router`]).
+/// The EHR routes ITS-REST does not define: the paged CONTRIBUTION list and
+/// the notices of a COMPOSITION version, mounted beside the openEHR base path
+/// ([`crate::api::extension_openapi_router`]).
 pub(crate) fn extension_routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(contribution_list))
+    OpenApiRouter::new()
+        .routes(routes!(contribution_list))
+        .routes(routes!(composition_notices))
 }
 
 // Every handler snapshots the request into `RequestParts` and runs it through
@@ -1083,6 +1086,15 @@ guarded_handler! {
                                     usually taken from e.g. … VERSION.uid.value\"; the \
                                     `W/` weakness indicator is required since Release \
                                     1.1.0)."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
+                                    codes of the commit nobody could check, as \
+                                    `not-checked=<count>`; absent when there is none."),
+                    ("Link" = String,
+                     description = "OUR EXTENSION: one link per version with such \
+                                    codes, to their list, with \
+                                    `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
+                                    when there is none."),
                     ("Location" = String,
                      description = "The URL of the newly created COMPOSITION version, \
                                     `<base_path>/ehr/<ehr_id>/composition/<version_uid>` \
@@ -1500,6 +1512,15 @@ guarded_handler! {
                                     (§\"ETag and Last-Modified\": the value \"is \
                                     usually taken from e.g. … VERSION.uid.value\" and \
                                     \"changes as soon as the resource changes\")."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
+                                    codes of the commit nobody could check, as \
+                                    `not-checked=<count>`; absent when there is none."),
+                    ("Link" = String,
+                     description = "OUR EXTENSION: one link per version with such \
+                                    codes, to their list, with \
+                                    `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
+                                    when there is none."),
                     ("Location" = String,
                      description = "The URL of the newly committed version, \
                                     `<base_path>/ehr/<ehr_id>/composition/<version_uid>` \
@@ -1557,6 +1578,15 @@ guarded_handler! {
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<new version uid>\"` \
                                  (§\"ETag and Last-Modified\")."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): how many \
+                                 codes of the commit nobody could check, as \
+                                 `not-checked=<count>`; absent when there is none."),
+                 ("Link" = String,
+                  description = "OUR EXTENSION: one link per version with such \
+                                 codes, to their list, with \
+                                 `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
+                                 when there is none."),
                  ("Location" = String,
                   description = "The URL of the newly committed version, \
                                  `<base_path>/ehr/<ehr_id>/composition/<version_uid>` \
@@ -3258,6 +3288,15 @@ guarded_handler! {
                                     (required since Release 1.1.0, §\"ETag and \
                                     Last-Modified\"). It is NOT a version uid: a \
                                     CONTRIBUTION may have minted several."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
+                                    codes of the commit nobody could check, as \
+                                    `not-checked=<count>`; absent when there is none."),
+                    ("Link" = String,
+                     description = "OUR EXTENSION: one link per version with such \
+                                    codes, to their list, with \
+                                    `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
+                                    when there is none."),
                     ("Location" = String,
                      description = "The URL of the newly created CONTRIBUTION, \
                                     `<base_path>/ehr/<ehr_id>/contribution/<contribution_uid>` \
@@ -3495,6 +3534,64 @@ guarded_handler! {
         )
     )]
     contribution_create => super::contribution::create
+}
+
+guarded_handler! {
+    /// What the commit of a COMPOSITION version accepted without anyone checking it
+    /// (`GET /ehr/{ehr_id}/composition/{uid_based_id}/notices`).
+    ///
+    /// Our own extension: no openEHR spec governs it. The answer of the commit
+    /// counts the notices in `ferroehr-notices` and links here with
+    /// `rel="https://ferroehr.eu/rel/notices"`. The COMPOSITION never holds them.
+    ///
+    /// It is judged and recorded as a read of the version. A version without
+    /// notices, and one committed before they were kept, answers an empty list.
+    #[utoipa::path(
+        get, path = "/ehr/{ehr_id}/composition/{uid_based_id}/notices", tag = "COMPOSITION",
+        params(
+            parameters::EhrId,
+            ("uid_based_id" = String, Path,
+             description = "The `version_uid` of the COMPOSITION, an \
+                            `OBJECT_VERSION_ID`. A `versioned_object_uid` names no \
+                            one version and is a `400`.",
+             example = "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1")
+        ),
+        responses(
+            (status = 200, description = "The notices of the version, OUR OWN payload \
+                                          shape, `application/json` only. A \
+                                          `not-checked` entry is a code whose \
+                                          `terminology` has another name than the ones \
+                                          the template constrains it to \
+                                          (`constrained_to`). Two names can mean one \
+                                          terminology (BASE base_types, §\"Equivalence\"), \
+                                          so the code was accepted.",
+             body = super::composition::Notices,
+             example = json!({
+                 "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1",
+                 "notices": [ {
+                     "kind": "not-checked",
+                     "counted": true,
+                     "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1]/data[at0001]/items[at0002]/value",
+                     "terminology": "SNOMED_CT",
+                     "code": "44054006",
+                     "constrained_to": ["SNOMED-CT"],
+                     "reason": "other-terminology-name"
+                 } ]
+             })),
+            (status = 400, description = "`ehr_id` is not a UUID, or the version uid is \
+                                          no `OBJECT_VERSION_ID`.",
+             body = serde_json::Value),
+            (status = 404, description = "No such EHR, or no such version of a \
+                                          COMPOSITION in it, answered as the read of \
+                                          the version answers it.",
+             body = serde_json::Value),
+            (status = 406, description = "The `Accept` header asks for something other \
+                                          than `application/json`, the one form of this \
+                                          extension's payload.",
+             body = serde_json::Value)
+        )
+    )]
+    composition_notices => super::composition::notices
 }
 
 guarded_handler! {

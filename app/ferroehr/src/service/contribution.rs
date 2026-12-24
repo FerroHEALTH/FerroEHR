@@ -40,6 +40,7 @@ use crate::versioning::contribution::{
     plan_attestation, plan_version, plan_writes_content_without_reactivating, require_kind,
 };
 use crate::versioning::envelope::MemberData;
+use crate::versioning::notice::Notice;
 
 /// The pool the pseudonymisation domain this CONTRIBUTION belongs to is served
 /// by: the demographic one for a party-only set, the clinical one otherwise.
@@ -547,8 +548,8 @@ async fn build_change(
     Ok((v.audit, change))
 }
 
-/// Validates one content-bearing member and returns the `template_id` its
-/// version row stamps.
+/// Validates one content-bearing member and returns its body, the
+/// `template_id` its version row stamps, and what nobody could check in it.
 ///
 /// A CONTRIBUTION commit is a full commit route: its versions are validated
 /// exactly as a direct create/update, relaxed for a `553|incomplete|`
@@ -572,7 +573,7 @@ async fn accept_content(
     (incomplete, signed): (bool, bool),
     index: usize,
     party_only: bool,
-) -> Result<(Body, Option<String>), ServiceError> {
+) -> Result<(Body, Option<String>, Vec<Notice>), ServiceError> {
     check_kind_scope(kind, party_only).map_err(|e| e.for_member(index))?;
     // A complete, unsigned member is read from its text. Any other, and one
     // the text reader refuses, is read from its JSON value, which words the
@@ -581,34 +582,35 @@ async fn accept_content(
         Some(text) if !incomplete && !signed => decode_member_text(kind, text),
         _ => None,
     };
-    let body = if let Some(typed) = read {
-        check_typed(cx, kind, container, &typed)
+    let (body, notices) = if let Some(typed) = read {
+        let notices = check_typed(cx, kind, container, &typed)
             .await
             .map_err(|e| e.for_member(index))?;
-        typed
+        (typed, notices)
     } else {
         let data = data.into_value().map_err(|e| e.for_member(index))?;
         let typed = decode_member(kind, &data, incomplete).map_err(|e| e.for_member(index))?;
         let checked = match (container, &typed) {
             (container, Some(typed)) => check_typed(cx, kind, container, typed).await,
-            (Some(container), None) if kind.is_party() => {
-                cx.demographic_commit_check(kind, &data, incomplete, Some(container))
-                    .await
-            }
+            (Some(container), None) if kind.is_party() => cx
+                .demographic_commit_check(kind, &data, incomplete, Some(container))
+                .await
+                .map(|()| Vec::new()),
             (_, None) => cx.validate_for_commit(kind, &data, incomplete).await,
         };
-        checked.map_err(|e| e.for_member(index))?;
+        let notices = checked.map_err(|e| e.for_member(index))?;
         // NOTE: a member is stored as its typed canonical rendering, as every route
         // stores; one its client signed keeps the bytes that signature covers (#6003).
-        match typed {
+        let body = match typed {
             Some(typed) if !signed => typed,
             _ => Body::Canonical(data),
-        }
+        };
+        (body, notices)
     };
     let template_id = (kind == Kind::Composition)
         .then(|| body.template_id().map(str::to_owned))
         .flatten();
-    Ok((body, template_id))
+    Ok((body, template_id, notices))
 }
 
 /// The commit validation of a member read as typed RM: a demographic kind
@@ -621,9 +623,11 @@ async fn check_typed(
     kind: Kind,
     container: Option<Container>,
     typed: &Body,
-) -> Result<(), ServiceError> {
+) -> Result<Vec<Notice>, ServiceError> {
     if kind.is_demographic() {
-        cx.demographic_typed_check(kind, typed, container).await
+        cx.demographic_typed_check(kind, typed, container)
+            .await
+            .map(|()| Vec::new())
     } else {
         cx.validate_body(kind, typed, false).await
     }
@@ -654,7 +658,7 @@ async fn create_change(
     // container the commit gives it.
     let allocated = kind.is_party().then(|| cx.allocate_party_id());
     let container = allocated.as_ref().map(|id| Container::New(id.id()));
-    let (body, template_id) = accept_content(
+    let (body, template_id, notices) = accept_content(
         cx,
         (kind, container),
         data.data,
@@ -674,6 +678,7 @@ async fn create_change(
         signature: v.signature.clone(),
         lifecycle_state: Some(v.lifecycle_state.clone()),
         attestations: v.attestations.clone(),
+        notices,
         other_input_version_uids: v.other_input_version_uids.clone(),
     })
 }
@@ -701,7 +706,7 @@ async fn modify_change(
         ));
     };
     let kind = require_kind(kinds, vo_id).map_err(|e| e.for_member(v.index))?;
-    let (body, template_id) = accept_content(
+    let (body, template_id, notices) = accept_content(
         cx,
         (kind, Some(Container::Existing(vo_id))),
         data.data,
@@ -719,6 +724,7 @@ async fn modify_change(
         signature: v.signature.clone(),
         lifecycle_state: Some(v.lifecycle_state.clone()),
         attestations: v.attestations.clone(),
+        notices,
         other_input_version_uids: v.other_input_version_uids.clone(),
     })
 }
